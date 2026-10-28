@@ -17,8 +17,8 @@ tests were read for structure. 329 Swift files and 59,709 lines were covered (21
 - **87 defects** among them, 40 Confirmed, 36 Plausible and 11 Latent. Nine are High. See [defects.md](defects.md).
 - **Rule status:** 0 of 49 rules Supported across the repository, 35 Partial, 13 Open, 1 N/A. See
   [rule-status.md](rule-status.md).
-- **Size reviews:** 19 files, 18 types and 75 functions cross the review thresholds. Each now has a recorded verdict
-  (83 split planned, 29 one concept), so `deployment/size-report.py` passes on the snapshot. See
+- **Size reviews:** 39 files, 34 types and 181 functions cross the review thresholds. Each now has a recorded verdict
+  (147 split planned, 109 one concept in 256 rows), so `deployment/size-report.py` passes on the snapshot. See
   [size-review.md](size-review.md).
 
 What stands out:
