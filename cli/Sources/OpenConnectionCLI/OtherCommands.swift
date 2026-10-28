@@ -10,7 +10,8 @@ enum OtherCommands {
         ],
         positionals: [PositionalSpec("process path", required: true), PositionalSpec("output file")],
         notes: [
-            "Not supported: this stack has no packet capture. The filter sees flow metadata and byte counts, and the service exposes no capture call. The command accepts the vendor's arguments, then exits with status 3."
+            "Not supported: this stack has no packet capture. The filter sees flow metadata and byte counts, and the service exposes no capture "
+                + "call. The command accepts the vendor's arguments, then exits with status 3."
         ])
     static func capture(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         throw CLIError.unsupported(
@@ -23,7 +24,8 @@ enum OtherCommands {
             OptionSpec(
                 "p", "password", value: "new key identifier",
                 help:
-                    "Identifier of the key the files are written under. The host's key provider must already hold it (the Keychain item is created by whoever administers the host)."
+                    "Identifier of the key the files are written under. The host's key provider must already hold it (the Keychain item is created "
+                    + "by whoever administers the host)."
             ),
             OptionSpec(
                 "c", "current-password", value: "current key identifier",
@@ -33,8 +35,10 @@ enum OtherCommands {
             OptionSpec(nil, "expect-revision", value: "n", help: "Fail unless the configuration is at this revision (default: the revision read just before).")
         ],
         notes: [
-            "The service rewrites its own configuration, settings, state and code-requirement files, each atomically; if one fails the earlier ones are rewritten under the old key. Administrator only.",
-            "Key material never passes through this tool: it sends an identifier, not a password. The vendor command copies named files; this one takes no file paths, because this tool never reads configuration files."
+            "The service rewrites its own configuration, settings, state and code-requirement files, each atomically; if one fails the earlier "
+                + "ones are rewritten under the old key. Administrator only.",
+            "Key material never passes through this tool: it sends an identifier, not a password. The vendor command copies named files; this one "
+                + "takes no file paths, because this tool never reads configuration files."
         ])
     static func recrypt(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         guard let newKey = args.value("password") else { throw CLIError.usage("recrypt-config needs -p <new key identifier>") }
@@ -60,7 +64,8 @@ enum OtherCommands {
             return
         }
         ctx.out(
-            "Re-encrypted under key '\(result.keyIdentifier)' (was '\(result.previousKeyIdentifier)'): \(result.rewritten.joined(separator: ", ")); configuration revision \(result.revision), settings revision \(result.settingsRevision)."
+            "Re-encrypted under key '\(result.keyIdentifier)' (was '\(result.previousKeyIdentifier)'): "
+                + "\(result.rewritten.joined(separator: ", ")); configuration revision \(result.revision), settings revision \(result.settingsRevision)."
         )
         ctx.err("The previous key can be removed from the Keychain once the host has restarted and opened its files with the new one.")
     }
@@ -80,7 +85,8 @@ enum OtherCommands {
         positionals: [PositionalSpec("categoryName", variadic: true)],
         notes: [
             "Without an option the categories and their levels are listed (named categories only, if any are given). The default level is notice.",
-            "Changing a level needs an administrator, and is allowed from a terminal or scripting host only when the settings permit it. Levels apply to the running service and return to the default when it restarts."
+            "Changing a level needs an administrator, and is allowed from a terminal or scripting host only when the settings permit it. Levels "
+                + "apply to the running service and return to the default when it restarts."
         ])
     static let defaultLevel = LogLevel.notice
     static func debug(_ args: ParsedArguments, _ ctx: CommandContext) async throws {

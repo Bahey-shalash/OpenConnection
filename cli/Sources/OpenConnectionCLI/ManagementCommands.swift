@@ -90,7 +90,8 @@ enum ManagementCommands {
             OptionSpec("j", "json", help: "List as JSON.")
         ],
         notes: [
-            "Without options the groups are listed. All -e and -d changes go to the service in one request: if one name is unknown or the revision moved, nothing changes.",
+            "Without options the groups are listed. All -e and -d changes go to the service in one request: if one name is unknown or the revision "
+                + "moved, nothing changes.",
             "Example: 'rulegroup --profile Work -d \"Telemetry · Microsoft Telemetry\"' lets Microsoft telemetry through while Work is active."
         ])
     static func ruleGroup(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -197,7 +198,8 @@ enum ManagementCommands {
         ],
         positionals: [PositionalSpec("list", variadic: true)],
         notes: [
-            "This stack has no 'factory rule groups for installed apps'. The nearest equivalent is the service's online lists; this command asks the service to update the active online lists now (exit 1 if any update fails).",
+            "This stack has no 'factory rule groups for installed apps'. The nearest equivalent is the service's online lists; this command asks "
+                + "the service to update the active online lists now (exit 1 if any update fails).",
             "Selecting -a and -t together selects both. Naming lists (ID, or the name or ID of their group) selects exactly those, blocklists included.",
             "Example: 'update-rule-groups --schedule monthly \"Peter Lowe\"' fetches that list once a month; '--schedule manual' only on request."
         ])
@@ -243,7 +245,9 @@ enum ManagementCommands {
                 let r = try await service.updateSubscription(id: info.descriptor.id, force: args.flag("force"))
                 if r.outcome == "failed" || r.applyError != nil { failed += 1 }
                 ctx.out(
-                    "\(info.descriptor.id): \(r.outcome)\(r.detail.map { " - \($0)" } ?? "")\(r.applied ? ", applied (revision \(r.revision.map(String.init) ?? "?"))" : "")\(r.applyError.map { ", not applied: \($0)" } ?? "")"
+                    "\(info.descriptor.id): " + "\(r.outcome)\(r.detail.map { " - \($0)" } ?? "")"
+                        + "\(r.applied ? ", applied (revision \(r.revision.map(String.init) ?? "?"))" : "")"
+                        + "\(r.applyError.map { ", not applied: \($0)" } ?? "")"
                 )
             } catch {
                 failed += 1

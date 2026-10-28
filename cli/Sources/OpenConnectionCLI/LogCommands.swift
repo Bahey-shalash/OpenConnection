@@ -60,7 +60,8 @@ enum LogCommands {
     static func text(_ e: LogEntry, zone: TimeZone) -> String {
         let target = (e.host ?? e.remote) + (e.port.map { ":\($0)" } ?? "")
         return
-            "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  \(e.transport)\(e.direction == "incoming" ? " <-" : " ->") \(target)"
+            "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  "
+            + "\(e.transport)\(e.direction == "incoming" ? " <-" : " ->") \(target)"
             + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "")
             + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))"
     }
@@ -128,7 +129,8 @@ enum LogCommands {
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
         let target = (r.host ?? r.remoteAddress ?? "?") + ":\(r.remotePort)"
         return
-            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  -> \(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")"
+            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  -> "
+            + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  " + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")"
     }
 
     static func logTraffic(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -174,7 +176,8 @@ enum LogCommands {
                 return
             }
             ctx.out(
-                "Totals: in \(Format.bytes(o.all.bytesIn)), out \(Format.bytes(o.all.bytesOut)), \(o.all.connections) connections (\(o.all.allowed) allowed, \(o.all.denied) denied), \(o.activeConnections) active"
+                "Totals: in \(Format.bytes(o.all.bytesIn)), out \(Format.bytes(o.all.bytesOut)), \(o.all.connections) connections "
+                    + "(\(o.all.allowed) allowed, \(o.all.denied) denied), \(o.activeConnections) active"
             )
             ctx.out("Hidden: in \(Format.bytes(o.hidden.bytesIn)), out \(Format.bytes(o.hidden.bytesOut))")
             ctx.err("Use --begin-date to list connections, --top for a ranking, or --stream to follow.")

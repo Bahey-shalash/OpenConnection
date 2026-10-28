@@ -34,7 +34,8 @@ enum ModelCommands {
         notes: [
             "Without an output file the JSON goes to standard output. Files are created with owner-only permissions.",
             "The model is read through the service; it is a snapshot at one configuration revision.",
-            "--format lsbackup writes what the vendor's backup contains as far as it is known (build 8015). Rules the format cannot state are left out and everything dropped is listed on standard error."
+            "--format lsbackup writes what the vendor's backup contains as far as it is known (build 8015). Rules the format cannot state are left "
+                + "out and everything dropped is listed on standard error."
         ])
 
     /// `model` (default) or `lsbackup`; `auto` only where the caller allows it.
@@ -65,7 +66,8 @@ enum ModelCommands {
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, Data(text.utf8), args.flag("force"))
             ctx.err(
-                "Exported revision \(snapshot.revision): \(snapshot.configuration.policy.rules.count) rules, \((snapshot.configuration.policy.groups ?? []).count) groups, \(snapshot.configuration.profiles.count) profiles -> \(path)"
+                "Exported revision \(snapshot.revision): \(snapshot.configuration.policy.rules.count) rules, "
+                    + "\((snapshot.configuration.policy.groups ?? []).count) groups, \(snapshot.configuration.profiles.count) profiles -> \(path)"
             )
         } else {
             ctx.env.stdout.write(text)
@@ -92,9 +94,12 @@ enum ModelCommands {
         positionals: [PositionalSpec("input file")],
         notes: [
             "Without an input file the model is read from standard input.",
-            "The write is checked against the revision read just before it: if anyone else changes the configuration in between, the restore is refused and nothing changes.",
+            "The write is checked against the revision read just before it: if anyone else changes the configuration in between, the restore is "
+                + "refused and nothing changes.",
             "The restore needs the service's write permission (see: openconnection restrictions).",
-            ".lsbackup files are validated through the codec first. Anything the file holds that this stack cannot represent is listed on standard error (and fails the restore with --strict). The file's global defaults are merged key by key over the current settings; vendor encrypted configuration files are not read. A file written by a different build than 8015 is read and the difference is reported."
+            ".lsbackup files are validated through the codec first. Anything the file holds that this stack cannot represent is listed on standard "
+                + "error (and fails the restore with --strict). The file's global defaults are merged key by key over the current settings; vendor "
+                + "encrypted configuration files are not read. A file written by a different build than 8015 is read and the difference is reported."
         ])
 
     static func parseUserMap(_ texts: [String]) throws -> [UInt32: UInt32] {
@@ -169,7 +174,8 @@ enum ModelCommands {
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, result.data, args.flag("force"))
             ctx.err(
-                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of \(result.report.sourceRuleCount) rules, \(result.document.groups.count) groups, \(result.document.profiles.count) profiles -> \(path)"
+                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of \(result.report.sourceRuleCount) rules, "
+                    + "\(result.document.groups.count) groups, \(result.document.profiles.count) profiles -> \(path)"
             )
         } else {
             ctx.env.stdout.write(String(decoding: result.data, as: UTF8.self))
@@ -217,7 +223,8 @@ enum ModelCommands {
         let sniffed = LSBackup.sniff(data)
         if sniffed == .replicatedLog || sniffed == .legacy {
             throw CLIError.unsupported(
-                "this is the vendor's own configuration file (\(sniffed == .legacy ? "legacy" : "configuration*.xpl")), which may be encrypted; only JSON backups (.lsbackup) are read"
+                "this is the vendor's own configuration file (\(sniffed == .legacy ? "legacy" : "configuration*.xpl")), which may be encrypted; "
+                    + "only JSON backups (.lsbackup) are read"
             )
         }
         if list {

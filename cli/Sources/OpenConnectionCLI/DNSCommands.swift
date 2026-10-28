@@ -26,7 +26,9 @@ enum DNSCommands {
             OptionSpec(nil, "count", value: "n", help: "With --stream, stop after n polls.")
         ],
         notes: [
-            "The service keeps the last 2000 entries in memory and records them only while somebody is watching: asking for the log switches recording on for about two minutes, --stream keeps it on. Entries made before that are not available. A restart of the service empties everything.",
+            "The service keeps the last 2000 entries in memory and records them only while somebody is watching: asking for the log switches "
+                + "recording on for about two minutes, --stream keeps it on. Entries made before that are not available. A restart of the service "
+                + "empties everything.",
             "Without --all-users you see your own queries only."
         ])
 
@@ -85,7 +87,8 @@ enum DNSCommands {
             if !stream {
                 if printed == 0 {
                     ctx.err(
-                        "No entries. The service records DNS queries only while somebody watches; this request switched recording on for about two minutes. Run it again, or use --stream."
+                        "No entries. The service records DNS queries only while somebody watches; this request switched recording on for about two "
+                            + "minutes. Run it again, or use --stream."
                     )
                 }
                 break
@@ -97,7 +100,8 @@ enum DNSCommands {
 
     static func text(_ e: DNSLogEntry, zone: TimeZone) -> String {
         var line =
-            "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.rawValue.padding(toLength: 13, withPad: " ", startingAt: 0))  \(e.queryType.padding(toLength: 5, withPad: " ", startingAt: 0)) \(e.name)"
+            "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.rawValue.padding(toLength: 13, withPad: " ", startingAt: 0))  "
+            + "\(e.queryType.padding(toLength: 5, withPad: " ", startingAt: 0)) \(e.name)"
         if let resolver = e.resolver {
             line +=
                 "  -> \(resolver)"
@@ -117,7 +121,9 @@ enum DNSCommands {
         let s = report.summaryMetrics
         lines.append("System summary (last \(s.windowSeconds / 60) minutes)")
         lines.append(
-            "  queries \(s.queryCount), answered \(s.answeredCount), failed \(s.failureCount), refused \(s.refusedCount), format errors \(s.formatErrorCount), not implemented \(s.notImplementedCount), dropped \(s.droppedCount), truncated \(s.truncatedCount), aborted \(s.abortionCount), running \(s.runningCount)"
+            "  queries \(s.queryCount), answered \(s.answeredCount), failed \(s.failureCount), refused \(s.refusedCount), format errors "
+                + "\(s.formatErrorCount), not implemented \(s.notImplementedCount), dropped \(s.droppedCount), truncated \(s.truncatedCount), aborted "
+                + "\(s.abortionCount), running \(s.runningCount)"
         )
         lines.append("  routes: base \(s.baseRouteCount), profile \(s.profileRouteCount), exception \(s.exceptionRouteCount)")
         if !s.queriesByProtocol.isEmpty {

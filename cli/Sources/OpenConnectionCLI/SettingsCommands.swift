@@ -96,7 +96,8 @@ enum SettingsCommands {
         "restrictions", summary: "Show what this caller may do with the service.",
         options: [OptionSpec("j", "json", help: "Output JSON.")],
         notes: [
-            "Reads are open to the pinned user. Writes are checked by the service against its settings and writer list; this command reports the settings it can read and how this client would be classified, but it never tries a write."
+            "Reads are open to the pinned user. Writes are checked by the service against its settings and writer list; this command reports the "
+                + "settings it can read and how this client would be classified, but it never tries a write."
         ])
     struct Report: Codable {
         var userID: UInt32
@@ -119,7 +120,8 @@ enum SettingsCommands {
         var notes: [String] = []
         if blocked {
             notes.append(
-                "This client runs under a \(origin == .terminal ? "terminal" : "scripting host") and the matching setting is off: the service refuses its writes."
+                "This client runs under a \(origin == .terminal ? "terminal" : "scripting host") and the matching setting is off: the service "
+                    + "refuses its writes."
             )
         }
         notes.append(
@@ -140,7 +142,8 @@ enum SettingsCommands {
         ctx.out(
             """
             User:                          \(report.userID) (\(report.session))
-            Client started from:           \(origin == .direct ? "direct (no terminal or scripting parent found)" : origin == .terminal ? "a terminal" : "a scripting host")
+            Client started from:           \(origin == .direct
+                ? "direct (no terminal or scripting parent found)" : origin == .terminal ? "a terminal" : "a scripting host")
             Reading:                       allowed
             Writing from this client:      \(blocked ? "refused by the service" : "allowed by settings (the writer list may still refuse)")
             Allow terminal access:         \(s.allowTerminalAccess ? "on" : "off")
