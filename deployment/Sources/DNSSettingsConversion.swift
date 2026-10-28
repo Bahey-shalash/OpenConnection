@@ -2,7 +2,7 @@ import Foundation
 import DNSResolver
 import OpenConnectionKit
 #if SWIFT_PACKAGE
-@testable import FilterPlatform   // package checks only; the Xcode targets compile DNSProxySettings.swift directly
+    @testable import FilterPlatform  // package checks only; the Xcode targets compile DNSProxySettings.swift directly
 #endif
 
 enum DNSSettingsConversionError: Error, Equatable { case disabled, invalidResolver(String), invalidException(String) }
@@ -21,13 +21,17 @@ extension DNSProxySettings {
     ///   including `effectiveBootstrap` for DoH, DoT and DoQ. A profile that is both disabled and has its own resolver is rejected.
     /// - `activeProfile` is the profile active now; the host converts again when it changes.
     init(appSettings: DNSSettings, activeProfile: String? = nil) throws {
-        guard appSettings.enabled else { self.init(source: .system); self.activeProfile = activeProfile; return }
+        guard appSettings.enabled else {
+            self.init(source: .system)
+            self.activeProfile = activeProfile
+            return
+        }
         let secondary = try appSettings.secondary.map(Self.endpoint)
         self.init(source: .explicit(primary: try Self.endpoint(appSettings.primary), secondary: secondary))
         for exception in appSettings.exceptions {
             let server = exception.plainServer.trimmingCharacters(in: .whitespaces)
-            do { exceptions.append(try DNSExceptionRule(domain: exception.domain, server: server.isEmpty ? nil : server, profile: exception.profileID)) }
-            catch { throw DNSSettingsConversionError.invalidException(exception.domain + (exception.profileID.map { " in profile \($0)" } ?? "")) }
+            do { exceptions.append(try DNSExceptionRule(domain: exception.domain, server: server.isEmpty ? nil : server, profile: exception.profileID)) } catch
+            { throw DNSSettingsConversionError.invalidException(exception.domain + (exception.profileID.map { " in profile \($0)" } ?? "")) }
         }
         for id in appSettings.disabledInProfiles {
             guard Self.validProfileID(id) else { throw DNSSettingsConversionError.invalidException("profile \(id)") }
@@ -68,7 +72,9 @@ extension DNSProxySettings {
         let connectHost = kind == .https ? (url?.host ?? host) : (bootstrap ?? host)
         let dohBootstrap = kind == .https ? bootstrap : nil
         do {
-            return try ResolverEndpoint(kind: kind, host: connectHost, port: kind == .https ? url?.port.map { UInt16($0) } : choice.port, serverName: serverName, url: url, spkiSHA256: pin, bootstrapAddress: dohBootstrap)
+            return try ResolverEndpoint(
+                kind: kind, host: connectHost, port: kind == .https ? url?.port.map { UInt16($0) } : choice.port, serverName: serverName, url: url,
+                spkiSHA256: pin, bootstrapAddress: dohBootstrap)
         } catch { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
     }
 }

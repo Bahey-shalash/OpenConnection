@@ -18,13 +18,21 @@ import OpenConnectionKit
     /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
     /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
     /// (`AppSettings.dnsProxy`, which is where the proxy extension reads them) and returns once the service has them.
-    init(controller: DeploymentController, dnsSettings: @escaping @MainActor () -> DNSSettings, activeProfile: @escaping @MainActor () -> String? = { nil },
-         publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in }, waitLimit: TimeInterval = 20) {
-        self.controller = controller; self.dnsSettings = dnsSettings; self.activeProfile = activeProfile; self.waitLimit = waitLimit
+    init(
+        controller: DeploymentController, dnsSettings: @escaping @MainActor () -> DNSSettings, activeProfile: @escaping @MainActor () -> String? = { nil },
+        publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in }, waitLimit: TimeInterval = 20
+    ) {
+        self.controller = controller
+        self.dnsSettings = dnsSettings
+        self.activeProfile = activeProfile
+        self.waitLimit = waitLimit
         self.publishProxySettings = publishProxySettings
         controller.onProxySettings = { settings in
             // Never let an encoding failure clear the stored settings: the proxy would fall back to plain system DNS.
-            guard let settings else { Task { await publishProxySettings(nil) }; return }
+            guard let settings else {
+                Task { await publishProxySettings(nil) }
+                return
+            }
             guard let json = Self.json(settings) else { return }
             Task { await publishProxySettings(json) }
         }
@@ -56,14 +64,17 @@ import OpenConnectionKit
             case .filterExtension, .dnsProxy:
                 if component == .dnsProxy {
                     // Never fall back to a built-in resolver: the user's enabled DNS settings must name a valid one.
-                    do { controller.dnsProxySettings = try DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile()) }
-                    catch { return .unavailable("DNS settings are not usable by the proxy: \(error).") }
+                    do { controller.dnsProxySettings = try DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile()) } catch {
+                        return .unavailable("DNS settings are not usable by the proxy: \(error).")
+                    }
                     // The proxy fetches its settings from the service when it starts, which saving the configuration triggers: store them first.
                     if let settings = controller.dnsProxySettings { await publishProxySettings(Self.json(settings)) }
                 }
                 if controller.extensionStep == .completed {
                     if component == .dnsProxy, let settings = controller.dnsProxySettings { controller.configureDNSProxy(settings) }
-                } else { try controller.activateFilter() }
+                } else {
+                    try controller.activateFilter()
+                }
             }
         } catch { return .failed(error.localizedDescription) }
         // Poll the controller's published progress; approval can take arbitrarily long, so stop waiting there.
@@ -78,7 +89,9 @@ import OpenConnectionKit
 
     func deactivate(_ component: ActivationComponent) async -> ActivationState {
         switch component {
-        case .dnsProxy: controller.disableDNSProxy(); return .notInstalled
+        case .dnsProxy:
+            controller.disableDNSProxy()
+            return .notInstalled
         default: return .unavailable("remove components with Uninstall OpenConnection, which removes them in a safe order.")
         }
     }

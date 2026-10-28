@@ -7,8 +7,21 @@ let package = Package(
     name: "OpenConnectionDeploymentChecks", platforms: [.macOS("15.4")],
     dependencies: [.package(path: "../app"), .package(path: "../platform"), .package(path: "../resolver")],
     targets: [
-        .target(name: "DNSSettingsConversion", dependencies: [.product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"), .product(name: "DNSResolver", package: "resolver")],
-                path: "Sources", exclude: ["DeploymentActivator.swift", "DeploymentController.swift", "FilterMain.swift", "EndpointSecurityMain.swift", "TrafficStatsBundleShim.swift"], sources: ["DNSSettingsConversion.swift"]),
-        .testTarget(name: "DNSSettingsConversionTests", dependencies: ["DNSSettingsConversion", .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"), .product(name: "DNSResolver", package: "resolver")])
+        .target(
+            name: "DNSSettingsConversion",
+            dependencies: [
+                .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
+                .product(name: "DNSResolver", package: "resolver")
+            ],
+            path: "Sources",
+            exclude: [
+                "DeploymentActivator.swift", "DeploymentController.swift", "FilterMain.swift", "EndpointSecurityMain.swift", "TrafficStatsBundleShim.swift"
+            ], sources: ["DNSSettingsConversion.swift"]),
+        .testTarget(
+            name: "DNSSettingsConversionTests",
+            dependencies: [
+                "DNSSettingsConversion", .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
+                .product(name: "DNSResolver", package: "resolver")
+            ])
     ], swiftLanguageModes: [.v5]
 )

@@ -45,17 +45,25 @@ enum DeploymentStep: Equatable {
     /// so a request in flight is never overwritten.
     func refreshInstalledState() async {
         if extensionStep == .idle, let found = await extensionProperties(extensionIdentifier) {
-            if found.isEnabled && !found.isUninstalling { extensionStep = .completed } else if found.isAwaitingUserApproval { extensionStep = .awaitingApproval }
+            if found.isEnabled && !found.isUninstalling {
+                extensionStep = .completed
+            } else if found.isAwaitingUserApproval {
+                extensionStep = .awaitingApproval
+            }
         }
         if filterConfigurationStep == .idle {
             let enabled: Bool = await withCheckedContinuation { done in
-                filterManager.loadFromPreferences { [filterManager] error in done.resume(returning: error == nil && filterManager.providerConfiguration != nil && filterManager.isEnabled) }
+                filterManager.loadFromPreferences { [filterManager] error in
+                    done.resume(returning: error == nil && filterManager.providerConfiguration != nil && filterManager.isEnabled)
+                }
             }
             if enabled { filterConfigurationStep = .completed }
         }
         if dnsProxyConfigurationStep == .idle {
             let enabled: Bool = await withCheckedContinuation { done in
-                dnsProxyManager.loadFromPreferences { [dnsProxyManager] error in done.resume(returning: error == nil && dnsProxyManager.providerProtocol != nil && dnsProxyManager.isEnabled) }
+                dnsProxyManager.loadFromPreferences { [dnsProxyManager] error in
+                    done.resume(returning: error == nil && dnsProxyManager.providerProtocol != nil && dnsProxyManager.isEnabled)
+                }
             }
             if enabled { dnsProxyConfigurationStep = .completed }
         }
@@ -73,7 +81,8 @@ enum DeploymentStep: Equatable {
     private func extensionProperties(_ identifier: String) async -> ExtensionState? {
         await withCheckedContinuation { done in
             let request = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: identifier, queue: .main)
-            request.delegate = self; propertyLookups.append((request, done))
+            request.delegate = self
+            propertyLookups.append((request, done))
             OSSystemExtensionManager.shared.submitRequest(request)
         }
     }
@@ -82,7 +91,10 @@ enum DeploymentStep: Equatable {
         guard let index = propertyLookups.firstIndex(where: { $0.request === request }) else { return }
         let lookup = propertyLookups.remove(at: index)
         let chosen = properties.first { $0.isEnabled && !$0.isUninstalling } ?? properties.first
-        lookup.done.resume(returning: chosen.map { ExtensionState(isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval) })
+        lookup.done.resume(
+            returning: chosen.map {
+                ExtensionState(isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval)
+            })
     }
 
     func registerPolicyDaemon() throws {
@@ -95,7 +107,8 @@ enum DeploymentStep: Equatable {
         try requireSigningMetadata()
         guard activation == nil else { return }
         let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main)
-        request.delegate = self; activation = request
+        request.delegate = self
+        activation = request
         extensionStep = .requested
         status = "System extension activation requested."
         OSSystemExtensionManager.shared.submitRequest(request)
@@ -105,38 +118,65 @@ enum DeploymentStep: Equatable {
         try requireSigningMetadata()
         guard endpointSecurityActivation == nil else { return }
         let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: endpointSecurityIdentifier, queue: .main)
-        request.delegate = self; endpointSecurityActivation = request
+        request.delegate = self
+        endpointSecurityActivation = request
         endpointSecurityStep = .requested
         endpointSecurityStatus = "Endpoint Security extension activation requested."
         OSSystemExtensionManager.shared.submitRequest(request)
     }
     private func requireSigningMetadata() throws {
         guard let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionSigningTeam") as? String,
-              team.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) else {
-            throw NSError(domain: "OpenConnection.Deployment", code: 1, userInfo: [NSLocalizedDescriptionKey: "A real signing team and eligible provisioning are required."])
+            team.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) })
+        else {
+            throw NSError(
+                domain: "OpenConnection.Deployment", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "A real signing team and eligible provisioning are required."])
         }
     }
     private func isEndpointSecurity(_ request: OSSystemExtensionRequest) -> Bool { request.identifier == endpointSecurityIdentifier }
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        if isEndpointSecurity(request) { endpointSecurityStep = .awaitingApproval; endpointSecurityStatus = "Approve the Endpoint Security extension in System Settings (it also needs Full Disk Access)."; return }
-        extensionStep = .awaitingApproval; status = "Approve the extension in macOS System Settings to continue."
+        if isEndpointSecurity(request) {
+            endpointSecurityStep = .awaitingApproval
+            endpointSecurityStatus = "Approve the Endpoint Security extension in System Settings (it also needs Full Disk Access)."
+            return
+        }
+        extensionStep = .awaitingApproval
+        status = "Approve the extension in macOS System Settings to continue."
     }
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
-        if let index = propertyLookups.firstIndex(where: { $0.request === request }) { propertyLookups.remove(at: index).done.resume(returning: nil); return }
+        if let index = propertyLookups.firstIndex(where: { $0.request === request }) {
+            propertyLookups.remove(at: index).done.resume(returning: nil)
+            return
+        }
         if let index = deactivations.firstIndex(where: { $0 === request }) {
             deactivations.remove(at: index)
-            uninstallStatus = "Removing \(request.identifier) failed: \(error.localizedDescription)"; return
+            uninstallStatus = "Removing \(request.identifier) failed: \(error.localizedDescription)"
+            return
         }
-        if isEndpointSecurity(request) { endpointSecurityActivation = nil; endpointSecurityStep = .failed(error.localizedDescription); endpointSecurityStatus = "Endpoint Security activation failed: \(error.localizedDescription)"; return }
-        activation = nil; extensionStep = .failed(error.localizedDescription); status = "Activation failed: \(error.localizedDescription)"
+        if isEndpointSecurity(request) {
+            endpointSecurityActivation = nil
+            endpointSecurityStep = .failed(error.localizedDescription)
+            endpointSecurityStatus = "Endpoint Security activation failed: \(error.localizedDescription)"
+            return
+        }
+        activation = nil
+        extensionStep = .failed(error.localizedDescription)
+        status = "Activation failed: \(error.localizedDescription)"
     }
-    func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties, withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction {
+    func request(
+        _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties, withExtension ext: OSSystemExtensionProperties
+    ) -> OSSystemExtensionRequest.ReplacementAction {
         // Only ever replace one of our own two extensions with a new version of the same extension.
-        guard existing.bundleIdentifier == ext.bundleIdentifier, [extensionIdentifier, endpointSecurityIdentifier].contains(ext.bundleIdentifier), ext.bundleIdentifier == request.identifier else { return .cancel }
+        guard existing.bundleIdentifier == ext.bundleIdentifier, [extensionIdentifier, endpointSecurityIdentifier].contains(ext.bundleIdentifier),
+            ext.bundleIdentifier == request.identifier
+        else { return .cancel }
         return .replace
     }
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
-        if let index = propertyLookups.firstIndex(where: { $0.request === request }) { propertyLookups.remove(at: index).done.resume(returning: nil); return }
+        if let index = propertyLookups.firstIndex(where: { $0.request === request }) {
+            propertyLookups.remove(at: index).done.resume(returning: nil)
+            return
+        }
         if let index = deactivations.firstIndex(where: { $0 === request }) {
             deactivations.remove(at: index)
             if request.identifier == extensionIdentifier { extensionStep = .idle } else { endpointSecurityStep = .idle }
@@ -145,16 +185,29 @@ enum DeploymentStep: Equatable {
         }
         if isEndpointSecurity(request) {
             endpointSecurityActivation = nil
-            if result == .completed { endpointSecurityStep = .completed; endpointSecurityStatus = "Endpoint Security extension activated. Runtime verification is still required." }
-            else { endpointSecurityStep = .awaitingApproval; endpointSecurityStatus = "macOS reports the Endpoint Security extension needs a restart before completion." }
+            if result == .completed {
+                endpointSecurityStep = .completed
+                endpointSecurityStatus = "Endpoint Security extension activated. Runtime verification is still required."
+            } else {
+                endpointSecurityStep = .awaitingApproval
+                endpointSecurityStatus = "macOS reports the Endpoint Security extension needs a restart before completion."
+            }
             return
         }
         activation = nil
-        guard result == .completed else { extensionStep = .awaitingApproval; status = "macOS reports activation needs a restart before completion."; return }
+        guard result == .completed else {
+            extensionStep = .awaitingApproval
+            status = "macOS reports activation needs a restart before completion."
+            return
+        }
         extensionStep = .completed
         configureFilterAfterActivation()
-        if let settings = dnsProxySettings { configureDNSProxy(settings) }
-        else { dnsProxyConfigurationStep = .failed("no resolver settings supplied"); dnsProxyStatus = "DNS proxy not configured: no resolver settings were supplied." }
+        if let settings = dnsProxySettings {
+            configureDNSProxy(settings)
+        } else {
+            dnsProxyConfigurationStep = .failed("no resolver settings supplied")
+            dnsProxyStatus = "DNS proxy not configured: no resolver settings were supplied."
+        }
     }
 
     private func configureFilterAfterActivation() {
@@ -162,18 +215,26 @@ enum DeploymentStep: Equatable {
         filterManager.loadFromPreferences { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
-                if let error { self.filterConfigurationStep = .failed(error.localizedDescription); self.status = "Filter configuration could not load: \(error.localizedDescription)"; return }
+                if let error {
+                    self.filterConfigurationStep = .failed(error.localizedDescription)
+                    self.status = "Filter configuration could not load: \(error.localizedDescription)"
+                    return
+                }
                 let configuration = NEFilterProviderConfiguration()
-                configuration.filterSockets = true; configuration.filterPackets = false
+                configuration.filterSockets = true
+                configuration.filterPackets = false
                 configuration.filterDataProviderBundleIdentifier = self.extensionIdentifier
                 configuration.organization = "OpenConnection"
                 self.filterManager.providerConfiguration = configuration
                 self.filterManager.localizedDescription = "OpenConnection application firewall"
-                self.filterManager.grade = .firewall; self.filterManager.isEnabled = true
+                self.filterManager.grade = .firewall
+                self.filterManager.isEnabled = true
                 self.filterManager.saveToPreferences { [weak self] error in
                     Task { @MainActor in
                         self?.filterConfigurationStep = error.map { .failed($0.localizedDescription) } ?? .completed
-                        self?.status = error.map { "Filter configuration failed: \($0.localizedDescription)" } ?? "Filter configuration saved. Runtime verification is still required."
+                        self?.status =
+                            error.map { "Filter configuration failed: \($0.localizedDescription)" }
+                            ?? "Filter configuration saved. Runtime verification is still required."
                     }
                 }
             }
@@ -194,7 +255,11 @@ enum DeploymentStep: Equatable {
         dnsProxyManager.loadFromPreferences { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
-                if let error { self.dnsProxyConfigurationStep = .failed(error.localizedDescription); self.dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"; return }
+                if let error {
+                    self.dnsProxyConfigurationStep = .failed(error.localizedDescription)
+                    self.dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
+                    return
+                }
                 let proxyProtocol = NEDNSProxyProviderProtocol()
                 proxyProtocol.providerBundleIdentifier = self.extensionIdentifier
                 proxyProtocol.providerConfiguration = settings.providerConfiguration()
@@ -204,7 +269,9 @@ enum DeploymentStep: Equatable {
                 self.dnsProxyManager.saveToPreferences { [weak self] error in
                     Task { @MainActor in
                         self?.dnsProxyConfigurationStep = error.map { .failed($0.localizedDescription) } ?? .completed
-                        self?.dnsProxyStatus = error.map { "DNS proxy configuration failed: \($0.localizedDescription)" } ?? "DNS proxy configuration saved. Runtime verification is still required."
+                        self?.dnsProxyStatus =
+                            error.map { "DNS proxy configuration failed: \($0.localizedDescription)" }
+                            ?? "DNS proxy configuration saved. Runtime verification is still required."
                     }
                 }
             }
@@ -229,10 +296,12 @@ enum DeploymentStep: Equatable {
         uninstallStatus = "Removing the network filter and DNS proxy configurations…"
         let filterError = await removeConfiguration(filterManager)
         let dnsError = await removeConfiguration(dnsProxyManager)
-        filterConfigurationStep = .idle; dnsProxyConfigurationStep = .idle
+        filterConfigurationStep = .idle
+        dnsProxyConfigurationStep = .idle
         for identifier in [extensionIdentifier, endpointSecurityIdentifier] {
             let request = OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: identifier, queue: .main)
-            request.delegate = self; deactivations.append(request)
+            request.delegate = self
+            deactivations.append(request)
             OSSystemExtensionManager.shared.submitRequest(request)
         }
         // Give the extensions time to stop before the daemon goes away (the filter fails open either way).
@@ -241,16 +310,27 @@ enum DeploymentStep: Equatable {
         do { try await SMAppService.daemon(plistName: "local.openconnection.policy.plist").unregister() } catch { daemonError = error.localizedDescription }
         daemonStep = .idle
         let problems = [filterError.map { "filter: \($0)" }, dnsError.map { "DNS proxy: \($0)" }, daemonError.map { "daemon: \($0)" }].compactMap { $0 }
-        uninstallStatus = problems.isEmpty ? "Configurations removed and daemon unregistered; extension removal requested (approve it if macOS asks)."
-                                           : "Uninstall finished with problems — " + problems.joined(separator: "; ")
+        uninstallStatus =
+            problems.isEmpty
+            ? "Configurations removed and daemon unregistered; extension removal requested (approve it if macOS asks)."
+            : "Uninstall finished with problems — " + problems.joined(separator: "; ")
     }
     private func removeConfiguration(_ manager: NEFilterManager) async -> String? {
         await withCheckedContinuation { continuation in
             manager.loadFromPreferences { error in
-                if let error { continuation.resume(returning: error.localizedDescription); return }
-                guard manager.providerConfiguration != nil else { continuation.resume(returning: nil); return }
+                if let error {
+                    continuation.resume(returning: error.localizedDescription)
+                    return
+                }
+                guard manager.providerConfiguration != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
                 manager.removeFromPreferences { error in
-                    guard let error else { continuation.resume(returning: nil); return }
+                    guard let error else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
                     manager.loadFromPreferences { _ in continuation.resume(returning: manager.providerConfiguration == nil ? nil : error.localizedDescription) }
                 }
             }
@@ -259,10 +339,19 @@ enum DeploymentStep: Equatable {
     private func removeConfiguration(_ manager: NEDNSProxyManager) async -> String? {
         await withCheckedContinuation { continuation in
             manager.loadFromPreferences { error in
-                if let error { continuation.resume(returning: error.localizedDescription); return }
-                guard manager.providerProtocol != nil else { continuation.resume(returning: nil); return }
+                if let error {
+                    continuation.resume(returning: error.localizedDescription)
+                    return
+                }
+                guard manager.providerProtocol != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
                 manager.removeFromPreferences { error in
-                    guard let error else { continuation.resume(returning: nil); return }
+                    guard let error else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
                     // A configuration that was never saved reports "does not exist" here; gone is what uninstall wants.
                     manager.loadFromPreferences { _ in continuation.resume(returning: manager.providerProtocol == nil ? nil : error.localizedDescription) }
                 }
@@ -276,7 +365,10 @@ enum DeploymentStep: Equatable {
         dnsProxyManager.loadFromPreferences { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
-                if let error { self.dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"; return }
+                if let error {
+                    self.dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
+                    return
+                }
                 self.dnsProxyManager.isEnabled = false
                 self.dnsProxyManager.saveToPreferences { [weak self] error in
                     Task { @MainActor in
