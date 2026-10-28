@@ -1,0 +1,13 @@
+{
+  "agentBundleIdentifier": "local.openconnection.app",
+  "agentMachService": "local.openconnection.policy.agent",
+  "agentTeam": "A1B2C3D4E5",
+  "configurationPath": "/Library/Application Support/OpenConnection/configuration.enc",
+  "historyPath": "/Library/Application Support/OpenConnection/history.enc",
+  "historySaveIntervalSeconds": 60,
+  "keyIdentifier": "configuration-v1",
+  "keychainAccount": "master-v1",
+  "providerBundleIdentifier": "local.openconnection.filter",
+  "providerMachService": "local.openconnection.policy.provider",
+  "providerTeam": "A1B2C3D4E5"
+}
