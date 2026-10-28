@@ -42,6 +42,7 @@ do {
     print(String(decoding: try encoder.encode(metadata), as: UTF8.self))
     print("output bytes: \(size)  output sha256 (content): \(database.contentSHA256)")
     print(
-        "validated: \(report.ipv4Ranges) IPv4 ranges, \(report.ipv6Ranges) IPv6 ranges, \(report.places) places (\(report.locatedPlaces) located) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s"
+        "validated: \(report.ipv4Ranges) IPv4 ranges, \(report.ipv6Ranges) IPv6 ranges, \(report.places) places (\(report.locatedPlaces) located) "
+            + "in \(String(format: "%.1f", Date().timeIntervalSince(started))) s"
     )
 } catch { fail("failed: \(error)") }
