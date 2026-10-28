@@ -228,7 +228,8 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
             // Each new flow reads the system resolvers again (they change with the network).
             Log.notice(
                 .dns,
-                "DNS proxy starting: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver \(system == nil ? "not known yet" : "found")"
+                "DNS proxy starting: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
+                    + "\(system == nil ? "not known yet" : "found")"
             )
             // One lazily connected, pinned channel to the service serves attribution and the active-profile poll. Without attribution
             // a missing bundle configuration only means the profile stays at the value in the settings.

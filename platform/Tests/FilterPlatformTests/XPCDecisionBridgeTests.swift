@@ -221,7 +221,8 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let result = await decide(f.bridge, input)
         XCTAssertEqual(result, .allow)
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 100, received: 200, closed: false, observedAt: Date())
-        f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: Date())  // Must not regress accepted cumulative state.
+        // Must not regress accepted cumulative state.
+        f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: Date())
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: Date())
         for _ in 0..<100 {
             let snapshot = try await history.snapshot(viewerUID: f.principal.userID)
