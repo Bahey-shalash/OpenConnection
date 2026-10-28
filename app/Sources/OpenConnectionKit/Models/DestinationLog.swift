@@ -41,6 +41,10 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private var countedOrder: [String] = []
     private let maximumTracked = 50_000
     private var dirty = false
+    /// The CSV exists but could not be read and could not be moved aside: nothing is written over it.
+    private var savingBlocked = false
+    /// Set while loading found an unreadable CSV. `saveIfNeeded` keeps showing it after later saves succeed.
+    private var loadProblem: String?
     private let clock: () -> Date
 
     struct Counted: Codable, Equatable { var key: String; var sent: UInt64; var received: UInt64 }
@@ -105,13 +109,13 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
 
     /// Writes the CSV and the state file when something changed. Atomic: a crash never leaves half a file.
     public func saveIfNeeded() {
-        guard dirty, let fileURL, let stateURL else { return }
+        guard dirty, !savingBlocked, let fileURL, let stateURL else { return }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try Data(Self.csv(records).utf8).write(to: fileURL, options: .atomic)
             try JSONEncoder().encode(State(counted: counted, order: countedOrder)).write(to: stateURL, options: .atomic)
             for url in [fileURL, stateURL] { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
-            dirty = false; lastSaved = clock(); lastError = nil
+            dirty = false; lastSaved = clock(); lastError = loadProblem
         } catch { lastError = "Could not write \(fileURL.lastPathComponent): \(error.localizedDescription)" }
     }
     /// Forgets every row and deletes nothing else. The next save writes an empty file.
@@ -143,9 +147,11 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
     /// Reads a file written by `csv`. Rows that do not parse are skipped.
-    public static func parse(_ text: String) -> [DestinationRecord] {
+    public static func parse(_ text: String) -> [DestinationRecord] { parseStrict(text) ?? [] }
+    /// Like `parse`, but nil when the text is not a destination file at all (no header row, or a different one).
+    static func parseStrict(_ text: String) -> [DestinationRecord]? {
         let rows = splitRows(text)
-        guard let first = rows.first, first == header else { return [] }
+        guard let first = rows.first, first == header else { return nil }
         return rows.dropFirst().compactMap { f in
             guard f.count == header.count, let firstSeen = dates.date(from: f[5]), let lastSeen = dates.date(from: f[6]) else { return nil }
             let path = f[1], server = f[2]
@@ -179,12 +185,33 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
 
     private func load() {
         guard let fileURL, let stateURL else { return }
-        if let text = try? String(contentsOf: fileURL, encoding: .utf8) {
-            records = Self.parse(text)
-            byKey = Dictionary(records.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
+        // A missing file is a first run. A file that exists but cannot be read is kept, never replaced by an empty log.
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            do {
+                let text = try String(contentsOf: fileURL, encoding: .utf8)
+                if let parsed = Self.parseStrict(text) {
+                    records = parsed
+                    byKey = Dictionary(records.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
+                } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "it does not start with the destination header row"])
+                }
+            } catch { keepUnreadable(fileURL, error) }
         }
         if let data = try? Data(contentsOf: stateURL), let state = try? JSONDecoder().decode(State.self, from: data) {
             counted = state.counted; countedOrder = state.order.filter { state.counted[$0] != nil }
         }
+    }
+    private func keepUnreadable(_ url: URL, _ error: any Error) {
+        let name = url.lastPathComponent
+        do {
+            let kept = try UnreadableFile.setAside(url, at: clock())
+            loadProblem = "\(name) could not be read (\(error.localizedDescription)). "
+                + "It was kept as \(kept.lastPathComponent), and the destination history starts empty."
+        } catch {
+            savingBlocked = true
+            loadProblem = "\(name) could not be read and could not be moved aside (\(error.localizedDescription)). "
+                + "Destinations are not saved, so the file is not overwritten."
+        }
+        lastError = loadProblem
     }
 }
