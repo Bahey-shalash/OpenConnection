@@ -56,7 +56,7 @@ Parallels VM check from [Fix first](#fix-first); its unit tests pass but cannot 
 |---|---|---|---|
 | BUG-CLI-01 | `8ddbc13` | none possible without a live service (ClientService wraps a real `AgentClient`) | |
 | BUG-CORE-01 | `ad6cff0` | `LargeListMergeTests` (exact semantics, 20,000 into 20,000 in 1.7 s) | |
-| BUG-ACT-03 | `601dd0a` | `AlertShortcutsWhileTypingTests` | VM pending: typing a note needs a click in the VM |
+| BUG-ACT-03 | `601dd0a` | `AlertShortcutsWhileTypingTests` | VM passed: with the Notes field focused, f, o and d went into the note, the lifetime stayed "Until quit" and More Options stayed dimmed; back on Details, f set the lifetime to Forever |
 | BUG-UPD-01 | `89edae9` | `KeygenRefusesExistingKeyTests` | |
 | BUG-UPD-02 | `3bea9c3` | `RollbackAdmissionTests` | |
 | BUG-UPD-03 | `e6008ec` | `ReplayProtectionSurvivesBadStateFileTests` (a deleted file still looks like a first run; see SRP-UPD-02) | |
@@ -68,10 +68,10 @@ Parallels VM check from [Fix first](#fix-first); its unit tests pass but cannot 
 | BUG-CORE-02 | `919c53c` | `DNSBlockFollowsRuleRankingTests` (168 generated matcher and engine parity cases). Address allows are still not consulted: a DNS query has no resolved address | |
 | BUG-PLAT-02 | `06f291a` | `BridgeFailureBeforeHandlerTests` | VM passed: after `launchctl kickstart -k` of the daemon one flow failed open, and from 3 s on flows were decided again (the exact race cannot be forced by hand) |
 | BUG-PLAT-03 | `10bdcff` | `DualStackAndScopedFlowPolicyTests` (5 of 6 fail without the fix) | VM passed: in Silent Deny the kernel logged `CFM_OP_DROP` from the filter for TCP to `::ffff:9.9.9.9` and `::ffff:17.253.254.5` on an AF_INET6 socket (fail-open would PASS); flows to the scoped resolver `fe80::21c:42ff:fe00:18%en0` are decided by the local-network allow rule and appear in the traffic list |
-| BUG-ACT-01, BUG-MDL-11, BUG-ACT-02 | `704c8a6` | `LaunchStartsBackgroundWorkTests` | VM: with the menu bar item hidden an alert opened its window and the window closed when the alert went away (passed). Main window closed at launch: pending, needs a click in the VM |
+| BUG-ACT-01, BUG-MDL-11, BUG-ACT-02 | `704c8a6` | `LaunchStartsBackgroundWorkTests` | VM: with the menu bar item hidden an alert opened its window and the window closed when the alert went away (passed). Main window closed at launch: SwiftUI reopens the main window on relaunch, so that case cannot arise; launched hidden (`open -j`, no window), the app connected to the service at once (before the fix nothing started until the main window appeared). Gap, not a regression: an alert window opened while the app is hidden stays hidden, because nothing brings the app forward for an alert |
 
 VM checks ran on 28 October 2026 with the branch build (filter `20261028.1855`); the Xcode build of the new app entry
-point compiles. Seen in passing: the connection history and traffic list stop showing new connections from a process
+point compiles. Open from the checks: an alert should bring the app forward when it is hidden (part of the "alert with the app closed" decision). Seen in passing: the connection history and traffic list stop showing new connections from a process
 they already list (`prltoolsd`, even plain IPv4 to a new address), which is unrelated to the fixes and needs its own look.
 
 Not done in wave 0: the AppSettings sections that fail to decode when a field is added (noted under BUG-MDL-01), and
