@@ -20,9 +20,15 @@ public struct DNSBlockDecision: Equatable, Sendable {
 ///   exact name; names are lowercase ACE; entries a blocklist group disabled (`disabledDomains`, `disabledHosts`) are ignored by
 ///   reusing `PolicyEngine`'s own name list for the rule.
 /// - Whitelist behaviour: if any enabled allow rule with a domain or host destination matches the name (whatever process, port or
-///   transport it names), the name is not blocked here and the filter decides per connection. Allow rules with other destinations
-///   (any, IP, local network) are not consulted.
+///   transport it names), the name is not blocked here and the filter decides per connection.
+/// - Ranking: a deny counts only when the engine's own ranking (`PolicyEngine.outranksForCertain`, and the blocklist gateway
+///   `PolicyEngine.blocklistHitReplaces` for a blocklist entry) puts it above every allow or ask rule with an any destination, and
+///   every ask rule for the name, that may apply to the query. Such a rule may apply unless the query shows it cannot (another
+///   process or user, a lifetime that has ended); its ports, transport, helper and profile are unknown here, so they do not rule it out.
+///   Allow and ask rules with an address destination (IP, CIDR, local network, multicast, broadcast, Bonjour) are not consulted:
+///   they match by the address the answer would give, which the query does not carry (a documented exception to engine parity).
 /// Lookup is by dictionary over the name's label suffixes, so a list of hundreds of thousands of entries costs a few hash probes.
+/// The ranking is computed once per rule when the matcher is built, so a query only checks whether the outranking rules apply.
 public struct DNSBlockMatcher: Sendable {
     private struct Entry: Sendable {
         let id: String
@@ -31,7 +37,19 @@ public struct DNSBlockMatcher: Sendable {
         let process: IdentityPattern?
         let userID: UInt32?
         let lifetime: Lifetime?
+        /// Indices into `overrides` of the rules this entry does not outrank for certain.
+        let outrankedBy: [Int]
     }
+    /// An allow or ask rule that can outrank a deny: any destination, or (ask only) a host or domain listed in `askHosts`/`askDomains`.
+    private struct Override: Sendable {
+        let anyDestination: Bool
+        let process: IdentityPattern?
+        let userID: UInt32?
+        let lifetime: Lifetime?
+    }
+    private var overrides: [Override] = []
+    private var askHosts: [String: [Int]] = [:]
+    private var askDomains: [String: [Int]] = [:]
     private var denyHosts: [String: [Entry]] = [:]
     private var denyDomains: [String: [Entry]] = [:]
     private var allowHosts: [String: [Lifetime?]] = [:]
@@ -53,9 +71,38 @@ public struct DNSBlockMatcher: Sendable {
         let policy = engine.policy
         guard policy.filterEnabled != false else { return }
         let groups = Dictionary((policy.groups ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func live(_ rule: Rule) -> Bool {
+            rule.presentation == nil && rule.bpfTarget != true && rule.enabled != false && (rule.groupID.flatMap { groups[$0]?.enabled } ?? true)
+        }
+        // Allow and ask rules that the engine may rank above a deny for this name (see the type comment).
+        var overrideRules: [Rule] = []
+        for rule in policy.rules where rule.action != .deny && live(rule) && rule.direction != .incoming {
+            let kind = rule.destination?.kind ?? .any
+            let names = kind == .host || kind == .domain ? engine.effectiveDestinationNames(rule) : []
+            guard kind == .any || (rule.action == .ask && !names.isEmpty) else { continue }
+            let index = overrides.count
+            overrides.append(Override(anyDestination: kind == .any, process: rule.process, userID: rule.userID, lifetime: rule.lifetime))
+            overrideRules.append(rule)
+            for name in names {
+                if kind == .host { askHosts[name, default: []].append(index) } else { askDomains[name, default: []].append(index) }
+            }
+        }
+        // Blocklist entries rank by kind only (the gateway), so their list is computed once per kind.
+        var blocklistOutrankedBy: [DestinationKind: [Int]] = [:]
+        func outrankedBy(_ rule: Rule) -> [Int] {
+            guard !overrideRules.isEmpty else { return [] }
+            let blocklist = rule.groupID.flatMap { groups[$0]?.isBlocklist } == true
+            if blocklist, let kind = rule.destination?.kind, let known = blocklistOutrankedBy[kind] { return known }
+            // An error in the ranking keeps the override (conservative: the name is then resolved).
+            let result = overrideRules.indices.filter { index in
+                blocklist ? (try? engine.blocklistHitReplaces(overrideRules[index], entry: rule)) != true
+                          : (try? engine.outranksForCertain(rule, overrideRules[index])) != true
+            }
+            if blocklist, let kind = rule.destination?.kind { blocklistOutrankedBy[kind] = result }
+            return result
+        }
         for (position, rule) in policy.rules.enumerated() {
-            guard rule.presentation == nil, rule.bpfTarget != true, let destination = rule.destination, destination.kind == .host || destination.kind == .domain,
-                  rule.enabled != false, rule.groupID.flatMap({ groups[$0]?.enabled }) ?? true else { continue }
+            guard live(rule), let destination = rule.destination, destination.kind == .host || destination.kind == .domain else { continue }
             let names = engine.effectiveDestinationNames(rule)
             guard !names.isEmpty else { continue }
             switch rule.action {
@@ -68,7 +115,8 @@ public struct DNSBlockMatcher: Sendable {
             case .deny:
                 guard rule.ports == nil, rule.transport == nil, rule.protocolNumber == nil, rule.helper == nil, rule.profileID == nil,
                       rule.direction == nil || rule.direction == .outgoing else { continue }
-                let entry = Entry(id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID, lifetime: rule.lifetime)
+                let entry = Entry(id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID,
+                                  lifetime: rule.lifetime, outrankedBy: outrankedBy(rule))
                 for name in names {
                     if destination.kind == .host { denyHosts[name, default: []].append(entry) } else { denyDomains[name, default: []].append(entry) }
                 }
@@ -90,10 +138,19 @@ public struct DNSBlockMatcher: Sendable {
         for suffix in suffixes {
             if let allows = allowDomains[suffix], allows.contains(where: { Self.allowInEffect($0, process, now, bootID, loginSessionID) }) { return nil }
         }
+        // Ask rules for this name; together with the any-destination rules they may outrank a deny.
+        var askForName = askHosts[normalized] ?? []
+        if !askDomains.isEmpty { for suffix in suffixes { askForName += askDomains[suffix] ?? [] } }
+        func outranked(_ entry: Entry) -> Bool {
+            entry.outrankedBy.contains { index in
+                let override = overrides[index]
+                return (override.anyDestination || askForName.contains(index)) && Self.overrideMayApply(override, process, userID, now, bootID, loginSessionID)
+            }
+        }
         // Best candidate: exact host rules, then the longest domain suffix, then the earliest rule in list order (the engine's tie credit).
         var best: (host: Int, length: Int, order: Int, entry: Entry)?
         func consider(_ entries: [Entry]?, host: Int, length: Int) {
-            for entry in entries ?? [] where Self.denyApplies(entry, process, userID, now, bootID, loginSessionID) {
+            for entry in entries ?? [] where Self.denyApplies(entry, process, userID, now, bootID, loginSessionID) && !outranked(entry) {
                 let candidate = (host: host, length: length, order: -entry.position, entry: entry)
                 if let current = best, (current.host, current.length, current.order) >= (candidate.host, candidate.length, candidate.order) { continue }
                 best = candidate
@@ -129,6 +186,17 @@ public struct DNSBlockMatcher: Sendable {
         case .untilLogout, .untilLogin: return session != nil && lifetime.token == session
         case .untilRestart: return bootID != nil && lifetime.token == bootID
         }
+    }
+
+    /// An allow or ask rule that may outrank a deny counts unless the query shows it cannot apply: another process or user, or a
+    /// lifetime that has certainly ended. Trust is ignored as for an allow in the engine (conservative).
+    private static func overrideMayApply(_ override: Override, _ process: ProcessIdentity?, _ userID: UInt32?, _ now: Date, _ bootID: String?,
+                                         _ session: String?) -> Bool {
+        if let wanted = override.userID, let userID, wanted != userID { return false }
+        if let pattern = override.process, let process, !PolicyEngine.patternMatches(pattern, process, permitUnknownTrust: true, ignoreTrust: true) {
+            return false
+        }
+        return allowInEffect(override.lifetime, process, now, bootID, session)
     }
 
     /// An allow counts unless it has certainly ended; a token that cannot be checked counts (conservative).

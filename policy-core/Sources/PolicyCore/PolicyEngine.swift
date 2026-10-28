@@ -359,7 +359,7 @@ public struct PolicyEngine {
         let winners = try ordinary.filter { candidate in
             try !ordinary.contains { other in
                 guard other.id != candidate.id else { return false }
-                return try possibleOrderings(other, candidate) == [.above]
+                return try outranksForCertain(other, candidate)
             }
         }
         var outcomes: [Rule] = []
@@ -368,13 +368,7 @@ public struct PolicyEngine {
             outcomes = hits
         } else {
             for winner in winners {
-                // Sentinel rank differs from every supported ordinary endpoint, so unknown
-                // executable-pattern classification cannot affect this gateway comparison.
-                let projected = try projection(winner, primary: 1, via: 1)
-                let hit = try hits.filter { entry in
-                    try PrecedenceBlocklistGateway.shouldSearch(candidate: projected) &&
-                        PrecedenceBlocklistGateway.shouldPreserveSearchResult(candidate: projected, resultTag: blocklistTag(entry))
-                }
+                let hit = try hits.filter { try blocklistHitReplaces(winner, entry: $0) }
                 outcomes.append(contentsOf: hit.isEmpty ? [winner] : hit)
             }
         }
@@ -466,6 +460,19 @@ public struct PolicyEngine {
         guard let id = rule.groupID, let disabled = disabledEntries[id] else { return values }
         let skip = rule.destination?.kind == .host ? disabled.hosts : disabled.domains
         return values.filter { !skip.contains($0) }
+    }
+
+    /// Whether `lhs` ranks above `rhs` for every possible executable-pattern class: the test that drops an ordinary candidate.
+    /// Shared with `DNSBlockMatcher`, so the DNS proxy ranks rules as the filter does.
+    func outranksForCertain(_ lhs: Rule, _ rhs: Rule) throws -> Bool { try possibleOrderings(lhs, rhs) == [.above] }
+    /// Whether a blocklist hit of `entry`'s kind replaces the ordinary winner (the recovered gateway, rows 7 and 9).
+    /// Shared with `DNSBlockMatcher`.
+    func blocklistHitReplaces(_ winner: Rule, entry: Rule) throws -> Bool {
+        // Sentinel rank differs from every supported ordinary endpoint, so unknown
+        // executable-pattern classification cannot affect this gateway comparison.
+        let projected = try projection(winner, primary: 1, via: 1)
+        return try PrecedenceBlocklistGateway.shouldSearch(candidate: projected) &&
+            PrecedenceBlocklistGateway.shouldPreserveSearchResult(candidate: projected, resultTag: blocklistTag(entry))
     }
 
     private func possibleOrderings(_ lhs: Rule, _ rhs: Rule) throws -> Set<PrecedenceRuleOrdering> {
