@@ -56,6 +56,26 @@ public struct PersistedState: Codable, Sendable {
 public protocol ConfigurationPersisting: Sendable {
     func load() throws -> PersistedState?
     func save(_ state: PersistedState) throws
+    /// Moves what `load()` could not read out of the way, so that the next `save` does not destroy it. Returns where it went,
+    /// or nil when this storage has nothing it can move.
+    func setAsideUnreadable(at date: Date) throws -> URL?
+}
+extension ConfigurationPersisting {
+    public func setAsideUnreadable(at date: Date) throws -> URL? { nil }
+}
+
+/// Keeps a file that could not be read: renames it next to itself as `<name>.unreadable-<UTC time>`, never over an older copy.
+enum UnreadableFile {
+    static func setAside(_ url: URL, at date: Date) throws -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "UTC"); formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        let name = url.lastPathComponent + ".unreadable-" + formatter.string(from: date)
+        let directory = url.deletingLastPathComponent()
+        var target = directory.appendingPathComponent(name), copy = 2
+        while FileManager.default.fileExists(atPath: target.path) { target = directory.appendingPathComponent("\(name)-\(copy)"); copy += 1 }
+        try FileManager.default.moveItem(at: url, to: target)
+        return target
+    }
 }
 public struct InMemoryPersistence: ConfigurationPersisting {
     public init() {}
@@ -76,6 +96,10 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(state).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+    public func setAsideUnreadable(at date: Date) throws -> URL? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try UnreadableFile.setAside(url, at: date)
     }
 }
 
@@ -106,6 +130,8 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     public var settings: AppSettings { didSet { editingLocked = !settings.security.allowRuleEditing; persist() } }
     public var markNewRulesUnapproved: Bool { settings.advanced.markNewRulesUnapproved }
     private let persistence: any ConfigurationPersisting
+    /// The saved file could not be read and could not be moved aside, so nothing is written over it.
+    @ObservationIgnored private var savingBlocked = false
     private let clock: @Sendable () -> Date
 
     // MARK: service-backed mode
@@ -151,14 +177,38 @@ public struct JSONFilePersistence: ConfigurationPersisting {
 
     public init(persistence: any ConfigurationPersisting = InMemoryPersistence(), clock: @escaping @Sendable () -> Date = { Date() }) {
         self.persistence = persistence; self.clock = clock
-        if let state = try? persistence.load() {
+        var state: PersistedState?
+        var problem: String?
+        do { state = try persistence.load() }
+        catch {
+            // A file that exists but cannot be read is not a first run: keep it, and never save over it.
+            let notice = Self.unreadableNotice(error, persistence: persistence, at: clock())
+            problem = notice.message; savingBlocked = notice.blocksSaving
+        }
+        if let state {
             policy = state.configuration.policy; profiles = state.configuration.profiles
             ruleMetadata = state.ruleMetadata; groupMetadata = state.groupMetadata
             activeProfileID = state.activeProfileID; settings = state.settings
         } else {
             policy = Policy(rules: []); profiles = []; ruleMetadata = [:]; groupMetadata = [:]; activeProfileID = nil; settings = AppSettings()
         }
+        lastError = problem
         editingLocked = !settings.security.allowRuleEditing
+    }
+
+    /// What to tell the user when the saved configuration could not be read, and whether saving must stay off.
+    private static func unreadableNotice(_ error: any Error, persistence: any ConfigurationPersisting, at date: Date) -> (message: String, blocksSaving: Bool) {
+        let reason = error.localizedDescription
+        do {
+            if let kept = try persistence.setAsideUnreadable(at: date) {
+                return ("The saved configuration could not be read (\(reason)). "
+                        + "It was kept as \(kept.lastPathComponent), and OpenConnection started with an empty one.", false)
+            }
+        } catch {
+            return ("The saved configuration could not be read (\(reason)) and could not be moved aside (\(error.localizedDescription)). "
+                    + "Changes are not saved, so the file is not overwritten.", true)
+        }
+        return ("The saved configuration could not be read (\(reason)). Changes are not saved, so the file is not overwritten.", true)
     }
 
     /// Text that marks a rule made by an alert that answered itself.
@@ -421,6 +471,7 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     }
     public func persist() {
         if isRemote { if !applyingRemote { scheduleSettingsPush() }; return }
+        guard !savingBlocked else { return }
         do { try persistence.save(snapshot()) } catch { lastError = "Could not save configuration: \(error.localizedDescription)" }
     }
 }

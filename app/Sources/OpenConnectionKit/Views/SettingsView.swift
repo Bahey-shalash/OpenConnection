@@ -141,6 +141,7 @@ struct GeneralPane: View {
         @Bindable var store = model.store
         PaneScaffold(model: model, height: 600) {
             grid {
+                if let problem = store.lastError { Banner(text: problem, tint: .red) }
                 SettingsRow(label: "Network Filter", detail: model.filterEnabled ? "Network connections are filtered according to the set of rules." : "No rules are applied while the filter is off.") {
                     OnOffSwitch(title: "Network Filter", isOn: Binding(get: { model.filterEnabled }, set: { model.filterEnabled = $0 }))
                 }
