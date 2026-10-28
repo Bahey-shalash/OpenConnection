@@ -123,7 +123,8 @@ struct LSBackupReader {
                 versionMismatch = LSBackupVersionMismatch(found: found, expected: LSBackup.writerBundleVersion)
                 findings.add(
                     .versionMismatch, path: "bundleVersion", key: "bundleVersion",
-                    "written by build \(found), but this codec follows build \(LSBackup.writerBundleVersion) (\(found < LSBackup.writerBundleVersion ? "an older" : "a newer") writer); read as far as the known keys allow"
+                    "written by build \(found), but this codec follows build \(LSBackup.writerBundleVersion) "
+                        + "(\(found < LSBackup.writerBundleVersion ? "an older" : "a newer") writer); read as far as the known keys allow"
                 )
             }
         } else {
@@ -309,7 +310,8 @@ struct LSBackupReader {
                     rule.action = action
                     findings.add(
                         .assumption, path: path + ".action", key: "action", scope: scope + ".action#int",
-                        "action given as a number was read with the recovered raw values (None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, Notify 5, PlaySound 6)"
+                        "action given as a number was read with the recovered raw values (None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, "
+                            + "Notify 5, PlaySound 6)"
                     )
                 } else {
                     rule.action = .none

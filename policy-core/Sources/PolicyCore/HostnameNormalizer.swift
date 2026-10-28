@@ -15,7 +15,8 @@ public enum HostnameNormalizer {
 
     /// Human-readable record of the mapping options in effect.
     public static let profile =
-        "IDNA-2003 style: NFKC, lowercase with sharp-s and final-sigma folds, U+3002/U+FF0E/U+FF61 as '.', nameprep map-to-nothing characters removed, no bidi checks; trailing dot significant unless stripOne is requested"
+        "IDNA-2003 style: NFKC, lowercase with sharp-s and final-sigma folds, U+3002/U+FF0E/U+FF61 as '.', nameprep map-to-nothing characters "
+        + "removed, no bidi checks; trailing dot significant unless stripOne is requested"
     public static let maximumNameBytes = 253
     public static let maximumLabelBytes = 63
 

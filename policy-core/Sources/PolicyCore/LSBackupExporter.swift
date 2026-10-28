@@ -50,7 +50,8 @@ struct LSBackupExporter {
         if differing {
             findings.add(
                 .lossy, path: "groups", key: "disabledDomainsInLists",
-                "the backup keeps one disabled-entry list for all blocklists, but these blocklists disable different entries; the union was written, so a restore disables an entry in every blocklist that has it"
+                "the backup keeps one disabled-entry list for all blocklists, but these blocklists disable different entries; the union was "
+                    + "written, so a restore disables an entry in every blocklist that has it"
             )
         }
 
@@ -307,7 +308,8 @@ struct LSBackupExporter {
                 } else {
                     findings.add(
                         .lossy, path: path, key: "lifetime", scope: "lifetime.token",
-                        "a rule tied to a process, login session or boot is written without its token; the vendor's start-up sweep removes such rules, and this codec's import does too"
+                        "a rule tied to a process, login session or boot is written without its token; the vendor's start-up sweep removes such "
+                            + "rules, and this codec's import does too"
                     )
                 }
             } else {

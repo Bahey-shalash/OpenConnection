@@ -326,7 +326,8 @@ public struct PolicyEngine {
                         : "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)")
             } else if mode == .silentAllow, action == .allow, status == .operationMode, !options.alertOnUnsatisfiedStoredRequirement {
                 limitations.append(
-                    "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)"
+                    "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it "
+                        + "(spec row 21, Medium)"
                 )
             }
             let alternates = (combined == .ask || combined == .noMatch) ? primary.alternates : []

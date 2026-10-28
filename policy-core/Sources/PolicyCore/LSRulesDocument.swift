@@ -210,7 +210,8 @@ enum LSRulesSyntax {
     // Hostnames
 
     /// Canonical form: lowercase ACE (punycode for internationalised names, spec row 10) with one trailing root dot
-    /// removed (a clone choice, spec row 24: the vendor keeps the dot). nil when not an acceptable hostname. Underscores are kept, because vendor rules can hold them.
+    /// removed (a clone choice, spec row 24: the vendor keeps the dot). nil when not an acceptable hostname. Underscores are kept, because
+    /// vendor rules can hold them.
     static func canonicalHostname(_ raw: String) -> String? {
         guard let name = HostnameNormalizer.aceName(raw, trailingDot: .stripOne), IPAddress(name) == nil else { return nil }
         return name
@@ -310,7 +311,8 @@ enum LSRulesSyntax {
         if !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }) {
             guard let parsed = UInt8(value) else {
                 throw PolicyError.invalid(
-                    "protocol number \"\(value)\" is outside 0...255 (the vendor would store a protocol above 255 as any protocol, so it is rejected instead of silently widened)"
+                    "protocol number \"\(value)\" is outside 0...255 (the vendor would store a protocol above 255 as any protocol, so it is "
+                        + "rejected instead of silently widened)"
                 )
             }
             number = parsed

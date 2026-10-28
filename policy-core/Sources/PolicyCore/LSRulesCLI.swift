@@ -103,7 +103,8 @@ public enum LSRulesCLI {
             let merged = try LSRulesImporter.apply(result, to: existing, strategy: strategy)
             let encoded = try encodePolicy(merged)
             var text =
-                "imported \(result.report.importedRuleCount) of \(result.report.sourceRuleCount) rule(s) into group \(groupID) (\(strategy.rawValue)); \(result.report.skippedRuleCount) skipped\n"
+                "imported \(result.report.importedRuleCount) of \(result.report.sourceRuleCount) rule(s) into group \(groupID) "
+                + "(\(strategy.rawValue)); \(result.report.skippedRuleCount) skipped\n"
                 + reportText(result.report.findings)
             try writeReport(result.report, parsed.values["--report"])
             if let output = parsed.values["--output"] {

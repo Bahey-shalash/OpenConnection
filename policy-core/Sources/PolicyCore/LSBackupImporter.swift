@@ -54,7 +54,8 @@ struct LSBackupImporter {
         if ignoredLists {
             findings.add(
                 .lossy, path: "profiles", key: "ruleGroupsToActivate",
-                "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: a clone profile only selects the rules that name it"
+                "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: a clone profile only "
+                    + "selects the rules that name it"
             )
         }
         if ignoredDNS {
@@ -427,7 +428,8 @@ struct LSBackupImporter {
             let kind = LifetimeKind(vendorStoredValue: source.lifetime)!
             return skip(
                 .sweptTemporary, path, "lifetime",
-                "lifetime \(source.lifetime) (\(kind.rawValue)) is tied to a process, login session or boot that no longer exists; the vendor's start-up sweep removes it too"
+                "lifetime \(source.lifetime) (\(kind.rawValue)) is tied to a process, login session or boot that no longer exists; the vendor's "
+                    + "start-up sweep removes it too"
             )
         default: return skip(.unsupported, path, "lifetime", "unknown lifetime value \(source.lifetime)")
         }

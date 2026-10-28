@@ -21,7 +21,8 @@ if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "lsrules" {
 do {
     guard CommandLine.arguments.count == 2 else {
         throw PolicyError.invalid(
-            "Usage: connection-policy input.json (synthetic flow evaluation; does not filter traffic)\n       connection-policy lsrules validate|import|export ... (run `connection-policy lsrules` for help)"
+            "Usage: connection-policy input.json (synthetic flow evaluation; does not filter traffic)\n       connection-policy lsrules "
+                + "validate|import|export ... (run `connection-policy lsrules` for help)"
         )
     }
     let decoder = JSONDecoder()

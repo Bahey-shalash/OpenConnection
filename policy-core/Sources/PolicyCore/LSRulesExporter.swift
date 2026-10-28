@@ -44,7 +44,8 @@ public enum LSRulesExporter {
                 LSRulesFinding(
                     kind: .note, path: "group \(groupID)", key: "direction",
                     message:
-                        "\(anyDirectionBlocklistEntries) blocklist entr\(anyDirectionBlocklistEntries == 1 ? "y has" : "ies have") no direction; the denied-remote-* short form is an outgoing deny, so it was written that way"
+                        "\(anyDirectionBlocklistEntries) blocklist entr\(anyDirectionBlocklistEntries == 1 ? "y has" : "ies have") no direction; "
+                        + "the denied-remote-* short form is an outgoing deny, so it was written that way"
                 ))
         }
 
@@ -188,7 +189,8 @@ public enum LSRulesExporter {
                 blockers.append(
                     (
                         "direction",
-                        ".lsrules has no \"any direction\" value, and writing one direction would change what the rule matches (use the split option to write both)"
+                        ".lsrules has no \"any direction\" value, and writing one direction would change what the rule matches (use the split "
+                            + "option to write both)"
                     ))
             }
         }

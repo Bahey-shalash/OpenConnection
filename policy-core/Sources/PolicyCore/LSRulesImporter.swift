@@ -222,7 +222,8 @@ public enum LSRulesImporter {
                 LSRulesFinding(
                     kind: .note, path: path,
                     message:
-                        "hostname and domain rules match only outgoing connections, because the remote name of an incoming connection is not known reliably; this incoming rule can never match"
+                        "hostname and domain rules match only outgoing connections, because the remote name of an incoming connection is not known "
+                        + "reliably; this incoming rule can never match"
                 ))
         }
         return rule
@@ -317,7 +318,8 @@ struct LSRulesParser {
             guard let name = canonical(entry) else {
                 issue(
                     "\(key)[\(index)]",
-                    "\"\(entry)\" is not a valid \(key.hasSuffix("domains") ? "domain name" : "hostname") (letters, digits, hyphens or underscores, internationalised names are converted to punycode; give IP addresses in denied-remote-addresses)"
+                    "\"\(entry)\" is not a valid \(key.hasSuffix("domains") ? "domain name" : "hostname") (letters, digits, hyphens or "
+                        + "underscores, internationalised names are converted to punycode; give IP addresses in denied-remote-addresses)"
                 )
                 continue
             }
@@ -351,7 +353,8 @@ struct LSRulesParser {
                 LSRulesFinding(
                     kind: .extensionSyntax, path: key,
                     message:
-                        "\(cidr) CIDR entr\(cidr == 1 ? "y" : "ies") accepted although the documentation describes only single addresses and dash ranges; stored as inclusive ranges"
+                        "\(cidr) CIDR entr\(cidr == 1 ? "y" : "ies") accepted although the documentation describes only single addresses and dash "
+                        + "ranges; stored as inclusive ranges"
                 ))
         }
         return result.sorted(by: LSRulesSyntax.intervalPrecedes).map(LSRulesSyntax.intervalString)
@@ -497,7 +500,8 @@ struct LSRulesParser {
                 guard let normalized = LSRulesSyntax.canonicalHostname(name) else {
                     issue(
                         names.count == 1 && value.kindName == "string" ? keyPath : "\(keyPath)[\(index)]",
-                        "\"\(name)\" is not a valid \(key == "remote-domains" ? "domain name" : "hostname") (letters, digits, hyphens or underscores, internationalised names are converted to punycode; give IP addresses in remote-addresses)"
+                        "\"\(name)\" is not a valid \(key == "remote-domains" ? "domain name" : "hostname") (letters, digits, hyphens or "
+                            + "underscores, internationalised names are converted to punycode; give IP addresses in remote-addresses)"
                     )
                     continue
                 }
