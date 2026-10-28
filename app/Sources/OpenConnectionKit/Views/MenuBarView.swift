@@ -30,15 +30,9 @@ public struct MenuBarLabel: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: statusDescription))
-        // The label lives as long as the app, so it opens and closes the alert window as alerts come and go.
-        .onChange(of: model.alerts.nextKind) { old, new in
-            if new != nil, old == nil { openWindow(id: "alert") } else if new == nil { dismissWindow(id: "alert") }
-        }
-        .task {
-            model.windowOpener = { openWindow(id: $0) }
-            model.applyHotKeys()
-            if model.alerts.nextKind != nil { openWindow(id: "alert") }
-        }
+        // The scenes attach the window actions and the model opens the alert window and registers shortcuts at launch. This
+        // only repeats the attach, which replaces the actions and starts nothing.
+        .task { model.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }
     }
     private var statusDescription: String {
         if !model.filterEnabled { return String(localized: "OpenConnection, network filter off") }

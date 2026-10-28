@@ -1,30 +1,52 @@
 import SwiftUI
 import PolicyCore
 
-/// All windows of the application. The executable target only declares `@main` and returns this.
+/// All windows of the application. The executable target declares `@main` and an app delegate that builds the model once with
+/// `makeModel`, starts it at launch with `launch` and passes it here.
 public struct OpenConnectionScenes: Scene {
-    @State private var model: AppModel
+    private let model: AppModel
     private let start: String?
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
+    /// Builds the one model of the process. Call it once, from the app delegate: SwiftUI re-runs the App's body and this
+    /// type's initializer, and every model built there would start its own polling connection.
     /// `activatorFactory` builds the real system-extension controller. It is called only when the user asks to install or activate.
-    public init(activatorFactory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil) {
+    public static func makeModel(activatorFactory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil) -> AppModel {
         RegistrableDomain.loadBundledIfAvailable()
-        let paneName = ProcessInfo.processInfo.environment["OPENCONNECTION_SETTINGS_PANE"]
-        let env = ProcessInfo.processInfo.environment
         let model = AppModel(persistence: AppModel.defaultPersistence(), updater: PackageUpdater.make(), destinationLogURL: DestinationLog.defaultURL)
         if let activatorFactory { model.installActivatorFactory { activatorFactory(model) } }
-        if let paneName, let pane = SettingsPane(rawValue: paneName) { model.settingsPane = pane }
-        _model = State(initialValue: model)
-        start = env["OPENCONNECTION_START_SECTION"]
+        if let paneName = ProcessInfo.processInfo.environment["OPENCONNECTION_SETTINGS_PANE"], let pane = SettingsPane(rawValue: paneName) {
+            model.settingsPane = pane
+        }
+        return model
+    }
+
+    /// Starts the background work at launch, from the app delegate, whatever windows or menu bar items exist. Idempotent.
+    public static func launch(_ model: AppModel) {
+        let env = ProcessInfo.processInfo.environment
+        // Checks in a test machine: the same requests as the Install and Activate buttons, e.g. "filterExtension,dnsProxy".
+        let activate = (env["OPENCONNECTION_ACTIVATE"] ?? "").split(separator: ",").compactMap { ActivationComponent(rawValue: String($0)) }
+        guard model.start(activating: activate) else { return }
+        if env["OPENCONNECTION_DEMO"] == "1" { Task { await Demo.populate(model) } }
+    }
+
+    public init(model: AppModel) {
+        self.model = model
+        start = ProcessInfo.processInfo.environment["OPENCONNECTION_START_SECTION"]
     }
 
     public var body: some Scene {
+        Group { windows }
+            // The scene, not a window or the menu bar label, hands the window actions to the model when the app starts.
+            .onChange(of: ObjectIdentifier(model), initial: true) { [open = openWindow, dismiss = dismissWindow, model] _, _ in
+                model.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
+            }
+    }
+
+    @SceneBuilder private var windows: some Scene {
         Window("OpenConnection", id: "main") {
-            MainWindowView(model: model, start: start).onAppear { model.startBackgroundTasks(); model.connectToInstalledService(); if ServiceConnection.signingTeam() == nil { model.installBuiltInBlocklistsOnce() }; Task {
-                    await model.activation.refreshFromSystem()
-                    // Checks in a test machine: the same requests as the Install and Activate buttons, e.g. "filterExtension,dnsProxy".
-                    for name in (ProcessInfo.processInfo.environment["OPENCONNECTION_ACTIVATE"] ?? "").split(separator: ",") { if let c = ActivationComponent(rawValue: String(name)) { await model.activation.activate(c) } }
-                }; if ProcessInfo.processInfo.environment["OPENCONNECTION_DEMO"] == "1" { Task { await Demo.populate(model) } } }
+            MainWindowView(model: model, start: start)
         }
         .defaultSize(width: 1180, height: 720)
         .commands { AboutCommand(); ProtectionCommands(model: model) }

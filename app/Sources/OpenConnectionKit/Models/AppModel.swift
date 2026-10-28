@@ -39,6 +39,8 @@ import AppKit
     /// An address from a subscribe link, offered to the Subscriptions page.
     public var pendingSubscriptionURL: URL?
     public let hotKeys: HotKeyCoordinator
+    /// Opens and closes the alert window as alerts come and go, with or without the menu bar item.
+    public let alertWindow: AlertWindowPresenter
 
     public init(persistence: any ConfigurationPersisting = InMemoryPersistence(), activator: (any SystemExtensionActivating)? = nil, activatorFactory: (@MainActor () -> any SystemExtensionActivating)? = nil, dnsTester: any DNSLookupTesting = UnavailableDNSLookupTester(), updater: any SoftwareUpdating = UnconfiguredUpdater(), fetcher: any SubscriptionFetching = UnavailableSubscriptionFetcher(), notifier: (any UserNotifying)? = nil, hotKeyRegistrar: (any HotKeyRegistering)? = nil, adminAuthorizer: any AdminAuthorizing = SystemAdminAuthorizer(), backupVault: (any BackupVaulting)? = nil, destinationLogURL: URL? = nil) {
         store = RuleStore(persistence: persistence)
@@ -54,7 +56,14 @@ import AppKit
         self.dnsTester = dnsTester; self.updates = UpdateModel(store: store, updater: updater)
         backup = BackupController(store: store, authorizer: adminAuthorizer, vault: backupVault ?? DirectoryBackupVault(directory: Self.defaultBackupDirectory()))
         self.fetcher = fetcher
+        alertWindow = AlertWindowPresenter(kind: { [alerts] in alerts.nextKind })
         wire()
+    }
+    /// Gives the model the host's window actions, used by links, shortcuts and the alert window. The scenes call it at launch;
+    /// a window may call it again, which only replaces the actions.
+    public func attachWindows(open: @escaping (String) -> Void, dismiss: @escaping (String) -> Void) {
+        windowOpener = open
+        alertWindow.attach(open: open, dismiss: dismiss)
     }
     /// Registers the saved global shortcuts. Call at launch and after the shortcuts change.
     public func applyHotKeys() {
@@ -156,10 +165,26 @@ import AppKit
         activation.setFactory(factory)
     }
     private var ticker: Task<Void, Never>?
-    /// One shared one-second heartbeat for alert countdowns and expiry of temporary rules. Idempotent.
-    /// A signed build talks to the policy service installed next to it, as the vendor's app does; nothing to type in. Called when
-    /// the main window appears, never from an initializer: SwiftUI re-runs the App's initializers and every throwaway model would
-    /// start its own polling connection (seen in the VM as a busy app with an empty window).
+    private var started = false
+    /// Starts the background work: the ticker, the installed service's connection, the built-in lists of an unsigned build, the
+    /// global shortcuts and the extension status, then the requested activations. Called once at launch by the app delegate,
+    /// never by a window, so it runs with the main window closed and the menu bar item hidden. Returns false when already started.
+    @discardableResult public func start(activating components: [ActivationComponent] = []) -> Bool {
+        guard !started else { return false }
+        started = true
+        startBackgroundTasks()
+        connectToInstalledService()
+        if ServiceConnection.signingTeam() == nil { installBuiltInBlocklistsOnce() }
+        applyHotKeys()
+        Task {
+            await activation.refreshFromSystem()
+            for component in components { await activation.activate(component) }
+        }
+        return true
+    }
+    /// A signed build talks to the policy service installed next to it, as the vendor's app does; nothing to type in. Called by
+    /// `start()`, never from an initializer: SwiftUI re-runs the App's initializers and every throwaway model would start its own
+    /// polling connection (seen in the VM as a busy app with an empty window).
     public func connectToInstalledService() {
         guard !service.authenticated, !service.busy, !service.configured, let team = ServiceConnection.signingTeam(),
               service.useInstalledService(team: team) else { return }
@@ -173,6 +198,9 @@ import AppKit
         do { try store.installMissingBuiltInBlocklists(from: directory); store.settings.general.builtInBlocklistsInstalled = true }
         catch { notice = tr("The built-in telemetry blocklists could not be added:") + " \(error)" }
     }
+    /// True once the one-second ticker runs.
+    public var backgroundTasksRunning: Bool { ticker != nil }
+    /// One shared one-second heartbeat for alert countdowns and expiry of temporary rules. Idempotent.
     public func startBackgroundTasks() {
         guard ticker == nil else { return }
         ticker = Task { [weak self] in

@@ -28,6 +28,7 @@ private struct SidebarRow: View {
 public struct MainWindowView: View {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
     @State private var selection: MainSelection
     @State private var ruleScope: RuleSidebarItem = .all
@@ -113,7 +114,7 @@ public struct MainWindowView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openConnectionShowRules)) { n in model.ruleSearchRequest = n.object as? String; go(.rules(.all)) }
         .onOpenURL { model.handle($0) }
         .onAppear {
-            model.windowOpener = { openWindow(id: $0) }; model.settingsOpener = { openSettings() }
+            model.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }); model.settingsOpener = { openSettings() }
             if !store.settings.general.welcomeShown && ProcessInfo.processInfo.environment["OPENCONNECTION_NO_TOUR"] == nil { showTour = true }
             // Used by verification runs to open the secondary windows without clicking the menu bar.
             for id in (ProcessInfo.processInfo.environment["OPENCONNECTION_OPEN_WINDOWS"] ?? "").split(separator: ",") { if id == "settings" { openSettings() } else { openWindow(id: String(id)) } }

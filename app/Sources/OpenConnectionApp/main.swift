@@ -7,7 +7,8 @@ import DNSResolver
 #endif
 
 @main struct OpenConnectionApp: App {
-    var body: some Scene { OpenConnectionScenes(activatorFactory: Self.factory) }
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    var body: some Scene { OpenConnectionScenes(model: delegate.model) }
 
     #if canImport(DNSResolver)
     static let factory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = { model in
@@ -20,4 +21,11 @@ import DNSResolver
     #else
     static let factory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil
     #endif
+}
+
+/// Owns the one model of the process (SwiftUI creates the delegate once) and starts its background work when the app has
+/// launched, whether or not the main window or the menu bar item is shown.
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = OpenConnectionScenes.makeModel(activatorFactory: OpenConnectionApp.factory)
+    func applicationDidFinishLaunching(_ notification: Notification) { OpenConnectionScenes.launch(model) }
 }
