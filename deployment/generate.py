@@ -10,6 +10,9 @@ The script writes, relative to this folder:
   OpenConnection.xcodeproj/project.pbxproj after XcodeGen has written it;
 - OpenConnection.xcworkspace/contents.xcworkspacedata.
 
+With --output-directory (hidden from --help, used by the deployment tests) it writes only Config/ and project.json,
+into that folder, and runs nothing else.
+
 These files decide what the shipped firewall trusts: bundle identifiers, Mach service names, the team the
 daemon pins, and the entitlements. A one-character change here changes who the daemon accepts, so every value
 is written out in full in the function that owns that file.
@@ -72,6 +75,9 @@ def build_argument_parser():
     parser.add_argument('--no-endpoint-security', action='store_true')
     # macOS replaces an installed system extension only when CFBundleVersion increases; build.py passes a timestamp.
     parser.add_argument('--build-number', default='1')
+    # Tests: write Config/ and project.json into this folder and stop, with no XcodeGen run and no project patch.
+    # Hidden from --help, which stays as it was.
+    parser.add_argument('--output-directory', type=Path, help=argparse.SUPPRESS)
     return parser
 
 
@@ -297,27 +303,29 @@ def daemon_settings_template(team):
 # Writing Config/
 # ---------------------------------------------------------------------------------------------------------------------
 
-def write_plist(file_name, value):
+def write_plist(config_directory, file_name, value):
     """Write one XML property list into Config/ with sorted keys, so the output does not depend on dict order."""
-    (CONFIG_DIRECTORY / file_name).write_bytes(plistlib.dumps(value, sort_keys=True))
+    (config_directory / file_name).write_bytes(plistlib.dumps(value, sort_keys=True))
 
 
-def write_config_files(build_number, signing, team):
-    """Write every file in Config/. The Endpoint Security files are written even when that extension is left out."""
-    write_plist('AppInfo.plist', app_info(build_number))
-    write_plist('FilterInfo.plist', filter_info(build_number))
-    write_plist('EndpointSecurityInfo.plist', endpoint_security_info(build_number))
-    write_plist('DaemonInfo.plist', daemon_info(build_number))
-    write_plist('CLIInfo.plist', command_line_tool_info(build_number))
+def write_config_files(config_directory, build_number, signing, team):
+    """Write every file in Config/, creating the folder (it is git-ignored, so a fresh clone has none). The Endpoint
+    Security files are written even when that extension is left out."""
+    config_directory.mkdir(parents=True, exist_ok=True)
+    write_plist(config_directory, 'AppInfo.plist', app_info(build_number))
+    write_plist(config_directory, 'FilterInfo.plist', filter_info(build_number))
+    write_plist(config_directory, 'EndpointSecurityInfo.plist', endpoint_security_info(build_number))
+    write_plist(config_directory, 'DaemonInfo.plist', daemon_info(build_number))
+    write_plist(config_directory, 'CLIInfo.plist', command_line_tool_info(build_number))
 
     template_team = team or PLACEHOLDER_TEAM
     template_text = json.dumps(daemon_settings_template(template_team), indent=2, sort_keys=True) + '\n'
-    (CONFIG_DIRECTORY / 'DaemonSettings.template.json').write_text(template_text)
+    (config_directory / 'DaemonSettings.template.json').write_text(template_text)
 
-    write_plist('App.entitlements', app_entitlements(signing))
-    write_plist('Filter.entitlements', filter_entitlements(signing))
-    write_plist('EndpointSecurity.entitlements', endpoint_security_entitlements())
-    write_plist('local.openconnection.policy.plist', launchd_job())
+    write_plist(config_directory, 'App.entitlements', app_entitlements(signing))
+    write_plist(config_directory, 'Filter.entitlements', filter_entitlements(signing))
+    write_plist(config_directory, 'EndpointSecurity.entitlements', endpoint_security_entitlements())
+    write_plist(config_directory, 'local.openconnection.policy.plist', launchd_job())
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -669,9 +677,14 @@ def xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed):
     }
 
 
+def write_project_spec(path, spec):
+    """Write project.json. Key order matters, so it is not sorted."""
+    path.write_text(json.dumps(spec, indent=2) + '\n')
+
+
 def write_project_spec_and_generate(spec):
     """Write project.json and let XcodeGen turn it into OpenConnection.xcodeproj."""
-    PROJECT_SPEC_PATH.write_text(json.dumps(spec, indent=2) + '\n')
+    write_project_spec(PROJECT_SPEC_PATH, spec)
     subprocess.run(['xcodegen', 'generate', '--spec', str(PROJECT_SPEC_PATH), '--project', str(ROOT)], check=True, cwd=ROOT)
 
 
@@ -800,8 +813,14 @@ def main():
     include_endpoint_security = not arguments.no_endpoint_security
     include_geo_seed = GEO_SEED_PATH.is_file()
 
+    if arguments.output_directory:
+        arguments.output_directory.mkdir(parents=True, exist_ok=True)
+        write_config_files(arguments.output_directory / 'Config', arguments.build_number, arguments.signing, team)
+        write_project_spec(arguments.output_directory / 'project.json', xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed))
+        return 0
+
     try:
-        write_config_files(arguments.build_number, arguments.signing, team)
+        write_config_files(CONFIG_DIRECTORY, arguments.build_number, arguments.signing, team)
         write_project_spec_and_generate(xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed))
         patch_project_file(copy_phase_specs(include_endpoint_security, include_geo_seed))
         write_workspace()
