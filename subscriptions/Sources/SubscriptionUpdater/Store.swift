@@ -6,14 +6,19 @@ import PolicyCore
 /// Layout: `subscriptions.json` (records) and `last-good/<sha256(id)>.json` (last accepted rules per subscription).
 /// Single-writer by design; not a cross-process transaction.
 public final class SubscriptionStore: @unchecked Sendable {
-    struct Envelope: Codable { var version: Int; var records: [SubscriptionRecord] }
+    struct Envelope: Codable {
+        var version: Int
+        var records: [SubscriptionRecord]
+    }
     public static let formatVersion = 1
     private let directory: URL
     private let lock = NSLock()
 
     public init(directory: URL) throws {
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else { throw PolicyError.invalid("The online list directory must exist") }
+        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else {
+            throw PolicyError.invalid("The online list directory must exist")
+        }
         self.directory = directory
     }
 
@@ -24,7 +29,8 @@ public final class SubscriptionStore: @unchecked Sendable {
     }
 
     public func load() throws -> [SubscriptionRecord] {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return try loadLocked()
     }
     private func loadLocked() throws -> [SubscriptionRecord] {
@@ -37,7 +43,8 @@ public final class SubscriptionStore: @unchecked Sendable {
     /// Read-modify-write under one lock.
     @discardableResult
     public func mutate<T>(_ body: (inout [SubscriptionRecord]) throws -> T) throws -> T {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         var records = try loadLocked()
         let result = try body(&records)
         try write(Envelope(version: Self.formatVersion, records: records), to: recordsURL)
@@ -45,17 +52,20 @@ public final class SubscriptionStore: @unchecked Sendable {
     }
 
     public func saveLastGood(_ rules: [Rule], id: String) throws {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         try write(rules, to: lastGoodURL(id))
     }
     public func loadLastGood(id: String) throws -> [Rule]? {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         let url = lastGoodURL(id)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return try Self.decoder.decode([Rule].self, from: Data(contentsOf: url))
     }
     public func removeLastGood(id: String) throws {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         let url = lastGoodURL(id)
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
@@ -65,6 +75,15 @@ public final class SubscriptionStore: @unchecked Sendable {
         try Self.encoder.encode(value).write(to: url, options: [.atomic])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
-    private static var encoder: JSONEncoder { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .prettyPrinted]; e.dateEncodingStrategy = .iso8601; return e }
-    private static var decoder: JSONDecoder { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }
+    private static var encoder: JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys, .prettyPrinted]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }
+    private static var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
 }

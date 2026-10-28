@@ -9,33 +9,35 @@ final class ListFormatTests: XCTestCase {
 
     func testAdblockBasicBlockCommentsHeaderAndCosmetic() throws {
         let list = """
-        [Adblock Plus 2.0]
-        ! Title: Example
-        ||ads.example.com^
-        ||tracker.example.net^$important
-        example.org##.banner
-        ##.sponsored
-        example.com#@#.ok
-        #?#div:has(.ad)
-        ||Mixed.CASE.example^
-        """
+            [Adblock Plus 2.0]
+            ! Title: Example
+            ||ads.example.com^
+            ||tracker.example.net^$important
+            example.org##.banner
+            ##.sponsored
+            example.com#@#.ok
+            #?#div:has(.ad)
+            ||Mixed.CASE.example^
+            """
         let r = try AdblockListParser.parse(data(list))
         XCTAssertEqual(r.domains, ["ads.example.com", "mixed.case.example", "tracker.example.net"])
         XCTAssertEqual(r.cosmeticRuleCount, 4)
-        XCTAssertEqual(r.commentCount, 1); XCTAssertEqual(r.headerCount, 1)
-        XCTAssertEqual(r.unsupportedRuleCount, 0); XCTAssertTrue(r.invalidLineNumbers.isEmpty)
+        XCTAssertEqual(r.commentCount, 1)
+        XCTAssertEqual(r.headerCount, 1)
+        XCTAssertEqual(r.unsupportedRuleCount, 0)
+        XCTAssertTrue(r.invalidLineNumbers.isEmpty)
     }
 
     func testAdblockExceptionsRemoveDomainAndSubdomains() throws {
         let list = """
-        ||ads.example.com^
-        ||a.cdn.example.com^
-        ||b.cdn.example.com^
-        ||keep.net^
-        @@||ads.example.com^
-        @@||cdn.example.com^$important
-        @@||unrelated.org^
-        """
+            ||ads.example.com^
+            ||a.cdn.example.com^
+            ||b.cdn.example.com^
+            ||keep.net^
+            @@||ads.example.com^
+            @@||cdn.example.com^$important
+            @@||unrelated.org^
+            """
         let r = try AdblockListParser.parse(data(list))
         XCTAssertEqual(r.domains, ["keep.net"])
         XCTAssertEqual(r.domainsRemovedByExceptions, 3)
@@ -51,21 +53,21 @@ final class ListFormatTests: XCTestCase {
 
     func testAdblockUnsupportedShapesAreCountedNotParsed() throws {
         let list = """
-        ||ok.example.com^
-        ||example.com/ads/banner^
-        ||ad*.example.com^
-        ||example.com:8080^
-        ||example.com^$script,third-party
-        ||example.com^$domain=a.com
-        ||example.com^$badfilter
-        ||example.com
-        |http://example.com/x
-        /ads[0-9]+/
-        ||example.com^*/x
-        @@||example.com^$script
-        google.com
-        0.0.0.0 hosts.example.com
-        """
+            ||ok.example.com^
+            ||example.com/ads/banner^
+            ||ad*.example.com^
+            ||example.com:8080^
+            ||example.com^$script,third-party
+            ||example.com^$domain=a.com
+            ||example.com^$badfilter
+            ||example.com
+            |http://example.com/x
+            /ads[0-9]+/
+            ||example.com^*/x
+            @@||example.com^$script
+            google.com
+            0.0.0.0 hosts.example.com
+            """
         let r = try AdblockListParser.parse(data(list))
         XCTAssertEqual(r.domains, ["ok.example.com"])
         XCTAssertEqual(r.unsupportedRuleCount, 13)
@@ -91,7 +93,8 @@ final class ListFormatTests: XCTestCase {
 
     func testAdblockHandlesCRLFBOMDuplicatesAndInvalidUTF8() throws {
         let r = try AdblockListParser.parse(Data([0xEF, 0xBB, 0xBF]) + data("||a.example^\r\n||a.example^\r\n! c\r\n||b.example^\r\n"))
-        XCTAssertEqual(r.domains, ["a.example", "b.example"]); XCTAssertEqual(r.duplicateCount, 1)
+        XCTAssertEqual(r.domains, ["a.example", "b.example"])
+        XCTAssertEqual(r.duplicateCount, 1)
         XCTAssertThrowsError(try AdblockListParser.parse(Data([0xFF, 0xFE, 0x41])))
         XCTAssertThrowsError(try AdblockListParser.parse(Data(count: 17 * 1024 * 1024)))
     }
@@ -105,8 +108,9 @@ final class ListFormatTests: XCTestCase {
         // Same IDs as the plain-domain list parser would not collide with ours, and are stable across runs.
         XCTAssertEqual(rules.map(\.id), AdblockListParser.rules(from: r, groupID: "g").map(\.id))
         var engine = try PolicyEngine(policy: Policy(rules: rules, groups: [RuleGroup(id: "g", enabled: true, isBlocklist: true)]))
-        let flow = Flow(id: "f", process: ProcessIdentity(path: "/app", codeIdentifier: "x"), userID: 501, direction: .outgoing, transport: .tcp,
-                        remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["ads.example.com"])
+        let flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/app", codeIdentifier: "x"), userID: 501, direction: .outgoing, transport: .tcp,
+            remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["ads.example.com"])
         XCTAssertEqual(engine.evaluate(flow).action, .deny)
     }
 
@@ -114,41 +118,45 @@ final class ListFormatTests: XCTestCase {
 
     func testAddressListMixedFamiliesRangesAndCIDR() throws {
         let list = """
-        # blocklist of addresses
-        203.0.113.7
-        198.51.100.0/24   # inline comment
-        192.0.2.10 - 192.0.2.20
-        2001:db8::1
-        2001:db8:abcd::/48
-        2001:DB8::10-2001:db8::20
-        10.1.2.3/8
-        203.0.113.7
-        ; semicolon comment
-        """
+            # blocklist of addresses
+            203.0.113.7
+            198.51.100.0/24   # inline comment
+            192.0.2.10 - 192.0.2.20
+            2001:db8::1
+            2001:db8:abcd::/48
+            2001:DB8::10-2001:db8::20
+            10.1.2.3/8
+            203.0.113.7
+            ; semicolon comment
+            """
         let r = try AddressListParser.parse(data(list))
-        XCTAssertEqual(r.entries.map(\.text), ["203.0.113.7", "198.51.100.0/24", "192.0.2.10-192.0.2.20", "2001:db8::1", "2001:db8:abcd::/48", "2001:db8::10-2001:db8::20", "10.0.0.0/8"])
+        XCTAssertEqual(
+            r.entries.map(\.text),
+            ["203.0.113.7", "198.51.100.0/24", "192.0.2.10-192.0.2.20", "2001:db8::1", "2001:db8:abcd::/48", "2001:db8::10-2001:db8::20", "10.0.0.0/8"])
         XCTAssertEqual(r.entries.map(\.kind), [.address, .cidr, .range, .address, .cidr, .range, .cidr])
-        XCTAssertEqual(r.ipv4Count, 4); XCTAssertEqual(r.ipv6Count, 3)
-        XCTAssertEqual(r.duplicateCount, 1); XCTAssertEqual(r.commentCount, 2)
+        XCTAssertEqual(r.ipv4Count, 4)
+        XCTAssertEqual(r.ipv6Count, 3)
+        XCTAssertEqual(r.duplicateCount, 1)
+        XCTAssertEqual(r.commentCount, 2)
         XCTAssertTrue(r.rejectedLineNumbers.isEmpty)
     }
 
     func testAddressListMalformedLinesRejectedByNumber() throws {
         let list = """
-        1.2.3.4
-        999.1.1.1
-        1.2.3.4/33
-        2001:db8::/129
-        1.2.3.4-2001:db8::1
-        1.2.3.9-1.2.3.1
-        example.com
-        1.2.3
-        fe80::1%en0
-        1.2.3.4/
-        1.2.3.4/x
-        01.2.3.4/8/9
-        5.6.7.8
-        """
+            1.2.3.4
+            999.1.1.1
+            1.2.3.4/33
+            2001:db8::/129
+            1.2.3.4-2001:db8::1
+            1.2.3.9-1.2.3.1
+            example.com
+            1.2.3
+            fe80::1%en0
+            1.2.3.4/
+            1.2.3.4/x
+            01.2.3.4/8/9
+            5.6.7.8
+            """
         let r = try AddressListParser.parse(data(list))
         XCTAssertEqual(r.entries.map(\.text), ["1.2.3.4", "5.6.7.8"])
         XCTAssertEqual(r.rejectedLineNumbers, Array(2...12))
@@ -166,15 +174,19 @@ final class ListFormatTests: XCTestCase {
     }
 
     func testAddressListRulesAreAcceptedByPolicyCoreAndMatch() throws {
-        let r = try AddressListParser.parse(data("203.0.113.7\n198.51.100.0/24\n192.0.2.10-192.0.2.20\n2001:db8::1\n2001:db8:abcd::/48\n2001:db8::10-2001:db8::20\n"))
+        let r = try AddressListParser.parse(
+            data("203.0.113.7\n198.51.100.0/24\n192.0.2.10-192.0.2.20\n2001:db8::1\n2001:db8:abcd::/48\n2001:db8::10-2001:db8::20\n"))
         let rules = AddressListParser.rules(from: r, groupID: "ips")
         XCTAssertEqual(rules.count, 6)
         XCTAssertTrue(rules.allSatisfy { $0.action == .deny && $0.groupID == "ips" })
         let engineBase = try PolicyEngine(policy: Policy(rules: rules, groups: [RuleGroup(id: "ips", enabled: true, isBlocklist: true)]))
         func action(_ address: String) -> Action {
             var e = engineBase
-            return e.evaluate(Flow(id: "f", process: ProcessIdentity(path: "/app", codeIdentifier: "x"), userID: 501, direction: .outgoing, transport: .tcp,
-                                   remoteAddress: address, remotePort: 443)).action
+            return e.evaluate(
+                Flow(
+                    id: "f", process: ProcessIdentity(path: "/app", codeIdentifier: "x"), userID: 501, direction: .outgoing, transport: .tcp,
+                    remoteAddress: address, remotePort: 443)
+            ).action
         }
         XCTAssertEqual(action("203.0.113.7"), .deny)
         XCTAssertEqual(action("198.51.100.200"), .deny)
@@ -207,7 +219,7 @@ final class ListFormatTests: XCTestCase {
     func testSniffingIgnoresATruncatedLastLine() throws {
         var s = ""
         while s.utf8.count < 4090 { s += "1.2.3.4\n" }
-        s += "999.9"   // cut inside the 4096-byte head
+        s += "999.9"  // cut inside the 4096-byte head
         let body = Data((s + String(repeating: "9", count: 100) + "\n").utf8)
         XCTAssertGreaterThan(body.count, 4096)
         XCTAssertEqual(try ContentSniffer.detect(body, contentType: nil), .addressList)
@@ -221,7 +233,8 @@ final class ListFormatTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let clock = MutableClock(Date(timeIntervalSince1970: 1_800_000_000))
         let store = try SubscriptionStore(directory: dir)
-        let updater = SubscriptionUpdater(store: store, fetcher: HTTPSFetcher(limits: FetchLimits(), protocolClasses: [StubProtocol.self]), clock: { clock.now })
+        let updater = SubscriptionUpdater(
+            store: store, fetcher: HTTPSFetcher(limits: FetchLimits(), protocolClasses: [StubProtocol.self]), clock: { clock.now })
         func reply(_ s: String) -> StubProtocol.Reply { .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data(s.utf8)) }
         let policy = Policy(rules: [], groups: [RuleGroup(id: "ab", enabled: true, isBlocklist: true), RuleGroup(id: "ip", enabled: true, isBlocklist: true)])
         try await updater.add(SubscriptionConfig(id: "ab", url: "https://lists.example.com/ab.txt", kind: .blocklist, groupID: "ab", updateInterval: 3600))
@@ -232,10 +245,12 @@ final class ListFormatTests: XCTestCase {
                 : reply("203.0.113.7\n198.51.100.0/24\n2001:db8::/32\nnot-an-address\n")
         }
         var current = policy
-        let first = try await updater.update(id: "ab", policy: current); current = first.policy
+        let first = try await updater.update(id: "ab", policy: current)
+        current = first.policy
         XCTAssertEqual(first.outcome, .updated(ruleCount: 1))
         XCTAssertEqual(current.rules.map { $0.destination?.value }, ["ads.example.com"])
-        let second = try await updater.update(id: "ip", policy: current); current = second.policy
+        let second = try await updater.update(id: "ip", policy: current)
+        current = second.policy
         XCTAssertEqual(second.outcome, .updated(ruleCount: 3))
         XCTAssertEqual(current.rules.filter { $0.groupID == "ip" }.count, 3)
         _ = try PolicyEngine(policy: current)
@@ -252,7 +267,9 @@ final class ListFormatTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let clock = MutableClock(Date(timeIntervalSince1970: 1_800_000_000))
-        let updater = SubscriptionUpdater(store: try SubscriptionStore(directory: dir), fetcher: HTTPSFetcher(limits: FetchLimits(), protocolClasses: [StubProtocol.self]), clock: { clock.now })
+        let updater = SubscriptionUpdater(
+            store: try SubscriptionStore(directory: dir), fetcher: HTTPSFetcher(limits: FetchLimits(), protocolClasses: [StubProtocol.self]),
+            clock: { clock.now })
         let policy = Policy(rules: [], groups: [RuleGroup(id: "g", enabled: true, isBlocklist: false), RuleGroup(id: "b", enabled: true, isBlocklist: true)])
         try await updater.add(SubscriptionConfig(id: "rg", url: "https://lists.example.com/a", kind: .ruleGroup, groupID: "g", updateInterval: 3600))
         try await updater.add(SubscriptionConfig(id: "bl", url: "https://lists.example.com/b", kind: .blocklist, groupID: "b", updateInterval: 3600))

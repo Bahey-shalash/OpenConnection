@@ -28,9 +28,18 @@ public struct SubscriptionConfig: Codable, Sendable, Equatable {
     public static let manualInterval: TimeInterval = 0
     public var updatesAutomatically: Bool { updateInterval != Self.manualInterval }
 
-    public init(id: String, url: String, kind: SubscriptionKind, groupID: String, updateInterval: TimeInterval = manualInterval, strategy: RuleImportStrategy = .replaceGroup, disableNewAllowRules: Bool = true, active: Bool = true) {
-        self.id = id; self.url = url; self.kind = kind; self.groupID = groupID; self.updateInterval = updateInterval
-        self.strategy = strategy; self.disableNewAllowRules = disableNewAllowRules; self.active = active
+    public init(
+        id: String, url: String, kind: SubscriptionKind, groupID: String, updateInterval: TimeInterval = manualInterval,
+        strategy: RuleImportStrategy = .replaceGroup, disableNewAllowRules: Bool = true, active: Bool = true
+    ) {
+        self.id = id
+        self.url = url
+        self.kind = kind
+        self.groupID = groupID
+        self.updateInterval = updateInterval
+        self.strategy = strategy
+        self.disableNewAllowRules = disableNewAllowRules
+        self.active = active
     }
 
     public func validate() throws {

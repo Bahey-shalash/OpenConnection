@@ -71,7 +71,10 @@ public enum AdblockListParser {
         if cosmeticMarkers.contains(where: { line.contains($0) }) { return .cosmetic }
         var body = Substring(line)
         var isException = false
-        if body.hasPrefix("@@") { isException = true; body = body.dropFirst(2) }
+        if body.hasPrefix("@@") {
+            isException = true
+            body = body.dropFirst(2)
+        }
         guard body.hasPrefix("||") else { return .unsupported }
         body = body.dropFirst(2)
         let host = body.prefix { !hostStop.contains($0) }
@@ -85,7 +88,9 @@ public enum AdblockListParser {
             let allowed = isException ? neutralExceptionOptions : neutralBlockOptions
             guard !options.isEmpty, options.allSatisfy({ allowed.contains($0) }) else {
                 // Exception options such as `elemhide` only affect cosmetic filtering.
-                if isException, options.contains(where: { ["elemhide", "generichide", "specifichide", "ehide", "ghide", "shide"].contains($0) }) { return .cosmetic }
+                if isException, options.contains(where: { ["elemhide", "generichide", "specifichide", "ehide", "ghide", "shide"].contains($0) }) {
+                    return .cosmetic
+                }
                 return .unsupported
             }
         }
@@ -93,11 +98,16 @@ public enum AdblockListParser {
     }
 
     public static func parse(_ data: Data) throws -> AdblockParseResult {
-        var blocked: [(line: Int, text: String)] = [], excepted: [(line: Int, text: String)] = []
-        var result = AdblockParseResult(domains: [], exceptionDomains: [], domainsRemovedByExceptions: 0, unrepresentableExceptions: 0,
-                                        cosmeticRuleCount: 0, unsupportedRuleCount: 0, invalidLineNumbers: [], commentCount: 0, headerCount: 0, duplicateCount: 0)
+        var blocked: [(line: Int, text: String)] = []
+        var excepted: [(line: Int, text: String)] = []
+        var result = AdblockParseResult(
+            domains: [], exceptionDomains: [], domainsRemovedByExceptions: 0, unrepresentableExceptions: 0,
+            cosmeticRuleCount: 0, unsupportedRuleCount: 0, invalidLineNumbers: [], commentCount: 0, headerCount: 0, duplicateCount: 0)
         for (index, original) in try ListText.lines(data).enumerated() {
-            if original.utf8.count > ListText.maxLineBytes { result.invalidLineNumbers.append(index + 1); continue }
+            if original.utf8.count > ListText.maxLineBytes {
+                result.invalidLineNumbers.append(index + 1)
+                continue
+            }
             switch classify(original) {
             case .skip: break
             case .comment: result.commentCount += 1
@@ -111,17 +121,25 @@ public enum AdblockListParser {
         func normalize(_ entries: [(line: Int, text: String)]) -> [(Int, String)?] {
             entries.map { entry in
                 guard let ace = HostnameNormalizer.aceName(entry.text, trailingDot: .stripOne), !ace.isEmpty, IPAddressText.parse(ace) == nil,
-                      !ace.contains("_"), ace != "localhost", ace.contains(".") else { return nil }
+                    !ace.contains("_"), ace != "localhost", ace.contains(".")
+                else { return nil }
                 return (entry.line, ace)
             }
         }
-        var blockSet = Set<String>(), exceptSet = Set<String>()
+        var blockSet = Set<String>()
+        var exceptSet = Set<String>()
         for (entry, n) in zip(blocked, normalize(blocked)) {
-            guard let (_, ace) = n else { result.invalidLineNumbers.append(entry.line); continue }
+            guard let (_, ace) = n else {
+                result.invalidLineNumbers.append(entry.line)
+                continue
+            }
             if !blockSet.insert(ace).inserted { result.duplicateCount += 1 }
         }
         for (entry, n) in zip(excepted, normalize(excepted)) {
-            guard let (_, ace) = n else { result.invalidLineNumbers.append(entry.line); continue }
+            guard let (_, ace) = n else {
+                result.invalidLineNumbers.append(entry.line)
+                continue
+            }
             exceptSet.insert(ace)
         }
         result.invalidLineNumbers.sort()
@@ -150,11 +168,16 @@ public enum AdblockListParser {
 
 /// Address parsing through the C library so IPv4 and IPv6 forms are judged by one trusted parser.
 enum IPAddressText {
-    struct Address: Equatable { var bytes: [UInt8]; var text: String; var isV6: Bool { bytes.count == 16 } }
+    struct Address: Equatable {
+        var bytes: [UInt8]
+        var text: String
+        var isV6: Bool { bytes.count == 16 }
+    }
 
     static func parse(_ value: String) -> Address? {
         guard !value.isEmpty, value.utf8.count <= 45, value.allSatisfy({ $0.isASCII }) else { return nil }
-        var v4 = in_addr(), v6 = in6_addr()
+        var v4 = in_addr()
+        var v6 = in6_addr()
         if value.contains(":") {
             guard !value.contains("%"), inet_pton(AF_INET6, value, &v6) == 1 else { return nil }
             let bytes = withUnsafeBytes(of: &v6) { Array($0) }
@@ -167,8 +190,15 @@ enum IPAddressText {
 
     static func format(_ bytes: [UInt8]) -> String {
         var buffer = [CChar](repeating: 0, count: 64)
-        if bytes.count == 4 { var a = in_addr(); withUnsafeMutableBytes(of: &a) { $0.copyBytes(from: bytes) }; inet_ntop(AF_INET, &a, &buffer, 64) }
-        else { var a = in6_addr(); withUnsafeMutableBytes(of: &a) { $0.copyBytes(from: bytes) }; inet_ntop(AF_INET6, &a, &buffer, 64) }
+        if bytes.count == 4 {
+            var a = in_addr()
+            withUnsafeMutableBytes(of: &a) { $0.copyBytes(from: bytes) }
+            inet_ntop(AF_INET, &a, &buffer, 64)
+        } else {
+            var a = in6_addr()
+            withUnsafeMutableBytes(of: &a) { $0.copyBytes(from: bytes) }
+            inet_ntop(AF_INET6, &a, &buffer, 64)
+        }
         return String(cString: buffer)
     }
 
@@ -203,13 +233,17 @@ public enum AddressListParser {
     static func classify(_ original: String) -> Line {
         var line = original
         var hadComment = false
-        if let i = line.firstIndex(where: { $0 == "#" || $0 == ";" }) { line = String(line[..<i]); hadComment = true }
+        if let i = line.firstIndex(where: { $0 == "#" || $0 == ";" }) {
+            line = String(line[..<i])
+            hadComment = true
+        }
         line = line.trimmingCharacters(in: .whitespaces)
         if line.isEmpty { return hadComment ? .comment : .skip }
         if line.contains("/") {
             let parts = line.split(separator: "/", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, let address = IPAddressText.parse(parts[0]), !parts[1].isEmpty, parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
-                  let prefix = Int(parts[1]), prefix <= address.bytes.count * 8 else { return .invalid }
+                let prefix = Int(parts[1]), prefix <= address.bytes.count * 8
+            else { return .invalid }
             if prefix == 0 { return .wholeSpace }
             var network = address.bytes
             for bit in prefix..<(network.count * 8) { network[bit / 8] &= ~(UInt8(1) << UInt8(7 - bit % 8)) }
@@ -218,7 +252,8 @@ public enum AddressListParser {
         if line.contains("-") {
             let parts = line.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, let low = IPAddressText.parse(parts[0]), let high = IPAddressText.parse(parts[1]),
-                  low.bytes.count == high.bytes.count, IPAddressText.lessOrEqual(low.bytes, high.bytes) else { return .invalid }
+                low.bytes.count == high.bytes.count, IPAddressText.lessOrEqual(low.bytes, high.bytes)
+            else { return .invalid }
             if low.bytes.allSatisfy({ $0 == 0 }) && high.bytes.allSatisfy({ $0 == 0xFF }) { return .wholeSpace }
             if low == high { return .entry(AddressListEntry(kind: .address, text: low.text, isIPv6: low.isV6)) }
             return .entry(AddressListEntry(kind: .range, text: "\(low.text)-\(high.text)", isIPv6: low.isV6))
@@ -231,12 +266,17 @@ public enum AddressListParser {
         var result = AddressListParseResult(entries: [], rejectedLineNumbers: [], wholeSpaceEntryCount: 0, duplicateCount: 0, commentCount: 0)
         var seen = Set<AddressListEntry>()
         for (index, original) in try ListText.lines(data).enumerated() {
-            if original.utf8.count > ListText.maxLineBytes { result.rejectedLineNumbers.append(index + 1); continue }
+            if original.utf8.count > ListText.maxLineBytes {
+                result.rejectedLineNumbers.append(index + 1)
+                continue
+            }
             switch classify(original) {
             case .skip: break
             case .comment: result.commentCount += 1
             case .invalid: result.rejectedLineNumbers.append(index + 1)
-            case .wholeSpace: result.wholeSpaceEntryCount += 1; result.rejectedLineNumbers.append(index + 1)
+            case .wholeSpace:
+                result.wholeSpaceEntryCount += 1
+                result.rejectedLineNumbers.append(index + 1)
             case .entry(let e): if seen.insert(e).inserted { result.entries.append(e) } else { result.duplicateCount += 1 }
             }
         }
@@ -251,7 +291,10 @@ public enum AddressListParser {
             switch entry.kind {
             case .address: destination = Destination(.ip, entry.text)
             case .cidr: destination = Destination(.cidr, entry.text)
-            case .range: var d = Destination(.ip); d.values = [entry.text]; destination = d
+            case .range:
+                var d = Destination(.ip)
+                d.values = [entry.text]
+                destination = d
             }
             var rule = Rule(id: ListText.ruleID(group: groupID, kind: "address", value: entry.text), action: .deny, destination: destination)
             rule.groupID = groupID
@@ -261,11 +304,14 @@ public enum AddressListParser {
 
     /// True when the text, ignoring comments and blank lines, consists mostly of address entries.
     static func looksLikeAddressList(_ lines: [String]) -> Bool {
-        var valid = 0, total = 0
+        var valid = 0
+        var total = 0
         for l in lines {
             switch classify(l) {
             case .skip, .comment: continue
-            case .entry, .wholeSpace: valid += 1; total += 1
+            case .entry, .wholeSpace:
+                valid += 1
+                total += 1
             case .invalid: total += 1
             }
         }

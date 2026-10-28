@@ -4,7 +4,10 @@ import PolicyCore
 public struct BackoffPolicy: Sendable, Equatable {
     public var base: TimeInterval
     public var maximum: TimeInterval
-    public init(base: TimeInterval = 300, maximum: TimeInterval = 86_400) { self.base = base; self.maximum = maximum }
+    public init(base: TimeInterval = 300, maximum: TimeInterval = 86_400) {
+        self.base = base
+        self.maximum = maximum
+    }
     /// base * 2^(failures-1), capped. failures >= 1.
     public func delay(afterFailures failures: Int) -> TimeInterval {
         let exponent = Double(min(max(failures, 1) - 1, 30))
@@ -21,8 +24,15 @@ public actor SubscriptionUpdater {
     private let backoff: BackoffPolicy
     private let lsrulesParser: LSRulesParser?
 
-    public init(store: SubscriptionStore, fetcher: SubscriptionFetching, clock: @escaping @Sendable () -> Date = { Date() }, backoff: BackoffPolicy = BackoffPolicy(), lsrulesParser: LSRulesParser? = nil) {
-        self.store = store; self.fetcher = fetcher; self.clock = clock; self.backoff = backoff; self.lsrulesParser = lsrulesParser
+    public init(
+        store: SubscriptionStore, fetcher: SubscriptionFetching, clock: @escaping @Sendable () -> Date = { Date() }, backoff: BackoffPolicy = BackoffPolicy(),
+        lsrulesParser: LSRulesParser? = nil
+    ) {
+        self.store = store
+        self.fetcher = fetcher
+        self.clock = clock
+        self.backoff = backoff
+        self.lsrulesParser = lsrulesParser
     }
 
     // MARK: management
@@ -31,7 +41,8 @@ public actor SubscriptionUpdater {
         try config.validate()
         try store.mutate { records in
             guard !records.contains(where: { $0.config.id == config.id }) else { throw PolicyError.invalid("Duplicate online list id") }
-            var state = SubscriptionState(); state.nextDue = clock()
+            var state = SubscriptionState()
+            state.nextDue = clock()
             records.append(SubscriptionRecord(config: config, state: state))
         }
     }
@@ -68,10 +79,12 @@ public actor SubscriptionUpdater {
     // MARK: updating
 
     public func updateDue(policy: Policy) async throws -> (Policy, [UpdateResult]) {
-        var current = policy, results: [UpdateResult] = []
+        var current = policy
+        var results: [UpdateResult] = []
         for id in try dueIDs() {
             let result = try await update(id: id, policy: current)
-            current = result.policy; results.append(result)
+            current = result.policy
+            results.append(result)
         }
         return (current, results)
     }
@@ -94,7 +107,9 @@ public actor SubscriptionUpdater {
                 if !policy.rules.contains(where: { $0.groupID == record.config.groupID }), let kept = try store.loadLastGood(id: id) {
                     next = try apply(kept, config: record.config, to: policy)
                 }
-                state.lastSuccess = now; state.lastError = nil; state.consecutiveFailures = 0
+                state.lastSuccess = now
+                state.lastError = nil
+                state.consecutiveFailures = 0
                 state.nextDue = nextScheduled(record.config, after: now)
                 try save(state, id: id)
                 return UpdateResult(policy: next, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .notModified)
@@ -102,12 +117,18 @@ public actor SubscriptionUpdater {
                 let (rules, rejected, counts) = try parse(data, contentType: contentType, config: record.config)
                 let merged = try apply(rules, config: record.config, to: policy)
                 try store.saveLastGood(rules, id: id)
-                state.etag = etag; state.lastModified = lastModified
-                state.lastSuccess = now; state.lastError = nil; state.consecutiveFailures = 0
-                state.ruleCount = rules.count; state.rejectedLineCount = rejected; state.parseCounts = counts.isEmpty ? nil : counts
+                state.etag = etag
+                state.lastModified = lastModified
+                state.lastSuccess = now
+                state.lastError = nil
+                state.consecutiveFailures = 0
+                state.ruleCount = rules.count
+                state.rejectedLineCount = rejected
+                state.parseCounts = counts.isEmpty ? nil : counts
                 state.nextDue = nextScheduled(record.config, after: now)
                 try save(state, id: id)
-                return UpdateResult(policy: merged, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .updated(ruleCount: rules.count))
+                return UpdateResult(
+                    policy: merged, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .updated(ruleCount: rules.count))
             }
         } catch {
             // Keep the last good version: the policy is returned untouched, ruleCount and validators are not changed.
@@ -135,8 +156,11 @@ public actor SubscriptionUpdater {
         config.updatesAutomatically ? now.addingTimeInterval(config.updateInterval) : nil
     }
     private func status(_ r: SubscriptionRecord) -> SubscriptionStatus {
-        let phase: SubscriptionPhase = !r.config.active ? .disabled : r.state.consecutiveFailures > 0 ? .failing : r.state.lastSuccess == nil ? .neverUpdated : .upToDate
-        return SubscriptionStatus(id: r.config.id, phase: phase, lastSuccess: r.state.lastSuccess, lastError: r.state.lastError, lastAttempt: r.state.lastAttempt, ruleCount: r.state.ruleCount, nextDue: r.state.nextDue, consecutiveFailures: r.state.consecutiveFailures)
+        let phase: SubscriptionPhase =
+            !r.config.active ? .disabled : r.state.consecutiveFailures > 0 ? .failing : r.state.lastSuccess == nil ? .neverUpdated : .upToDate
+        return SubscriptionStatus(
+            id: r.config.id, phase: phase, lastSuccess: r.state.lastSuccess, lastError: r.state.lastError, lastAttempt: r.state.lastAttempt,
+            ruleCount: r.state.ruleCount, nextDue: r.state.nextDue, consecutiveFailures: r.state.consecutiveFailures)
     }
 
     private func parse(_ data: Data, contentType: String?, config: SubscriptionConfig) throws -> ([Rule], Int, [String: Int]) {
@@ -153,23 +177,35 @@ public actor SubscriptionUpdater {
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got an Adblock list") }
             let parsed = try AdblockListParser.parse(data)
             guard !parsed.domains.isEmpty else {
-                throw FetchError.unexpectedContent("no blockable domains (\(parsed.unsupportedRuleCount) unsupported, \(parsed.cosmeticRuleCount) cosmetic, \(parsed.invalidLineNumbers.count) invalid)")
+                throw FetchError.unexpectedContent(
+                    "no blockable domains (\(parsed.unsupportedRuleCount) unsupported, \(parsed.cosmeticRuleCount) cosmetic, \(parsed.invalidLineNumbers.count) invalid)"
+                )
             }
             let rejected = parsed.invalidLineNumbers.count + parsed.unsupportedRuleCount
-            return (AdblockListParser.rules(from: parsed, groupID: config.groupID), rejected, [
-                "cosmeticRulesIgnored": parsed.cosmeticRuleCount, "unsupportedRules": parsed.unsupportedRuleCount,
-                "exceptions": parsed.exceptionDomains.count, "removedByExceptions": parsed.domainsRemovedByExceptions,
-                "unrepresentableExceptions": parsed.unrepresentableExceptions])
+            return (
+                AdblockListParser.rules(from: parsed, groupID: config.groupID), rejected,
+                [
+                    "cosmeticRulesIgnored": parsed.cosmeticRuleCount, "unsupportedRules": parsed.unsupportedRuleCount,
+                    "exceptions": parsed.exceptionDomains.count, "removedByExceptions": parsed.domainsRemovedByExceptions,
+                    "unrepresentableExceptions": parsed.unrepresentableExceptions
+                ]
+            )
         case .addressList:
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got an address list") }
             let parsed = try AddressListParser.parse(data)
             guard !parsed.entries.isEmpty else { throw FetchError.unexpectedContent("no valid addresses (\(parsed.rejectedLineNumbers.count) rejected lines)") }
-            return (AddressListParser.rules(from: parsed, groupID: config.groupID), parsed.rejectedLineNumbers.count, [
-                "ipv4": parsed.ipv4Count, "ipv6": parsed.ipv6Count, "wholeSpaceRefused": parsed.wholeSpaceEntryCount])
+            return (
+                AddressListParser.rules(from: parsed, groupID: config.groupID), parsed.rejectedLineNumbers.count,
+                [
+                    "ipv4": parsed.ipv4Count, "ipv6": parsed.ipv6Count, "wholeSpaceRefused": parsed.wholeSpaceEntryCount
+                ]
+            )
         case .lsrules:
             guard let lsrulesParser else { throw FetchError.unexpectedContent(".lsrules parser not configured") }
             let rules = try lsrulesParser(data, config.groupID)
-            if config.kind == .blocklist, rules.contains(where: { $0.action != .deny }) { throw FetchError.unexpectedContent("blocklist .lsrules must be deny-only") }
+            if config.kind == .blocklist, rules.contains(where: { $0.action != .deny }) {
+                throw FetchError.unexpectedContent("blocklist .lsrules must be deny-only")
+            }
             guard !rules.isEmpty else { throw FetchError.unexpectedContent("no rules") }
             return (rules, 0, [:])
         }
@@ -181,7 +217,9 @@ public actor SubscriptionUpdater {
     private func apply(_ imported: [Rule], config: SubscriptionConfig, to policy: Policy) throws -> Policy {
         var base = policy
         var groups = base.groups ?? []
-        if !groups.contains(where: { $0.id == config.groupID }) { groups.append(RuleGroup(id: config.groupID, enabled: true, isBlocklist: config.kind == .blocklist)) }
+        if !groups.contains(where: { $0.id == config.groupID }) {
+            groups.append(RuleGroup(id: config.groupID, enabled: true, isBlocklist: config.kind == .blocklist))
+        }
         base.groups = groups
         let existing = Dictionary(base.rules.filter { $0.groupID == config.groupID }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var incoming = imported

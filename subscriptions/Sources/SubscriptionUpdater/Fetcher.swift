@@ -5,7 +5,11 @@ public struct FetchRequest: Sendable {
     public var url: URL
     public var etag: String?
     public var lastModified: String?
-    public init(url: URL, etag: String? = nil, lastModified: String? = nil) { self.url = url; self.etag = etag; self.lastModified = lastModified }
+    public init(url: URL, etag: String? = nil, lastModified: String? = nil) {
+        self.url = url
+        self.etag = etag
+        self.lastModified = lastModified
+    }
 }
 
 public enum FetchResponse: Sendable, Equatable {
@@ -23,7 +27,10 @@ public struct FetchLimits: Sendable {
     public var requestTimeout: TimeInterval
     public var totalTimeout: TimeInterval
     public init(maximumBodyBytes: Int = 64 * 1024 * 1024, maximumRedirects: Int = 5, requestTimeout: TimeInterval = 30, totalTimeout: TimeInterval = 120) {
-        self.maximumBodyBytes = maximumBodyBytes; self.maximumRedirects = maximumRedirects; self.requestTimeout = requestTimeout; self.totalTimeout = totalTimeout
+        self.maximumBodyBytes = maximumBodyBytes
+        self.maximumRedirects = maximumRedirects
+        self.requestTimeout = requestTimeout
+        self.totalTimeout = totalTimeout
     }
 }
 
@@ -32,13 +39,21 @@ public struct HTTPSFetcher: SubscriptionFetching {
     public var limits: FetchLimits
     /// Tests inject URLProtocol stubs here. Production passes nil.
     public var protocolClasses: [AnyClass]?
-    public init(limits: FetchLimits = FetchLimits(), protocolClasses: [AnyClass]? = nil) { self.limits = limits; self.protocolClasses = protocolClasses }
+    public init(limits: FetchLimits = FetchLimits(), protocolClasses: [AnyClass]? = nil) {
+        self.limits = limits
+        self.protocolClasses = protocolClasses
+    }
 
     public func fetch(_ request: FetchRequest) async throws -> FetchResponse {
-        guard request.url.scheme?.lowercased() == "https", (try? BlocklistParser.validateSubscriptionURL(request.url.absoluteString)) != nil else { throw FetchError.insecureURL(request.url.absoluteString) }
+        guard request.url.scheme?.lowercased() == "https", (try? BlocklistParser.validateSubscriptionURL(request.url.absoluteString)) != nil else {
+            throw FetchError.insecureURL(request.url.absoluteString)
+        }
         let config = URLSessionConfiguration.ephemeral
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.urlCache = nil; config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = limits.requestTimeout
         config.timeoutIntervalForResource = limits.totalTimeout
         config.tlsMinimumSupportedProtocolVersion = .TLSv12
@@ -56,7 +71,9 @@ public struct HTTPSFetcher: SubscriptionFetching {
             await withCheckedContinuation { (cont: CheckedContinuation<Collector.Outcome, Never>) in
                 collector.start(task, continuation: cont)
             }
-        } onCancel: { task.cancel() }
+        } onCancel: {
+            task.cancel()
+        }
         if let error = outcome.error { throw error }
         guard let http = outcome.response else { throw FetchError.transport("No HTTP response") }
         if http.statusCode == 304 {
@@ -64,12 +81,18 @@ public struct HTTPSFetcher: SubscriptionFetching {
             return .notModified
         }
         guard http.statusCode == 200 else { throw FetchError.httpStatus(http.statusCode) }
-        return .content(outcome.data, etag: http.value(forHTTPHeaderField: "ETag"), lastModified: http.value(forHTTPHeaderField: "Last-Modified"), contentType: http.value(forHTTPHeaderField: "Content-Type"))
+        return .content(
+            outcome.data, etag: http.value(forHTTPHeaderField: "ETag"), lastModified: http.value(forHTTPHeaderField: "Last-Modified"),
+            contentType: http.value(forHTTPHeaderField: "Content-Type"))
     }
 }
 
 private final class Collector: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    struct Outcome { var data: Data; var response: HTTPURLResponse?; var error: FetchError? }
+    struct Outcome {
+        var data: Data
+        var response: HTTPURLResponse?
+        var error: FetchError?
+    }
     private let limits: FetchLimits
     private let lock = NSLock()
     private var data = Data()
@@ -82,24 +105,58 @@ private final class Collector: NSObject, URLSessionDataDelegate, @unchecked Send
     init(limits: FetchLimits) { self.limits = limits }
 
     func start(_ task: URLSessionTask, continuation: CheckedContinuation<Outcome, Never>) {
-        lock.lock(); self.continuation = continuation; lock.unlock()
+        lock.lock()
+        self.continuation = continuation
+        lock.unlock()
         task.resume()
     }
-    private func fail(_ error: FetchError) { lock.lock(); if failure == nil { failure = error }; lock.unlock() }
+    private func fail(_ error: FetchError) {
+        lock.lock()
+        if failure == nil { failure = error }
+        lock.unlock()
+    }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        lock.lock(); redirects += 1; let count = redirects; lock.unlock()
-        guard count <= limits.maximumRedirects else { fail(.tooManyRedirects); task.cancel(); completionHandler(nil); return }
-        guard let target = request.url, target.scheme?.lowercased() == "https", (try? BlocklistParser.validateSubscriptionURL(target.absoluteString)) != nil else {
-            fail(.redirectDowngrade(request.url?.absoluteString ?? "?")); task.cancel(); completionHandler(nil); return
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        lock.lock()
+        redirects += 1
+        let count = redirects
+        lock.unlock()
+        guard count <= limits.maximumRedirects else {
+            fail(.tooManyRedirects)
+            task.cancel()
+            completionHandler(nil)
+            return
+        }
+        guard let target = request.url, target.scheme?.lowercased() == "https", (try? BlocklistParser.validateSubscriptionURL(target.absoluteString)) != nil
+        else {
+            fail(.redirectDowngrade(request.url?.absoluteString ?? "?"))
+            task.cancel()
+            completionHandler(nil)
+            return
         }
         completionHandler(request)
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard let http = response as? HTTPURLResponse else { fail(.transport("Non-HTTP response")); completionHandler(.cancel); return }
-        lock.lock(); self.response = http; lock.unlock()
-        if http.expectedContentLength > Int64(limits.maximumBodyBytes) { fail(.bodyTooLarge(limit: limits.maximumBodyBytes)); completionHandler(.cancel); return }
+    func urlSession(
+        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard let http = response as? HTTPURLResponse else {
+            fail(.transport("Non-HTTP response"))
+            completionHandler(.cancel)
+            return
+        }
+        lock.lock()
+        self.response = http
+        lock.unlock()
+        if http.expectedContentLength > Int64(limits.maximumBodyBytes) {
+            fail(.bodyTooLarge(limit: limits.maximumBodyBytes))
+            completionHandler(.cancel)
+            return
+        }
         completionHandler(.allow)
     }
 
@@ -108,19 +165,26 @@ private final class Collector: NSObject, URLSessionDataDelegate, @unchecked Send
         let tooBig = data.count + chunk.count > limits.maximumBodyBytes
         if !tooBig { data.append(chunk) }
         lock.unlock()
-        if tooBig { fail(.bodyTooLarge(limit: limits.maximumBodyBytes)); dataTask.cancel() }
+        if tooBig {
+            fail(.bodyTooLarge(limit: limits.maximumBodyBytes))
+            dataTask.cancel()
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lock.lock()
-        guard !finished else { lock.unlock(); return }
+        guard !finished else {
+            lock.unlock()
+            return
+        }
         finished = true
         var result = Outcome(data: data, response: response, error: failure)
         if result.error == nil, let error {
             let ns = error as NSError
             result.error = ns.code == NSURLErrorTimedOut ? .timeout : .transport(ns.localizedDescription)
         }
-        let cont = continuation; continuation = nil
+        let cont = continuation
+        continuation = nil
         lock.unlock()
         cont?.resume(returning: result)
     }
