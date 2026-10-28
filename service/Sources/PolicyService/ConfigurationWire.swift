@@ -37,7 +37,13 @@ public enum ServiceReplyError: Error, Equatable, Sendable {
     public init(wire: String) {
         let parts = wire.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         switch parts[0] {
-        case "revision-conflict": self = .revisionConflict(current: parts.count > 1 ? UInt64(parts[1]) ?? 0 : 0)
+        case "revision-conflict":
+            // A conflict without a readable revision is not a conflict the client can act on: read it as an unknown error.
+            guard parts.count > 1, let current = UInt64(parts[1]) else {
+                self = .other(wire)
+                return
+            }
+            self = .revisionConflict(current: current)
         case "invalid": self = .invalid(parts.count > 1 ? parts[1] : "")
         case "unauthorized": self = .unauthorized
         case "stopped": self = .stopped
@@ -112,7 +118,8 @@ public struct PromptReplyResult: Codable, Sendable {
     public var ruleID: String?
     /// Configuration revision after the rule was stored.
     public var revision: UInt64?
-    /// Why a supplied rule was not stored although the connection was answered (a storage failure). Nil otherwise.
+    /// Why a supplied rule was not stored although the connection was answered (a storage failure). With `ruleStored` true: why the
+    /// stored rule could not be applied at once (the service stopping). Nil otherwise.
     public var ruleError: String?
     /// Executable paths whose code requirement was stored with this reply (application change protection). nil from older services.
     public var codeRequirementsStored: [String]? = nil

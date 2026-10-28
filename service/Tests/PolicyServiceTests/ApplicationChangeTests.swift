@@ -296,4 +296,25 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(ExecutableKey.key(forPath: a), ExecutableKey.key(forPath: b))
         XCTAssertEqual(ExecutableKey.key(forPath: "/Applications/Foo.app/Contents/MacOS/Foo"), "/Applications/Foo.app/Contents/MacOS/Foo")
     }
+    /// BUG-IDN-01 in the service: an unclassified signature (`SignatureKind.unknown`) is "could not be checked", never a basis for a
+    /// stored requirement, and stored records keep decoding, old ones and ones that carry the new value.
+    func testAnUnclassifiedSignatureCouldNotBeChecked() throws {
+        XCTAssertFalse(ApplicationIdentityGuard.isCheckable(.unknown))
+        for kind in [SignatureKind.unsigned, .adHoc, .apple, .developer, .otherAnchor, .invalid] {
+            XCTAssertTrue(ApplicationIdentityGuard.isCheckable(kind), kind.rawValue)
+        }
+        XCTAssertFalse(ApplicationIdentityGuard.mayStoreRequirement(for: .unknown))
+        XCTAssertFalse(ApplicationIdentityGuard.mayStoreRequirement(for: .unsigned))
+        XCTAssertFalse(ApplicationIdentityGuard.mayStoreRequirement(for: .invalid))
+        for kind in [SignatureKind.adHoc, .apple, .developer, .otherAnchor] {
+            XCTAssertTrue(ApplicationIdentityGuard.mayStoreRequirement(for: kind), kind.rawValue)
+        }
+        // invariants.md D08: the record's `signatureKind` is the raw string. Every value written before `unknown` existed still decodes.
+        for raw in ["unsigned", "adHoc", "apple", "developer", "otherAnchor", "invalid", "unknown"] {
+            let head = #"{"key":"k","path":"/p","requirement":"cdhash H\"00\"","signatureKind":""#
+            let json = head + raw + #"","createdAt":"2027-01-15T08:00:00Z","updatedAt":"2027-01-15T08:00:00Z","acceptedModifications":0}"#
+            let record = try ConfigurationWire.decoder.decode(CodeRequirementRecord.self, from: Data(json.utf8))
+            XCTAssertEqual(record.signatureKind.rawValue, raw)
+        }
+    }
 }

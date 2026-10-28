@@ -248,22 +248,36 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(first.kinds, [])
         _ = try await h.agentCall(agent) { $0.subscribeToChanges(withReply: $1) }
         XCTAssertEqual(h.changes.subscriberCount, 1, "subscribing again replaces the earlier subscription")
-        // Many subscribes without waiting for the replies (the race in BUG-SVC-09 is not deterministic).
+        // Many subscribes without waiting for the replies. Each one replaces the earlier subscription under one lock, so the count is
+        // one whatever order they run in (BUG-SVC-09).
         let replies = expectation(description: "every subscribe answered")
         replies.expectedFulfillmentCount = 40
         let proxy = try XCTUnwrap(agent.remoteObjectProxyWithErrorHandler { _ in } as? AgentRPC)
         for _ in 0..<40 { proxy.subscribeToChanges { _, _ in replies.fulfill() } }
         await fulfillment(of: [replies], timeout: 10)
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        XCTExpectFailure("BUG-SVC-09: concurrent subscribes can leave an extra subscription that is never removed", options: options) {
-            XCTAssertEqual(h.changes.subscriberCount, 1)
-        }
+        XCTAssertEqual(h.changes.subscriberCount, 1, "concurrent subscribes leave exactly one subscription")
         let unsubscribed = try await h.agentCall(agent) { proxy, reply in proxy.unsubscribeFromChanges { reply(Data([$0 ? 1 : 0]), nil) } }
         XCTAssertEqual(unsubscribed, Data([1]))
-        XCTExpectFailure("BUG-SVC-09: the extra subscription outlives an unsubscribe", options: options) {
-            XCTAssertEqual(h.changes.subscriberCount, 0)
-        }
+        XCTAssertEqual(h.changes.subscriberCount, 0, "no subscription outlives the unsubscribe")
+        await h.shutdown()
+    }
+
+    /// Pins invariants.md X31 (BUG-SVC-09) for the DNS subscription: concurrent subscribes leave one, and an unsubscribe removes it.
+    func testAConnectionHoldsOneDNSSubscription() async throws {
+        let dns = DNSTelemetryHub()
+        let h = try await ServiceHarness.make(dns: dns)
+        defer { Task { await h.shutdown() } }
+        let agent = h.connectAgent(receiver: ChangeRecorder())
+        let payload = try ConfigurationWire.encoder.encode(DNSSubscription())
+        let replies = expectation(description: "every subscribe answered")
+        replies.expectedFulfillmentCount = 40
+        let proxy = try XCTUnwrap(agent.remoteObjectProxyWithErrorHandler { _ in } as? AgentRPC)
+        for _ in 0..<40 { proxy.subscribeToDNS?(payload: payload) { _, _ in replies.fulfill() } }
+        await fulfillment(of: [replies], timeout: 10)
+        XCTAssertEqual(dns.subscriberCount, 1, "concurrent subscribes leave exactly one subscription")
+        let unsubscribed = try await h.agentCall(agent) { proxy, reply in proxy.unsubscribeFromDNS?(withReply: { reply(Data([$0 ? 1 : 0]), nil) }) }
+        XCTAssertEqual(unsubscribed, Data([1]))
+        XCTAssertEqual(dns.subscriberCount, 0, "no subscription outlives the unsubscribe")
         await h.shutdown()
     }
 }

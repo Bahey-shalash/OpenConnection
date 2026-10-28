@@ -426,8 +426,9 @@ public final class DNSTelemetryHub: @unchecked Sendable {
     private var lastLogRequest: Date?
     private var pushCount: UInt64 = 0
     private var othersHidden: @Sendable () async -> Bool = { true }
-    /// Entries dropped because a record was invalid (too long, bad name).
-    public private(set) var rejectedRecords = 0
+    /// Entries dropped because a record was invalid (too long, bad name). Written and read under `lock` (BUG-SVC-05).
+    private var rejectedRecordCount = 0
+    public var rejectedRecords: Int { lock.withLock { rejectedRecordCount } }
 
     public init(
         capacity: Int = DNSTelemetryHub.defaultCapacity, staleAfter: TimeInterval = 30, loggingKeepAlive: TimeInterval = 120,
@@ -487,7 +488,7 @@ public final class DNSTelemetryHub: @unchecked Sendable {
             var added: [DNSLogEntry] = []
             for (record, process) in resolved {
                 guard let entry = makeEntry(record, process: process, now: now) else {
-                    rejectedRecords += 1
+                    rejectedRecordCount += 1
                     continue
                 }
                 ring.append(entry)

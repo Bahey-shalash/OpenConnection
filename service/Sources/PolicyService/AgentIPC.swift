@@ -433,15 +433,16 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func subscribeToChanges(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(reply) { [self] in
             guard let changes else { throw ServiceReplyError.unavailable }
-            unsubscribe()
             let box = connectionBox
-            let id = changes.subscribe(principal: principal) { data in
-                guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver else {
-                    return
+            // The earlier subscription is replaced under the lock, so concurrent subscribes leave exactly one (BUG-SVC-09).
+            subscriptionLock.withLock {
+                if let previous = subscriptionID { changes.unsubscribe(previous) }
+                subscriptionID = changes.subscribe(principal: principal) { data in
+                    guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver
+                    else { return }
+                    receiver.serviceDidChange(payload: data)
                 }
-                receiver.serviceDidChange(payload: data)
             }
-            subscriptionLock.withLock { subscriptionID = id }
             return try ConfigurationWire.encoder.encode(await changes.snapshot(for: principal))
         }
     }
@@ -529,15 +530,16 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
             let interest = try decode(DNSSubscription.self, payload)
             guard interest.metrics || interest.log else { throw ServiceReplyError.invalid("Nothing to subscribe to") }
             let others = await mayShowOthers(interest.includeOtherUsers)
-            unsubscribeDNS()
             let box = connectionBox
-            let id = hub.subscribe(principal: principal, interest: interest, othersAllowed: others) { data in
-                guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver else {
-                    return
+            // Replaced under the lock, like the change subscription (BUG-SVC-09).
+            subscriptionLock.withLock {
+                if let previous = dnsSubscriptionID { hub.unsubscribe(previous) }
+                dnsSubscriptionID = hub.subscribe(principal: principal, interest: interest, othersAllowed: others) { data in
+                    guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver
+                    else { return }
+                    receiver.dnsDidUpdate?(payload: data)
                 }
-                receiver.dnsDidUpdate?(payload: data)
             }
-            subscriptionLock.withLock { dnsSubscriptionID = id }
             return try ConfigurationWire.encoder.encode(
                 DNSSubscriptionReply(metrics: hub.metricsSnapshot(), lastLogSequence: hub.lastLogSequence, capacity: hub.capacity))
         }

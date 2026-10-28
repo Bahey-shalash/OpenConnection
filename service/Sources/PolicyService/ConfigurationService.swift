@@ -105,8 +105,13 @@ public actor ConfigurationService: ActiveProfileProviding {
             }
             settingsData = stored.data
             settingsRevision = stored.revision
-            let parsed = ServiceSettings(json: stored.data)
-            if (try? parsed.validateRanges()) != nil { serviceSettings = parsed }
+            var parsed = ServiceSettings(json: stored.data)
+            let dropped = parsed.dropInvalidRanges()
+            if !dropped.isEmpty {
+                Log.error(
+                    .config, "Saved settings: \(dropped.count) invalid additional local network range(s) ignored", detail: dropped.joined(separator: ", "))
+            }
+            serviceSettings = parsed
         }
         self.filterVerifier.setEnabled(serviceSettings.filterVerification)
         await coordinator.setControls(TrafficControls(serviceSettings))
@@ -499,17 +504,18 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal, ruleID: storeIt ? rule.id : nil)
         guard storeIt else { return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil) }
-        do {
-            let newRevision = try await save(candidate)
-            configuration = candidate
-            revision = newRevision
-            try await coordinator.replacePolicy(effective, pending: .reevaluate)
-            changes?.publish(.configuration)
-            return PromptReplyResult(
-                decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: nil, codeRequirementsStored: remembered)
-        } catch {
+        let newRevision: UInt64
+        do { newRevision = try await save(candidate) } catch {
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: rule.id, revision: nil, ruleError: ServiceReplyError.wire(for: error))
         }
+        configuration = candidate
+        revision = newRevision
+        // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it (BUG-SVC-08).
+        var applyError: String?
+        do { try await coordinator.replacePolicy(effective, pending: .reevaluate) } catch { applyError = ServiceReplyError.wire(for: error) }
+        changes?.publish(.configuration)
+        return PromptReplyResult(
+            decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: applyError, codeRequirementsStored: remembered)
     }
 
     // MARK: application change protection

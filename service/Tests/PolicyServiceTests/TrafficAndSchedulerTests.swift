@@ -225,6 +225,30 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(top.isEmpty, "process series no longer carries the hidden traffic")
     }
 
+    /// BUG-SVC-06: a hide the store cannot write is kept for the next settle, and the connection stays hidden after a restart.
+    func testAFailedHideIsRetriedAtTheNextSettle() async throws {
+        let clock = MutableClock()
+        let (hub, directory) = try hubFixture(clock)
+        let traffic = directory.appendingPathComponent("traffic")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: traffic.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        hub.decisionMade(event(clock, id: "visible", user: 501, address: "192.0.2.3"))
+        hub.decisionMade(event(clock, id: "secret", user: 501, address: "192.0.2.4", hide: true))
+        await hub.drain()
+        // The statistics folder cannot take a new snapshot, so the hide cannot be written.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: traffic.path)
+        await hub.settle()
+        let dropped = await hub.droppedJobs
+        XCTAssertEqual(dropped, 1, "the failed hide is counted")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: traffic.path)
+        await hub.settle()
+        let reopened = try TrafficStatsHub(directory: traffic, key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false, clock: clock.clock)
+        let rows = try await reopened.connections(userID: 501, TrafficConnectionsQuery())
+        XCTAssertEqual(rows.map(\.connectionID), ["visible"], "the retried hide was written")
+    }
+
     func testStatisticsSurviveRestartAndForgottenRulesDisappear() async throws {
         let clock = MutableClock()
         let (hub, directory) = try hubFixture(clock)

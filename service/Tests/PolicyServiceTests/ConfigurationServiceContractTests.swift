@@ -18,7 +18,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         let directory: URL
     }
     /// A service over fresh stores. `savedSettings` is written to the settings file before the service starts.
-    func fixture(_ configuration: Configuration? = nil, savedSettings: String? = nil) async throws -> Fixture {
+    func fixture(_ configuration: Configuration? = nil, savedSettings: String? = nil, observer: (any DecisionObserver)? = nil) async throws -> Fixture {
         let directory = try makeTestDirectory()
         let store = EncryptedConfigurationStore(url: directory.appendingPathComponent("configuration.enc"), keys: keys)
         let initial =
@@ -35,7 +35,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         let loaded = try XCTUnwrap(stored)
         let coordinator = try PolicyCoordinator(
             policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil), clock: { [now] in now },
-            appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
+            observer: observer, appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
         let service = try await ConfigurationService(
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, stateStore: state)
         return Fixture(service: service, coordinator: coordinator, store: store, settings: settings, directory: directory)
@@ -305,10 +305,37 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(shown.data, Data(saved.utf8), "the app is shown what was saved")
         let controls = await f.coordinator.currentControls()
         let enforced = await f.service.enforcedSettings()
-        XCTExpectFailure("BUG-SVC-01: an invalid saved range resets every enforced setting to its default") {
-            XCTAssertTrue(controls.blockAllTraffic, "Block All Traffic is saved on, so it is enforced")
-            XCTAssertTrue(enforced.allowTerminalAccess)
-            XCTAssertEqual(enforced.additionalLocalRanges, ["192.0.2.0/24"], "only the bad range is dropped")
+        XCTAssertTrue(controls.blockAllTraffic, "Block All Traffic is saved on, so it is enforced")
+        XCTAssertTrue(enforced.allowTerminalAccess)
+        XCTAssertEqual(enforced.additionalLocalRanges, ["192.0.2.0/24"], "only the bad range is dropped")
+    }
+
+    // MARK: prompt replies
+
+    /// Stops the coordinator from inside the user's answer, the moment the answer is final and before the rule is saved and applied.
+    final class StopOnUserResponse: DecisionObserver, @unchecked Sendable {
+        var coordinator: PolicyCoordinator?
+        func decisionMade(_ event: DecisionEvent) {
+            guard event.source == .userResponse else { return }
+            coordinator?.assumeIsolated { $0.stop() }
         }
+    }
+    /// BUG-SVC-08: once the rule is saved, the reply says it is stored, even when the coordinator stops before it can apply it.
+    func testARuleSavedWhileTheCoordinatorStopsIsReportedAsStored() async throws {
+        let stopper = StopOnUserResponse()
+        let f = try await fixture(observer: stopper)
+        stopper.coordinator = f.coordinator
+        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("asked"), principal: principal, now: now) else {
+            return XCTFail("expected a prompt")
+        }
+        let rule = Rule(id: "saved", action: .allow, destination: Destination(.ip, "203.0.113.9"))
+        let reply = try await f.service.respond(PromptReply(token: prompt.token, action: .allow, rule: rule), principal: principal)
+        XCTAssertEqual(reply.decision.action, .allow)
+        XCTAssertTrue(reply.ruleStored, "the rule is on disk and in memory")
+        XCTAssertEqual(reply.revision, 2)
+        XCTAssertEqual(reply.ruleError, "stopped", "the failure to apply it is reported on its own")
+        let stored = try await f.store.load()
+        XCTAssertEqual(stored?.revision, 2)
+        XCTAssertTrue(stored?.configuration.policy.rules.contains { $0.id == "saved" } == true)
     }
 }

@@ -3,7 +3,7 @@ import CryptoKit
 import PolicyCore
 
 /// Encrypted, versioned store for the app's opaque settings object. Same design as `EncryptedConfigurationStore`
-/// (AES-256-GCM, authenticated format/version/key ID/revision, atomic replace, 0600, stale revision rejected) but
+/// (AES-256-GCM, authenticated format/version/key ID/revision, atomic replace of a file created 0600, stale revision rejected) but
 /// a separate file with its own revision, so settings edits never contend with rule edits. Our design.
 public actor EncryptedSettingsStore {
     private struct Envelope: Codable {
@@ -68,9 +68,33 @@ public actor EncryptedSettingsStore {
         envelope.sealedData = combined
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(envelope).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try Self.writePrivately(encoder.encode(envelope), to: url)
         return revision
+    }
+
+    /// Writes `data` to a temporary file in the same directory that is created with mode 0600, then renames it over `url`. The
+    /// file never exists with a wider mode, not even for an instant (invariants D03), and no step that can fail follows the rename,
+    /// so a thrown error always means the old file is still in place (BUG-SVC-07). `beforeRename` runs on the finished temporary file.
+    static func writePrivately(_ data: Data, to url: URL, beforeRename: (URL) throws -> Void = { _ in }) throws {
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: temporary.path]) }
+        // The umask can only narrow the mode; make it exactly 0600 so the owner can read the file back.
+        let modeSet = fchmod(descriptor, 0o600) == 0
+        close(descriptor)
+        do {
+            guard modeSet else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: temporary.path]) }
+            // The file exists with mode 0600, and writing to it in place keeps that mode.
+            try data.write(to: temporary, options: [.completeFileProtectionUnlessOpen])
+            try beforeRename(temporary)
+            guard rename(temporary.path, url.path) == 0 else {
+                let underlying = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path, NSUnderlyingErrorKey: underlying])
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
     }
 
     /// Makes `identifier` the key for files written from now on (after a re-key, for a store whose file does not exist yet).
@@ -94,8 +118,7 @@ public actor EncryptedSettingsStore {
         envelope.sealedData = combined
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(envelope).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try Self.writePrivately(encoder.encode(envelope), to: url)
         keyIdentifier = newIdentifier
         return revision
     }

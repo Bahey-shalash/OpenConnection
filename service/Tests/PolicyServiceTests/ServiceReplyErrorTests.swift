@@ -37,14 +37,15 @@ final class ServiceReplyErrorTests: XCTestCase {
     /// Pins invariants.md X13: the client-side parse of each code.
     func testClientParsesEveryCode() {
         let table: [(String, ServiceReplyError)] = [
-            ("revision-conflict:7", .revisionConflict(current: 7)), ("revision-conflict:x", .revisionConflict(current: 0)),
+            ("revision-conflict:7", .revisionConflict(current: 7)), ("revision-conflict:x", .other("revision-conflict:x")),
+            ("revision-conflict", .other("revision-conflict")), ("revision-conflict:", .other("revision-conflict:")),
             ("invalid:Malformed request", .invalid("Malformed request")), ("invalid:a:b", .invalid("a:b")), ("unauthorized", .unauthorized),
             ("stopped", .stopped), ("stale-prompt", .stalePrompt), ("storage-failure", .storageFailure), ("unavailable", .unavailable),
             ("Provider flow rejected", .other("Provider flow rejected"))
         ]
         for (wire, parsed) in table {
             XCTAssertEqual(ServiceReplyError(wire: wire), parsed, wire)
-            XCTAssertEqual(parsed.wire, wire == "revision-conflict:x" ? "revision-conflict:0" : wire)
+            XCTAssertEqual(parsed.wire, wire)
         }
     }
 }

@@ -100,6 +100,10 @@ actor ProviderSession {
     /// Last accepted cumulative counters per flow, to turn reports into byte deltas for the traffic statistics.
     var cumulative: [String: TrafficCounter] = [:]
     var resolvedFlows: [String: ResolvedFlow] = [:]
+    /// Per admitted flow: the time the filter observed it (a measurement for reports and history) and the service's own time of the
+    /// first admission, which is the flow's `timestamp` for rule lifetimes (BUG-SVC-03). Set before the first suspension point, so a
+    /// repeated or concurrent admission of the same flow presents the same timestamp.
+    var admissionTimes: [String: (observed: Date, trusted: Date)] = [:]
     var reported: [String: ConnectionDescriptor] = [:]
     var admitted = Set<String>()
     var closed = false
@@ -205,12 +209,23 @@ actor ProviderSession {
         defer { endOperation() }
         guard !closed else { throw ServiceError.stopped }
         guard admitted.contains(envelope.id.uuidString) || admitted.count < 10_000 else { throw ServiceError.promptLimit }
-        var resolved = try TrustedFlowResolver.resolve(
-            AuditFlowInput(
-                id: envelope.id.uuidString, sourceAppAuditToken: envelope.sourceAppAuditToken,
-                sourceProcessAuditToken: envelope.sourceProcessAuditToken, direction: envelope.direction, transport: envelope.transport,
-                remoteAddress: envelope.remoteAddress, remotePort: envelope.remotePort, assertedHostname: envelope.assertedHostname,
-                timestamp: envelope.observedAt))
+        // Rule lifetimes are judged against the service's clock, never the filter's claim. The filter's time stays a measurement.
+        let times = admissionTimes[envelope.id.uuidString] ?? (observed: envelope.observedAt, trusted: coordinator.currentTime)
+        guard times.observed == envelope.observedAt else { throw ServiceError.flowIdentityConflict }
+        let firstAdmission = admissionTimes[envelope.id.uuidString] == nil
+        admissionTimes[envelope.id.uuidString] = times
+        var resolved: ResolvedFlow
+        do {
+            resolved = try TrustedFlowResolver.resolve(
+                AuditFlowInput(
+                    id: envelope.id.uuidString, sourceAppAuditToken: envelope.sourceAppAuditToken,
+                    sourceProcessAuditToken: envelope.sourceProcessAuditToken, direction: envelope.direction, transport: envelope.transport,
+                    remoteAddress: envelope.remoteAddress, remotePort: envelope.remotePort, assertedHostname: envelope.assertedHostname,
+                    timestamp: times.trusted))
+        } catch {
+            if firstAdmission { admissionTimes.removeValue(forKey: envelope.id.uuidString) }
+            throw error
+        }
         // DNS-correlated names are looked up by the service from the observing process's own cache scope.
         // A repeated admission reuses the first lookup so late DNS observations cannot change an admitted flow.
         if let previous = resolvedFlows[envelope.id.uuidString] {
@@ -236,10 +251,14 @@ actor ProviderSession {
         do {
             evaluation = try await coordinator.evaluateProvider(resolved.flow, principal: resolved.principal, owner: owner, identityChange: assessment?.change)
         } catch {
-            if !admitted.contains(envelope.id.uuidString) { await coordinator.identityGuard?.forget(flowID: envelope.id.uuidString) }
+            if !admitted.contains(envelope.id.uuidString) {
+                if firstAdmission { admissionTimes.removeValue(forKey: envelope.id.uuidString) }
+                await coordinator.identityGuard?.forget(flowID: envelope.id.uuidString)
+            }
             throw error
         }
         guard !closed else {
+            admissionTimes.removeValue(forKey: envelope.id.uuidString)
             await coordinator.retireProvider(flowID: envelope.id.uuidString, owner: owner)
             throw ServiceError.stopped
         }
@@ -265,6 +284,7 @@ actor ProviderSession {
         defer { endOperation() }
         guard admitted.remove(id) != nil else { return false }
         resolvedFlows.removeValue(forKey: id)
+        admissionTimes.removeValue(forKey: id)
         reported.removeValue(forKey: id)
         cumulative.removeValue(forKey: id)
         await coordinator.retireProvider(flowID: id, owner: owner)
@@ -276,13 +296,13 @@ actor ProviderSession {
         let id = report.flowID.uuidString
         let now = coordinator.currentTime
         guard !closed else { throw ServiceError.unauthorized }
-        guard admitted.contains(id), let resolved = resolvedFlows[id] else {
+        guard admitted.contains(id), let resolved = resolvedFlows[id], let observedAt = admissionTimes[id]?.observed else {
             verifier?.check(flowID: id, admitted: false, decided: nil, reported: report.disposition, at: now)
             Log.notice(.filter, "Provider report for an unknown flow refused")
             throw ServiceError.unauthorized
         }
         guard let history, report.disposition != .ask, report.observation.observedAt <= now,
-            report.observation.observedAt >= resolved.flow.timestamp
+            report.observation.observedAt >= observedAt
         else { throw ServiceError.unauthorized }
         let decision = try await coordinator.providerDecision(for: id, owner: owner)
         // Filter verification (setting): compare what the provider says it did with what the service decided.
@@ -303,7 +323,7 @@ actor ProviderSession {
                 executablePath: flow.process.path, remoteAddress: flow.remoteAddress, remotePort: flow.remotePort,
                 verifiedHostnames: flow.verifiedHostnames ?? [], assertedHostname: flow.assertedHostname,
                 transport: HistoryTransport(rawValue: flow.transport.rawValue) ?? .other,
-                direction: flow.direction == .incoming ? .incoming : .outgoing, startedAt: flow.timestamp,
+                direction: flow.direction == .incoming ? .incoming : .outgoing, startedAt: observedAt,
                 historicalVerdict: report.disposition == .allow ? .allowed : .denied,
                 historicalRuleID: decision?.action == report.disposition ? decision?.ruleID : nil)
         }
@@ -332,6 +352,7 @@ actor ProviderSession {
         let ids = admitted
         admitted.removeAll()
         resolvedFlows.removeAll()
+        admissionTimes.removeAll()
         reported.removeAll()
         cumulative.removeAll()
         for id in ids { await coordinator.retireProvider(flowID: id, owner: owner) }

@@ -186,7 +186,7 @@ public actor PolicyCoordinator {
         }
         let decision = engine.evaluate(flow)
         let evaluation: Evaluation
-        if let allowed = ownAllowance(decision, flow: flow) ?? appleAllowance(decision, flow: flow, identityChange: identityChange) {
+        if let allowed = overlayAllowance(decision, flow: flow, identityChange: identityChange) {
             evaluation = .decided(allowed)
             observer?.decisionMade(DecisionEvent(flow: flow, decision: allowed, source: .policy, at: now))
             Log.debug(
@@ -282,8 +282,9 @@ public actor PolicyCoordinator {
     /// OpenConnection's own connections that no rule covers (its location lookup, map tiles fetched by the app, list
     /// downloads, the DNS proxy's resolvers) are allowed whatever the mode, as the reference treats its own processes. A rule
     /// written for them still wins, and the processes are recognised only by validated signature facts (`BlockAllExemptions`).
-    private func ownAllowance(_ decision: Decision, flow: Flow) -> ServiceDecision? {
-        guard decision.noRuleMatched == true, decision.action != .allow,
+    /// Like the Apple overlay, it steps aside for an application change: an identity change or an unsatisfied stored requirement.
+    private func ownAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
+        guard decision.noRuleMatched == true, decision.action != .allow, Self.identityUnchanged(decision, flow: flow, identityChange: identityChange),
             ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy(blockAllExemptions.exempts)
         else { return nil }
         return ServiceDecision(
@@ -293,14 +294,23 @@ public actor PolicyCoordinator {
     /// The allow for a flow that no rule matched when "allow Apple programs" is on and the process (and helper) is Apple's. Rules, blocklists, an
     /// identity change and an unsatisfied stored requirement all keep their outcome: the engine says no rule matched only when none did.
     private func appleAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
-        guard controls.allowApplePrograms, decision.noRuleMatched == true, decision.action != .allow, identityChange == nil,
-            decision.warnings?.contains(.identityRequirementUnsatisfied) != true,
-            flow.process.storedRequirement != .unsatisfied, flow.helper?.storedRequirement != .unsatisfied
+        guard controls.allowApplePrograms, decision.noRuleMatched == true, decision.action != .allow,
+            Self.identityUnchanged(decision, flow: flow, identityChange: identityChange)
         else { return nil }
         guard ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy({ $0.instanceID.map(appleVerifier.isAppleProgram) ?? false }) else { return nil }
         return ServiceDecision(
             flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.appleAllowedReason, hideFromMonitor: decision.hideFromMonitor,
             policyEvidence: decision)
+    }
+    /// No identity change and no unsatisfied stored requirement, so an overlay may allow the flow.
+    private static func identityUnchanged(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> Bool {
+        identityChange == nil && decision.warnings?.contains(.identityRequirementUnsatisfied) != true
+            && flow.process.storedRequirement != .unsatisfied && flow.helper?.storedRequirement != .unsatisfied
+    }
+    /// The overlays a new admission applies after Block All, in the same order (own traffic, then Apple programs), so a re-decision
+    /// of a waiting flow gives the verdict a fresh admission gives (BUG-SVC-02).
+    private func overlayAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
+        ownAllowance(decision, flow: flow, identityChange: identityChange) ?? appleAllowance(decision, flow: flow, identityChange: identityChange)
     }
 
     public func outstandingPrompts(for principal: AgentPrincipal, now: Date? = nil) -> [Prompt] {
@@ -427,6 +437,15 @@ public actor PolicyCoordinator {
         flow.process.storedRequirement = assessment.process
         if flow.helper != nil { flow.helper?.storedRequirement = assessment.helper }
         let decision = engine.evaluate(flow)
+        if let allowed = overlayAllowance(decision, flow: flow, identityChange: nil) {
+            guard
+                let result = finish(
+                    token: token, action: .allow, reason: allowed.reason, source: .policyChanged, now: now, ruleID: .set(nil),
+                    hideFromMonitor: allowed.hideFromMonitor, evidence: decision)
+            else { throw ServiceError.stalePrompt }
+            records[id]?.fingerprint = try encoder.encode(flow)
+            return .decided(result)
+        }
         if decision.action != .ask {
             guard
                 let result = finish(
@@ -487,7 +506,7 @@ public actor PolicyCoordinator {
             for token in pending.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
                 guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { continue }
                 let decision = replacement.evaluate(prompt.flow)
-                if let allowed = appleAllowance(decision, flow: prompt.flow, identityChange: prompt.identityChange) {
+                if let allowed = overlayAllowance(decision, flow: prompt.flow, identityChange: prompt.identityChange) {
                     _ = finish(
                         token: token, action: .allow, reason: allowed.reason, source: .policyChanged, now: now, ruleID: .set(nil),
                         hideFromMonitor: allowed.hideFromMonitor, evidence: decision)

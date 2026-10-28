@@ -206,7 +206,7 @@ public actor ApplicationIdentityGuard {
         var issues: [IdentityIssue] = [.requirementNotSatisfied]
         var current: CurrentIdentity?
         var acceptable = false
-        if let report = observed.report {
+        if let report = observed.report, Self.isCheckable(report.running.kind) {
             let now = report.running
             current = CurrentIdentity(
                 identifier: now.identifier, teamIdentifier: now.teamIdentifier, cdHash: now.cdHash, signatureKind: now.kind,
@@ -223,10 +223,16 @@ public actor ApplicationIdentityGuard {
                 report.runningValidity == .valid && report.runningMetadataValidated && now.designatedRequirement != nil && now.kind != .unsigned
                 && now.kind != .invalid
         } else {
+            // No report, or Security could not classify the signature (`SignatureKind.unknown`): nothing is known, so fail closed.
             issues.append(.couldNotBeChecked)
         }
         return IdentitySubject(role: role, path: observed.path, stored: stored, current: current, issues: issues, acceptable: acceptable)
     }
+    /// Whether a signature of this kind can be compared with a stored identity. `unknown` means Security answered with a status
+    /// nobody classified, so the code is treated as "could not be checked" (BUG-IDN-01).
+    static func isCheckable(_ kind: SignatureKind) -> Bool { kind != .unknown }
+    /// Whether a requirement may be taken from code of this kind: not from unsigned, invalid or unclassified code.
+    static func mayStoreRequirement(for kind: SignatureKind) -> Bool { kind != .unsigned && kind != .invalid && kind != .unknown }
     private static func suspicious(_ issue: IdentityIssue) -> Bool {
         switch issue {
         case .becameUnsigned, .becameAdHoc, .signatureInvalid, .leftAppleSigning, .teamChanged, .identifierChanged, .couldNotBeChecked: true
@@ -236,7 +242,7 @@ public actor ApplicationIdentityGuard {
 
     private func makeRecord(path: String, report: CodeSignatureReport) -> CodeRequirementRecord? {
         guard report.runningValidity == .valid, report.runningMetadataValidated, let requirement = report.running.designatedRequirement,
-            report.running.kind != .unsigned, report.running.kind != .invalid, CodeSignatureChecker.isWellFormedRequirement(requirement)
+            Self.mayStoreRequirement(for: report.running.kind), CodeSignatureChecker.isWellFormedRequirement(requirement)
         else { return nil }
         let executable = report.executablePath ?? path
         let now = clock()

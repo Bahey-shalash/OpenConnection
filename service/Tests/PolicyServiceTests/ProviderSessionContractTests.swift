@@ -102,12 +102,30 @@ final class ProviderSessionContractTests: XCTestCase, @unchecked Sendable {
         let provider = h.connectProvider()
         // The filter claims the flow started before the deadline; by the service's clock the rule has expired.
         let (_, evaluation) = try await admit(h, provider, address: "192.0.2.40", at: clock.now.addingTimeInterval(-120))
-        XCTExpectFailure("BUG-SVC-03: untilDate rules are judged against the filter's timestamp") {
-            XCTAssertNotEqual(evaluation.decision?.ruleID, "until", "an expired rule must not decide the flow")
-        }
+        XCTAssertNotEqual(evaluation.decision?.ruleID, "until", "an expired rule must not decide the flow")
         // A flow stamped after the deadline is not matched by the rule (the engine's own comparison).
         let (_, later) = try await admit(h, provider, address: "192.0.2.40", at: clock.now)
         XCTAssertNotEqual(later.decision?.ruleID, "until")
+        await h.shutdown()
+    }
+    /// BUG-SVC-03, the other direction: a filter clock that runs ahead does not expire a rule that is live by the service's clock, and
+    /// the filter's time still bounds the reports of the flow.
+    func testALiveDateLimitedRuleIsNotExpiredByTheFiltersClock() async throws {
+        let clock = MutableClock(Date())
+        var rule = Rule(id: "until", action: .allow, destination: Destination(.ip, "192.0.2.41"))
+        rule.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(60))
+        let h = try await ServiceHarness.make(rules: [rule], clock: clock.clock)
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let (_, ahead) = try await admit(h, provider, address: "192.0.2.41", at: clock.now.addingTimeInterval(120))
+        XCTAssertEqual(ahead.decision?.ruleID, "until", "a live rule decides the flow whatever time the filter sent")
+        // Reports are still bounded by the time the filter observed the flow, not by the service's admission time.
+        let (id, behind) = try await admit(h, provider, address: "192.0.2.41", at: clock.now.addingTimeInterval(-30))
+        XCTAssertEqual(behind.decision?.ruleID, "until")
+        let accepted = try await report(h, provider, id, .allow, at: clock.now.addingTimeInterval(-20))
+        XCTAssertTrue(accepted, "a report after the filter's observation time is accepted")
+        let early = try await report(h, provider, id, .allow, at: clock.now.addingTimeInterval(-40), sequence: 2, sent: 20, received: 20)
+        XCTAssertFalse(early, "a report from before the filter's observation time is refused")
         await h.shutdown()
     }
     /// Pins invariants.md D11 and F29: the three token forms the service fills into lifetime rules from the prompted flow.

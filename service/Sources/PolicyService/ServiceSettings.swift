@@ -91,6 +91,22 @@ public struct ServiceSettings: Equatable, Sendable {
             throw ServiceError.invalidConfiguration("Invalid additional local network range")
         }
     }
+    /// For settings already saved: removes each range `PolicyEngine` would refuse, and any beyond the limit, and returns what it
+    /// removed, so one bad entry costs only itself and every other setting still applies (BUG-SVC-01).
+    public mutating func dropInvalidRanges() -> [String] {
+        guard (try? validateRanges()) == nil else { return [] }
+        var kept: [String] = []
+        var dropped: [String] = []
+        for range in additionalLocalRanges {
+            if kept.count < 1000, (try? PolicyEngine(policy: Policy(rules: [], localNetworkAddresses: [range]))) != nil {
+                kept.append(range)
+            } else {
+                dropped.append(range)
+            }
+        }
+        additionalLocalRanges = kept
+        return dropped
+    }
 }
 
 /// Who runs the client process that is talking to the service. Decided once per connection.

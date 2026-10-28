@@ -1,5 +1,5 @@
 import Foundation
-import Darwin
+import PolicyCore
 
 // World-map data. Original design on top of vendor evidence (private research notes section 1): the vendor Monitor
 // resolves a connection's address to country, city and coordinates locally, from a database file, and draws sites and lines.
@@ -53,30 +53,26 @@ public extension GeoLocationProviding {
     var attributionURL: String? { nil }
 }
 
-/// Addresses that never leave the local network or machine.
+/// Addresses the map and the connection rows label "Local Network": exactly the addresses a "Local Network" rule matches by its
+/// built-in set (BUG-SVC-04). The answer comes from `PolicyEngine` itself, so the label cannot drift from the engine's definition.
+/// The user's additional local ranges are not part of it.
 public enum LocalAddress {
-    public static func isLocal(_ text: String) -> Bool {
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        if text.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 { return isLocal4(UInt32(bigEndian: v4.s_addr)) }
-        if text.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 {
-            let b = withUnsafeBytes(of: &v6) { Array($0) }
-            if b[0..<10].allSatisfy({ $0 == 0 }), b[10] == 0xff, b[11] == 0xff {
-                return isLocal4(UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15]))
-            }
-            if b[0..<15].allSatisfy({ $0 == 0 }), b[15] <= 1 { return true }  // :: and ::1
-            if b[0] & 0xfe == 0xfc { return true }  // fc00::/7 unique local
-            if b[0] == 0xfe, b[1] & 0xc0 == 0x80 { return true }  // fe80::/10 link local
-            if b[0] == 0xff { return true }  // multicast
-            return false
+    /// One engine with a single "Local Network" rule. `evaluate` is mutating (Once rules), so calls are serialized.
+    private final class Classifier: @unchecked Sendable {
+        private let lock = NSLock()
+        private var engine: PolicyEngine?
+        init() {
+            engine = try? PolicyEngine(policy: Policy(rules: [Rule(id: "local-network", action: .allow, destination: Destination(.localNetwork))]))
         }
-        return false
+        func isLocal(_ address: String) -> Bool {
+            let flow = Flow(id: "", process: ProcessIdentity(path: "/"), userID: 0, direction: .outgoing, transport: .tcp, remoteAddress: address)
+            return lock.withLock { engine?.evaluate(flow).ruleID == "local-network" }
+        }
     }
-    private static func isLocal4(_ a: UInt32) -> Bool {
-        let o1 = a >> 24
-        let o2 = (a >> 16) & 255
-        return o1 == 10 || o1 == 127 || o1 == 0 || (o1 == 172 && (16...31).contains(o2)) || (o1 == 192 && o2 == 168) || (o1 == 169 && o2 == 254)
-            || (o1 == 100 && (64...127).contains(o2)) || o1 >= 224
+    private static let classifier = Classifier()
+    public static func isLocal(_ text: String) -> Bool {
+        guard !text.isEmpty else { return false }
+        return classifier.isLocal(text)
     }
 }
 

@@ -67,6 +67,8 @@ public actor TrafficStatsHub: DecisionObserver {
     private var store: PersistentTrafficHistory?
     public private(set) var integrity: Integrity = .ok
     private var pendingHides: [UInt32: Set<String>] = [:]
+    /// Users whose last hide failed; their kept ids are retried and written at the next settle.
+    private var failedHideUsers = Set<UInt32>()
     private var pumping = false
     private var geo: (any GeoLocationProviding)?
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
@@ -192,10 +194,24 @@ public actor TrafficStatsHub: DecisionObserver {
     /// `drain()` plus the batched hides of "hide from monitor" rules. Queries call this first.
     public func settle() async {
         await drain()
-        for (userID, ids) in pendingHides where !ids.isEmpty {
-            do { if let store { try await store.hide(connectionIDs: Array(ids), userID: userID) } } catch { droppedJobs += 1 }
-        }
+        // Taken before the first suspension, so ids added meanwhile wait for the next settle. A user whose hide fails keeps its ids
+        // for the next settle (BUG-SVC-06).
+        let batch = pendingHides
         pendingHides.removeAll()
+        for (userID, ids) in batch where !ids.isEmpty {
+            guard let store else { continue }
+            do {
+                let hidden = try await store.hide(connectionIDs: Array(ids), userID: userID)
+                // The store hides in memory before it writes, so a retry can find nothing new to hide: write it then.
+                if hidden == 0, failedHideUsers.contains(userID) { try await store.compact() }
+                failedHideUsers.remove(userID)
+            } catch {
+                droppedJobs += 1
+                pendingHides[userID, default: []].formUnion(ids)
+                failedHideUsers.insert(userID)
+                Log.error(.statistics, "Hiding \(ids.count) connection(s) from the monitor failed; retried at the next settle")
+            }
+        }
     }
 
     private func process(_ job: Job) async {

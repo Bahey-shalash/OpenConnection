@@ -131,17 +131,16 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         let mode = "No matching rule; operation mode applies"
         let expected: [String: [Path: Outcome]] = [
             "unknown program, no rule": [.evaluate: .pending, .setControls: .pending, .replacePolicy: .pending, .resolveIdentityPrompt: .pending],
-            // Difference (BUG-SVC-02): only `resolveIdentityPrompt` skips the Apple overlay, so an accepted modification still asks.
+            // BUG-SVC-02 (fixed): `resolveIdentityPrompt` applies the Apple overlay once the modification is accepted.
             "Apple program, no rule": [
                 .evaluate: .admitted(.allow, apple), .setControls: .event(.allow, apple), .replacePolicy: .event(.allow, apple),
-                .resolveIdentityPrompt: .pending
+                .resolveIdentityPrompt: .event(.allow, apple)
             ],
-            // Difference (BUG-SVC-02): `replacePolicy` skips the own-traffic overlay, so the prompt stays. Own traffic is allowed at
-            // admission in the other paths, even with an unsatisfied stored requirement and an identity change: unlike the Apple
-            // overlay, the own-traffic overlay does not look at either.
+            // BUG-SVC-02 (fixed): `replacePolicy` applies the own-traffic overlay. Like the Apple overlay, the own-traffic overlay steps
+            // aside for an unsatisfied stored requirement and an identity change, so the identity path asks until the change is accepted.
             "own program, no rule": [
-                .evaluate: .admitted(.allow, own), .setControls: .admitted(.allow, own), .replacePolicy: .pending,
-                .resolveIdentityPrompt: .admitted(.allow, own)
+                .evaluate: .admitted(.allow, own), .setControls: .admitted(.allow, own), .replacePolicy: .event(.allow, own),
+                .resolveIdentityPrompt: .event(.allow, own)
             ],
             // Block All decides at admission; only `setControls` sees a waiting flow, because a waiting flow cannot outlive Block All.
             "unknown program, Block All": [
@@ -180,17 +179,39 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    /// Pins BUG-SVC-02 as the correct rule: a re-decision gives the verdict a fresh admission gives. Fails today for these two pairs.
+    /// Pins BUG-SVC-02 as the correct rule: a re-decision gives the verdict a fresh admission gives.
     func testEveryPathAgreesWithAFreshAdmission() async throws {
         let cases: [(scenario: String, path: Path)] = [("Apple program, no rule", .resolveIdentityPrompt), ("own program, no rule", .replacePolicy)]
         for (name, path) in cases {
             let scenario = try XCTUnwrap(scenarios.first { $0.name == name })
             let reference = try await run(scenario, .evaluate)
             let found = try await run(scenario, path)
-            XCTExpectFailure("BUG-SVC-02: \(path.rawValue) applies fewer overlays than a new admission (\(name))") {
-                XCTAssertEqual(found.action, reference.action, "\(name) via \(path.rawValue)")
-            }
+            XCTAssertEqual(found.action, reference.action, "\(name) via \(path.rawValue)")
+            XCTAssertEqual(found.reason, reference.reason, "\(name) via \(path.rawValue)")
         }
+    }
+
+    /// Own traffic steps aside for an application change the way the Apple overlay does: an OpenConnection process whose stored code
+    /// requirement no longer holds, or that carries an identity change, is not allowed as own traffic at admission.
+    func testOwnTrafficStepsAsideForAnApplicationChange() async throws {
+        let service = try await coordinator(Policy(rules: []), neutral)
+        var unsatisfied = flow("own-unsatisfied", instance: ownID, own: true)
+        unsatisfied.process.storedRequirement = .unsatisfied
+        let first = try await service.evaluate(unsatisfied, principal: principal, now: now)
+        XCTAssertEqual(outcome(first, atAdmission: true), .pending)
+        var helperChanged = flow("own-helper-unsatisfied", instance: ownID, own: true)
+        helperChanged.helper = helperChanged.process
+        helperChanged.helper?.storedRequirement = .unsatisfied
+        let second = try await service.evaluate(helperChanged, principal: principal, now: now)
+        XCTAssertEqual(outcome(second, atAdmission: true), .pending)
+        let change = IdentityChange(severity: .modified, subjects: [])
+        let third = try await service.evaluate(flow("own-changed", instance: ownID, own: true), principal: principal, now: now, identityChange: change)
+        XCTAssertEqual(outcome(third, atAdmission: true), .pending)
+        // Without a change the exemption is as before.
+        var satisfied = flow("own-satisfied", instance: ownID, own: true)
+        satisfied.process.storedRequirement = .satisfied
+        let fourth = try await service.evaluate(satisfied, principal: principal, now: now)
+        XCTAssertEqual(outcome(fourth, atAdmission: true), .admitted(.allow, TrafficControls.ownTrafficReason))
     }
 
     /// Pins invariants.md F15 and F18: the overlay order is Block All, then own traffic, then Apple, then the engine.
