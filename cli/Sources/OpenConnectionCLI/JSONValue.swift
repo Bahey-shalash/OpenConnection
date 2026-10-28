@@ -6,12 +6,19 @@ public enum JSONValue: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
-        if c.decodeNil() { self = .null }
-        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
-        else if let n = try? c.decode(Double.self) { self = .number(n) }
-        else if let s = try? c.decode(String.self) { self = .string(s) }
-        else if let a = try? c.decode([JSONValue].self) { self = .array(a) }
-        else { self = .object(try c.decode([String: JSONValue].self)) }
+        if c.decodeNil() {
+            self = .null
+        } else if let b = try? c.decode(Bool.self) {
+            self = .bool(b)
+        } else if let n = try? c.decode(Double.self) {
+            self = .number(n)
+        } else if let s = try? c.decode(String.self) {
+            self = .string(s)
+        } else if let a = try? c.decode([JSONValue].self) {
+            self = .array(a)
+        } else {
+            self = .object(try c.decode([String: JSONValue].self))
+        }
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()
@@ -42,7 +49,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
         }
     }
     public func encoded(pretty: Bool = false) -> Data {
-        let e = JSONEncoder(); e.outputFormatting = pretty ? [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
+        let e = JSONEncoder()
+        e.outputFormatting = pretty ? [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
         return (try? e.encode(self)) ?? Data("null".utf8)
     }
 
@@ -68,14 +76,24 @@ public enum JSONValue: Codable, Equatable, Sendable {
     }
     /// Sets or (with nil) removes a key. A dotted path creates nested objects.
     public mutating func set(_ key: String, to value: JSONValue?) {
-        guard case .object(var o) = self else { self = .object([:]); set(key, to: value); return }
-        if o[key] != nil || !key.contains(".") { o[key] = value; self = .object(o); return }
+        guard case .object(var o) = self else {
+            self = .object([:])
+            set(key, to: value)
+            return
+        }
+        if o[key] != nil || !key.contains(".") {
+            o[key] = value
+            self = .object(o)
+            return
+        }
         let parts = key.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        let first = parts[0], rest = parts[1]
+        let first = parts[0]
+        let rest = parts[1]
         if value == nil, o[first] == nil { return }
         var child = o[first] ?? .object([:])
         if case .object = child {} else { child = .object([:]) }
         child.set(rest, to: value)
-        o[first] = child; self = .object(o)
+        o[first] = child
+        self = .object(o)
     }
 }

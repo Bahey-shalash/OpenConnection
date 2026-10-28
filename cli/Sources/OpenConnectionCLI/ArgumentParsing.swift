@@ -8,14 +8,22 @@ public struct OptionSpec: Sendable {
     public let help: String
     public let repeatable: Bool
     public init(_ short: Character?, _ long: String, value: String? = nil, repeatable: Bool = false, help: String) {
-        self.short = short; self.long = long; self.value = value; self.repeatable = repeatable; self.help = help
+        self.short = short
+        self.long = long
+        self.value = value
+        self.repeatable = repeatable
+        self.help = help
     }
 }
 public struct PositionalSpec: Sendable {
     public let name: String
     public let required: Bool
     public let variadic: Bool
-    public init(_ name: String, required: Bool = false, variadic: Bool = false) { self.name = name; self.required = required; self.variadic = variadic }
+    public init(_ name: String, required: Bool = false, variadic: Bool = false) {
+        self.name = name
+        self.required = required
+        self.variadic = variadic
+    }
 }
 public struct CommandSpec: Sendable {
     public let name: String
@@ -24,7 +32,11 @@ public struct CommandSpec: Sendable {
     public let positionals: [PositionalSpec]
     public let notes: [String]
     public init(_ name: String, summary: String, options: [OptionSpec] = [], positionals: [PositionalSpec] = [], notes: [String] = []) {
-        self.name = name; self.summary = summary; self.options = options; self.positionals = positionals; self.notes = notes
+        self.name = name
+        self.summary = summary
+        self.options = options
+        self.positionals = positionals
+        self.notes = notes
     }
 
     public var usageLine: String {
@@ -42,7 +54,10 @@ public struct CommandSpec: Sendable {
         lines.append("Options:")
         let all = [OptionSpec("h", "help", help: "Print this help and exit.")] + options
         lines.append(contentsOf: Self.optionLines(all))
-        for note in notes { lines.append(""); lines.append(note) }
+        for note in notes {
+            lines.append("")
+            lines.append(note)
+        }
         return lines.joined(separator: "\n") + "\n"
     }
     static func optionLines(_ options: [OptionSpec]) -> [String] {
@@ -101,41 +116,74 @@ public enum ArgumentParser {
             }
         }
         while index < arguments.count {
-            let arg = arguments[index]; index += 1
-            if optionsEnded || arg == "-" || !arg.hasPrefix("-") { result.positionals.append(arg); continue }
-            if arg == "--" { optionsEnded = true; continue }
+            let arg = arguments[index]
+            index += 1
+            if optionsEnded || arg == "-" || !arg.hasPrefix("-") {
+                result.positionals.append(arg)
+                continue
+            }
+            if arg == "--" {
+                optionsEnded = true
+                continue
+            }
             if arg.hasPrefix("--") {
                 let body = String(arg.dropFirst(2))
-                let name: String, inline: String?
-                if let eq = body.firstIndex(of: "=") { name = String(body[..<eq]); inline = String(body[body.index(after: eq)...]) } else { name = body; inline = nil }
-                if name == "help" { result.helpRequested = true; return result }
+                let name: String
+                let inline: String?
+                if let eq = body.firstIndex(of: "=") {
+                    name = String(body[..<eq])
+                    inline = String(body[body.index(after: eq)...])
+                } else {
+                    name = body
+                    inline = nil
+                }
+                if name == "help" {
+                    result.helpRequested = true
+                    return result
+                }
                 guard let option = options.first(where: { $0.long == name }) else { throw ParseError.unknownOption("--" + name) }
                 if option.value != nil, inline == nil {
                     guard index < arguments.count else { throw ParseError.missingValue("--" + name) }
-                    try record(option, arguments[index]); index += 1
-                } else { try record(option, inline) }
+                    try record(option, arguments[index])
+                    index += 1
+                } else {
+                    try record(option, inline)
+                }
                 continue
             }
             // Short cluster.
             let chars = Array(arg.dropFirst())
             var position = 0
             while position < chars.count {
-                let c = chars[position]; position += 1
-                if c == "h" { result.helpRequested = true; return result }
+                let c = chars[position]
+                position += 1
+                if c == "h" {
+                    result.helpRequested = true
+                    return result
+                }
                 guard let option = options.first(where: { $0.short == c }) else { throw ParseError.unknownOption("-\(c)") }
                 if option.value != nil {
-                    if position < chars.count { try record(option, String(chars[position...])); position = chars.count }
-                    else {
+                    if position < chars.count {
+                        try record(option, String(chars[position...]))
+                        position = chars.count
+                    } else {
                         guard index < arguments.count else { throw ParseError.missingValue("-\(c)") }
-                        try record(option, arguments[index]); index += 1
+                        try record(option, arguments[index])
+                        index += 1
                     }
-                } else { try record(option, nil) }
+                } else {
+                    try record(option, nil)
+                }
             }
         }
         // Positionals.
         var remaining = result.positionals[...]
         for spec in positionals {
-            if spec.variadic { if spec.required, remaining.isEmpty { throw ParseError.missingArgument(spec.name) }; remaining = []; continue }
+            if spec.variadic {
+                if spec.required, remaining.isEmpty { throw ParseError.missingArgument(spec.name) }
+                remaining = []
+                continue
+            }
             if remaining.isEmpty { if spec.required { throw ParseError.missingArgument(spec.name) } else { continue } }
             remaining = remaining.dropFirst()
         }

@@ -19,15 +19,23 @@ public struct ModelFile: Codable {
 }
 
 enum ModelCommands {
-    static let exportSpec = CommandSpec("export-model", summary: "Export the whole data model (rules, groups, profiles, settings) as JSON.",
-        options: [OptionSpec("f", "force", help: "Replace the output file if it exists."),
-                  OptionSpec(nil, "format", value: "model|lsbackup", help: "model (default): this tool's own lossless file. lsbackup: the vendor's JSON backup format, for interchange."),
-                  OptionSpec(nil, "clone-extensions", help: "With --format lsbackup: add x-openconnection keys so a restore here loses nothing the format has no key for."),
-                  OptionSpec(nil, "strict", help: "With --format lsbackup: refuse to write if anything would be lost.")],
+    static let exportSpec = CommandSpec(
+        "export-model", summary: "Export the whole data model (rules, groups, profiles, settings) as JSON.",
+        options: [
+            OptionSpec("f", "force", help: "Replace the output file if it exists."),
+            OptionSpec(
+                nil, "format", value: "model|lsbackup",
+                help: "model (default): this tool's own lossless file. lsbackup: the vendor's JSON backup format, for interchange."),
+            OptionSpec(
+                nil, "clone-extensions", help: "With --format lsbackup: add x-openconnection keys so a restore here loses nothing the format has no key for."),
+            OptionSpec(nil, "strict", help: "With --format lsbackup: refuse to write if anything would be lost.")
+        ],
         positionals: [PositionalSpec("output file")],
-        notes: ["Without an output file the JSON goes to standard output. Files are created with owner-only permissions.",
-                "The model is read through the service; it is a snapshot at one configuration revision.",
-                "--format lsbackup writes what the vendor's backup contains as far as it is known (build 8015). Rules the format cannot state are left out and everything dropped is listed on standard error."])
+        notes: [
+            "Without an output file the JSON goes to standard output. Files are created with owner-only permissions.",
+            "The model is read through the service; it is a snapshot at one configuration revision.",
+            "--format lsbackup writes what the vendor's backup contains as far as it is known (build 8015). Rules the format cannot state are left out and everything dropped is listed on standard error."
+        ])
 
     /// `model` (default) or `lsbackup`; `auto` only where the caller allows it.
     static func format(_ args: ParsedArguments, allowed: [String], default fallback: String) throws -> String {
@@ -48,23 +56,29 @@ enum ModelCommands {
             try await exportBackup(snapshot: snapshot, settings: settings, userID: service.principal.userID, args, ctx)
             return
         }
-        let model = ModelFile(format: ModelFile.formatName, schema: 1, exportedAt: ctx.env.now(), userID: service.principal.userID,
-                              revision: snapshot.revision, settingsRevision: settings.revision, activeProfileID: snapshot.activeProfileID,
-                              effectiveMode: snapshot.effectiveMode, configuration: snapshot.configuration,
-                              settings: settings.data.isEmpty ? nil : try JSONValue.parse(settings.data))
+        let model = ModelFile(
+            format: ModelFile.formatName, schema: 1, exportedAt: ctx.env.now(), userID: service.principal.userID,
+            revision: snapshot.revision, settingsRevision: settings.revision, activeProfileID: snapshot.activeProfileID,
+            effectiveMode: snapshot.effectiveMode, configuration: snapshot.configuration,
+            settings: settings.data.isEmpty ? nil : try JSONValue.parse(settings.data))
         let text = try Format.json(model) + "\n"
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, Data(text.utf8), args.flag("force"))
-            ctx.err("Exported revision \(snapshot.revision): \(snapshot.configuration.policy.rules.count) rules, \((snapshot.configuration.policy.groups ?? []).count) groups, \(snapshot.configuration.profiles.count) profiles -> \(path)")
+            ctx.err(
+                "Exported revision \(snapshot.revision): \(snapshot.configuration.policy.rules.count) rules, \((snapshot.configuration.policy.groups ?? []).count) groups, \(snapshot.configuration.profiles.count) profiles -> \(path)"
+            )
         } else {
             ctx.env.stdout.write(text)
         }
     }
 
-    static let restoreSpec = CommandSpec("restore-model", summary: "Replace the current data model with a backup made by export-model (or a vendor-format .lsbackup).",
+    static let restoreSpec = CommandSpec(
+        "restore-model", summary: "Replace the current data model with a backup made by export-model (or a vendor-format .lsbackup).",
         options: [
             OptionSpec("l", "list-users", help: "Do not restore; list the users that own rules in the file."),
-            OptionSpec("m", "map-users", value: "backupUID > localUID, ...", repeatable: true, help: "Map owners of per-user rules. With a map, rules of users not in it are dropped."),
+            OptionSpec(
+                "m", "map-users", value: "backupUID > localUID, ...", repeatable: true,
+                help: "Map owners of per-user rules. With a map, rules of users not in it are dropped."),
             OptionSpec("p", "password", value: "encryption key", help: "Accepted for compatibility but unsupported: model and .lsbackup files are plain JSON."),
             OptionSpec("t", "preserve-terminal-access", help: "If Terminal access is enabled now, keep it enabled whatever the file says."),
             OptionSpec("n", "dry-run", help: "Check the file and show what would change, without writing."),
@@ -72,13 +86,16 @@ enum ModelCommands {
             OptionSpec(nil, "expect-revision", value: "n", help: "Abort unless the service is at this configuration revision."),
             OptionSpec(nil, "no-settings", help: "Restore rules, groups and profiles only; leave settings alone."),
             OptionSpec(nil, "strict", help: "For .lsbackup files: refuse to restore if anything in the file cannot be carried over."),
-            OptionSpec(nil, "backup-current", value: "file", help: "Before restoring, save the current model to this file (this tool's own format, owner-only)."),
+            OptionSpec(
+                nil, "backup-current", value: "file", help: "Before restoring, save the current model to this file (this tool's own format, owner-only).")
         ],
         positionals: [PositionalSpec("input file")],
-        notes: ["Without an input file the model is read from standard input.",
-                "The write is checked against the revision read just before it: if anyone else changes the configuration in between, the restore is refused and nothing changes.",
-                "The restore needs the service's write permission (see: openconnection restrictions).",
-                ".lsbackup files are validated through the codec first. Anything the file holds that this stack cannot represent is listed on standard error (and fails the restore with --strict). The file's global defaults are merged key by key over the current settings; vendor encrypted configuration files are not read. A file written by a different build than 8015 is read and the difference is reported."])
+        notes: [
+            "Without an input file the model is read from standard input.",
+            "The write is checked against the revision read just before it: if anyone else changes the configuration in between, the restore is refused and nothing changes.",
+            "The restore needs the service's write permission (see: openconnection restrictions).",
+            ".lsbackup files are validated through the codec first. Anything the file holds that this stack cannot represent is listed on standard error (and fails the restore with --strict). The file's global defaults are merged key by key over the current settings; vendor encrypted configuration files are not read. A file written by a different build than 8015 is read and the difference is reported."
+        ])
 
     static func parseUserMap(_ texts: [String]) throws -> [UInt32: UInt32] {
         var map: [UInt32: UInt32] = [:]
@@ -108,7 +125,10 @@ enum ModelCommands {
         guard requested == "auto" else { return requested }
         guard LSBackup.sniff(data) != .json else {
             if let top = try? PolicyCore.JSONValue(parsing: data), case .object(let members) = top, members["format"] == nil,
-               members.keys.contains(where: { LSBackupKeys.topLevel.contains($0) }) { return "lsbackup" }
+                members.keys.contains(where: { LSBackupKeys.topLevel.contains($0) })
+            {
+                return "lsbackup"
+            }
             return "model"
         }
         // ODREPLOG / LTSN / bplist files are the vendor's other formats: the backup reader names them in its error.
@@ -118,7 +138,9 @@ enum ModelCommands {
     /// The report goes to standard error: the version difference, every loss, and a count of the rest.
     static func printReport(_ report: LSBackupReport, _ ctx: CommandContext) {
         if let mismatch = report.versionMismatch {
-            ctx.err("warning: " + (mismatch.found.map { "the backup was written by build \($0)" } ?? "the backup has no build number") + "; this tool follows build \(mismatch.expected)")
+            ctx.err(
+                "warning: " + (mismatch.found.map { "the backup was written by build \($0)" } ?? "the backup has no build number")
+                    + "; this tool follows build \(mismatch.expected)")
         }
         let losses = report.lossFindings
         for finding in losses.prefix(25) { ctx.err("  " + finding.description) }
@@ -127,20 +149,28 @@ enum ModelCommands {
         if skipped > 0 { ctx.err("  \(skipped) temporary, expired or unmapped rule(s) were not carried over") }
     }
 
-    static func exportBackup(snapshot: ConfigurationSnapshot, settings: SettingsSnapshot, userID: UInt32, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
+    static func exportBackup(snapshot: ConfigurationSnapshot, settings: SettingsSnapshot, userID: UInt32, _ args: ParsedArguments, _ ctx: CommandContext)
+        async throws
+    {
         var defaults: [String: PolicyCore.JSONValue] = [:]
         if !settings.data.isEmpty {
-            guard case .object(let members) = try PolicyCore.JSONValue(parsing: settings.data) else { throw CLIError.failure("the service's settings are not a JSON object") }
+            guard case .object(let members) = try PolicyCore.JSONValue(parsing: settings.data) else {
+                throw CLIError.failure("the service's settings are not a JSON object")
+            }
             defaults = members
         }
-        let options = LSBackupExportOptions(exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
-                                            globalDefaults: defaults, failOnLoss: args.flag("strict"))
+        let options = LSBackupExportOptions(
+            exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
+            globalDefaults: defaults, failOnLoss: args.flag("strict"))
         let result: LSBackupExportResult
-        do { result = try LSBackup.export(snapshot.configuration, options: options) }
-        catch let error as LSBackupError { throw CLIError.failure("not exported: \(error)") }
+        do { result = try LSBackup.export(snapshot.configuration, options: options) } catch let error as LSBackupError {
+            throw CLIError.failure("not exported: \(error)")
+        }
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, result.data, args.flag("force"))
-            ctx.err("Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of \(result.report.sourceRuleCount) rules, \(result.document.groups.count) groups, \(result.document.profiles.count) profiles -> \(path)")
+            ctx.err(
+                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of \(result.report.sourceRuleCount) rules, \(result.document.groups.count) groups, \(result.document.profiles.count) profiles -> \(path)"
+            )
         } else {
             ctx.env.stdout.write(String(decoding: result.data, as: UTF8.self))
         }
@@ -149,8 +179,9 @@ enum ModelCommands {
 
     static func prepareModel(_ data: Data, userMap: [UInt32: UInt32], list: Bool, _ ctx: CommandContext) throws -> Prepared? {
         let model: ModelFile
-        do { model = try ConfigurationWire.decoder.decode(ModelFile.self, from: data) }
-        catch { throw CLIError.failure("this is not a readable model file (\(error is DecodingError ? "malformed JSON or wrong shape" : "\(error)"))") }
+        do { model = try ConfigurationWire.decoder.decode(ModelFile.self, from: data) } catch {
+            throw CLIError.failure("this is not a readable model file (\(error is DecodingError ? "malformed JSON or wrong shape" : "\(error)"))")
+        }
         guard model.format == ModelFile.formatName else { throw CLIError.failure("unknown file format '\(model.format)'") }
         guard model.schema == 1 else { throw CLIError.failure("unsupported model schema \(model.schema)") }
 
@@ -167,18 +198,27 @@ enum ModelCommands {
         if !userMap.isEmpty {
             configuration.policy.rules = configuration.policy.rules.compactMap { rule in
                 guard let owner = rule.userID else { return rule }
-                guard let mapped = userMap[owner] else { dropped += 1; return nil }
-                var copy = rule; copy.userID = mapped; return copy
+                guard let mapped = userMap[owner] else {
+                    dropped += 1
+                    return nil
+                }
+                var copy = rule
+                copy.userID = mapped
+                return copy
             }
         }
         do { try configuration.validate() } catch { throw CLIError.failure("the model in the file is not valid: \(error)") }
-        return Prepared(configuration: configuration, settings: model.settings, mergeSettings: false, sourceText: "a model exported at revision \(model.revision)", dropped: dropped)
+        return Prepared(
+            configuration: configuration, settings: model.settings, mergeSettings: false, sourceText: "a model exported at revision \(model.revision)",
+            dropped: dropped)
     }
 
     static func prepareBackup(_ data: Data, userMap: [UInt32: UInt32], list: Bool, args: ParsedArguments, _ ctx: CommandContext) throws -> Prepared? {
         let sniffed = LSBackup.sniff(data)
         if sniffed == .replicatedLog || sniffed == .legacy {
-            throw CLIError.unsupported("this is the vendor's own configuration file (\(sniffed == .legacy ? "legacy" : "configuration*.xpl")), which may be encrypted; only JSON backups (.lsbackup) are read")
+            throw CLIError.unsupported(
+                "this is the vendor's own configuration file (\(sniffed == .legacy ? "legacy" : "configuration*.xpl")), which may be encrypted; only JSON backups (.lsbackup) are read"
+            )
         }
         if list {
             let document: LSBackupDocument
@@ -193,14 +233,14 @@ enum ModelCommands {
         }
         let options = LSBackupImportOptions(userMapping: userMap.isEmpty ? nil : userMap, now: ctx.env.now(), failOnLoss: args.flag("strict"))
         let result: LSBackupImportResult
-        do { result = try LSBackup.import(data, options: options) }
-        catch LSBackupError.lossy(let findings) {
+        do { result = try LSBackup.import(data, options: options) } catch LSBackupError.lossy(let findings) {
             for finding in findings.prefix(25) { ctx.err("  " + finding.description) }
             throw CLIError.failure("the backup holds \(findings.count) item(s) this stack cannot carry over; nothing was restored (--strict)")
-        }
-        catch { throw CLIError.failure("this is not a usable .lsbackup file: \(error)") }
+        } catch { throw CLIError.failure("this is not a usable .lsbackup file: \(error)") }
         printReport(result.report, ctx)
-        if let id = result.defaultProfileID { ctx.err("  note: the backup's default profile (\(id)) is not applied; use 'openconnection profile -a' to activate it") }
+        if let id = result.defaultProfileID {
+            ctx.err("  note: the backup's default profile (\(id)) is not applied; use 'openconnection profile -a' to activate it")
+        }
         var settings: JSONValue?
         if !result.globalDefaults.isEmpty {
             settings = try JSONValue.parse(PolicyCore.JSONValue.object(result.globalDefaults).jsonData)
@@ -211,14 +251,19 @@ enum ModelCommands {
     }
 
     static func restore(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
-        if args.value("password") != nil { throw CLIError.unsupported("model and .lsbackup files are not encrypted here, so there is no key to give (--password)") }
+        if args.value("password") != nil {
+            throw CLIError.unsupported("model and .lsbackup files are not encrypted here, so there is no key to give (--password)")
+        }
         let requested = try format(args, allowed: ["auto", "model", "lsbackup"], default: "auto")
         let userMap = try parseUserMap(args.all("map-users"))
         let data = try args.positionals.first.map { try ctx.env.readFile($0) } ?? ctx.env.readStandardInput()
         let chosen = detectFormat(requested, data)
         if chosen == "model", args.flag("strict") { throw CLIError.usage("--strict applies to .lsbackup files") }
-        guard let prepared = try chosen == "lsbackup" ? prepareBackup(data, userMap: userMap, list: args.flag("list-users"), args: args, ctx)
-                                                      : prepareModel(data, userMap: userMap, list: args.flag("list-users"), ctx) else { return }
+        guard
+            let prepared = try chosen == "lsbackup"
+                ? prepareBackup(data, userMap: userMap, list: args.flag("list-users"), args: args, ctx)
+                : prepareModel(data, userMap: userMap, list: args.flag("list-users"), ctx)
+        else { return }
         let configuration = prepared.configuration
 
         let service = try ctx.service()
@@ -242,13 +287,16 @@ enum ModelCommands {
                 restored = .object(base)
             }
             if args.flag("preserve-terminal-access"), let live = liveSettings,
-               let now = live.lookup("settings.security.allowTerminalAccess") ?? live.lookup("allowCommandLineAccess"), now == .bool(true) {
-                restored.set(restored.lookup("allowCommandLineAccess") != nil ? "allowCommandLineAccess" : "settings.security.allowTerminalAccess", to: .bool(true))
+                let now = live.lookup("settings.security.allowTerminalAccess") ?? live.lookup("allowCommandLineAccess"), now == .bool(true)
+            {
+                restored.set(
+                    restored.lookup("allowCommandLineAccess") != nil ? "allowCommandLineAccess" : "settings.security.allowTerminalAccess", to: .bool(true))
             }
             settingsToWrite = restored
         }
-        let summary = "\(configuration.policy.rules.count) rules, \((configuration.policy.groups ?? []).count) groups, \(configuration.profiles.count) profiles" +
-            (prepared.dropped > 0 ? " (\(prepared.dropped) rules of unmapped users dropped)" : "") + (settingsToWrite != nil ? ", settings" : "")
+        let summary =
+            "\(configuration.policy.rules.count) rules, \((configuration.policy.groups ?? []).count) groups, \(configuration.profiles.count) profiles"
+            + (prepared.dropped > 0 ? " (\(prepared.dropped) rules of unmapped users dropped)" : "") + (settingsToWrite != nil ? ", settings" : "")
         if args.flag("dry-run") {
             ctx.out("Dry run: would replace revision \(current.revision) with \(summary) from \(prepared.sourceText).")
             return
@@ -256,7 +304,8 @@ enum ModelCommands {
         if let path = args.value("backup-current") {
             try await saveCurrent(to: path, service: service, ctx)
         }
-        let result = try await service.updateConfiguration(ConfigurationChange(expectedRevision: current.revision, operations: [.replaceConfiguration(configuration)]))
+        let result = try await service.updateConfiguration(
+            ConfigurationChange(expectedRevision: current.revision, operations: [.replaceConfiguration(configuration)]))
         var line = "Restored \(summary); configuration revision \(result.revision)."
         if let settingsToWrite {
             do {
@@ -274,10 +323,11 @@ enum ModelCommands {
     static func saveCurrent(to path: String, service: any ServiceAPI, _ ctx: CommandContext) async throws {
         let snapshot = try await service.configuration(includeBlocklistRules: true)
         let settings = try await service.settings()
-        let model = ModelFile(format: ModelFile.formatName, schema: 1, exportedAt: ctx.env.now(), userID: service.principal.userID,
-                              revision: snapshot.revision, settingsRevision: settings.revision, activeProfileID: snapshot.activeProfileID,
-                              effectiveMode: snapshot.effectiveMode, configuration: snapshot.configuration,
-                              settings: settings.data.isEmpty ? nil : try JSONValue.parse(settings.data))
+        let model = ModelFile(
+            format: ModelFile.formatName, schema: 1, exportedAt: ctx.env.now(), userID: service.principal.userID,
+            revision: snapshot.revision, settingsRevision: settings.revision, activeProfileID: snapshot.activeProfileID,
+            effectiveMode: snapshot.effectiveMode, configuration: snapshot.configuration,
+            settings: settings.data.isEmpty ? nil : try JSONValue.parse(settings.data))
         try ctx.env.writeFile(path, Data((try Format.json(model) + "\n").utf8), false)
         ctx.err("Saved the current model (revision \(snapshot.revision)) to \(path)")
     }

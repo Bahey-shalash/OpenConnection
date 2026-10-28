@@ -4,13 +4,19 @@ import PolicyService
 
 public enum Format {
     public static func timestamp(_ date: Date, zone: TimeZone) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return f.string(from: date)
     }
     public static func timestamp(unix: Int64, zone: TimeZone) -> String { timestamp(Date(timeIntervalSince1970: TimeInterval(unix)), zone: zone) }
     /// Parses `YYYY-MM-DD HH:MM:SS` (also with a `T` and a date alone) in `zone`.
     public static func parseDate(_ text: String, zone: TimeZone) throws -> Date {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.isLenient = false
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.isLenient = false
         for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"] {
             f.dateFormat = pattern
             if let d = f.date(from: text.trimmingCharacters(in: .whitespaces)) { return d }
@@ -19,17 +25,26 @@ public enum Format {
     }
     /// `<number>[s|m|h|d]`; a bare number counts minutes (the vendor's `log --last` default unit is minutes).
     public static func parseDuration(_ text: String) throws -> TimeInterval {
-        var body = text.trimmingCharacters(in: .whitespaces); var unit: Double = 60
+        var body = text.trimmingCharacters(in: .whitespaces)
+        var unit: Double = 60
         if let last = body.last, "smhd".contains(last) {
-            unit = ["s": 1, "m": 60, "h": 3600, "d": 86400][String(last)]!; body.removeLast()
+            unit = ["s": 1, "m": 60, "h": 3600, "d": 86400][String(last)]!
+            body.removeLast()
         }
-        guard let n = Double(body), n.isFinite, n > 0, n * unit <= 3650 * 86400 else { throw CLIError.usage("cannot read time '\(text)'; use <number>[s|m|h|d]") }
+        guard let n = Double(body), n.isFinite, n > 0, n * unit <= 3650 * 86400 else {
+            throw CLIError.usage("cannot read time '\(text)'; use <number>[s|m|h|d]")
+        }
         return n * unit
     }
     public static func bytes(_ n: UInt64) -> String {
         if n < 1024 { return "\(n) B" }
-        var value = Double(n), unit = ""
-        for u in ["KiB", "MiB", "GiB", "TiB"] { value /= 1024; unit = u; if value < 1024 { break } }
+        var value = Double(n)
+        var unit = ""
+        for u in ["KiB", "MiB", "GiB", "TiB"] {
+            value /= 1024
+            unit = u
+            if value < 1024 { break }
+        }
         return String(format: "%.1f %@", value, unit)
     }
     public static func table(_ header: [String], _ rows: [[String]]) -> String {

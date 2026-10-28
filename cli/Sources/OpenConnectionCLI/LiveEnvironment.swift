@@ -16,7 +16,10 @@ extension CLIEnvironment {
             writeFile: { path, data, replace in
                 let flags = O_WRONLY | O_CREAT | (replace ? O_TRUNC : O_EXCL)
                 let fd = open(path, flags, 0o600)
-                guard fd >= 0 else { throw CLIError.failure(errno == EEXIST ? "\(path) exists; use --force to replace it" : "cannot write \(path): \(String(cString: strerror(errno)))") }
+                guard fd >= 0 else {
+                    throw CLIError.failure(
+                        errno == EEXIST ? "\(path) exists; use --force to replace it" : "cannot write \(path): \(String(cString: strerror(errno)))")
+                }
                 defer { close(fd) }
                 try data.withUnsafeBytes { buffer in
                     var offset = 0
@@ -41,7 +44,9 @@ extension CLIEnvironment {
     static func bundledTeam() -> String? {
         guard Bundle.main.executablePath?.contains(".app/Contents/Helpers/") == true else { return nil }
         var code: SecCode?
-        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let code, SecCodeCheckValidity(code, SecCSFlags(), nil) == errSecSuccess else { return nil }
+        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let code, SecCodeCheckValidity(code, SecCSFlags(), nil) == errSecSuccess else {
+            return nil
+        }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, SecCSFlags(), &staticCode) == errSecSuccess, let staticCode else { return nil }
         var information: CFDictionary?

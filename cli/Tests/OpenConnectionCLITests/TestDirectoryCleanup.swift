@@ -8,7 +8,8 @@ enum TestDirectoryCleanup {
     nonisolated(unsafe) private static var registered = false
 
     static func track(_ url: URL) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         folders.append(url)
         if !registered {
             registered = true
@@ -17,7 +18,10 @@ enum TestDirectoryCleanup {
     }
 
     private static func removeAll() {
-        lock.lock(); let all = folders; folders.removeAll(); lock.unlock()
+        lock.lock()
+        let all = folders
+        folders.removeAll()
+        lock.unlock()
         for url in all { try? FileManager.default.removeItem(at: url) }
     }
 }

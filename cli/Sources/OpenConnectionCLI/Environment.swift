@@ -34,10 +34,14 @@ public protocol ServiceAPI: Sendable {
 }
 
 public extension ServiceAPI {
-    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo { throw CLIError.unsupported("this service has no schedule call") }
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        throw CLIError.unsupported("this service has no schedule call")
+    }
     func dnsMetrics() async throws -> DNSMetricsSnapshot { throw CLIError.unsupported("this service has no DNS metrics call") }
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { throw CLIError.unsupported("this service has no DNS log call") }
-    func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { throw CLIError.unsupported("this service has no geo summary call") }
+    func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
+        throw CLIError.unsupported("this service has no geo summary call")
+    }
 }
 
 public protocol TextSink: Sendable { func write(_ text: String) }
@@ -48,10 +52,19 @@ public struct HandleSink: TextSink {
 }
 /// Collects output for tests.
 public final class BufferSink: TextSink, @unchecked Sendable {
-    private let lock = NSLock(); private var buffer = ""
+    private let lock = NSLock()
+    private var buffer = ""
     public init() {}
-    public func write(_ text: String) { lock.lock(); buffer += text; lock.unlock() }
-    public var text: String { lock.lock(); defer { lock.unlock() }; return buffer }
+    public func write(_ text: String) {
+        lock.lock()
+        buffer += text
+        lock.unlock()
+    }
+    public var text: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffer
+    }
 }
 
 /// Where and how to reach the service. Taken from global options and `OPENCONNECTION_*` environment variables.
@@ -66,7 +79,9 @@ public struct ConnectionOptions: Equatable, Sendable {
     /// Mach service and daemon identity of an installed OpenConnection (see `deployment/Config/DaemonSettings.template.json`).
     public static func installed(team: String) -> ConnectionOptions {
         var options = ConnectionOptions()
-        options.serviceName = "local.openconnection.policy.agent"; options.team = team; options.bundleIdentifier = "local.openconnection.daemon"
+        options.serviceName = "local.openconnection.policy.agent"
+        options.team = team
+        options.bundleIdentifier = "local.openconnection.daemon"
         return options
     }
 }
@@ -89,14 +104,26 @@ public struct CLIEnvironment: Sendable {
     /// The service this copy belongs to when it ships inside the signed app (`Contents/Helpers/openconnection`): the installed
     /// policy service, pinned to the team that signed this tool. nil for an unsigned or separately built tool, which must be told.
     public var installedService: ConnectionOptions? = nil
-    public init(connect: @escaping @Sendable (ConnectionOptions) throws -> any ServiceAPI, stdout: any TextSink, stderr: any TextSink,
-                readFile: @escaping @Sendable (String) throws -> Data, readStandardInput: @escaping @Sendable () throws -> Data,
-                writeFile: @escaping @Sendable (String, Data, Bool) throws -> Void, now: @escaping @Sendable () -> Date,
-                sleep: @escaping @Sendable (Double) async throws -> Void, timeZone: TimeZone, environment: [String: String],
-                currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin) {
-        self.connect = connect; self.stdout = stdout; self.stderr = stderr; self.readFile = readFile; self.readStandardInput = readStandardInput
-        self.writeFile = writeFile; self.now = now; self.sleep = sleep; self.timeZone = timeZone; self.environment = environment
-        self.currentUserID = currentUserID; self.userIDForName = userIDForName; self.clientOrigin = clientOrigin
+    public init(
+        connect: @escaping @Sendable (ConnectionOptions) throws -> any ServiceAPI, stdout: any TextSink, stderr: any TextSink,
+        readFile: @escaping @Sendable (String) throws -> Data, readStandardInput: @escaping @Sendable () throws -> Data,
+        writeFile: @escaping @Sendable (String, Data, Bool) throws -> Void, now: @escaping @Sendable () -> Date,
+        sleep: @escaping @Sendable (Double) async throws -> Void, timeZone: TimeZone, environment: [String: String],
+        currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin
+    ) {
+        self.connect = connect
+        self.stdout = stdout
+        self.stderr = stderr
+        self.readFile = readFile
+        self.readStandardInput = readStandardInput
+        self.writeFile = writeFile
+        self.now = now
+        self.sleep = sleep
+        self.timeZone = timeZone
+        self.environment = environment
+        self.currentUserID = currentUserID
+        self.userIDForName = userIDForName
+        self.clientOrigin = clientOrigin
     }
 }
 
@@ -105,7 +132,10 @@ public struct CLIError: Error, Equatable, CustomStringConvertible {
     public enum Kind: Int32, Sendable { case failure = 1, usage = 2, unsupported = 3 }
     public let kind: Kind
     public let message: String
-    public init(_ kind: Kind, _ message: String) { self.kind = kind; self.message = message }
+    public init(_ kind: Kind, _ message: String) {
+        self.kind = kind
+        self.message = message
+    }
     public static func failure(_ m: String) -> CLIError { .init(.failure, m) }
     public static func usage(_ m: String) -> CLIError { .init(.usage, m) }
     public static func unsupported(_ m: String) -> CLIError { .init(.unsupported, "not supported: " + m) }
@@ -119,11 +149,17 @@ public final class CommandContext: @unchecked Sendable {
     public let connection: ConnectionOptions
     private let lock = NSLock()
     private var cached: (any ServiceAPI)?
-    public init(env: CLIEnvironment, connection: ConnectionOptions) { self.env = env; self.connection = connection }
+    public init(env: CLIEnvironment, connection: ConnectionOptions) {
+        self.env = env
+        self.connection = connection
+    }
     public func service() throws -> any ServiceAPI {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         if let cached { return cached }
-        let made = try env.connect(connection); cached = made; return made
+        let made = try env.connect(connection)
+        cached = made
+        return made
     }
     public func out(_ text: String) { env.stdout.write(text.hasSuffix("\n") ? text : text + "\n") }
     public func err(_ text: String) { env.stderr.write(text.hasSuffix("\n") ? text : text + "\n") }

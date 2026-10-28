@@ -11,7 +11,9 @@ public struct ClientService: ServiceAPI {
     public init(client: AgentClient) { self.client = client }
     public var principal: AgentPrincipal { client.principal }
     public func revisions() async throws -> ConfigurationRevisions { try await client.configurationRevisions() }
-    public func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot { try await client.configuration(includeBlocklistRules: includeBlocklistRules) }
+    public func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
+        try await client.configuration(includeBlocklistRules: includeBlocklistRules)
+    }
     public func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await client.updateConfiguration(change) }
     public func settings() async throws -> SettingsSnapshot { try await client.settings() }
     public func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { try await client.updateSettings(change) }
@@ -22,9 +24,15 @@ public struct ClientService: ServiceAPI {
     public func activeProfile() async throws -> ActiveProfileState { try await client.activeProfile() }
     public func setActiveProfile(_ id: String?) async throws -> ActiveProfileState { try await client.setActiveProfile(id) }
     public func subscriptions() async throws -> [SubscriptionInfo] { try await client.subscriptions() }
-    public func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult { try await client.updateSubscription(id: id, force: force) }
-    public func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo { try await client.setSubscriptionSchedule(id: id, seconds: seconds) }
-    public func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult { try await client.recryptConfiguration(expectedRevision: expectedRevision, newKeyIdentifier: newKeyIdentifier) }
+    public func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
+        try await client.updateSubscription(id: id, force: force)
+    }
+    public func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        try await client.setSubscriptionSchedule(id: id, seconds: seconds)
+    }
+    public func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult {
+        try await client.recryptConfiguration(expectedRevision: expectedRevision, newKeyIdentifier: newKeyIdentifier)
+    }
     public func logCategories() async throws -> [LogCategoryInfo] { try await client.logCategories() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try await client.setLogCategory(name: name, level: level) }
     public func dnsMetrics() async throws -> DNSMetricsSnapshot { try await client.dnsMetrics() }
@@ -43,11 +51,13 @@ public enum ServiceConnector {
         do {
             if let hash = options.codeHash {
                 guard hash.utf8.count == 40 else { throw CLIError.usage("--code-hash needs 40 hex digits") }
-                var bytes: [UInt8] = []; var index = hash.startIndex
+                var bytes: [UInt8] = []
+                var index = hash.startIndex
                 while index < hash.endIndex {
                     let next = hash.index(index, offsetBy: 2)
                     guard let byte = UInt8(hash[index..<next], radix: 16) else { throw CLIError.usage("--code-hash needs 40 hex digits") }
-                    bytes.append(byte); index = next
+                    bytes.append(byte)
+                    index = next
                 }
                 pin = try .codeDirectoryHash(Data(bytes))
             } else if let team = options.team, let bundle = options.bundleIdentifier {
@@ -56,8 +66,7 @@ public enum ServiceConnector {
                 throw CLIError.usage("no service identity pinned; give --team and --bundle-id, or --code-hash (or the OPENCONNECTION_* variables)")
             }
             return try AgentServiceConfiguration(serviceName: name, peerPin: pin, privileged: options.privileged, timeoutSeconds: options.timeoutSeconds)
-        } catch let error as CLIError { throw error }
-        catch { throw CLIError.usage("invalid service identity or name (\(error))") }
+        } catch let error as CLIError { throw error } catch { throw CLIError.usage("invalid service identity or name (\(error))") }
     }
     public static func connect(_ options: ConnectionOptions) throws -> any ServiceAPI {
         ClientService(client: try AgentClient(configuration: try makeConfiguration(options)))
