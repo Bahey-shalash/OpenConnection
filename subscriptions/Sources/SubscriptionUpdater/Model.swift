@@ -16,6 +16,7 @@ public struct SubscriptionConfig: Codable, Sendable, Equatable {
     public var url: String
     public var kind: SubscriptionKind
     public var groupID: String
+    /// Seconds between automatic updates, or `manualInterval`: downloaded once when added, then only when asked.
     public var updateInterval: TimeInterval
     public var strategy: RuleImportStrategy
     /// Newly appearing allow rules are imported disabled so a person can review them. Deny rules are untouched.
@@ -23,16 +24,21 @@ public struct SubscriptionConfig: Codable, Sendable, Equatable {
     public var active: Bool
 
     public static let minimumInterval: TimeInterval = 3600
+    /// No automatic updates: the list is fetched when added (retried until that works) and afterwards only on request.
+    public static let manualInterval: TimeInterval = 0
+    public var updatesAutomatically: Bool { updateInterval != Self.manualInterval }
 
-    public init(id: String, url: String, kind: SubscriptionKind, groupID: String, updateInterval: TimeInterval = 86_400, strategy: RuleImportStrategy = .replaceGroup, disableNewAllowRules: Bool = true, active: Bool = true) {
+    public init(id: String, url: String, kind: SubscriptionKind, groupID: String, updateInterval: TimeInterval = manualInterval, strategy: RuleImportStrategy = .replaceGroup, disableNewAllowRules: Bool = true, active: Bool = true) {
         self.id = id; self.url = url; self.kind = kind; self.groupID = groupID; self.updateInterval = updateInterval
         self.strategy = strategy; self.disableNewAllowRules = disableNewAllowRules; self.active = active
     }
 
     public func validate() throws {
-        guard !id.isEmpty, !groupID.isEmpty else { throw PolicyError.invalid("Subscription requires id and group id") }
+        guard !id.isEmpty, !groupID.isEmpty else { throw PolicyError.invalid("An online list requires an id and a group id") }
         _ = try BlocklistParser.validateSubscriptionURL(url)
-        guard updateInterval.isFinite, updateInterval >= Self.minimumInterval else { throw PolicyError.invalid("Update interval must be at least one hour") }
+        guard !updatesAutomatically || (updateInterval.isFinite && updateInterval >= Self.minimumInterval) else {
+            throw PolicyError.invalid("Update interval must be at least one hour, or manual")
+        }
     }
 }
 

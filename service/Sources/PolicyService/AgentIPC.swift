@@ -157,6 +157,12 @@ final class ListenerOperationGate: @unchecked Sendable {
     @objc optional func unsubscribeFromDNS(withReply reply: @escaping @Sendable (Bool) -> Void)
     /// `TrafficGeoSummaryQuery` -> `TrafficGeoSummary`: connections and bytes per country or place over a window, for the world map.
     @objc optional func trafficGeoSummary(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+
+    // Added 28 October 2026, optional for the same reason.
+
+    /// `SubscriptionScheduleChange` -> `SubscriptionInfo`. Change how often the list is fetched (0: only when asked). A write, like
+    /// `setSubscriptionActive`.
+    @objc optional func setSubscriptionSchedule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 /// Weak holder so the change hub never keeps a connection alive.
@@ -332,6 +338,14 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
             let manager = try requireSubscriptions()
             try await requireConfiguration().authorizeSubscriptionWrite(as: actor)
             return try ConfigurationWire.encoder.encode(try await manager.setActive(id: request.id, active: request.active))
+        }
+    }
+    func setSubscriptionSchedule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        run(reply, payload: payload) { [self] in
+            let request = try decode(SubscriptionScheduleChange.self, payload)
+            let manager = try requireSubscriptions()
+            try await requireConfiguration().authorizeSubscriptionWrite(as: actor)
+            return try ConfigurationWire.encoder.encode(try await manager.setInterval(id: request.id, seconds: request.updateIntervalSeconds))
         }
     }
     func updateSubscription(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {

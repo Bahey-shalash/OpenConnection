@@ -28,7 +28,7 @@ public enum BlocklistParser {
     }
 
     public static func validateSubscriptionURL(_ value: String) throws -> URL {
-        guard let parts = URLComponents(string: value), parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil, parts.fragment == nil, let url = parts.url else { throw PolicyError.invalid("Subscription URL requires HTTPS without credentials or fragment") }
+        guard let parts = URLComponents(string: value), parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil, parts.fragment == nil, let url = parts.url else { throw PolicyError.invalid("List address must use HTTPS, without credentials or fragment") }
         return url
     }
 

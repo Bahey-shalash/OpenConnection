@@ -51,7 +51,7 @@ actor FakeBackend: ConfigurationBackend {
     func subscriptions() async throws -> [SubscriptionInfo] { subs }
     func addSubscription(_ d: SubscriptionDescriptor) async throws -> SubscriptionInfo {
         subscriptionCalls.append("add:\(d.url)")
-        guard d.url.hasPrefix("https://") else { throw AgentClientError.service(.invalid("Subscription URL requires HTTPS")) }
+        guard d.url.hasPrefix("https://") else { throw AgentClientError.service(.invalid("List address must use HTTPS")) }
         var gs = configuration.policy.groups ?? []
         if !gs.contains(where: { $0.id == d.groupID }) { gs.append(RuleGroup(id: d.groupID, enabled: true, isBlocklist: d.kind == .blocklist)); configuration.policy.groups = gs; revision += 1 }
         let info = SubscriptionInfo(descriptor: d, phase: .neverUpdated)
@@ -65,12 +65,17 @@ actor FakeBackend: ConfigurationBackend {
     }
     func setSubscriptionActive(id: String, active: Bool) async throws -> SubscriptionInfo {
         subscriptionCalls.append("active:\(id):\(active)")
-        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown subscription")) }
+        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown online list")) }
         subs[i].descriptor.active = active; subs[i].phase = active ? .neverUpdated : .disabled; return subs[i]
+    }
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        subscriptionCalls.append("schedule:\(id):\(Int(seconds))")
+        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown online list")) }
+        subs[i].descriptor.updateIntervalSeconds = seconds; return subs[i]
     }
     func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
         subscriptionCalls.append("update:\(id):\(force)")
-        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown subscription")) }
+        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown online list")) }
         var r = Rule(id: "sub-\(UUID().uuidString)", action: .deny, destination: Destination(.domain, "ads.example.net")); r.groupID = subs[i].descriptor.groupID
         configuration.policy.rules.append(r); revision += 1
         subs[i].phase = .upToDate; subs[i].ruleCount = 1; subs[i].lastSuccess = Date(timeIntervalSince1970: 1_800_000_000); subs[i].parseCounts = ["cosmeticRulesIgnored": 12, "unsupportedRules": 3]

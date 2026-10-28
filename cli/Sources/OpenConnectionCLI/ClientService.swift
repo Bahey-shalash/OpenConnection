@@ -23,6 +23,7 @@ public struct ClientService: ServiceAPI {
     public func setActiveProfile(_ id: String?) async throws -> ActiveProfileState { try await client.setActiveProfile(id) }
     public func subscriptions() async throws -> [SubscriptionInfo] { try await client.subscriptions() }
     public func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult { try await client.updateSubscription(id: id, force: force) }
+    public func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo { try await client.setSubscriptionSchedule(id: id, seconds: seconds) }
     public func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult { try await client.recryptConfiguration(expectedRevision: expectedRevision, newKeyIdentifier: newKeyIdentifier) }
     public func logCategories() async throws -> [LogCategoryInfo] { try await client.logCategories() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try await client.setLogCategory(name: name, level: level) }

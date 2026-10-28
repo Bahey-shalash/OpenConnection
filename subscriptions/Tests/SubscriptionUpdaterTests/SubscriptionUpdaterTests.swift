@@ -127,6 +127,48 @@ final class SubscriptionUpdaterTests: XCTestCase {
         let wake = try await u.nextWake(); XCTAssertNotNil(wake)
     }
 
+    /// The default: fetched once when added (retried until that works), then only when asked. Nothing is scheduled.
+    func testAManualListIsFetchedOnceThenOnlyOnRequest() async throws {
+        let manual = SubscriptionConfig(id: "s1", url: url, kind: .blocklist, groupID: "g1")
+        XCTAssertFalse(manual.updatesAutomatically); XCTAssertNoThrow(try manual.validate())
+        StubProtocol.reset { _ in .init(status: 503) }
+        let u = try makeUpdater(); try await u.add(manual)
+        let failed = try await u.update(id: "s1", policy: emptyPolicy())
+        XCTAssertEqual(failed.status.nextDue, clock.now.addingTimeInterval(300), "the first download is retried")
+        clock.advance(300)
+        StubProtocol.reset { _ in self.text("ads.example.com\n") }
+        let first = try await u.update(id: "s1", policy: emptyPolicy())
+        XCTAssertEqual(first.outcome, .updated(ruleCount: 1)); XCTAssertNil(first.status.nextDue)
+        clock.advance(400 * 86_400)
+        var due = try await u.dueIDs(); XCTAssertEqual(due, [])
+        var wake = try await u.nextWake(); XCTAssertNil(wake)
+        StubProtocol.reset { _ in .init(status: 503) }
+        let later = try await u.update(id: "s1", policy: first.policy, force: true)
+        XCTAssertEqual(later.status.phase, .failing); XCTAssertNil(later.status.nextDue, "after a first success a failure is not retried on its own")
+        due = try await u.dueIDs(); XCTAssertEqual(due, [])
+        wake = try await u.nextWake(); XCTAssertNil(wake)
+        XCTAssertThrowsError(try SubscriptionConfig(id: "s1", url: url, kind: .blocklist, groupID: "g1", updateInterval: 60).validate())
+    }
+
+    /// Changing the schedule after the list was added: the next update counts from the last success.
+    func testTheScheduleCanBeChangedLater() async throws {
+        StubProtocol.reset { _ in self.text("ads.example.com\n") }
+        let u = try makeUpdater(); try await u.add(SubscriptionConfig(id: "s1", url: url, kind: .blocklist, groupID: "g1"))
+        try await u.setInterval(id: "s1", 604_800)
+        var st = try await u.statuses()[0]; XCTAssertEqual(st.nextDue, clock.now, "the first download stays pending")
+        let first = try await u.update(id: "s1", policy: emptyPolicy())
+        let success = clock.now
+        XCTAssertEqual(first.status.nextDue, success.addingTimeInterval(604_800))
+        clock.advance(86_400)
+        try await u.setInterval(id: "s1", 2_592_000)
+        st = try await u.statuses()[0]; XCTAssertEqual(st.nextDue, success.addingTimeInterval(2_592_000))
+        try await u.setInterval(id: "s1", SubscriptionConfig.manualInterval)
+        st = try await u.statuses()[0]; XCTAssertNil(st.nextDue)
+        let wake = try await u.nextWake(); XCTAssertNil(wake)
+        do { try await u.setInterval(id: "s1", 60); XCTFail("an interval under an hour is refused") } catch {}
+        st = try await u.statuses()[0]; XCTAssertNil(st.nextDue, "a refused change leaves the list as it was")
+    }
+
     func testOversizeBodyRejectedStreamedAndDeclared() async throws {
         let big = String(repeating: "a.example.com\n", count: 1000)
         StubProtocol.reset { _ in self.text(big) }

@@ -315,6 +315,19 @@ final class CommandTests: XCTestCase {
         let v51 = await invoke(["update-rule-groups"], service: s).out
         XCTAssertTrue(v51.contains("No matching"))
     }
+    func testUpdateRuleGroupsSetsTheScheduleOfNamedLists() async {
+        let s = service()
+        s.subs = [SubscriptionInfo(descriptor: SubscriptionDescriptor(id: "ads", url: "https://example.com/ads", kind: .blocklist, groupID: "blk"), phase: .upToDate),
+                  SubscriptionInfo(descriptor: SubscriptionDescriptor(id: "tp", url: "https://example.com/tp", kind: .ruleGroup, groupID: "tp"), phase: .upToDate)]
+        let monthly = await invoke(["update-rule-groups", "--schedule", "monthly", "ads"], service: s)
+        XCTAssertEqual(monthly.status, 0, monthly.err); XCTAssertTrue(monthly.out.contains("ads: monthly"), monthly.out)
+        XCTAssertEqual(s.calls, ["setSubscriptionSchedule(ads,2592000)"])
+        XCTAssertEqual(s.subs[0].descriptor.updateIntervalSeconds, 2_592_000)
+        let bad = await invoke(["update-rule-groups", "--schedule", "daily", "ads"], service: s)
+        XCTAssertNotEqual(bad.status, 0)
+        let unknown = await invoke(["update-rule-groups", "--schedule", "manual", "nothing"], service: s)
+        XCTAssertNotEqual(unknown.status, 0)
+    }
 
     // MARK: restrictions
     func testRestrictionsReportsSettingsAndOrigin() async throws {

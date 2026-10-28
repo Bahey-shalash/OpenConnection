@@ -221,6 +221,10 @@ public final class AgentClient: @unchecked Sendable {
         let payload = try ConfigurationWire.encoder.encode(SubscriptionActivation(id: id, active: active))
         return try await call { proxy, reply in proxy.setSubscriptionActive(payload: payload, withReply: reply) }
     }
+    public func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        let payload = try ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: id, updateIntervalSeconds: seconds))
+        return try await call { proxy, reply in Self.optional(proxy.setSubscriptionSchedule?(payload: payload, withReply: reply), else: reply) }
+    }
     public func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
         let payload = try ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: id, force: force))
         return try await call { proxy, reply in proxy.updateSubscription(payload: payload, withReply: reply) }

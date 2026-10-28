@@ -387,6 +387,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(SubscriptionText.outcome(result), "Updated. 1 rules applied."); XCTAssertEqual(store.rules(inGroup: info.descriptor.groupID).count, 1)
         XCTAssertEqual(SubscriptionText.parseCounts(result.info), ["Cosmetic rules ignored: 12", "Unsupported rules: 3"])
         XCTAssertEqual(SubscriptionText.phase(result.info), "Up to date")
+        try await store.setSubscriptionSchedule(store.subscriptions[0], .monthly); XCTAssertEqual(store.subscriptions[0].descriptor.updateIntervalSeconds, 2_592_000)
         try await store.setSubscriptionActive(store.subscriptions[0], active: false); XCTAssertEqual(store.subscriptions[0].phase, .disabled)
         try await store.removeSubscription(store.subscriptions[0], deleteRules: true)
         XCTAssertTrue(store.subscriptions.isEmpty); XCTAssertTrue(store.rules.isEmpty); XCTAssertTrue(store.blocklists.isEmpty)

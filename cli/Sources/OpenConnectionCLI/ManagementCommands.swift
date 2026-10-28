@@ -46,6 +46,18 @@ enum ManagementCommands {
         throw CLIError.failure("no \(what) named '\(query)'")
     }
 
+    static func scheduleSeconds(_ name: String) throws -> Double {
+        switch name.lowercased() {
+        case "manual": return 0
+        case "weekly": return 604_800
+        case "monthly": return 2_592_000
+        default: throw CLIError.usage("--schedule takes manual, weekly or monthly")
+        }
+    }
+    static func scheduleName(_ seconds: Double) -> String {
+        switch seconds { case 0: "only when asked"; case 604_800: "weekly"; case 2_592_000: "monthly"; default: "every \(Int(seconds / 3600)) hours" }
+    }
+
     // MARK: rulegroup
 
     static let ruleGroupSpec = CommandSpec("rulegroup", summary: "List rule groups and blocklists, or enable and disable them.",
@@ -113,24 +125,47 @@ enum ManagementCommands {
 
     // MARK: update-rule-groups
 
-    static let updateSpec = CommandSpec("update-rule-groups", summary: "Update subscribed rule groups now.",
-        options: [OptionSpec("a", "apple-apps", help: "Update only subscriptions whose ID or group starts with 'apple'."),
-                  OptionSpec("t", "third-party-apps", help: "Update only the other (non-Apple) rule-group subscriptions."),
-                  OptionSpec("b", "blocklists", help: "Also update blocklist subscriptions."),
-                  OptionSpec(nil, "force", help: "Ignore the schedule and cache validators.")],
-        notes: ["This stack has no 'factory rule groups for installed apps'. The nearest equivalent is the service's subscription list; this command asks the service to update the active subscriptions now (exit 1 if any update fails).",
-                "Selecting -a and -t together selects both."])
+    static let updateSpec = CommandSpec("update-rule-groups", summary: "Update the online rule-group lists now.",
+        options: [OptionSpec("a", "apple-apps", help: "Update only online lists whose ID or group starts with 'apple'."),
+                  OptionSpec("t", "third-party-apps", help: "Update only the other (non-Apple) online rule-group lists."),
+                  OptionSpec("b", "blocklists", help: "Also update online blocklists."),
+                  OptionSpec(nil, "force", help: "Ignore the schedule and cache validators."),
+                  OptionSpec(nil, "schedule", value: "manual|weekly|monthly", help: "Set how often the selected lists are fetched instead of updating them. 'manual': only when asked.")],
+        positionals: [PositionalSpec("list", variadic: true)],
+        notes: ["This stack has no 'factory rule groups for installed apps'. The nearest equivalent is the service's online lists; this command asks the service to update the active online lists now (exit 1 if any update fails).",
+                "Selecting -a and -t together selects both. Naming lists (ID, or the name or ID of their group) selects exactly those, blocklists included.",
+                "Example: 'update-rule-groups --schedule monthly \"Peter Lowe\"' fetches that list once a month; '--schedule manual' only on request."])
     static func updateRuleGroups(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let service = try ctx.service()
-        let all = try await service.subscriptions().filter { $0.descriptor.active }
+        let schedule = try args.value("schedule").map(Self.scheduleSeconds)
+        let lists = try await service.subscriptions()
+        let all = lists.filter { $0.descriptor.active || schedule != nil }
         func isApple(_ s: SubscriptionInfo) -> Bool { s.descriptor.id.lowercased().hasPrefix("apple") || s.descriptor.groupID.lowercased().hasPrefix("apple") }
         let apple = args.flag("apple-apps"), third = args.flag("third-party-apps")
-        let selected = all.filter { info in
+        var selected = all.filter { info in
             if info.descriptor.kind == .blocklist && !args.flag("blocklists") { return false }
             if apple == third { return true }
             return apple ? isApple(info) : !isApple(info)
         }
-        if selected.isEmpty { ctx.out("No matching active subscriptions."); return }
+        if !args.positionals.isEmpty {
+            let groups = try await service.configuration(includeBlocklistRules: false).configuration.policy.groups ?? []
+            let names = Dictionary(groups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let byGroup = all.map { (id: $0.descriptor.groupID, name: names[$0.descriptor.groupID] ?? nil) }
+            let wanted = try Set(args.positionals.map { query in
+                if let list = all.first(where: { $0.descriptor.id == query }) { return list.descriptor.id }
+                let group = try match(query, in: byGroup, what: "online list")
+                return all.first { $0.descriptor.groupID == group }!.descriptor.id
+            })
+            selected = all.filter { wanted.contains($0.descriptor.id) }
+        }
+        if selected.isEmpty { ctx.out("No matching active online lists."); return }
+        if let schedule {
+            for info in selected {
+                _ = try await service.setSubscriptionSchedule(id: info.descriptor.id, seconds: schedule)
+                ctx.out("\(info.descriptor.id): \(Self.scheduleName(schedule))")
+            }
+            return
+        }
         var failed = 0
         for info in selected {
             do {

@@ -84,8 +84,8 @@ enum SettingsCommands {
         let blocked = (origin == .terminal && !s.allowTerminalAccess) || (origin == .guiScripting && !s.allowGUIScripting)
         var notes: [String] = []
         if blocked { notes.append("This client runs under a \(origin == .terminal ? "terminal" : "scripting host") and the matching setting is off: the service refuses its writes.") }
-        notes.append(s.allowGlobalRuleEditing ? "Standard users may edit global rules, groups, subscriptions and imports."
-                     : "Global rules, groups, subscriptions and whole-model restores need an administrator (a user in the service's writer list).")
+        notes.append(s.allowGlobalRuleEditing ? "Standard users may edit global rules, groups, online lists and imports."
+                     : "Global rules, groups, online lists and whole-model restores need an administrator (a user in the service's writer list).")
         notes.append("Mode, profile definitions and settings changes are always administrator-only.")
         notes.append("Whether this user is in the writer list cannot be queried; a refused write answers 'not authorised'.")
         let report = Report(userID: service.principal.userID, session: service.principal.sessionID, clientOrigin: origin.rawValue,

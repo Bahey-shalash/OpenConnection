@@ -31,7 +31,7 @@ public actor SubscriptionManager: SubscriptionManaging {
     }
 
     public func remove(id: String, deleteRules: Bool) async throws {
-        guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown subscription") }
+        guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         try await updater.remove(id: id)
         if deleteRules, (await configuration.currentConfiguration().configuration.policy.groups ?? []).contains(where: { $0.id == record.config.groupID }) {
             let current = await configuration.currentConfiguration()
@@ -48,8 +48,15 @@ public actor SubscriptionManager: SubscriptionManaging {
         return try info(id)
     }
 
+    public func setInterval(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        try await updater.setInterval(id: id, seconds)
+        await scheduler.poke()
+        changes?.publish(.subscriptions)
+        return try info(id)
+    }
+
     public func update(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
-        guard try store.load().contains(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown subscription") }
+        guard try store.load().contains(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let run = await scheduler.updateNow(id: id, force: force)
         let outcome: String, detail: String?
         switch run.outcome {
@@ -62,7 +69,7 @@ public actor SubscriptionManager: SubscriptionManaging {
     }
 
     private func info(_ id: String) throws -> SubscriptionInfo {
-        guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown subscription") }
+        guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         return Self.info(record)
     }
 

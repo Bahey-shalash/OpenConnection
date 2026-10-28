@@ -126,7 +126,7 @@ public actor SubscriptionScheduler {
     }
 
     private func perform(id: String, force: Bool) async -> Run {
-        guard let record = ((try? store.load()) ?? []).first(where: { $0.config.id == id }) else { return Run(subscriptionID: id, outcome: .failed("Unknown subscription"), applied: false, revision: nil, applyError: nil) }
+        guard let record = ((try? store.load()) ?? []).first(where: { $0.config.id == id }) else { return Run(subscriptionID: id, outcome: .failed("Unknown online list"), applied: false, revision: nil, applyError: nil) }
         let base = await configuration.currentPolicy()
         let result: UpdateResult
         do { result = try await updater.update(id: id, policy: base, force: force) }
@@ -150,11 +150,11 @@ public actor SubscriptionScheduler {
         do {
             let revision = try await configuration.replaceGroupRules(groupID: groupID, rules: rules, creating: RuleGroup(id: groupID, enabled: true, isBlocklist: kind == .blocklist))
             unapplied.removeValue(forKey: id)
-            Log.notice(.subscriptions, "Subscription applied: \(rules.count) rules in group (revision \(revision))", detail: id)
+            Log.notice(.subscriptions, "Online list applied: \(rules.count) rules in group (revision \(revision))", detail: id)
             return Run(subscriptionID: id, outcome: outcome, applied: true, revision: revision, applyError: nil)
         } catch {
             unapplied[id] = (groupID, kind, rules)
-            Log.error(.subscriptions, "Subscription update could not be applied: \(ServiceReplyError.wire(for: error))", detail: id)
+            Log.error(.subscriptions, "Online list update could not be applied: \(ServiceReplyError.wire(for: error))", detail: id)
             return Run(subscriptionID: id, outcome: outcome, applied: false, revision: nil, applyError: ServiceReplyError.wire(for: error))
         }
     }

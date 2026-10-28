@@ -474,17 +474,6 @@
         }
       }
     },
-    "Add Subscription…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abonnement hinzufügen …"
-          }
-        }
-      }
-    },
     "Add VPN": {
       "extractionState": "manual",
       "localizations": {
@@ -1629,17 +1618,6 @@
         }
       }
     },
-    "Blocklists deny known tracking and advertising servers. Rule groups bundle rules for a set of programs. The policy service downloads them over HTTPS and keeps them current. Add them later under Subscriptions.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blocklisten verweigern bekannte Tracking- und Werbeserver. Regelgruppen bündeln Regeln für eine Reihe von Programmen. Der Richtliniendienst lädt sie über HTTPS herunter und hält sie aktuell. Fügen Sie sie später unter „Abonnements“ hinzu."
-          }
-        }
-      }
-    },
     "Blocklist…": {
       "extractionState": "manual",
       "localizations": {
@@ -2157,17 +2135,6 @@
         }
       }
     },
-    "Connect the policy service to manage subscriptions. Until then blocklist files can still be imported by hand.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbinden Sie den Richtliniendienst, um Abonnements zu verwalten. Bis dahin lassen sich Blocklisten-Dateien von Hand importieren."
-          }
-        }
-      }
-    },
     "Connect the policy service to see DNS activity.": {
       "extractionState": "manual",
       "localizations": {
@@ -2670,17 +2637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "DNS-Proxy"
-          }
-        }
-      }
-    },
-    "Daily": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Täglich"
           }
         }
       }
@@ -4155,17 +4111,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kurzbefehle"
-          }
-        }
-      }
-    },
-    "Hourly": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stündlich"
           }
         }
       }
@@ -5827,17 +5772,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Verlauf vom Dienst"
-          }
-        }
-      }
-    },
-    "No subscriptions": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Abonnements"
           }
         }
       }
@@ -7690,17 +7624,6 @@
         }
       }
     },
-    "Rules that apply to every user, groups, subscriptions and whole-configuration imports need an administrator unless this is on. Without it, a standard user may change only their own rules that belong to no group.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regeln für alle Benutzer, Gruppen, Abonnements und Importe der ganzen Konfiguration brauchen einen Administrator, sofern dies nicht eingeschaltet ist. Ohne es darf ein Standardbenutzer nur eigene Regeln ändern, die zu keiner Gruppe gehören."
-          }
-        }
-      }
-    },
     "Rules that are enabled, whose group and profile are active, while the network filter is on.": {
       "extractionState": "manual",
       "localizations": {
@@ -8680,39 +8603,6 @@
         }
       }
     },
-    "Subscribed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abonniert"
-          }
-        }
-      }
-    },
-    "Subscribed list": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abonnierte Liste"
-          }
-        }
-      }
-    },
-    "Subscriptions": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abonnements"
-          }
-        }
-      }
-    },
     "Succeeded": {
       "extractionState": "manual",
       "localizations": {
@@ -9175,17 +9065,6 @@
         }
       }
     },
-    "The list is fetched by the networking helper. If it is not connected, the subscription is created empty and can be filled from a downloaded file.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste wird vom Netzwerk-Helfer abgerufen. Ist er nicht verbunden, wird das Abonnement leer angelegt und kann aus einer heruntergeladenen Datei gefüllt werden."
-          }
-        }
-      }
-    },
     "The location summary could not be read:": {
       "extractionState": "manual",
       "localizations": {
@@ -9413,17 +9292,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Statistikspeicher konnte nicht geöffnet werden (falscher Schlüssel oder beschädigte Dateien). Regeln und Entscheidungen sind nicht betroffen."
-          }
-        }
-      }
-    },
-    "The subscription stops updating. You choose whether its rules stay.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Abonnement wird nicht mehr aktualisiert. Sie entscheiden, ob seine Regeln bleiben."
           }
         }
       }
@@ -11837,17 +11705,6 @@
         }
       }
     },
-    "Subscriptions…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abonnements …"
-          }
-        }
-      }
-    },
     "Most Blocked Names": {
       "extractionState": "manual",
       "localizations": {
@@ -11943,6 +11800,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Setzt diesen Mac in die Stadt seiner Zeitzone. Im Netzwerk wird nichts abgefragt."
+          }
+        }
+      }
+    },
+    "Only When I Ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur auf Anfrage"
+          }
+        }
+      }
+    },
+    "Monthly": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monatlich"
+          }
+        }
+      }
+    },
+    "When you choose Update Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn Sie „Jetzt aktualisieren“ wählen"
+          }
+        }
+      }
+    },
+    "The list is downloaded from its address when you add it, and again only when you choose Update Now or on the schedule you pick. Each download contacts that server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste wird beim Hinzufügen von ihrer Adresse geladen und danach nur, wenn Sie „Jetzt aktualisieren“ wählen oder nach dem gewählten Zeitplan. Jeder Download kontaktiert diesen Server."
           }
         }
       }

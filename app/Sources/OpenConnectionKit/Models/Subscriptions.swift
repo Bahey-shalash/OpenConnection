@@ -4,9 +4,10 @@ import PolicyService
 import AgentClient
 
 public enum SubscriptionInterval: Double, CaseIterable, Identifiable, Sendable {
-    case hourly = 3600, daily = 86_400, weekly = 604_800
+    /// Downloaded once when added, then only with Update Now.
+    case manual = 0, weekly = 604_800, monthly = 2_592_000
     public var id: Double { rawValue }
-    public var title: String { switch self { case .hourly: tr("Hourly"); case .daily: tr("Daily"); case .weekly: tr("Weekly") } }
+    public var title: String { switch self { case .manual: tr("Only When I Ask"); case .weekly: tr("Weekly"); case .monthly: tr("Monthly") } }
 }
 
 /// Plain-language description of a subscription's state, from the service's `SubscriptionInfo`.
@@ -44,11 +45,11 @@ public enum SubscriptionText {
 
 extension RuleStore {
     /// Subscribes through the service. The group's name and description are app metadata, saved with the settings.
-    @discardableResult public func addSubscription(url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .daily, disableNewAllowRules: Bool = true) async throws -> SubscriptionInfo {
-        guard let backend, isRemote else { throw StoreError.invalid("Subscriptions are managed by the policy service. Connect it first.") }
+    @discardableResult public func addSubscription(url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true) async throws -> SubscriptionInfo {
+        guard let backend, isRemote else { throw StoreError.invalid("Online lists are managed by the policy service. Connect it first.") }
         try guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the subscription.") }
+        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the list.") }
         guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw StoreError.invalid("A group named \(trimmed) already exists.") }
         let valid: URL
         do { valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces)) } catch { throw StoreError.invalid("The address must use HTTPS and carry no credentials or fragment.") }
@@ -81,6 +82,13 @@ extension RuleStore {
         try guardEditing()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         await reloadConfiguration(); subscriptions = (try? await backend.subscriptions()) ?? subscriptions
+    }
+    /// How often the list is fetched from now on: only when asked, weekly or monthly.
+    public func setSubscriptionSchedule(_ info: SubscriptionInfo, _ interval: SubscriptionInterval) async throws {
+        guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
+        try guardEditing()
+        do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch { throw StoreError.invalid(Self.describeSync(error)) }
+        subscriptions = (try? await backend.subscriptions()) ?? subscriptions
     }
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {

@@ -114,7 +114,7 @@ At compact widths the sidebar collapses (`sidebars.md › Desktop`) and the insp
 | Passive / silent modes | yes | yes | yes |
 | Process tree and signer in the alert | yes | partly | being added |
 | VirusTotal lookup | yes | no | being added (opens the browser) |
-| Blocklists, subscriptions | yes | yes | yes, plus built-in telemetry lists |
+| Blocklists, online lists | yes | yes | yes, plus built-in telemetry lists |
 | DNS-level blocking (Pi-hole) | no | no | yes |
 | Network Monitor, map, traffic history | no | yes | yes |
 | Profiles, per-profile blocklists | no | yes | yes |

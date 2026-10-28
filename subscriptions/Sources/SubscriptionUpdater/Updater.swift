@@ -30,7 +30,7 @@ public actor SubscriptionUpdater {
     public func add(_ config: SubscriptionConfig) throws {
         try config.validate()
         try store.mutate { records in
-            guard !records.contains(where: { $0.config.id == config.id }) else { throw PolicyError.invalid("Duplicate subscription id") }
+            guard !records.contains(where: { $0.config.id == config.id }) else { throw PolicyError.invalid("Duplicate online list id") }
             var state = SubscriptionState(); state.nextDue = clock()
             records.append(SubscriptionRecord(config: config, state: state))
         }
@@ -41,14 +41,26 @@ public actor SubscriptionUpdater {
     }
     public func setActive(id: String, _ active: Bool) throws {
         try store.mutate { records in
-            guard let i = records.firstIndex(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown subscription") }
+            guard let i = records.firstIndex(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
             records[i].config.active = active
+        }
+    }
+    /// Changes how often the list is fetched. A list not yet downloaded keeps its pending first download; otherwise the
+    /// next automatic update counts from the last success, and a manual list has none.
+    public func setInterval(id: String, _ interval: TimeInterval) throws {
+        try store.mutate { records in
+            guard let i = records.firstIndex(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
+            var config = records[i].config
+            config.updateInterval = interval
+            try config.validate()
+            records[i].config = config
+            if let success = records[i].state.lastSuccess { records[i].state.nextDue = nextScheduled(config, after: success) }
         }
     }
     public func statuses() throws -> [SubscriptionStatus] { try store.load().map(status) }
     public func dueIDs() throws -> [String] {
         let now = clock()
-        return try store.load().filter { $0.config.active && ($0.state.nextDue ?? .distantPast) <= now }.map { $0.config.id }
+        return try store.load().filter { record in record.config.active && record.state.nextDue.map { $0 <= now } == true }.map { $0.config.id }
     }
     /// Earliest nextDue among active subscriptions, for a scheduler to sleep until.
     public func nextWake() throws -> Date? { try store.load().filter { $0.config.active }.compactMap { $0.state.nextDue }.min() }
@@ -66,7 +78,7 @@ public actor SubscriptionUpdater {
 
     /// `force` ignores the schedule and sends no validators ("update without cache").
     public func update(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
-        guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown subscription") }
+        guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let now = clock()
         guard record.config.active else { return UpdateResult(policy: policy, status: status(record), outcome: .skipped) }
         if !force, let due = record.state.nextDue, due > now { return UpdateResult(policy: policy, status: status(record), outcome: .skipped) }
@@ -83,7 +95,7 @@ public actor SubscriptionUpdater {
                     next = try apply(kept, config: record.config, to: policy)
                 }
                 state.lastSuccess = now; state.lastError = nil; state.consecutiveFailures = 0
-                state.nextDue = now.addingTimeInterval(record.config.updateInterval)
+                state.nextDue = nextScheduled(record.config, after: now)
                 try save(state, id: id)
                 return UpdateResult(policy: next, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .notModified)
             case .content(let data, let etag, let lastModified, let contentType):
@@ -93,7 +105,7 @@ public actor SubscriptionUpdater {
                 state.etag = etag; state.lastModified = lastModified
                 state.lastSuccess = now; state.lastError = nil; state.consecutiveFailures = 0
                 state.ruleCount = rules.count; state.rejectedLineCount = rejected; state.parseCounts = counts.isEmpty ? nil : counts
-                state.nextDue = now.addingTimeInterval(record.config.updateInterval)
+                state.nextDue = nextScheduled(record.config, after: now)
                 try save(state, id: id)
                 return UpdateResult(policy: merged, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .updated(ruleCount: rules.count))
             }
@@ -102,7 +114,9 @@ public actor SubscriptionUpdater {
             state.consecutiveFailures += 1
             let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
             state.lastError = message
-            state.nextDue = now.addingTimeInterval(backoff.delay(afterFailures: state.consecutiveFailures))
+            // A manual list retries on its own only until its first download has worked.
+            let retries = record.config.updatesAutomatically || state.lastSuccess == nil
+            state.nextDue = retries ? now.addingTimeInterval(backoff.delay(afterFailures: state.consecutiveFailures)) : nil
             try save(state, id: id)
             return UpdateResult(policy: policy, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .failed(message))
         }
@@ -116,6 +130,10 @@ public actor SubscriptionUpdater {
         }
     }
 
+    /// When the next automatic update is due, nil for a manual list.
+    private func nextScheduled(_ config: SubscriptionConfig, after now: Date) -> Date? {
+        config.updatesAutomatically ? now.addingTimeInterval(config.updateInterval) : nil
+    }
     private func status(_ r: SubscriptionRecord) -> SubscriptionStatus {
         let phase: SubscriptionPhase = !r.config.active ? .disabled : r.state.consecutiveFailures > 0 ? .failing : r.state.lastSuccess == nil ? .neverUpdated : .upToDate
         return SubscriptionStatus(id: r.config.id, phase: phase, lastSuccess: r.state.lastSuccess, lastError: r.state.lastError, lastAttempt: r.state.lastAttempt, ruleCount: r.state.ruleCount, nextDue: r.state.nextDue, consecutiveFailures: r.state.consecutiveFailures)

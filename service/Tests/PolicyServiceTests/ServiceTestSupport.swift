@@ -244,17 +244,21 @@ actor FakeSubscriptions: SubscriptionManaging {
     private(set) var updates: [(String, Bool)] = []
     func list() throws -> [SubscriptionInfo] { items.values.sorted { $0.descriptor.id < $1.descriptor.id } }
     func add(_ descriptor: SubscriptionDescriptor) throws -> SubscriptionInfo {
-        guard items[descriptor.id] == nil else { throw PolicyError.invalid("Duplicate subscription id") }
-        guard descriptor.url.hasPrefix("https://") else { throw PolicyError.invalid("Subscription URLs must use HTTPS") }
+        guard items[descriptor.id] == nil else { throw PolicyError.invalid("Duplicate online list id") }
+        guard descriptor.url.hasPrefix("https://") else { throw PolicyError.invalid("Online list addresses must use HTTPS") }
         let info = SubscriptionInfo(descriptor: descriptor, phase: .neverUpdated); items[descriptor.id] = info; return info
     }
-    func remove(id: String, deleteRules: Bool) throws { guard items.removeValue(forKey: id) != nil else { throw PolicyError.invalid("Unknown subscription") } }
+    func remove(id: String, deleteRules: Bool) throws { guard items.removeValue(forKey: id) != nil else { throw PolicyError.invalid("Unknown online list") } }
     func setActive(id: String, active: Bool) throws -> SubscriptionInfo {
-        guard var info = items[id] else { throw PolicyError.invalid("Unknown subscription") }
+        guard var info = items[id] else { throw PolicyError.invalid("Unknown online list") }
         info.descriptor.active = active; info.phase = active ? .neverUpdated : .disabled; items[id] = info; return info
     }
+    func setInterval(id: String, seconds: Double) throws -> SubscriptionInfo {
+        guard var info = items[id] else { throw PolicyError.invalid("Unknown online list") }
+        info.descriptor.updateIntervalSeconds = seconds; items[id] = info; return info
+    }
     func update(id: String, force: Bool) throws -> SubscriptionUpdateResult {
-        guard var info = items[id] else { throw PolicyError.invalid("Unknown subscription") }
+        guard var info = items[id] else { throw PolicyError.invalid("Unknown online list") }
         updates.append((id, force)); info.phase = .upToDate; info.ruleCount = 3; info.lastSuccess = Date(timeIntervalSince1970: 1_800_000_000); items[id] = info
         return SubscriptionUpdateResult(info: info, outcome: "updated", applied: true, revision: 2)
     }

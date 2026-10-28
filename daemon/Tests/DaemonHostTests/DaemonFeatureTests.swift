@@ -222,6 +222,9 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let failed = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply) }
         XCTAssertEqual(failed.outcome, "failed"); XCTAssertFalse(failed.applied)
         XCTAssertEqual(failed.info.phase, .failing); XCTAssertEqual(failed.info.consecutiveFailures, 1); XCTAssertNotNil(failed.info.lastError); XCTAssertEqual(failed.info.ruleCount, 2)
+        // The schedule can be changed after adding: manual means no next update.
+        let manual = try await call(SubscriptionInfo.self, agent) { proxy, reply in proxy.setSubscriptionSchedule?(payload: try! ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: "ads", updateIntervalSeconds: 0)), withReply: reply) }
+        XCTAssertEqual(manual.descriptor.updateIntervalSeconds, 0)
         // Disable: the schedule skips it; enable again.
         let off = try await call(SubscriptionInfo.self, agent) { proxy, reply in proxy.setSubscriptionActive(payload: try! ConfigurationWire.encoder.encode(SubscriptionActivation(id: "ads", active: false)), withReply: reply) }
         XCTAssertEqual(off.phase, .disabled)
@@ -237,7 +240,7 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply) }
             XCTFail("Removed subscription updated")
-        } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Unknown subscription")) }
+        } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Unknown online list")) }
         try await h.runtime.stop()
     }
 

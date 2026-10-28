@@ -32,12 +32,12 @@ public struct SubscriptionDescriptor: Codable, Equatable, Sendable {
     public var kind: SubscriptionKindWire
     /// The rule group that holds the subscription's rules. Created when missing.
     public var groupID: String
-    /// Seconds, at least 3600.
+    /// Seconds between automatic updates, at least 3600, or 0: updated only on request after the first download.
     public var updateIntervalSeconds: Double
     /// New allow rules arrive disabled so a person can review them.
     public var disableNewAllowRules: Bool
     public var active: Bool
-    public init(id: String, url: String, kind: SubscriptionKindWire, groupID: String, updateIntervalSeconds: Double = 86_400, disableNewAllowRules: Bool = true, active: Bool = true) {
+    public init(id: String, url: String, kind: SubscriptionKindWire, groupID: String, updateIntervalSeconds: Double = 0, disableNewAllowRules: Bool = true, active: Bool = true) {
         self.id = id; self.url = url; self.kind = kind; self.groupID = groupID; self.updateIntervalSeconds = updateIntervalSeconds
         self.disableNewAllowRules = disableNewAllowRules; self.active = active
     }
@@ -73,6 +73,12 @@ public struct SubscriptionActivation: Codable, Sendable {
     public var active: Bool
     public init(id: String, active: Bool) { self.id = id; self.active = active }
 }
+/// A new update schedule for one online list: seconds between automatic updates (at least 3600), or 0 for "only when asked".
+public struct SubscriptionScheduleChange: Codable, Sendable {
+    public var id: String
+    public var updateIntervalSeconds: Double
+    public init(id: String, updateIntervalSeconds: Double) { self.id = id; self.updateIntervalSeconds = updateIntervalSeconds }
+}
 public struct SubscriptionUpdateRequest: Codable, Sendable {
     public var id: String
     /// Ignore the schedule and send no cache validators ("update without cache"). Without it the update is only run when due.
@@ -100,6 +106,7 @@ public protocol SubscriptionManaging: Sendable {
     func add(_ descriptor: SubscriptionDescriptor) async throws -> SubscriptionInfo
     func remove(id: String, deleteRules: Bool) async throws
     func setActive(id: String, active: Bool) async throws -> SubscriptionInfo
+    func setInterval(id: String, seconds: Double) async throws -> SubscriptionInfo
     func update(id: String, force: Bool) async throws -> SubscriptionUpdateResult
 }
 

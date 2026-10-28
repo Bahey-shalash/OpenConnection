@@ -80,8 +80,8 @@ struct SubscriptionsView: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 2) {
                 GridRow { Text("Rules").foregroundStyle(.secondary); Text(verbatim: "\(info.ruleCount)" + (info.rejectedLineCount > 0 ? ", " + String(localized: "\(info.rejectedLineCount) lines rejected") : "")) }
                 GridRow { Text("Last success").foregroundStyle(.secondary); Text(verbatim: info.lastSuccess.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Never")) }
-                GridRow { Text("Next update").foregroundStyle(.secondary); Text(verbatim: info.descriptor.active ? (info.nextDue.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Soon")) : String(localized: "Not scheduled")) }
-                GridRow { Text("Schedule").foregroundStyle(.secondary); Text(verbatim: SubscriptionInterval(rawValue: info.descriptor.updateIntervalSeconds)?.title ?? String(localized: "Every \(Int(info.descriptor.updateIntervalSeconds / 3600)) hours")) }
+                GridRow { Text("Next update").foregroundStyle(.secondary); Text(verbatim: info.descriptor.active ? (info.nextDue.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "When you choose Update Now")) : String(localized: "Not scheduled")) }
+                GridRow { Text("Schedule").foregroundStyle(.secondary); schedulePicker(info) }
                 if let counts = Optional(SubscriptionText.parseCounts(info)), !counts.isEmpty { GridRow { Text("Parsed").foregroundStyle(.secondary); Text(verbatim: counts.joined(separator: " · ")) } }
                 if info.descriptor.disableNewAllowRules { GridRow { Text("Review").foregroundStyle(.secondary); Text("New allow rules arrive disabled.") } }
             }.font(.callout)
@@ -94,6 +94,18 @@ struct SubscriptionsView: View {
                 Button("Remove…", role: .destructive) { removing = info }
             }.disabled(busy.contains(info.descriptor.id))
         }
+    }
+
+    /// Only When I Ask, Weekly or Monthly. A list saved with another interval shows it until a new one is picked.
+    private func schedulePicker(_ info: SubscriptionInfo) -> some View {
+        let seconds = info.descriptor.updateIntervalSeconds
+        return Picker("Schedule", selection: Binding(get: { seconds }, set: { picked in
+            guard let interval = SubscriptionInterval(rawValue: picked) else { return }
+            run { try await store.setSubscriptionSchedule(info, interval) }
+        })) {
+            ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0.rawValue) }
+            if SubscriptionInterval(rawValue: seconds) == nil { Text(verbatim: String(localized: "Every \(Int(seconds / 3600)) hours")).tag(seconds) }
+        }.labelsHidden().fixedSize()
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
@@ -114,7 +126,7 @@ struct AddSubscriptionSheet: View {
     @State var url = ""
     @State private var name = ""
     @State private var kind: SubscriptionKindWire = .blocklist
-    @State private var interval: SubscriptionInterval = .daily
+    @State private var interval: SubscriptionInterval = .manual
     @State private var disableAllow = true
     @State private var error: String?
     @State private var busy = false
@@ -124,6 +136,7 @@ struct AddSubscriptionSheet: View {
             TextField("Address (https)", text: $url, prompt: Text(verbatim: "https://example.com/list.txt"))
             TextField("Name", text: $name)
             Picker("Update", selection: $interval) { ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0) } }
+            Text(verbatim: tr("The list is downloaded from its address when you add it, and again only when you choose Update Now or on the schedule you pick. Each download contacts that server.")).font(.caption).foregroundStyle(.secondary)
             Toggle("Disable new allow rules so I can review them", isOn: $disableAllow)
             Text(kind == .blocklist ? "Blocklists only deny. Supported formats: plain domain lists, hosts files, Adblock-style domain rules and address lists." : "A rule group can hold allow, deny and ask rules.").font(.caption).foregroundStyle(.secondary)
             if let error { Label { Text(verbatim: error).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(Theme.deny).font(.callout) }

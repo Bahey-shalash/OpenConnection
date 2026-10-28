@@ -22,7 +22,7 @@ struct LSBackupImporter {
             if source.userProvidedName == nil, source.factoryName != nil { findings.add(.note, path: "groups[\"\(id)\"]", key: "factoryName", scope: "groups.factoryName", "the factory name was used as the group name") }
         }
         for key in stateKeys.sorted() {
-            findings.add(.lossy, path: "groups", key: key, "group state \"\(key)\" (subscription, update or bookkeeping data) has no counterpart in the clone's group and was dropped")
+            findings.add(.lossy, path: "groups", key: key, "group state \"\(key)\" (online list, update or bookkeeping data) has no counterpart in the clone's group and was dropped")
         }
 
         // Profiles and networks.

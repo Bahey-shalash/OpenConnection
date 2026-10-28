@@ -14,4 +14,4 @@ Plain-text domain lists that OpenConnection ships and installs as blocklists eff
 
 Lists are curated by hand from public documentation and well-known blocklists. They aim at telemetry only, not ads or content: blocking them should not break an app. If something does break, switch the list off in that profile or remove the one entry, and please say so in the list's comments.
 
-Larger public lists (for example HaGeZi's native tracker lists, Peter Lowe's list) can be added as subscriptions from the same screen.
+Larger public lists (for example HaGeZi's native tracker lists, Peter Lowe's list) can be added as online lists from the same screen.

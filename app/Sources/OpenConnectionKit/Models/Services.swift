@@ -321,6 +321,7 @@ public protocol ConfigurationBackend: Sendable {
     func addSubscription(_ descriptor: SubscriptionDescriptor) async throws -> SubscriptionInfo
     func removeSubscription(id: String, deleteRules: Bool) async throws -> ConfigurationRevisions
     func setSubscriptionActive(id: String, active: Bool) async throws -> SubscriptionInfo
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo
     func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult
     func subscribeToChanges() async throws -> ChangeNotification
     func unsubscribeFromChanges() async throws -> Bool
@@ -343,6 +344,7 @@ extension ConfigurationBackend {
     public func addSubscription(_ descriptor: SubscriptionDescriptor) async throws -> SubscriptionInfo { try unsupported() }
     public func removeSubscription(id: String, deleteRules: Bool) async throws -> ConfigurationRevisions { try unsupported() }
     public func setSubscriptionActive(id: String, active: Bool) async throws -> SubscriptionInfo { try unsupported() }
+    public func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo { try unsupported() }
     public func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult { try unsupported() }
     public func subscribeToChanges() async throws -> ChangeNotification { try unsupported() }
     public func unsubscribeFromChanges() async throws -> Bool { false }

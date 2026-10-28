@@ -13,7 +13,7 @@ public final class SubscriptionStore: @unchecked Sendable {
 
     public init(directory: URL) throws {
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else { throw PolicyError.invalid("Subscription directory must exist") }
+        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else { throw PolicyError.invalid("The online list directory must exist") }
         self.directory = directory
     }
 
@@ -30,7 +30,7 @@ public final class SubscriptionStore: @unchecked Sendable {
     private func loadLocked() throws -> [SubscriptionRecord] {
         guard FileManager.default.fileExists(atPath: recordsURL.path) else { return [] }
         let envelope = try Self.decoder.decode(Envelope.self, from: Data(contentsOf: recordsURL))
-        guard envelope.version == Self.formatVersion else { throw PolicyError.invalid("Unsupported subscription store version \(envelope.version)") }
+        guard envelope.version == Self.formatVersion else { throw PolicyError.invalid("Unsupported online list store version \(envelope.version)") }
         return envelope.records
     }
 

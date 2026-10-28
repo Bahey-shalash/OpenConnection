@@ -20,6 +20,8 @@ public protocol ServiceAPI: Sendable {
     func setActiveProfile(_ id: String?) async throws -> ActiveProfileState
     func subscriptions() async throws -> [SubscriptionInfo]
     func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult
+    /// Seconds between automatic updates (at least 3600), or 0 for "only when asked". Added 28 October 2026.
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo
     // Added 27 October 2026.
     func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult
     func logCategories() async throws -> [LogCategoryInfo]
@@ -32,6 +34,7 @@ public protocol ServiceAPI: Sendable {
 }
 
 public extension ServiceAPI {
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo { throw CLIError.unsupported("this service has no schedule call") }
     func dnsMetrics() async throws -> DNSMetricsSnapshot { throw CLIError.unsupported("the client library has no DNS metrics call yet") }
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { throw CLIError.unsupported("the client library has no DNS log call yet") }
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { throw CLIError.unsupported("the client library has no geo summary call yet") }

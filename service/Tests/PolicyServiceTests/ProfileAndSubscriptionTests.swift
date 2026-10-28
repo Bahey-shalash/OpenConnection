@@ -193,12 +193,15 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         let add = try ConfigurationWire.encoder.encode(descriptor)
         let added = try await h.agentDecode(SubscriptionInfo.self, agent) { $0.addSubscription(payload: add, withReply: $1) }
         XCTAssertEqual(added.descriptor, descriptor); XCTAssertEqual(added.phase, .neverUpdated)
-        await expectFailure(.invalid("Duplicate subscription id")) { _ = try await h.agentCall(agent) { $0.addSubscription(payload: add, withReply: $1) } }
+        await expectFailure(.invalid("Duplicate online list id")) { _ = try await h.agentCall(agent) { $0.addSubscription(payload: add, withReply: $1) } }
         let insecure = try ConfigurationWire.encoder.encode(SubscriptionDescriptor(id: "x", url: "http://lists.example.com/x", kind: .blocklist, groupID: "g"))
-        await expectFailure(.invalid("Subscription URLs must use HTTPS")) { _ = try await h.agentCall(agent) { $0.addSubscription(payload: insecure, withReply: $1) } }
+        await expectFailure(.invalid("Online list addresses must use HTTPS")) { _ = try await h.agentCall(agent) { $0.addSubscription(payload: insecure, withReply: $1) } }
         let off = try ConfigurationWire.encoder.encode(SubscriptionActivation(id: "ads", active: false))
         let disabled = try await h.agentDecode(SubscriptionInfo.self, agent) { $0.setSubscriptionActive(payload: off, withReply: $1) }
         XCTAssertEqual(disabled.phase, .disabled); XCTAssertFalse(disabled.descriptor.active)
+        let monthly = try ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: "ads", updateIntervalSeconds: 2_592_000))
+        let scheduled = try await h.agentDecode(SubscriptionInfo.self, agent) { $0.setSubscriptionSchedule?(payload: monthly, withReply: $1) }
+        XCTAssertEqual(scheduled.descriptor.updateIntervalSeconds, 2_592_000)
         let update = try ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads", force: true))
         let updated = try await h.agentDecode(SubscriptionUpdateResult.self, agent) { $0.updateSubscription(payload: update, withReply: $1) }
         XCTAssertEqual(updated.outcome, "updated"); XCTAssertTrue(updated.applied); XCTAssertEqual(updated.info.ruleCount, 3); XCTAssertNotNil(updated.info.lastSuccess)
@@ -208,7 +211,7 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         _ = try await h.agentDecode(ConfigurationRevisions.self, agent) { $0.removeSubscription(payload: remove, withReply: $1) }
         let gone = try await h.agentDecode([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }
         XCTAssertTrue(gone.isEmpty)
-        await expectFailure(.invalid("Unknown subscription")) { _ = try await h.agentCall(agent) { $0.updateSubscription(payload: update, withReply: $1) } }
+        await expectFailure(.invalid("Unknown online list")) { _ = try await h.agentCall(agent) { $0.updateSubscription(payload: update, withReply: $1) } }
         await h.shutdown()
     }
 

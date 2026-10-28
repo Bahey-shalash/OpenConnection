@@ -133,6 +133,13 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
         lock.withLock { log.append("setActiveProfile(\(id ?? "nil"))"); activeProfileID = id; return ActiveProfileState(profileID: id, source: .manual) }
     }
     func subscriptions() async throws -> [SubscriptionInfo] { lock.withLock { subs } }
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        lock.withLock {
+            log.append("setSubscriptionSchedule(\(id),\(Int(seconds)))")
+            let i = subs.firstIndex { $0.descriptor.id == id }!
+            subs[i].descriptor.updateIntervalSeconds = seconds; return subs[i]
+        }
+    }
     func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
         lock.withLock {
             log.append("updateSubscription(\(id),\(force))")
