@@ -8,15 +8,27 @@ public struct Counters: Sendable, Equatable {
     public var allowed: UInt64 = 0
     public var denied: UInt64 = 0
     public init(bytesIn: UInt64 = 0, bytesOut: UInt64 = 0, connections: UInt64 = 0, allowed: UInt64 = 0, denied: UInt64 = 0) {
-        self.bytesIn = bytesIn; self.bytesOut = bytesOut; self.connections = connections
-        self.allowed = allowed; self.denied = denied
+        self.bytesIn = bytesIn
+        self.bytesOut = bytesOut
+        self.connections = connections
+        self.allowed = allowed
+        self.denied = denied
     }
-    public var totalBytes: UInt64 { let (v, o) = bytesIn.addingReportingOverflow(bytesOut); return o ? .max : v }
+    public var totalBytes: UInt64 {
+        let (v, o) = bytesIn.addingReportingOverflow(bytesOut)
+        return o ? .max : v
+    }
     public var isZero: Bool { bytesIn == 0 && bytesOut == 0 && connections == 0 && allowed == 0 && denied == 0 }
-    @inline(__always) static func sat(_ a: inout UInt64, _ b: UInt64) { let (v, o) = a.addingReportingOverflow(b); a = o ? .max : v }
+    @inline(__always) static func sat(_ a: inout UInt64, _ b: UInt64) {
+        let (v, o) = a.addingReportingOverflow(b)
+        a = o ? .max : v
+    }
     @inline(__always) public mutating func add(_ o: Counters) {
-        Self.sat(&bytesIn, o.bytesIn); Self.sat(&bytesOut, o.bytesOut); Self.sat(&connections, o.connections)
-        Self.sat(&allowed, o.allowed); Self.sat(&denied, o.denied)
+        Self.sat(&bytesIn, o.bytesIn)
+        Self.sat(&bytesOut, o.bytesOut)
+        Self.sat(&connections, o.connections)
+        Self.sat(&allowed, o.allowed)
+        Self.sat(&denied, o.denied)
     }
     @inline(__always) public mutating func subtract(_ o: Counters) {
         bytesIn = bytesIn > o.bytesIn ? bytesIn - o.bytesIn : 0
@@ -57,19 +69,24 @@ public struct TrafficEvent: Sendable, Equatable {
     /// `codeIdentity` (the responsible app), for "App via helper" rows. Metadata only; counters stay keyed by `codeIdentity`.
     public var via: String? = nil
 
-    public static func open(at: Int64, connectionID: String, codeIdentity: String, host: String? = nil, domain: String? = nil,
-                            remoteAddress: String? = nil, remotePort: UInt16 = 0, ruleID: String? = nil, outcome: Outcome,
-                            userID: UInt32 = 0, via: String? = nil) -> TrafficEvent {
-        TrafficEvent(kind: .open, at: at, connectionID: connectionID, codeIdentity: codeIdentity, host: host, domain: domain,
-                     remoteAddress: remoteAddress, remotePort: remotePort, ruleID: ruleID, outcome: outcome, bytesIn: 0, bytesOut: 0, userID: userID, via: via)
+    public static func open(
+        at: Int64, connectionID: String, codeIdentity: String, host: String? = nil, domain: String? = nil,
+        remoteAddress: String? = nil, remotePort: UInt16 = 0, ruleID: String? = nil, outcome: Outcome,
+        userID: UInt32 = 0, via: String? = nil
+    ) -> TrafficEvent {
+        TrafficEvent(
+            kind: .open, at: at, connectionID: connectionID, codeIdentity: codeIdentity, host: host, domain: domain,
+            remoteAddress: remoteAddress, remotePort: remotePort, ruleID: ruleID, outcome: outcome, bytesIn: 0, bytesOut: 0, userID: userID, via: via)
     }
     public static func data(at: Int64, connectionID: String, bytesIn: UInt64, bytesOut: UInt64, userID: UInt32 = 0) -> TrafficEvent {
-        TrafficEvent(kind: .data, at: at, connectionID: connectionID, codeIdentity: "", host: nil, domain: nil,
-                     remoteAddress: nil, remotePort: 0, ruleID: nil, outcome: .unknown, bytesIn: bytesIn, bytesOut: bytesOut, userID: userID)
+        TrafficEvent(
+            kind: .data, at: at, connectionID: connectionID, codeIdentity: "", host: nil, domain: nil,
+            remoteAddress: nil, remotePort: 0, ruleID: nil, outcome: .unknown, bytesIn: bytesIn, bytesOut: bytesOut, userID: userID)
     }
     public static func close(at: Int64, connectionID: String, userID: UInt32 = 0) -> TrafficEvent {
-        TrafficEvent(kind: .close, at: at, connectionID: connectionID, codeIdentity: "", host: nil, domain: nil,
-                     remoteAddress: nil, remotePort: 0, ruleID: nil, outcome: .unknown, bytesIn: 0, bytesOut: 0, userID: userID)
+        TrafficEvent(
+            kind: .close, at: at, connectionID: connectionID, codeIdentity: "", host: nil, domain: nil,
+            remoteAddress: nil, remotePort: 0, ruleID: nil, outcome: .unknown, bytesIn: 0, bytesOut: 0, userID: userID)
     }
 }
 
@@ -95,7 +112,10 @@ public struct IngestReport: Sendable, Equatable {
 public struct TierSpec: Sendable, Equatable {
     public var bucketSeconds: Int64
     public var retentionSeconds: Int64
-    public init(bucketSeconds: Int64, retentionSeconds: Int64) { self.bucketSeconds = bucketSeconds; self.retentionSeconds = retentionSeconds }
+    public init(bucketSeconds: Int64, retentionSeconds: Int64) {
+        self.bucketSeconds = bucketSeconds
+        self.retentionSeconds = retentionSeconds
+    }
 }
 
 public enum DomainGrouping: Sendable, Equatable {
@@ -114,7 +134,7 @@ public struct HistoryConfiguration: Sendable, Equatable {
         TierSpec(bucketSeconds: 1, retentionSeconds: 300),
         TierSpec(bucketSeconds: 10, retentionSeconds: 3600),
         TierSpec(bucketSeconds: 60, retentionSeconds: 86_400),
-        TierSpec(bucketSeconds: 600, retentionSeconds: 259_200),
+        TierSpec(bucketSeconds: 600, retentionSeconds: 259_200)
     ]
     public var maxKeysPerKind = 100_000
     public var maxKeysPerBucket = 50_000
@@ -136,7 +156,8 @@ public struct HistoryConfiguration: Sendable, Equatable {
         guard !tiers.isEmpty, tiers.count <= 8 else { throw TrafficStatsError.invalidConfiguration("1...8 tiers required") }
         for (i, t) in tiers.enumerated() {
             guard t.bucketSeconds > 0, t.retentionSeconds >= t.bucketSeconds, t.retentionSeconds % t.bucketSeconds == 0,
-                  t.retentionSeconds / t.bucketSeconds <= 100_000 else { throw TrafficStatsError.invalidConfiguration("tier \(i) shape") }
+                t.retentionSeconds / t.bucketSeconds <= 100_000
+            else { throw TrafficStatsError.invalidConfiguration("tier \(i) shape") }
             if i > 0 {
                 let p = tiers[i - 1]
                 guard t.bucketSeconds > p.bucketSeconds, t.bucketSeconds % p.bucketSeconds == 0, t.retentionSeconds > p.retentionSeconds
@@ -144,7 +165,7 @@ public struct HistoryConfiguration: Sendable, Equatable {
             }
         }
         guard maxKeysPerKind >= 2, maxKeysPerKind < 1 << 28, maxKeysPerBucket >= 4, maxConnections > 0, maxHiddenDigests > 0,
-              maxRules > 0, connectionRetentionSeconds > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
+            maxRules > 0, connectionRetentionSeconds > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
         else { throw TrafficStatsError.invalidConfiguration("limits") }
     }
 }

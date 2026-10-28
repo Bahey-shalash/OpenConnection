@@ -12,9 +12,9 @@ import CryptoKit
 public struct PublicSuffixList: Sendable {
     struct Rule: Sendable { var isPrivate: Bool }
 
-    var normal: [String: Rule] = [:]      // "co.uk"
-    var wildcard: [String: Rule] = [:]    // "*.ck" stored as "ck"
-    var exception: [String: Rule] = [:]   // "!www.ck" stored as "www.ck"
+    var normal: [String: Rule] = [:]  // "co.uk"
+    var wildcard: [String: Rule] = [:]  // "*.ck" stored as "ck"
+    var exception: [String: Rule] = [:]  // "!www.ck" stored as "www.ck"
     public private(set) var ruleCount = 0
 
     /// Which section of the list a suffix may come from.
@@ -27,7 +27,11 @@ public struct PublicSuffixList: Sendable {
         var isPrivate = false
         var text = text
         let big = text.utf8.count > 50_000
-        if big { normal.reserveCapacity(10_500); wildcard.reserveCapacity(128); exception.reserveCapacity(128) }
+        if big {
+            normal.reserveCapacity(10_500)
+            wildcard.reserveCapacity(128)
+            exception.reserveCapacity(128)
+        }
         // The real list has about 16,000 lines. Plain ASCII ones (nearly all) are read straight from the UTF-8 bytes; creating a String per
         // line, per trimmed copy and per split piece left megabytes of garbage behind in a process that stays up for months. A line with
         // other characters, and a text with Unicode line separators, takes the original path below.
@@ -41,10 +45,17 @@ public struct PublicSuffixList: Sendable {
             while start < bytes.count {
                 var end = start
                 var ascii = true
-                while end < bytes.count, !(bytes[end] >= 0x0A && bytes[end] <= 0x0D) { if bytes[end] >= 0x80 { ascii = false }; end += 1 }
-                var lo = start, hi = end
+                while end < bytes.count, !(bytes[end] >= 0x0A && bytes[end] <= 0x0D) {
+                    if bytes[end] >= 0x80 { ascii = false }
+                    end += 1
+                }
+                var lo = start
+                var hi = end
                 defer { start = end + 1 }
-                if !ascii { handle(String(decoding: bytes[lo..<hi], as: UTF8.self), &isPrivate); continue }
+                if !ascii {
+                    handle(String(decoding: bytes[lo..<hi], as: UTF8.self), &isPrivate)
+                    continue
+                }
                 while lo < hi, bytes[lo] == 0x20 || bytes[lo] == 0x09 { lo += 1 }
                 while hi > lo, bytes[hi - 1] == 0x20 || bytes[hi - 1] == 0x09 { hi -= 1 }
                 if lo == hi { continue }
@@ -60,7 +71,11 @@ public struct PublicSuffixList: Sendable {
             return true
         }
         if !handled {
-            isPrivate = false; normal = [:]; wildcard = [:]; exception = [:]; ruleCount = 0
+            isPrivate = false
+            normal = [:]
+            wildcard = [:]
+            exception = [:]
+            ruleCount = 0
             for rawLine in text.split(whereSeparator: \.isNewline) { handle(String(rawLine), &isPrivate) }
         }
     }
@@ -69,8 +84,11 @@ public struct PublicSuffixList: Sendable {
     private mutating func handle(_ rawLine: String, _ isPrivate: inout Bool) {
         let line = rawLine.trimmingCharacters(in: .whitespaces)
         if line.hasPrefix("//") {
-            if line.contains("===BEGIN PRIVATE DOMAINS===") { isPrivate = true }
-            else if line.contains("===END PRIVATE DOMAINS===") || line.contains("===BEGIN ICANN DOMAINS===") { isPrivate = false }
+            if line.contains("===BEGIN PRIVATE DOMAINS===") {
+                isPrivate = true
+            } else if line.contains("===END PRIVATE DOMAINS===") || line.contains("===BEGIN ICANN DOMAINS===") {
+                isPrivate = false
+            }
             return
         }
         // A rule is the first whitespace-delimited token.
@@ -81,14 +99,18 @@ public struct PublicSuffixList: Sendable {
     private mutating func add(token: String, isPrivate: Bool) {
         var body = token
         var isException = false
-        if body.hasPrefix("!") { isException = true; body.removeFirst() }
+        if body.hasPrefix("!") {
+            isException = true
+            body.removeFirst()
+        }
         var isWildcard = false
-        if body.hasPrefix("*.") { isWildcard = true; body.removeFirst(2) }
+        if body.hasPrefix("*.") {
+            isWildcard = true
+            body.removeFirst(2)
+        }
         guard let ace = Self.aceHost(body), !ace.isEmpty, !ace.contains("*"), !ace.contains("!") else { return }
         let rule = Rule(isPrivate: isPrivate)
-        if isException { exception[ace] = rule }
-        else if isWildcard { wildcard[ace] = rule }
-        else { normal[ace] = rule }
+        if isException { exception[ace] = rule } else if isWildcard { wildcard[ace] = rule } else { normal[ace] = rule }
         ruleCount += 1
     }
 
@@ -124,7 +146,7 @@ public struct PublicSuffixList: Sendable {
             if normal[suffixes[i]].map(allowed) == true { return i }
             if i + 1 < n, wildcard[suffixes[i + 1]].map(allowed) == true { return i }
         }
-        return n - 1   // implicit "*" rule
+        return n - 1  // implicit "*" rule
     }
 
     /// Lowercase ACE labels, or nil for IP literals, empty labels and over-long names.
@@ -132,21 +154,24 @@ public struct PublicSuffixList: Sendable {
         var h = host.trimmingCharacters(in: .whitespaces)
         if h.hasSuffix(".") { h.removeLast() }
         guard !h.isEmpty, h.utf8.count <= 1024, let ace = aceHost(h) else { return nil }
-        if ace.contains(":") { return nil }                                   // IPv6 literal
+        if ace.contains(":") { return nil }  // IPv6 literal
         let parts = ace.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.allSatisfy({ !$0.isEmpty }), parts.count <= 127 else { return nil }
-        if parts.count == 4, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }) { return nil }   // IPv4 literal
+        if parts.count == 4, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }) { return nil }  // IPv4 literal
         return parts
     }
 
     /// Lowercase, NFC, each non-ASCII label converted to `xn--` Punycode. Dots U+3002/U+FF0E/U+FF61 are separators.
     static func aceHost(_ s: String) -> String? {
-        if s.utf8.allSatisfy({ $0 < 0x80 }) { return s.lowercased() }   // fast path: plain ASCII needs no mapping
+        if s.utf8.allSatisfy({ $0 < 0x80 }) { return s.lowercased() }  // fast path: plain ASCII needs no mapping
         let mapped = s.precomposedStringWithCanonicalMapping.lowercased()
             .replacingOccurrences(of: "\u{3002}", with: ".").replacingOccurrences(of: "\u{FF0E}", with: ".").replacingOccurrences(of: "\u{FF61}", with: ".")
         var out: [String] = []
         for label in mapped.split(separator: ".", omittingEmptySubsequences: false) {
-            if label.allSatisfy(\.isASCII) { out.append(String(label)); continue }
+            if label.allSatisfy(\.isASCII) {
+                out.append(String(label))
+                continue
+            }
             guard let p = Punycode.encode(Array(label.unicodeScalars)) else { return nil }
             out.append("xn--" + p)
         }
@@ -193,8 +218,14 @@ public struct PublicSuffixList: Sendable {
 /// RFC 3492 Punycode encoder (label payload only, without the `xn--` prefix).
 enum Punycode {
     static func encode(_ input: [Unicode.Scalar]) -> String? {
-        let base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700
-        var n = 128, delta = 0, bias = 72
+        let base = 36
+        let tMin = 1
+        let tMax = 26
+        let skew = 38
+        let damp = 700
+        var n = 128
+        var delta = 0
+        var bias = 72
         var output = input.filter { $0.isASCII }.map { Character($0) }
         let b = output.count
         var h = b
@@ -204,7 +235,10 @@ enum Punycode {
             var delta = first ? d / damp : d / 2
             delta += delta / points
             var k = 0
-            while delta > ((base - tMin) * tMax) / 2 { delta /= base - tMin; k += base }
+            while delta > ((base - tMin) * tMax) / 2 {
+                delta /= base - tMin
+                k += base
+            }
             return k + (base - tMin + 1) * delta / (delta + skew)
         }
         while h < input.count {
@@ -212,24 +246,32 @@ enum Punycode {
             let (inc, o1) = (m - n).multipliedReportingOverflow(by: h + 1)
             let (nd, o2) = delta.addingReportingOverflow(inc)
             if o1 || o2 { return nil }
-            delta = nd; n = m
+            delta = nd
+            n = m
             for c in input {
                 let v = Int(c.value)
-                if v < n { delta += 1; if delta == Int.max { return nil } }
+                if v < n {
+                    delta += 1
+                    if delta == Int.max { return nil }
+                }
                 if v == n {
-                    var q = delta, k = base
+                    var q = delta
+                    var k = base
                     while true {
                         let t = k <= bias ? tMin : (k >= bias + tMax ? tMax : k - bias)
                         if q < t { break }
                         output.append(digit(t + (q - t) % (base - t)))
-                        q = (q - t) / (base - t); k += base
+                        q = (q - t) / (base - t)
+                        k += base
                     }
                     output.append(digit(q))
                     bias = adapt(delta, h + 1, h == b)
-                    delta = 0; h += 1
+                    delta = 0
+                    h += 1
                 }
             }
-            delta += 1; n += 1
+            delta += 1
+            n += 1
         }
         return String(output)
     }

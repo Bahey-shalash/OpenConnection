@@ -31,8 +31,16 @@ struct TimelineState: Codable, Equatable, Sendable {
         }.sorted { $0.tierID == $1.tierID ? $0.start < $1.start : $0.tierID < $1.tierID }
     }
 }
-struct VisibleState: Codable, Sendable { var descriptor: ConnectionDescriptor; var latest: TrafficObservation?; var timeline = TimelineState() }
-struct HiddenBaseline: Codable, Sendable { var userID: UInt32; var latest: TrafficObservation?; var hiddenAt: Date }
+struct VisibleState: Codable, Sendable {
+    var descriptor: ConnectionDescriptor
+    var latest: TrafficObservation?
+    var timeline = TimelineState()
+}
+struct HiddenBaseline: Codable, Sendable {
+    var userID: UInt32
+    var latest: TrafficObservation?
+    var hiddenAt: Date
+}
 struct UserState: Codable, Sendable {
     var total = TrafficCounter()
     var hidden = TrafficCounter()
@@ -62,21 +70,30 @@ public actor ConnectionHistoryStore {
         let key = SymmetricKey(size: .bits256)
         state = HistoryState(limits: limits, salt: key.withUnsafeBytes { Data($0) }, watermark: Date(timeIntervalSince1970: 0))
     }
-    init(restoring state: HistoryState) throws { try Self.validateState(state); self.state = state }
+    init(restoring state: HistoryState) throws {
+        try Self.validateState(state)
+        self.state = state
+    }
 
     public func open(_ descriptor: ConnectionDescriptor, now: Date = Date()) throws {
         try Self.validate(descriptor)
-        var next = state; try maintain(&next, at: now)
+        var next = state
+        try maintain(&next, at: now)
         let key = Self.visibleKey(descriptor.flowID, descriptor.userID)
         let hiddenKey = Self.hiddenKey(descriptor.flowID, descriptor.userID, salt: next.salt)
         // Once hidden, even an exact descriptor replay cannot recreate its identifying details.
-        if next.hidden[hiddenKey] != nil { state = next; return }
+        if next.hidden[hiddenKey] != nil {
+            state = next
+            return
+        }
         if let existing = next.visible[key] {
             guard existing.descriptor == descriptor else { throw HistoryError.identityConflict }
-            state = next; return
+            state = next
+            return
         }
         guard descriptor.startedAt <= now,
-              descriptor.startedAt.timeIntervalSince1970 >= next.watermark.timeIntervalSince1970 - Double(next.limits.closedDetailRetentionSeconds) else { throw HistoryError.staleObservation }
+            descriptor.startedAt.timeIntervalSince1970 >= next.watermark.timeIntervalSince1970 - Double(next.limits.closedDetailRetentionSeconds)
+        else { throw HistoryError.staleObservation }
         guard next.visible.count < next.limits.maximumVisibleFlows else { throw HistoryError.capacityExceeded }
         guard next.users[descriptor.userID] != nil || next.users.count < next.limits.maximumUsers else { throw HistoryError.capacityExceeded }
         var user = next.users[descriptor.userID] ?? UserState()
@@ -90,27 +107,37 @@ public actor ConnectionHistoryStore {
 
     public func observe(flowID: String, userID: UInt32, _ observation: TrafficObservation, now: Date = Date()) throws {
         try Self.validateDate(observation.observedAt)
-        var next = state; try maintain(&next, at: now)
+        var next = state
+        try maintain(&next, at: now)
         guard observation.observedAt <= now else { throw HistoryError.staleObservation }
         let key = Self.visibleKey(flowID, userID)
         let digest = Self.hiddenKey(flowID, userID, salt: next.salt)
         guard var user = next.users[userID] else { throw HistoryError.unknownFlow }
         if var visible = next.visible[key] {
             guard observation.observedAt >= visible.descriptor.startedAt else { throw HistoryError.staleObservation }
-            guard let delta = try Self.accept(observation, after: visible.latest) else { state = next; return }
+            guard let delta = try Self.accept(observation, after: visible.latest) else {
+                state = next
+                return
+            }
             visible.latest = observation
             try visible.timeline.add(delta, at: observation.observedAt, tiers: next.limits.tiers)
             user.total = try user.total.adding(delta)
             try user.timeline.add(delta, at: observation.observedAt, tiers: next.limits.tiers)
             next.visible[key] = visible
         } else if var baseline = next.hidden[digest] {
-            guard let delta = try Self.accept(observation, after: baseline.latest) else { state = next; return }
+            guard let delta = try Self.accept(observation, after: baseline.latest) else {
+                state = next
+                return
+            }
             baseline.latest = observation
-            user.total = try user.total.adding(delta); user.hidden = try user.hidden.adding(delta)
+            user.total = try user.total.adding(delta)
+            user.hidden = try user.hidden.adding(delta)
             try user.timeline.add(delta, at: observation.observedAt, tiers: next.limits.tiers)
             try user.hiddenTimeline.add(delta, at: observation.observedAt, tiers: next.limits.tiers)
             next.hidden[digest] = baseline
-        } else { throw HistoryError.unknownFlow }
+        } else {
+            throw HistoryError.unknownFlow
+        }
         next.users[userID] = user
         // A late accepted observation can belong to an expired bucket; never revive old timeline data.
         try maintain(&next, at: now)
@@ -120,9 +147,14 @@ public actor ConnectionHistoryStore {
     /// Irreversibly discards saved ID, process, destination, hostname, historical verdict and per-flow timeline.
     /// Minimal salted correlation and cumulative counters remain so future increments do not double count.
     public func hide(flowID: String, userID: UInt32, now: Date = Date()) throws {
-        var next = state; try maintain(&next, at: now)
-        let key = Self.visibleKey(flowID, userID), digest = Self.hiddenKey(flowID, userID, salt: next.salt)
-        if next.hidden[digest] != nil { state = next; return }
+        var next = state
+        try maintain(&next, at: now)
+        let key = Self.visibleKey(flowID, userID)
+        let digest = Self.hiddenKey(flowID, userID, salt: next.salt)
+        if next.hidden[digest] != nil {
+            state = next
+            return
+        }
         guard let visible = next.visible.removeValue(forKey: key), var user = next.users[userID] else { throw HistoryError.unknownFlow }
         guard next.hidden.count < next.limits.maximumHiddenBaselines else { throw HistoryError.capacityExceeded }
         user.hidden = try user.hidden.adding(visible.latest?.cumulative ?? TrafficCounter())
@@ -137,7 +169,9 @@ public actor ConnectionHistoryStore {
 
     /// Self-only visibility. The platform must derive viewerUID from authenticated connection metadata.
     public func snapshot(viewerUID: UInt32, now: Date = Date()) throws -> UserHistorySnapshot {
-        var next = state; try maintain(&next, at: now); state = next
+        var next = state
+        try maintain(&next, at: now)
+        state = next
         let user = state.users[viewerUID] ?? UserState()
         var connections: [ConnectionRecord] = []
         for visible in state.visible.values where visible.descriptor.userID == viewerUID {
@@ -148,19 +182,25 @@ public actor ConnectionHistoryStore {
             if left.descriptor.startedAt == right.descriptor.startedAt { return left.descriptor.flowID < right.descriptor.flowID }
             return left.descriptor.startedAt < right.descriptor.startedAt
         }
-        return UserHistorySnapshot(userID: viewerUID, totalTraffic: user.total, hiddenTraffic: user.hidden,
-                                   connectionsOpened: user.opened, hiddenConnections: user.hiddenCount,
-                                   connections: connections, timeline: user.timeline.snapshot(tiers: state.limits.tiers),
-                                   hiddenTimeline: user.hiddenTimeline.snapshot(tiers: state.limits.tiers))
+        return UserHistorySnapshot(
+            userID: viewerUID, totalTraffic: user.total, hiddenTraffic: user.hidden,
+            connectionsOpened: user.opened, hiddenConnections: user.hiddenCount,
+            connections: connections, timeline: user.timeline.snapshot(tiers: state.limits.tiers),
+            hiddenTimeline: user.hiddenTimeline.snapshot(tiers: state.limits.tiers))
     }
 
-    public func prune(at now: Date) throws { var next = state; try maintain(&next, at: now); try commit(next) }
+    public func prune(at now: Date) throws {
+        var next = state
+        try maintain(&next, at: now)
+        try commit(next)
+    }
 
     private func commit(_ next: HistoryState) throws {
         var result = next
         try Self.validateBudget(result)
         guard result.revision < UInt64.max else { throw HistoryError.counterOverflow }
-        result.revision += 1; state = result
+        result.revision += 1
+        state = result
     }
     private func maintain(_ next: inout HistoryState, at now: Date) throws {
         try Self.validateDate(now)
@@ -168,10 +208,12 @@ public actor ConnectionHistoryStore {
         next.watermark = now
         let cutoff = now.addingTimeInterval(-Double(next.limits.closedDetailRetentionSeconds))
         next.visible = next.visible.filter { _, value in
-            guard let latest = value.latest else { return true }; return !(latest.closed && latest.observedAt < cutoff)
+            guard let latest = value.latest else { return true }
+            return !(latest.closed && latest.observedAt < cutoff)
         }
         next.hidden = next.hidden.filter { _, value in
-            guard let latest = value.latest else { return true }; return !(latest.closed && latest.observedAt < cutoff)
+            guard let latest = value.latest else { return true }
+            return !(latest.closed && latest.observedAt < cutoff)
         }
         for key in Array(next.visible.keys) { next.visible[key]?.timeline.prune(at: now, tiers: next.limits.tiers) }
         for uid in Array(next.users.keys) {
@@ -200,22 +242,25 @@ public actor ConnectionHistoryStore {
     static func validate(_ descriptor: ConnectionDescriptor) throws {
         try validateDate(descriptor.startedAt)
         guard !descriptor.flowID.isEmpty, descriptor.flowID.utf8.count <= 128,
-              !descriptor.processInstanceID.isEmpty, descriptor.processInstanceID.utf8.count <= 1024,
-              !descriptor.executablePath.isEmpty, descriptor.executablePath.utf8.count <= 4096,
-              !descriptor.remoteAddress.isEmpty, descriptor.remoteAddress.utf8.count <= 512,
-              descriptor.verifiedHostnames.count <= 64,
-              descriptor.verifiedHostnames.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 253 }),
-              descriptor.assertedHostname.map({ $0.utf8.count <= 253 }) ?? true else { throw HistoryError.invalidInput("Oversized or empty descriptor") }
+            !descriptor.processInstanceID.isEmpty, descriptor.processInstanceID.utf8.count <= 1024,
+            !descriptor.executablePath.isEmpty, descriptor.executablePath.utf8.count <= 4096,
+            !descriptor.remoteAddress.isEmpty, descriptor.remoteAddress.utf8.count <= 512,
+            descriptor.verifiedHostnames.count <= 64,
+            descriptor.verifiedHostnames.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 253 }),
+            descriptor.assertedHostname.map({ $0.utf8.count <= 253 }) ?? true
+        else { throw HistoryError.invalidInput("Oversized or empty descriptor") }
     }
     static func validate(_ limits: HistoryLimits) throws {
         guard (1...100_000).contains(limits.maximumVisibleFlows), (1...100_000).contains(limits.maximumHiddenBaselines),
-              (1...1024).contains(limits.maximumUsers), (1...2_000_000).contains(limits.maximumTimelineBuckets), limits.closedDetailRetentionSeconds > 0,
-              !limits.tiers.isEmpty, limits.tiers.count <= 16,
-              Set(limits.tiers.map(\.id)).count == limits.tiers.count else { throw HistoryError.invalidInput("Invalid history limits") }
+            (1...1024).contains(limits.maximumUsers), (1...2_000_000).contains(limits.maximumTimelineBuckets), limits.closedDetailRetentionSeconds > 0,
+            !limits.tiers.isEmpty, limits.tiers.count <= 16,
+            Set(limits.tiers.map(\.id)).count == limits.tiers.count
+        else { throw HistoryError.invalidInput("Invalid history limits") }
         for tier in limits.tiers {
             guard !tier.id.isEmpty, tier.id.utf8.count <= 64, !tier.id.contains("|"),
-                  tier.intervalSeconds > 0, tier.retentionSeconds >= tier.intervalSeconds,
-                  tier.retentionSeconds / tier.intervalSeconds <= 100_000 else { throw HistoryError.invalidInput("Invalid timeline tier") }
+                tier.intervalSeconds > 0, tier.retentionSeconds >= tier.intervalSeconds,
+                tier.retentionSeconds / tier.intervalSeconds <= 100_000
+            else { throw HistoryError.invalidInput("Invalid timeline tier") }
         }
     }
     static func validateBudget(_ state: HistoryState) throws {
@@ -230,24 +275,29 @@ public actor ConnectionHistoryStore {
         }
     }
     static func validateState(_ state: HistoryState) throws {
-        try validate(state.limits); try validateDate(state.watermark); try validateBudget(state)
+        try validate(state.limits)
+        try validateDate(state.watermark)
+        try validateBudget(state)
         guard state.salt.count == 32, state.visible.count <= state.limits.maximumVisibleFlows,
-              state.hidden.count <= state.limits.maximumHiddenBaselines,
-              state.users.count <= state.limits.maximumUsers else { throw HistoryError.archiveInvalid }
+            state.hidden.count <= state.limits.maximumHiddenBaselines,
+            state.users.count <= state.limits.maximumUsers
+        else { throw HistoryError.archiveInvalid }
         let tierMap = Dictionary(uniqueKeysWithValues: state.limits.tiers.map { ($0.id, $0) })
         func validateTimeline(_ timeline: TimelineState) throws {
             for key in timeline.counters.keys {
                 let parts = key.split(separator: "|")
                 guard parts.count == 2, let tier = tierMap[String(parts[0])], let index = UInt64(parts[1]),
-                      Double(index) * Double(tier.intervalSeconds) <= state.watermark.timeIntervalSince1970 else { throw HistoryError.archiveInvalid }
+                    Double(index) * Double(tier.intervalSeconds) <= state.watermark.timeIntervalSince1970
+                else { throw HistoryError.archiveInvalid }
             }
         }
         for (key, visible) in state.visible {
             try validate(visible.descriptor)
             guard key == visibleKey(visible.descriptor.flowID, visible.descriptor.userID),
-                  state.users[visible.descriptor.userID] != nil,
-                  visible.descriptor.startedAt <= state.watermark,
-                  state.hidden[hiddenKey(visible.descriptor.flowID, visible.descriptor.userID, salt: state.salt)] == nil else { throw HistoryError.archiveInvalid }
+                state.users[visible.descriptor.userID] != nil,
+                visible.descriptor.startedAt <= state.watermark,
+                state.hidden[hiddenKey(visible.descriptor.flowID, visible.descriptor.userID, salt: state.salt)] == nil
+            else { throw HistoryError.archiveInvalid }
             if let latest = visible.latest {
                 try validateDate(latest.observedAt)
                 guard latest.observedAt >= visible.descriptor.startedAt, latest.observedAt <= state.watermark else { throw HistoryError.archiveInvalid }
@@ -256,14 +306,20 @@ public actor ConnectionHistoryStore {
         }
         for (digest, baseline) in state.hidden {
             guard digest.count == 64, digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
-                  state.users[baseline.userID] != nil, baseline.hiddenAt <= state.watermark else { throw HistoryError.archiveInvalid }
+                state.users[baseline.userID] != nil, baseline.hiddenAt <= state.watermark
+            else { throw HistoryError.archiveInvalid }
             try validateDate(baseline.hiddenAt)
-            if let latest = baseline.latest { try validateDate(latest.observedAt); guard latest.observedAt <= state.watermark else { throw HistoryError.archiveInvalid } }
+            if let latest = baseline.latest {
+                try validateDate(latest.observedAt)
+                guard latest.observedAt <= state.watermark else { throw HistoryError.archiveInvalid }
+            }
         }
         for user in state.users.values {
             guard user.hidden.sent <= user.total.sent, user.hidden.received <= user.total.received,
-                  user.hiddenCount <= user.opened else { throw HistoryError.archiveInvalid }
-            try validateTimeline(user.timeline); try validateTimeline(user.hiddenTimeline)
+                user.hiddenCount <= user.opened
+            else { throw HistoryError.archiveInvalid }
+            try validateTimeline(user.timeline)
+            try validateTimeline(user.hiddenTimeline)
         }
     }
 }

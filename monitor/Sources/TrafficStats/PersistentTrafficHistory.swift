@@ -46,15 +46,22 @@ public actor PersistentTrafficHistory {
     /// - Parameters:
     ///   - durable: fsync after every appended batch and snapshot.
     ///   - compactionThresholdBytes: journal size that triggers an automatic compaction.
-    public init(directory: URL, key: SymmetricKey, configuration: HistoryConfiguration = HistoryConfiguration(),
-                durable: Bool = true, compactionThresholdBytes: Int = 4 * 1024 * 1024,
-                generationProtection: GenerationProtection = .directoryFile, allowRollback: Bool = false,
-                clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970) }) throws {
+    public init(
+        directory: URL, key: SymmetricKey, configuration: HistoryConfiguration = HistoryConfiguration(),
+        durable: Bool = true, compactionThresholdBytes: Int = 4 * 1024 * 1024,
+        generationProtection: GenerationProtection = .directoryFile, allowRollback: Bool = false,
+        clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970) }
+    ) throws {
         guard key.bitCount == 256 else { throw TrafficStatsError.invalidConfiguration("256-bit key required") }
-        self.clock = clock; self.directory = directory; self.key = key; self.durable = durable; self.compactionThreshold = max(compactionThresholdBytes, 4096)
+        self.clock = clock
+        self.directory = directory
+        self.key = key
+        self.durable = durable
+        self.compactionThreshold = max(compactionThresholdBytes, 4096)
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let snap = directory.appendingPathComponent("traffic.snapshot"), log = directory.appendingPathComponent("traffic.log")
+        let snap = directory.appendingPathComponent("traffic.snapshot")
+        let log = directory.appendingPathComponent("traffic.log")
         var info = RecoveryInfo()
         let counter: GenerationCounterStore?
         switch generationProtection {
@@ -66,7 +73,7 @@ public actor PersistentTrafficHistory {
         var h: TrafficHistory
         var sseq: UInt64 = 0
         if fm.fileExists(atPath: snap.path) {
-            (h, sseq) = try Self.loadSnapshot(snap, key: key, configuration: configuration)   // proves the key before the counter is read
+            (h, sseq) = try Self.loadSnapshot(snap, key: key, configuration: configuration)  // proves the key before the counter is read
             recorded = try counter?.load()
         } else {
             guard !fm.fileExists(atPath: log.path) else { throw TrafficStatsError.corrupt("journal without snapshot") }
@@ -85,37 +92,48 @@ public actor PersistentTrafficHistory {
             let attrs = try fm.attributesOfItem(atPath: log.path)
             guard let size = (attrs[.size] as? NSNumber)?.intValue, size <= Self.maxFile else { throw TrafficStatsError.corrupt("journal size") }
             let data = [UInt8](try Data(contentsOf: log))
-            if data.count < 8 { needsReset = true }
-            else {
+            if data.count < 8 {
+                needsReset = true
+            } else {
                 guard Array(data[0..<8]) == Self.logMagic else { throw TrafficStatsError.corrupt("journal magic") }
-                var pos = 8; var expected = sseq + 1
+                var pos = 8
+                var expected = sseq + 1
                 scan: while pos + 12 <= data.count {
                     let len = Int(data[pos]) | Int(data[pos + 1]) << 8 | Int(data[pos + 2]) << 16 | Int(data[pos + 3]) << 24
                     guard len >= 28, len <= Self.maxRecord, pos + 12 + len <= data.count else { break }
                     var seq: UInt64 = 0
                     for i in 0..<8 { seq |= UInt64(data[pos + 4 + i]) << UInt64(8 * i) }
                     guard let plain = Self.open(Data(data[(pos + 12)..<(pos + 12 + len)]), seq: seq, magic: Self.logMagic, key: key) else { break }
-                    if seq <= sseq { info.skippedStaleRecords += 1 }
-                    else {
+                    if seq <= sseq {
+                        info.skippedStaleRecords += 1
+                    } else {
                         guard seq == expected else { break scan }
                         var r = ByteReader([UInt8](plain))
                         let n = try r.count()
                         for _ in 0..<n { h.apply(try HistoryOperation.decode(from: &r)) }
                         guard r.atEnd else { throw TrafficStatsError.corrupt("record trailing bytes") }
-                        expected += 1; last = seq; info.replayedRecords += 1
+                        expected += 1
+                        last = seq
+                        info.replayedRecords += 1
                     }
-                    pos += 12 + len; goodEnd = pos
+                    pos += 12 + len
+                    goodEnd = pos
                 }
                 if goodEnd < data.count {
                     info.discardedTailBytes = data.count - goodEnd
                     let fh = try FileHandle(forWritingTo: log)
-                    try fh.truncate(atOffset: UInt64(goodEnd)); try fh.synchronize(); try fh.close()
+                    try fh.truncate(atOffset: UInt64(goodEnd))
+                    try fh.synchronize()
+                    try fh.close()
                 }
                 if info.skippedStaleRecords > 0 { needsReset = true }
             }
-        } else { needsReset = true }
+        } else {
+            needsReset = true
+        }
         if needsReset || !fm.fileExists(atPath: log.path) {
-            try Self.writeLog(header: log, dir: directory, durable: durable); goodEnd = 8
+            try Self.writeLog(header: log, dir: directory, durable: durable)
+            goodEnd = 8
         }
         // Anti-rollback: the recovered generation must not be older than the one last recorded outside the store.
         if let r = recorded, last < r {
@@ -126,8 +144,14 @@ public actor PersistentTrafficHistory {
         if let counter, recorded == nil || recorded != last { try counter.store(last) }
         let fh = try FileHandle(forWritingTo: log)
         try fh.seekToEnd()
-        self.counter = counter; self.counterWritten = last
-        self.handle = fh; self.history = h; self.lastSeq = last; self.snapshotSeq = sseq; self.logBytes = goodEnd; self.recovery = info
+        self.counter = counter
+        self.counterWritten = last
+        self.handle = fh
+        self.history = h
+        self.lastSeq = last
+        self.snapshotSeq = sseq
+        self.logBytes = goodEnd
+        self.recovery = info
     }
 
     deinit { try? handle.close() }
@@ -166,13 +190,19 @@ public actor PersistentTrafficHistory {
 
     public func advance(to time: Int64) throws {
         guard time <= clock() + history.configuration.maxFutureSkew else { throw TrafficStatsError.invalidConfiguration("time in the future") }
-        try append([.advance(to: time)]); history.apply(.advance(to: time)); try compactIfNeeded(); try syncCounter()
+        try append([.advance(to: time)])
+        history.apply(.advance(to: time))
+        try compactIfNeeded()
+        try syncCounter()
     }
 
     public func recordRuleMatch(ruleID: String, at: Int64, userID: UInt32 = 0) throws {
         guard at <= clock() + history.configuration.maxFutureSkew else { throw TrafficStatsError.invalidConfiguration("time in the future") }
         let op = HistoryOperation.ruleMatch(ruleID: ruleID, at: at, userID: userID)
-        try append([op]); history.apply(op); try compactIfNeeded(); try syncCounter()
+        try append([op])
+        history.apply(op)
+        try compactIfNeeded()
+        try syncCounter()
     }
 
     /// Hides connections and compacts immediately so neither the snapshot nor the journal still holds their details.
@@ -191,7 +221,10 @@ public actor PersistentTrafficHistory {
         return n
     }
 
-    public func forgetRule(_ ruleID: String, userID: UInt32? = nil) throws { history.forgetRule(ruleID, userID: userID); try compact() }
+    public func forgetRule(_ ruleID: String, userID: UInt32? = nil) throws {
+        history.forgetRule(ruleID, userID: userID)
+        try compact()
+    }
 
     /// Writes a fresh snapshot and an empty journal.
     public func compact() throws {
@@ -199,10 +232,13 @@ public actor PersistentTrafficHistory {
         // takes a new generation: restoring the snapshot from before it is then detectable.
         let next = lastSeq + 1
         try Self.writeSnapshot(history, seq: next, to: snapURL, dir: directory, key: key, durable: durable)
-        lastSeq = next; snapshotSeq = next
+        lastSeq = next
+        snapshotSeq = next
         try handle.close()
         try Self.writeLog(header: logURL, dir: directory, durable: durable)
-        handle = try FileHandle(forWritingTo: logURL); try handle.seekToEnd(); logBytes = 8
+        handle = try FileHandle(forWritingTo: logURL)
+        try handle.seekToEnd()
+        logBytes = 8
         try syncCounter()
     }
 
@@ -233,14 +269,18 @@ public actor PersistentTrafficHistory {
             try handle.write(contentsOf: rec)
             if durable { try handle.synchronize() }
         } catch {
-            try? handle.truncate(atOffset: UInt64(logBytes)); try? handle.seek(toOffset: UInt64(logBytes))
+            try? handle.truncate(atOffset: UInt64(logBytes))
+            try? handle.seek(toOffset: UInt64(logBytes))
             throw TrafficStatsError.io("journal append failed")
         }
-        lastSeq = seq; logBytes += rec.count
+        lastSeq = seq
+        logBytes += rec.count
     }
 
     private static func aad(_ magic: [UInt8], _ seq: UInt64) -> Data {
-        var d = Data(magic); for i in 0..<8 { d.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }; return d
+        var d = Data(magic)
+        for i in 0..<8 { d.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }
+        return d
     }
     private static func seal(_ plain: [UInt8], seq: UInt64, magic: [UInt8], key: SymmetricKey) throws -> Data {
         let box = try AES.GCM.seal(plain, using: key, authenticating: aad(magic, seq))
@@ -282,12 +322,21 @@ public actor PersistentTrafficHistory {
             throw TrafficStatsError.io("create temp file")
         }
         let fh = try FileHandle(forWritingTo: tmp)
-        do { for part in parts { try fh.write(contentsOf: part) }; if durable { try fh.synchronize() }; try fh.close() }
-        catch { try? fh.close(); throw TrafficStatsError.io("write temp file") }
+        do {
+            for part in parts { try fh.write(contentsOf: part) }
+            if durable { try fh.synchronize() }
+            try fh.close()
+        } catch {
+            try? fh.close()
+            throw TrafficStatsError.io("write temp file")
+        }
         guard rename(tmp.path, url.path) == 0 else { throw TrafficStatsError.io("rename") }
         if durable {
             let fd = Darwin.open(dir.path, O_RDONLY)
-            if fd >= 0 { fsync(fd); close(fd) }
+            if fd >= 0 {
+                fsync(fd)
+                close(fd)
+            }
         }
     }
 }

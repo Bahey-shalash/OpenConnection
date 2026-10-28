@@ -2,7 +2,8 @@ import Foundation
 import CryptoKit
 
 @inline(__always) func floorDiv(_ a: Int64, _ b: Int64) -> Int64 {
-    let q = a / b; return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
+    let q = a / b
+    return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
 }
 
 /// Multi-resolution traffic history. A value type: the persistence actor owns the live copy and hands out
@@ -80,12 +81,14 @@ struct UserTrafficHistory: Sendable {
         let k = Int(kind.rawValue)
         if let i = interns[k].index[name] { return Self.key(kind, i) }
         if let i = interns[k].free.popLast() {
-            interns[k].names[Int(i)] = name; interns[k].index[name] = i
+            interns[k].names[Int(i)] = name
+            interns[k].index[name] = i
             return Self.key(kind, i)
         }
         guard interns[k].names.count < configuration.maxKeysPerKind else { return Self.key(kind, 0) }
         let i = UInt32(interns[k].names.count)
-        interns[k].names.append(name); interns[k].index[name] = i
+        interns[k].names.append(name)
+        interns[k].index[name] = i
         return Self.key(kind, i)
     }
     /// Forgets a name nothing refers to any more, so hidden identities do not linger in the key tables.
@@ -121,7 +124,8 @@ struct UserTrafficHistory: Sendable {
     mutating func bump(_ p: (tier: Int, index: Int64), _ key: UInt32, _ c: Counters) {
         var key = key
         if tiers[p.tier].buckets[p.index]?.count ?? 0 >= configuration.maxKeysPerBucket,
-           tiers[p.tier].buckets[p.index]?[key] == nil, let k = Self.kindOf(key) {
+            tiers[p.tier].buckets[p.index]?[key] == nil, let k = Self.kindOf(key)
+        {
             key = Self.key(k, 0)
         }
         tiers[p.tier].buckets[p.index, default: [:]][key, default: Counters()].add(c)
@@ -151,7 +155,10 @@ struct UserTrafficHistory: Sendable {
                 victims = tiers[i].buckets.keys.filter { $0 <= threshold }.sorted()
             } else {
                 var b = from + 1
-                while b <= threshold { if tiers[i].buckets[b] != nil { victims.append(b) }; b += 1 }
+                while b <= threshold {
+                    if tiers[i].buckets[b] != nil { victims.append(b) }
+                    b += 1
+                }
             }
             tiers[i].evictedThrough = threshold
             for b in victims {
@@ -167,10 +174,14 @@ struct UserTrafficHistory: Sendable {
     mutating func sweep() {
         nextSweep = watermark + Self.sweepInterval
         let cutoff = watermark - configuration.connectionRetentionSeconds
-        var expired: [String] = []; var fat: [String] = []
+        var expired: [String] = []
+        var fat: [String] = []
         for (id, c) in connections {
-            if (c.closedAt >= 0 ? c.closedAt : c.lastSeen) < cutoff { expired.append(id) }
-            else if c.ledger.count > Self.ledgerCompactionThreshold { fat.append(id) }
+            if (c.closedAt >= 0 ? c.closedAt : c.lastSeen) < cutoff {
+                expired.append(id)
+            } else if c.ledger.count > Self.ledgerCompactionThreshold {
+                fat.append(id)
+            }
         }
         for id in expired { connections.removeValue(forKey: id) }
         if !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < cutoff { hiddenDigests.removeValue(forKey: d) } }
@@ -190,7 +201,9 @@ struct UserTrafficHistory: Sendable {
     // MARK: Ingestion
 
     func digest(_ id: String) -> Data {
-        var h = SHA256(); h.update(data: salt); h.update(data: Data(id.utf8))
+        var h = SHA256()
+        h.update(data: salt)
+        h.update(data: Data(id.utf8))
         return Data(h.finalize().prefix(16))
     }
 
@@ -200,8 +213,11 @@ struct UserTrafficHistory: Sendable {
         switch grouping {
         case .publicSuffixList, .publicSuffixListIncludingPrivate:
             if let list = PublicSuffixList.bundled,
-               let d = list.registrableDomain(of: h, sections: grouping == .publicSuffixList ? .icannOnly : .includingPrivate) { return d }
-            if PublicSuffixList.bundled != nil { return h.hasSuffix(".") ? String(h.dropLast()) : h }   // a bare suffix or one label
+                let d = list.registrableDomain(of: h, sections: grouping == .publicSuffixList ? .icannOnly : .includingPrivate)
+            {
+                return d
+            }
+            if PublicSuffixList.bundled != nil { return h.hasSuffix(".") ? String(h.dropLast()) : h }  // a bare suffix or one label
         case .lastTwoLabels: break
         }
         let labels = h.split(separator: ".")
@@ -214,7 +230,8 @@ struct UserTrafficHistory: Sendable {
         switch op {
         case .advance(let t):
             guard t >= 0, t <= Self.maxTime else { return .invalid }
-            advance(to: t); return nil
+            advance(to: t)
+            return nil
         case .ruleMatch(let rule, let at, _):
             guard at >= 0, at <= Self.maxTime, !rule.isEmpty, rule.utf8.count <= ByteReader.maxString else { return .invalid }
             advance(to: at)
@@ -225,24 +242,29 @@ struct UserTrafficHistory: Sendable {
 
     mutating func touchRule(_ rule: String, at: Int64) -> Bool {
         if var u = ruleStats[rule] {
-            u.lastMatch = max(u.lastMatch, at); u.matchCount &+= 1; ruleStats[rule] = u; return true
+            u.lastMatch = max(u.lastMatch, at)
+            u.matchCount &+= 1
+            ruleStats[rule] = u
+            return true
         }
         guard ruleStats.count < configuration.maxRules else { return false }
-        ruleStats[rule] = RuleUsage(lastMatch: at, matchCount: 1); return true
+        ruleStats[rule] = RuleUsage(lastMatch: at, matchCount: 1)
+        return true
     }
 
     static func fits(_ s: String?) -> Bool { (s?.utf8.count ?? 0) <= ByteReader.maxString }
 
     mutating func applyEvent(_ e: TrafficEvent) -> RejectReason? {
         guard e.at >= 0, e.at <= Self.maxTime, !e.connectionID.isEmpty, Self.fits(e.connectionID), Self.fits(e.codeIdentity), Self.fits(e.host),
-              Self.fits(e.domain), Self.fits(e.remoteAddress), Self.fits(e.ruleID), Self.fits(e.via) else { return .invalid }
+            Self.fits(e.domain), Self.fits(e.remoteAddress), Self.fits(e.ruleID), Self.fits(e.via)
+        else { return .invalid }
         advance(to: e.at)
         guard let p = place(e.at) else { return .tooOld }
         let hidden = hiddenDigests.isEmpty ? false : hiddenDigests[digest(e.connectionID)] != nil
 
         switch e.kind {
         case .open:
-            if hidden { return nil }   // identity is never re-created for a hidden connection
+            if hidden { return nil }  // identity is never re-created for a hidden connection
             if connections[e.connectionID] != nil { return .duplicateOpen }
             if connections.count >= configuration.maxConnections {
                 evictClosedConnections()
@@ -271,10 +293,16 @@ struct UserTrafficHistory: Sendable {
         case .data:
             if hidden {
                 let c = Counters(bytesIn: e.bytesIn, bytesOut: e.bytesOut)
-                if c.isZero { touchHidden(e); return nil }
-                totals[Self.allKey, default: Counters()].add(c); bump(p, Self.allKey, c)
-                totals[Self.hiddenKey, default: Counters()].add(c); bump(p, Self.hiddenKey, c)
-                touchHidden(e); return nil
+                if c.isZero {
+                    touchHidden(e)
+                    return nil
+                }
+                totals[Self.allKey, default: Counters()].add(c)
+                bump(p, Self.allKey, c)
+                totals[Self.hiddenKey, default: Counters()].add(c)
+                bump(p, Self.hiddenKey, c)
+                touchHidden(e)
+                return nil
             }
             guard let ix = connections.index(forKey: e.connectionID) else { return .unknownConnection }
             guard connections.values[ix].closedAt < 0 else { return .closedConnection }
@@ -289,11 +317,15 @@ struct UserTrafficHistory: Sendable {
             return nil
 
         case .close:
-            if hidden { touchHidden(e); return nil }
+            if hidden {
+                touchHidden(e)
+                return nil
+            }
             guard let ix = connections.index(forKey: e.connectionID) else { return .unknownConnection }
             if connections.values[ix].closedAt < 0 {
                 let t = max(e.at, connections.values[ix].lastSeen)
-                connections.values[ix].closedAt = t; connections.values[ix].lastSeen = t
+                connections.values[ix].closedAt = t
+                connections.values[ix].lastSeen = t
             }
             return nil
         }
@@ -306,11 +338,22 @@ struct UserTrafficHistory: Sendable {
 
     @inline(__always)
     mutating func credit(_ c: Counters, _ pk: UInt32, _ hk: UInt32, _ dk: UInt32, _ rk: UInt32, _ p: (tier: Int, index: Int64)) {
-        totals[Self.allKey, default: Counters()].add(c); bump(p, Self.allKey, c)
-        totals[pk, default: Counters()].add(c); bump(p, pk, c)
-        if hk != Self.none { totals[hk, default: Counters()].add(c); bump(p, hk, c) }
-        if dk != Self.none { totals[dk, default: Counters()].add(c); bump(p, dk, c) }
-        if rk != Self.none { totals[rk, default: Counters()].add(c); bump(p, rk, c) }
+        totals[Self.allKey, default: Counters()].add(c)
+        bump(p, Self.allKey, c)
+        totals[pk, default: Counters()].add(c)
+        bump(p, pk, c)
+        if hk != Self.none {
+            totals[hk, default: Counters()].add(c)
+            bump(p, hk, c)
+        }
+        if dk != Self.none {
+            totals[dk, default: Counters()].add(c)
+            bump(p, dk, c)
+        }
+        if rk != Self.none {
+            totals[rk, default: Counters()].add(c)
+            bump(p, rk, c)
+        }
     }
 
     mutating func evictClosedConnections() {
@@ -344,10 +387,14 @@ struct UserTrafficHistory: Sendable {
                 if !anon.isZero { bump(p, Self.hiddenKey, anon) }
             }
             for k in keys {
-                if var t = totals[k] { t.subtract(conn.totals); if t.isZero { totals.removeValue(forKey: k) } else { totals[k] = t } }
+                if var t = totals[k] {
+                    t.subtract(conn.totals)
+                    if t.isZero { totals.removeValue(forKey: k) } else { totals[k] = t }
+                }
                 releaseIfUnused(k)
             }
-            totals[Self.hiddenKey, default: Counters()].add(Counters(bytesIn: conn.totals.bytesIn, bytesOut: conn.totals.bytesOut, connections: conn.totals.connections))
+            totals[Self.hiddenKey, default: Counters()].add(
+                Counters(bytesIn: conn.totals.bytesIn, bytesOut: conn.totals.bytesOut, connections: conn.totals.connections))
             if hiddenDigests.count < configuration.maxHiddenDigests {
                 hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
             }

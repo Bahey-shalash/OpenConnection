@@ -20,8 +20,16 @@ public final class InMemoryGenerationCounter: GenerationCounterStore, @unchecked
     private let lock = NSLock()
     private var value: UInt64?
     public init(_ initial: UInt64? = nil) { value = initial }
-    public func load() throws -> UInt64? { lock.lock(); defer { lock.unlock() }; return value }
-    public func store(_ generation: UInt64) throws { lock.lock(); value = generation; lock.unlock() }
+    public func load() throws -> UInt64? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+    public func store(_ generation: UInt64) throws {
+        lock.lock()
+        value = generation
+        lock.unlock()
+    }
 }
 
 /// A 56-byte file: magic, little-endian generation, HMAC-SHA256 under a key derived from the store key.
@@ -34,7 +42,8 @@ public struct FileGenerationCounter: GenerationCounterStore, @unchecked Sendable
     private let durable: Bool
 
     public init(url: URL, key: SymmetricKey, durable: Bool = true) {
-        self.url = url; self.durable = durable
+        self.url = url
+        self.durable = durable
         macKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: key, info: Data("openconnection.traffic.generation".utf8), outputByteCount: 32)
     }
 
@@ -60,10 +69,18 @@ public struct FileGenerationCounter: GenerationCounterStore, @unchecked Sendable
         let out = Data(body + mac(body))
         let tmp = url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + ".tmp")
         try? FileManager.default.removeItem(at: tmp)
-        guard FileManager.default.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { throw TrafficStatsError.io("create counter") }
+        guard FileManager.default.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw TrafficStatsError.io("create counter")
+        }
         let fh = try FileHandle(forWritingTo: tmp)
-        do { try fh.write(contentsOf: out); if durable { try fh.synchronize() }; try fh.close() }
-        catch { try? fh.close(); throw TrafficStatsError.io("write counter") }
+        do {
+            try fh.write(contentsOf: out)
+            if durable { try fh.synchronize() }
+            try fh.close()
+        } catch {
+            try? fh.close()
+            throw TrafficStatsError.io("write counter")
+        }
         guard rename(tmp.path, url.path) == 0 else { throw TrafficStatsError.io("rename counter") }
     }
 }

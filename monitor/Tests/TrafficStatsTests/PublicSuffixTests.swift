@@ -47,12 +47,14 @@ final class PublicSuffixTests: XCTestCase {
         XCTAssertEqual(h.counters(.domain, name: "bbc.co.uk").connections, 2)
         XCTAssertEqual(h.counters(.domain, name: "co.uk").connections, 0)
         // The adapter's own domain still wins, and the old behaviour remains selectable.
-        var legacy = HistoryConfiguration(); legacy.domainGrouping = .lastTwoLabels
+        var legacy = HistoryConfiguration()
+        legacy.domainGrouping = .lastTwoLabels
         var l = try TrafficHistory(configuration: legacy)
         l.apply(.event(.open(at: 1_800_000_000, connectionID: "x", codeIdentity: "app", host: "www.bbc.co.uk", outcome: .allowed)))
         XCTAssertEqual(l.counters(.domain, name: "co.uk").connections, 1)
         var explicit = try TrafficHistory()
-        explicit.apply(.event(.open(at: 1_800_000_000, connectionID: "y", codeIdentity: "app", host: "www.bbc.co.uk", domain: "Custom.Example", outcome: .allowed)))
+        explicit.apply(
+            .event(.open(at: 1_800_000_000, connectionID: "y", codeIdentity: "app", host: "www.bbc.co.uk", domain: "Custom.Example", outcome: .allowed)))
         XCTAssertEqual(explicit.counters(.domain, name: "custom.example").connections, 1)
     }
 
@@ -73,17 +75,18 @@ final class PublicSuffixTests: XCTestCase {
     }
 
     func testSyntheticListCoversAllRuleKinds() {
-        let list = PublicSuffixList(parsing: """
-        // comment
-        com
-        uk
-        co.uk
-        *.sch.uk
-        !city.sch.uk
-        // ===BEGIN PRIVATE DOMAINS===
-        hosting.example
-        // ===END PRIVATE DOMAINS===
-        """)
+        let list = PublicSuffixList(
+            parsing: """
+                // comment
+                com
+                uk
+                co.uk
+                *.sch.uk
+                !city.sch.uk
+                // ===BEGIN PRIVATE DOMAINS===
+                hosting.example
+                // ===END PRIVATE DOMAINS===
+                """)
         XCTAssertEqual(list.registrableDomain(of: "a.b.example.com"), "example.com")
         XCTAssertEqual(list.registrableDomain(of: "a.bbc.co.uk"), "bbc.co.uk")
         XCTAssertEqual(list.registrableDomain(of: "x.school.sch.uk"), "x.school.sch.uk", "wildcard makes school.sch.uk a suffix")
@@ -91,7 +94,9 @@ final class PublicSuffixTests: XCTestCase {
         XCTAssertEqual(list.registrableDomain(of: "sch.uk"), "sch.uk", "a wildcard makes only the names below it suffixes")
         XCTAssertEqual(list.registrableDomain(of: "unknown.zz"), "unknown.zz", "implicit * rule")
         XCTAssertNil(list.registrableDomain(of: "zz"))
-        XCTAssertEqual(list.registrableDomain(of: "a.b.hosting.example"), "hosting.example", "private rules are ignored by default; the implicit rule makes 'example' the suffix")
+        XCTAssertEqual(
+            list.registrableDomain(of: "a.b.hosting.example"), "hosting.example",
+            "private rules are ignored by default; the implicit rule makes 'example' the suffix")
         XCTAssertEqual(list.registrableDomain(of: "a.b.hosting.example", sections: .includingPrivate), "b.hosting.example")
     }
 
@@ -104,7 +109,10 @@ final class PublicSuffixTests: XCTestCase {
     }
 
     func testSectionMarkersAreTrackedInOrder() {
-        let list = PublicSuffixList(parsing: "// ===BEGIN ICANN DOMAINS===\nicann.test\n// ===END ICANN DOMAINS===\n// ===BEGIN PRIVATE DOMAINS===\nprivate.test\n// ===END PRIVATE DOMAINS===\nafter.test\n")
+        let list = PublicSuffixList(
+            parsing:
+                "// ===BEGIN ICANN DOMAINS===\nicann.test\n// ===END ICANN DOMAINS===\n// ===BEGIN PRIVATE DOMAINS===\nprivate.test\n// ===END PRIVATE DOMAINS===\nafter.test\n"
+        )
         XCTAssertEqual(list.publicSuffix(of: "a.icann.test"), "icann.test")
         XCTAssertEqual(list.publicSuffix(of: "a.private.test"), "test", "private-section rule ignored when ICANN only")
         XCTAssertEqual(list.publicSuffix(of: "a.private.test", sections: .includingPrivate), "private.test")

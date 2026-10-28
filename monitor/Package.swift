@@ -5,14 +5,16 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "ConnectionHistory", targets: ["ConnectionHistory"]),
-        .library(name: "TrafficStats", targets: ["TrafficStats"]),
+        .library(name: "TrafficStats", targets: ["TrafficStats"])
     ],
     targets: [
         .target(name: "ConnectionHistory"),
         .testTarget(name: "ConnectionHistoryTests", dependencies: ["ConnectionHistory"]),
-        .target(name: "TrafficStats", resources: [
-            .copy("Resources/public_suffix_list.dat"),
-            .copy("Resources/public_suffix_list.source.json"),
-        ]),
-        .testTarget(name: "TrafficStatsTests", dependencies: ["TrafficStats"]),
+        .target(
+            name: "TrafficStats",
+            resources: [
+                .copy("Resources/public_suffix_list.dat"),
+                .copy("Resources/public_suffix_list.source.json")
+            ]),
+        .testTarget(name: "TrafficStatsTests", dependencies: ["TrafficStats"])
     ])

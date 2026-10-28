@@ -45,7 +45,8 @@ public struct TrafficHistory: Sendable {
     }
 
     func partitionSalt(_ user: UInt32) -> [UInt8] {
-        var h = SHA256(); h.update(data: storeSalt)
+        var h = SHA256()
+        h.update(data: storeSalt)
         withUnsafeBytes(of: user.littleEndian) { h.update(bufferPointer: $0) }
         return Array(h.finalize().prefix(16))
     }
@@ -58,7 +59,10 @@ public struct TrafficHistory: Sendable {
         switch op {
         case .advance(let t):
             guard t >= 0, t <= UserTrafficHistory.maxTime else { return .invalid }
-            if t > watermark { watermark = t; for k in partitions.keys { partitions[k]!.advance(to: t) } }
+            if t > watermark {
+                watermark = t
+                for k in partitions.keys { partitions[k]!.advance(to: t) }
+            }
             return nil
         case .ruleMatch(_, _, let user):
             return route(op, user: user)
@@ -78,7 +82,10 @@ public struct TrafficHistory: Sendable {
         fresh.advance(to: watermark)
         let why = fresh.apply(op)
         // A rejected first event must not leave an empty partition behind.
-        if why == nil || !fresh.isEmpty { partitions[user] = fresh; syncClock(from: fresh) }
+        if why == nil || !fresh.isEmpty {
+            partitions[user] = fresh
+            syncClock(from: fresh)
+        }
         return why
     }
 
@@ -128,8 +135,10 @@ public struct TrafficHistory: Sendable {
     // MARK: Queries
 
     /// The connection list for the monitor table. Hidden connections never appear.
-    public func connections(matching filter: ConnectionFilter = ConnectionFilter(), sort: ConnectionSort = .lastSeenDescending,
-                            limit: Int = 500, offset: Int = 0, scope: UserScope = .all) -> [ConnectionSummary] {
+    public func connections(
+        matching filter: ConnectionFilter = ConnectionFilter(), sort: ConnectionSort = .lastSeenDescending,
+        limit: Int = 500, offset: Int = 0, scope: UserScope = .all
+    ) -> [ConnectionSummary] {
         guard offset >= 0, limit > 0 else { return [] }
         let want = offset > Int.max - limit ? Int.max : offset + limit
         var rows: [ConnectionSummary] = []
@@ -141,14 +150,20 @@ public struct TrafficHistory: Sendable {
         switch sort {
         case .lastSeenDescending: rows.sort { ($0.lastSeen, $1.connectionID, $1.userID) > ($1.lastSeen, $0.connectionID, $0.userID) }
         case .totalBytesDescending:
-            rows.sort { (Counters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut).totalBytes, $1.connectionID, $1.userID) > (Counters(bytesIn: $1.bytesIn, bytesOut: $1.bytesOut).totalBytes, $0.connectionID, $0.userID) }
+            rows.sort {
+                (Counters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut).totalBytes, $1.connectionID, $1.userID) > (
+                    Counters(bytesIn: $1.bytesIn, bytesOut: $1.bytesOut).totalBytes, $0.connectionID, $0.userID
+                )
+            }
         case .firstSeenAscending: rows.sort { ($0.firstSeen, $0.connectionID, $0.userID) < ($1.firstSeen, $1.connectionID, $1.userID) }
         }
         return Array(rows.dropFirst(offset).prefix(limit))
     }
 
-    public func top(_ kind: CounterKind, windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10,
-                    now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry] {
+    public func top(
+        _ kind: CounterKind, windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10,
+        now: Int64? = nil, scope: UserScope = .all
+    ) -> [RankedEntry] {
         let t = targets(scope)
         let end = now ?? watermark
         if t.count == 1 { return t[0].1.top(kind, windowSeconds: windowSeconds, metric: metric, limit: limit, now: end) }
@@ -157,19 +172,29 @@ public struct TrafficHistory: Sendable {
             for e in p.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: end) { merged[e.name, default: Counters()].add(e.counters) }
         }
         var rows = merged.map { RankedEntry(name: $0.key, counters: $0.value) }
-        rows.sort { let a = UserTrafficHistory.score($0.counters, metric), b = UserTrafficHistory.score($1.counters, metric); return a != b ? a > b : $0.name < $1.name }
+        rows.sort {
+            let a = UserTrafficHistory.score($0.counters, metric)
+            let b = UserTrafficHistory.score($1.counters, metric)
+            return a != b ? a > b : $0.name < $1.name
+        }
         return Array(rows.prefix(max(limit, 0)))
     }
-    public func topProcesses(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry] {
+    public func topProcesses(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all)
+        -> [RankedEntry]
+    {
         top(.process, windowSeconds: windowSeconds, metric: metric, limit: limit, now: now, scope: scope)
     }
-    public func topDomains(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry] {
+    public func topDomains(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all)
+        -> [RankedEntry]
+    {
         top(.domain, windowSeconds: windowSeconds, metric: metric, limit: limit, now: now, scope: scope)
     }
-    public func topHosts(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry] {
+    public func topHosts(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry]
+    {
         top(.host, windowSeconds: windowSeconds, metric: metric, limit: limit, now: now, scope: scope)
     }
-    public func topRules(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry] {
+    public func topRules(windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10, now: Int64? = nil, scope: UserScope = .all) -> [RankedEntry]
+    {
         top(.rule, windowSeconds: windowSeconds, metric: metric, limit: limit, now: now, scope: scope)
     }
 
@@ -181,13 +206,17 @@ public struct TrafficHistory: Sendable {
         return sum
     }
 
-    public func timeSeries(_ kind: CounterKind, name: String = "", from: Int64, to: Int64, step: Int64,
-                           fillGaps: Bool = true, scope: UserScope = .all) -> [SeriesPoint] {
+    public func timeSeries(
+        _ kind: CounterKind, name: String = "", from: Int64, to: Int64, step: Int64,
+        fillGaps: Bool = true, scope: UserScope = .all
+    ) -> [SeriesPoint] {
         let t = targets(scope)
         if t.count == 1 { return t[0].1.timeSeries(kind, name: name, from: from, to: to, step: step, fillGaps: fillGaps) }
         var merged: [Int64: Counters] = [:]
         for (_, p) in t {
-            for pt in p.timeSeries(kind, name: name, from: from, to: to, step: step, fillGaps: fillGaps) { merged[pt.start, default: Counters()].add(pt.counters) }
+            for pt in p.timeSeries(kind, name: name, from: from, to: to, step: step, fillGaps: fillGaps) {
+                merged[pt.start, default: Counters()].add(pt.counters)
+            }
         }
         return merged.map { SeriesPoint(start: $0.key, counters: $0.value) }.sorted { $0.start < $1.start }
     }
@@ -225,7 +254,10 @@ public struct TrafficHistory: Sendable {
         w.u8(Self.multiUserSnapshotVersion)
         w.raw(storeSalt)
         w.uv(UInt64(partitions.count))
-        for (u, p) in partitions.sorted(by: { $0.key < $1.key }) { w.uv(UInt64(u)); w.raw(p.encodeSnapshot()) }
+        for (u, p) in partitions.sorted(by: { $0.key < $1.key }) {
+            w.uv(UInt64(u))
+            w.raw(p.encodeSnapshot())
+        }
         return w.bytes
     }
 
@@ -242,7 +274,8 @@ public struct TrafficHistory: Sendable {
             return h
         }
         guard first == multiUserSnapshotVersion else { throw TrafficStatsError.unsupportedVersion }
-        var r = ByteReader(bytes); _ = try r.u8()
+        var r = ByteReader(bytes)
+        _ = try r.u8()
         let salt = try r.raw()
         guard salt.count == 16 else { throw TrafficStatsError.corrupt("salt") }
         h.storeSalt = salt
