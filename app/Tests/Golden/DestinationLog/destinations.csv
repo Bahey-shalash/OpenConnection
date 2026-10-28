@@ -1,0 +1,4 @@
+process,process_path,destination,addresses,ports,first_seen,last_seen,connections,denied,bytes_sent,bytes_received,last_verdict,country,city,rule_id
+"'=cmd, ""odd""","/usr/local/bin/=cmd, ""odd""",x.example.net,198.51.100.1,80,2027-01-15T08:00:05Z,2027-01-15T08:00:06Z,1,0,1,2,allowed,,,
+alpha,/usr/bin/alpha,192.168.1.10,,22,2027-01-15T08:00:01Z,2027-01-15T08:00:02Z,1,0,3,4,allowed,local,,
+Zed,/Applications/Zed.app/Contents/MacOS/Zed,api.example.com,203.0.113.4 203.0.113.5,443 8443,2027-01-15T08:00:00Z,2027-01-15T08:01:30Z,2,1,1010,5020,denied,DE,Berlin,RULE-A
