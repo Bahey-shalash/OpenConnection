@@ -29,7 +29,8 @@ public enum VendorValueLimits {
     /// A protocol above 255 is rejected rather than widened to "any", so the loss is visible.
     public static func validateImported(_ rule: Rule) throws {
         if let priority = rule.priority, !priorityRange.contains(priority) {
-            throw PolicyError.invalid("Priority \(priority) is outside the vendor range \(priorityRange.lowerBound)...\(priorityRange.upperBound) for \(rule.id)")
+            throw PolicyError.invalid(
+                "Priority \(priority) is outside the vendor range \(priorityRange.lowerBound)...\(priorityRange.upperBound) for \(rule.id)")
         }
         if let number = rule.protocolNumber, !protocolNumberRange.contains(number) {
             throw PolicyError.invalid("Protocol number \(number) is outside 1...255 for \(rule.id); the vendor would treat it as any protocol")

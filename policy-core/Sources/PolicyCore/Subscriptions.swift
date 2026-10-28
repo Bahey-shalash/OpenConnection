@@ -9,33 +9,50 @@ public struct BlocklistParseResult: Sendable {
 public enum BlocklistParser {
     /// Parses plain domain and hosts-file lists. No network requests or vendor-format assumptions.
     public static func parse(_ data: Data) throws -> BlocklistParseResult {
-        guard data.count <= 16 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else { throw PolicyError.invalid("Blocklist must be UTF-8 and at most 16 MiB") }
-        var domains = Set<String>(), rejected: [Int] = []
+        guard data.count <= 16 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
+            throw PolicyError.invalid("Blocklist must be UTF-8 and at most 16 MiB")
+        }
+        var domains = Set<String>()
+        var rejected: [Int] = []
         for (index, original) in text.components(separatedBy: .newlines).enumerated() {
             let line = original.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("!") { continue }
-            guard line.utf8.count <= 4096 else { rejected.append(index + 1); continue }
+            guard line.utf8.count <= 4096 else {
+                rejected.append(index + 1)
+                continue
+            }
             let fields = line.split(whereSeparator: \.isWhitespace).map(String.init)
             let candidates: [String]
-            if fields.count > 1, ["0.0.0.0", "127.0.0.1", "::", "::1"].contains(fields[0]) { candidates = Array(fields.dropFirst()) }
-            else if fields.count == 1 { candidates = fields }
-            else { rejected.append(index + 1); continue }
+            if fields.count > 1, ["0.0.0.0", "127.0.0.1", "::", "::1"].contains(fields[0]) {
+                candidates = Array(fields.dropFirst())
+            } else if fields.count == 1 {
+                candidates = fields
+            } else {
+                rejected.append(index + 1)
+                continue
+            }
             let normalized = candidates.compactMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }
-            guard normalized.count == candidates.count, normalized.allSatisfy(validDomain) else { rejected.append(index + 1); continue }
+            guard normalized.count == candidates.count, normalized.allSatisfy(validDomain) else {
+                rejected.append(index + 1)
+                continue
+            }
             domains.formUnion(normalized.filter { $0 != "localhost" })
         }
         return BlocklistParseResult(domains: domains.sorted(), rejectedLineNumbers: rejected)
     }
 
     public static func validateSubscriptionURL(_ value: String) throws -> URL {
-        guard let parts = URLComponents(string: value), parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil, parts.fragment == nil, let url = parts.url else { throw PolicyError.invalid("List address must use HTTPS, without credentials or fragment") }
+        guard let parts = URLComponents(string: value), parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty, parts.user == nil,
+            parts.password == nil, parts.fragment == nil, let url = parts.url
+        else { throw PolicyError.invalid("List address must use HTTPS, without credentials or fragment") }
         return url
     }
 
     public static func rules(from result: BlocklistParseResult, groupID: String) -> [Rule] {
         result.domains.map { domain in
             let digest = SHA256.hash(data: Data("\(groupID)\0\(domain)".utf8)).map { String(format: "%02x", $0) }.joined()
-            var rule = Rule(id: "subscription-\(digest)", action: .deny, destination: Destination(.domain, domain)); rule.groupID = groupID
+            var rule = Rule(id: "subscription-\(digest)", action: .deny, destination: Destination(.domain, domain))
+            rule.groupID = groupID
             return rule
         }
     }
@@ -54,7 +71,10 @@ public enum RuleImporter {
         guard policy.groups?.contains(where: { $0.id == groupID }) == true else { throw PolicyError.invalid("Import target group does not exist") }
         var result = policy
         var incoming = imported
-        for index in incoming.indices { incoming[index].groupID = groupID; try VendorValueLimits.validateImported(incoming[index]) }
+        for index in incoming.indices {
+            incoming[index].groupID = groupID
+            try VendorValueLimits.validateImported(incoming[index])
+        }
         // Validate duplicate IDs and malformed input before merging, even when skipped as equivalent.
         _ = try PolicyEngine(policy: Policy(rules: incoming, groups: policy.groups ?? []))
         if strategy == .replaceGroup { result.rules.removeAll { $0.groupID == groupID } }
@@ -79,9 +99,13 @@ public enum RuleImporter {
         return result
     }
     private static func equivalenceKey(_ rule: Rule) throws -> Data {
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]; encoder.dateEncodingStrategy = .iso8601
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
         var object = try JSONSerialization.jsonObject(with: encoder.encode(rule)) as? [String: Any] ?? [:]
-        object.removeValue(forKey: "id"); object.removeValue(forKey: "enabled"); object.removeValue(forKey: "groupID")
+        object.removeValue(forKey: "id")
+        object.removeValue(forKey: "enabled")
+        object.removeValue(forKey: "groupID")
         return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     }
 }

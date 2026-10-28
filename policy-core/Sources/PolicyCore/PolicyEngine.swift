@@ -2,7 +2,11 @@ import Foundation
 
 public enum PolicyError: Error, CustomStringConvertible {
     case invalid(String)
-    public var description: String { switch self { case .invalid(let message): message } }
+    public var description: String {
+        switch self {
+        case .invalid(let message): message
+        }
+    }
 }
 
 /// Events that remove rules, modelling the vendor daemon's cleanup (spec row 19). The vendor matcher never reads
@@ -53,7 +57,11 @@ public struct PolicyEngine {
     private var aceValues: [String: [String]]
     private let additionalLocalNetwork: IPAddressSet?
     private let additionalBroadcast: IPAddressSet?
-    private struct DisabledEntries { var domains: Set<String>; var hosts: Set<String>; var ranges: Set<String> }
+    private struct DisabledEntries {
+        var domains: Set<String>
+        var hosts: Set<String>
+        var ranges: Set<String>
+    }
     private let disabledEntries: [String: DisabledEntries]
 
     public init(policy: Policy, options: Options = Options()) throws {
@@ -65,22 +73,30 @@ public struct PolicyEngine {
         for rule in policy.rules {
             guard !rule.id.isEmpty else { throw PolicyError.invalid("Empty rule ID") }
             if let group = rule.groupID, !groups.contains(where: { $0.id == group }) { throw PolicyError.invalid("Unknown group for \(rule.id)") }
-            if let ports = rule.ports, ports.isEmpty || ports.contains(where: { $0.lower > $0.upper }) { throw PolicyError.invalid("Invalid port range for \(rule.id)") }
+            if let ports = rule.ports, ports.isEmpty || ports.contains(where: { $0.lower > $0.upper }) {
+                throw PolicyError.invalid("Invalid port range for \(rule.id)")
+            }
             if let destination = rule.destination {
                 switch destination.kind {
                 case .ip:
                     if let values = destination.values {
-                        guard destination.value == nil, let set = try? IPAddressSet(values) else { throw PolicyError.invalid("Invalid IP address list for \(rule.id)") }
+                        guard destination.value == nil, let set = try? IPAddressSet(values) else {
+                            throw PolicyError.invalid("Invalid IP address list for \(rule.id)")
+                        }
                         addressSets[rule.id] = set
                     } else {
                         guard let value = destination.value, IPAddress(value) != nil else { throw PolicyError.invalid("Invalid IP for \(rule.id)") }
                     }
                 case .cidr:
-                    guard destination.values == nil, let value = destination.value, let address = value.split(separator: "/").first, let ip = IPAddress(String(address)), ip.belongs(to: value) else { throw PolicyError.invalid("Invalid CIDR for \(rule.id)") }
+                    guard destination.values == nil, let value = destination.value, let address = value.split(separator: "/").first,
+                        let ip = IPAddress(String(address)), ip.belongs(to: value)
+                    else { throw PolicyError.invalid("Invalid CIDR for \(rule.id)") }
                 case .host, .domain:
                     let names = destination.allValues
                     let ace = names.compactMap { HostnameNormalizer.aceName($0, trailingDot: options.trailingDot) }
-                    guard (destination.value == nil || destination.values == nil), !names.isEmpty, ace.count == names.count else { throw PolicyError.invalid("Invalid hostname for \(rule.id)") }
+                    guard (destination.value == nil || destination.values == nil), !names.isEmpty, ace.count == names.count else {
+                        throw PolicyError.invalid("Invalid hostname for \(rule.id)")
+                    }
                     aceValues[rule.id] = ace
                 default: break
                 }
@@ -88,14 +104,20 @@ public struct PolicyEngine {
             for pattern in [rule.process, rule.helper].compactMap({ $0 }) {
                 let values = [pattern.path, pattern.codeIdentifier, pattern.teamIdentifier].compactMap { $0 }
                 if let property = pattern.identifyingProperty {
-                    guard ExecutableIdentifyingProperty.valid(property), values.allSatisfy({ !$0.isEmpty }) else { throw PolicyError.invalid("Invalid executable identifying property for \(rule.id)") }
+                    guard ExecutableIdentifyingProperty.valid(property), values.allSatisfy({ !$0.isEmpty }) else {
+                        throw PolicyError.invalid("Invalid executable identifying property for \(rule.id)")
+                    }
                 } else {
-                    guard values.allSatisfy({ !$0.isEmpty }), !values.isEmpty || pattern.requireTrustedSignature == true else { throw PolicyError.invalid("Empty executable pattern for \(rule.id)") }
+                    guard values.allSatisfy({ !$0.isEmpty }), !values.isEmpty || pattern.requireTrustedSignature == true else {
+                        throw PolicyError.invalid("Empty executable pattern for \(rule.id)")
+                    }
                 }
             }
             if let lifetime = rule.lifetime {
                 if lifetime.kind == .untilDate && lifetime.deadline == nil { throw PolicyError.invalid("Missing expiry for \(rule.id)") }
-                if [.untilProcessExit, .untilLogout, .untilRestart, .untilLogin].contains(lifetime.kind) && lifetime.token == nil { throw PolicyError.invalid("Missing lifetime token for \(rule.id)") }
+                if [.untilProcessExit, .untilLogout, .untilRestart, .untilLogin].contains(lifetime.kind) && lifetime.token == nil {
+                    throw PolicyError.invalid("Missing lifetime token for \(rule.id)")
+                }
             }
         }
         for rule in policy.rules {
@@ -106,10 +128,11 @@ public struct PolicyEngine {
                     throw PolicyError.invalid("Blocklist entries require deny and a host, domain or IP destination")
                 }
                 guard (rule.priority ?? 0) == 0, rule.process == nil, rule.helper == nil,
-                      rule.userID == nil, rule.direction == nil, rule.transport == nil, rule.protocolNumber == nil,
-                      rule.ports == nil, rule.profileID == nil,
-                      rule.lifetime == nil || rule.lifetime?.kind == .forever,
-                      rule.hideFromMonitor != true, rule.notify != true, rule.playSound != true else {
+                    rule.userID == nil, rule.direction == nil, rule.transport == nil, rule.protocolNumber == nil,
+                    rule.ports == nil, rule.profileID == nil,
+                    rule.lifetime == nil || rule.lifetime?.kind == .forever,
+                    rule.hideFromMonitor != true, rule.notify != true, rule.playSound != true
+                else {
                     throw PolicyError.invalid("Scoped or priority-bearing blocklist entries are not represented by the recovered blocklist tree")
                 }
             }
@@ -141,14 +164,23 @@ public struct PolicyEngine {
     private static func validateProtocol(_ rule: Rule) throws {
         if let number = rule.protocolNumber {
             guard (1...255).contains(number) else { throw PolicyError.invalid("IP protocol number outside 1...255 for \(rule.id)") }
-            if let named = namedProtocolNumber(rule.transport), named != number { throw PolicyError.invalid("Transport and IP protocol number disagree for \(rule.id)") }
-            if rule.transport == .other, [1, 6, 17].contains(number) { throw PolicyError.invalid("Use the named transport for protocol \(number) in \(rule.id)") }
+            if let named = namedProtocolNumber(rule.transport), named != number {
+                throw PolicyError.invalid("Transport and IP protocol number disagree for \(rule.id)")
+            }
+            if rule.transport == .other, [1, 6, 17].contains(number) {
+                throw PolicyError.invalid("Use the named transport for protocol \(number) in \(rule.id)")
+            }
         } else if rule.transport == .other {
             throw PolicyError.invalid("Raw protocol number is required for other transport; unsupported by this rule schema")
         }
     }
     private static func namedProtocolNumber(_ transport: Transport?) -> UInt32? {
-        switch transport { case .tcp: 6; case .udp: 17; case .icmp: 1; default: nil }
+        switch transport {
+        case .tcp: 6
+        case .udp: 17
+        case .icmp: 1
+        default: nil
+        }
     }
 
     // MARK: Rule removal (spec row 19)
@@ -195,19 +227,22 @@ public struct PolicyEngine {
         if let previous = onceDecisions[flow.id] { return previous }
         // Row 14: with the filter off everything is allowed and no rule is looked at.
         if policy.filterEnabled == false {
-            return Decision(flowID: flow.id, action: .allow, ruleID: nil, matchingRuleIDs: [], reason: "Network filter is disabled; every flow is allowed", hideFromMonitor: false, notify: false, playSound: false, selectionStatus: .filterDisabled)
+            return Decision(
+                flowID: flow.id, action: .allow, ruleID: nil, matchingRuleIDs: [], reason: "Network filter is disabled; every flow is allowed",
+                hideFromMonitor: false, notify: false, playSound: false, selectionStatus: .filterDisabled)
         }
         let groups = Dictionary(uniqueKeysWithValues: (policy.groups ?? []).map { ($0.id, $0) })
         let names = evaluationNames(flow)
         func normalize(_ name: String) -> String { self.normalize(name) }
-        let filterRules = policy.rules.filter { $0.presentation == nil && $0.bpfTarget != true } // rows 2 and 22
+        let filterRules = policy.rules.filter { $0.presentation == nil && $0.bpfTarget != true }  // rows 2 and 22
         var matchedIDs = Set<String>()
         do {
             var evaluations = try names.map { try evaluateFilter(flow, name: $0, rules: filterRules, groups: groups) }
             // Row 12 (Medium): an asserted name that the DNS cache also knows is adopted only if it yields a deny.
             if flow.connectName == nil, flow.direction == .outgoing, options.adoptAssertedNameOnlyToDeny,
-               let asserted = flow.assertedHostname.map(normalize),
-               names.contains(where: { $0 == asserted }) {
+                let asserted = flow.assertedHostname.map(normalize),
+                names.contains(where: { $0 == asserted })
+            {
                 let probe = try evaluateFilter(flow, name: asserted, rules: filterRules, groups: groups)
                 if probe.kind == .deny { evaluations = [probe] }
             }
@@ -222,7 +257,12 @@ public struct PolicyEngine {
             let contradictory = !kinds.contains(.unresolved) && kinds.count > 1
             if contradictory { warnings.append(.contradictoryHostnameResults) }
             let combined: EvaluationKind = kinds.contains(.unresolved) ? .unresolved : (contradictory ? .noMatch : primary.kind)
-            let modeAction: Action = switch mode { case .interactive: .ask; case .silentAllow: .allow; case .silentDeny: .deny }
+            let modeAction: Action =
+                switch mode {
+                case .interactive: .ask
+                case .silentAllow: .allow
+                case .silentDeny: .deny
+                }
 
             var action: Action
             var status: SelectionStatus
@@ -232,12 +272,14 @@ public struct PolicyEngine {
             var consumable: Rule? = nil
             if contradictory {
                 // Rows 12 and 14: no common result among the names; mode handling applies.
-                action = modeAction; status = .operationMode
+                action = modeAction
+                status = .operationMode
                 reason = "No common result for the evaluated names; operation mode applies"
             } else {
                 switch combined {
                 case .unresolved:
-                    action = .ask; status = .unresolved
+                    action = .ask
+                    status = .unresolved
                     reason = "Selection requires unresolved identity, hostname or tie facts"
                     unresolvedIDs = primary.outcomes.map(\.id).sorted().nonEmpty
                 case .allow, .deny, .ask:
@@ -259,10 +301,15 @@ public struct PolicyEngine {
                         reason = "Recovered mapped comparator and ordinary/blocklist gateway"
                         ruleID = unique?.id
                     }
-                    if primary.outcomes.count > 1 { unresolvedIDs = primary.outcomes.map(\.id).sorted(); limitations.append("Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)") }
+                    if primary.outcomes.count > 1 {
+                        unresolvedIDs = primary.outcomes.map(\.id).sorted()
+                        limitations.append(
+                            "Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)")
+                    }
                     if mode == .interactive || combined != .ask { consumable = unique }
                 case .noMatch:
-                    action = modeAction; status = .operationMode
+                    action = modeAction
+                    status = .operationMode
                     reason = "No matching rule; operation mode applies"
                 }
             }
@@ -273,10 +320,14 @@ public struct PolicyEngine {
             if options.alertOnUnsatisfiedStoredRequirement, requirementUnsatisfied, combined != .deny, combined != .unresolved {
                 action = mode == .silentDeny ? .deny : .ask
                 warnings.append(.identityRequirementUnsatisfied)
-                limitations.append(mode == .silentDeny ? "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)"
-                                                       : "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)")
+                limitations.append(
+                    mode == .silentDeny
+                        ? "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)"
+                        : "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)")
             } else if mode == .silentAllow, action == .allow, status == .operationMode, !options.alertOnUnsatisfiedStoredRequirement {
-                limitations.append("Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)")
+                limitations.append(
+                    "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)"
+                )
             }
             let alternates = (combined == .ask || combined == .noMatch) ? primary.alternates : []
             let presentation = presentationMatches(flow, names: names, groups: groups, action: action)
@@ -284,25 +335,37 @@ public struct PolicyEngine {
 
             var hit: BlocklistHit? = nil
             if combined == .deny || combined == .allow, primary.outcomes.count >= 1, let first = primary.outcomes.first,
-               first.groupID.flatMap({ groups[$0]?.isBlocklist }) == true {
-                let kind: BlocklistHit.Kind = switch blocklistTag(first) { case 2: .ip; case 0: .host; default: .domain }
+                first.groupID.flatMap({ groups[$0]?.isBlocklist }) == true
+            {
+                let kind: BlocklistHit.Kind =
+                    switch blocklistTag(first) {
+                    case 2: .ip
+                    case 0: .host
+                    default: .domain
+                    }
                 hit = BlocklistHit(kind: kind, groupID: first.groupID, entry: first.destination?.allValues.first)
             }
-            let named = evaluations.count > 1 ? evaluations.map { NameResult(name: $0.name, kind: $0.kind, ruleID: $0.outcomes.count == 1 ? $0.outcomes[0].id : nil) } : nil
-            let result = Decision(flowID: flow.id, action: action, ruleID: ruleID, matchingRuleIDs: matchedIDs.sorted(), reason: reason,
-                                  hideFromMonitor: !presentation.hide.isEmpty, notify: !presentation.notify.isEmpty, playSound: !presentation.sound.isEmpty,
-                                  selectionStatus: status, unresolvedRuleIDs: unresolvedIDs, limitations: limitations.isEmpty ? nil : limitations,
-                                  alternateRuleIDs: alternates.isEmpty ? nil : alternates.map(\.id),
-                                  warnings: warnings.isEmpty ? nil : warnings, nameResults: named,
-                                  hidingRuleIDs: presentation.hide.nonEmpty, notifyingRuleIDs: presentation.notify.nonEmpty, soundRuleIDs: presentation.sound.nonEmpty,
-                                  blocklistHit: hit, noRuleMatched: (!contradictory && combined == .noMatch) ? true : nil)
+            let named =
+                evaluations.count > 1
+                ? evaluations.map { NameResult(name: $0.name, kind: $0.kind, ruleID: $0.outcomes.count == 1 ? $0.outcomes[0].id : nil) } : nil
+            let result = Decision(
+                flowID: flow.id, action: action, ruleID: ruleID, matchingRuleIDs: matchedIDs.sorted(), reason: reason,
+                hideFromMonitor: !presentation.hide.isEmpty, notify: !presentation.notify.isEmpty, playSound: !presentation.sound.isEmpty,
+                selectionStatus: status, unresolvedRuleIDs: unresolvedIDs, limitations: limitations.isEmpty ? nil : limitations,
+                alternateRuleIDs: alternates.isEmpty ? nil : alternates.map(\.id),
+                warnings: warnings.isEmpty ? nil : warnings, nameResults: named,
+                hidingRuleIDs: presentation.hide.nonEmpty, notifyingRuleIDs: presentation.notify.nonEmpty, soundRuleIDs: presentation.sound.nonEmpty,
+                blocklistHit: hit, noRuleMatched: (!contradictory && combined == .noMatch) ? true : nil)
             if let consumable, consumable.lifetime?.kind == .once {
-                consumedOnceRules.insert(consumable.id); onceDecisions[flow.id] = result
+                consumedOnceRules.insert(consumable.id)
+                onceDecisions[flow.id] = result
             }
             return result
         } catch {
             let ids = matchedIDs.sorted()
-            return Decision(flowID: flow.id, action: .ask, ruleID: nil, matchingRuleIDs: ids, reason: "Recovered selection could not be evaluated", hideFromMonitor: false, notify: false, playSound: false, selectionStatus: .unresolved, unresolvedRuleIDs: ids, limitations: [String(describing: error)])
+            return Decision(
+                flowID: flow.id, action: .ask, ruleID: nil, matchingRuleIDs: ids, reason: "Recovered selection could not be evaluated", hideFromMonitor: false,
+                notify: false, playSound: false, selectionStatus: .unresolved, unresolvedRuleIDs: ids, limitations: [String(describing: error)])
         }
     }
 
@@ -311,7 +374,8 @@ public struct PolicyEngine {
     private func evaluationNames(_ flow: Flow) -> [String?] {
         if let connect = flow.connectName, !connect.isEmpty { return [normalize(connect)] }
         if flow.direction == .incoming { return [nil] }
-        var seen = Set<String>(), result: [String?] = []
+        var seen = Set<String>()
+        var result: [String?] = []
         for name in flow.verifiedHostnames ?? [] where seen.insert(normalize(name)).inserted { result.append(normalize(name)) }
         return result.isEmpty ? [nil] : result
     }
@@ -321,26 +385,30 @@ public struct PolicyEngine {
     }
 
     private func isEnabled(_ rule: Rule, _ flow: Flow, _ groups: [String: RuleGroup]) -> Bool {
-        rule.enabled != false && (rule.groupID.flatMap { groups[$0]?.enabled } ?? true) &&
-        (rule.profileID == nil || rule.profileID == flow.profileID) &&
-        (rule.userID == nil || rule.userID == flow.userID) &&
-        (rule.direction == nil || rule.direction == flow.direction) &&
-        (rule.transport == nil || rule.transport == flow.transport) && protocolMatches(rule, flow) &&
-        portsMatch(rule.ports, flow.remotePort) && lifetimeMatches(rule, flow)
+        rule.enabled != false && (rule.groupID.flatMap { groups[$0]?.enabled } ?? true) && (rule.profileID == nil || rule.profileID == flow.profileID)
+            && (rule.userID == nil || rule.userID == flow.userID) && (rule.direction == nil || rule.direction == flow.direction)
+            && (rule.transport == nil || rule.transport == flow.transport) && protocolMatches(rule, flow) && portsMatch(rule.ports, flow.remotePort)
+            && lifetimeMatches(rule, flow)
     }
 
     private func identityMatchesAll(_ rule: Rule, _ flow: Flow) -> Bool {
         // Allow rules handle a required trusted signature separately (row 6); other actions keep the clone's conjunction.
         let ignoreTrust = rule.action == .allow && rule.presentation == nil
-        return identityMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: ignoreTrust) &&
-            (rule.helper == nil || flow.helper.map { identityMatches(rule.helper, $0, permitUnknownTrust: true, ignoreTrust: ignoreTrust) } == true)
+        return identityMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
+            && (rule.helper == nil || flow.helper.map { identityMatches(rule.helper, $0, permitUnknownTrust: true, ignoreTrust: ignoreTrust) } == true)
     }
 
     private func trustStatus(_ rule: Rule, _ flow: Flow) -> TrustStatus {
-        var required = false, unknown = false
-        for (pattern, identity) in [(rule.process, flow.process as ProcessIdentity?), (rule.helper, flow.helper)] where pattern?.requireTrustedSignature == true {
+        var required = false
+        var unknown = false
+        for (pattern, identity) in [(rule.process, flow.process as ProcessIdentity?), (rule.helper, flow.helper)] where pattern?.requireTrustedSignature == true
+        {
             required = true
-            switch identity?.signatureTrusted { case false?: return .failed; case nil: unknown = true; case true?: break }
+            switch identity?.signatureTrusted {
+            case false?: return .failed
+            case nil: unknown = true
+            case true?: break
+            }
         }
         return !required ? .notRequired : (unknown ? .unknown : .trusted)
     }
@@ -349,11 +417,18 @@ public struct PolicyEngine {
         let candidates = rules.filter { rule in
             isEnabled(rule, flow, groups) && identityMatchesAll(rule, flow) && destinationMatches(rule, flow, name: name)
         }
-        var ordinary: [Rule] = [], blocklist: [Rule] = [], failedTrust: [Rule] = []
+        var ordinary: [Rule] = []
+        var blocklist: [Rule] = []
+        var failedTrust: [Rule] = []
         for rule in candidates {
-            if groups[rule.groupID ?? ""]?.isBlocklist == true { blocklist.append(rule) }
-            else if rule.action == .allow && trustStatus(rule, flow) == .failed { failedTrust.append(rule) } // row 6: non-matching, kept as alternate
-            else { ordinary.append(rule) }
+            if groups[rule.groupID ?? ""]?.isBlocklist == true {
+                blocklist.append(rule)
+            } else if rule.action == .allow && trustStatus(rule, flow) == .failed {
+                failedTrust.append(rule)
+            }  // row 6: non-matching, kept as alternate
+            else {
+                ordinary.append(rule)
+            }
         }
         let candidateIDs = (ordinary + blocklist).map(\.id)
         let winners = try ordinary.filter { candidate in
@@ -388,17 +463,22 @@ public struct PolicyEngine {
             return FilterEvaluation(name: name, kind: .noMatch, outcomes: [], limitations: [], alternates: alternates, candidateIDs: candidateIDs)
         }
         let unknownTrust = outcomes.filter { rule in
-            (rule.process?.requireTrustedSignature == true && flow.process.signatureTrusted == nil) ||
-            (rule.helper?.requireTrustedSignature == true && flow.helper?.signatureTrusted == nil)
+            (rule.process?.requireTrustedSignature == true && flow.process.signatureTrusted == nil)
+                || (rule.helper?.requireTrustedSignature == true && flow.helper?.signatureTrusted == nil)
         }
         let actions = Set(outcomes.map { $0.action.rawValue })
         let tiedOnce = outcomes.count > 1 && outcomes.contains { $0.lifetime?.kind == .once }
         let unresolved = !unknownTrust.isEmpty || actions.count > 1 || tiedOnce
         var limitations: [String] = []
         if !unknownTrust.isEmpty { limitations.append("Trusted-signature information is missing; an allow requirement cannot be treated as satisfied") }
-        if actions.count > 1 { limitations.append("Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established") }
+        if actions.count > 1 {
+            limitations.append("Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established")
+        }
         if tiedOnce { limitations.append("A tied once-rule cannot be consumed without a unique selected rule") }
-        if winners.contains(where: { ($0.process != nil && ExecutableIdentifyingProperty.rank($0.process) == nil) || ($0.helper != nil && ExecutableIdentifyingProperty.rank($0.helper) == nil) }) {
+        if winners.contains(where: {
+            ($0.process != nil && ExecutableIdentifyingProperty.rank($0.process) == nil)
+                || ($0.helper != nil && ExecutableIdentifyingProperty.rank($0.helper) == nil)
+        }) {
             limitations.append("Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained")
         }
         let kind: EvaluationKind = unresolved ? .unresolved : (outcomes[0].action == .allow ? .allow : (outcomes[0].action == .deny ? .deny : .ask))
@@ -407,26 +487,36 @@ public struct PolicyEngine {
 
     /// Rows 1 and 20: hide, notify and sound matchers. Every matching rule counts; there is no winner.
     /// Legacy flags on filter rules behave like separate rules with the same criteria and no condition.
-    private func presentationMatches(_ flow: Flow, names: [String?], groups: [String: RuleGroup], action: Action) -> (hide: [String], notify: [String], sound: [String], matched: Set<String>) {
-        var hide = Set<String>(), notify = Set<String>(), sound = Set<String>()
+    private func presentationMatches(_ flow: Flow, names: [String?], groups: [String: RuleGroup], action: Action) -> (
+        hide: [String], notify: [String], sound: [String], matched: Set<String>
+    ) {
+        var hide = Set<String>()
+        var notify = Set<String>()
+        var sound = Set<String>()
         for rule in policy.rules {
             var entries: [(PresentationKind, NotificationCondition)] = []
-            if let kind = rule.presentation { entries.append((kind, rule.notificationCondition ?? .always)) }
-            else {
+            if let kind = rule.presentation {
+                entries.append((kind, rule.notificationCondition ?? .always))
+            } else {
                 if rule.hideFromMonitor == true { entries.append((.hideFromMonitor, .always)) }
                 if rule.notify == true { entries.append((.notify, .always)) }
                 if rule.playSound == true { entries.append((.playSound, .always)) }
             }
             guard !entries.isEmpty, rule.bpfTarget != true, isEnabled(rule, flow, groups),
-                  identityMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: false),
-                  rule.helper == nil || flow.helper.map({ identityMatches(rule.helper, $0, permitUnknownTrust: true, ignoreTrust: false) }) == true,
-                  names.contains(where: { destinationMatches(rule, flow, name: $0) }) else { continue }
+                identityMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: false),
+                rule.helper == nil || flow.helper.map({ identityMatches(rule.helper, $0, permitUnknownTrust: true, ignoreTrust: false) }) == true,
+                names.contains(where: { destinationMatches(rule, flow, name: $0) })
+            else { continue }
             for (kind, condition) in entries {
                 switch kind {
                 case .hideFromMonitor: hide.insert(rule.id)
                 case .notify, .playSound:
                     let fires: Bool
-                    switch condition { case .always: fires = true; case .allowedOnly: fires = action == .allow; case .deniedOnly: fires = action == .deny }
+                    switch condition {
+                    case .always: fires = true
+                    case .allowedOnly: fires = action == .allow
+                    case .deniedOnly: fires = action == .deny
+                    }
                     if fires { if kind == .notify { notify.insert(rule.id) } else { sound.insert(rule.id) } }
                 }
             }
@@ -439,7 +529,13 @@ public struct PolicyEngine {
         guard !rules.isEmpty else { return [] }
         // Actual search hits IP before exact hostname before domain. Numeric tags do not
         // represent this order, so compare the explicit category order separately.
-        let rank: (Rule) -> Int = { rule in switch self.blocklistTag(rule) { case 2: 3; case 0: 2; default: 1 } }
+        let rank: (Rule) -> Int = { rule in
+            switch self.blocklistTag(rule) {
+            case 2: 3
+            case 0: 2
+            default: 1
+            }
+        }
         let best = rules.map(rank).max()
         let top = rules.filter { rank($0) == best }
         guard best == 1, let name else { return top }
@@ -450,7 +546,11 @@ public struct PolicyEngine {
         effectiveNames(rule, groups: nil).filter { name == $0 || name.hasSuffix("." + $0) }.map(\.count).max() ?? 0
     }
     private func blocklistTag(_ rule: Rule) -> UInt8 {
-        switch rule.destination?.kind { case .ip, .cidr: 2; case .host: 0; default: 1 }
+        switch rule.destination?.kind {
+        case .ip, .cidr: 2
+        case .host: 0
+        default: 1
+        }
     }
     /// Host or domain values of a rule that are not disabled in their blocklist group (row 9). Shared with `DNSBlockMatcher`.
     func effectiveDestinationNames(_ rule: Rule) -> [String] { effectiveNames(rule, groups: nil) }
@@ -471,23 +571,29 @@ public struct PolicyEngine {
         // Sentinel rank differs from every supported ordinary endpoint, so unknown
         // executable-pattern classification cannot affect this gateway comparison.
         let projected = try projection(winner, primary: 1, via: 1)
-        return try PrecedenceBlocklistGateway.shouldSearch(candidate: projected) &&
-            PrecedenceBlocklistGateway.shouldPreserveSearchResult(candidate: projected, resultTag: blocklistTag(entry))
+        return try PrecedenceBlocklistGateway.shouldSearch(candidate: projected)
+            && PrecedenceBlocklistGateway.shouldPreserveSearchResult(candidate: projected, resultTag: blocklistTag(entry))
     }
 
     private func possibleOrderings(_ lhs: Rule, _ rhs: Rule) throws -> Set<PrecedenceRuleOrdering> {
         // A pattern carrying a valid identifying-property string has a determined class; others stay unknown.
         func ranks(_ pattern: IdentityPattern?) -> [UInt8] { ExecutableIdentifyingProperty.rank(pattern).map { [$0] } ?? [1, 2, 3] }
-        let leftPrimary = ranks(lhs.process), rightPrimary = ranks(rhs.process)
-        let leftVia = ranks(lhs.helper), rightVia = ranks(rhs.helper)
+        let leftPrimary = ranks(lhs.process)
+        let rightPrimary = ranks(rhs.process)
+        let leftVia = ranks(lhs.helper)
+        let rightVia = ranks(rhs.helper)
         var orders: Set<PrecedenceRuleOrdering> = []
-        for lp in leftPrimary { for rp in rightPrimary {
-            if lhs.process == rhs.process && lp != rp { continue }
-            for lv in leftVia { for rv in rightVia {
-                if lhs.helper == rhs.helper && lv != rv { continue }
-                orders.insert(try PrecedenceRuleComparator.compare(projection(lhs, primary: lp, via: lv), projection(rhs, primary: rp, via: rv)))
-            } }
-        } }
+        for lp in leftPrimary {
+            for rp in rightPrimary {
+                if lhs.process == rhs.process && lp != rp { continue }
+                for lv in leftVia {
+                    for rv in rightVia {
+                        if lhs.helper == rhs.helper && lv != rv { continue }
+                        orders.insert(try PrecedenceRuleComparator.compare(projection(lhs, primary: lp, via: lv), projection(rhs, primary: rp, via: rv)))
+                    }
+                }
+            }
+        }
         return orders
     }
 
@@ -498,32 +604,61 @@ public struct PolicyEngine {
         case .any: endpoint = PrecedenceEndpointFields(rawKind: 0)
         case .ip: endpoint = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: addressSets[rule.id]?.cardinality ?? 1)
         case .cidr:
-            guard let value = destination.value, let part = value.split(separator: "/").first, let address = IPAddress(String(part)), let prefix = value.split(separator: "/").last.flatMap({ Int($0) }) else { throw PolicyError.invalid("Missing validated CIDR") }
+            guard let value = destination.value, let part = value.split(separator: "/").first, let address = IPAddress(String(part)),
+                let prefix = value.split(separator: "/").last.flatMap({ Int($0) })
+            else { throw PolicyError.invalid("Missing validated CIDR") }
             endpoint = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: pow(2, Double(address.bytes.count * 8 - prefix)))
         case .host: endpoint = PrecedenceEndpointFields(rawKind: 2, dnsNamesCount: UInt64(destination.allValues.count))
-        case .domain: endpoint = PrecedenceEndpointFields(rawKind: 3, dnsNamesCount: UInt64(destination.allValues.count), domainLabelSum: destination.allValues.reduce(0) { $0 + UInt64(normalize($1).split(separator: ".").count) })
+        case .domain:
+            endpoint = PrecedenceEndpointFields(
+                rawKind: 3, dnsNamesCount: UInt64(destination.allValues.count),
+                domainLabelSum: destination.allValues.reduce(0) { $0 + UInt64(normalize($1).split(separator: ".").count) })
         case .localNetwork: endpoint = PrecedenceEndpointFields(rawKind: 4)
         case .multicast: endpoint = PrecedenceEndpointFields(rawKind: 7)
         case .broadcast: endpoint = PrecedenceEndpointFields(rawKind: 10)
         case .bonjour: endpoint = PrecedenceEndpointFields(rawKind: 11)
         }
         let protocolNumber: UInt32
-        if let raw = rule.protocolNumber { protocolNumber = raw }
-        else { protocolNumber = switch rule.transport { case nil: 0; case .tcp: 6; case .udp: 17; case .icmp: 1; case .other: throw PolicyError.invalid("Unmapped IP protocol") } }
-        let fields = PrecedenceRuleFields(priority: Int32(rule.priority ?? 0), portCount: portCardinality(rule.ports), protocolNumber: protocolNumber, primaryPatternRank: rule.process == nil ? 0 : primary, viaPatternRank: rule.helper == nil ? 0 : via, userID: rule.userID.map(UInt64.init), direction: rule.direction.map { $0 == .incoming ? 0 : 1 } ?? 2, action: rule.action == .allow ? 1 : (rule.action == .deny ? 2 : 3))
+        if let raw = rule.protocolNumber {
+            protocolNumber = raw
+        } else {
+            protocolNumber =
+                switch rule.transport {
+                case nil: 0
+                case .tcp: 6
+                case .udp: 17
+                case .icmp: 1
+                case .other: throw PolicyError.invalid("Unmapped IP protocol")
+                }
+        }
+        let fields = PrecedenceRuleFields(
+            priority: Int32(rule.priority ?? 0), portCount: portCardinality(rule.ports), protocolNumber: protocolNumber,
+            primaryPatternRank: rule.process == nil ? 0 : primary, viaPatternRank: rule.helper == nil ? 0 : via, userID: rule.userID.map(UInt64.init),
+            direction: rule.direction.map { $0 == .incoming ? 0 : 1 } ?? 2, action: rule.action == .allow ? 1 : (rule.action == .deny ? 2 : 3))
         return PrecedenceRuleCandidate(rule: fields, endpoint: endpoint)
     }
 
     private func portCardinality(_ ranges: [PortRange]?) -> UInt64 {
         guard let ranges else { return 65_536 }
         let sorted = ranges.sorted { $0.lower < $1.lower }
-        var count: UInt64 = 0, start: UInt32 = 0, end: UInt32 = 0
+        var count: UInt64 = 0
+        var start: UInt32 = 0
+        var end: UInt32 = 0
         var hasRange = false
         for range in sorted {
-            let lower = UInt32(range.lower), upper = UInt32(range.upper)
-            if !hasRange { start = lower; end = upper; hasRange = true }
-            else if lower <= end + 1 { end = max(end, upper) }
-            else { count += UInt64(end - start + 1); start = lower; end = upper }
+            let lower = UInt32(range.lower)
+            let upper = UInt32(range.upper)
+            if !hasRange {
+                start = lower
+                end = upper
+                hasRange = true
+            } else if lower <= end + 1 {
+                end = max(end, upper)
+            } else {
+                count += UInt64(end - start + 1)
+                start = lower
+                end = upper
+            }
         }
         return count + (hasRange ? UInt64(end - start + 1) : 0)
     }
@@ -534,16 +669,21 @@ public struct PolicyEngine {
     /// The engine's process-pattern test, shared with `DNSBlockMatcher`.
     static func patternMatches(_ pattern: IdentityPattern?, _ actual: ProcessIdentity, permitUnknownTrust: Bool = false, ignoreTrust: Bool = false) -> Bool {
         guard let pattern else { return true }
-        return (pattern.path == nil || pattern.path == actual.path) &&
-            (pattern.codeIdentifier == nil || pattern.codeIdentifier == actual.codeIdentifier) &&
-            (pattern.teamIdentifier == nil || pattern.teamIdentifier == actual.teamIdentifier) &&
-            ExecutableIdentifyingProperty.matches(pattern, actual) &&
-            (ignoreTrust || pattern.requireTrustedSignature != true || actual.signatureTrusted == true || (permitUnknownTrust && actual.signatureTrusted == nil))
+        return (pattern.path == nil || pattern.path == actual.path) && (pattern.codeIdentifier == nil || pattern.codeIdentifier == actual.codeIdentifier)
+            && (pattern.teamIdentifier == nil || pattern.teamIdentifier == actual.teamIdentifier) && ExecutableIdentifyingProperty.matches(pattern, actual)
+            && (ignoreTrust || pattern.requireTrustedSignature != true || actual.signatureTrusted == true
+                || (permitUnknownTrust && actual.signatureTrusted == nil))
     }
     /// Raw-number rules compare IP protocol numbers; named transports derive theirs when the flow has none.
     private func protocolMatches(_ rule: Rule, _ flow: Flow) -> Bool {
         guard let wanted = rule.protocolNumber else { return true }
-        let derived: UInt32? = switch flow.transport { case .tcp: 6; case .udp: 17; case .icmp: 1; case .other: nil }
+        let derived: UInt32? =
+            switch flow.transport {
+            case .tcp: 6
+            case .udp: 17
+            case .icmp: 1
+            case .other: nil
+            }
         return (flow.protocolNumber ?? derived) == wanted
     }
     private func portsMatch(_ ranges: [PortRange]?, _ port: UInt16?) -> Bool {
@@ -586,7 +726,7 @@ public struct PolicyEngine {
             return address.isBuiltInLocalNetwork || additionalLocalNetwork?.contains(flow.remoteAddress) == true
         case .multicast: return IPAddress(flow.remoteAddress)?.isMulticast == true
         case .broadcast: return IPAddress(flow.remoteAddress)?.isBuiltInBroadcast == true || additionalBroadcast?.contains(flow.remoteAddress) == true
-        case .bonjour: return IPAddress(flow.remoteAddress)?.isBonjourAddress == true // row 15: address set, not ".local" names
+        case .bonjour: return IPAddress(flow.remoteAddress)?.isBonjourAddress == true  // row 15: address set, not ".local" names
         }
     }
     /// Lowercase ACE form (rows 10 and 11). A name that cannot be encoded keeps its lowercase text, so it never equals a valid rule value.

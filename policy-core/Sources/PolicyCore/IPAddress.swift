@@ -6,17 +6,21 @@ struct IPAddress: Equatable {
     init?(_ value: String) {
         var v4 = in_addr()
         if value.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 {
-            bytes = withUnsafeBytes(of: v4) { Array($0) }; return
+            bytes = withUnsafeBytes(of: v4) { Array($0) }
+            return
         }
         var v6 = in6_addr()
         if value.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 {
-            bytes = withUnsafeBytes(of: v6) { Array($0) }; return
+            bytes = withUnsafeBytes(of: v6) { Array($0) }
+            return
         }
         return nil
     }
     func belongs(to cidr: String) -> Bool {
         let parts = cidr.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count == 2, let base = IPAddress(String(parts[0])), let prefix = Int(parts[1]), base.bytes.count == bytes.count, prefix >= 0, prefix <= bytes.count * 8 else { return false }
+        guard parts.count == 2, let base = IPAddress(String(parts[0])), let prefix = Int(parts[1]), base.bytes.count == bytes.count, prefix >= 0,
+            prefix <= bytes.count * 8
+        else { return false }
         for bit in 0..<prefix {
             let mask: UInt8 = 1 << (7 - bit % 8)
             if bytes[bit / 8] & mask != base.bytes[bit / 8] & mask { return false }
@@ -34,7 +38,8 @@ struct IPAddress: Equatable {
     var isBuiltInLocalNetwork: Bool {
         if isBonjourAddress { return true }
         if bytes.count == 4 {
-            return (bytes[0] == 224 && bytes[1] == 0 && bytes[2] == 0) || bytes[0] == 10 || (bytes[0] == 172 && bytes[1] & 0xf0 == 16) || (bytes[0] == 192 && bytes[1] == 168)
+            return (bytes[0] == 224 && bytes[1] == 0 && bytes[2] == 0) || bytes[0] == 10 || (bytes[0] == 172 && bytes[1] & 0xf0 == 16)
+                || (bytes[0] == 192 && bytes[1] == 168)
         }
         return (bytes[0] == 0xff && [1, 2, 3, 5].contains(bytes[1])) || bytes[0] == 0xfd
     }

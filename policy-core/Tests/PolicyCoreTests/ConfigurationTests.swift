@@ -27,32 +27,49 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertFalse(String(decoding: raw, as: UTF8.self).contains("private.example"))
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(permissions?.intValue, 0o600)
-        do { _ = try await store.save(configuration, keyIdentifier: "test-key", expectedRevision: nil); XCTFail("Expected stale write rejection") }
-        catch ConfigurationStoreError.revisionConflict(let expected, let actual) { XCTAssertNil(expected); XCTAssertEqual(actual, 1) }
+        do {
+            _ = try await store.save(configuration, keyIdentifier: "test-key", expectedRevision: nil)
+            XCTFail("Expected stale write rejection")
+        } catch ConfigurationStoreError.revisionConflict(let expected, let actual) {
+            XCTAssertNil(expected)
+            XCTAssertEqual(actual, 1)
+        }
         let second = try await store.save(configuration, keyIdentifier: "test-key", expectedRevision: 1)
         XCTAssertEqual(second, 2)
         let wrongKeys = EncryptedConfigurationStore(url: url, keys: TestKeys(value: SymmetricKey(size: .bits256)))
-        do { _ = try await wrongKeys.load(); XCTFail("Wrong key must fail authentication") } catch { }
+        do {
+            _ = try await wrongKeys.load()
+            XCTFail("Wrong key must fail authentication")
+        } catch {}
         var envelope = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         envelope["revision"] = 3
         try JSONSerialization.data(withJSONObject: envelope).write(to: url)
-        do { _ = try await store.load(); XCTFail("Metadata tampering must fail authentication") } catch { }
+        do {
+            _ = try await store.load()
+            XCTFail("Metadata tampering must fail authentication")
+        } catch {}
     }
 
     func testCorruptionAndUnsupportedVersionAreRejected() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         let store = EncryptedConfigurationStore(url: url, keys: TestKeys(value: SymmetricKey(size: .bits256)))
-        let missing = try await store.load(); XCTAssertNil(missing)
+        let missing = try await store.load()
+        XCTAssertNil(missing)
         try Data("not-json".utf8).write(to: url)
-        do { _ = try await store.load(); XCTFail("Corruption must throw") } catch { }
+        do {
+            _ = try await store.load()
+            XCTFail("Corruption must throw")
+        } catch {}
         try FileManager.default.removeItem(at: url)
         _ = try await store.save(Configuration(policy: Policy(rules: [])), keyIdentifier: "key", expectedRevision: nil)
         var envelope = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         envelope["version"] = 999
         try JSONSerialization.data(withJSONObject: envelope).write(to: url)
-        do { _ = try await store.load(); XCTFail("Unknown version must throw") }
-        catch ConfigurationStoreError.unsupportedVersion(let version) { XCTAssertEqual(version, 999) }
+        do {
+            _ = try await store.load()
+            XCTFail("Unknown version must throw")
+        } catch ConfigurationStoreError.unsupportedVersion(let version) { XCTAssertEqual(version, 999) }
     }
 
     func testProfileSelectionAndReferences() throws {
@@ -65,7 +82,8 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertNil(configuration.automaticProfile(for: NetworkContext(wifiSSID: "Elsewhere")))
         XCTAssertEqual(try configuration.policy(forProfile: "work").mode, .silentDeny)
         XCTAssertThrowsError(try configuration.policy(forProfile: "missing"))
-        var rule = Rule(id: "profile-rule", action: .deny); rule.profileID = "missing"
+        var rule = Rule(id: "profile-rule", action: .deny)
+        rule.profileID = "missing"
         XCTAssertThrowsError(try Configuration(policy: Policy(rules: [rule]), profiles: [work]).validate())
         XCTAssertThrowsError(try Configuration(policy: Policy(rules: []), profiles: [Profile(id: "x", name: "X", networks: [NetworkMatch()])]).validate())
     }

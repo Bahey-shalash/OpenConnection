@@ -59,7 +59,12 @@ public struct LSBackupFinding: Equatable, Codable, Sendable, CustomStringConvert
     public var count: Int
     public var ruleSkipped: Bool
     public init(kind: Kind, path: String, key: String? = nil, message: String, count: Int = 1, ruleSkipped: Bool = false) {
-        self.kind = kind; self.path = path; self.key = key; self.message = message; self.count = count; self.ruleSkipped = ruleSkipped
+        self.kind = kind
+        self.path = path
+        self.key = key
+        self.message = message
+        self.count = count
+        self.ruleSkipped = ruleSkipped
     }
     public var isLoss: Bool { [.unknownKey, .wrongType, .unsupported, .lossy, .omittedRule].contains(kind) }
     public var description: String { "[\(kind.rawValue)] \(path): \(message)" + (count > 1 ? " (\(count) occurrences, first shown)" : "") }
@@ -93,13 +98,19 @@ struct LSBackupFindings {
     /// Re-adds a finding made elsewhere, keeping its count.
     mutating func add(_ finding: LSBackupFinding) {
         let fold = "\(finding.kind.rawValue)|\(finding.path)|\(finding.key ?? "")|\(finding.message)|\(finding.ruleSkipped)"
-        if let existing = index[fold] { items[existing].count += finding.count; return }
+        if let existing = index[fold] {
+            items[existing].count += finding.count
+            return
+        }
         index[fold] = items.count
         items.append(finding)
     }
     mutating func add(_ kind: LSBackupFinding.Kind, path: String, key: String? = nil, scope: String? = nil, _ message: String, ruleSkipped: Bool = false) {
         let fold = "\(kind.rawValue)|\(scope ?? path)|\(key ?? "")|\(message)|\(ruleSkipped)"
-        if let existing = index[fold] { items[existing].count += 1; return }
+        if let existing = index[fold] {
+            items[existing].count += 1
+            return
+        }
         index[fold] = items.count
         items.append(LSBackupFinding(kind: kind, path: path, key: key, message: message, ruleSkipped: ruleSkipped))
     }
@@ -137,10 +148,17 @@ public struct LSBackupExportOptions: Sendable {
     public var globalDefaults: [String: JSONValue]
     /// Throw `LSBackupError.lossy` instead of returning a report that contains lost information.
     public var failOnLoss: Bool
-    public init(exportDate: Date = Date(), includeCloneExtensions: Bool = false, factoryRuleSetVersion: Int = 0, defaultProfileID: String? = nil,
-                additionalUserIDs: [UInt32] = [], globalDefaults: [String: JSONValue] = [:], failOnLoss: Bool = false) {
-        self.exportDate = exportDate; self.includeCloneExtensions = includeCloneExtensions; self.factoryRuleSetVersion = factoryRuleSetVersion
-        self.defaultProfileID = defaultProfileID; self.additionalUserIDs = additionalUserIDs; self.globalDefaults = globalDefaults; self.failOnLoss = failOnLoss
+    public init(
+        exportDate: Date = Date(), includeCloneExtensions: Bool = false, factoryRuleSetVersion: Int = 0, defaultProfileID: String? = nil,
+        additionalUserIDs: [UInt32] = [], globalDefaults: [String: JSONValue] = [:], failOnLoss: Bool = false
+    ) {
+        self.exportDate = exportDate
+        self.includeCloneExtensions = includeCloneExtensions
+        self.factoryRuleSetVersion = factoryRuleSetVersion
+        self.defaultProfileID = defaultProfileID
+        self.additionalUserIDs = additionalUserIDs
+        self.globalDefaults = globalDefaults
+        self.failOnLoss = failOnLoss
     }
 }
 
@@ -153,7 +171,9 @@ public struct LSBackupImportOptions: Sendable {
     /// Throw `LSBackupError.lossy` instead of returning a report that contains lost information.
     public var failOnLoss: Bool
     public init(userMapping: [UInt32: UInt32]? = nil, now: Date = Date(), failOnLoss: Bool = false) {
-        self.userMapping = userMapping; self.now = now; self.failOnLoss = failOnLoss
+        self.userMapping = userMapping
+        self.now = now
+        self.failOnLoss = failOnLoss
     }
 }
 
@@ -193,17 +213,19 @@ public enum LSBackup {
     public static func decode(_ data: Data) throws -> (document: LSBackupDocument, report: LSBackupReport) {
         switch sniff(data) {
         case .json: break
-        case .replicatedLog: throw LSBackupError.format("This is the vendor's replicated-log configuration file (configuration*.xpl), which may be encrypted. Only JSON backups (.lsbackup) are read.")
+        case .replicatedLog:
+            throw LSBackupError.format(
+                "This is the vendor's replicated-log configuration file (configuration*.xpl), which may be encrypted. Only JSON backups (.lsbackup) are read.")
         case .legacy: throw LSBackupError.format("This is a legacy configuration file. Only JSON backups (.lsbackup) are read.")
         case .unknown: throw LSBackupError.format("Unknown file format: a .lsbackup file is a JSON document that starts with '{'.")
         }
         let json: JSONValue
-        do { json = try StrictJSON.parse(data, maximumBytes: maximumBytes) }
-        catch { throw LSBackupError.format("The backup is not valid JSON: \(error)") }
+        do { json = try StrictJSON.parse(data, maximumBytes: maximumBytes) } catch { throw LSBackupError.format("The backup is not valid JSON: \(error)") }
         var reader = LSBackupReader()
         let document = try reader.document(json)
-        let report = LSBackupReport(findings: reader.findings.items, sourceRuleCount: document.rules.count, carriedRuleCount: document.rules.count, omittedRuleCount: 0,
-                                    versionMismatch: reader.versionMismatch)
+        let report = LSBackupReport(
+            findings: reader.findings.items, sourceRuleCount: document.rules.count, carriedRuleCount: document.rules.count, omittedRuleCount: 0,
+            versionMismatch: reader.versionMismatch)
         return (document, report)
     }
 
@@ -213,7 +235,9 @@ public enum LSBackup {
         return try map(document, readerReport: readReport, options: options)
     }
 
-    public static func map(_ document: LSBackupDocument, readerReport: LSBackupReport? = nil, options: LSBackupImportOptions = LSBackupImportOptions()) throws -> LSBackupImportResult {
+    public static func map(_ document: LSBackupDocument, readerReport: LSBackupReport? = nil, options: LSBackupImportOptions = LSBackupImportOptions()) throws
+        -> LSBackupImportResult
+    {
         var importer = LSBackupImporter(document: document, options: options)
         var findings = LSBackupFindings()
         for finding in readerReport?.findings ?? [] { findings.add(finding) }
@@ -244,7 +268,9 @@ public enum LSBackup {
         var counts: [Int: Int] = [:]
         for rule in document.rules { if let uid = rule.uid { counts[uid, default: 0] += 1 } }
         var summaries: [Int: LSBackupUserSummary] = [:]
-        for user in document.users { summaries[user.uid] = LSBackupUserSummary(uid: user.uid, name: user.name, fullName: user.fullName, ruleCount: counts[user.uid] ?? 0) }
+        for user in document.users {
+            summaries[user.uid] = LSBackupUserSummary(uid: user.uid, name: user.name, fullName: user.fullName, ruleCount: counts[user.uid] ?? 0)
+        }
         for (uid, count) in counts where summaries[uid] == nil { summaries[uid] = LSBackupUserSummary(uid: uid, name: nil, fullName: nil, ruleCount: count) }
         return summaries.values.sorted { $0.uid < $1.uid }
     }

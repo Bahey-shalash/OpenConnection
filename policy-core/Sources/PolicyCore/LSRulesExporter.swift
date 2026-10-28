@@ -10,7 +10,9 @@ public struct LSRulesExportOptions: Sendable {
     /// Throw `LSRulesError.lossy` instead of returning a report that contains lost information.
     public var failOnLoss: Bool
     public init(shortForm: Bool? = nil, splitAnyDirection: Bool = false, failOnLoss: Bool = false) {
-        self.shortForm = shortForm; self.splitAnyDirection = splitAnyDirection; self.failOnLoss = failOnLoss
+        self.shortForm = shortForm
+        self.splitAnyDirection = splitAnyDirection
+        self.failOnLoss = failOnLoss
     }
 }
 
@@ -33,28 +35,45 @@ public enum LSRulesExporter {
         for rule in policy.rules where rule.groupID == groupID {
             if let result = convert(rule, group: group, options: options, findings: &findings, anyDirectionBlocklistEntries: &anyDirectionBlocklistEntries) {
                 converted.append(contentsOf: result.map { ($0, rule.id) })
-            } else { omitted += 1 }
+            } else {
+                omitted += 1
+            }
         }
         if anyDirectionBlocklistEntries > 0 {
-            findings.append(LSRulesFinding(kind: .note, path: "group \(groupID)", key: "direction", message: "\(anyDirectionBlocklistEntries) blocklist entr\(anyDirectionBlocklistEntries == 1 ? "y has" : "ies have") no direction; the denied-remote-* short form is an outgoing deny, so it was written that way"))
+            findings.append(
+                LSRulesFinding(
+                    kind: .note, path: "group \(groupID)", key: "direction",
+                    message:
+                        "\(anyDirectionBlocklistEntries) blocklist entr\(anyDirectionBlocklistEntries == 1 ? "y has" : "ies have") no direction; the denied-remote-* short form is an outgoing deny, so it was written that way"
+                ))
         }
 
         var document = LSRulesDocument(name: group.name ?? group.id, description: group.descriptionText)
-        if group.name == nil { findings.append(LSRulesFinding(kind: .note, path: "group \(groupID)", key: "name", message: "the group has no name; its ID was written as the .lsrules name")) }
+        if group.name == nil {
+            findings.append(
+                LSRulesFinding(kind: .note, path: "group \(groupID)", key: "name", message: "the group has no name; its ID was written as the .lsrules name"))
+        }
         let fold = options.shortForm ?? group.isBlocklist
         var remaining = converted.map(\.rule)
         if fold {
             let candidates = remaining.enumerated().compactMap { index, rule in shortFormEntry(rule).map { (index, rule, $0) } }
             let template = notesTemplate(candidates.map { ($0.1, $0.2.text) })
             var folded = Set<Int>()
-            var domains = Set<String>(), hosts = Set<String>(), addresses = Set<String>()
+            var domains = Set<String>()
+            var hosts = Set<String>()
+            var addresses = Set<String>()
             for (index, rule, entry) in candidates where noteMatches(rule.notes, template: template, entry: entry.text) {
                 folded.insert(index)
-                switch entry.kind { case .domain: domains.insert(entry.text); case .host: hosts.insert(entry.text); case .address: addresses.insert(entry.text) }
+                switch entry.kind {
+                case .domain: domains.insert(entry.text)
+                case .host: hosts.insert(entry.text)
+                case .address: addresses.insert(entry.text)
+                }
             }
             document.deniedDomains = domains.sorted()
             document.deniedHosts = hosts.sorted()
-            document.deniedAddresses = addresses.compactMap { try? LSRulesSyntax.parseSpecification($0) }.sorted(by: LSRulesSyntax.intervalPrecedes).map(LSRulesSyntax.intervalString)
+            document.deniedAddresses = addresses.compactMap { try? LSRulesSyntax.parseSpecification($0) }.sorted(by: LSRulesSyntax.intervalPrecedes).map(
+                LSRulesSyntax.intervalString)
             document.deniedNotes = folded.isEmpty ? nil : template
             remaining = remaining.enumerated().filter { !folded.contains($0.offset) }.map(\.element)
         }
@@ -68,12 +87,16 @@ public enum LSRulesExporter {
     // MARK: Short form
 
     private enum EntryKind { case domain, host, address }
-    private struct ShortFormEntry { var kind: EntryKind; var text: String }
+    private struct ShortFormEntry {
+        var kind: EntryKind
+        var text: String
+    }
 
     /// A rule the blocklist short form can state exactly: a single-entry outgoing deny for any process, nothing else.
     private static func shortFormEntry(_ rule: LSRulesRule) -> ShortFormEntry? {
         guard rule.action == .deny, !rule.disabled, rule.priority == .regular, rule.process == .any, rule.via == nil,
-              rule.direction == .outgoing, rule.ports == nil, rule.protocolNumber == nil else { return nil }
+            rule.direction == .outgoing, rule.ports == nil, rule.protocolNumber == nil
+        else { return nil }
         switch rule.remote {
         case .hosts(let names) where names.count == 1: return ShortFormEntry(kind: .host, text: names[0])
         case .domains(let names) where names.count == 1: return ShortFormEntry(kind: .domain, text: names[0])
@@ -86,7 +109,10 @@ public enum LSRulesExporter {
     private static func notesTemplate(_ candidates: [(LSRulesRule, String)]) -> String? {
         var counts: [String?: Int] = [:]
         for (rule, entry) in candidates {
-            guard let notes = rule.notes else { counts[nil, default: 0] += 1; continue }
+            guard let notes = rule.notes else {
+                counts[nil, default: 0] += 1
+                continue
+            }
             let template = notes.contains(entry) ? notes.replacingOccurrences(of: entry, with: LSRulesSyntax.placeholder) : notes
             if noteMatches(notes, template: template, entry: entry) { counts[template, default: 0] += 1 }
         }
@@ -107,10 +133,14 @@ public enum LSRulesExporter {
 
     // MARK: Rule conversion
 
-    private static func convert(_ rule: Rule, group: RuleGroup, options: LSRulesExportOptions, findings: inout [LSRulesFinding], anyDirectionBlocklistEntries: inout Int) -> [LSRulesRule]? {
+    private static func convert(
+        _ rule: Rule, group: RuleGroup, options: LSRulesExportOptions, findings: inout [LSRulesFinding], anyDirectionBlocklistEntries: inout Int
+    ) -> [LSRulesRule]? {
         let path = "rule \(rule.id)"
         var blockers: [(key: String, reason: String)] = []
-        if rule.userID != nil { blockers.append(("userID", "the process owner has no documented .lsrules key, so the rule would match processes of every user")) }
+        if rule.userID != nil {
+            blockers.append(("userID", "the process owner has no documented .lsrules key, so the rule would match processes of every user"))
+        }
         if rule.profileID != nil { blockers.append(("profileID", ".lsrules has no profile key, so the rule would apply in every profile")) }
         if let lifetime = rule.lifetime, lifetime.kind != .forever { blockers.append(("lifetime", "a temporary rule would become permanent")) }
         if rule.requiresLocalIdentityBaseline == true { blockers.append(("requiresLocalIdentityBaseline", "the stricter identity check has no .lsrules key")) }
@@ -143,22 +173,40 @@ public enum LSRulesExporter {
             if let set = try? IPAddressSet(specs) {
                 out.remote = .addresses(set.intervals.map(LSRulesSyntax.intervalString))
                 if rule.destination?.kind == .cidr { noteNormalization = "CIDR block written as the documented dash range" }
-            } else { blockers.append(("destination", "address list is not representable")) }
+            } else {
+                blockers.append(("destination", "address list is not representable"))
+            }
         }
 
         switch rule.direction {
         case .some(let direction): out.direction = direction
         case .none:
-            if group.isBlocklist { out.direction = .outgoing; anyDirectionBlocklistEntries += 1 }
-            else if !options.splitAnyDirection { blockers.append(("direction", ".lsrules has no \"any direction\" value, and writing one direction would change what the rule matches (use the split option to write both)")) }
+            if group.isBlocklist {
+                out.direction = .outgoing
+                anyDirectionBlocklistEntries += 1
+            } else if !options.splitAnyDirection {
+                blockers.append(
+                    (
+                        "direction",
+                        ".lsrules has no \"any direction\" value, and writing one direction would change what the rule matches (use the split option to write both)"
+                    ))
+            }
         }
         out.action = rule.action
         let priority = rule.priority ?? 0
-        if priority < 0 { blockers.append(("priority", "a priority below regular has no .lsrules value")) }
-        else if priority > 1 {
+        if priority < 0 {
+            blockers.append(("priority", "a priority below regular has no .lsrules value"))
+        } else if priority > 1 {
             out.priority = .high
-            findings.append(LSRulesFinding(kind: .lossy, path: path, key: "priority", message: "priority \(priority) was written as \"high\"; the format has only regular and high, so the order among high-priority rules is not kept"))
-        } else { out.priority = priority == 1 ? .high : .regular }
+            findings.append(
+                LSRulesFinding(
+                    kind: .lossy, path: path, key: "priority",
+                    message:
+                        "priority \(priority) was written as \"high\"; the format has only regular and high, so the order among high-priority rules is not kept"
+                ))
+        } else {
+            out.priority = priority == 1 ? .high : .regular
+        }
         out.disabled = rule.enabled == false
         if let ports = rule.ports { out.ports = LSRulesSyntax.merge(ports.map { LSRulesPortRange($0.lower, $0.upper) }) }
         switch (rule.transport, rule.protocolNumber) {
@@ -172,21 +220,39 @@ public enum LSRulesExporter {
 
         if !blockers.isEmpty {
             for blocker in blockers {
-                findings.append(LSRulesFinding(kind: .omittedRule, path: path, key: blocker.key, message: "rule left out: \(blocker.reason)", ruleSkipped: true))
+                findings.append(
+                    LSRulesFinding(kind: .omittedRule, path: path, key: blocker.key, message: "rule left out: \(blocker.reason)", ruleSkipped: true))
             }
             return nil
         }
         for (flag, key) in [(rule.hideFromMonitor, "hideFromMonitor"), (rule.notify, "notify"), (rule.playSound, "playSound")] where flag == true {
-            findings.append(LSRulesFinding(kind: .lossy, path: path, key: key, message: "\(key) has no .lsrules key and was dropped; the rule itself was exported"))
+            findings.append(
+                LSRulesFinding(kind: .lossy, path: path, key: key, message: "\(key) has no .lsrules key and was dropped; the rule itself was exported"))
         }
         if let noteNormalization { findings.append(LSRulesFinding(kind: .normalized, path: path, key: "destination", message: noteNormalization)) }
 
         guard rule.direction == nil, !group.isBlocklist else { return [out] }
-        var outgoing = out; outgoing.direction = .outgoing
-        if case .hosts = out.remote { findings.append(LSRulesFinding(kind: .note, path: path, key: "direction", message: "written as an outgoing rule only: hostname rules cannot match incoming connections")); return [outgoing] }
-        if case .domains = out.remote { findings.append(LSRulesFinding(kind: .note, path: path, key: "direction", message: "written as an outgoing rule only: domain rules cannot match incoming connections")); return [outgoing] }
-        var incoming = out; incoming.direction = .incoming
-        findings.append(LSRulesFinding(kind: .note, path: path, key: "direction", message: "written as an incoming and an outgoing rule; direction-specific rules rank above both-direction rules, so ties may resolve differently"))
+        var outgoing = out
+        outgoing.direction = .outgoing
+        if case .hosts = out.remote {
+            findings.append(
+                LSRulesFinding(
+                    kind: .note, path: path, key: "direction", message: "written as an outgoing rule only: hostname rules cannot match incoming connections"))
+            return [outgoing]
+        }
+        if case .domains = out.remote {
+            findings.append(
+                LSRulesFinding(
+                    kind: .note, path: path, key: "direction", message: "written as an outgoing rule only: domain rules cannot match incoming connections"))
+            return [outgoing]
+        }
+        var incoming = out
+        incoming.direction = .incoming
+        findings.append(
+            LSRulesFinding(
+                kind: .note, path: path, key: "direction",
+                message:
+                    "written as an incoming and an outgoing rule; direction-specific rules rank above both-direction rules, so ties may resolve differently"))
         return [incoming, outgoing]
     }
 
@@ -198,10 +264,14 @@ public enum LSRulesExporter {
         if pattern.requireTrustedSignature == true { return .failure(PatternProblem(reason: "the trusted-signature requirement has no .lsrules key")) }
         let value: String
         if let property = pattern.identifyingProperty {
-            let parts = property.hasPrefix("identifier.") ? property.dropFirst("identifier.".count).split(separator: "/", omittingEmptySubsequences: false).map(String.init) : []
-            let consistent = property.hasPrefix("/")
+            let parts =
+                property.hasPrefix("identifier.")
+                ? property.dropFirst("identifier.".count).split(separator: "/", omittingEmptySubsequences: false).map(String.init) : []
+            let consistent =
+                property.hasPrefix("/")
                 ? (pattern.path == nil || pattern.path == property) && pattern.codeIdentifier == nil && pattern.teamIdentifier == nil
-                : pattern.path == nil && (pattern.teamIdentifier == nil || parts.first == pattern.teamIdentifier) && (pattern.codeIdentifier == nil || (parts.count > 1 && parts[1] == pattern.codeIdentifier))
+                : pattern.path == nil && (pattern.teamIdentifier == nil || parts.first == pattern.teamIdentifier)
+                    && (pattern.codeIdentifier == nil || (parts.count > 1 && parts[1] == pattern.codeIdentifier))
             guard consistent else { return .failure(PatternProblem(reason: "path, Code ID fields and identifying property disagree")) }
             value = property
         } else if let path = pattern.path, pattern.teamIdentifier == nil, pattern.codeIdentifier == nil {

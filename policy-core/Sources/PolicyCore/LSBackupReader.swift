@@ -8,28 +8,41 @@ struct LSBackupReader {
     var versionMismatch: LSBackupVersionMismatch?
     private let dates = ISO8601DateFormatter()
     private let fractionalDates: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return formatter
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
     }()
 
     private static let topKeys = Set(LSBackupKeys.topLevel).union([LSBackupKeys.cloneTopLevel])
     private static let ruleKeys = Set(LSBackupKeys.rule).union([LSBackupKeys.cloneRuleID, LSBackupKeys.cloneRuleBaseline])
     private static let groupKeys: Set<String> = ["userProvidedName", "userProvidedDescription", "factoryName", "factoryDescription", "isActive", "isBlocklist"]
     /// Group keys named in the spec (section 4) and the NSCoder evidence that carry subscription and bookkeeping state.
-    private static let groupStateKeys: Set<String> = ["type", "creationDate", "loadFromURL", "redirectedToURL", "updateInterval", "updateStatus", "lastSuccessfulUpdate", "lastFailedUpdate",
+    private static let groupStateKeys: Set<String> = [
+        "type", "creationDate", "loadFromURL", "redirectedToURL", "updateInterval", "updateStatus", "lastSuccessfulUpdate", "lastFailedUpdate",
         "lastUpdateError", "lastUpdateInvalidDomainsCount", "lastModifyingUpdate", "lastModifyingUpdateModification", "lastModifyingUpdateRulesAddedCount",
-        "lastModifyingUpdateRulesRemovedCount", "lastModifyingUpdateCachingIdentifier", "featuredBlocklistUUID", "disableNewAllowRules", "denyDisableRules", "wasBlocklistOnLastUpdate"]
-    private static let profileKeys: Set<String> = ["name", "silentModeChange", "ruleGroupsToActivate", "ruleGroupsToDeactivate", "dnsEncryptionExceptions", "x-openconnection-mode", "x-openconnection-priority"]
+        "lastModifyingUpdateRulesRemovedCount", "lastModifyingUpdateCachingIdentifier", "featuredBlocklistUUID", "disableNewAllowRules", "denyDisableRules",
+        "wasBlocklistOnLastUpdate"
+    ]
+    private static let profileKeys: Set<String> = [
+        "name", "silentModeChange", "ruleGroupsToActivate", "ruleGroupsToDeactivate", "dnsEncryptionExceptions", "x-openconnection-mode",
+        "x-openconnection-priority"
+    ]
 
     // MARK: Value helpers
 
     private mutating func object(_ value: JSONValue?, path: String, what: String) -> [String: JSONValue]? {
         guard let value else { return nil }
-        guard case .object(let members) = value else { findings.add(.wrongType, path: path, "\(what) must be an object, found \(value.kindName); ignored"); return nil }
+        guard case .object(let members) = value else {
+            findings.add(.wrongType, path: path, "\(what) must be an object, found \(value.kindName); ignored")
+            return nil
+        }
         return members
     }
     private mutating func checkKeys(_ object: [String: JSONValue], known: Set<String>, path: String, scope: String, mappedElsewhere: Set<String> = []) {
         for key in object.keys.sorted() where !known.contains(key) && !mappedElsewhere.contains(key) {
-            findings.add(.unknownKey, path: path.isEmpty ? key : path + "." + key, key: key, scope: scope + "." + key, "\"\(key)\" is not a key of this part of the format as far as the spec records; ignored")
+            findings.add(
+                .unknownKey, path: path.isEmpty ? key : path + "." + key, key: key, scope: scope + "." + key,
+                "\"\(key)\" is not a key of this part of the format as far as the spec records; ignored")
         }
     }
     private mutating func string(_ o: [String: JSONValue], _ key: String, path: String, scope: String) -> String? {
@@ -58,11 +71,17 @@ struct LSBackupReader {
     }
     private mutating func strings(_ value: JSONValue?, path: String, scope: String) -> [String] {
         guard let value else { return [] }
-        guard case .array(let items) = value else { findings.add(.wrongType, path: path, "must be an array of strings, found \(value.kindName); ignored"); return [] }
+        guard case .array(let items) = value else {
+            findings.add(.wrongType, path: path, "must be an array of strings, found \(value.kindName); ignored")
+            return []
+        }
         var result: [String] = []
         for (index, item) in items.enumerated() {
-            if case .string(let text) = item { result.append(text) }
-            else { findings.add(.wrongType, path: "\(path)[\(index)]", scope: scope, "entry must be a string, found \(item.kindName); ignored") }
+            if case .string(let text) = item {
+                result.append(text)
+            } else {
+                findings.add(.wrongType, path: "\(path)[\(index)]", scope: scope, "entry must be a string, found \(item.kindName); ignored")
+            }
         }
         return result
     }
@@ -76,10 +95,14 @@ struct LSBackupReader {
             findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "\"\(text)\" is not an ISO 8601 date; ignored")
         case .number(let text):
             if let seconds = Double(text) {
-                findings.add(.assumption, path: path + "." + key, key: key, scope: scope + "." + key, "a number was read as seconds since 2001-01-01 (the spec says dates are ISO 8601 strings)")
+                findings.add(
+                    .assumption, path: path + "." + key, key: key, scope: scope + "." + key,
+                    "a number was read as seconds since 2001-01-01 (the spec says dates are ISO 8601 strings)")
                 return Date(timeIntervalSinceReferenceDate: seconds)
             }
-        default: findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "must be an ISO 8601 date string, found \(value.kindName); ignored")
+        default:
+            findings.add(
+                .wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "must be an ISO 8601 date string, found \(value.kindName); ignored")
         }
         return nil
     }
@@ -98,31 +121,46 @@ struct LSBackupReader {
         if let found = document.bundleVersion {
             if found != LSBackup.writerBundleVersion {
                 versionMismatch = LSBackupVersionMismatch(found: found, expected: LSBackup.writerBundleVersion)
-                findings.add(.versionMismatch, path: "bundleVersion", key: "bundleVersion", "written by build \(found), but this codec follows build \(LSBackup.writerBundleVersion) (\(found < LSBackup.writerBundleVersion ? "an older" : "a newer") writer); read as far as the known keys allow")
+                findings.add(
+                    .versionMismatch, path: "bundleVersion", key: "bundleVersion",
+                    "written by build \(found), but this codec follows build \(LSBackup.writerBundleVersion) (\(found < LSBackup.writerBundleVersion ? "an older" : "a newer") writer); read as far as the known keys allow"
+                )
             }
         } else {
             versionMismatch = LSBackupVersionMismatch(found: nil, expected: LSBackup.writerBundleVersion)
-            findings.add(.versionMismatch, path: "bundleVersion", key: "bundleVersion", "the file has no bundleVersion (the writer's build number); this codec follows build \(LSBackup.writerBundleVersion)")
+            findings.add(
+                .versionMismatch, path: "bundleVersion", key: "bundleVersion",
+                "the file has no bundleVersion (the writer's build number); this codec follows build \(LSBackup.writerBundleVersion)")
         }
         document.factoryRuleSetVersion = int(top, "factoryRuleSetVersion", path: "", scope: "") ?? 0
 
         if let value = top["rules"] {
             if case .array(let items) = value {
                 document.rules.reserveCapacity(items.count)
-                for (index, item) in items.enumerated() { if let rule = rule(item, path: "rules[\(index)]") { document.rules.append(rule) } else { skippedRules += 1 } }
-            } else { findings.add(.wrongType, path: "rules", key: "rules", "must be an array, found \(value.kindName); ignored") }
+                for (index, item) in items.enumerated() {
+                    if let rule = rule(item, path: "rules[\(index)]") { document.rules.append(rule) } else { skippedRules += 1 }
+                }
+            } else {
+                findings.add(.wrongType, path: "rules", key: "rules", "must be an array, found \(value.kindName); ignored")
+            }
         }
         if let members = object(top["profiles"], path: "profiles", what: "profiles") {
             for id in members.keys.sorted() { if let p = profile(members[id]!, path: "profiles[\"\(id)\"]", scope: "profiles{}") { document.profiles[id] = p } }
         }
-        if let value = top["noProfilePseudoProfile"], let p = profile(value, path: "noProfilePseudoProfile", scope: "noProfilePseudoProfile") { document.noProfilePseudoProfile = p }
+        if let value = top["noProfilePseudoProfile"], let p = profile(value, path: "noProfilePseudoProfile", scope: "noProfilePseudoProfile") {
+            document.noProfilePseudoProfile = p
+        }
         if let members = object(top["groups"], path: "groups", what: "groups") {
             for id in members.keys.sorted() { if let g = group(members[id]!, path: "groups[\"\(id)\"]") { document.groups[id] = g } }
         }
         if let value = top["networkTriggers"] {
             if case .array(let items) = value {
-                for (index, item) in items.enumerated() { if let trigger = trigger(item, path: "networkTriggers[\(index)]") { document.networkTriggers.append(trigger) } }
-            } else { findings.add(.wrongType, path: "networkTriggers", key: "networkTriggers", "must be an array, found \(value.kindName); ignored") }
+                for (index, item) in items.enumerated() {
+                    if let trigger = trigger(item, path: "networkTriggers[\(index)]") { document.networkTriggers.append(trigger) }
+                }
+            } else {
+                findings.add(.wrongType, path: "networkTriggers", key: "networkTriggers", "must be an array, found \(value.kindName); ignored")
+            }
         }
         if let value = top["codeRequirements"] { document.codeRequirements = value }
         if let value = top["lastSeenExecutableByCodeIdentifier"] { document.lastSeenExecutableByCodeIdentifier = value }
@@ -132,15 +170,22 @@ struct LSBackupReader {
         if let value = top["users"] {
             if case .array(let items) = value {
                 for (index, item) in items.enumerated() { if let user = user(item, path: "users[\(index)]") { document.users.append(user) } }
-            } else { findings.add(.wrongType, path: "users", key: "users", "must be an array, found \(value.kindName); ignored") }
+            } else {
+                findings.add(.wrongType, path: "users", key: "users", "must be an array, found \(value.kindName); ignored")
+            }
         }
         document.disabledDomainsInLists = strings(top["disabledDomainsInLists"], path: "disabledDomainsInLists", scope: "disabledDomainsInLists[]")
         document.disabledHostNamesInLists = strings(top["disabledHostNamesInLists"], path: "disabledHostNamesInLists", scope: "disabledHostNamesInLists[]")
-        document.disabledIPAddressRangesInLists = strings(top["disabledIPAddressRangesInLists"], path: "disabledIPAddressRangesInLists", scope: "disabledIPAddressRangesInLists[]")
+        document.disabledIPAddressRangesInLists = strings(
+            top["disabledIPAddressRangesInLists"], path: "disabledIPAddressRangesInLists", scope: "disabledIPAddressRangesInLists[]")
         document.statisticsModelCreationDate = int(top, "statisticsModelCreationDate", path: "", scope: "")
         document.blocklistStatistics = top["blocklistStatistics"]
         if let value = top["knownNEs"] {
-            if case .array(let items) = value { document.knownNEs = items } else { findings.add(.wrongType, path: "knownNEs", key: "knownNEs", "must be an array, found \(value.kindName); ignored") }
+            if case .array(let items) = value {
+                document.knownNEs = items
+            } else {
+                findings.add(.wrongType, path: "knownNEs", key: "knownNEs", "must be an array, found \(value.kindName); ignored")
+            }
         }
         document.massDeploymentLicenseKey = string(top, "massDeploymentLicenseKey", path: "", scope: "")
         document.massDeploymentLicenseOwner = string(top, "massDeploymentLicenseOwner", path: "", scope: "")
@@ -148,8 +193,14 @@ struct LSBackupReader {
             var ext = LSBackupCloneExtension()
             if let word = string(members, "mode", path: LSBackupKeys.cloneTopLevel, scope: "ext") { ext.mode = OperationMode(rawValue: word) }
             ext.filterEnabled = bool(members, "filterEnabled", path: LSBackupKeys.cloneTopLevel, scope: "ext")
-            if members["localNetworkAddresses"] != nil { ext.localNetworkAddresses = strings(members["localNetworkAddresses"], path: LSBackupKeys.cloneTopLevel + ".localNetworkAddresses", scope: "ext.localNetworkAddresses[]") }
-            if members["broadcastAddresses"] != nil { ext.broadcastAddresses = strings(members["broadcastAddresses"], path: LSBackupKeys.cloneTopLevel + ".broadcastAddresses", scope: "ext.broadcastAddresses[]") }
+            if members["localNetworkAddresses"] != nil {
+                ext.localNetworkAddresses = strings(
+                    members["localNetworkAddresses"], path: LSBackupKeys.cloneTopLevel + ".localNetworkAddresses", scope: "ext.localNetworkAddresses[]")
+            }
+            if members["broadcastAddresses"] != nil {
+                ext.broadcastAddresses = strings(
+                    members["broadcastAddresses"], path: LSBackupKeys.cloneTopLevel + ".broadcastAddresses", scope: "ext.broadcastAddresses[]")
+            }
             document.cloneExtension = ext
         }
         return document
@@ -179,7 +230,8 @@ struct LSBackupReader {
         profile.name = string(o, "name", path: path, scope: scope)
         profile.silentModeChange = o["silentModeChange"]
         profile.ruleGroupsToActivate = strings(o["ruleGroupsToActivate"], path: path + ".ruleGroupsToActivate", scope: scope + ".ruleGroupsToActivate[]")
-        profile.ruleGroupsToDeactivate = strings(o["ruleGroupsToDeactivate"], path: path + ".ruleGroupsToDeactivate", scope: scope + ".ruleGroupsToDeactivate[]")
+        profile.ruleGroupsToDeactivate = strings(
+            o["ruleGroupsToDeactivate"], path: path + ".ruleGroupsToDeactivate", scope: scope + ".ruleGroupsToDeactivate[]")
         profile.dnsEncryptionExceptions = o["dnsEncryptionExceptions"]
         if let word = string(o, "x-openconnection-mode", path: path, scope: scope) { profile.cloneMode = OperationMode(rawValue: word) }
         profile.clonePriority = int(o, "x-openconnection-priority", path: path, scope: scope)
@@ -189,7 +241,8 @@ struct LSBackupReader {
     private static let triggerAliases: [(canonical: String, names: [String])] = [
         ("profile", ["profile", "profileID", "profileIdentifier"]), ("interfaceName", ["interfaceName", "interface"]),
         ("networkFingerprint", ["networkFingerprint", "fingerprint", "networkIdentifier"]), ("wifiSSID", ["wifiSSID", "ssid", "SSID", "networkName"]),
-        ("vpnRemoteHostname", ["vpnRemoteHostname", "vpnHostname"])]
+        ("vpnRemoteHostname", ["vpnRemoteHostname", "vpnHostname"])
+    ]
 
     private mutating func trigger(_ value: JSONValue, path: String) -> LSBackupNetworkTrigger? {
         guard let o = object(value, path: path, what: "a network trigger") else { return nil }
@@ -211,7 +264,9 @@ struct LSBackupReader {
 
     private mutating func user(_ value: JSONValue, path: String) -> LSBackupUser? {
         guard let o = object(value, path: path, what: "a user record") else { return nil }
-        let uidNames = ["uid", "userID", "id"], nameNames = ["name", "userName", "shortName"], fullNames = ["fullName", "realName"]
+        let uidNames = ["uid", "userID", "id"]
+        let nameNames = ["name", "userName", "shortName"]
+        let fullNames = ["fullName", "realName"]
         checkKeys(o, known: Set(uidNames + nameNames + fullNames), path: path, scope: "users[]")
         guard let uid = uidNames.lazy.compactMap({ o[$0].flatMap(Self.integer) }).first else {
             findings.add(.wrongType, path: path, scope: "users[]", "a user record without an integer uid cannot be used; ignored")
@@ -236,9 +291,15 @@ struct LSBackupReader {
         rule.creationDate = date(o, "creationDate", path: path, scope: scope)
         rule.modificationDate = date(o, "modificationDate", path: path, scope: scope)
         if let raw = o["owner"] {
-            if let integer = Self.integer(raw) { rule.owner = integer }
-            else if case .string(let word) = raw { rule.ownerWord = word }
-            else { findings.add(.wrongType, path: path + ".owner", key: "owner", scope: scope + ".owner", "must be an integer or a word, found \(raw.kindName); ignored"); rule.problems.append("unreadable owner") }
+            if let integer = Self.integer(raw) {
+                rule.owner = integer
+            } else if case .string(let word) = raw {
+                rule.ownerWord = word
+            } else {
+                findings.add(
+                    .wrongType, path: path + ".owner", key: "owner", scope: scope + ".owner", "must be an integer or a word, found \(raw.kindName); ignored")
+                rule.problems.append("unreadable owner")
+            }
         }
         rule.uid = int(o, "uid", path: path, scope: scope)
 
@@ -246,17 +307,37 @@ struct LSBackupReader {
             if let integer = Self.integer(raw) {
                 if let action = LSBackupAction(rawValue: integer) {
                     rule.action = action
-                    findings.add(.assumption, path: path + ".action", key: "action", scope: scope + ".action#int", "action given as a number was read with the recovered raw values (None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, Notify 5, PlaySound 6)")
-                } else { rule.action = .none; rule.problems.append("unknown action \(integer)") }
+                    findings.add(
+                        .assumption, path: path + ".action", key: "action", scope: scope + ".action#int",
+                        "action given as a number was read with the recovered raw values (None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, Notify 5, PlaySound 6)"
+                    )
+                } else {
+                    rule.action = .none
+                    rule.problems.append("unknown action \(integer)")
+                }
             } else if case .string(let word) = raw {
-                if let action = LSBackupAction(word: word) { rule.action = action } else { rule.action = .none; rule.problems.append("unknown action \"\(word)\"") }
-            } else { rule.action = .none; rule.problems.append("unreadable action") }
+                if let action = LSBackupAction(word: word) {
+                    rule.action = action
+                } else {
+                    rule.action = .none
+                    rule.problems.append("unknown action \"\(word)\"")
+                }
+            } else {
+                rule.action = .none
+                rule.problems.append("unreadable action")
+            }
         } else {
             findings.add(.assumption, path: path, key: "action", scope: scope + ".action#missing", "no action key (the vendor always writes it); read as ask")
         }
         if let raw = o["notificationActionCondition"] {
-            if let integer = Self.integer(raw), (0...2).contains(integer) { rule.notificationActionCondition = integer }
-            else { findings.add(.wrongType, path: path + ".notificationActionCondition", key: "notificationActionCondition", scope: scope + ".notificationActionCondition", "expected 0, 1 or 2; ignored"); rule.problems.append("unreadable notification condition") }
+            if let integer = Self.integer(raw), (0...2).contains(integer) {
+                rule.notificationActionCondition = integer
+            } else {
+                findings.add(
+                    .wrongType, path: path + ".notificationActionCondition", key: "notificationActionCondition", scope: scope + ".notificationActionCondition",
+                    "expected 0, 1 or 2; ignored")
+                rule.problems.append("unreadable notification condition")
+            }
         }
         rule.soundIdentifier = string(o, "soundIdentifier", path: path, scope: scope)
         rule.bundlePathHint = string(o, "bundlePathHint", path: path, scope: scope)
@@ -268,8 +349,11 @@ struct LSBackupReader {
         remote(o, into: &rule, path: path, scope: scope)
 
         if let word = string(o, "direction", path: path, scope: scope) {
-            if let direction = LSBackupDirection(rawValue: word.lowercased()) { rule.direction = direction }
-            else { rule.problems.append("unknown direction \"\(word)\"") }
+            if let direction = LSBackupDirection(rawValue: word.lowercased()) {
+                rule.direction = direction
+            } else {
+                rule.problems.append("unknown direction \"\(word)\"")
+            }
         } else if let raw = o["direction"], let integer = Self.integer(raw) {
             switch integer {
             case 0: rule.direction = .incoming
@@ -277,32 +361,56 @@ struct LSBackupReader {
             case 2: rule.direction = .both
             default: rule.problems.append("unknown direction \(integer)")
             }
-            findings.add(.assumption, path: path + ".direction", key: "direction", scope: scope + ".direction#int", "direction given as a number was read with the recovered raw values (Incoming 0, Outgoing 1, Both 2)")
+            findings.add(
+                .assumption, path: path + ".direction", key: "direction", scope: scope + ".direction#int",
+                "direction given as a number was read with the recovered raw values (Incoming 0, Outgoing 1, Both 2)")
         }
         if let raw = o["priority"] {
-            if let integer = Self.integer(raw), (0...4).contains(integer) { rule.priority = integer }
-            else if case .string(let word) = raw, let priority = Self.priority(word) { rule.priority = priority }
-            else { findings.add(.wrongType, path: path + ".priority", key: "priority", scope: scope + ".priority", "unknown priority value; the rule is not carried"); rule.problems.append("unknown priority") }
+            if let integer = Self.integer(raw), (0...4).contains(integer) {
+                rule.priority = integer
+            } else if case .string(let word) = raw, let priority = Self.priority(word) {
+                rule.priority = priority
+            } else {
+                findings.add(
+                    .wrongType, path: path + ".priority", key: "priority", scope: scope + ".priority", "unknown priority value; the rule is not carried")
+                rule.problems.append("unknown priority")
+            }
         }
         rule.disabled = bool(o, "disabled", path: path, scope: scope) ?? false
         if let raw = o["ports"] {
-            if case .string(let text) = raw { rule.ports = text }
-            else if let integer = Self.integer(raw) { rule.ports = String(integer); findings.add(.assumption, path: path + ".ports", key: "ports", scope: scope + ".ports#int", "a single number was read as one port") }
-            else { findings.add(.wrongType, path: path + ".ports", key: "ports", scope: scope + ".ports", "must be a string, found \(raw.kindName)"); rule.problems.append("unreadable ports") }
+            if case .string(let text) = raw {
+                rule.ports = text
+            } else if let integer = Self.integer(raw) {
+                rule.ports = String(integer)
+                findings.add(.assumption, path: path + ".ports", key: "ports", scope: scope + ".ports#int", "a single number was read as one port")
+            } else {
+                findings.add(.wrongType, path: path + ".ports", key: "ports", scope: scope + ".ports", "must be a string, found \(raw.kindName)")
+                rule.problems.append("unreadable ports")
+            }
         }
         if let raw = o["protocol"] {
             switch raw {
             case .string(let text):
-                if let number = Int(text) { rule.protocolNumber = number }
-                else if let named = try? LSRulesSyntax.parseProtocol(text) { rule.protocolNumber = Int(named) }
-                else { rule.problems.append("unknown protocol \"\(text)\"") }
+                if let number = Int(text) {
+                    rule.protocolNumber = number
+                } else if let named = try? LSRulesSyntax.parseProtocol(text) {
+                    rule.protocolNumber = Int(named)
+                } else {
+                    rule.problems.append("unknown protocol \"\(text)\"")
+                }
             default:
                 if let integer = Self.integer(raw) { rule.protocolNumber = integer } else { rule.problems.append("unreadable protocol") }
             }
         }
         if let raw = o["lifetime"] {
-            if let integer = Self.integer(raw) { rule.lifetime = integer }
-            else { findings.add(.wrongType, path: path + ".lifetime", key: "lifetime", scope: scope + ".lifetime", "must be an integer (LSRuleLifetime), found \(raw.kindName)"); rule.problems.append("unreadable lifetime") }
+            if let integer = Self.integer(raw) {
+                rule.lifetime = integer
+            } else {
+                findings.add(
+                    .wrongType, path: path + ".lifetime", key: "lifetime", scope: scope + ".lifetime",
+                    "must be an integer (LSRuleLifetime), found \(raw.kindName)")
+                rule.problems.append("unreadable lifetime")
+            }
         }
         rule.expiryDate = date(o, "expiryDate", path: path, scope: scope)
         rule.origin = int(o, "origin", path: path, scope: scope)
@@ -342,29 +450,44 @@ struct LSBackupReader {
             switch o[key]! {
             case .array(let items):
                 var result: [String] = []
-                for item in items { guard case .string(let text) = item else { return nil }; result.append(text) }
+                for item in items {
+                    guard case .string(let text) = item else { return nil }
+                    result.append(text)
+                }
                 return result
             case .string(let text): return key == "remote-addresses" ? text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } : [text]
             default: return nil
             }
         }
-        if listKeys.count > 1 { rule.problems.append("more than one remote list key (\(listKeys.joined(separator: ", ")))"); return }
+        if listKeys.count > 1 {
+            rule.problems.append("more than one remote list key (\(listKeys.joined(separator: ", ")))")
+            return
+        }
         if let key = listKeys.first {
             guard let list = names(key) else {
-                findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "must be an array of strings"); rule.problems.append("unreadable \(key)"); return
+                findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "must be an array of strings")
+                rule.problems.append("unreadable \(key)")
+                return
             }
             switch key {
             case "remote-hosts": rule.remote = .hosts(list)
             case "remote-domains": rule.remote = .domains(list)
             default: rule.remote = .addresses(list)
             }
-            if case .string? = o[key] { findings.add(.assumption, path: path + "." + key, key: key, scope: scope + "." + key + "#string", "a string was read as a list (the spec says these keys carry arrays)") }
+            if case .string? = o[key] {
+                findings.add(
+                    .assumption, path: path + "." + key, key: key, scope: scope + "." + key + "#string",
+                    "a string was read as a list (the spec says these keys carry arrays)")
+            }
             if let word = string(o, "remote", path: path, scope: scope), word != "any" { rule.problems.append("both remote \"\(word)\" and \(key)") }
             return
         }
         guard let word = string(o, "remote", path: path, scope: scope) else {
-            if o["remote"] == nil { findings.add(.assumption, path: path, key: "remote", scope: scope + ".remote#missing", "no remote endpoint key; read as any") }
-            else { rule.problems.append("unreadable remote") }
+            if o["remote"] == nil {
+                findings.add(.assumption, path: path, key: "remote", scope: scope + ".remote#missing", "no remote endpoint key; read as any")
+            } else {
+                rule.problems.append("unreadable remote")
+            }
             return
         }
         switch word {

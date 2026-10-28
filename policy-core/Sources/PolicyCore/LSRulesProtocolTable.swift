@@ -140,9 +140,14 @@ enum LSRulesProtocolTable {
         "shim6": 140,
         "wesp": 141,
         "rohc": 142,
-        "pfsync": 240,
+        "pfsync": 240
     ]
     static func name(for number: UInt8) -> String? {
-        switch number { case 1: "icmp"; case 6: "tcp"; case 17: "udp"; default: nil }
+        switch number {
+        case 1: "icmp"
+        case 6: "tcp"
+        case 17: "udp"
+        default: nil
+        }
     }
 }

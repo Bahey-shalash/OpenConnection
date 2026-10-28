@@ -47,7 +47,11 @@ public struct ProcessIdentity: Codable, Sendable {
     /// Result of checking this process against a requirement stored for it; nil when none is stored (spec row 21).
     public var storedRequirement: CodeRequirementState? = nil
     public init(path: String, codeIdentifier: String? = nil, teamIdentifier: String? = nil, signatureTrusted: Bool? = nil, instanceID: String? = nil) {
-        self.path = path; self.codeIdentifier = codeIdentifier; self.teamIdentifier = teamIdentifier; self.signatureTrusted = signatureTrusted; self.instanceID = instanceID
+        self.path = path
+        self.codeIdentifier = codeIdentifier
+        self.teamIdentifier = teamIdentifier
+        self.signatureTrusted = signatureTrusted
+        self.instanceID = instanceID
     }
 }
 
@@ -72,8 +76,20 @@ public struct Flow: Codable, Sendable {
     /// The name the application connected with (spec row 12). When set it is the only name evaluated.
     /// The adapter must set it only from a source it trusts; this engine does not verify it.
     public var connectName: String? = nil
-    public init(id: String, process: ProcessIdentity, userID: UInt32, direction: Direction, transport: Transport, remoteAddress: String, remotePort: UInt16? = nil, verifiedHostnames: [String]? = nil, profileID: String? = nil, timestamp: Date = Date()) {
-        self.id = id; self.process = process; self.userID = userID; self.direction = direction; self.transport = transport; self.remoteAddress = remoteAddress; self.remotePort = remotePort; self.verifiedHostnames = verifiedHostnames; self.profileID = profileID; self.timestamp = timestamp
+    public init(
+        id: String, process: ProcessIdentity, userID: UInt32, direction: Direction, transport: Transport, remoteAddress: String, remotePort: UInt16? = nil,
+        verifiedHostnames: [String]? = nil, profileID: String? = nil, timestamp: Date = Date()
+    ) {
+        self.id = id
+        self.process = process
+        self.userID = userID
+        self.direction = direction
+        self.transport = transport
+        self.remoteAddress = remoteAddress
+        self.remotePort = remotePort
+        self.verifiedHostnames = verifiedHostnames
+        self.profileID = profileID
+        self.timestamp = timestamp
     }
 }
 
@@ -84,7 +100,10 @@ public struct IdentityPattern: Codable, Equatable, Sendable {
     public var requireTrustedSignature: Bool?
     public var identifyingProperty: String? = nil
     public init(path: String? = nil, codeIdentifier: String? = nil, teamIdentifier: String? = nil, requireTrustedSignature: Bool? = nil) {
-        self.path = path; self.codeIdentifier = codeIdentifier; self.teamIdentifier = teamIdentifier; self.requireTrustedSignature = requireTrustedSignature
+        self.path = path
+        self.codeIdentifier = codeIdentifier
+        self.teamIdentifier = teamIdentifier
+        self.requireTrustedSignature = requireTrustedSignature
     }
 }
 public struct Destination: Codable, Sendable {
@@ -92,18 +111,28 @@ public struct Destination: Codable, Sendable {
     public var value: String?
     /// One logical OR endpoint; never split into separate rules to implement a list.
     public var values: [String]? = nil
-    public init(_ kind: DestinationKind, _ value: String? = nil) { self.kind = kind; self.value = value }
+    public init(_ kind: DestinationKind, _ value: String? = nil) {
+        self.kind = kind
+        self.value = value
+    }
 }
 public struct PortRange: Codable, Sendable {
     public var lower: UInt16
     public var upper: UInt16
-    public init(_ lower: UInt16, _ upper: UInt16? = nil) { self.lower = lower; self.upper = upper ?? lower }
+    public init(_ lower: UInt16, _ upper: UInt16? = nil) {
+        self.lower = lower
+        self.upper = upper ?? lower
+    }
 }
 public struct Lifetime: Codable, Sendable {
     public var kind: LifetimeKind
     public var deadline: Date?
     public var token: String?
-    public init(_ kind: LifetimeKind = .forever, deadline: Date? = nil, token: String? = nil) { self.kind = kind; self.deadline = deadline; self.token = token }
+    public init(_ kind: LifetimeKind = .forever, deadline: Date? = nil, token: String? = nil) {
+        self.kind = kind
+        self.deadline = deadline
+        self.token = token
+    }
 }
 public struct Rule: Codable, Sendable {
     public var id: String
@@ -141,7 +170,10 @@ public struct Rule: Codable, Sendable {
     /// Only for notify and sound rules. nil means always.
     public var notificationCondition: NotificationCondition? = nil
     public init(id: String, action: Action, priority: Int = 0, destination: Destination? = nil) {
-        self.id = id; self.action = action; self.priority = priority; self.destination = destination
+        self.id = id
+        self.action = action
+        self.priority = priority
+        self.destination = destination
     }
 }
 public struct RuleGroup: Codable, Sendable {
@@ -160,10 +192,18 @@ public struct RuleGroup: Codable, Sendable {
     /// Clone addition (not in the vendor model): profiles in which this group does not apply, for example a telemetry blocklist
     /// that a "Work" profile lets through. The group applies in every other profile and when no profile is active.
     public var disabledInProfiles: [String]? = nil
-    public init(id: String, enabled: Bool = true, isBlocklist: Bool = false, name: String? = nil, descriptionText: String? = nil,
-                disabledDomains: [String]? = nil, disabledHosts: [String]? = nil, disabledIPRanges: [String]? = nil) {
-        self.id = id; self.enabled = enabled; self.isBlocklist = isBlocklist; self.name = name; self.descriptionText = descriptionText
-        self.disabledDomains = disabledDomains; self.disabledHosts = disabledHosts; self.disabledIPRanges = disabledIPRanges
+    public init(
+        id: String, enabled: Bool = true, isBlocklist: Bool = false, name: String? = nil, descriptionText: String? = nil,
+        disabledDomains: [String]? = nil, disabledHosts: [String]? = nil, disabledIPRanges: [String]? = nil
+    ) {
+        self.id = id
+        self.enabled = enabled
+        self.isBlocklist = isBlocklist
+        self.name = name
+        self.descriptionText = descriptionText
+        self.disabledDomains = disabledDomains
+        self.disabledHosts = disabledHosts
+        self.disabledIPRanges = disabledIPRanges
     }
 }
 public struct Policy: Codable, Sendable {
@@ -177,10 +217,16 @@ public struct Policy: Codable, Sendable {
     public var localNetworkAddresses: [String]? = nil
     /// Each interface's broadcast address, supplied by the adapter (spec row 25). 255.255.255.255 and 127.255.255.255 are built in.
     public var broadcastAddresses: [String]? = nil
-    public init(rules: [Rule], groups: [RuleGroup] = [], mode: OperationMode = .interactive, filterEnabled: Bool? = nil,
-                localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil) {
-        self.rules = rules; self.groups = groups; self.mode = mode; self.filterEnabled = filterEnabled
-        self.localNetworkAddresses = localNetworkAddresses; self.broadcastAddresses = broadcastAddresses
+    public init(
+        rules: [Rule], groups: [RuleGroup] = [], mode: OperationMode = .interactive, filterEnabled: Bool? = nil,
+        localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil
+    ) {
+        self.rules = rules
+        self.groups = groups
+        self.mode = mode
+        self.filterEnabled = filterEnabled
+        self.localNetworkAddresses = localNetworkAddresses
+        self.broadcastAddresses = broadcastAddresses
     }
 }
 /// Status of this implementation's selection evidence, not a claim of complete vendor parity.

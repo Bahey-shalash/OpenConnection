@@ -5,7 +5,9 @@ import XCTest
 /// BUG-CORE-01: `RuleImporter.merge` used to re-encode every rule of the group for every incoming rule (quadratic).
 final class LargeListMergeTests: XCTestCase {
     private func domainRule(_ id: String, _ domain: String, group: String = "list", enabled: Bool? = nil) -> Rule {
-        var rule = Rule(id: id, action: .deny, destination: Destination(.domain, domain)); rule.groupID = group; rule.enabled = enabled
+        var rule = Rule(id: id, action: .deny, destination: Destination(.domain, domain))
+        rule.groupID = group
+        rule.enabled = enabled
         return rule
     }
     private func policy(_ rules: [Rule]) -> Policy { Policy(rules: rules, groups: [RuleGroup(id: "list"), RuleGroup(id: "other")]) }

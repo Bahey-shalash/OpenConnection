@@ -14,15 +14,23 @@ public enum LSBackupAction: Equatable, Sendable {
     /// Vendor raw values (private research notes): None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, Notify 5, PlaySound 6.
     public init?(rawValue: Int) {
         switch rawValue {
-        case 0: self = .none; case 1: self = .allow; case 2: self = .deny; case 3: self = .ask
-        case 4: self = .hideFromMonitor; case 5: self = .notify; case 6: self = .playSound
+        case 0: self = .none
+        case 1: self = .allow
+        case 2: self = .deny
+        case 3: self = .ask
+        case 4: self = .hideFromMonitor
+        case 5: self = .notify
+        case 6: self = .playSound
         default: return nil
         }
     }
     /// Case-, hyphen- and underscore-insensitive.
     public init?(word: String) {
         switch word.lowercased().filter({ $0.isLetter }) {
-        case "none": self = .none; case "allow": self = .allow; case "deny": self = .deny; case "ask": self = .ask
+        case "none": self = .none
+        case "allow": self = .allow
+        case "deny": self = .deny
+        case "ask": self = .ask
         case "hidefrommonitor", "hide", "hidden": self = .hideFromMonitor
         case "notify", "notification": self = .notify
         case "playsound", "sound": self = .playSound
@@ -32,8 +40,13 @@ public enum LSBackupAction: Equatable, Sendable {
     /// Spelling written by this codec (guess for the last three).
     var word: String {
         switch self {
-        case .none: "none"; case .allow: "allow"; case .deny: "deny"; case .ask: "ask"
-        case .hideFromMonitor: "hide-from-monitor"; case .notify: "notify"; case .playSound: "play-sound"
+        case .none: "none"
+        case .allow: "allow"
+        case .deny: "deny"
+        case .ask: "ask"
+        case .hideFromMonitor: "hide-from-monitor"
+        case .notify: "notify"
+        case .playSound: "play-sound"
         }
     }
 }
@@ -117,7 +130,10 @@ public struct LSBackupGroup: Equatable, Sendable {
     /// Keys seen but not mapped (subscription state: `loadFromURL`, `updateInterval`, `lastSuccessfulUpdate`, ...).
     public var unmappedKeys: [String] = []
     public init(userProvidedName: String? = nil, userProvidedDescription: String? = nil, isActive: Bool? = nil, isBlocklist: Bool? = nil) {
-        self.userProvidedName = userProvidedName; self.userProvidedDescription = userProvidedDescription; self.isActive = isActive; self.isBlocklist = isBlocklist
+        self.userProvidedName = userProvidedName
+        self.userProvidedDescription = userProvidedDescription
+        self.isActive = isActive
+        self.isBlocklist = isBlocklist
     }
 }
 
@@ -144,8 +160,14 @@ public struct LSBackupNetworkTrigger: Equatable, Sendable {
     public var wifiSSID: String?
     public var vpnRemoteHostname: String?
     public var unmappedKeys: [String] = []
-    public init(profile: String? = nil, interfaceName: String? = nil, networkFingerprint: String? = nil, wifiSSID: String? = nil, vpnRemoteHostname: String? = nil) {
-        self.profile = profile; self.interfaceName = interfaceName; self.networkFingerprint = networkFingerprint; self.wifiSSID = wifiSSID; self.vpnRemoteHostname = vpnRemoteHostname
+    public init(
+        profile: String? = nil, interfaceName: String? = nil, networkFingerprint: String? = nil, wifiSSID: String? = nil, vpnRemoteHostname: String? = nil
+    ) {
+        self.profile = profile
+        self.interfaceName = interfaceName
+        self.networkFingerprint = networkFingerprint
+        self.wifiSSID = wifiSSID
+        self.vpnRemoteHostname = vpnRemoteHostname
     }
 }
 
@@ -155,7 +177,11 @@ public struct LSBackupUser: Equatable, Sendable {
     public var name: String?
     public var fullName: String?
     public var unmappedKeys: [String] = []
-    public init(uid: Int, name: String? = nil, fullName: String? = nil) { self.uid = uid; self.name = name; self.fullName = fullName }
+    public init(uid: Int, name: String? = nil, fullName: String? = nil) {
+        self.uid = uid
+        self.name = name
+        self.fullName = fullName
+    }
 }
 
 /// Clone-only extension object (`x-openconnection`), written only when requested. It carries state `.lsbackup`
@@ -167,7 +193,10 @@ public struct LSBackupCloneExtension: Equatable, Sendable {
     public var localNetworkAddresses: [String]?
     public var broadcastAddresses: [String]?
     public init(mode: OperationMode? = nil, filterEnabled: Bool? = nil, localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil) {
-        self.mode = mode; self.filterEnabled = filterEnabled; self.localNetworkAddresses = localNetworkAddresses; self.broadcastAddresses = broadcastAddresses
+        self.mode = mode
+        self.filterEnabled = filterEnabled
+        self.localNetworkAddresses = localNetworkAddresses
+        self.broadcastAddresses = broadcastAddresses
     }
 }
 
@@ -204,18 +233,25 @@ public struct LSBackupDocument: Equatable, Sendable {
 /// Key names, for tests and tools.
 public enum LSBackupKeys {
     /// The 21 `LSDataModel` coding keys in declaration order (spec section 3).
-    public static let topLevel = ["bundleVersion", "factoryRuleSetVersion", "rules", "profiles", "noProfilePseudoProfile", "groups", "networkTriggers",
+    public static let topLevel = [
+        "bundleVersion", "factoryRuleSetVersion", "rules", "profiles", "noProfilePseudoProfile", "groups", "networkTriggers",
         "codeRequirements", "lastSeenExecutableByCodeIdentifier", "developerTeamNames", "defaultProfile", "globalDefaults", "users",
         "disabledDomainsInLists", "disabledHostNamesInLists", "disabledIPAddressRangesInLists", "statisticsModelCreationDate", "blocklistStatistics",
-        "knownNEs", "massDeploymentLicenseKey", "massDeploymentLicenseOwner"]
+        "knownNEs", "massDeploymentLicenseKey", "massDeploymentLicenseOwner"
+    ]
     /// The 38 `LSRule` coding keys in declaration order (spec section 4).
-    public static let rule = ["creationDate", "modificationDate", "owner", "uid", "action", "notificationActionCondition", "soundIdentifier", "bundlePathHint",
-        "process", "via", "viaBundlePathHint", "customName", "remote", "remote-hosts", "remote-domains", "remote-addresses", "remote-list", "direction", "priority",
+    public static let rule = [
+        "creationDate", "modificationDate", "owner", "uid", "action", "notificationActionCondition", "soundIdentifier", "bundlePathHint",
+        "process", "via", "viaBundlePathHint", "customName", "remote", "remote-hosts", "remote-domains", "remote-addresses", "remote-list", "direction",
+        "priority",
         "disabled", "ports", "protocol", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected", "approved", "hidden",
-        "overrideDueToCodeSignatureIssue", "requiresTrustedSignatureForAnyProcess", "factoryHelpText", "notes", "group", "profile", "lastUsed", "useCount"]
+        "overrideDueToCodeSignatureIssue", "requiresTrustedSignatureForAnyProcess", "factoryHelpText", "notes", "group", "profile", "lastUsed", "useCount"
+    ]
     /// Rule keys the vendor writes only into backups (the "B" column of spec section 4).
-    public static let backupOnlyRule = ["creationDate", "modificationDate", "owner", "uid", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected",
-        "approved", "hidden", "overrideDueToCodeSignatureIssue", "factoryHelpText", "group", "profile", "lastUsed", "useCount"]
+    public static let backupOnlyRule = [
+        "creationDate", "modificationDate", "owner", "uid", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected",
+        "approved", "hidden", "overrideDueToCodeSignatureIssue", "factoryHelpText", "group", "profile", "lastUsed", "useCount"
+    ]
     /// Clone extension keys (never counted among the vendor's).
     public static let cloneTopLevel = "x-openconnection"
     public static let cloneRuleID = "x-openconnection-id"
@@ -238,14 +274,24 @@ struct OpaqueJSON: Encodable {
     init(_ value: JSONValue) { self.value = value }
     func encode(to encoder: Encoder) throws {
         switch value {
-        case .null: var c = encoder.singleValueContainer(); try c.encodeNil()
-        case .bool(let flag): var c = encoder.singleValueContainer(); try c.encode(flag)
-        case .string(let text): var c = encoder.singleValueContainer(); try c.encode(text)
+        case .null:
+            var c = encoder.singleValueContainer()
+            try c.encodeNil()
+        case .bool(let flag):
+            var c = encoder.singleValueContainer()
+            try c.encode(flag)
+        case .string(let text):
+            var c = encoder.singleValueContainer()
+            try c.encode(text)
         case .number(let text):
             var c = encoder.singleValueContainer()
-            if let integer = Int64(text) { try c.encode(integer) }
-            else if let double = Double(text), double.isFinite { try c.encode(double) }
-            else { throw EncodingError.invalidValue(text, .init(codingPath: encoder.codingPath, debugDescription: "not a finite JSON number")) }
+            if let integer = Int64(text) {
+                try c.encode(integer)
+            } else if let double = Double(text), double.isFinite {
+                try c.encode(double)
+            } else {
+                throw EncodingError.invalidValue(text, .init(codingPath: encoder.codingPath, debugDescription: "not a finite JSON number"))
+            }
         case .array(let items):
             var c = encoder.unkeyedContainer()
             for item in items { try c.encode(OpaqueJSON(item)) }
@@ -266,7 +312,9 @@ extension LSBackupRule: Encodable {
         try put(owner, "owner")
         try put(uid, "uid")
         try put(action.word, "action")
-        if action == .notify || action == .playSound, let condition = notificationActionCondition, condition != 0 { try put(condition, "notificationActionCondition") }
+        if action == .notify || action == .playSound, let condition = notificationActionCondition, condition != 0 {
+            try put(condition, "notificationActionCondition")
+        }
         if action == .playSound { try put(soundIdentifier, "soundIdentifier") }
         try put(bundlePathHint, "bundlePathHint")
         try put(process, "process")
@@ -314,11 +362,22 @@ extension LSBackupRule: Encodable {
 
     /// Guess for 2 to 4; "high" is the `.lsrules` word.
     static func priorityWord(_ priority: Int) -> String {
-        switch priority { case 1: "high"; case 2: "extra-high"; case 3: "internal"; case 4: "internal-high"; default: String(priority) }
+        switch priority {
+        case 1: "high"
+        case 2: "extra-high"
+        case 3: "internal"
+        case 4: "internal-high"
+        default: String(priority)
+        }
     }
     /// Spec: "icmp" (1), "tcp" (6), "udp" (17), else a decimal string.
     static func protocolWord(_ number: Int) -> String {
-        switch number { case 1: "icmp"; case 6: "tcp"; case 17: "udp"; default: String(number) }
+        switch number {
+        case 1: "icmp"
+        case 6: "tcp"
+        case 17: "udp"
+        default: String(number)
+        }
     }
 }
 

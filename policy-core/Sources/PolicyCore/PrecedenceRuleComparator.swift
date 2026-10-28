@@ -12,8 +12,18 @@ public struct PrecedenceRuleFields: Sendable {
     public var userID: UInt64?
     public var direction: Int32
     public var action: Int32
-    public init(priority: Int32 = 0, portCount: UInt64 = 65_536, protocolNumber: UInt32 = 0, primaryPatternRank: UInt8 = 0, viaPatternRank: UInt8 = 0, userID: UInt64? = nil, direction: Int32 = 2, action: Int32 = 0) {
-        self.priority = priority; self.portCount = portCount; self.protocolNumber = protocolNumber; self.primaryPatternRank = primaryPatternRank; self.viaPatternRank = viaPatternRank; self.userID = userID; self.direction = direction; self.action = action
+    public init(
+        priority: Int32 = 0, portCount: UInt64 = 65_536, protocolNumber: UInt32 = 0, primaryPatternRank: UInt8 = 0, viaPatternRank: UInt8 = 0,
+        userID: UInt64? = nil, direction: Int32 = 2, action: Int32 = 0
+    ) {
+        self.priority = priority
+        self.portCount = portCount
+        self.protocolNumber = protocolNumber
+        self.primaryPatternRank = primaryPatternRank
+        self.viaPatternRank = viaPatternRank
+        self.userID = userID
+        self.direction = direction
+        self.action = action
     }
 }
 
@@ -43,7 +53,9 @@ public enum PrecedenceRuleComparator {
 
     /// endpointOrdering must come from endpoint comparison evidence. Its secondary logic
     /// is deliberately not guessed here. options bit 0 skips priority.
-    public static func compare(_ lhs: PrecedenceRuleFields, _ rhs: PrecedenceRuleFields, endpointOrdering: PrecedenceRuleOrdering, options: UInt64 = 0) throws -> PrecedenceRuleOrdering {
+    public static func compare(_ lhs: PrecedenceRuleFields, _ rhs: PrecedenceRuleFields, endpointOrdering: PrecedenceRuleOrdering, options: UInt64 = 0) throws
+        -> PrecedenceRuleOrdering
+    {
         let leftProcess = try processPrecedence(primary: lhs.primaryPatternRank, via: lhs.viaPatternRank)
         let rightProcess = try processPrecedence(primary: rhs.primaryPatternRank, via: rhs.viaPatternRank)
         if options & 1 == 0, lhs.priority != rhs.priority { return lhs.priority > rhs.priority ? .above : .below }
@@ -62,7 +74,8 @@ public enum PrecedenceRuleComparator {
         default: break
         }
         if lhs.direction != rhs.direction { return lhs.direction < rhs.direction ? .above : .below }
-        let leftAction = actionRank(lhs.action), rightAction = actionRank(rhs.action)
+        let leftAction = actionRank(lhs.action)
+        let rightAction = actionRank(rhs.action)
         if leftAction != rightAction { return leftAction > rightAction ? .above : .below }
         return .equal
     }

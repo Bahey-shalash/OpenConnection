@@ -33,7 +33,10 @@ public actor EncryptedConfigurationStore {
     private let url: URL
     private let keys: any ConfigurationKeyProvider
     private let maximumBytes = 32 * 1024 * 1024
-    public init(url: URL, keys: any ConfigurationKeyProvider) { self.url = url; self.keys = keys }
+    public init(url: URL, keys: any ConfigurationKeyProvider) {
+        self.url = url
+        self.keys = keys
+    }
 
     public func load() throws -> StoredConfiguration? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -42,13 +45,15 @@ public actor EncryptedConfigurationStore {
         let data = try Data(contentsOf: url)
         guard data.count <= maximumBytes else { throw ConfigurationStoreError.malformedEnvelope }
         let envelope = try JSONDecoder().decode(ConfigurationEnvelope.self, from: data)
-        guard envelope.format == "OpenConnection.Configuration", !envelope.keyIdentifier.isEmpty, !envelope.keyIdentifier.contains("\0"), envelope.revision > 0 else { throw ConfigurationStoreError.malformedEnvelope }
+        guard envelope.format == "OpenConnection.Configuration", !envelope.keyIdentifier.isEmpty, !envelope.keyIdentifier.contains("\0"), envelope.revision > 0
+        else { throw ConfigurationStoreError.malformedEnvelope }
         guard envelope.version == 1 else { throw ConfigurationStoreError.unsupportedVersion(envelope.version) }
         let key = try keys.key(for: envelope.keyIdentifier)
         guard key.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
         let box = try AES.GCM.SealedBox(combined: envelope.sealedData)
         let plaintext = try AES.GCM.open(box, using: key, authenticating: envelope.authenticatedMetadata)
-        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         let configuration = try decoder.decode(Configuration.self, from: plaintext)
         try configuration.validate()
         return StoredConfiguration(configuration: configuration, revision: envelope.revision, keyIdentifier: envelope.keyIdentifier)
@@ -60,14 +65,19 @@ public actor EncryptedConfigurationStore {
         try configuration.validate()
         guard !keyIdentifier.isEmpty, !keyIdentifier.contains("\0") else { throw ConfigurationStoreError.malformedEnvelope }
         let current = try load()
-        guard current?.revision == expectedRevision else { throw ConfigurationStoreError.revisionConflict(expected: expectedRevision, actual: current?.revision) }
+        guard current?.revision == expectedRevision else {
+            throw ConfigurationStoreError.revisionConflict(expected: expectedRevision, actual: current?.revision)
+        }
         guard current?.revision != UInt64.max else { throw ConfigurationStoreError.malformedEnvelope }
         let revision = (current?.revision ?? 0) + 1
         let key = try keys.key(for: keyIdentifier)
         guard key.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]; encoder.dateEncodingStrategy = .iso8601
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
         let plaintext = try encoder.encode(configuration)
-        var envelope = ConfigurationEnvelope(format: "OpenConnection.Configuration", version: 1, keyIdentifier: keyIdentifier, revision: revision, sealedData: Data())
+        var envelope = ConfigurationEnvelope(
+            format: "OpenConnection.Configuration", version: 1, keyIdentifier: keyIdentifier, revision: revision, sealedData: Data())
         let sealed = try AES.GCM.seal(plaintext, using: key, authenticating: envelope.authenticatedMetadata)
         guard let combined = sealed.combined else { throw ConfigurationStoreError.malformedEnvelope }
         envelope.sealedData = combined

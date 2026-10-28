@@ -85,7 +85,9 @@ public enum LifetimeOption: Hashable, Sendable {
     /// Settings "Rule Lifetime" pop-up: the alert list without Once.
     public static let settingsOptions: [LifetimeOption] = [.forever, .untilQuit, .untilLogout, .untilRestart] + LifetimeDuration.presets.map { .duration($0) }
     /// The alert list grouped as the pop-up draws it, with a separator between groups.
-    public static let alertGroups: [[LifetimeOption]] = [[.forever], [.untilQuit, .untilLogout, .untilRestart], LifetimeDuration.presets.map { .duration($0) }, [.once]]
+    public static let alertGroups: [[LifetimeOption]] = [
+        [.forever], [.untilQuit, .untilLogout, .untilRestart], LifetimeDuration.presets.map { .duration($0) }, [.once]
+    ]
     public static let settingsGroups: [[LifetimeOption]] = Array(alertGroups.dropLast())
 
     /// English menu title ("For 10 Minutes"). A localising UI should key its strings on the case instead.

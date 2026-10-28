@@ -6,12 +6,15 @@ import XCTest
 /// `private research notes`). Verdict on `.untilLogin`: a distinct stored value (3) that no menu offers.
 final class LifetimeOptionTests: XCTestCase {
     func testStoredValuesMatchTheVendorTable() {
-        let expected: [(LifetimeKind, Int?)] = [(.forever, 0), (.untilProcessExit, 1), (.untilDate, 2), (.untilLogin, 3), (.untilLogout, 4), (.untilRestart, 5), (.once, nil)]
+        let expected: [(LifetimeKind, Int?)] = [
+            (.forever, 0), (.untilProcessExit, 1), (.untilDate, 2), (.untilLogin, 3), (.untilLogout, 4), (.untilRestart, 5), (.once, nil)
+        ]
         for (kind, value) in expected {
             XCTAssertEqual(kind.vendorStoredValue, value, "\(kind)")
             if let value { XCTAssertEqual(LifetimeKind(vendorStoredValue: value), kind) }
         }
-        XCTAssertNil(LifetimeKind(vendorStoredValue: 6)); XCTAssertNil(LifetimeKind(vendorStoredValue: -1))
+        XCTAssertNil(LifetimeKind(vendorStoredValue: 6))
+        XCTAssertNil(LifetimeKind(vendorStoredValue: -1))
         XCTAssertEqual(Set(expected.compactMap(\.1)).count, 6, "six distinct stored values")
     }
 
@@ -21,7 +24,8 @@ final class LifetimeOptionTests: XCTestCase {
         XCTAssertFalse(LifetimeKind.once.isOfferedByVendorMenus)
         for kind in [LifetimeKind.forever, .untilProcessExit, .untilDate, .untilLogout, .untilRestart] { XCTAssertTrue(kind.isOfferedByVendorMenus) }
         for option in LifetimeOption.alertOptions { XCTAssertNotEqual(option.kind, .untilLogin) }
-        XCTAssertFalse(LifetimeKind.selectableKinds.contains(.untilLogin)); XCTAssertFalse(LifetimeKind.selectableKinds.contains(.once))
+        XCTAssertFalse(LifetimeKind.selectableKinds.contains(.untilLogin))
+        XCTAssertFalse(LifetimeKind.selectableKinds.contains(.once))
         XCTAssertNil(LifetimeOption(Lifetime(.untilLogin, token: "s")))
         // The menu entry "Until Logout" is stored as 4, never as 3.
         XCTAssertEqual(LifetimeOption.untilLogout.vendorStoredValue, 4)
@@ -34,10 +38,13 @@ final class LifetimeOptionTests: XCTestCase {
 
     func testRawStringsAndEngineBehaviourAreUnchanged() throws {
         XCTAssertEqual(try String(data: JSONEncoder().encode([LifetimeKind.untilLogin]), encoding: .utf8), "[\"untilLogin\"]")
-        XCTAssertEqual(try JSONDecoder().decode([LifetimeKind].self, from: Data("[\"untilLogout\",\"untilRestart\",\"untilDate\",\"untilProcessExit\",\"once\",\"forever\"]".utf8)),
-                       [.untilLogout, .untilRestart, .untilDate, .untilProcessExit, .once, .forever])
+        XCTAssertEqual(
+            try JSONDecoder().decode(
+                [LifetimeKind].self, from: Data("[\"untilLogout\",\"untilRestart\",\"untilDate\",\"untilProcessExit\",\"once\",\"forever\"]".utf8)),
+            [.untilLogout, .untilRestart, .untilDate, .untilProcessExit, .once, .forever])
         // untilLogin still needs a token and is still collected when a client connects (spec row 19).
-        var rule = Rule(id: "login", action: .allow); rule.lifetime = Lifetime(.untilLogin, token: "s")
+        var rule = Rule(id: "login", action: .allow)
+        rule.lifetime = Lifetime(.untilLogin, token: "s")
         var engine = try PolicyEngine(policy: Policy(rules: [rule]))
         XCTAssertEqual(engine.apply(.clientConnected), ["login"])
         rule.lifetime = Lifetime(.untilLogin)
@@ -58,7 +65,12 @@ final class LifetimeOptionTests: XCTestCase {
     }
 
     func testAlertAndSettingsLists() {
-        XCTAssertEqual(LifetimeOption.alertOptions.map(\.title), ["Forever", "Until Quit", "Until Logout", "Until Restart", "For 1 Minute", "For 10 Minutes", "For 2 Hours", "For 1 Day", "For 7 Days", "For 30 Days", "Once"])
+        XCTAssertEqual(
+            LifetimeOption.alertOptions.map(\.title),
+            [
+                "Forever", "Until Quit", "Until Logout", "Until Restart", "For 1 Minute", "For 10 Minutes", "For 2 Hours", "For 1 Day", "For 7 Days",
+                "For 30 Days", "Once"
+            ])
         XCTAssertEqual(LifetimeOption.settingsOptions, Array(LifetimeOption.alertOptions.dropLast()))
         XCTAssertFalse(LifetimeOption.settingsOptions.contains(.once))
         XCTAssertEqual(LifetimeOption.alertGroups.map(\.count), [1, 3, 6, 1])

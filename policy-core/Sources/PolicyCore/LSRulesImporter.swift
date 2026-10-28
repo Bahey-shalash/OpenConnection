@@ -17,7 +17,10 @@ public struct LSRulesImportOptions: Sendable {
     /// Throw `LSRulesError.lossy` instead of returning a report that contains lost information.
     public var failOnLoss: Bool
     public init(groupID: String, unknownKeys: UnknownKeys = .reject, asBlocklistGroup: Bool = false, failOnLoss: Bool = false) {
-        self.groupID = groupID; self.unknownKeys = unknownKeys; self.asBlocklistGroup = asBlocklistGroup; self.failOnLoss = failOnLoss
+        self.groupID = groupID
+        self.unknownKeys = unknownKeys
+        self.asBlocklistGroup = asBlocklistGroup
+        self.failOnLoss = failOnLoss
     }
 }
 
@@ -51,7 +54,8 @@ public enum LSRulesImporter {
         if options.asBlocklistGroup, !document.rules.isEmpty {
             throw LSRulesError.invalid([LSRulesIssue(path: "rules", message: "a blocklist group can hold only denied-remote-* entries, not a rules array")])
         }
-        let group = RuleGroup(id: options.groupID, enabled: true, isBlocklist: options.asBlocklistGroup, name: document.name, descriptionText: document.description)
+        let group = RuleGroup(
+            id: options.groupID, enabled: true, isBlocklist: options.asBlocklistGroup, name: document.name, descriptionText: document.description)
         var findings = parserFindings
         var issues: [LSRulesIssue] = []
         var candidates: [(path: String, rule: Rule)] = []
@@ -73,7 +77,10 @@ public enum LSRulesImporter {
         shortForm(document.deniedHosts, key: "denied-remote-hosts") { Destination(.host, $0) }
         shortForm(document.deniedAddresses, key: "denied-remote-addresses") { Self.addressDestination([$0]) }
         if document.deniedNotes != nil, document.deniedDomains.isEmpty, document.deniedHosts.isEmpty, document.deniedAddresses.isEmpty {
-            findings.append(LSRulesFinding(kind: .note, path: "denied-remote-notes", key: "denied-remote-notes", message: "no denied-remote-* list is present, so the notes template is not used"))
+            findings.append(
+                LSRulesFinding(
+                    kind: .note, path: "denied-remote-notes", key: "denied-remote-notes",
+                    message: "no denied-remote-* list is present, so the notes template is not used"))
         }
 
         var rules: [Rule] = []
@@ -88,8 +95,10 @@ public enum LSRulesImporter {
                 findings.append(LSRulesFinding(kind: .duplicate, path: path, message: "identical to \(first); the repeat was dropped"))
                 continue
             }
-            do { _ = try PolicyEngine(policy: Policy(rules: [rule], groups: [group])) }
-            catch { issues.append(LSRulesIssue(path: path, message: "PolicyCore rejects this rule: \(error)")); continue }
+            do { _ = try PolicyEngine(policy: Policy(rules: [rule], groups: [group])) } catch {
+                issues.append(LSRulesIssue(path: path, message: "PolicyCore rejects this rule: \(error)"))
+                continue
+            }
             seen[rule.id] = path
             rules.append(rule)
         }
@@ -97,7 +106,8 @@ public enum LSRulesImporter {
         _ = try PolicyEngine(policy: Policy(rules: rules, groups: [group]))
 
         let sourceCount = document.rules.count + document.deniedDomains.count + document.deniedHosts.count + document.deniedAddresses.count
-        let report = LSRulesImportReport(findings: findings, sourceRuleCount: sourceCount, importedRuleCount: rules.count, skippedRuleCount: skipped + duplicates)
+        let report = LSRulesImportReport(
+            findings: findings, sourceRuleCount: sourceCount, importedRuleCount: rules.count, skippedRuleCount: skipped + duplicates)
         if options.failOnLoss, report.hasLoss { throw LSRulesError.lossy(report.lossFindings) }
         return LSRulesImportResult(group: group, rules: rules, document: document, report: report)
     }
@@ -124,7 +134,8 @@ public enum LSRulesImporter {
         var groups = base.groups ?? []
         if let index = groups.firstIndex(where: { $0.id == result.group.id }) {
             guard groups[index].isBlocklist == result.group.isBlocklist else {
-                throw PolicyError.invalid("Existing group \(result.group.id) is \(groups[index].isBlocklist ? "a blocklist" : "an ordinary group"); the import is the other kind")
+                throw PolicyError.invalid(
+                    "Existing group \(result.group.id) is \(groups[index].isBlocklist ? "a blocklist" : "an ordinary group"); the import is the other kind")
             }
             if strategy == .replaceGroup || groups[index].name == nil { groups[index].name = result.group.name }
             if strategy == .replaceGroup || groups[index].descriptionText == nil { groups[index].descriptionText = result.group.descriptionText }
@@ -141,10 +152,15 @@ public enum LSRulesImporter {
     /// The enabled state is excluded so toggling `disabled` keeps a rule's identity.
     static func ruleID(for rule: Rule, groupID: String) -> String {
         var canonical = rule
-        canonical.id = ""; canonical.groupID = nil; canonical.enabled = nil
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        canonical.id = ""
+        canonical.groupID = nil
+        canonical.enabled = nil
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         let bytes = (try? encoder.encode(canonical)) ?? Data()
-        var input = Data(groupID.utf8); input.append(0); input.append(bytes)
+        var input = Data(groupID.utf8)
+        input.append(0)
+        input.append(bytes)
         return "lsrules-" + SHA256.hash(data: input).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -171,7 +187,12 @@ public enum LSRulesImporter {
         case .broadcast: destination = Destination(.broadcast)
         case .bonjour: destination = Destination(.bonjour)
         case .bpf:
-            findings.append(LSRulesFinding(kind: .unsupported, path: path + ".remote", key: "remote", message: "\"bpf\" (Berkeley Packet Filter) is documented, but PolicyCore has no destination kind for it; the rule was skipped, not approximated", ruleSkipped: true))
+            findings.append(
+                LSRulesFinding(
+                    kind: .unsupported, path: path + ".remote", key: "remote",
+                    message:
+                        "\"bpf\" (Berkeley Packet Filter) is documented, but PolicyCore has no destination kind for it; the rule was skipped, not approximated",
+                    ruleSkipped: true))
             return nil
         case .hosts(let list), .domains(let list):
             var named = Destination(source.remote == .hosts(list) ? .host : .domain)
@@ -191,11 +212,18 @@ public enum LSRulesImporter {
             case 1: rule.transport = .icmp
             case 6: rule.transport = .tcp
             case 17: rule.transport = .udp
-            default: rule.transport = .other; rule.protocolNumber = UInt32(number)
+            default:
+                rule.transport = .other
+                rule.protocolNumber = UInt32(number)
             }
         }
         if source.direction == .incoming, [.host, .domain].contains(destination.kind) {
-            findings.append(LSRulesFinding(kind: .note, path: path, message: "hostname and domain rules match only outgoing connections, because the remote name of an incoming connection is not known reliably; this incoming rule can never match"))
+            findings.append(
+                LSRulesFinding(
+                    kind: .note, path: path,
+                    message:
+                        "hostname and domain rules match only outgoing connections, because the remote name of an incoming connection is not known reliably; this incoming rule can never match"
+                ))
         }
         return rule
     }
@@ -214,7 +242,9 @@ struct LSRulesParser {
         for key in object.keys.sorted() where !known.contains(key) {
             let keyPath = path.isEmpty ? key : path + "." + key
             var message = "\"\(key)\" is not a key of the documented .lsrules format"
-            if key == "owner" { message += " (the process owner me/system/anyone exists in the app, but has no documented file key; Rule.userID is an exact user ID)" }
+            if key == "owner" {
+                message += " (the process owner me/system/anyone exists in the app, but has no documented file key; Rule.userID is an exact user ID)"
+            }
             switch unknownKeys {
             case .reject: issue(keyPath, message)
             case .reportAndIgnore: findings.append(LSRulesFinding(kind: .unknownKey, path: keyPath, key: key, message: message + "; ignored"))
@@ -224,7 +254,10 @@ struct LSRulesParser {
 
     private mutating func string(_ object: [String: JSONValue], _ key: String, path: String) -> String? {
         guard let value = object[key] else { return nil }
-        guard case .string(let text) = value else { issue(path.isEmpty ? key : path + "." + key, "must be a string, found \(value.kindName)"); return nil }
+        guard case .string(let text) = value else {
+            issue(path.isEmpty ? key : path + "." + key, "must be a string, found \(value.kindName)")
+            return nil
+        }
         return text
     }
 
@@ -234,7 +267,10 @@ struct LSRulesParser {
         case .array(let items):
             var result: [String] = []
             for (index, item) in items.enumerated() {
-                guard case .string(let text) = item else { issue("\(path)[\(index)]", "must be a string, found \(item.kindName)"); return nil }
+                guard case .string(let text) = item else {
+                    issue("\(path)[\(index)]", "must be a string, found \(item.kindName)")
+                    return nil
+                }
                 result.append(text)
             }
             return result
@@ -245,7 +281,10 @@ struct LSRulesParser {
     }
 
     mutating func document(_ json: JSONValue) -> LSRulesDocument? {
-        guard case .object(let top) = json else { issue("", "the top level must be a JSON object, found \(json.kindName)"); return nil }
+        guard case .object(let top) = json else {
+            issue("", "the top level must be a JSON object, found \(json.kindName)")
+            return nil
+        }
         checkKeys(top, known: LSRulesSyntax.topLevelKeys, path: "")
         var document = LSRulesDocument()
         document.name = string(top, "name", path: "")
@@ -257,7 +296,9 @@ struct LSRulesParser {
         if let value = top["rules"] {
             if case .array(let items) = value {
                 for (index, item) in items.enumerated() { if let rule = rule(item, path: "rules[\(index)]") { document.rules.append(rule) } }
-            } else { issue("rules", "must be an array of rule dictionaries, found \(value.kindName)") }
+            } else {
+                issue("rules", "must be an array of rule dictionaries, found \(value.kindName)")
+            }
         }
         document.deniedDomains = shortForm(top["denied-remote-domains"], key: "denied-remote-domains") { LSRulesSyntax.canonicalHostname($0) }
         document.deniedHosts = shortForm(top["denied-remote-hosts"], key: "denied-remote-hosts") { LSRulesSyntax.canonicalHostname($0) }
@@ -269,22 +310,32 @@ struct LSRulesParser {
 
     private mutating func shortForm(_ value: JSONValue?, key: String, canonical: (String) -> String?) -> [String] {
         guard let value, let entries = stringArray(value, path: key, allowSingle: false) else { return [] }
-        var seen = Set<String>(), result: [String] = [], duplicates = 0
+        var seen = Set<String>()
+        var result: [String] = []
+        var duplicates = 0
         for (index, entry) in entries.enumerated() {
             guard let name = canonical(entry) else {
-                issue("\(key)[\(index)]", "\"\(entry)\" is not a valid \(key.hasSuffix("domains") ? "domain name" : "hostname") (letters, digits, hyphens or underscores, internationalised names are converted to punycode; give IP addresses in denied-remote-addresses)")
+                issue(
+                    "\(key)[\(index)]",
+                    "\"\(entry)\" is not a valid \(key.hasSuffix("domains") ? "domain name" : "hostname") (letters, digits, hyphens or underscores, internationalised names are converted to punycode; give IP addresses in denied-remote-addresses)"
+                )
                 continue
             }
             if seen.insert(name).inserted { result.append(name) } else { duplicates += 1 }
         }
-        if duplicates > 0 { findings.append(LSRulesFinding(kind: .duplicate, path: key, message: "\(duplicates) repeated entr\(duplicates == 1 ? "y" : "ies") ignored")) }
+        if duplicates > 0 {
+            findings.append(LSRulesFinding(kind: .duplicate, path: key, message: "\(duplicates) repeated entr\(duplicates == 1 ? "y" : "ies") ignored"))
+        }
         return result.sorted()
     }
 
     private mutating func shortAddresses(_ value: JSONValue?) -> [String] {
         let key = "denied-remote-addresses"
         guard let value, let entries = stringArray(value, path: key, allowSingle: false) else { return [] }
-        var seen = Set<IPAddressSet.Interval>(), result: [IPAddressSet.Interval] = [], duplicates = 0, cidr = 0
+        var seen = Set<IPAddressSet.Interval>()
+        var result: [IPAddressSet.Interval] = []
+        var duplicates = 0
+        var cidr = 0
         for (index, entry) in entries.enumerated() {
             do {
                 let interval = try LSRulesSyntax.parseSpecification(entry)
@@ -292,41 +343,75 @@ struct LSRulesParser {
                 if seen.insert(interval).inserted { result.append(interval) } else { duplicates += 1 }
             } catch { issue("\(key)[\(index)]", "\(error)") }
         }
-        if duplicates > 0 { findings.append(LSRulesFinding(kind: .duplicate, path: key, message: "\(duplicates) repeated entr\(duplicates == 1 ? "y" : "ies") ignored")) }
-        if cidr > 0 { findings.append(LSRulesFinding(kind: .extensionSyntax, path: key, message: "\(cidr) CIDR entr\(cidr == 1 ? "y" : "ies") accepted although the documentation describes only single addresses and dash ranges; stored as inclusive ranges")) }
+        if duplicates > 0 {
+            findings.append(LSRulesFinding(kind: .duplicate, path: key, message: "\(duplicates) repeated entr\(duplicates == 1 ? "y" : "ies") ignored"))
+        }
+        if cidr > 0 {
+            findings.append(
+                LSRulesFinding(
+                    kind: .extensionSyntax, path: key,
+                    message:
+                        "\(cidr) CIDR entr\(cidr == 1 ? "y" : "ies") accepted although the documentation describes only single addresses and dash ranges; stored as inclusive ranges"
+                ))
+        }
         return result.sorted(by: LSRulesSyntax.intervalPrecedes).map(LSRulesSyntax.intervalString)
     }
 
     // Rules
 
     private mutating func rule(_ value: JSONValue, path: String) -> LSRulesRule? {
-        guard case .object(let object) = value else { issue(path, "must be a dictionary, found \(value.kindName)"); return nil }
+        guard case .object(let object) = value else {
+            issue(path, "must be a dictionary, found \(value.kindName)")
+            return nil
+        }
         let before = issues.count
         checkKeys(object, known: LSRulesSyntax.ruleKeys, path: path)
         var rule = LSRulesRule()
 
         if let text = string(object, "process", path: path) {
-            if text == "any" { rule.process = .any }
-            else if let problem = LSRulesSyntax.processProblem(text) { issue(path + ".process", "\"\(text)\": \(problem)") }
-            else { rule.process = .identifier(text) }
-        } else if object["process"] == nil { issue(path + ".process", "missing; use \"any\" to match every process") }
+            if text == "any" {
+                rule.process = .any
+            } else if let problem = LSRulesSyntax.processProblem(text) {
+                issue(path + ".process", "\"\(text)\": \(problem)")
+            } else {
+                rule.process = .identifier(text)
+            }
+        } else if object["process"] == nil {
+            issue(path + ".process", "missing; use \"any\" to match every process")
+        }
 
         if let text = string(object, "via", path: path) {
-            if text == "any" { issue(path + ".via", "\"any\" is not a helper path; omit the key instead") }
-            else if let problem = LSRulesSyntax.processProblem(text) { issue(path + ".via", "\"\(text)\": \(problem)") }
-            else { rule.via = text }
+            if text == "any" {
+                issue(path + ".via", "\"any\" is not a helper path; omit the key instead")
+            } else if let problem = LSRulesSyntax.processProblem(text) {
+                issue(path + ".via", "\"\(text)\": \(problem)")
+            } else {
+                rule.via = text
+            }
         }
 
         rule.remote = remote(object, path: path)
 
         if let text = string(object, "direction", path: path) {
-            if let direction = Direction(rawValue: text) { rule.direction = direction } else { issue(path + ".direction", "\"\(text)\" is not \"incoming\" or \"outgoing\"") }
+            if let direction = Direction(rawValue: text) {
+                rule.direction = direction
+            } else {
+                issue(path + ".direction", "\"\(text)\" is not \"incoming\" or \"outgoing\"")
+            }
         }
         if let text = string(object, "action", path: path) {
-            if let action = Action(rawValue: text) { rule.action = action } else { issue(path + ".action", "\"\(text)\" is not \"allow\", \"deny\" or \"ask\"") }
+            if let action = Action(rawValue: text) {
+                rule.action = action
+            } else {
+                issue(path + ".action", "\"\(text)\" is not \"allow\", \"deny\" or \"ask\"")
+            }
         }
         if let text = string(object, "priority", path: path) {
-            if let priority = LSRulesPriority(rawValue: text) { rule.priority = priority } else { issue(path + ".priority", "\"\(text)\" is not \"regular\" or \"high\"") }
+            if let priority = LSRulesPriority(rawValue: text) {
+                rule.priority = priority
+            } else {
+                issue(path + ".priority", "\"\(text)\" is not \"regular\" or \"high\"")
+            }
         }
         if let flag = object["disabled"] {
             if case .bool(let disabled) = flag { rule.disabled = disabled } else { issue(path + ".disabled", "must be a boolean, found \(flag.kindName)") }
@@ -335,7 +420,10 @@ struct LSRulesParser {
             do {
                 rule.ports = try LSRulesSyntax.parsePorts(text)
                 if let ports = rule.ports, LSRulesSyntax.portsString(ports).filter({ $0 != " " }) != text.filter({ $0 != " " }) {
-                    findings.append(LSRulesFinding(kind: .normalized, path: path + ".ports", key: "ports", message: "\"\(text)\" stored as \"\(LSRulesSyntax.portsString(ports))\" (sorted, overlaps merged)"))
+                    findings.append(
+                        LSRulesFinding(
+                            kind: .normalized, path: path + ".ports", key: "ports",
+                            message: "\"\(text)\" stored as \"\(LSRulesSyntax.portsString(ports))\" (sorted, overlaps merged)"))
                 }
             } catch { issue(path + ".ports", "\(error)") }
         }
@@ -349,13 +437,20 @@ struct LSRulesParser {
     private mutating func remote(_ object: [String: JSONValue], path: String) -> LSRulesRemote {
         let present = LSRulesSyntax.remoteKeys.filter { object[$0] != nil }
         guard present.count == 1, let key = present.first, let value = object[key] else {
-            issue(path, present.isEmpty ? "no remote endpoint; give exactly one of remote, remote-hosts, remote-domains, remote-addresses" : "more than one remote endpoint key (\(present.joined(separator: ", "))); give exactly one")
+            issue(
+                path,
+                present.isEmpty
+                    ? "no remote endpoint; give exactly one of remote, remote-hosts, remote-domains, remote-addresses"
+                    : "more than one remote endpoint key (\(present.joined(separator: ", "))); give exactly one")
             return .any
         }
         let keyPath = path + "." + key
         switch key {
         case "remote":
-            guard case .string(let text) = value else { issue(keyPath, "must be a string, found \(value.kindName)"); return .any }
+            guard case .string(let text) = value else {
+                issue(keyPath, "must be a string, found \(value.kindName)")
+                return .any
+            }
             switch text {
             case "any": return .any
             case "local-net": return .localNet
@@ -363,10 +458,15 @@ struct LSRulesParser {
             case "broadcast": return .broadcast
             case "bonjour": return .bonjour
             case "bpf": return .bpf
-            default: issue(keyPath, "\"\(text)\" is not one of any, local-net, multicast, broadcast, bonjour, bpf"); return .any
+            default:
+                issue(keyPath, "\"\(text)\" is not one of any, local-net, multicast, broadcast, bonjour, bpf")
+                return .any
             }
         case "remote-addresses":
-            guard case .string(let text) = value else { issue(keyPath, "must be a string, found \(value.kindName)"); return .any }
+            guard case .string(let text) = value else {
+                issue(keyPath, "must be a string, found \(value.kindName)")
+                return .any
+            }
             var intervals: [IPAddressSet.Interval] = []
             for (index, spec) in text.split(separator: ",", omittingEmptySubsequences: false).enumerated() {
                 do { intervals.append(try LSRulesSyntax.parseSpecification(String(spec))) } catch { issue(keyPath, "entry \(index + 1): \(error)") }
@@ -374,26 +474,39 @@ struct LSRulesParser {
             guard !intervals.isEmpty, let set = try? IPAddressSet(intervals.map(LSRulesSyntax.intervalString)) else { return .any }
             let canonical = set.intervals.map(LSRulesSyntax.intervalString)
             if text.contains("/") {
-                findings.append(LSRulesFinding(kind: .extensionSyntax, path: keyPath, key: "remote-addresses", message: "CIDR notation is not described by the documentation; accepted and stored as an inclusive range"))
+                findings.append(
+                    LSRulesFinding(
+                        kind: .extensionSyntax, path: keyPath, key: "remote-addresses",
+                        message: "CIDR notation is not described by the documentation; accepted and stored as an inclusive range"))
             }
             if canonical.joined(separator: ",") != text.filter({ $0 != " " }) {
-                findings.append(LSRulesFinding(kind: .normalized, path: keyPath, key: "remote-addresses", message: "\"\(text)\" stored as \"\(canonical.joined(separator: ", "))\" (ordered, overlapping and adjacent ranges merged)"))
+                findings.append(
+                    LSRulesFinding(
+                        kind: .normalized, path: keyPath, key: "remote-addresses",
+                        message: "\"\(text)\" stored as \"\(canonical.joined(separator: ", "))\" (ordered, overlapping and adjacent ranges merged)"))
             }
             return .addresses(canonical)
         default:
             guard let names = stringArray(value, path: keyPath, allowSingle: true) else { return .any }
-            guard !names.isEmpty else { issue(keyPath, "must not be empty"); return .any }
+            guard !names.isEmpty else {
+                issue(keyPath, "must not be empty")
+                return .any
+            }
             var canonical: [String] = []
             for (index, name) in names.enumerated() {
                 guard let normalized = LSRulesSyntax.canonicalHostname(name) else {
-                    issue(names.count == 1 && value.kindName == "string" ? keyPath : "\(keyPath)[\(index)]", "\"\(name)\" is not a valid \(key == "remote-domains" ? "domain name" : "hostname") (letters, digits, hyphens or underscores, internationalised names are converted to punycode; give IP addresses in remote-addresses)")
+                    issue(
+                        names.count == 1 && value.kindName == "string" ? keyPath : "\(keyPath)[\(index)]",
+                        "\"\(name)\" is not a valid \(key == "remote-domains" ? "domain name" : "hostname") (letters, digits, hyphens or underscores, internationalised names are converted to punycode; give IP addresses in remote-addresses)"
+                    )
                     continue
                 }
                 canonical.append(normalized)
             }
             let unique = Array(Set(canonical)).sorted()
             if unique.count != canonical.count {
-                findings.append(LSRulesFinding(kind: .duplicate, path: keyPath, key: key, message: "\(canonical.count - unique.count) repeated name(s) ignored"))
+                findings.append(
+                    LSRulesFinding(kind: .duplicate, path: keyPath, key: key, message: "\(canonical.count - unique.count) repeated name(s) ignored"))
             }
             if unique.count == canonical.count, unique != names {
                 findings.append(LSRulesFinding(kind: .normalized, path: keyPath, key: key, message: "names stored lowercase without trailing dot, sorted"))

@@ -7,7 +7,10 @@ import Darwin
 public struct LSRulesIssue: Equatable, Codable, Sendable, CustomStringConvertible {
     public var path: String
     public var message: String
-    public init(path: String, message: String) { self.path = path; self.message = message }
+    public init(path: String, message: String) {
+        self.path = path
+        self.message = message
+    }
     public var description: String { path.isEmpty ? message : "\(path): \(message)" }
 }
 
@@ -21,7 +24,8 @@ public enum LSRulesError: Error, CustomStringConvertible, Sendable {
     public var description: String {
         switch self {
         case .syntax(let message): message
-        case .invalid(let issues): "Invalid .lsrules input (\(issues.count) problem\(issues.count == 1 ? "" : "s")):\n" + issues.map { "  - \($0)" }.joined(separator: "\n")
+        case .invalid(let issues):
+            "Invalid .lsrules input (\(issues.count) problem\(issues.count == 1 ? "" : "s")):\n" + issues.map { "  - \($0)" }.joined(separator: "\n")
         case .lossy(let findings): "Information would be lost (\(findings.count)):\n" + findings.map { "  - \($0)" }.joined(separator: "\n")
         }
     }
@@ -54,7 +58,11 @@ public struct LSRulesFinding: Equatable, Codable, Sendable, CustomStringConverti
     public var message: String
     public var ruleSkipped: Bool
     public init(kind: Kind, path: String, key: String? = nil, message: String, ruleSkipped: Bool = false) {
-        self.kind = kind; self.path = path; self.key = key; self.message = message; self.ruleSkipped = ruleSkipped
+        self.kind = kind
+        self.path = path
+        self.key = key
+        self.message = message
+        self.ruleSkipped = ruleSkipped
     }
     public var isLoss: Bool { [.unknownKey, .unsupported, .lossy, .omittedRule].contains(kind) }
     public var description: String { "[\(kind.rawValue)] \(path): \(message)" }
@@ -104,7 +112,10 @@ public enum LSRulesPriority: String, Equatable, Sendable { case regular, high }
 public struct LSRulesPortRange: Equatable, Sendable {
     public var lower: UInt16
     public var upper: UInt16
-    public init(_ lower: UInt16, _ upper: UInt16? = nil) { self.lower = lower; self.upper = upper ?? lower }
+    public init(_ lower: UInt16, _ upper: UInt16? = nil) {
+        self.lower = lower
+        self.upper = upper ?? lower
+    }
 }
 
 /// One entry of the `rules` array after strict validation. Defaults documented by the format are applied
@@ -122,8 +133,20 @@ public struct LSRulesRule: Equatable, Sendable {
     /// IP protocol number 1...255; nil means any protocol.
     public var protocolNumber: UInt8?
     public var notes: String?
-    public init(process: LSRulesProcess = .any, via: String? = nil, remote: LSRulesRemote = .any, direction: Direction = .outgoing, action: Action = .ask, priority: LSRulesPriority = .regular, disabled: Bool = false, ports: [LSRulesPortRange]? = nil, protocolNumber: UInt8? = nil, notes: String? = nil) {
-        self.process = process; self.via = via; self.remote = remote; self.direction = direction; self.action = action; self.priority = priority; self.disabled = disabled; self.ports = ports; self.protocolNumber = protocolNumber; self.notes = notes
+    public init(
+        process: LSRulesProcess = .any, via: String? = nil, remote: LSRulesRemote = .any, direction: Direction = .outgoing, action: Action = .ask,
+        priority: LSRulesPriority = .regular, disabled: Bool = false, ports: [LSRulesPortRange]? = nil, protocolNumber: UInt8? = nil, notes: String? = nil
+    ) {
+        self.process = process
+        self.via = via
+        self.remote = remote
+        self.direction = direction
+        self.action = action
+        self.priority = priority
+        self.disabled = disabled
+        self.ports = ports
+        self.protocolNumber = protocolNumber
+        self.notes = notes
     }
 }
 
@@ -136,18 +159,35 @@ public struct LSRulesDocument: Equatable, Sendable {
     public var deniedHosts: [String]
     public var deniedAddresses: [String]
     public var deniedNotes: String?
-    public init(name: String? = nil, description: String? = nil, rules: [LSRulesRule] = [], deniedDomains: [String] = [], deniedHosts: [String] = [], deniedAddresses: [String] = [], deniedNotes: String? = nil) {
-        self.name = name; self.description = description; self.rules = rules; self.deniedDomains = deniedDomains; self.deniedHosts = deniedHosts; self.deniedAddresses = deniedAddresses; self.deniedNotes = deniedNotes
+    public init(
+        name: String? = nil, description: String? = nil, rules: [LSRulesRule] = [], deniedDomains: [String] = [], deniedHosts: [String] = [],
+        deniedAddresses: [String] = [], deniedNotes: String? = nil
+    ) {
+        self.name = name
+        self.description = description
+        self.rules = rules
+        self.deniedDomains = deniedDomains
+        self.deniedHosts = deniedHosts
+        self.deniedAddresses = deniedAddresses
+        self.deniedNotes = deniedNotes
     }
 }
 
 // MARK: - Syntax helpers shared by importer and exporter
 
 enum LSRulesSyntax {
-    static let topLevelKeys: Set<String> = ["name", "description", "rules", "denied-remote-domains", "denied-remote-hosts", "denied-remote-addresses", "denied-remote-notes"]
-    static let ruleKeys: Set<String> = ["process", "via", "remote", "remote-hosts", "remote-domains", "remote-addresses", "direction", "action", "priority", "disabled", "ports", "protocol", "notes"]
-    static let keyOrder = ["name", "description", "rules", "denied-remote-domains", "denied-remote-hosts", "denied-remote-addresses", "denied-remote-notes",
-                           "process", "via", "remote", "remote-hosts", "remote-domains", "remote-addresses", "direction", "action", "priority", "disabled", "ports", "protocol", "notes"]
+    static let topLevelKeys: Set<String> = [
+        "name", "description", "rules", "denied-remote-domains", "denied-remote-hosts", "denied-remote-addresses", "denied-remote-notes"
+    ]
+    static let ruleKeys: Set<String> = [
+        "process", "via", "remote", "remote-hosts", "remote-domains", "remote-addresses", "direction", "action", "priority", "disabled", "ports", "protocol",
+        "notes"
+    ]
+    static let keyOrder = [
+        "name", "description", "rules", "denied-remote-domains", "denied-remote-hosts", "denied-remote-addresses", "denied-remote-notes",
+        "process", "via", "remote", "remote-hosts", "remote-domains", "remote-addresses", "direction", "action", "priority", "disabled", "ports", "protocol",
+        "notes"
+    ]
     static let remoteKeys = ["remote", "remote-hosts", "remote-domains", "remote-addresses"]
     static let placeholder = "%REMOTE%"
 
@@ -198,16 +238,23 @@ enum LSRulesSyntax {
         let text = spec.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { throw PolicyError.invalid("empty address entry") }
         // Hex digits, dots, colons, dash and slash only: rejects non-ASCII digits and IPv6 zone IDs ("%en0"), which would otherwise lose their scope silently.
-        guard text.unicodeScalars.allSatisfy({ $0.isASCII && ($0.properties.isASCIIHexDigit || ".:-/ ".unicodeScalars.contains($0)) }) else { throw PolicyError.invalid("\"\(text)\" contains characters that are not part of an address, range or prefix") }
+        guard text.unicodeScalars.allSatisfy({ $0.isASCII && ($0.properties.isASCIIHexDigit || ".:-/ ".unicodeScalars.contains($0)) }) else {
+            throw PolicyError.invalid("\"\(text)\" contains characters that are not part of an address, range or prefix")
+        }
         if text.contains("/") {
             let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count == 2, let base = IPAddress(String(parts[0])) else { throw PolicyError.invalid("\"\(text)\" is not an address with a prefix length") }
-            guard !parts[1].isEmpty, parts[1].allSatisfy(\.isASCII), parts[1].allSatisfy(\.isNumber), let prefix = Int(parts[1]), prefix <= base.bytes.count * 8 else {
+            guard parts.count == 2, let base = IPAddress(String(parts[0])) else {
+                throw PolicyError.invalid("\"\(text)\" is not an address with a prefix length")
+            }
+            guard !parts[1].isEmpty, parts[1].allSatisfy(\.isASCII), parts[1].allSatisfy(\.isNumber), let prefix = Int(parts[1]), prefix <= base.bytes.count * 8
+            else {
                 throw PolicyError.invalid("prefix length in \"\(text)\" is outside 0...\(base.bytes.count * 8)")
             }
         } else if text.contains("-") {
             let parts = text.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2, let low = IPAddress(parts[0]), let high = IPAddress(parts[1]) else { throw PolicyError.invalid("\"\(text)\" is not two addresses separated by a dash") }
+            guard parts.count == 2, let low = IPAddress(parts[0]), let high = IPAddress(parts[1]) else {
+                throw PolicyError.invalid("\"\(text)\" is not two addresses separated by a dash")
+            }
             guard low.bytes.count == high.bytes.count else { throw PolicyError.invalid("range \"\(text)\" mixes IPv4 and IPv6") }
             guard !high.bytes.lexicographicallyPrecedes(low.bytes) else { throw PolicyError.invalid("range \"\(text)\" ends before it starts") }
         } else if IPAddress(text) == nil {
@@ -224,14 +271,18 @@ enum LSRulesSyntax {
         var ranges: [LSRulesPortRange] = []
         for item in trimmed.split(separator: ",", omittingEmptySubsequences: false) {
             let bounds = item.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard (1...2).contains(bounds.count) else { throw PolicyError.invalid("\"\(item.trimmingCharacters(in: .whitespaces))\" is not a port or port range") }
+            guard (1...2).contains(bounds.count) else {
+                throw PolicyError.invalid("\"\(item.trimmingCharacters(in: .whitespaces))\" is not a port or port range")
+            }
             let numbers = try bounds.map { part -> UInt16 in
                 guard !part.isEmpty, part.utf8.count <= 5, part.utf8.allSatisfy({ (48...57).contains($0) }), let number = UInt16(part) else {
                     throw PolicyError.invalid("\"\(part)\" is not a port number in 0...65535")
                 }
                 return number
             }
-            guard numbers[0] <= numbers[numbers.count - 1] else { throw PolicyError.invalid("port range \"\(item.trimmingCharacters(in: .whitespaces))\" ends before it starts") }
+            guard numbers[0] <= numbers[numbers.count - 1] else {
+                throw PolicyError.invalid("port range \"\(item.trimmingCharacters(in: .whitespaces))\" ends before it starts")
+            }
             ranges.append(LSRulesPortRange(numbers[0], numbers[numbers.count - 1]))
         }
         return merge(ranges)
@@ -239,8 +290,11 @@ enum LSRulesSyntax {
     static func merge(_ ranges: [LSRulesPortRange]) -> [LSRulesPortRange] {
         var merged: [LSRulesPortRange] = []
         for range in ranges.sorted(by: { ($0.lower, $0.upper) < ($1.lower, $1.upper) }) {
-            if let last = merged.last, UInt32(range.lower) <= UInt32(last.upper) + 1 { merged[merged.count - 1].upper = max(last.upper, range.upper) }
-            else { merged.append(range) }
+            if let last = merged.last, UInt32(range.lower) <= UInt32(last.upper) + 1 {
+                merged[merged.count - 1].upper = max(last.upper, range.upper)
+            } else {
+                merged.append(range)
+            }
         }
         return merged
     }
@@ -254,7 +308,11 @@ enum LSRulesSyntax {
         let value = text.trimmingCharacters(in: .whitespaces)
         let number: UInt8
         if !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }) {
-            guard let parsed = UInt8(value) else { throw PolicyError.invalid("protocol number \"\(value)\" is outside 0...255 (the vendor would store a protocol above 255 as any protocol, so it is rejected instead of silently widened)") }
+            guard let parsed = UInt8(value) else {
+                throw PolicyError.invalid(
+                    "protocol number \"\(value)\" is outside 0...255 (the vendor would store a protocol above 255 as any protocol, so it is rejected instead of silently widened)"
+                )
+            }
             number = parsed
         } else if let named = LSRulesProtocolTable.numbersByName[value.lowercased()] {
             number = named
@@ -292,7 +350,10 @@ extension LSRulesDocument {
 extension LSRulesRule {
     func jsonValue() -> JSONValue {
         var object: [String: JSONValue] = [:]
-        switch process { case .any: object["process"] = .string("any"); case .identifier(let value): object["process"] = .string(value) }
+        switch process {
+        case .any: object["process"] = .string("any")
+        case .identifier(let value): object["process"] = .string(value)
+        }
         if let via { object["via"] = .string(via) }
         func names(_ list: [String]) -> JSONValue { list.count == 1 ? .string(list[0]) : .array(list.map { .string($0) }) }
         switch remote {

@@ -17,7 +17,8 @@ enum ExecutableIdentifyingProperty {
         if value.hasPrefix("appGroup.") { return value == macOSGroupKey || value == simulatorGroupKey }
         guard value.hasPrefix("identifier.") else { return false }
         let parts = value.dropFirst("identifier.".count).split(separator: "/", omittingEmptySubsequences: false)
-        return (2...3).contains(parts.count) && parts.allSatisfy { !$0.isEmpty && !$0.contains(where: \.isWhitespace) } && (parts.count == 2 || parts[2] == "simulator")
+        return (2...3).contains(parts.count) && parts.allSatisfy { !$0.isEmpty && !$0.contains(where: \.isWhitespace) }
+            && (parts.count == 2 || parts[2] == "simulator")
     }
     static func rank(_ pattern: IdentityPattern?) -> UInt8? {
         guard let pattern else { return 0 }

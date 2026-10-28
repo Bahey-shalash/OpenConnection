@@ -50,8 +50,16 @@ public enum StrictJSON {
         init(bytes: [UInt8]) { self.bytes = bytes }
 
         func error(_ message: String) -> LSRulesError {
-            var line = 1, column = 1
-            for byte in bytes[..<min(index, bytes.count)] { if byte == 10 { line += 1; column = 1 } else { column += 1 } }
+            var line = 1
+            var column = 1
+            for byte in bytes[..<min(index, bytes.count)] {
+                if byte == 10 {
+                    line += 1
+                    column = 1
+                } else {
+                    column += 1
+                }
+            }
             return .syntax("JSON syntax error at line \(line), column \(column): \(message)")
         }
         mutating func skipWhitespace() {
@@ -64,9 +72,15 @@ public enum StrictJSON {
             case UInt8(ascii: "{"): return try object(depth: depth)
             case UInt8(ascii: "["): return try array(depth: depth)
             case UInt8(ascii: "\""): return .string(try string())
-            case UInt8(ascii: "t"): try literal("true"); return .bool(true)
-            case UInt8(ascii: "f"): try literal("false"); return .bool(false)
-            case UInt8(ascii: "n"): try literal("null"); return .null
+            case UInt8(ascii: "t"):
+                try literal("true")
+                return .bool(true)
+            case UInt8(ascii: "f"):
+                try literal("false")
+                return .bool(false)
+            case UInt8(ascii: "n"):
+                try literal("null")
+                return .null
             case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"): return try number()
             default: throw error("unexpected character")
             }
@@ -82,9 +96,13 @@ public enum StrictJSON {
             let start = index
             if bytes[index] == UInt8(ascii: "-") { index += 1 }
             guard index < bytes.count else { throw error("incomplete number") }
-            if bytes[index] == UInt8(ascii: "0") { index += 1 }
-            else if (49...57).contains(bytes[index]) { while index < bytes.count, (48...57).contains(bytes[index]) { index += 1 } }
-            else { throw error("invalid number") }
+            if bytes[index] == UInt8(ascii: "0") {
+                index += 1
+            } else if (49...57).contains(bytes[index]) {
+                while index < bytes.count, (48...57).contains(bytes[index]) { index += 1 }
+            } else {
+                throw error("invalid number")
+            }
             if index < bytes.count, bytes[index] == UInt8(ascii: ".") {
                 index += 1
                 guard index < bytes.count, (48...57).contains(bytes[index]) else { throw error("digits required after decimal point") }
@@ -110,22 +128,31 @@ public enum StrictJSON {
                 case 97...102: digit = UInt32(byte) - 87
                 default: throw error("invalid hexadecimal digit in \\u escape")
                 }
-                result = result * 16 + digit; index += 1
+                result = result * 16 + digit
+                index += 1
             }
             return result
         }
         mutating func string() throws -> String {
-            index += 1 // opening quote
+            index += 1  // opening quote
             var out = [UInt8]()
             while true {
                 guard index < bytes.count else { throw error("unterminated string") }
                 let byte = bytes[index]
-                if byte == UInt8(ascii: "\"") { index += 1; return String(decoding: out, as: UTF8.self) }
+                if byte == UInt8(ascii: "\"") {
+                    index += 1
+                    return String(decoding: out, as: UTF8.self)
+                }
                 if byte < 0x20 { throw error("raw control character in string") }
-                if byte != UInt8(ascii: "\\") { out.append(byte); index += 1; continue }
+                if byte != UInt8(ascii: "\\") {
+                    out.append(byte)
+                    index += 1
+                    continue
+                }
                 index += 1
                 guard index < bytes.count else { throw error("unterminated escape") }
-                let escape = bytes[index]; index += 1
+                let escape = bytes[index]
+                index += 1
                 switch escape {
                 case UInt8(ascii: "\""): out.append(0x22)
                 case UInt8(ascii: "\\"): out.append(0x5C)
@@ -138,12 +165,16 @@ public enum StrictJSON {
                 case UInt8(ascii: "u"):
                     var scalar = try hex4()
                     if (0xD800...0xDBFF).contains(scalar) {
-                        guard index + 1 < bytes.count, bytes[index] == UInt8(ascii: "\\"), bytes[index + 1] == UInt8(ascii: "u") else { throw error("unpaired high surrogate") }
+                        guard index + 1 < bytes.count, bytes[index] == UInt8(ascii: "\\"), bytes[index + 1] == UInt8(ascii: "u") else {
+                            throw error("unpaired high surrogate")
+                        }
                         index += 2
                         let low = try hex4()
                         guard (0xDC00...0xDFFF).contains(low) else { throw error("invalid low surrogate") }
                         scalar = 0x10000 + ((scalar - 0xD800) << 10) + (low - 0xDC00)
-                    } else if (0xDC00...0xDFFF).contains(scalar) { throw error("unpaired low surrogate") }
+                    } else if (0xDC00...0xDFFF).contains(scalar) {
+                        throw error("unpaired low surrogate")
+                    }
                     guard let unicode = Unicode.Scalar(scalar) else { throw error("invalid code point") }
                     if unicode.value == 0 { throw error("NUL is not allowed in strings") }
                     out.append(contentsOf: Array(String(Character(unicode)).utf8))
@@ -155,14 +186,23 @@ public enum StrictJSON {
             index += 1
             var items: [JSONValue] = []
             skipWhitespace()
-            if index < bytes.count, bytes[index] == UInt8(ascii: "]") { index += 1; return .array(items) }
+            if index < bytes.count, bytes[index] == UInt8(ascii: "]") {
+                index += 1
+                return .array(items)
+            }
             while true {
                 skipWhitespace()
                 items.append(try value(depth: depth + 1))
                 skipWhitespace()
                 guard index < bytes.count else { throw error("unterminated array") }
-                if bytes[index] == UInt8(ascii: ",") { index += 1; continue }
-                if bytes[index] == UInt8(ascii: "]") { index += 1; return .array(items) }
+                if bytes[index] == UInt8(ascii: ",") {
+                    index += 1
+                    continue
+                }
+                if bytes[index] == UInt8(ascii: "]") {
+                    index += 1
+                    return .array(items)
+                }
                 throw error("expected ',' or ']'")
             }
         }
@@ -170,7 +210,10 @@ public enum StrictJSON {
             index += 1
             var members: [String: JSONValue] = [:]
             skipWhitespace()
-            if index < bytes.count, bytes[index] == UInt8(ascii: "}") { index += 1; return .object(members) }
+            if index < bytes.count, bytes[index] == UInt8(ascii: "}") {
+                index += 1
+                return .object(members)
+            }
             while true {
                 skipWhitespace()
                 guard index < bytes.count, bytes[index] == UInt8(ascii: "\"") else { throw error("expected a string key") }
@@ -183,8 +226,14 @@ public enum StrictJSON {
                 members[key] = try value(depth: depth + 1)
                 skipWhitespace()
                 guard index < bytes.count else { throw error("unterminated object") }
-                if bytes[index] == UInt8(ascii: ",") { index += 1; continue }
-                if bytes[index] == UInt8(ascii: "}") { index += 1; return .object(members) }
+                if bytes[index] == UInt8(ascii: ",") {
+                    index += 1
+                    continue
+                }
+                if bytes[index] == UInt8(ascii: "}") {
+                    index += 1
+                    return .object(members)
+                }
                 throw error("expected ',' or '}'")
             }
         }
@@ -194,7 +243,8 @@ public enum StrictJSON {
 extension JSONValue {
     /// Deterministic text. Keys listed in `keyOrder` come first in that order, the rest alphabetically.
     func serialized(keyOrder: [String] = [], indent: Int = 0) -> String {
-        let pad = String(repeating: "  ", count: indent + 1), closePad = String(repeating: "  ", count: indent)
+        let pad = String(repeating: "  ", count: indent + 1)
+        let closePad = String(repeating: "  ", count: indent)
         switch self {
         case .null: return "null"
         case .bool(let value): return value ? "true" : "false"
@@ -214,7 +264,8 @@ extension JSONValue {
                 default: return lhs < rhs
                 }
             }
-            return "{\n" + keys.map { pad + Self.quote($0) + ": " + members[$0]!.serialized(keyOrder: keyOrder, indent: indent + 1) }.joined(separator: ",\n") + "\n" + closePad + "}"
+            return "{\n" + keys.map { pad + Self.quote($0) + ": " + members[$0]!.serialized(keyOrder: keyOrder, indent: indent + 1) }.joined(separator: ",\n")
+                + "\n" + closePad + "}"
         }
     }
     static func quote(_ text: String) -> String {

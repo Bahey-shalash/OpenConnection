@@ -15,8 +15,9 @@ public struct DNSName: Hashable, Sendable {
         for label in labels {
             let bytes = Array(label)
             guard !bytes.isEmpty, bytes.first != 45, bytes.last != 45,
-                  bytes.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }),
-                  let part = String(data: label, encoding: .ascii) else { return nil }
+                bytes.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }),
+                let part = String(data: label, encoding: .ascii)
+            else { return nil }
             parts.append(part)
         }
         return parts.joined(separator: ".")
@@ -74,8 +75,12 @@ public enum DNSWireParser {
         guard data.count >= 12 else { throw DNSWireError.truncated }
         guard data.count <= 65_535 else { throw DNSWireError.invalidHeader }
         var reader = DNSReader(bytes: Array(data))
-        let id = try reader.u16(), flags = try reader.u16()
-        let questionCount = Int(try reader.u16()), answerCount = Int(try reader.u16()), authorityCount = Int(try reader.u16()), additionalCount = Int(try reader.u16())
+        let id = try reader.u16()
+        let flags = try reader.u16()
+        let questionCount = Int(try reader.u16())
+        let answerCount = Int(try reader.u16())
+        let authorityCount = Int(try reader.u16())
+        let additionalCount = Int(try reader.u16())
         guard questionCount <= 128, answerCount + authorityCount + additionalCount <= 4096 else { throw DNSWireError.excessiveRecords }
         var questions: [DNSQuestion] = []
         for _ in 0..<questionCount {
@@ -87,7 +92,9 @@ public enum DNSWireParser {
             for _ in 0..<count { result.append(try reader.record()) }
             return result
         }
-        let answers = try records(answerCount), authorities = try records(authorityCount), additionals = try records(additionalCount)
+        let answers = try records(answerCount)
+        let authorities = try records(authorityCount)
+        let additionals = try records(additionalCount)
         guard reader.offset == data.count else { throw DNSWireError.trailingBytes }
         return DNSMessage(transactionID: id, flags: flags, questions: questions, answers: answers, authorities: authorities, additionals: additionals)
     }
@@ -111,11 +118,15 @@ private struct DNSReader {
         return UInt16(bytes[offset]) << 8 | UInt16(bytes[offset + 1])
     }
     mutating func u32() throws -> UInt32 {
-        let high = try u16(), low = try u16()
+        let high = try u16()
+        let low = try u16()
         return UInt32(high) << 16 | UInt32(low)
     }
     mutating func name() throws -> DNSName {
-        var cursor = offset, consumedEnd: Int?, labels: [Data] = [], visited: Set<Int> = []
+        var cursor = offset
+        var consumedEnd: Int?
+        var labels: [Data] = []
+        var visited: Set<Int> = []
         var wireLength = 1
         for _ in 0..<256 {
             guard cursor < bytes.count else { throw DNSWireError.truncated }
@@ -145,7 +156,11 @@ private struct DNSReader {
         throw DNSWireError.compressionLoop
     }
     mutating func record() throws -> DNSResourceRecord {
-        let owner = try name(), type = try u16(), recordClass = try u16(), ttl = try u32(), length = Int(try u16())
+        let owner = try name()
+        let type = try u16()
+        let recordClass = try u16()
+        let ttl = try u32()
+        let length = Int(try u16())
         let end = offset + length
         guard end <= bytes.count else { throw DNSWireError.truncated }
         let value: DNSRecordValue
@@ -157,10 +172,15 @@ private struct DNSReader {
         case 5:
             value = .cname(try name())
         case 6:
-            let primary = try name(), mailbox = try name()
-            value = .soa(DNSSOA(primaryServer: primary, responsibleMailbox: mailbox, serial: try u32(), refresh: try u32(), retry: try u32(), expire: try u32(), minimum: try u32()))
+            let primary = try name()
+            let mailbox = try name()
+            value = .soa(
+                DNSSOA(
+                    primaryServer: primary, responsibleMailbox: mailbox, serial: try u32(), refresh: try u32(), retry: try u32(), expire: try u32(),
+                    minimum: try u32()))
         default:
-            value = .opaque(Data(bytes[offset..<end])); offset = end
+            value = .opaque(Data(bytes[offset..<end]))
+            offset = end
         }
         guard offset == end else { throw DNSWireError.invalidRecordLength }
         return DNSResourceRecord(name: owner, type: type, recordClass: recordClass, ttl: ttl, value: value)

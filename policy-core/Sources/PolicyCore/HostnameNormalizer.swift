@@ -14,7 +14,8 @@ public enum HostnameNormalizer {
     public enum TrailingDot: Sendable { case significant, stripOne }
 
     /// Human-readable record of the mapping options in effect.
-    public static let profile = "IDNA-2003 style: NFKC, lowercase with sharp-s and final-sigma folds, U+3002/U+FF0E/U+FF61 as '.', nameprep map-to-nothing characters removed, no bidi checks; trailing dot significant unless stripOne is requested"
+    public static let profile =
+        "IDNA-2003 style: NFKC, lowercase with sharp-s and final-sigma folds, U+3002/U+FF0E/U+FF61 as '.', nameprep map-to-nothing characters removed, no bidi checks; trailing dot significant unless stripOne is requested"
     public static let maximumNameBytes = 253
     public static let maximumLabelBytes = 63
 
@@ -25,7 +26,9 @@ public enum HostnameNormalizer {
         for scalar in input.precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars {
             switch scalar.value {
             case 0x3002, 0xFF61, 0xFF0E: mapped.append(".")
-            case 0x00DF: mapped.append("s"); mapped.append("s")
+            case 0x00DF:
+                mapped.append("s")
+                mapped.append("s")
             case 0x03C2: mapped.append("\u{03C3}")
             case 0x00AD, 0x034F, 0x1806, 0x180B...0x180D, 0x200B...0x200D, 0x2060, 0xFE00...0xFE0F, 0xFEFF: continue
             default: mapped.append(scalar)
@@ -33,7 +36,10 @@ public enum HostnameNormalizer {
         }
         var text = String(mapped)
         var rootDot = false
-        if text.hasSuffix(".") { text.removeLast(); rootDot = trailingDot == .significant }
+        if text.hasSuffix(".") {
+            text.removeLast()
+            rootDot = trailingDot == .significant
+        }
         guard !text.isEmpty else { return nil }
         var labels: [String] = []
         for part in text.split(separator: ".", omittingEmptySubsequences: false) {
@@ -55,7 +61,8 @@ public enum HostnameNormalizer {
             encoded = "xn--" + puny
         }
         guard !encoded.isEmpty, encoded.utf8.count <= maximumLabelBytes, encoded.first != "-", encoded.last != "-",
-              encoded.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
+            encoded.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 })
+        else { return nil }
         return encoded
     }
 }
@@ -69,17 +76,21 @@ enum Punycode {
         let basicCount = output.count
         var handled = basicCount
         if basicCount > 0 { output.append(UInt8(ascii: "-")) }
-        var n = initialN, delta = 0, bias = initialBias
+        var n = initialN
+        var delta = 0
+        var bias = initialBias
         while handled < input.count {
             guard let next = input.map({ Int($0.value) }).filter({ $0 >= n }).min() else { return nil }
             let (product, overflow) = (next - n).multipliedReportingOverflow(by: handled + 1)
             guard !overflow else { return nil }
-            delta += product; n = next
+            delta += product
+            n = next
             for scalar in input {
                 let value = Int(scalar.value)
                 if value < n { delta += 1 }
                 if value == n {
-                    var q = delta, k = base
+                    var q = delta
+                    var k = base
                     while true {
                         let t = k <= bias ? tMin : (k >= bias + tMax ? tMax : k - bias)
                         if q < t { break }
@@ -89,10 +100,12 @@ enum Punycode {
                     }
                     output.append(digit(q))
                     bias = adapt(delta, handled + 1, handled == basicCount)
-                    delta = 0; handled += 1
+                    delta = 0
+                    handled += 1
                 }
             }
-            delta += 1; n += 1
+            delta += 1
+            n += 1
         }
         return String(decoding: output, as: UTF8.self)
     }
@@ -102,7 +115,10 @@ enum Punycode {
         var d = first ? delta / damp : delta / 2
         d += d / points
         var k = 0
-        while d > ((base - tMin) * tMax) / 2 { d /= base - tMin; k += base }
+        while d > ((base - tMin) * tMax) / 2 {
+            d /= base - tMin
+            k += base
+        }
         return k + (base - tMin + 1) * d / (d + skew)
     }
 }

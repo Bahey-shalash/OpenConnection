@@ -5,7 +5,10 @@ public struct DNSBlockDecision: Equatable, Sendable {
     public let ruleID: String
     /// The blocklist (or rule group) the rule belongs to; nil for an ungrouped rule.
     public let groupID: String?
-    public init(ruleID: String, groupID: String?) { self.ruleID = ruleID; self.groupID = groupID }
+    public init(ruleID: String, groupID: String?) {
+        self.ruleID = ruleID
+        self.groupID = groupID
+    }
 }
 
 /// Decides whether the DNS proxy may answer a name itself instead of resolving it. Clone-only feature; the vendor product blocks the
@@ -95,8 +98,9 @@ public struct DNSBlockMatcher: Sendable {
             if blocklist, let kind = rule.destination?.kind, let known = blocklistOutrankedBy[kind] { return known }
             // An error in the ranking keeps the override (conservative: the name is then resolved).
             let result = overrideRules.indices.filter { index in
-                blocklist ? (try? engine.blocklistHitReplaces(overrideRules[index], entry: rule)) != true
-                          : (try? engine.outranksForCertain(rule, overrideRules[index])) != true
+                blocklist
+                    ? (try? engine.blocklistHitReplaces(overrideRules[index], entry: rule)) != true
+                    : (try? engine.outranksForCertain(rule, overrideRules[index])) != true
             }
             if blocklist, let kind = rule.destination?.kind { blocklistOutrankedBy[kind] = result }
             return result
@@ -110,13 +114,19 @@ public struct DNSBlockMatcher: Sendable {
             case .allow:
                 // Any allow that names the destination keeps the name resolvable, whatever else it restricts.
                 for name in names {
-                    if destination.kind == .host { allowHosts[name, default: []].append(rule.lifetime) } else { allowDomains[name, default: []].append(rule.lifetime) }
+                    if destination.kind == .host {
+                        allowHosts[name, default: []].append(rule.lifetime)
+                    } else {
+                        allowDomains[name, default: []].append(rule.lifetime)
+                    }
                 }
             case .deny:
                 guard rule.ports == nil, rule.transport == nil, rule.protocolNumber == nil, rule.helper == nil, rule.profileID == nil,
-                      rule.direction == nil || rule.direction == .outgoing else { continue }
-                let entry = Entry(id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID,
-                                  lifetime: rule.lifetime, outrankedBy: outrankedBy(rule))
+                    rule.direction == nil || rule.direction == .outgoing
+                else { continue }
+                let entry = Entry(
+                    id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID,
+                    lifetime: rule.lifetime, outrankedBy: outrankedBy(rule))
                 for name in names {
                     if destination.kind == .host { denyHosts[name, default: []].append(entry) } else { denyDomains[name, default: []].append(entry) }
                 }
@@ -130,7 +140,9 @@ public struct DNSBlockMatcher: Sendable {
     /// - Parameter process: the process behind the query, resolved by the trusted adapter; nil when unknown, so rules naming a process do not apply.
     /// - Parameter userID: the effective user of the query; nil when unknown, so user-restricted rules do not apply.
     /// - Parameter now, bootID, loginSessionID: the facts lifetimes are checked against, as for a flow.
-    public func decision(name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date = Date(), bootID: String? = nil, loginSessionID: String? = nil) -> DNSBlockDecision? {
+    public func decision(
+        name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date = Date(), bootID: String? = nil, loginSessionID: String? = nil
+    ) -> DNSBlockDecision? {
         guard !isEmpty else { return nil }
         let normalized = HostnameNormalizer.aceName(name, trailingDot: trailingDot) ?? name.lowercased()
         let suffixes = Self.suffixes(of: normalized)
@@ -172,7 +184,8 @@ public struct DNSBlockMatcher: Sendable {
         return result
     }
 
-    private static func denyApplies(_ entry: Entry, _ process: ProcessIdentity?, _ userID: UInt32?, _ now: Date, _ bootID: String?, _ session: String?) -> Bool {
+    private static func denyApplies(_ entry: Entry, _ process: ProcessIdentity?, _ userID: UInt32?, _ now: Date, _ bootID: String?, _ session: String?) -> Bool
+    {
         if let wanted = entry.userID, wanted != userID { return false }
         if let pattern = entry.process {
             guard let process, PolicyEngine.patternMatches(pattern, process, permitUnknownTrust: true, ignoreTrust: false) else { return false }
@@ -180,7 +193,7 @@ public struct DNSBlockMatcher: Sendable {
         guard let lifetime = entry.lifetime else { return true }
         switch lifetime.kind {
         case .forever: return true
-        case .once: return false   // consumed per flow by the engine; a DNS query cannot consume it
+        case .once: return false  // consumed per flow by the engine; a DNS query cannot consume it
         case .untilDate: return lifetime.deadline.map { now <= $0 } ?? false
         case .untilProcessExit: return process?.instanceID != nil && lifetime.token == process?.instanceID
         case .untilLogout, .untilLogin: return session != nil && lifetime.token == session
@@ -190,8 +203,10 @@ public struct DNSBlockMatcher: Sendable {
 
     /// An allow or ask rule that may outrank a deny counts unless the query shows it cannot apply: another process or user, or a
     /// lifetime that has certainly ended. Trust is ignored as for an allow in the engine (conservative).
-    private static func overrideMayApply(_ override: Override, _ process: ProcessIdentity?, _ userID: UInt32?, _ now: Date, _ bootID: String?,
-                                         _ session: String?) -> Bool {
+    private static func overrideMayApply(
+        _ override: Override, _ process: ProcessIdentity?, _ userID: UInt32?, _ now: Date, _ bootID: String?,
+        _ session: String?
+    ) -> Bool {
         if let wanted = override.userID, let userID, wanted != userID { return false }
         if let pattern = override.process, let process, !PolicyEngine.patternMatches(pattern, process, permitUnknownTrust: true, ignoreTrust: true) {
             return false

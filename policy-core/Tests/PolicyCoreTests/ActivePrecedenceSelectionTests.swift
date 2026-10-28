@@ -5,11 +5,16 @@ import XCTest
 final class ActivePrecedenceSelectionTests: XCTestCase {
     private struct Corpus: Decodable { let cases: [Case] }
     private struct Case: Decodable {
-        let name: String; let rules: [Rule]; let groups: [RuleGroup]?
-        let expectedRuleID: String; let expectedAction: Action
+        let name: String
+        let rules: [Rule]
+        let groups: [RuleGroup]?
+        let expectedRuleID: String
+        let expectedAction: Action
     }
     private func flow() -> Flow {
-        Flow(id: "flow", process: ProcessIdentity(path: "/app", codeIdentifier: "example.app"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["api.example.com"])
+        Flow(
+            id: "flow", process: ProcessIdentity(path: "/app", codeIdentifier: "example.app"), userID: 501, direction: .outgoing, transport: .tcp,
+            remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["api.example.com"])
     }
     func testAddressedStaticSelectionCorpusInBothInputOrders() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "precedence-selection-cases", withExtension: "json", subdirectory: "Fixtures"))
@@ -26,7 +31,8 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
         }
     }
     func testEqualVerdictDoesNotInventStableIDWinner() throws {
-        var a = Rule(id: "a", action: .allow); a.hideFromMonitor = true
+        var a = Rule(id: "a", action: .allow)
+        a.hideFromMonitor = true
         let z = Rule(id: "z", action: .allow)
         for rules in [[a, z], [z, a]] {
             var engine = try PolicyEngine(policy: Policy(rules: rules))
@@ -42,8 +48,10 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
         }
     }
     func testUnknownExecutablePatternClassDoesNotBecomeCountOrIDTie() throws {
-        var path = Rule(id: "a-path", action: .allow); path.process = IdentityPattern(path: "/app")
-        var code = Rule(id: "z-code", action: .deny); code.process = IdentityPattern(codeIdentifier: "example.app")
+        var path = Rule(id: "a-path", action: .allow)
+        path.process = IdentityPattern(path: "/app")
+        var code = Rule(id: "z-code", action: .deny)
+        code.process = IdentityPattern(codeIdentifier: "example.app")
         for rules in [[path, code], [code, path]] {
             var engine = try PolicyEngine(policy: Policy(rules: rules, mode: .silentAllow))
             let result = engine.evaluate(flow())
@@ -54,7 +62,8 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
         }
     }
     func testMissingSignatureFactsDoNotFallThroughToSilentAllow() throws {
-        var rule = Rule(id: "trusted", action: .allow); rule.process = IdentityPattern(requireTrustedSignature: true)
+        var rule = Rule(id: "trusted", action: .allow)
+        rule.process = IdentityPattern(requireTrustedSignature: true)
         var engine = try PolicyEngine(policy: Policy(rules: [rule], mode: .silentAllow))
         let result = engine.evaluate(flow())
         XCTAssertEqual(result.action, .ask)
@@ -63,8 +72,10 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
     }
     func testKnownTrustedSignatureIsANormalCandidate() throws {
         // Parity row 6: with `signatureTrusted == true` the allow is an ordinary candidate (was: forced Ask).
-        var input = flow(); input.process.signatureTrusted = true
-        var rule = Rule(id: "trusted", action: .allow); rule.process = IdentityPattern(requireTrustedSignature: true)
+        var input = flow()
+        input.process.signatureTrusted = true
+        var rule = Rule(id: "trusted", action: .allow)
+        rule.process = IdentityPattern(requireTrustedSignature: true)
         var engine = try PolicyEngine(policy: Policy(rules: [rule]))
         let result = engine.evaluate(input)
         XCTAssertEqual(result.action, .allow)
@@ -72,9 +83,12 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
         XCTAssertNil(result.alternateRuleIDs)
     }
     func testPrimaryPresenceOutranksHelperPresenceWithoutGuessingPatternClass() throws {
-        var primary = Rule(id: "primary", action: .allow); primary.process = IdentityPattern(path: "/app")
-        var helper = Rule(id: "helper", action: .deny); helper.helper = IdentityPattern(path: "/helper")
-        var input = flow(); input.helper = ProcessIdentity(path: "/helper")
+        var primary = Rule(id: "primary", action: .allow)
+        primary.process = IdentityPattern(path: "/app")
+        var helper = Rule(id: "helper", action: .deny)
+        helper.helper = IdentityPattern(path: "/helper")
+        var input = flow()
+        input.helper = ProcessIdentity(path: "/helper")
         var engine = try PolicyEngine(policy: Policy(rules: [helper, primary]))
         XCTAssertEqual(engine.evaluate(input).ruleID, "primary")
     }
@@ -87,23 +101,30 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
     func testNamesThatDisagreeGoToOperationModeWithWarning() throws {
         // Parity row 12: one name matches an allow rule, the other matches nothing. The old expectation was an
         // unresolved Ask; the vendor result is "contradictory", which mode handling decides.
-        var input = flow(); input.verifiedHostnames?.append("other.example")
-        var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "host", action: .allow, destination: Destination(.host, "api.example.com"))], mode: .silentAllow))
+        var input = flow()
+        input.verifiedHostnames?.append("other.example")
+        var engine = try PolicyEngine(
+            policy: Policy(rules: [Rule(id: "host", action: .allow, destination: Destination(.host, "api.example.com"))], mode: .silentAllow))
         let result = engine.evaluate(input)
         XCTAssertEqual(result.action, .allow)
         XCTAssertEqual(result.selectionStatus, .operationMode)
         XCTAssertEqual(result.warnings, [.contradictoryHostnameResults])
     }
     func testUnsupportedRuleShapesRejectedBeforeEnforcement() throws {
-        var bad = Rule(id: "overflow", action: .allow); bad.priority = Int.max
+        var bad = Rule(id: "overflow", action: .allow)
+        bad.priority = Int.max
         XCTAssertThrowsError(try PolicyEngine(policy: Policy(rules: [bad])))
-        bad = Rule(id: "other", action: .allow); bad.transport = .other
+        bad = Rule(id: "other", action: .allow)
+        bad.transport = .other
         XCTAssertThrowsError(try PolicyEngine(policy: Policy(rules: [bad])))
-        bad = Rule(id: "empty-pattern", action: .allow); bad.process = IdentityPattern()
+        bad = Rule(id: "empty-pattern", action: .allow)
+        bad.process = IdentityPattern()
         XCTAssertThrowsError(try PolicyEngine(policy: Policy(rules: [bad])))
-        bad = Rule(id: "block-allow", action: .allow, destination: Destination(.domain, "example.com")); bad.groupID = "list"
+        bad = Rule(id: "block-allow", action: .allow, destination: Destination(.domain, "example.com"))
+        bad.groupID = "list"
         XCTAssertThrowsError(try PolicyEngine(policy: Policy(rules: [bad], groups: [RuleGroup(id: "list", isBlocklist: true)])))
-        bad.action = .deny; bad.userID = 501
+        bad.action = .deny
+        bad.userID = 501
         XCTAssertThrowsError(try PolicyEngine(policy: Policy(rules: [bad], groups: [RuleGroup(id: "list", isBlocklist: true)])))
     }
 }
