@@ -201,7 +201,8 @@ struct ServicePanel: View {
                     }
                 }
                 ToolNote(
-                    "Prompts from this service appear in Connection Alerts. Statistics appear in the Network Monitor. No daemon or network extension is installed by this app."
+                    "Prompts from this service appear in Connection Alerts. Statistics appear in the Network Monitor. No daemon or network "
+                        + "extension is installed by this app."
                 )
                 ToolCard(title: "What connecting changes") {
                     Label {

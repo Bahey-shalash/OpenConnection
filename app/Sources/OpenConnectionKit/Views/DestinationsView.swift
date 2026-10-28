@@ -432,7 +432,8 @@ struct DestinationsView: View {
             InfoPanel(
                 title: "Destinations", symbol: "list.bullet.rectangle",
                 text:
-                    "Select a row to see its details and decide about it. Block Everywhere adds the server's domain to My Blocklist, which applies to every program in every profile. Allow in Profile overrides blocklists for one program."
+                    "Select a row to see its details and decide about it. Block Everywhere adds the server's domain to My Blocklist, which applies "
+                    + "to every program in every profile. Allow in Profile overrides blocklists for one program."
             )
         } else if chosen.count > 1 {
             ScrollView {

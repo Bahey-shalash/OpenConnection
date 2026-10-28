@@ -360,7 +360,8 @@ struct MonitorPane: View {
                     SettingsRow(
                         label: "Whose connections",
                         detail:
-                            "The all-users view needs an administrator and “Hide my connections from other users” turned off. Otherwise the service sends only your own connections."
+                            "The all-users view needs an administrator and “Hide my connections from other users” turned off. Otherwise the "
+                            + "service sends only your own connections."
                     ) {
                         Picker("Whose connections", selection: $store.settings.monitor.userScope) {
                             ForEach(MonitorUserScope.allCases) { Text($0.title).tag($0) }
@@ -518,7 +519,8 @@ struct ProfilesPane: View {
                     CheckRow(
                         title: "Distinguish OpenVPN remote servers",
                         detail:
-                            "When on, the app tries to detect the hostname of an OpenVPN remote, so each remote can have its own profile. When off, all OpenVPN remotes count as one network.",
+                            "When on, the app tries to detect the hostname of an OpenVPN remote, so each remote can have its own profile. When "
+                            + "off, all OpenVPN remotes count as one network.",
                         isOn: $store.settings.profiles.distinguishOpenVPNRemotes)
                     IndentRow {
                         Note(
@@ -608,7 +610,8 @@ struct SecurityPane: View {
                 if !store.isRemote {
                     Banner(
                         text:
-                            "These settings are enforced by the policy service. While it is not connected, only the rule, profile and settings locks in this app apply.",
+                            "These settings are enforced by the policy service. While it is not connected, only the rule, profile and settings "
+                            + "locks in this app apply.",
                         tint: .orange)
                 }
                 if let m = store.syncMessage { Banner(text: m) }
@@ -625,7 +628,8 @@ struct SecurityPane: View {
                     CheckBlock(
                         "Allow global rule editing",
                         detail:
-                            "Rules that apply to every user, groups, online lists and whole-configuration imports need an administrator unless this is on. Without it, a standard user may change only their own rules that belong to no group.",
+                            "Rules that apply to every user, groups, online lists and whole-configuration imports need an administrator unless "
+                            + "this is on. Without it, a standard user may change only their own rules that belong to no group.",
                         isOn: $store.settings.security.allowGlobalRuleEditing)
                 }
                 CardSection("Automation") {
@@ -644,7 +648,8 @@ struct SecurityPane: View {
                     CheckBlock(
                         "Verify server names asserted by processes",
                         detail:
-                            "Asserted names are never treated as verified names by the policy engine. This toggle only controls whether the alert warns about unverified names. The service does not read it.",
+                            "Asserted names are never treated as verified names by the policy engine. This toggle only controls whether the alert "
+                            + "warns about unverified names. The service does not read it.",
                         isOn: $store.settings.security.verifyAssertedNames)
                     VStack(alignment: .leading, spacing: 8) {
                         CheckBlock("Verify the filter against the service's decisions", isOn: $store.settings.security.filterVerification)
@@ -668,7 +673,8 @@ struct FilterVerificationSection: View {
                 if v.mismatchCount > 0 {
                     Banner(
                         text:
-                            "The filter reported verdicts that differ from the service's decisions. A mismatch does not stop anything; it is evidence to look at."
+                            "The filter reported verdicts that differ from the service's decisions. A mismatch does not stop anything; it is "
+                            + "evidence to look at."
                     )
                 }
                 ForEach(Array(v.recent.enumerated()), id: \.offset) { _, m in
@@ -778,7 +784,8 @@ struct DNSPane: View {
                     SettingsRow(
                         label: "DNS Blocking",
                         detail:
-                            "Like Pi-hole, on this Mac: names on active blocklists and domain deny rules get 0.0.0.0 instead of an address, for every program. A domain allow rule keeps a name resolving. Needs the DNS proxy."
+                            "Like Pi-hole, on this Mac: names on active blocklists and domain deny rules get 0.0.0.0 instead of an address, for "
+                            + "every program. A domain allow rule keeps a name resolving. Needs the DNS proxy."
                     ) {
                         OnOffSwitch(title: "DNS Blocking", isOn: $store.settings.dns.dnsBlocking)
                     }
@@ -823,7 +830,8 @@ struct DNSPane: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Add Exception for Domain…") { showExceptionSheet = true }
                         Note(
-                            "A domain and all its subdomains skip encrypted DNS. A blank server uses the system resolver. An exception never falls back to the encrypted resolver."
+                            "A domain and all its subdomains skip encrypted DNS. A blank server uses the system resolver. An exception never falls "
+                                + "back to the encrypted resolver."
                         )
                     }
                 }
@@ -981,13 +989,15 @@ struct NotificationsPane: View {
             VStack(alignment: .leading, spacing: 22) {
                 CardSection("Rule Actions") {
                     CheckBlock(
-                        "Enable “Show notification” rules", detail: "Off: rules no longer notify you.",
+                        "Enable “Show notification” rules",
+                        detail: "Off: rules no longer notify you.",
                         isOn: $store.settings.notifications.enableShowNotificationRules)
                     VStack(alignment: .leading, spacing: 8) {
                         CheckBlock(
                             "Enable “Play sound” rules",
                             detail:
-                                "Off: rules no longer play sounds. The system asks for notification permission the first time one is sent.",
+                                "Off: rules no longer play sounds. The system asks for notification "
+                                + "permission the first time one is sent.",
                             isOn: $store.settings.notifications.enablePlaySoundRules)
                         HStack {
                             Text("Sound")
@@ -1040,7 +1050,8 @@ struct UpdatePane: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
                         Note(
-                            "Updates are signed, and the app only trusts a feed signed with the key pinned in it. Until a feed address and key are set in the build, nothing is downloaded."
+                            "Updates are signed, and the app only trusts a feed signed with the key pinned in it. Until a feed address and key are "
+                                + "set in the build, nothing is downloaded."
                         )
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(
@@ -1160,7 +1171,8 @@ struct AdvancedPane: View {
                             if t.state == "rollback-detected" {
                                 Banner(
                                     text:
-                                        "An older copy of the statistics was found than the service recorded. New traffic is not recorded and queries are refused until an administrator accepts the restored data. Rules and decisions are not affected.",
+                                        "An older copy of the statistics was found than the service recorded. New traffic is not recorded and "
+                                        + "queries are refused until an administrator accepts the restored data. Rules and decisions are not " + "affected.",
                                     tint: .red)
                             }
                             if t.state == "unavailable" {
@@ -1184,7 +1196,9 @@ struct AdvancedPane: View {
                             Button("Restore Backup…") { restoring = true }
                         }
                         Note(
-                            "A backup file holds rules, rule groups and profiles. The OpenConnection backup also keeps the fields the standard format has no place for. Restoring asks for an administrator password and saves a copy of the current configuration first."
+                            "A backup file holds rules, rule groups and profiles. The OpenConnection backup also keeps the fields the standard "
+                                + "format has no place for. Restoring asks for an administrator password and saves a copy of the current configuration "
+                                + "first."
                         )
                     }
                     HStack {
@@ -1259,7 +1273,8 @@ struct EncryptionAndLoggingSection: View {
                         Note("Rewritten under “\(r.keyIdentifier)”: \(r.rewritten.joined(separator: ", ")). Revision \(r.revision).")
                     }
                     Note(
-                        "The service rewrites its configuration, settings, state and remembered signatures. It needs the new key to exist, and only an administrator may ask."
+                        "The service rewrites its configuration, settings, state and remembered signatures. It needs the new key to exist, and "
+                            + "only an administrator may ask."
                     )
                 }
             }
@@ -1284,7 +1299,8 @@ struct EncryptionAndLoggingSection: View {
                         }.fixedSize()
                     }
                     Note(
-                        "Messages never contain secrets. Anything that names a program, address or rule is marked private in the log. Only an administrator may change this."
+                        "Messages never contain secrets. Anything that names a program, address or rule is marked private in the log. Only an "
+                            + "administrator may change this."
                     )
                 }
             }

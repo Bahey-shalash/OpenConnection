@@ -142,7 +142,8 @@ public enum ServiceText {
         case .invalid(let why):
             if why.contains("statistics-rollback-detected") {
                 return
-                    "The statistics store is older than the service recorded (a rollback was detected). Statistics are paused until an administrator accepts the restored data."
+                    "The statistics store is older than the service recorded (a rollback was detected). Statistics are paused until an "
+                    + "administrator accepts the restored data."
             }
             if why.contains("statistics-unavailable") {
                 return "The statistics store could not be opened, so statistics are unavailable. Decisions are not affected."
@@ -154,7 +155,8 @@ public enum ServiceText {
             return "The service rejected the change: \(why)."
         case .unauthorized:
             return
-                "The service refused this change. Either this user is not an administrator and global rule editing is off, or the change came from a Terminal or scripting host that Security settings do not allow."
+                "The service refused this change. Either this user is not an administrator and global rule editing is off, or the change came from "
+                + "a Terminal or scripting host that Security settings do not allow."
         case .storageFailure: return "The service could not save the change."
         case .unavailable: return "The service does not offer this."
         case .stopped: return "The service is shutting down."

@@ -528,7 +528,8 @@ public enum DNSPresets {
             name: "Quad9", jurisdiction: "Switzerland", host: "dns.quad9.net", dohURL: "https://dns.quad9.net/dns-query", protocols: [.https, .tls, .quic],
             bootstrap: "9.9.9.9"),
         DNSPreset(
-            name: "Google", jurisdiction: "Global", host: "dns.google", dohURL: "https://dns.google/dns-query", protocols: [.https, .tls], bootstrap: "8.8.8.8"),
+            name: "Google", jurisdiction: "Global", host: "dns.google", dohURL: "https://dns.google/dns-query", protocols: [.https, .tls],
+            bootstrap: "8.8.8.8"),
         DNSPreset(
             name: "AdGuard", jurisdiction: "Cyprus", host: "dns.adguard-dns.com", dohURL: "https://dns.adguard-dns.com/dns-query",
             protocols: [.https, .tls, .quic], bootstrap: "94.140.14.14"),

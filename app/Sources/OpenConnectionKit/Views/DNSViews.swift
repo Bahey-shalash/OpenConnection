@@ -381,7 +381,8 @@ struct DNSLogView: View {
     }
     private func copy(_ ids: Set<UInt64>, in entries: [DNSLogEntry]) {
         let rows = entries.filter { ids.contains($0.sequence) }.map {
-            "\($0.time.formatted(.iso8601))\t\($0.name) \($0.queryType)\t\($0.resolver ?? "")\t\($0.dnsProtocol ?? "")\t\($0.outcome.rawValue)\t\($0.message ?? "")"
+            "\($0.time.formatted(.iso8601))\t\($0.name) \($0.queryType)\t\($0.resolver ?? "")\t\($0.dnsProtocol ?? "")"
+                + "\t\($0.outcome.rawValue)\t\($0.message ?? "")"
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(rows.joined(separator: "\n"), forType: .string)

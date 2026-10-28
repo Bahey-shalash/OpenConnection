@@ -675,7 +675,8 @@ public struct MonitorWindowView: View {
                         Fact("Name", row.title)
                         if !addresses.isEmpty {
                             Fact(
-                                addresses.count == 1 ? "Address" : "Addresses", addresses.prefix(6).joined(separator: "\n") + (addresses.count > 6 ? "\n…" : "")
+                                addresses.count == 1 ? "Address" : "Addresses",
+                                addresses.prefix(6).joined(separator: "\n") + (addresses.count > 6 ? "\n…" : "")
                             )
                         }
                         if !ports.isEmpty { Fact(ports.count == 1 ? "Port" : "Ports", ports.prefix(12).map(String.init).joined(separator: ", ")) }

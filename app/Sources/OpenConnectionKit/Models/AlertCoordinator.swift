@@ -464,7 +464,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
             switch reply {
             case .invalid(let why):
                 return
-                    "The service rejected the \(serviceStores ? "rule" : "answer"): \(why). The connection is still waiting. Change the scope or lifetime, or answer with Once."
+                    "The service rejected the \(serviceStores ? "rule" : "answer"): \(why). The connection is still waiting. Change the scope or "
+                    + "lifetime, or answer with Once."
             case .unauthorized: return "The service refused this change: this user may not write rules. The connection is still waiting."
             case .storageFailure: return "The service could not save the answer. The connection is still waiting."
             case .stopped, .unavailable: return "The service is not available. The connection is still waiting."

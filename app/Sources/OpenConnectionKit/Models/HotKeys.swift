@@ -31,8 +31,8 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
     public var keyName: String { Self.keyNames[keyCode] ?? "Key \(keyCode)" }
     /// Like ⌃⌥⌘M, in the order the system shows modifiers.
     public var display: String {
-        (modifiers & UInt32(controlKey) != 0 ? "⌃" : "") + (modifiers & UInt32(optionKey) != 0 ? "⌥" : "") + (modifiers & UInt32(shiftKey) != 0 ? "⇧" : "")
-            + (modifiers & UInt32(cmdKey) != 0 ? "⌘" : "") + keyName
+        (modifiers & UInt32(controlKey) != 0 ? "⌃" : "") + (modifiers & UInt32(optionKey) != 0 ? "⌥" : "")
+            + (modifiers & UInt32(shiftKey) != 0 ? "⇧" : "") + (modifiers & UInt32(cmdKey) != 0 ? "⌘" : "") + keyName
     }
 }
 
@@ -53,7 +53,8 @@ public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendabl
         }
     }
     private static let reservedCombos: [(UInt32, UInt32, String)] = [
-        (12, UInt32(cmdKey), "⌘Q"), (49, UInt32(cmdKey), "⌘Space"), (48, UInt32(cmdKey), "⌘Tab"), (4, UInt32(cmdKey), "⌘H"), (13, UInt32(cmdKey), "⌘W"),
+        (12, UInt32(cmdKey), "⌘Q"), (49, UInt32(cmdKey), "⌘Space"), (48, UInt32(cmdKey), "⌘Tab"), (4, UInt32(cmdKey), "⌘H"),
+        (13, UInt32(cmdKey), "⌘W"),
         (46, UInt32(cmdKey), "⌘M"), (43, UInt32(cmdKey), "⌘,")
     ]
     /// Checks a combination before it is registered.
