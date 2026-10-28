@@ -25,6 +25,8 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     /// so the filter fails open; only an explicit service deny, or an open alert that times out, blocks a flow.
     static let serviceUnavailableVerdict = BridgeVerdict.allow
     private var failureHandler: ((Error) -> Void)?
+    /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
+    private var unreportedFailure: Error?
     private struct Active {
         let verdict: BridgeVerdict
         var sequence: UInt64 = 0
@@ -156,7 +158,12 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         denied.sequence = 1; denied.observedAt = now; denied.closing = true; denied.inFlight = true; active[id] = denied
         sendReport(ProviderReport(flowID: id, disposition: .deny, observation: TrafficObservation(sequence: 1, observedAt: now, sent: 0, received: 0, closed: true)))
     }
-    func setFailureHandler(_ handler: @escaping (Error) -> Void) { queue.async { self.failureHandler = handler } }
+    func setFailureHandler(_ handler: @escaping (Error) -> Void) {
+        queue.async {
+            if let error = self.unreportedFailure { self.unreportedFailure = nil; handler(error) }
+            else if self.phase != .stopped { self.failureHandler = handler }
+        }
+    }
     private func finish(_ id: UUID, verdict: BridgeVerdict, keepForReports: Bool = false) {
         guard let record = pending.removeValue(forKey: id) else { return }
         record.timeout.cancel(); record.poll?.cancel()
@@ -220,7 +227,8 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         initial?(error)
         for record in records.values { record.completion(Self.serviceUnavailableVerdict) }
         // A running bridge that loses its service tells the provider, which drops it and reconnects later.
-        if initial == nil, let handler = failureHandler { failureHandler = nil; handler(error) }
+        // One that fails before the provider set its handler reports when the handler is set, or it is never reconnected.
+        if initial == nil { if let handler = failureHandler { failureHandler = nil; handler(error) } else { unreportedFailure = error } }
         // Connection invalidation closes the daemon's per-connection flow owner, including
         // evaluate requests that were still awaiting admission when stop/cancel raced them.
     }

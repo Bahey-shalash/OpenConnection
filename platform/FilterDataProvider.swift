@@ -77,7 +77,8 @@ protocol DecisionBridge: AnyObject {
     func cancel(flowID: UUID)
     func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date)
     func stop()
-    /// Called once if a started bridge loses its service. Its pending flows have already been completed (fail-open).
+    /// Called once if a started bridge loses its service, at once if that happened before the handler was set.
+    /// Its pending flows have already been completed (fail-open).
     func setFailureHandler(_ handler: @escaping (Error) -> Void)
 }
 
