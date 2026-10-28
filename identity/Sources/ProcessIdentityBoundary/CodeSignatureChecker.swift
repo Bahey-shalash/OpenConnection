@@ -25,6 +25,9 @@ public enum SignatureKind: String, Codable, Sendable {
     case otherAnchor
     /// A signature is present but the code fails validation (modified, resources changed, ...).
     case invalid
+    /// Security answered with a status this module does not classify (for example the process exited between the lookup and the check).
+    /// Nothing is known about the signature: not "unsigned", not valid. Callers treat it as "could not be checked".
+    case unknown
 }
 
 /// Identity facts of one code object, dynamic (a running process) or static (on disk).
@@ -404,11 +407,14 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         default: return .indeterminate(status: status)
         }
     }
-    private func kind(info: [String: Any], status: OSStatus, anchored: (SecRequirement?) -> Bool) -> SignatureKind {
+    func kind(info: [String: Any], status: OSStatus, anchored: (SecRequirement?) -> Bool) -> SignatureKind {
         if status == errSecCSUnsigned { return .unsigned }
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
         if SecCodeSignatureFlags(rawValue: flags).contains(.adhoc) { return status == errSecSuccess ? .adHoc : .invalid }
-        guard status == errSecSuccess else { return DynamicSignatureValidity(securityStatus: status) == .invalid ? .invalid : .unsigned }
+        guard status == errSecSuccess else {
+            // A status the table does not name says nothing about the signature: never report it as unsigned.
+            return DynamicSignatureValidity(securityStatus: status) == .invalid ? .invalid : .unknown
+        }
         if anchored(anchorApple) { return .apple }
         if anchored(anchorAppleGeneric) { return .developer }
         return .otherAnchor

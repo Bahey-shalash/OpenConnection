@@ -148,13 +148,18 @@ public struct AtomicInstaller {
         // Reuse the normal path: the bad current version becomes the new backup.
         let staging = backupDirectory.appendingPathComponent(".restore-\(UUID().uuidString.prefix(8)).app")
         try ops.move(latest, to: staging)
-        defer { try? ops.remove(staging) }
+        let receipt: InstallReceipt
         do {
             try admit(staging)
-            return try install(new: staging, over: target, postInstallCheck: postInstallCheck)
+            receipt = try install(new: staging, over: target, postInstallCheck: postInstallCheck)
         } catch {
-            try? ops.move(staging, to: latest)
+            do { try ops.move(staging, to: latest) } catch let moveError {
+                // The staging folder is now the only copy of the previous version: keep it and say where it is.
+                throw UpdateError.installFailed("\(error); the previous version could not be put back (\(moveError)) and is kept at \(staging.path)")
+            }
             throw error
         }
+        try? ops.remove(staging)
+        return receipt
     }
 }

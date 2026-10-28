@@ -61,6 +61,57 @@ final class CodeSignatureClassificationTests: XCTestCase {
         for status in unknown { XCTAssertEqual(DynamicSignatureValidity(securityStatus: status), .unknown, "\(status)") }
     }
 
+    /// Pins invariants.md K27 (BUG-IDN-01): a status the validity table does not name is `unknown` as a kind, never `unsigned`, so a process that
+    /// exits between the guest lookup and the validity check cannot raise a "became unsigned" alarm. A named invalid status stays `invalid`, and
+    /// an unsigned program stays `unsigned`.
+    func testUnnamedStatusIsAnUnknownKindNotUnsigned() {
+        let checker = CodeSignatureChecker()
+        let anchored: (SecRequirement?) -> Bool = { _ in false }
+        for status in [errSecCSNoSuchCode, errSecCSInfoPlistFailed, errSecCSBadBundleFormat, errSecInternalComponent, errSecIO, 13, -1, 123_456] {
+            XCTAssertEqual(checker.kind(info: [:], status: status, anchored: anchored), .unknown, "\(status)")
+        }
+        for status in [errSecCSSignatureFailed, errSecCSSignatureInvalid, errSecCSResourceRulesInvalid, errSecCSBadObjectFormat, errSecCSReqFailed] {
+            XCTAssertEqual(checker.kind(info: [:], status: status, anchored: anchored), .invalid, "\(status)")
+        }
+        XCTAssertEqual(checker.kind(info: [:], status: errSecCSUnsigned, anchored: anchored), .unsigned)
+        // An ad hoc signature that fails with any status is still reported as invalid, as before.
+        let adHoc: [String: Any] = [kSecCodeInfoFlags as String: NSNumber(value: SecCodeSignatureFlags.adhoc.rawValue)]
+        XCTAssertEqual(checker.kind(info: adHoc, status: 123_456, anchored: anchored), .invalid)
+        XCTAssertEqual(checker.kind(info: adHoc, status: errSecSuccess, anchored: anchored), .adHoc)
+        XCTAssertEqual(checker.kind(info: [:], status: errSecSuccess, anchored: anchored), .otherAnchor)
+        XCTAssertEqual(checker.kind(info: [:], status: errSecSuccess, anchored: { _ in true }), .apple)
+    }
+
+    /// Pins invariants.md K27 (BUG-IDN-01) with a real token: a process that has exited is never given a signature kind of `unsigned`.
+    func testExitedProcessIsNeverReportedUnsigned() throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.arguments = ["60"]
+        try child.run()
+        var token = Data(count: AuditProcessIdentity.auditTokenByteCount)
+        let found = token.withUnsafeMutableBytes { oc_audit_token_for_pid(child.processIdentifier, $0.baseAddress, $0.count) }
+        guard found == 0 else {
+            child.terminate()
+            throw XCTSkip("no audit token for the child process (\(found))")
+        }
+        child.terminate()
+        child.waitUntilExit()
+        if let report = try? CodeSignatureChecker().inspect(auditToken: token) {
+            XCTAssertNotEqual(report.running.kind, .unsigned, "\(report.runningValidationStatus)")
+        }
+    }
+
+    /// Pins invariants.md BUG-IDN-02: `AuditProcessIdentity` and `CodeSignatureChecker` use one status table. The resolver takes its validity
+    /// from `DynamicSignatureValidity(securityStatus:)` and no longer lists statuses itself. (Security cannot be made to return
+    /// `errSecCSSignatureInvalid` for a live token here, so this is a source pin; the table itself is pinned above.)
+    func testResolverUsesTheSharedValidityTable() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(text.contains("DynamicSignatureValidity(securityStatus: status)"))
+        XCTAssertFalse(text.contains("case errSecCSSignatureFailed"), "the resolver keeps its own, shorter status list")
+    }
+
     /// Pins invariants.md TST-IDN-02: a modified ad hoc signed program is `invalid` (not unsigned, not ad hoc) and satisfies no requirement.
     func testModifiedAdHocBinaryIsInvalidAndSatisfiesNothing() throws {
         let original = try buildAdHocExecutable("classified")

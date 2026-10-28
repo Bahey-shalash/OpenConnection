@@ -106,15 +106,8 @@ public enum AuditProcessIdentity {
             kernelPath = true
         }
         let identifier = dictionary[kSecCodeInfoIdentifier as String] as? String
-        let validity: DynamicSignatureValidity
-        switch status {
-        case errSecSuccess: validity = .valid
-        case errSecCSUnsigned: validity = .unsigned
-        case errSecCSSignatureFailed, errSecCSBadResource, errSecCSResourcesInvalid,
-            errSecCSReqFailed, errSecCSStaticCodeChanged:
-            validity = .invalid
-        default: validity = .unknown
-        }
+        // One status table for this resolver and for `CodeSignatureChecker`.
+        let validity = DynamicSignatureValidity(securityStatus: status)
         var limitations = [
             "Audit-token provenance must be authenticated by the caller; this function cannot authenticate an arbitrary Data value.",
             "Resolution is a point-in-time snapshot. Process credentials or lifetime may change afterward.",
