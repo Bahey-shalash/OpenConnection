@@ -8,10 +8,14 @@ private func endpoint(_ kind: ResolverProtocol, _ host: String, name: String? = 
 }
 private let encryptedPrimary = try! ResolverEndpoint(kind: .tls, host: "192.0.2.10", serverName: "dot.example")
 private let encryptedSecondary = try! ResolverEndpoint(kind: .tls, host: "192.0.2.11", serverName: "dot2.example")
-private let workPrimary = try! ResolverEndpoint(kind: .https, host: "doh.work.example", url: URL(string: "https://doh.work.example/dns-query")!, bootstrapAddress: "192.0.2.77")
-private let systemA = endpoint(.udp, "198.51.100.1"), systemB = endpoint(.udp, "198.51.100.2")
+private let workPrimary = try! ResolverEndpoint(
+    kind: .https, host: "doh.work.example", url: URL(string: "https://doh.work.example/dns-query")!, bootstrapAddress: "192.0.2.77")
+private let systemA = endpoint(.udp, "198.51.100.1")
+private let systemB = endpoint(.udp, "198.51.100.2")
 
-private func rule(_ domain: String, server: String? = nil, profile: String? = nil) -> DNSExceptionRule { try! DNSExceptionRule(domain: domain, server: server, profile: profile) }
+private func rule(_ domain: String, server: String? = nil, profile: String? = nil) -> DNSExceptionRule {
+    try! DNSExceptionRule(domain: domain, server: server, profile: profile)
+}
 private func dom(_ text: String) -> DNSDomain { DNSDomain(text)! }
 
 final class DNSRoutingTableTests: XCTestCase {
@@ -20,17 +24,26 @@ final class DNSRoutingTableTests: XCTestCase {
     func testDomainNormalisationAndSubdomainMatching() {
         XCTAssertEqual(DNSDomain("Example.COM.")?.description, "example.com")
         XCTAssertEqual(DNSDomain("lan")?.labels, ["lan"], "single-label private suffixes are allowed")
-        for bad in ["", ".", "a..b", "-a.com", "a-.com", "bad host.com", "ünï.example", String(repeating: "a", count: 64) + ".com", "*.example.com"] { XCTAssertNil(DNSDomain(bad), bad) }
+        for bad in ["", ".", "a..b", "-a.com", "a-.com", "bad host.com", "ünï.example", String(repeating: "a", count: 64) + ".com", "*.example.com"] {
+            XCTAssertNil(DNSDomain(bad), bad)
+        }
         let zone = dom("example.com")
-        XCTAssertTrue(zone.covers(dom("example.com"))); XCTAssertTrue(zone.covers(dom("a.b.example.com")))
+        XCTAssertTrue(zone.covers(dom("example.com")))
+        XCTAssertTrue(zone.covers(dom("a.b.example.com")))
         XCTAssertFalse(zone.covers(dom("notexample.com")), "matching is on label boundaries")
-        XCTAssertFalse(zone.covers(dom("com"))); XCTAssertFalse(zone.covers(dom("example.com.evil.test")))
-        XCTAssertEqual(DNSDomain(wireLabels: [Data("WwW".utf8), Data("EXAMPLE".utf8), Data("com".utf8)]).description, "www.example.com", "0x20 casing is folded")
+        XCTAssertFalse(zone.covers(dom("com")))
+        XCTAssertFalse(zone.covers(dom("example.com.evil.test")))
+        XCTAssertEqual(
+            DNSDomain(wireLabels: [Data("WwW".utf8), Data("EXAMPLE".utf8), Data("com".utf8)]).description, "www.example.com", "0x20 casing is folded")
     }
 
     func testExceptionRuleValidation() {
         XCTAssertThrowsError(try DNSExceptionRule(domain: "bad domain")) { XCTAssertEqual($0 as? DNSExceptionRule.RuleError, .invalidDomain) }
-        for server in ["dns.example", "300.1.1.1", "", "1.2.3.4:53"] { XCTAssertThrowsError(try DNSExceptionRule(domain: "a.example", server: server), server) { XCTAssertEqual($0 as? DNSExceptionRule.RuleError, .invalidServer) } }
+        for server in ["dns.example", "300.1.1.1", "", "1.2.3.4:53"] {
+            XCTAssertThrowsError(try DNSExceptionRule(domain: "a.example", server: server), server) {
+                XCTAssertEqual($0 as? DNSExceptionRule.RuleError, .invalidServer)
+            }
+        }
         XCTAssertThrowsError(try DNSExceptionRule(domain: "a.example", profile: "")) { XCTAssertEqual($0 as? DNSExceptionRule.RuleError, .invalidProfile) }
         XCTAssertEqual(try DNSExceptionRule(domain: "a.example", server: "2001:db8::53").server?.kind, .udp)
     }
@@ -42,15 +55,23 @@ final class DNSRoutingTableTests: XCTestCase {
 
     func testExceptionWithoutServerGoesToSystemAndWithServerToThatServer() {
         let table = DNSRoutingTable(base: base, exceptions: [rule("corp.example"), rule("lab.example", server: "192.0.2.53")])
-        XCTAssertEqual(table.decide(name: dom("intranet.corp.example"), activeProfile: nil), DNSRouteDecision(target: .system, reason: .exception(domain: "corp.example", profile: nil)))
+        XCTAssertEqual(
+            table.decide(name: dom("intranet.corp.example"), activeProfile: nil),
+            DNSRouteDecision(target: .system, reason: .exception(domain: "corp.example", profile: nil)))
         XCTAssertEqual(table.decide(name: dom("host.lab.example"), activeProfile: nil).target, .plain(endpoint(.udp, "192.0.2.53")))
     }
 
     func testLongestMatchingDomainWinsThenProfileSpecificBeatsAllProfiles() {
-        let table = DNSRoutingTable(base: base, exceptions: [
-            rule("example.com"), rule("deep.example.com", server: "192.0.2.1"), rule("example.com", server: "192.0.2.2", profile: "work")])
-        XCTAssertEqual(table.decide(name: dom("a.deep.example.com"), activeProfile: "work").target, .plain(endpoint(.udp, "192.0.2.1")), "more specific domain wins even over a profile-specific one")
-        XCTAssertEqual(table.decide(name: dom("x.example.com"), activeProfile: "work").target, .plain(endpoint(.udp, "192.0.2.2")), "same domain: profile-specific wins")
+        let table = DNSRoutingTable(
+            base: base,
+            exceptions: [
+                rule("example.com"), rule("deep.example.com", server: "192.0.2.1"), rule("example.com", server: "192.0.2.2", profile: "work")
+            ])
+        XCTAssertEqual(
+            table.decide(name: dom("a.deep.example.com"), activeProfile: "work").target, .plain(endpoint(.udp, "192.0.2.1")),
+            "more specific domain wins even over a profile-specific one")
+        XCTAssertEqual(
+            table.decide(name: dom("x.example.com"), activeProfile: "work").target, .plain(endpoint(.udp, "192.0.2.2")), "same domain: profile-specific wins")
         XCTAssertEqual(table.decide(name: dom("x.example.com"), activeProfile: "home").target, .system)
         XCTAssertEqual(table.decide(name: dom("x.example.com"), activeProfile: nil).target, .system)
     }
@@ -63,13 +84,18 @@ final class DNSRoutingTableTests: XCTestCase {
     }
 
     func testProfileOverridesApplyOnlyToTheActiveProfileAndExceptionsBeatThem() {
-        let table = DNSRoutingTable(base: base, exceptions: [rule("vpn.example", server: "192.0.2.9")],
-                                    profiles: ["travel": .encryptionOff, "work": .resolver(primary: workPrimary, secondary: nil)])
+        let table = DNSRoutingTable(
+            base: base, exceptions: [rule("vpn.example", server: "192.0.2.9")],
+            profiles: ["travel": .encryptionOff, "work": .resolver(primary: workPrimary, secondary: nil)])
         XCTAssertEqual(table.decide(name: dom("www.example.com"), activeProfile: "travel"), DNSRouteDecision(target: .system, reason: .profile("travel")))
-        XCTAssertEqual(table.decide(name: dom("www.example.com"), activeProfile: "work"), DNSRouteDecision(target: .encrypted(primary: workPrimary, secondary: nil), reason: .profile("work")))
+        XCTAssertEqual(
+            table.decide(name: dom("www.example.com"), activeProfile: "work"),
+            DNSRouteDecision(target: .encrypted(primary: workPrimary, secondary: nil), reason: .profile("work")))
         XCTAssertEqual(table.decide(name: dom("www.example.com"), activeProfile: "home").reason, .base)
         XCTAssertEqual(table.decide(name: dom("www.example.com"), activeProfile: nil).reason, .base)
-        XCTAssertEqual(table.decide(name: dom("a.vpn.example"), activeProfile: "travel").target, .plain(endpoint(.udp, "192.0.2.9")), "an exception still applies while encryption is off")
+        XCTAssertEqual(
+            table.decide(name: dom("a.vpn.example"), activeProfile: "travel").target, .plain(endpoint(.udp, "192.0.2.9")),
+            "an exception still applies while encryption is off")
     }
 }
 
@@ -79,9 +105,21 @@ final class DNSRoutedUpstreamTests: XCTestCase {
         private let lock = NSLock()
         private var items: [(name: String, primary: ResolverEndpoint, secondary: ResolverEndpoint?)] = []
         var factoryCalls = 0
-        func add(_ name: String, _ primary: ResolverEndpoint, _ secondary: ResolverEndpoint?) { lock.lock(); items.append((name, primary, secondary)); lock.unlock() }
-        var entries: [(name: String, primary: ResolverEndpoint, secondary: ResolverEndpoint?)] { lock.lock(); defer { lock.unlock() }; return items }
-        func count() { lock.lock(); factoryCalls += 1; lock.unlock() }
+        func add(_ name: String, _ primary: ResolverEndpoint, _ secondary: ResolverEndpoint?) {
+            lock.lock()
+            items.append((name, primary, secondary))
+            lock.unlock()
+        }
+        var entries: [(name: String, primary: ResolverEndpoint, secondary: ResolverEndpoint?)] {
+            lock.lock()
+            defer { lock.unlock() }
+            return items
+        }
+        func count() {
+            lock.lock()
+            factoryCalls += 1
+            lock.unlock()
+        }
     }
     struct EchoUpstream: DNSUpstream {
         let primary: ResolverEndpoint, secondary: ResolverEndpoint?, log: Log
@@ -90,9 +128,14 @@ final class DNSRoutedUpstreamTests: XCTestCase {
             return DNSUpstreamAnswer(response: DNS.response(to: query, answers: [DNS.a(DNSNameFixture.firstQuestionName(query), 7)]), endpoint: primary)
         }
     }
-    private func make(_ table: DNSRoutingTable, profile: String? = nil, system: DNSRoutedUpstream.SystemResolvers? = (systemA, systemB)) -> (DNSRoutedUpstream, DNSQueryHandler, Log) {
+    private func make(_ table: DNSRoutingTable, profile: String? = nil, system: DNSRoutedUpstream.SystemResolvers? = (systemA, systemB)) -> (
+        DNSRoutedUpstream, DNSQueryHandler, Log
+    ) {
         let log = Log()
-        let router = DNSRoutedUpstream(table: table, activeProfile: profile, systemResolvers: system) { primary, secondary in log.count(); return EchoUpstream(primary: primary, secondary: secondary, log: log) }
+        let router = DNSRoutedUpstream(table: table, activeProfile: profile, systemResolvers: system) { primary, secondary in
+            log.count()
+            return EchoUpstream(primary: primary, secondary: secondary, log: log)
+        }
         return (router, DNSQueryHandler(upstream: router), log)
     }
     private func ask(_ handler: DNSQueryHandler, _ host: String) async -> Data? { await handler.handle(DNS.query(host), channel: .stream, appAuditToken: nil) }
@@ -116,12 +159,17 @@ final class DNSRoutedUpstreamTests: XCTestCase {
         let table = DNSRoutingTable(base: base, profiles: ["travel": .encryptionOff, "work": .resolver(primary: workPrimary, secondary: nil)])
         let (router, handler, log) = make(table)
         _ = await ask(handler, "one.example")
-        router.setActiveProfile("travel"); _ = await ask(handler, "two.example")
-        router.setActiveProfile("work"); _ = await ask(handler, "three.example")
-        router.setActiveProfile("unknown"); _ = await ask(handler, "four.example")
-        router.setActiveProfile(nil); _ = await ask(handler, "five.example")
+        router.setActiveProfile("travel")
+        _ = await ask(handler, "two.example")
+        router.setActiveProfile("work")
+        _ = await ask(handler, "three.example")
+        router.setActiveProfile("unknown")
+        _ = await ask(handler, "four.example")
+        router.setActiveProfile(nil)
+        _ = await ask(handler, "five.example")
         XCTAssertEqual(log.entries.map(\.primary), [encryptedPrimary, systemA, workPrimary, encryptedPrimary, encryptedPrimary])
-        XCTAssertEqual(router.statistics.profile, 2); XCTAssertEqual(router.statistics.base, 3)
+        XCTAssertEqual(router.statistics.profile, 2)
+        XCTAssertEqual(router.statistics.base, 3)
     }
 
     func testStartingActiveProfileComesFromTheSettingsSnapshot() async throws {
@@ -155,7 +203,10 @@ final class DNSRoutedUpstreamTests: XCTestCase {
 
     func testUpstreamsAreBuiltOncePerRoute() async throws {
         let (_, handler, log) = make(DNSRoutingTable(base: base, exceptions: [rule("corp.example")]))
-        for _ in 0..<5 { _ = await ask(handler, "a.example"); _ = await ask(handler, "b.corp.example") }
+        for _ in 0..<5 {
+            _ = await ask(handler, "a.example")
+            _ = await ask(handler, "b.corp.example")
+        }
         XCTAssertEqual(log.factoryCalls, 2)
     }
 
@@ -186,19 +237,28 @@ final class DNSActiveProfileWatcherTests: XCTestCase {
         func currentActiveProfile() async throws -> String? { results.isEmpty ? nil : try results.removeFirst().get() }
     }
     func testWatcherAppliesChangesAndKeepsTheLastProfileWhenTheSourceFails() async {
-        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: "home", systemResolvers: nil) { _, _ in throw DNSRoutingError.noSystemResolver }
-        let watcher = DNSActiveProfileWatcher(source: Script([.success("home"), .success("work"), .failure(DNSRoutingError.noSystemResolver), .success(nil)]), router: router)
+        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: "home", systemResolvers: nil) { _, _ in
+            throw DNSRoutingError.noSystemResolver
+        }
+        let watcher = DNSActiveProfileWatcher(
+            source: Script([.success("home"), .success("work"), .failure(DNSRoutingError.noSystemResolver), .success(nil)]), router: router)
         let steps = [await watcher.refresh(), await watcher.refresh(), await watcher.refresh()]
-        XCTAssertEqual(steps, [false, true, false]); XCTAssertEqual(router.activeProfile, "work", "a failing source leaves the profile alone")
+        XCTAssertEqual(steps, [false, true, false])
+        XCTAssertEqual(router.activeProfile, "work", "a failing source leaves the profile alone")
         let cleared = await watcher.refresh()
-        XCTAssertTrue(cleared); XCTAssertNil(router.activeProfile)
+        XCTAssertTrue(cleared)
+        XCTAssertNil(router.activeProfile)
     }
     func testBackgroundPollingStartsAndStops() async throws {
-        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: nil, systemResolvers: nil) { _, _ in throw DNSRoutingError.noSystemResolver }
+        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: nil, systemResolvers: nil) { _, _ in
+            throw DNSRoutingError.noSystemResolver
+        }
         let watcher = DNSActiveProfileWatcher(source: Script([.success("work")]), router: router, interval: 0.02)
-        watcher.start(); watcher.start()
+        watcher.start()
+        watcher.start()
         for _ in 0..<100 where router.activeProfile == nil { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertEqual(router.activeProfile, "work"); watcher.stop()
+        XCTAssertEqual(router.activeProfile, "work")
+        watcher.stop()
     }
 }
 
@@ -216,13 +276,18 @@ final class DNSExceptionSettingsTests: XCTestCase {
         let decoded = try DNSProxySettings(dictionary: PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         XCTAssertEqual(decoded, original)
         XCTAssertEqual(decoded.profiles["work"], .resolver(primary: workPrimary, secondary: encryptedSecondary))
-        XCTAssertEqual(decoded.routingTable.decide(name: dom("x.corp.example"), activeProfile: decoded.activeProfile).target, .plain(endpoint(.udp, "2001:db8::53")))
+        XCTAssertEqual(
+            decoded.routingTable.decide(name: dom("x.corp.example"), activeProfile: decoded.activeProfile).target, .plain(endpoint(.udp, "2001:db8::53")))
         // Settings without these keys stay valid and behave as before.
         XCTAssertEqual(try DNSProxySettings(dictionary: DNSProxySettings(source: .system).dictionary()).routingTable, DNSRoutingTable(base: .system))
     }
     func testStrictValidationOfExceptionAndProfileKeys() throws {
         let good = try settings().dictionary()
-        func mutated(_ change: (inout [String: Any]) -> Void) -> [String: Any] { var copy = good; change(&copy); return copy }
+        func mutated(_ change: (inout [String: Any]) -> Void) -> [String: Any] {
+            var copy = good
+            change(&copy)
+            return copy
+        }
         let bad: [(String, [String: Any])] = [
             ("exceptions not a list", mutated { $0["exceptions"] = "corp.example" }),
             ("exception without domain", mutated { $0["exceptions"] = [["server": "192.0.2.1"]] }),
@@ -242,10 +307,18 @@ final class DNSExceptionSettingsTests: XCTestCase {
             ("active profile wrong type", mutated { $0["activeProfile"] = 3 }),
             ("active profile empty", mutated { $0["activeProfile"] = "" }),
             ("bootstrap on DoT", mutated { $0["primary"] = ["protocol": "tls", "host": "192.0.2.1", "bootstrapAddress": "192.0.2.2"] }),
-            ("bootstrap not numeric", mutated { $0["primary"] = ["protocol": "https", "host": "doh.example", "url": "https://doh.example/q", "bootstrapAddress": "x.example"] }),
-            ("bootstrap not a string", mutated { $0["primary"] = ["protocol": "https", "host": "doh.example", "url": "https://doh.example/q", "bootstrapAddress": 4] }),
+            (
+                "bootstrap not numeric",
+                mutated { $0["primary"] = ["protocol": "https", "host": "doh.example", "url": "https://doh.example/q", "bootstrapAddress": "x.example"] }
+            ),
+            (
+                "bootstrap not a string",
+                mutated { $0["primary"] = ["protocol": "https", "host": "doh.example", "url": "https://doh.example/q", "bootstrapAddress": 4] }
+            )
         ]
         XCTAssertNoThrow(try DNSProxySettings(dictionary: good))
-        for (label, dictionary) in bad { XCTAssertThrowsError(try DNSProxySettings(dictionary: dictionary), label) { XCTAssertTrue($0 is DNSProxySettingsError, label) } }
+        for (label, dictionary) in bad {
+            XCTAssertThrowsError(try DNSProxySettings(dictionary: dictionary), label) { XCTAssertTrue($0 is DNSProxySettingsError, label) }
+        }
     }
 }

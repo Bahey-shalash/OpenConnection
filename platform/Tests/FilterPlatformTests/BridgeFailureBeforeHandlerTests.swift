@@ -25,7 +25,7 @@ final class BridgeFailureBeforeHandlerTests: XCTestCase {
     func testFailureBeforeTheHandlerIsSetIsReportedWhenTheHandlerIsSet() async throws {
         let (bridge, listener, _) = try await runningBridge()
         defer { listener.invalidate() }
-        bridge.stop() // Runs on the bridge queue before the handler below is stored.
+        bridge.stop()  // Runs on the bridge queue before the handler below is stored.
         let reported = expectation(description: "failure reaches a handler set after it")
         bridge.setFailureHandler { _ in reported.fulfill() }
         await fulfillment(of: [reported], timeout: 1)
@@ -39,9 +39,10 @@ final class BridgeFailureBeforeHandlerTests: XCTestCase {
         let (bridge, listener, token) = try await runningBridge()
         listener.invalidate()
         // The decision completes only once the bridge has seen the lost connection, so the failure precedes the handler.
-        let flow = CapturedFlow(id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
-                                socketFamily: AF_INET, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
-                                remote: CapturedEndpoint(host: "192.0.2.7", port: 443))
+        let flow = CapturedFlow(
+            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
+            socketFamily: AF_INET, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
+            remote: CapturedEndpoint(host: "192.0.2.7", port: 443))
         let verdict = await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0) } }
         XCTAssertEqual(verdict, XPCDecisionBridge.serviceUnavailableVerdict)
         let reported = expectation(description: "service loss reaches a handler set after it")

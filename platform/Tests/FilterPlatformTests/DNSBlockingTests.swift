@@ -22,12 +22,14 @@ private final class FakeBlockChecker: DNSBlockChecking, @unchecked Sendable {
     }
 }
 private final class TestClock: @unchecked Sendable {
-    private let lock = NSLock(); private var now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let lock = NSLock()
+    private var now = Date(timeIntervalSince1970: 1_800_000_000)
     func advance(_ seconds: TimeInterval) { lock.withLock { now = now.addingTimeInterval(seconds) } }
     var clock: @Sendable () -> Date { { [self] in lock.withLock { now } } }
 }
 private final class EventLog: DNSTelemetryRecording, @unchecked Sendable {
-    private let lock = NSLock(); private var items: [DNSQueryEvent] = []
+    private let lock = NSLock()
+    private var items: [DNSQueryEvent] = []
     func queryBegan() {}
     func queryEnded(_ event: DNSQueryEvent) { lock.withLock { items.append(event) } }
     var events: [DNSQueryEvent] { lock.withLock { items } }
@@ -37,11 +39,15 @@ final class DNSBlockingTests: XCTestCase {
     private let token = Data(repeating: 7, count: 32)
     private let blocked = DNSBlockCheckResult.blocked(DNSBlockVerdict(ruleID: "rule-1", groupID: "list-1"))
 
-    private func rig(timeout: TimeInterval = 1, lifetime: TimeInterval = 30, retryAfterFailure: TimeInterval = 1, clock: TestClock = TestClock(), log: EventLog? = nil,
-                     setup: (FakeBlockChecker) -> Void = { _ in }) -> (handler: DNSQueryHandler, checker: FakeBlockChecker, upstream: ScriptedUpstream, sink: RecordingSink, gate: DNSBlockGate) {
-        let checker = FakeBlockChecker(); setup(checker)
+    private func rig(
+        timeout: TimeInterval = 1, lifetime: TimeInterval = 30, retryAfterFailure: TimeInterval = 1, clock: TestClock = TestClock(), log: EventLog? = nil,
+        setup: (FakeBlockChecker) -> Void = { _ in }
+    ) -> (handler: DNSQueryHandler, checker: FakeBlockChecker, upstream: ScriptedUpstream, sink: RecordingSink, gate: DNSBlockGate) {
+        let checker = FakeBlockChecker()
+        setup(checker)
         let gate = DNSBlockGate(checker: checker, timeout: timeout, cacheLifetime: lifetime, retryAfterFailure: retryAfterFailure, clock: clock.clock)
-        let upstream = ScriptedUpstream.answering(), sink = RecordingSink()
+        let upstream = ScriptedUpstream.answering()
+        let sink = RecordingSink()
         return (DNSQueryHandler(upstream: upstream, sink: sink, telemetry: log, blocker: gate), checker, upstream, sink, gate)
     }
 
@@ -53,26 +59,34 @@ final class DNSBlockingTests: XCTestCase {
         let reply = try await XCTUnwrapAsync(await r.handler.handle(query, channel: .datagram, appAuditToken: token))
         let message = try DNSWireParser.parse(reply)
         XCTAssertEqual(DNS.id(reply), 0xBEEF)
-        XCTAssertTrue(message.isResponse); XCTAssertEqual(message.responseCode, 0)
-        XCTAssertEqual(DNS.flags(reply) & 0x0100, 0x0100, "RD echoed"); XCTAssertEqual(DNS.flags(reply) & 0x0080, 0x0080, "RA set")
+        XCTAssertTrue(message.isResponse)
+        XCTAssertEqual(message.responseCode, 0)
+        XCTAssertEqual(DNS.flags(reply) & 0x0100, 0x0100, "RD echoed")
+        XCTAssertEqual(DNS.flags(reply) & 0x0080, 0x0080, "RA set")
         XCTAssertEqual(DNS.flags(reply) & 0x0400, 0, "not authoritative")
-        XCTAssertEqual(message.questions.count, 1); XCTAssertEqual(DNSReplyBuilder.questionBytes(in: reply), DNSReplyBuilder.questionBytes(in: query), "question echoed byte for byte (0x20 case)")
+        XCTAssertEqual(message.questions.count, 1)
+        XCTAssertEqual(DNSReplyBuilder.questionBytes(in: reply), DNSReplyBuilder.questionBytes(in: query), "question echoed byte for byte (0x20 case)")
         XCTAssertEqual(message.answers.count, 1)
         let answer = message.answers[0]
-        XCTAssertEqual(answer.type, 1); XCTAssertEqual(answer.recordClass, 1); XCTAssertEqual(answer.ttl, 60)
+        XCTAssertEqual(answer.type, 1)
+        XCTAssertEqual(answer.recordClass, 1)
+        XCTAssertEqual(answer.ttl, 60)
         guard case .address(let address) = answer.value else { return XCTFail("expected an address") }
         XCTAssertEqual(address, "0.0.0.0")
         XCTAssertTrue(r.upstream.received.isEmpty, "nothing is sent to a resolver")
         XCTAssertTrue(r.sink.observations.isEmpty, "a blocked name is never attributed to later connections")
-        XCTAssertEqual(r.handler.statistics.snapshot.blocked, 1); XCTAssertEqual(r.handler.statistics.snapshot.answered, 0)
+        XCTAssertEqual(r.handler.statistics.snapshot.blocked, 1)
+        XCTAssertEqual(r.handler.statistics.snapshot.answered, 0)
     }
 
     func testBlockedAAAAIsAnsweredWithTheUnspecifiedAddress() async throws {
         let r = rig { $0.set("tracker.example", self.blocked) }
         let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example", type: 28), channel: .stream, appAuditToken: token))
         let message = try DNSWireParser.parse(reply)
-        XCTAssertEqual(message.responseCode, 0); XCTAssertEqual(message.answers.count, 1)
-        XCTAssertEqual(message.answers[0].type, 28); XCTAssertEqual(message.answers[0].ttl, 60)
+        XCTAssertEqual(message.responseCode, 0)
+        XCTAssertEqual(message.answers.count, 1)
+        XCTAssertEqual(message.answers[0].type, 28)
+        XCTAssertEqual(message.answers[0].ttl, 60)
         guard case .address(let address) = message.answers[0].value else { return XCTFail("expected an address") }
         XCTAssertTrue(address == "::" || address == "0:0:0:0:0:0:0:0", address)
         XCTAssertTrue(r.upstream.received.isEmpty)
@@ -86,7 +100,8 @@ final class DNSBlockingTests: XCTestCase {
             let message = try DNSWireParser.parse(reply)
             XCTAssertEqual(message.responseCode, 0, "type \(type): NOERROR, never NXDOMAIN or SERVFAIL")
             XCTAssertEqual(message.answers.count, 0, "type \(type): NODATA")
-            XCTAssertEqual(message.questions.count, 1); XCTAssertEqual(message.questions[0].type, type)
+            XCTAssertEqual(message.questions.count, 1)
+            XCTAssertEqual(message.questions[0].type, type)
             XCTAssertEqual(DNS.id(reply), 0x1000 + type)
         }
         XCTAssertTrue(r.upstream.received.isEmpty)
@@ -97,7 +112,8 @@ final class DNSBlockingTests: XCTestCase {
         let r = rig { $0.set("tracker.example", self.blocked) }
         let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example", edns: 4096), channel: .datagram, appAuditToken: token))
         let message = try DNSWireParser.parse(reply)
-        XCTAssertEqual(message.additionals.count, 1); XCTAssertEqual(message.additionals[0].type, 41)
+        XCTAssertEqual(message.additionals.count, 1)
+        XCTAssertEqual(message.additionals[0].type, 41)
         XCTAssertEqual(message.answers.count, 1)
     }
 
@@ -108,14 +124,15 @@ final class DNSBlockingTests: XCTestCase {
         XCTAssertEqual(r.upstream.received.count, 1)
         // Without an audit token the service cannot resolve the process, so the proxy does not ask and does not block.
         _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: nil)
-        XCTAssertEqual(r.upstream.received.count, 2); XCTAssertEqual(r.checker.queries.map(\.name), ["fine.example"])
+        XCTAssertEqual(r.upstream.received.count, 2)
+        XCTAssertEqual(r.checker.queries.map(\.name), ["fine.example"])
         XCTAssertEqual(r.handler.statistics.snapshot.blocked, 0)
     }
 
     func testOnlyInternetClassQueriesAreChecked() async throws {
         let r = rig { $0.set("tracker.example", self.blocked) }
         var query = Array(DNS.query("tracker.example"))
-        query[query.count - 1] = 3   // class CHAOS
+        query[query.count - 1] = 3  // class CHAOS
         _ = await r.handler.handle(Data(query), channel: .datagram, appAuditToken: token)
         XCTAssertTrue(r.checker.queries.isEmpty)
         XCTAssertEqual(r.upstream.received.count, 1)
@@ -124,7 +141,8 @@ final class DNSBlockingTests: XCTestCase {
     func testBlockedReplyBuilderRefusesWhatItCannotEcho() {
         XCTAssertNil(DNSReplyBuilder.blockedReply(to: Data(), type: 1))
         XCTAssertNil(DNSReplyBuilder.blockedReply(to: Data(repeating: 0, count: 12), type: 1), "no question")
-        var truncated = Array(DNS.query("tracker.example")); truncated.removeLast(6)
+        var truncated = Array(DNS.query("tracker.example"))
+        truncated.removeLast(6)
         XCTAssertNil(DNSReplyBuilder.blockedReply(to: Data(truncated), type: 1))
         XCTAssertNotNil(DNSReplyBuilder.blockedReply(to: DNS.query("tracker.example"), type: 1))
     }
@@ -155,7 +173,10 @@ final class DNSBlockingTests: XCTestCase {
     }
 
     func testConcurrentLookupsOfOneNameShareOneRequest() async throws {
-        let r = rig { $0.set("tracker.example", self.blocked); $0.delay = 0.1 }
+        let r = rig {
+            $0.set("tracker.example", self.blocked)
+            $0.delay = 0.1
+        }
         async let a = r.handler.handle(DNS.query("tracker.example", type: 1), channel: .datagram, appAuditToken: token)
         async let aaaa = r.handler.handle(DNS.query("tracker.example", type: 28), channel: .datagram, appAuditToken: token)
         let replies = await [a, aaaa]
@@ -177,7 +198,10 @@ final class DNSBlockingTests: XCTestCase {
 
     func testSlowServiceFailsOpenWithinTheDeadlineAndIsNotCached() async throws {
         let clock = TestClock()
-        let r = rig(timeout: 0.05, retryAfterFailure: 1, clock: clock) { $0.set("tracker.example", self.blocked); $0.delay = 0.4 }
+        let r = rig(timeout: 0.05, retryAfterFailure: 1, clock: clock) {
+            $0.set("tracker.example", self.blocked)
+            $0.delay = 0.4
+        }
         let started = Date()
         let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.35, "the query did not wait for the slow service")
@@ -199,11 +223,13 @@ final class DNSBlockingTests: XCTestCase {
         let clock = TestClock()
         let r = rig(retryAfterFailure: 1, clock: clock) { $0.fallback = .unavailable }
         for _ in 0..<2 { _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token) }
-        XCTAssertEqual(r.upstream.received.count, 2); XCTAssertEqual(r.checker.queries.count, 1, "suspended after the failure")
+        XCTAssertEqual(r.upstream.received.count, 2)
+        XCTAssertEqual(r.checker.queries.count, 1, "suspended after the failure")
         clock.advance(1.5)
         r.checker.fallback = .blocked(DNSBlockVerdict(ruleID: "r", groupID: nil))
         let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
-        XCTAssertEqual(r.checker.queries.count, 2); XCTAssertEqual(r.upstream.received.count, 2, "blocked once the service answers again")
+        XCTAssertEqual(r.checker.queries.count, 2)
+        XCTAssertEqual(r.upstream.received.count, 2, "blocked once the service answers again")
         XCTAssertEqual(try DNSWireParser.parse(reply).answers.count, 1)
     }
 
@@ -217,22 +243,37 @@ final class DNSBlockingTests: XCTestCase {
         _ = await r.handler.handle(DNS.query("fine.example"), channel: .datagram, appAuditToken: token)
         let events = log.events
         XCTAssertEqual(events.map(\.outcome), [.blocked, .blocked, .answered])
-        XCTAssertEqual(events[0].ruleID, "rule-1"); XCTAssertEqual(events[0].groupID, "list-1")
-        XCTAssertEqual(events[0].responseCode, 0); XCTAssertEqual(events[0].answerSummary, "A 0.0.0.0"); XCTAssertEqual(events[0].message, "blocked by rule rule-1")
-        XCTAssertEqual(events[0].queryType, "A"); XCTAssertEqual(events[1].queryType, "HTTPS"); XCTAssertNil(events[1].answerSummary)
-        XCTAssertNil(events[0].endpoint); XCTAssertNil(events[0].route)
+        XCTAssertEqual(events[0].ruleID, "rule-1")
+        XCTAssertEqual(events[0].groupID, "list-1")
+        XCTAssertEqual(events[0].responseCode, 0)
+        XCTAssertEqual(events[0].answerSummary, "A 0.0.0.0")
+        XCTAssertEqual(events[0].message, "blocked by rule rule-1")
+        XCTAssertEqual(events[0].queryType, "A")
+        XCTAssertEqual(events[1].queryType, "HTTPS")
+        XCTAssertNil(events[1].answerSummary)
+        XCTAssertNil(events[0].endpoint)
+        XCTAssertNil(events[0].route)
         XCTAssertNil(events[2].ruleID)
 
-        let collector = DNSTelemetryCollector(); collector.setLoggingActive(true)
-        for event in events { collector.queryBegan(); collector.queryEnded(event) }
+        let collector = DNSTelemetryCollector()
+        collector.setLoggingActive(true)
+        for event in events {
+            collector.queryBegan()
+            collector.queryEnded(event)
+        }
         let summary = collector.report().summaryMetrics
-        XCTAssertEqual(summary.queryCount, 3); XCTAssertEqual(summary.blockedCount, 2); XCTAssertEqual(summary.answeredCount, 1)
+        XCTAssertEqual(summary.queryCount, 3)
+        XCTAssertEqual(summary.blockedCount, 2)
+        XCTAssertEqual(summary.answeredCount, 1)
         XCTAssertEqual(summary.failureCount, 0)
         XCTAssertEqual(DNSTelemetryCollector.role(of: events[0]), DNSResolverRole.none, "a blocked query belongs to no resolver card")
         let records = collector.takeLogRecords()
         XCTAssertEqual(records.map(\.outcome), [.blocked, .blocked, .answered])
-        XCTAssertEqual(records[0].ruleID, "rule-1"); XCTAssertEqual(records[0].groupID, "list-1"); XCTAssertNil(records[2].ruleID)
-        XCTAssertEqual(records[0].resolverRole, DNSResolverRole.none); XCTAssertNil(records[0].resolver)
+        XCTAssertEqual(records[0].ruleID, "rule-1")
+        XCTAssertEqual(records[0].groupID, "list-1")
+        XCTAssertNil(records[2].ruleID)
+        XCTAssertEqual(records[0].resolverRole, DNSResolverRole.none)
+        XCTAssertNil(records[0].resolver)
         XCTAssertEqual(collector.report().primaryResolverMetrics?.completionCount ?? 0, 1, "only the forwarded query is a resolver completion")
     }
 
@@ -247,25 +288,39 @@ final class DNSBlockingTests: XCTestCase {
         let myToken = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(myToken)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
-        var group = RuleGroup(id: "ads", isBlocklist: true); group.name = "Ads"
-        var rule = Rule(id: "r-ads", action: .deny, destination: Destination(.domain, "ads.example")); rule.groupID = "ads"
+        var group = RuleGroup(id: "ads", isBlocklist: true)
+        group.name = "Ads"
+        var rule = Rule(id: "r-ads", action: .deny, destination: Destination(.domain, "ads.example"))
+        rule.groupID = "ads"
         var allow = Rule(id: "r-ok", action: .allow, destination: Destination(.host, "ok.ads.example"))
         allow.process = IdentityPattern(path: "/nonexistent")
-        var scoped = Rule(id: "r-scoped", action: .deny, destination: Destination(.host, "me.example")); scoped.process = IdentityPattern(path: try XCTUnwrap(TrustedDNSQueryIdentityResolver().identity(forAuditToken: myToken)).process.path)   // the filter's own attribution (may be the responsible app)
-        var elsewhere = Rule(id: "r-elsewhere", action: .deny, destination: Destination(.host, "else.example")); elsewhere.process = IdentityPattern(path: "/usr/bin/curl")
+        var scoped = Rule(id: "r-scoped", action: .deny, destination: Destination(.host, "me.example"))
+        scoped.process = IdentityPattern(path: try XCTUnwrap(TrustedDNSQueryIdentityResolver().identity(forAuditToken: myToken)).process.path)  // the filter's own attribution (may be the responsible app)
+        var elsewhere = Rule(id: "r-elsewhere", action: .deny, destination: Destination(.host, "else.example"))
+        elsewhere.process = IdentityPattern(path: "/usr/bin/curl")
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [rule, allow, scoped, elsewhere], groups: [group]))
         let enabled = LockedFlag(true)
-        let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator, dns: nil, dnsBlockingEnabled: { enabled.value })
-        listener.activate(); defer { listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: listener.listener.endpoint, daemonPin: pin, requestTimeout: 2); defer { sink.invalidate() }
+        let listener = AuthenticatedProviderListener(
+            listener: .anonymous(), pin: pin, coordinator: coordinator, dns: nil, dnsBlockingEnabled: { enabled.value })
+        listener.activate()
+        defer { listener.invalidate() }
+        let sink = XPCDNSObservationSink(endpoint: listener.listener.endpoint, daemonPin: pin, requestTimeout: 2)
+        defer { sink.invalidate() }
 
-        let results = await sink.check([DNSBlockQuery(name: "x.ads.example", queryType: 1, appAuditToken: myToken), DNSBlockQuery(name: "ok.ads.example", queryType: 1, appAuditToken: myToken),
-                                        DNSBlockQuery(name: "me.example", queryType: 28, appAuditToken: myToken), DNSBlockQuery(name: "else.example", queryType: 1, appAuditToken: myToken),
-                                        DNSBlockQuery(name: "fine.example", queryType: 1, appAuditToken: myToken)])
+        let results = await sink.check([
+            DNSBlockQuery(name: "x.ads.example", queryType: 1, appAuditToken: myToken),
+            DNSBlockQuery(name: "ok.ads.example", queryType: 1, appAuditToken: myToken),
+            DNSBlockQuery(name: "me.example", queryType: 28, appAuditToken: myToken), DNSBlockQuery(name: "else.example", queryType: 1, appAuditToken: myToken),
+            DNSBlockQuery(name: "fine.example", queryType: 1, appAuditToken: myToken)
+        ])
         // ok.ads.example has an allow rule (for another process, which still counts): the filter decides per connection. else.example is
         // denied for curl only, and this process is not curl.
-        XCTAssertEqual(results, [.blocked(DNSBlockVerdict(ruleID: "r-ads", groupID: "ads")), .allowed,
-                                 .blocked(DNSBlockVerdict(ruleID: "r-scoped", groupID: nil)), .allowed, .allowed])
+        XCTAssertEqual(
+            results,
+            [
+                .blocked(DNSBlockVerdict(ruleID: "r-ads", groupID: "ads")), .allowed,
+                .blocked(DNSBlockVerdict(ruleID: "r-scoped", groupID: nil)), .allowed, .allowed
+            ])
         // Setting off: the service answers "not blocked" for everything.
         enabled.value = false
         let off = await sink.check([DNSBlockQuery(name: "x.ads.example", queryType: 1, appAuditToken: myToken)])
@@ -284,15 +339,20 @@ final class DNSBlockingTests: XCTestCase {
     func testUnreachableServiceFailsOpenThroughTheRealSink() async throws {
         let myToken = try AuditProcessIdentity.currentProcessAuditToken()
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(try AuditProcessIdentity.resolveTrustedAuditToken(myToken).codeDirectoryHash))
-        let listener = NSXPCListener.anonymous()   // nobody listens: the connection never becomes ready
-        let sink = XPCDNSObservationSink(endpoint: listener.endpoint, daemonPin: pin, requestTimeout: 0.1); defer { sink.invalidate() }
+        let listener = NSXPCListener.anonymous()  // nobody listens: the connection never becomes ready
+        let sink = XPCDNSObservationSink(endpoint: listener.endpoint, daemonPin: pin, requestTimeout: 0.1)
+        defer { sink.invalidate() }
         let results = await sink.check([DNSBlockQuery(name: "x.example", queryType: 1, appAuditToken: myToken)])
         XCTAssertEqual(results, [.unavailable])
     }
 }
 
 private final class LockedFlag: @unchecked Sendable {
-    private let lock = NSLock(); private var flag: Bool
+    private let lock = NSLock()
+    private var flag: Bool
     init(_ value: Bool) { flag = value }
-    var value: Bool { get { lock.withLock { flag } } set { lock.withLock { flag = newValue } } }
+    var value: Bool {
+        get { lock.withLock { flag } }
+        set { lock.withLock { flag = newValue } }
+    }
 }

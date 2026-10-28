@@ -17,23 +17,52 @@ final class FakeDatagramFlow: DNSDatagramIO, @unchecked Sendable {
     func fail() { deliver(.failure(NSError(domain: "fake", code: 1))) }
     private func deliver(_ result: Result<[(Data, Int)], Error>) {
         lock.lock()
-        if let waiting = reads.first { reads.removeFirst(); lock.unlock(); waiting.resume(with: result) } else { queued.append(result); lock.unlock() }
+        if let waiting = reads.first {
+            reads.removeFirst()
+            lock.unlock()
+            waiting.resume(with: result)
+        } else {
+            queued.append(result)
+            lock.unlock()
+        }
     }
     func read() async throws -> [(Data, Int)] {
         try await withCheckedThrowingContinuation { continuation in
             lock.lock()
-            if closed { lock.unlock(); continuation.resume(throwing: NSError(domain: "fake", code: 2)); return }
-            if !queued.isEmpty { let next = queued.removeFirst(); lock.unlock(); continuation.resume(with: next); return }
-            reads.append(continuation); lock.unlock()
+            if closed {
+                lock.unlock()
+                continuation.resume(throwing: NSError(domain: "fake", code: 2))
+                return
+            }
+            if !queued.isEmpty {
+                let next = queued.removeFirst()
+                lock.unlock()
+                continuation.resume(with: next)
+                return
+            }
+            reads.append(continuation)
+            lock.unlock()
         }
     }
     func write(_ data: Data, to peer: Int) async throws { lock.withLock { written.append((data, peer)) } }
     func close(_ error: Error?) {
-        lock.lock(); closed = true; let waiting = reads; reads.removeAll(); lock.unlock()
+        lock.lock()
+        closed = true
+        let waiting = reads
+        reads.removeAll()
+        lock.unlock()
         for continuation in waiting { continuation.resume(throwing: NSError(domain: "fake", code: 3)) }
     }
-    var writes: [(Data, Int)] { lock.lock(); defer { lock.unlock() }; return written }
-    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closed }
+    var writes: [(Data, Int)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return written
+    }
+    var isClosed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed
+    }
 }
 final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
     private let lock = NSLock()
@@ -46,26 +75,53 @@ final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
     func endOfStream() { deliver(.success(Data())) }
     private func deliver(_ result: Result<Data, Error>) {
         lock.lock()
-        if let waiting = reads.first { reads.removeFirst(); lock.unlock(); waiting.resume(with: result) } else { queued.append(result); lock.unlock() }
+        if let waiting = reads.first {
+            reads.removeFirst()
+            lock.unlock()
+            waiting.resume(with: result)
+        } else {
+            queued.append(result)
+            lock.unlock()
+        }
     }
     func read() async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             lock.lock()
-            if closed { lock.unlock(); continuation.resume(throwing: NSError(domain: "fake", code: 2)); return }
-            if !queued.isEmpty { let next = queued.removeFirst(); lock.unlock(); continuation.resume(with: next); return }
-            reads.append(continuation); lock.unlock()
+            if closed {
+                lock.unlock()
+                continuation.resume(throwing: NSError(domain: "fake", code: 2))
+                return
+            }
+            if !queued.isEmpty {
+                let next = queued.removeFirst()
+                lock.unlock()
+                continuation.resume(with: next)
+                return
+            }
+            reads.append(continuation)
+            lock.unlock()
         }
     }
     func write(_ data: Data) async throws { lock.withLock { chunks.append(data) } }
     func close(_ error: Error?) {
-        lock.lock(); closed = true; let waiting = reads; reads.removeAll(); lock.unlock()
+        lock.lock()
+        closed = true
+        let waiting = reads
+        reads.removeAll()
+        lock.unlock()
         for continuation in waiting { continuation.resume(throwing: NSError(domain: "fake", code: 3)) }
     }
-    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closed }
+    var isClosed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed
+    }
     /// Written bytes de-framed into DNS messages.
     var replies: [Data] {
-        lock.lock(); defer { lock.unlock() }
-        var buffer = DNSStreamFrameBuffer(), out: [Data] = []
+        lock.lock()
+        defer { lock.unlock() }
+        var buffer = DNSStreamFrameBuffer()
+        var out: [Data] = []
         for chunk in chunks { out += (try? buffer.append(chunk)) ?? [] }
         return out
     }
@@ -73,19 +129,25 @@ final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
 
 final class DNSProxyFlowTests: XCTestCase {
     private let token = Data(repeating: 9, count: 32)
-    private func engine(_ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), limits: DNSProxyLimits = DNSProxyLimits(idleTimeout: 5)) -> DNSProxyEngine {
+    private func engine(
+        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), limits: DNSProxyLimits = DNSProxyLimits(idleTimeout: 5)
+    ) -> DNSProxyEngine {
         DNSProxyEngine(handler: DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: 1232), limits: limits)
     }
     private func eventually(_ timeout: TimeInterval = 3, _ condition: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(timeout)
-        while Date() < end { if condition() { return true }; try? await Task.sleep(nanoseconds: 5_000_000) }
+        while Date() < end {
+            if condition() { return true }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
         return condition()
     }
 
     // MARK: UDP
 
     func testUDPQueriesAreAnsweredToTheirOwnPeersEvenWhenBatched() async throws {
-        let engine = engine(), flow = FakeDatagramFlow()
+        let engine = engine()
+        let flow = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(flow, appAuditToken: token))
         flow.push([(DNS.query("one.example", id: 1), 100), (DNS.query("two.example", id: 2), 200)])
         let ok = await eventually { flow.writes.count == 2 }
@@ -94,7 +156,8 @@ final class DNSProxyFlowTests: XCTestCase {
         XCTAssertEqual(byPeer, [100: 1, 200: 2])
         flow.fail()
         await engine.waitForFlows()
-        XCTAssertTrue(flow.isClosed); XCTAssertEqual(engine.activeFlowCount, 0)
+        XCTAssertTrue(flow.isClosed)
+        XCTAssertEqual(engine.activeFlowCount, 0)
     }
 
     func testUDPTruncationThenTCPRetryDeliversFullAnswerAndRecordsOnce() async throws {
@@ -104,7 +167,8 @@ final class DNSProxyFlowTests: XCTestCase {
             return DNS.response(to: query, answers: (0..<50).map { DNS.a(host, UInt8($0)) })
         }
         let engine = engine(upstream, sink: sink)
-        let udp = FakeDatagramFlow(), tcp = FakeStreamFlow()
+        let udp = FakeDatagramFlow()
+        let tcp = FakeStreamFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(udp, appAuditToken: token))
         let query = DNS.query("large.example", id: 0x0A0B)
         udp.push([(query, 1)])
@@ -124,11 +188,13 @@ final class DNSProxyFlowTests: XCTestCase {
     }
 
     func testUDPFlowClosesWhenIdleAndOpenFailureIsClean() async throws {
-        let engine = engine(limits: DNSProxyLimits(idleTimeout: 0.15)), flow = FakeDatagramFlow()
+        let engine = engine(limits: DNSProxyLimits(idleTimeout: 0.15))
+        let flow = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(flow, appAuditToken: token))
         await engine.waitForFlows()
         XCTAssertTrue(flow.isClosed, "an idle flow must be closed by the proxy")
-        let failing = FakeDatagramFlow(); failing.openError = NSError(domain: "fake", code: 9)
+        let failing = FakeDatagramFlow()
+        failing.openError = NSError(domain: "fake", code: 9)
         XCTAssertTrue(engine.acceptDatagramFlow(failing, appAuditToken: token))
         await engine.waitForFlows()
         XCTAssertTrue(failing.isClosed)
@@ -137,8 +203,12 @@ final class DNSProxyFlowTests: XCTestCase {
 
     func testUDPOverloadDropsExcessQueriesInsteadOfGrowingWithoutBound() async throws {
         let gate = AsyncGate()
-        let upstream = ScriptedUpstream { query in await gate.wait(); return DNS.response(to: query, answers: []) }
-        let engine = engine(upstream, limits: DNSProxyLimits(maximumQueriesInFlightPerFlow: 2, idleTimeout: 5)), flow = FakeDatagramFlow()
+        let upstream = ScriptedUpstream { query in
+            await gate.wait()
+            return DNS.response(to: query, answers: [])
+        }
+        let engine = engine(upstream, limits: DNSProxyLimits(maximumQueriesInFlightPerFlow: 2, idleTimeout: 5))
+        let flow = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(flow, appAuditToken: token))
         flow.push((1...5).map { (DNS.query("q\($0).example", id: UInt16($0)), $0) })
         let dropped = await eventually { engine.handler.statistics.snapshot.overloaded == 3 }
@@ -152,10 +222,14 @@ final class DNSProxyFlowTests: XCTestCase {
     // MARK: TCP
 
     func testTCPPipelinedQueriesSplitAcrossReadsAreAllAnswered() async throws {
-        let engine = engine(), flow = FakeStreamFlow()
+        let engine = engine()
+        let flow = FakeStreamFlow()
         XCTAssertTrue(engine.acceptStreamFlow(flow, appAuditToken: token))
-        let stream = try XCTUnwrap(DNSStreamFrameBuffer.encode(DNS.query("a.example", id: 1))) + XCTUnwrap(DNSStreamFrameBuffer.encode(DNS.query("b.example", id: 2)))
-        flow.push(stream.prefix(1)); flow.push(stream.dropFirst(1).prefix(20)); flow.push(stream.dropFirst(21))
+        let stream =
+            try XCTUnwrap(DNSStreamFrameBuffer.encode(DNS.query("a.example", id: 1))) + XCTUnwrap(DNSStreamFrameBuffer.encode(DNS.query("b.example", id: 2)))
+        flow.push(stream.prefix(1))
+        flow.push(stream.dropFirst(1).prefix(20))
+        flow.push(stream.dropFirst(21))
         let both = await eventually { flow.replies.count == 2 }
         XCTAssertTrue(both)
         XCTAssertEqual(Set(flow.replies.map(DNS.id)), [1, 2])
@@ -164,7 +238,8 @@ final class DNSProxyFlowTests: XCTestCase {
     }
 
     func testTCPMalformedFramingClosesTheFlowAndIsCounted() async throws {
-        let engine = engine(), flow = FakeStreamFlow()
+        let engine = engine()
+        let flow = FakeStreamFlow()
         XCTAssertTrue(engine.acceptStreamFlow(flow, appAuditToken: token))
         flow.push(Data([0, 3, 1, 2, 3]))
         await engine.waitForFlows()
@@ -175,8 +250,12 @@ final class DNSProxyFlowTests: XCTestCase {
 
     func testTCPClientHalfCloseStillGetsInFlightAnswers() async throws {
         let gate = AsyncGate()
-        let upstream = ScriptedUpstream { query in await gate.wait(); return DNS.response(to: query, answers: [DNS.a("late.example", 5)]) }
-        let engine = engine(upstream), flow = FakeStreamFlow()
+        let upstream = ScriptedUpstream { query in
+            await gate.wait()
+            return DNS.response(to: query, answers: [DNS.a("late.example", 5)])
+        }
+        let engine = engine(upstream)
+        let flow = FakeStreamFlow()
         XCTAssertTrue(engine.acceptStreamFlow(flow, appAuditToken: token))
         flow.push(try XCTUnwrap(DNSStreamFrameBuffer.encode(DNS.query("late.example", id: 7))))
         flow.endOfStream()
@@ -192,19 +271,26 @@ final class DNSProxyFlowTests: XCTestCase {
 
     func testFlowLimitAndStopRejectNewFlowsSoTheSystemHandlesThem() async throws {
         let engine = engine(limits: DNSProxyLimits(maximumFlows: 2, idleTimeout: 5))
-        let first = FakeDatagramFlow(), second = FakeStreamFlow(), third = FakeDatagramFlow()
+        let first = FakeDatagramFlow()
+        let second = FakeStreamFlow()
+        let third = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(first, appAuditToken: nil))
         XCTAssertTrue(engine.acceptStreamFlow(second, appAuditToken: nil))
         XCTAssertFalse(engine.acceptDatagramFlow(third, appAuditToken: nil))
         await engine.stop()
-        XCTAssertTrue(first.isClosed); XCTAssertTrue(second.isClosed)
+        XCTAssertTrue(first.isClosed)
+        XCTAssertTrue(second.isClosed)
         XCTAssertEqual(engine.activeFlowCount, 0)
         XCTAssertFalse(engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: nil))
     }
 
     func testStopCancelsQueriesStuckInTheResolver() async throws {
-        let upstream = ScriptedUpstream { _ in try await Task.sleep(nanoseconds: 60_000_000_000); return Data() }
-        let engine = engine(upstream), flow = FakeDatagramFlow()
+        let upstream = ScriptedUpstream { _ in
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            return Data()
+        }
+        let engine = engine(upstream)
+        let flow = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(flow, appAuditToken: token))
         flow.push([(DNS.query("stuck.example"), 1)])
         try await Task.sleep(nanoseconds: 50_000_000)
@@ -218,6 +304,14 @@ final class DNSProxyFlowTests: XCTestCase {
 actor AsyncGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
-    func wait() async { if isOpen { return }; await withCheckedContinuation { waiters.append($0) } }
-    func open() { isOpen = true; let all = waiters; waiters.removeAll(); for waiter in all { waiter.resume() } }
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+    func open() {
+        isOpen = true
+        let all = waiters
+        waiters.removeAll()
+        for waiter in all { waiter.resume() }
+    }
 }

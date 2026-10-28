@@ -8,7 +8,9 @@ import DNSResolver
 
 final class DNSProxyCoreTests: XCTestCase {
     private let token = Data(repeating: 7, count: 32)
-    private func handler(_ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), payload: Int = 1232, sinkTimeout: TimeInterval = 0.25) -> DNSQueryHandler {
+    private func handler(
+        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), payload: Int = 1232, sinkTimeout: TimeInterval = 0.25
+    ) -> DNSQueryHandler {
         DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: payload, sinkTimeout: sinkTimeout)
     }
     private func manyAddresses(_ query: Data, count: Int) -> Data {
@@ -19,7 +21,8 @@ final class DNSProxyCoreTests: XCTestCase {
     // MARK: answers and cache recording
 
     func testAnswerIsForwardedWithClientTransactionIDAndRecordedExactlyAsDelivered() async throws {
-        let sink = RecordingSink(), h = handler(sink: sink)
+        let sink = RecordingSink()
+        let h = handler(sink: sink)
         let query = DNS.query("App.Example", id: 0xBEEF)
         let reply = try await XCTUnwrapAsync(await h.handle(query, channel: .datagram, appAuditToken: token))
         XCTAssertEqual(DNS.id(reply), 0xBEEF)
@@ -30,7 +33,8 @@ final class DNSProxyCoreTests: XCTestCase {
         XCTAssertEqual(sink.observations[0].appAuditToken, token)
         XCTAssertEqual(sink.observations[0].resolver, testResolver)
         let stats = h.statistics.snapshot
-        XCTAssertEqual(stats.answered, 1); XCTAssertEqual(stats.observationsRecorded, 1)
+        XCTAssertEqual(stats.answered, 1)
+        XCTAssertEqual(stats.observationsRecorded, 1)
     }
 
     func testObservationsReachTheServiceAttributionCacheWithTTLAndCNAMEChain() async throws {
@@ -38,8 +42,10 @@ final class DNSProxyCoreTests: XCTestCase {
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(me)
         let service = DNSAttributionService(cache: try DNSHostnameCache(), networkID: "test", selection: .fullChain)
         let sink = RecordingSink { observation in
-            let envelope = DNSObservationEnvelope(appAuditToken: observation.appAuditToken, query: observation.query, response: observation.response,
-                resolverHost: observation.resolver.host, resolverAddress: observation.resolver.host, resolverPort: observation.resolver.port, resolverTransport: observation.resolver.kind.rawValue)
+            let envelope = DNSObservationEnvelope(
+                appAuditToken: observation.appAuditToken, query: observation.query, response: observation.response,
+                resolverHost: observation.resolver.host, resolverAddress: observation.resolver.host, resolverPort: observation.resolver.port,
+                resolverTransport: observation.resolver.kind.rawValue)
             return (try? await service.record(envelope)) != nil
         }
         let upstream = ScriptedUpstream { query in
@@ -48,14 +54,18 @@ final class DNSProxyCoreTests: XCTestCase {
         let h = handler(upstream, sink: sink)
         _ = await h.handle(DNS.query("www.shop.example"), channel: .stream, appAuditToken: me)
         XCTAssertEqual(h.statistics.snapshot.observationsRecorded, 1)
-        let names = await service.verifiedHostnames(forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID)
+        let names = await service.verifiedHostnames(
+            forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID)
         XCTAssertEqual(names, ["edge.cdn.example", "www.shop.example"])
-        let later = await service.verifiedHostnames(forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID, now: Date().addingTimeInterval(31))
+        let later = await service.verifiedHostnames(
+            forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID,
+            now: Date().addingTimeInterval(31))
         XCTAssertNil(later, "attribution must expire with the minimum TTL")
     }
 
     func testSinkIsSkippedWithoutTokenForOtherTypesAndForServerFailures() async throws {
-        let sink = RecordingSink(), h = handler(sink: sink)
+        let sink = RecordingSink()
+        let h = handler(sink: sink)
         _ = await h.handle(DNS.query("a.example"), channel: .stream, appAuditToken: nil)
         let mx = ScriptedUpstream { DNS.response(to: $0, answers: []) }
         let hm = handler(mx, sink: sink)
@@ -69,7 +79,10 @@ final class DNSProxyCoreTests: XCTestCase {
     }
 
     func testHangingOrFailingSinkNeverBlocksOrChangesTheAnswer() async throws {
-        let hanging = RecordingSink { _ in (try? await Task.sleep(nanoseconds: 5_000_000_000)); return true }
+        let hanging = RecordingSink { _ in
+            (try? await Task.sleep(nanoseconds: 5_000_000_000))
+            return true
+        }
         let h = handler(sink: hanging, sinkTimeout: 0.05)
         let started = Date()
         let reply = await h.handle(DNS.query("slow.example"), channel: .datagram, appAuditToken: token)
@@ -93,7 +106,8 @@ final class DNSProxyCoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(reply.count, 512)
         XCTAssertNotEqual(DNS.flags(reply) & 0x0200, 0, "TC bit must tell the client to retry over TCP")
         XCTAssertEqual(DNS.id(reply), 0x0102)
-        XCTAssertEqual(DNS.count(reply, at: 4), 1); XCTAssertEqual(DNS.count(reply, at: 6), 0)
+        XCTAssertEqual(DNS.count(reply, at: 4), 1)
+        XCTAssertEqual(DNS.count(reply, at: 6), 0)
         XCTAssertEqual(DNS.rcode(reply), 0)
         XCTAssertEqual(Array(reply[12...]), Array(query[12...]), "raw question bytes, including 0x20 casing, are echoed")
         XCTAssertTrue(sink.observations.isEmpty)
@@ -105,10 +119,11 @@ final class DNSProxyCoreTests: XCTestCase {
     }
 
     func testEDNSBufferSizeControlsTruncationAndIsCappedByConfiguration() async throws {
-        let upstream = ScriptedUpstream { self.manyAddresses($0, count: 40) } // about 1 KB
+        let upstream = ScriptedUpstream { self.manyAddresses($0, count: 40) }  // about 1 KB
         let big = try await XCTUnwrapAsync(await handler(upstream).handle(DNS.query("e.example", edns: 4096), channel: .datagram, appAuditToken: token))
         XCTAssertEqual(DNS.count(big, at: 6), 40, "a 4096-byte client buffer admits a 1 KB answer")
-        let capped = try await XCTUnwrapAsync(await handler(upstream, payload: 600).handle(DNS.query("e.example", edns: 4096), channel: .datagram, appAuditToken: token))
+        let capped = try await XCTUnwrapAsync(
+            await handler(upstream, payload: 600).handle(DNS.query("e.example", edns: 4096), channel: .datagram, appAuditToken: token))
         XCTAssertNotEqual(DNS.flags(capped) & 0x0200, 0)
         XCTAssertEqual(DNS.count(capped, at: 10), 1, "an EDNS query keeps an OPT record in the truncated reply")
         XCTAssertEqual(Array(capped.suffix(11).dropFirst(3).prefix(2)), DNS.u16(600), "advertised size is our cap, not the client's")
@@ -122,7 +137,8 @@ final class DNSProxyCoreTests: XCTestCase {
             let reply = await h.handle(packet, channel: .datagram, appAuditToken: token)
             XCTAssertNil(reply)
         }
-        var response = DNS.query("x.example"); response[2] |= 0x80
+        var response = DNS.query("x.example")
+        response[2] |= 0x80
         let none = await h.handle(response, channel: .datagram, appAuditToken: token)
         XCTAssertNil(none, "a packet claiming to be a response is never answered")
         XCTAssertEqual(h.statistics.snapshot.dropped, 4)
@@ -131,15 +147,21 @@ final class DNSProxyCoreTests: XCTestCase {
     func testMalformedQueriesGetFormatErrorWithTheirTransactionID() async throws {
         let h = handler()
         // Header promises a question that the packet does not contain.
-        var broken = DNS.query("x.example", id: 0x7777); broken.removeLast(6)
+        var broken = DNS.query("x.example", id: 0x7777)
+        broken.removeLast(6)
         let reply = try await XCTUnwrapAsync(await h.handle(broken, channel: .datagram, appAuditToken: token))
-        XCTAssertEqual(DNS.id(reply), 0x7777); XCTAssertEqual(DNS.rcode(reply), 1)
-        XCTAssertNotEqual(DNS.flags(reply) & 0x8000, 0); XCTAssertNotEqual(DNS.flags(reply) & 0x0080, 0)
+        XCTAssertEqual(DNS.id(reply), 0x7777)
+        XCTAssertEqual(DNS.rcode(reply), 1)
+        XCTAssertNotEqual(DNS.flags(reply) & 0x8000, 0)
+        XCTAssertNotEqual(DNS.flags(reply) & 0x0080, 0)
         // Compression loop, trailing bytes, zero and two questions, TC set on a query, an answer in a query.
         let loop = Data(DNS.u16(1) + DNS.u16(0x0100) + DNS.u16(1) + [0, 0, 0, 0, 0, 0] + [0xC0, 12, 0, 1, 0, 1])
-        var trailing = DNS.query("x.example"); trailing.append(0)
-        var noQuestion = DNS.query("x.example"); noQuestion[5] = 0
-        var two = DNS.query("x.example"); two[5] = 2
+        var trailing = DNS.query("x.example")
+        trailing.append(0)
+        var noQuestion = DNS.query("x.example")
+        noQuestion[5] = 0
+        var two = DNS.query("x.example")
+        two[5] = 2
         let truncatedQuery = DNS.query("x.example", flags: 0x0300)
         for packet in [loop, trailing, noQuestion, two, truncatedQuery] {
             let formerr = await h.handle(packet, channel: .datagram, appAuditToken: token)
@@ -149,7 +171,8 @@ final class DNSProxyCoreTests: XCTestCase {
     }
 
     func testUnsupportedOpcodeAndZoneTransfersAreAnsweredNotForwarded() async throws {
-        let upstream = ScriptedUpstream.answering(), h = handler(upstream)
+        let upstream = ScriptedUpstream.answering()
+        let h = handler(upstream)
         let notify = await h.handle(DNS.query("z.example", flags: 0x2000), channel: .stream, appAuditToken: token)
         XCTAssertEqual(notify.map(DNS.rcode), 4)
         let axfr = await h.handle(DNS.query("z.example", type: 252), channel: .stream, appAuditToken: token)
@@ -166,8 +189,10 @@ final class DNSProxyCoreTests: XCTestCase {
             let h = handler(ScriptedUpstream { _ in throw error })
             let query = DNS.query("down.example", id: 0x1111, edns: 1400)
             let reply = try await XCTUnwrapAsync(await h.handle(query, channel: .datagram, appAuditToken: token))
-            XCTAssertEqual(DNS.rcode(reply), 2); XCTAssertEqual(DNS.id(reply), 0x1111)
-            XCTAssertEqual(DNS.count(reply, at: 4), 1); XCTAssertEqual(DNS.count(reply, at: 10), 1)
+            XCTAssertEqual(DNS.rcode(reply), 2)
+            XCTAssertEqual(DNS.id(reply), 0x1111)
+            XCTAssertEqual(DNS.count(reply, at: 4), 1)
+            XCTAssertEqual(DNS.count(reply, at: 10), 1)
             XCTAssertEqual(h.statistics.snapshot.serverFailures, 1)
         }
     }
@@ -190,7 +215,10 @@ final class DNSProxyCoreTests: XCTestCase {
     }
 
     func testCancelledQueryProducesNoReply() async {
-        let upstream = ScriptedUpstream { _ in try await Task.sleep(nanoseconds: 30_000_000_000); return Data() }
+        let upstream = ScriptedUpstream { _ in
+            try await Task.sleep(nanoseconds: 30_000_000_000)
+            return Data()
+        }
         let h = handler(upstream)
         let task = Task { await h.handle(DNS.query("x.example"), channel: .datagram, appAuditToken: self.token) }
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -202,15 +230,17 @@ final class DNSProxyCoreTests: XCTestCase {
     // MARK: wire helpers
 
     func testStreamFrameBufferHandlesSplitCoalescedAndInvalidFraming() throws {
-        let first = DNS.query("a.example", id: 1), second = DNS.query("b.example", id: 2)
+        let first = DNS.query("a.example", id: 1)
+        let second = DNS.query("b.example", id: 2)
         let stream = try XCTUnwrap(DNSStreamFrameBuffer.encode(first)) + XCTUnwrap(DNSStreamFrameBuffer.encode(second))
         var buffer = DNSStreamFrameBuffer()
-        XCTAssertEqual(try buffer.append(stream.prefix(1)), [])            // split length prefix
+        XCTAssertEqual(try buffer.append(stream.prefix(1)), [])  // split length prefix
         XCTAssertEqual(try buffer.append(stream.dropFirst(1).prefix(5)), [])
         let rest = try buffer.append(stream.dropFirst(6))
         XCTAssertEqual(rest, [first, second])
         XCTAssertEqual(buffer.bufferedByteCount, 0)
-        var byByte = DNSStreamFrameBuffer(), collected: [Data] = []
+        var byByte = DNSStreamFrameBuffer()
+        var collected: [Data] = []
         for byte in stream { collected += try byByte.append(Data([byte])) }
         XCTAssertEqual(collected, [first, second])
         var bad = DNSStreamFrameBuffer()
@@ -225,7 +255,8 @@ final class DNSProxyCoreTests: XCTestCase {
     func testQuestionBytesRejectsPointersAndTruncation() {
         let query = DNS.query("Mixed.Case.Example")
         XCTAssertEqual(DNSReplyBuilder.questionBytes(in: query), Data(query[12...]))
-        var pointer = query; pointer[12] = 0xC0
+        var pointer = query
+        pointer[12] = 0xC0
         XCTAssertNil(DNSReplyBuilder.questionBytes(in: pointer))
         for cut in 12..<(query.count - 1) { XCTAssertNil(DNSReplyBuilder.questionBytes(in: query.prefix(cut)), "cut at \(cut)") }
         XCTAssertNil(DNSReplyBuilder.errorReply(to: Data([1, 2, 3]), code: .formatError))

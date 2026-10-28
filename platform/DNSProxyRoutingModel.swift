@@ -29,7 +29,8 @@ struct DNSDomain: Hashable, Sendable, CustomStringConvertible {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false).map { String($0).lowercased() }
         for part in parts {
             guard !part.isEmpty, part.utf8.count <= 63, part.first != "-", part.last != "-",
-                  part.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
+                part.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 })
+            else { return nil }
         }
         labels = parts
     }
@@ -55,9 +56,13 @@ struct DNSExceptionRule: Equatable, Sendable {
         guard let parsed = DNSDomain(domain) else { throw RuleError.invalidDomain }
         self.domain = parsed
         if let server {
-            guard IPv4Address(server) != nil || IPv6Address(server) != nil, let endpoint = try? ResolverEndpoint(kind: .udp, host: server) else { throw RuleError.invalidServer }
+            guard IPv4Address(server) != nil || IPv6Address(server) != nil, let endpoint = try? ResolverEndpoint(kind: .udp, host: server) else {
+                throw RuleError.invalidServer
+            }
             self.server = endpoint
-        } else { self.server = nil }
+        } else {
+            self.server = nil
+        }
         if let profile { guard DNSProxySettings.validProfileID(profile) else { throw RuleError.invalidProfile } }
         self.profile = profile
     }
@@ -102,16 +107,25 @@ struct DNSRoutingTable: Equatable, Sendable {
     func decide(name: DNSDomain, activeProfile: String?) -> DNSRouteDecision {
         var best: DNSExceptionRule?
         for rule in exceptions where rule.domain.covers(name) && (rule.profile == nil || rule.profile == activeProfile) {
-            guard let current = best else { best = rule; continue }
-            if rule.domain.labels.count > current.domain.labels.count || (rule.domain.labels.count == current.domain.labels.count && rule.profile != nil && current.profile == nil) { best = rule }
+            guard let current = best else {
+                best = rule
+                continue
+            }
+            if rule.domain.labels.count > current.domain.labels.count
+                || (rule.domain.labels.count == current.domain.labels.count && rule.profile != nil && current.profile == nil)
+            {
+                best = rule
+            }
         }
         if let rule = best {
-            return DNSRouteDecision(target: rule.server.map(DNSRouteTarget.plain) ?? .system, reason: .exception(domain: rule.domain.description, profile: rule.profile))
+            return DNSRouteDecision(
+                target: rule.server.map(DNSRouteTarget.plain) ?? .system, reason: .exception(domain: rule.domain.description, profile: rule.profile))
         }
         if let id = activeProfile, let setting = profiles[id] {
             switch setting {
             case .encryptionOff: return DNSRouteDecision(target: .system, reason: .profile(id))
-            case .resolver(let primary, let secondary): return DNSRouteDecision(target: .encrypted(primary: primary, secondary: secondary), reason: .profile(id))
+            case .resolver(let primary, let secondary):
+                return DNSRouteDecision(target: .encrypted(primary: primary, secondary: secondary), reason: .profile(id))
             }
         }
         return DNSRouteDecision(target: base, reason: .base)

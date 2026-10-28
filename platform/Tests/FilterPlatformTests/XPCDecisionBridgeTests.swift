@@ -23,7 +23,8 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let coordinator = try PolicyCoordinator(policy: policy)
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator, history: history)
         listener.activate()
-        let bridge = try XPCDecisionBridge(endpoint: listener.listener.endpoint, daemonPin: pin, handshakeDuration: 1, pollInterval: 0.02, udpDuration: timeout, tcpDuration: timeout)
+        let bridge = try XPCDecisionBridge(
+            endpoint: listener.listener.endpoint, daemonPin: pin, handshakeDuration: 1, pollInterval: 0.02, udpDuration: timeout, tcpDuration: timeout)
         let principal = AgentPrincipal(userID: identity.subject.effectiveUserID, sessionID: "audit-session:\(identity.subject.auditSessionID)")
         return Fixture(token: token, principal: principal, pin: pin, coordinator: coordinator, listener: listener, bridge: bridge)
     }
@@ -32,8 +33,13 @@ final class XPCDecisionBridgeTests: XCTestCase {
             bridge.start { error in if let error { continuation.resume(throwing: error) } else { continuation.resume() } }
         }
     }
-    private func flow(_ token: Data, id: UUID = UUID(), direction: CapturedFlow.Direction = .outgoing, host: String = "192.0.2.7", family: Int32 = AF_INET, processToken: Data? = nil) -> CapturedFlow {
-        CapturedFlow(id: id, sourceAppAuditToken: token, sourceProcessAuditToken: processToken ?? token, direction: direction, transport: .tcp, socketFamily: family, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: host, port: 443), assertedHostname: "asserted-only.example")
+    private func flow(
+        _ token: Data, id: UUID = UUID(), direction: CapturedFlow.Direction = .outgoing, host: String = "192.0.2.7", family: Int32 = AF_INET,
+        processToken: Data? = nil
+    ) -> CapturedFlow {
+        CapturedFlow(
+            id: id, sourceAppAuditToken: token, sourceProcessAuditToken: processToken ?? token, direction: direction, transport: .tcp, socketFamily: family,
+            socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: host, port: 443), assertedHostname: "asserted-only.example")
     }
     private func decide(_ bridge: XPCDecisionBridge, _ flow: CapturedFlow) async -> BridgeVerdict {
         await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0) } }
@@ -54,33 +60,47 @@ final class XPCDecisionBridgeTests: XCTestCase {
     }
     func testRealPinnedProviderHandshakeAndAllowedRule() async throws {
         let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]))
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let result = await decide(f.bridge, flow(f.token))
         XCTAssertEqual(result, .allow)
     }
     private func icmpFlow(_ token: Data, protocol number: Int32 = IPPROTO_ICMP) -> CapturedFlow {
-        CapturedFlow(id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .icmp, socketFamily: AF_INET, socketType: SOCK_DGRAM, socketProtocol: number, remote: CapturedEndpoint(host: "192.0.2.7", port: 0))
+        CapturedFlow(
+            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .icmp, socketFamily: AF_INET,
+            socketType: SOCK_DGRAM, socketProtocol: number, remote: CapturedEndpoint(host: "192.0.2.7", port: 0))
     }
     func testICMPFlowsBecomePortlessProviderClaims() throws {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let icmp = try XCTUnwrap(XPCDecisionBridge.envelope(icmpFlow(token)))
-        XCTAssertEqual(icmp.transport, .icmp); XCTAssertNil(icmp.remotePort)
+        XCTAssertEqual(icmp.transport, .icmp)
+        XCTAssertNil(icmp.remotePort)
         XCTAssertNil(XPCDecisionBridge.envelope(icmpFlow(token, protocol: IPPROTO_TCP)), "a flow labelled ICMP must carry an ICMP protocol number")
-        let other = CapturedFlow(id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .other, socketFamily: AF_INET, socketType: SOCK_RAW, socketProtocol: 132, remote: CapturedEndpoint(host: "192.0.2.7", port: 0))
+        let other = CapturedFlow(
+            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .other, socketFamily: AF_INET,
+            socketType: SOCK_RAW, socketProtocol: 132, remote: CapturedEndpoint(host: "192.0.2.7", port: 0))
         XCTAssertEqual(try XCTUnwrap(XPCDecisionBridge.envelope(other)).transport, .other)
     }
     func testSilentAllowLetsICMPThroughInsteadOfDenyingIt() async throws {
         // Regression: the filter used to deny every non-TCP/UDP flow before asking the policy, which broke ping in Silent Allow.
         let f = try fixture(policy: Policy(rules: [], mode: .silentAllow))
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let result = await decide(f.bridge, icmpFlow(f.token))
         XCTAssertEqual(result, .allow)
     }
     func testPendingProviderPollTracksAuthenticatedUserResponseAndUnverifiedName() async throws {
         let f = try fixture()
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let input = flow(f.token)
         let pendingDecision = Task { await self.decide(f.bridge, input) }
@@ -93,7 +113,10 @@ final class XPCDecisionBridgeTests: XCTestCase {
     }
     func testTimeoutDeniesAndRetiresProviderPrompt() async throws {
         let f = try fixture(timeout: 0.1)
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let result = await decide(f.bridge, flow(f.token))
         XCTAssertEqual(result, .deny)
@@ -101,7 +124,10 @@ final class XPCDecisionBridgeTests: XCTestCase {
     }
     func testCancelSuppressesDecisionAndCleansLateAdmission() async throws {
         let f = try fixture()
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let input = flow(f.token)
         let response = expectation(description: "Canceled request must not complete")
@@ -117,28 +143,45 @@ final class XPCDecisionBridgeTests: XCTestCase {
         XCTAssertNil(XPCDecisionBridge.envelope(flow(token, host: "host.example")))
         XCTAssertNil(XPCDecisionBridge.envelope(flow(token, host: "192.0.2.7", family: AF_INET6)))
         XCTAssertNil(XPCDecisionBridge.envelope(flow(Data([1, 2, 3]))))
-        let missingProcess = CapturedFlow(id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: nil, direction: .outgoing, transport: .tcp, socketFamily: AF_INET, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: "192.0.2.7", port: 443))
+        let missingProcess = CapturedFlow(
+            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: nil, direction: .outgoing, transport: .tcp, socketFamily: AF_INET,
+            socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: "192.0.2.7", port: 443))
         XCTAssertNil(XPCDecisionBridge.envelope(missingProcess))
         let valid = try XCTUnwrap(XPCDecisionBridge.envelope(flow(token)))
-        XCTAssertEqual(valid.sourceAppAuditToken, token); XCTAssertEqual(valid.sourceProcessAuditToken, token)
+        XCTAssertEqual(valid.sourceAppAuditToken, token)
+        XCTAssertEqual(valid.sourceProcessAuditToken, token)
         XCTAssertEqual(valid.assertedHostname, "asserted-only.example")
     }
     func testWrongServerCodePinCannotCompleteReadyHandshake() async throws {
         let f = try fixture()
-        defer { f.bridge.stop(); f.listener.invalidate() }
-        let incorrect = try XPCDecisionBridge(endpoint: f.listener.listener.endpoint, daemonPin: .codeDirectoryHash(Data(repeating: 0, count: 20)), handshakeDuration: 0.5)
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
+        let incorrect = try XPCDecisionBridge(
+            endpoint: f.listener.listener.endpoint, daemonPin: .codeDirectoryHash(Data(repeating: 0, count: 20)), handshakeDuration: 0.5)
         defer { incorrect.stop() }
-        do { try await start(incorrect); XCTFail("Wrong daemon code identity accepted") } catch {}
+        do {
+            try await start(incorrect)
+            XCTFail("Wrong daemon code identity accepted")
+        } catch {}
     }
     func testWrongProviderCodePinIsRejectedByListener() async throws {
         let f = try fixture()
-        defer { f.bridge.stop(); f.listener.invalidate() }
-        let rejecting = AuthenticatedProviderListener(listener: .anonymous(), pin: try .codeDirectoryHash(Data(repeating: 0, count: 20)), coordinator: f.coordinator)
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
+        let rejecting = AuthenticatedProviderListener(
+            listener: .anonymous(), pin: try .codeDirectoryHash(Data(repeating: 0, count: 20)), coordinator: f.coordinator)
         rejecting.activate()
         defer { rejecting.invalidate() }
         let client = try XPCDecisionBridge(endpoint: rejecting.listener.endpoint, daemonPin: f.pin, handshakeDuration: 0.5)
         defer { client.stop() }
-        do { try await start(client); XCTFail("Server accepted wrong provider code identity") } catch {}
+        do {
+            try await start(client)
+            XCTFail("Server accepted wrong provider code identity")
+        } catch {}
     }
     func testStopFailsOpenForPendingAndClosesDaemonFlowOwner() async throws {
         // Fail-open (27 October 2026): a flow the service can no longer decide is allowed, not denied.
@@ -155,7 +198,9 @@ final class XPCDecisionBridgeTests: XCTestCase {
     func testDecidedReplyMustBindFlowAndExcludeAsk() throws {
         let id = UUID()
         func data(_ flowID: UUID, action: String, state: String = "decided") throws -> Data {
-            try JSONSerialization.data(withJSONObject: ["state": state, "decision": ["flowID": flowID.uuidString, "action": action, "reason": "test", "hideFromMonitor": false]])
+            try JSONSerialization.data(withJSONObject: [
+                "state": state, "decision": ["flowID": flowID.uuidString, "action": action, "reason": "test", "hideFromMonitor": false]
+            ])
         }
         XCTAssertThrowsError(try XPCDecisionBridge.interpret(data(UUID(), action: "allow"), flowID: id))
         XCTAssertThrowsError(try XPCDecisionBridge.interpret(data(id, action: "ask"), flowID: id))
@@ -167,18 +212,22 @@ final class XPCDecisionBridgeTests: XCTestCase {
         // Synthetic observations exercise transport; no claim of an activated NE report is made.
         let history = try ConnectionHistoryStore()
         let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]), history: history)
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let input = flow(f.token)
         let result = await decide(f.bridge, input)
         XCTAssertEqual(result, .allow)
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 100, received: 200, closed: false, observedAt: Date())
-        f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: Date()) // Must not regress accepted cumulative state.
+        f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: Date())  // Must not regress accepted cumulative state.
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: Date())
         for _ in 0..<100 {
             let snapshot = try await history.snapshot(viewerUID: f.principal.userID)
             if let latest = snapshot.connections.first?.latest, latest.closed {
-                XCTAssertEqual(snapshot.totalTraffic.sent, 300); XCTAssertEqual(snapshot.totalTraffic.received, 400)
+                XCTAssertEqual(snapshot.totalTraffic.sent, 300)
+                XCTAssertEqual(snapshot.totalTraffic.received, 400)
                 XCTAssertEqual(snapshot.connections.first?.descriptor.historicalVerdict, .allowed)
                 XCTAssertTrue(snapshot.connections.first?.descriptor.verifiedHostnames.isEmpty == true)
                 return
@@ -192,19 +241,26 @@ final class XPCDecisionBridgeTests: XCTestCase {
     func testDeniedFlowsReachTheHistoryWithTheirRule() async throws {
         let history = try ConnectionHistoryStore()
         let f = try fixture(policy: Policy(rules: [Rule(id: "deny-test", action: .deny)]), history: history)
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let input = flow(f.token)
         let result = await decide(f.bridge, input)
         XCTAssertEqual(result, .deny)
         f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date())
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
-        XCTAssertEqual(entry.descriptor.historicalVerdict, .denied); XCTAssertEqual(entry.descriptor.historicalRuleID, "deny-test")
+        XCTAssertEqual(entry.descriptor.historicalVerdict, .denied)
+        XCTAssertEqual(entry.descriptor.historicalRuleID, "deny-test")
     }
     func testAnUnansweredAlertsDenialReachesTheHistory() async throws {
         let history = try ConnectionHistoryStore()
         let f = try fixture(timeout: 0.3, history: history)
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let input = flow(f.token)
         let result = await decide(f.bridge, input)
@@ -212,7 +268,8 @@ final class XPCDecisionBridgeTests: XCTestCase {
         // The bridge reports this denial itself; the provider's own report that follows is a no-op.
         f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date())
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
-        XCTAssertEqual(entry.descriptor.historicalVerdict, .denied); XCTAssertNil(entry.descriptor.historicalRuleID)
+        XCTAssertEqual(entry.descriptor.historicalVerdict, .denied)
+        XCTAssertNil(entry.descriptor.historicalRuleID)
         let connections = try await history.snapshot(viewerUID: f.principal.userID).connections
         XCTAssertEqual(connections.count, 1)
     }
@@ -239,7 +296,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
         f.bridge.setFailureHandler { _ in failed.fulfill() }
         let pendingDecision = Task { await self.decide(f.bridge, self.flow(f.token)) }
         _ = try await waitForPrompt(f)
-        f.listener.invalidate()   // the service disappears
+        f.listener.invalidate()  // the service disappears
         let result = await pendingDecision.value
         XCTAssertEqual(result, .allow)
         await fulfillment(of: [failed], timeout: 2)
@@ -249,7 +306,10 @@ final class XPCDecisionBridgeTests: XCTestCase {
     func testAnOpenAlertThatNobodyAnswersIsStillDenied() async throws {
         // The one timeout that blocks: the service said "pending" (an alert is open) and nobody answered in time.
         let f = try fixture(timeout: 0.3)
-        defer { f.bridge.stop(); f.listener.invalidate() }
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
         try await start(f.bridge)
         let result = await decide(f.bridge, flow(f.token))
         XCTAssertEqual(result, .deny)

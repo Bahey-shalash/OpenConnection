@@ -26,9 +26,14 @@ struct ResolverUpstream: DNSUpstream {
     let primary: ResolverEndpoint
     let secondary: ResolverEndpoint?
     let timeout: TimeInterval
-    init(primary: ResolverEndpoint, secondary: ResolverEndpoint?, secondaryDelay: TimeInterval, timeout: TimeInterval, transport: any DNSExchangeTransport = NetworkDNSTransport()) throws {
+    init(
+        primary: ResolverEndpoint, secondary: ResolverEndpoint?, secondaryDelay: TimeInterval, timeout: TimeInterval,
+        transport: any DNSExchangeTransport = NetworkDNSTransport()
+    ) throws {
         resolver = try FailoverResolver(transport: transport, secondaryDelay: secondaryDelay)
-        self.primary = primary; self.secondary = secondary; self.timeout = timeout
+        self.primary = primary
+        self.secondary = secondary
+        self.timeout = timeout
     }
     func resolve(_ query: Data) async throws -> DNSUpstreamAnswer {
         let result = try await resolver.resolve(query, primary: primary, secondary: secondary, timeout: timeout)
@@ -60,8 +65,16 @@ struct DNSProxyStatisticsSnapshot: Equatable, Sendable {
 final class DNSProxyStatistics: @unchecked Sendable {
     private let lock = NSLock()
     private var value = DNSProxyStatisticsSnapshot()
-    func update(_ change: (inout DNSProxyStatisticsSnapshot) -> Void) { lock.lock(); change(&value); lock.unlock() }
-    var snapshot: DNSProxyStatisticsSnapshot { lock.lock(); defer { lock.unlock() }; return value }
+    func update(_ change: (inout DNSProxyStatisticsSnapshot) -> Void) {
+        lock.lock()
+        change(&value)
+        lock.unlock()
+    }
+    var snapshot: DNSProxyStatisticsSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
 }
 
 enum DNSChannel: Equatable, Sendable { case datagram, stream }
@@ -76,11 +89,15 @@ enum DNSReplyBuilder {
     static func questionBytes(in packet: Data) -> Data? {
         let bytes = Array(packet)
         guard bytes.count >= 12 else { return nil }
-        var offset = 12, total = 1
+        var offset = 12
+        var total = 1
         while true {
             guard offset < bytes.count else { return nil }
             let length = Int(bytes[offset])
-            if length == 0 { offset += 1; break }
+            if length == 0 {
+                offset += 1
+                break
+            }
             guard length & 0xc0 == 0, length <= 63 else { return nil }
             total += length + 1
             guard total <= 255, offset + 1 + length < bytes.count else { return nil }
@@ -91,7 +108,10 @@ enum DNSReplyBuilder {
     }
     private static func optRecord(payload: Int) -> [UInt8] { [0, 0, 41, UInt8(payload >> 8), UInt8(payload & 255), 0, 0, 0, 0, 0, 0] }
     private static func header(id: [UInt8], flags: UInt16, questions: Int, answers: Int = 0, additionals: Int) -> [UInt8] {
-        id + [UInt8(flags >> 8), UInt8(flags & 255), UInt8(questions >> 8), UInt8(questions & 255), UInt8(answers >> 8), UInt8(answers & 255), 0, 0, 0, UInt8(additionals)]
+        id + [
+            UInt8(flags >> 8), UInt8(flags & 255), UInt8(questions >> 8), UInt8(questions & 255), UInt8(answers >> 8), UInt8(answers & 255), 0, 0, 0,
+            UInt8(additionals)
+        ]
     }
     /// The proxy's own answer for a blocked name: NOERROR, question echoed, and for A `0.0.0.0` or for AAAA `::` (TTL `ttl`).
     /// Every other type (HTTPS/SVCB, CNAME, TXT, ...) gets NOERROR without answers (NODATA), so clients do not retry or fall back to
@@ -107,7 +127,11 @@ enum DNSReplyBuilder {
         out += Array(question)
         if let address {
             // Name is a compression pointer to the question (offset 12), class IN, then TTL and RDATA.
-            out += [0xC0, 0x0C, UInt8(type >> 8), UInt8(type & 255), 0, 1, UInt8(ttl >> 24), UInt8((ttl >> 16) & 255), UInt8((ttl >> 8) & 255), UInt8(ttl & 255), 0, UInt8(address.count)] + address
+            out +=
+                [
+                    0xC0, 0x0C, UInt8(type >> 8), UInt8(type & 255), 0, 1, UInt8(ttl >> 24), UInt8((ttl >> 16) & 255), UInt8((ttl >> 8) & 255),
+                    UInt8(ttl & 255), 0, UInt8(address.count)
+                ] + address
         }
         if let ednsPayload { out += optRecord(payload: ednsPayload) }
         return Data(out)
@@ -169,48 +193,96 @@ struct DNSQueryHandler: Sendable {
     let blocker: DNSBlockGate?
     static let classicUDPPayload = 512
 
-    init(upstream: any DNSUpstream, sink: (any DNSObservationSink)? = nil, statistics: DNSProxyStatistics = DNSProxyStatistics(), maximumUDPPayload: Int = 1232, sinkTimeout: TimeInterval = 0.25,
-         telemetry: (any DNSTelemetryRecording)? = nil, blocker: DNSBlockGate? = nil) {
-        self.upstream = upstream; self.sink = sink; self.statistics = statistics; self.maximumUDPPayload = maximumUDPPayload; self.sinkTimeout = sinkTimeout; self.telemetry = telemetry; self.blocker = blocker
+    init(
+        upstream: any DNSUpstream, sink: (any DNSObservationSink)? = nil, statistics: DNSProxyStatistics = DNSProxyStatistics(), maximumUDPPayload: Int = 1232,
+        sinkTimeout: TimeInterval = 0.25,
+        telemetry: (any DNSTelemetryRecording)? = nil, blocker: DNSBlockGate? = nil
+    ) {
+        self.upstream = upstream
+        self.sink = sink
+        self.statistics = statistics
+        self.maximumUDPPayload = maximumUDPPayload
+        self.sinkTimeout = sinkTimeout
+        self.telemetry = telemetry
+        self.blocker = blocker
     }
 
     func handle(_ query: Data, channel: DNSChannel, appAuditToken: Data?) async -> Data? {
         var trace = DNSQueryTrace()
         guard let telemetry else { return await process(query, channel: channel, appAuditToken: appAuditToken, trace: &trace) }
         telemetry.queryBegan()
-        let started = Date(), clock = DispatchTime.now().uptimeNanoseconds
+        let started = Date()
+        let clock = DispatchTime.now().uptimeNanoseconds
         let reply = await process(query, channel: channel, appAuditToken: appAuditToken, trace: &trace)
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - clock) / 1_000_000_000
-        telemetry.queryEnded(DNSQueryEvent(time: started, duration: elapsed, token: appAuditToken, name: trace.name, queryType: trace.queryType, channel: channel, outcome: trace.outcome,
-                                           route: trace.route, endpoint: trace.endpoint, usedSecondary: trace.usedSecondary, responseCode: trace.responseCode,
-                                           answerSummary: trace.answerSummary, message: trace.message, ruleID: trace.ruleID, groupID: trace.groupID))
+        telemetry.queryEnded(
+            DNSQueryEvent(
+                time: started, duration: elapsed, token: appAuditToken, name: trace.name, queryType: trace.queryType, channel: channel, outcome: trace.outcome,
+                route: trace.route, endpoint: trace.endpoint, usedSecondary: trace.usedSecondary, responseCode: trace.responseCode,
+                answerSummary: trace.answerSummary, message: trace.message, ruleID: trace.ruleID, groupID: trace.groupID))
         return reply
     }
 
     private func process(_ query: Data, channel: DNSChannel, appAuditToken: Data?, trace: inout DNSQueryTrace) async -> Data? {
         statistics.update { $0.received += 1 }
         let query = Data(query)
-        guard query.count >= 12 else { statistics.update { $0.dropped += 1 }; trace.outcome = .dropped; trace.message = "shorter than a DNS header"; return nil }
+        guard query.count >= 12 else {
+            statistics.update { $0.dropped += 1 }
+            trace.outcome = .dropped
+            trace.message = "shorter than a DNS header"
+            return nil
+        }
         let flags = UInt16(query[query.startIndex + 2]) << 8 | UInt16(query[query.startIndex + 3])
-        guard flags & 0x8000 == 0 else { statistics.update { $0.dropped += 1 }; trace.outcome = .dropped; trace.message = "not a query"; return nil }
+        guard flags & 0x8000 == 0 else {
+            statistics.update { $0.dropped += 1 }
+            trace.outcome = .dropped
+            trace.message = "not a query"
+            return nil
+        }
         let message: DNSMessage
-        do { message = try DNSWireParser.parse(query) }
-        catch { trace.message = "unparsable query"; return reply(query, .formatError, &trace, .formatError) { $0.formatErrors += 1 } }
-        if let first = message.questions.first { trace.name = DNSDescribe.name(first.name); trace.queryType = DNSDescribe.typeName(first.type) }
+        do { message = try DNSWireParser.parse(query) } catch {
+            trace.message = "unparsable query"
+            return reply(query, .formatError, &trace, .formatError) { $0.formatErrors += 1 }
+        }
+        if let first = message.questions.first {
+            trace.name = DNSDescribe.name(first.name)
+            trace.queryType = DNSDescribe.typeName(first.type)
+        }
         let edns = message.additionals.first(where: { $0.type == 41 }).map { Int($0.recordClass) }
-        guard message.opcode == 0 else { trace.message = "opcode \(message.opcode)"; return reply(query, .notImplemented, &trace, .notImplemented, edns) { $0.notImplemented += 1 } }
-        guard message.questions.count == 1 else { trace.message = "\(message.questions.count) questions"; return reply(query, .formatError, &trace, .formatError, edns) { $0.formatErrors += 1 } }
+        guard message.opcode == 0 else {
+            trace.message = "opcode \(message.opcode)"
+            return reply(query, .notImplemented, &trace, .notImplemented, edns) { $0.notImplemented += 1 }
+        }
+        guard message.questions.count == 1 else {
+            trace.message = "\(message.questions.count) questions"
+            return reply(query, .formatError, &trace, .formatError, edns) { $0.formatErrors += 1 }
+        }
         let question = message.questions[0]
-        guard ![UInt16(251), 252].contains(question.type) else { trace.message = "zone transfer refused"; return reply(query, .refused, &trace, .refused, edns) { $0.refused += 1 } }
-        guard (try? DNSValidation.query(query)) != nil else { trace.message = "invalid query"; return reply(query, .formatError, &trace, .formatError, edns) { $0.formatErrors += 1 } }
+        guard ![UInt16(251), 252].contains(question.type) else {
+            trace.message = "zone transfer refused"
+            return reply(query, .refused, &trace, .refused, edns) { $0.refused += 1 }
+        }
+        guard (try? DNSValidation.query(query)) != nil else {
+            trace.message = "invalid query"
+            return reply(query, .formatError, &trace, .formatError, edns) { $0.formatErrors += 1 }
+        }
 
         // Pi-hole style blocking: the service decides (and fails open), the proxy answers a blocked name itself and never asks a resolver.
         if let blocker, let token = appAuditToken, question.recordClass == 1, trace.name != "." {
             if let verdict = await blocker.verdict(name: trace.name, queryType: question.type, token: token) {
-                if Task.isCancelled { trace.outcome = .cancelled; trace.message = "cancelled"; return nil }
-                if let blockedAnswer = DNSReplyBuilder.blockedReply(to: query, type: question.type, ednsPayload: edns.map { max(Self.classicUDPPayload, min($0, maximumUDPPayload)) }) {
+                if Task.isCancelled {
+                    trace.outcome = .cancelled
+                    trace.message = "cancelled"
+                    return nil
+                }
+                if let blockedAnswer = DNSReplyBuilder.blockedReply(
+                    to: query, type: question.type, ednsPayload: edns.map { max(Self.classicUDPPayload, min($0, maximumUDPPayload)) })
+                {
                     statistics.update { $0.blocked += 1 }
-                    trace.outcome = .blocked; trace.responseCode = 0; trace.ruleID = verdict.ruleID; trace.groupID = verdict.groupID
+                    trace.outcome = .blocked
+                    trace.responseCode = 0
+                    trace.ruleID = verdict.ruleID
+                    trace.groupID = verdict.groupID
                     trace.answerSummary = question.type == 1 ? "A 0.0.0.0" : question.type == 28 ? "AAAA ::" : nil
                     trace.message = "blocked by rule \(verdict.ruleID)"
                     return blockedAnswer
@@ -219,24 +291,36 @@ struct DNSQueryHandler: Sendable {
         }
 
         let answer: DNSUpstreamAnswer
-        do { answer = try await upstream.resolve(query) }
-        catch {
+        do { answer = try await upstream.resolve(query) } catch {
             let (underlying, route) = DNSUpstreamFailure.unwrap(error)
-            trace.route = route; trace.endpoint = route?.primary
-            if underlying is CancellationError || (underlying as? ResolverError) == .cancelled { trace.outcome = .cancelled; trace.message = "cancelled"; return nil }
+            trace.route = route
+            trace.endpoint = route?.primary
+            if underlying is CancellationError || (underlying as? ResolverError) == .cancelled {
+                trace.outcome = .cancelled
+                trace.message = "cancelled"
+                return nil
+            }
             let failure = DNSDescribe.failure(underlying)
             trace.message = failure.message
             return reply(query, .serverFailure, &trace, failure.outcome, edns) { $0.serverFailures += 1 }
         }
-        trace.route = answer.route; trace.endpoint = answer.endpoint; trace.usedSecondary = answer.usedSecondary
-        if Task.isCancelled { trace.outcome = .cancelled; trace.message = "cancelled"; return nil }
+        trace.route = answer.route
+        trace.endpoint = answer.endpoint
+        trace.usedSecondary = answer.usedSecondary
+        if Task.isCancelled {
+            trace.outcome = .cancelled
+            trace.message = "cancelled"
+            return nil
+        }
         guard let upstreamMessage = try? DNSValidation.response(answer.response, for: query) else {
             trace.message = "invalid answer from the resolver"
             return reply(query, .serverFailure, &trace, .serverFailure, edns) { $0.serverFailures += 1 }
         }
         trace.responseCode = Int(upstreamMessage.responseCode)
         trace.answerSummary = DNSDescribe.answers(upstreamMessage)
-        trace.message = DNSDescribe.rcodeName(upstreamMessage.responseCode) + (upstreamMessage.answers.isEmpty ? "" : ", \(upstreamMessage.answers.count) answer\(upstreamMessage.answers.count == 1 ? "" : "s")")
+        trace.message =
+            DNSDescribe.rcodeName(upstreamMessage.responseCode)
+            + (upstreamMessage.answers.isEmpty ? "" : ", \(upstreamMessage.answers.count) answer\(upstreamMessage.answers.count == 1 ? "" : "s")")
 
         let delivered = answer.response
         if channel == .datagram {
@@ -247,8 +331,12 @@ struct DNSQueryHandler: Sendable {
                     return reply(query, .serverFailure, &trace, .serverFailure, edns) { $0.serverFailures += 1 }
                 }
                 // The full answer is observed when the client retries over TCP, not from this stub.
-                statistics.update { $0.truncatedForClient += 1; $0.answered += 1 }
-                trace.outcome = .truncated; trace.message = "truncated, \(delivered.count) bytes (client limit \(advertised))"
+                statistics.update {
+                    $0.truncatedForClient += 1
+                    $0.answered += 1
+                }
+                trace.outcome = .truncated
+                trace.message = "truncated, \(delivered.count) bytes (client limit \(advertised))"
                 return truncated
             }
         }
@@ -258,9 +346,13 @@ struct DNSQueryHandler: Sendable {
         return delivered
     }
 
-    private func reply(_ query: Data, _ code: DNSResponseCode, _ trace: inout DNSQueryTrace, _ outcome: DNSLogOutcome, _ edns: Int? = nil, count: (inout DNSProxyStatisticsSnapshot) -> Void) -> Data? {
+    private func reply(
+        _ query: Data, _ code: DNSResponseCode, _ trace: inout DNSQueryTrace, _ outcome: DNSLogOutcome, _ edns: Int? = nil,
+        count: (inout DNSProxyStatisticsSnapshot) -> Void
+    ) -> Data? {
         statistics.update { count(&$0) }
-        trace.outcome = outcome; trace.responseCode = Int(code.rawValue)
+        trace.outcome = outcome
+        trace.responseCode = Int(code.rawValue)
         return DNSReplyBuilder.errorReply(to: query, code: code, ednsPayload: edns.map { max(Self.classicUDPPayload, min($0, maximumUDPPayload)) })
     }
 
@@ -268,13 +360,17 @@ struct DNSQueryHandler: Sendable {
     /// When it fails nothing is recorded, so later flows simply stay without a verified name.
     private func observe(query: Data, response: Data, message: DNSMessage, question: DNSQuestion, token: Data?, endpoint: ResolverEndpoint) async {
         guard let sink, let token, question.recordClass == 1, [UInt16(1), 28].contains(question.type), [0, 3].contains(message.responseCode) else {
-            statistics.update { $0.observationsSkipped += 1 }; return
+            statistics.update { $0.observationsSkipped += 1 }
+            return
         }
         let observation = DNSExchangeObservation(appAuditToken: token, query: query, response: response, resolver: endpoint)
         let nanoseconds = UInt64(sinkTimeout * 1_000_000_000)
         let accepted = await withTaskGroup(of: Bool.self) { group -> Bool in
             group.addTask { await sink.record(observation) }
-            group.addTask { try? await Task.sleep(nanoseconds: nanoseconds); return false }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: nanoseconds)
+                return false
+            }
             let first = await group.next() ?? false
             group.cancelAll()
             return first
@@ -295,7 +391,10 @@ struct DNSStreamFrameBuffer {
         while storage.count - offset >= 2 {
             let length = Int(storage[offset]) << 8 | Int(storage[offset + 1])
             // A message shorter than a DNS header can never be valid; the stream cannot be resynchronised.
-            guard length >= 12 else { storage.removeAll(); throw FrameError.invalidLength }
+            guard length >= 12 else {
+                storage.removeAll()
+                throw FrameError.invalidLength
+            }
             guard storage.count - offset - 2 >= length else { break }
             frames.append(Data(storage[(offset + 2)..<(offset + 2 + length)]))
             offset += 2 + length
@@ -309,7 +408,6 @@ struct DNSStreamFrameBuffer {
         return Data([UInt8(message.count >> 8), UInt8(message.count & 255)]) + message
     }
 }
-
 
 // MARK: DNS blocking gate
 
@@ -335,11 +433,21 @@ protocol DNSBlockChecking: Sendable {
 /// - Identical lookups in flight (A and AAAA of one name) share one request; a late answer after the deadline still fills the cache.
 /// - A failure or timeout is never cached, and suspends checking for `retryAfterFailure` so a dead service costs one deadline, not one per query.
 final class DNSBlockGate: @unchecked Sendable {
-    private struct Key: Hashable { let token: Data; let name: String }
+    private struct Key: Hashable {
+        let token: Data
+        let name: String
+    }
     private final class Once: @unchecked Sendable {
-        private let lock = NSLock(); private var continuation: CheckedContinuation<DNSBlockCheckResult, Never>?
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<DNSBlockCheckResult, Never>?
         init(_ continuation: CheckedContinuation<DNSBlockCheckResult, Never>) { self.continuation = continuation }
-        func finish(_ value: DNSBlockCheckResult) { lock.lock(); let current = continuation; continuation = nil; lock.unlock(); current?.resume(returning: value) }
+        func finish(_ value: DNSBlockCheckResult) {
+            lock.lock()
+            let current = continuation
+            continuation = nil
+            lock.unlock()
+            current?.resume(returning: value)
+        }
     }
     private let checker: any DNSBlockChecking
     let timeout: TimeInterval, cacheLifetime: TimeInterval, retryAfterFailure: TimeInterval
@@ -351,9 +459,17 @@ final class DNSBlockGate: @unchecked Sendable {
     private var suspendedUntil = Date.distantPast
     private(set) var requests = 0
 
-    init(checker: any DNSBlockChecking, timeout: TimeInterval = 0.15, cacheLifetime: TimeInterval = 30, cacheLimit: Int = 4096, retryAfterFailure: TimeInterval = 1,
-         clock: @escaping @Sendable () -> Date = { Date() }) {
-        self.checker = checker; self.timeout = timeout; self.cacheLifetime = cacheLifetime; self.cacheLimit = cacheLimit; self.retryAfterFailure = retryAfterFailure; self.clock = clock
+    init(
+        checker: any DNSBlockChecking, timeout: TimeInterval = 0.15, cacheLifetime: TimeInterval = 30, cacheLimit: Int = 4096,
+        retryAfterFailure: TimeInterval = 1,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.checker = checker
+        self.timeout = timeout
+        self.cacheLifetime = cacheLifetime
+        self.cacheLimit = cacheLimit
+        self.retryAfterFailure = retryAfterFailure
+        self.clock = clock
     }
     /// Number of requests sent to the checker (not served from the cache or an in-flight request).
     var requestCount: Int { lock.withLock { requests } }
@@ -361,7 +477,8 @@ final class DNSBlockGate: @unchecked Sendable {
     private enum Lookup { case cached(DNSBlockVerdict?), skip, pending(Task<DNSBlockCheckResult, Never>) }
     /// Cache hit, suspension or the (new or shared) request for `key`. Synchronous so the lock is never held across a suspension point.
     private func lookup(_ key: Key, queryType: UInt16, name: String) -> Lookup {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         let now = clock()
         if let hit = cache[key], now.timeIntervalSince(hit.at) < cacheLifetime { return .cached(hit.verdict) }
         if now < suspendedUntil { return .skip }
@@ -387,8 +504,15 @@ final class DNSBlockGate: @unchecked Sendable {
         }
         let result: DNSBlockCheckResult = await withCheckedContinuation { continuation in
             let once = Once(continuation)
-            let timer = Task { try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)); once.finish(.unavailable) }
-            Task { let value = await task.value; timer.cancel(); once.finish(value) }
+            let timer = Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                once.finish(.unavailable)
+            }
+            Task {
+                let value = await task.value
+                timer.cancel()
+                once.finish(value)
+            }
         }
         if case .blocked(let verdict) = result { return verdict }
         if result == .unavailable { lock.withLock { suspendedUntil = max(suspendedUntil, clock().addingTimeInterval(retryAfterFailure)) } }

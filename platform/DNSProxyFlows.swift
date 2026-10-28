@@ -31,7 +31,10 @@ actor DNSAsyncMutex {
     private var locked = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     func lock() async {
-        if !locked { locked = true; return }
+        if !locked {
+            locked = true
+            return
+        }
         await withCheckedContinuation { waiters.append($0) }
     }
     func unlock() {
@@ -39,16 +42,29 @@ actor DNSAsyncMutex {
     }
 }
 extension DNSAsyncMutex {
-    func withLock(_ operation: () async -> Void) async { await lock(); await operation(); unlock() }
+    func withLock(_ operation: () async -> Void) async {
+        await lock()
+        await operation()
+        unlock()
+    }
 }
 
 actor DNSInFlightLimiter {
     private var available: Int
     private var waiters: [CheckedContinuation<Void, Never>] = []
     init(limit: Int) { available = limit }
-    func tryAcquire() -> Bool { if available > 0 { available -= 1; return true }; return false }
+    func tryAcquire() -> Bool {
+        if available > 0 {
+            available -= 1
+            return true
+        }
+        return false
+    }
     func acquire() async {
-        if available > 0 { available -= 1; return }
+        if available > 0 {
+            available -= 1
+            return
+        }
         await withCheckedContinuation { waiters.append($0) }
     }
     func release() { if waiters.isEmpty { available += 1 } else { waiters.removeFirst().resume() } }
@@ -57,9 +73,14 @@ actor DNSInFlightLimiter {
 final class DNSFlowActivity: @unchecked Sendable {
     private let lock = NSLock()
     private var last = DispatchTime.now().uptimeNanoseconds
-    func touch() { lock.lock(); last = DispatchTime.now().uptimeNanoseconds; lock.unlock() }
+    func touch() {
+        lock.lock()
+        last = DispatchTime.now().uptimeNanoseconds
+        lock.unlock()
+    }
     func idleSeconds() -> TimeInterval {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return Double(DispatchTime.now().uptimeNanoseconds &- last) / 1_000_000_000
     }
 }
@@ -72,9 +93,16 @@ final class DNSProxyEngine: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private var sessions: [UUID: Task<Void, Never>] = [:]
-    init(handler: DNSQueryHandler, limits: DNSProxyLimits = DNSProxyLimits()) { self.handler = handler; self.limits = limits }
+    init(handler: DNSQueryHandler, limits: DNSProxyLimits = DNSProxyLimits()) {
+        self.handler = handler
+        self.limits = limits
+    }
 
-    var activeFlowCount: Int { lock.lock(); defer { lock.unlock() }; return sessions.count }
+    var activeFlowCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return sessions.count
+    }
 
     @discardableResult func acceptDatagramFlow<IO: DNSDatagramIO>(_ io: IO, appAuditToken: Data?) -> Bool {
         start { await self.runDatagram(io, token: appAuditToken) }
@@ -92,11 +120,21 @@ final class DNSProxyEngine: @unchecked Sendable {
     func waitForFlows() async {
         for task in currentSessions() { await task.value }
     }
-    private func markStopped() -> [Task<Void, Never>] { lock.lock(); defer { lock.unlock() }; stopped = true; return Array(sessions.values) }
-    private func currentSessions() -> [Task<Void, Never>] { lock.lock(); defer { lock.unlock() }; return Array(sessions.values) }
+    private func markStopped() -> [Task<Void, Never>] {
+        lock.lock()
+        defer { lock.unlock() }
+        stopped = true
+        return Array(sessions.values)
+    }
+    private func currentSessions() -> [Task<Void, Never>] {
+        lock.lock()
+        defer { lock.unlock() }
+        return Array(sessions.values)
+    }
 
     private func start(_ body: @escaping @Sendable () async -> Void) -> Bool {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard !stopped, sessions.count < limits.maximumFlows else { return false }
         let id = UUID()
         sessions[id] = Task { [weak self] in
@@ -105,7 +143,11 @@ final class DNSProxyEngine: @unchecked Sendable {
         }
         return true
     }
-    private func finished(_ id: UUID) { lock.lock(); sessions.removeValue(forKey: id); lock.unlock() }
+    private func finished(_ id: UUID) {
+        lock.lock()
+        sessions.removeValue(forKey: id)
+        lock.unlock()
+    }
 
     private func watchIdle(_ activity: DNSFlowActivity, close: @escaping @Sendable () -> Void) -> Task<Void, Never> {
         let timeout = limits.idleTimeout
@@ -114,7 +156,10 @@ final class DNSProxyEngine: @unchecked Sendable {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: step)
                 if Task.isCancelled { return }
-                if activity.idleSeconds() >= timeout { close(); return }
+                if activity.idleSeconds() >= timeout {
+                    close()
+                    return
+                }
             }
         }
     }
@@ -123,8 +168,12 @@ final class DNSProxyEngine: @unchecked Sendable {
 
     private func runDatagram<IO: DNSDatagramIO>(_ io: IO, token: Data?) async {
         await withTaskCancellationHandler {
-            do { try await io.open() } catch { io.close(error); return }
-            let activity = DNSFlowActivity(), writer = DNSAsyncMutex()
+            do { try await io.open() } catch {
+                io.close(error)
+                return
+            }
+            let activity = DNSFlowActivity()
+            let writer = DNSAsyncMutex()
             let limiter = DNSInFlightLimiter(limit: limits.maximumQueriesInFlightPerFlow)
             let watcher = watchIdle(activity) { io.close(nil) }
             let handler = self.handler
@@ -133,32 +182,49 @@ final class DNSProxyEngine: @unchecked Sendable {
                 while !Task.isCancelled {
                     let batch: [(Data, IO.Peer)]
                     do { batch = try await io.read() } catch { break }
-                    if batch.isEmpty { emptyReads += 1; if emptyReads > 3 { break }; continue }
+                    if batch.isEmpty {
+                        emptyReads += 1
+                        if emptyReads > 3 { break }
+                        continue
+                    }
                     emptyReads = 0
                     activity.touch()
                     for (datagram, peer) in batch {
                         // UDP has no backpressure: excess queries are dropped and the client retries.
-                        guard await limiter.tryAcquire() else { handler.statistics.update { $0.overloaded += 1 }; continue }
+                        guard await limiter.tryAcquire() else {
+                            handler.statistics.update { $0.overloaded += 1 }
+                            continue
+                        }
                         group.addTask {
-                            guard let reply = await handler.handle(datagram, channel: .datagram, appAuditToken: token) else { await limiter.release(); return }
+                            guard let reply = await handler.handle(datagram, channel: .datagram, appAuditToken: token) else {
+                                await limiter.release()
+                                return
+                            }
                             await writer.withLock { try? await io.write(reply, to: peer) }
                             activity.touch()
                             await limiter.release()
                         }
                     }
                 }
-                io.close(nil); group.cancelAll()
+                io.close(nil)
+                group.cancelAll()
             }
             watcher.cancel()
-        } onCancel: { io.close(nil) }
+        } onCancel: {
+            io.close(nil)
+        }
     }
 
     // MARK: TCP
 
     private func runStream<IO: DNSStreamIO>(_ io: IO, token: Data?) async {
         await withTaskCancellationHandler {
-            do { try await io.open() } catch { io.close(error); return }
-            let activity = DNSFlowActivity(), writer = DNSAsyncMutex()
+            do { try await io.open() } catch {
+                io.close(error)
+                return
+            }
+            let activity = DNSFlowActivity()
+            let writer = DNSAsyncMutex()
             let limiter = DNSInFlightLimiter(limit: limits.maximumQueriesInFlightPerFlow)
             let watcher = watchIdle(activity) { io.close(nil) }
             let handler = self.handler
@@ -168,16 +234,23 @@ final class DNSProxyEngine: @unchecked Sendable {
                 reading: while !Task.isCancelled {
                     let chunk: Data
                     do { chunk = try await io.read() } catch { break }
-                    if chunk.isEmpty { finishedCleanly = true; break }
+                    if chunk.isEmpty {
+                        finishedCleanly = true
+                        break
+                    }
                     activity.touch()
                     let frames: [Data]
-                    do { frames = try buffer.append(chunk) }
-                    catch { handler.statistics.update { $0.malformedStreams += 1 }; io.close(error); break reading }
+                    do { frames = try buffer.append(chunk) } catch {
+                        handler.statistics.update { $0.malformedStreams += 1 }
+                        io.close(error)
+                        break reading
+                    }
                     for frame in frames {
                         // TCP applies backpressure: stop reading until an in-flight slot frees up.
                         await limiter.acquire()
                         group.addTask {
-                            if let reply = await handler.handle(frame, channel: .stream, appAuditToken: token), let framed = DNSStreamFrameBuffer.encode(reply) {
+                            if let reply = await handler.handle(frame, channel: .stream, appAuditToken: token), let framed = DNSStreamFrameBuffer.encode(reply)
+                            {
                                 await writer.withLock { try? await io.write(framed) }
                                 activity.touch()
                             }
@@ -191,6 +264,8 @@ final class DNSProxyEngine: @unchecked Sendable {
                 io.close(nil)
             }
             watcher.cancel()
-        } onCancel: { io.close(nil) }
+        } onCancel: {
+            io.close(nil)
+        }
     }
 }

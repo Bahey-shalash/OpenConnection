@@ -29,20 +29,46 @@ final class DNSRoutedUpstream: DNSUpstream, @unchecked Sendable {
     private static let cacheLimit = 64
 
     init(table: DNSRoutingTable, activeProfile: String?, systemResolvers: SystemResolvers?, makeUpstream: @escaping Factory) {
-        self.table = table; profile = activeProfile; system = systemResolvers; self.makeUpstream = makeUpstream
+        self.table = table
+        profile = activeProfile
+        system = systemResolvers
+        self.makeUpstream = makeUpstream
     }
 
-    var activeProfile: String? { lock.lock(); defer { lock.unlock() }; return profile }
+    var activeProfile: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return profile
+    }
     /// Takes effect for the next query; queries already in flight finish on the route they started with.
-    func setActiveProfile(_ id: String?) { lock.lock(); profile = id; lock.unlock() }
-    func setSystemResolvers(_ resolvers: SystemResolvers?) { lock.lock(); system = resolvers; lock.unlock() }
+    func setActiveProfile(_ id: String?) {
+        lock.lock()
+        profile = id
+        lock.unlock()
+    }
+    func setSystemResolvers(_ resolvers: SystemResolvers?) {
+        lock.lock()
+        system = resolvers
+        lock.unlock()
+    }
     /// True while every query would go to the system resolvers and none is known.
-    var cannotAnswerAnything: Bool { lock.lock(); defer { lock.unlock() }; if case .system = table.base { return system == nil }; return false }
-    var statistics: DNSRoutingStatisticsSnapshot { lock.lock(); defer { lock.unlock() }; return counts }
+    var cannotAnswerAnything: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if case .system = table.base { return system == nil }
+        return false
+    }
+    var statistics: DNSRoutingStatisticsSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return counts
+    }
 
     /// The decision for a name under the current state (also used by diagnostics and tests).
     func decision(for name: DNSDomain) -> DNSRouteDecision {
-        lock.lock(); let active = profile; lock.unlock()
+        lock.lock()
+        let active = profile
+        lock.unlock()
         return table.decide(name: name, activeProfile: active)
     }
 
@@ -56,9 +82,11 @@ final class DNSRoutedUpstream: DNSUpstream, @unchecked Sendable {
     }
 
     private func forward(to target: DNSRouteTarget, reason: DNSRouteReason, _ query: Data) async throws -> DNSUpstreamAnswer {
-        let upstream: any DNSUpstream, info: DNSRouteInfo
-        do { (upstream, info) = try prepare(target, reason) }
-        catch { throw DNSUpstreamFailure(underlying: error, route: Self.info(for: target, reason: reason, system: nil)) }
+        let upstream: any DNSUpstream
+        let info: DNSRouteInfo
+        do { (upstream, info) = try prepare(target, reason) } catch {
+            throw DNSUpstreamFailure(underlying: error, route: Self.info(for: target, reason: reason, system: nil))
+        }
         do {
             var answer = try await upstream.resolve(query)
             answer.route = info
@@ -71,24 +99,43 @@ final class DNSRoutedUpstream: DNSUpstream, @unchecked Sendable {
         switch target {
         case .encrypted(let first, let second): return DNSRouteInfo(reason: reason, unencrypted: false, primary: first, secondary: second)
         case .plain(let server): return DNSRouteInfo(reason: reason, unencrypted: true, primary: server, secondary: nil)
-        case .system: return DNSRouteInfo(reason: reason, unencrypted: { if case .base = reason { return false }; return true }(), primary: system?.primary, secondary: system?.secondary)
+        case .system:
+            return DNSRouteInfo(
+                reason: reason,
+                unencrypted: {
+                    if case .base = reason { return false }
+                    return true
+                }(), primary: system?.primary, secondary: system?.secondary)
         }
     }
 
     /// Synchronous so the lock is never held across a suspension point.
     private func prepare(_ target: DNSRouteTarget, _ reason: DNSRouteReason) throws -> (any DNSUpstream, DNSRouteInfo) {
-        let primary: ResolverEndpoint, secondary: ResolverEndpoint?
+        let primary: ResolverEndpoint
+        let secondary: ResolverEndpoint?
         switch target {
-        case .encrypted(let first, let second): primary = first; secondary = second
-        case .plain(let server): primary = server; secondary = nil
+        case .encrypted(let first, let second):
+            primary = first
+            secondary = second
+        case .plain(let server):
+            primary = server
+            secondary = nil
         case .system:
-            lock.lock(); let current = system; if current == nil { counts.systemUnavailable += 1 }; lock.unlock()
+            lock.lock()
+            let current = system
+            if current == nil { counts.systemUnavailable += 1 }
+            lock.unlock()
             guard let current else { throw DNSRoutingError.noSystemResolver }
-            primary = current.primary; secondary = current.secondary
+            primary = current.primary
+            secondary = current.secondary
         }
         let upstream = try upstream(primary, secondary)
         lock.lock()
-        switch reason { case .base: counts.base += 1; case .profile: counts.profile += 1; case .exception: counts.exception += 1 }
+        switch reason {
+        case .base: counts.base += 1
+        case .profile: counts.profile += 1
+        case .exception: counts.exception += 1
+        }
         lock.unlock()
         return (upstream, Self.info(for: target, reason: reason, system: (primary, secondary)))
     }
@@ -96,7 +143,10 @@ final class DNSRoutedUpstream: DNSUpstream, @unchecked Sendable {
     private func upstream(_ primary: ResolverEndpoint, _ secondary: ResolverEndpoint?) throws -> any DNSUpstream {
         let key = Self.identity(primary) + (secondary.map { "|" + Self.identity($0) } ?? "")
         lock.lock()
-        if let cached = upstreams[key] { lock.unlock(); return cached }
+        if let cached = upstreams[key] {
+            lock.unlock()
+            return cached
+        }
         lock.unlock()
         let created = try makeUpstream(primary, secondary)
         lock.lock()
@@ -106,8 +156,10 @@ final class DNSRoutedUpstream: DNSUpstream, @unchecked Sendable {
         return created
     }
     private static func identity(_ endpoint: ResolverEndpoint) -> String {
-        [endpoint.kind.rawValue, endpoint.host, String(endpoint.port), endpoint.serverName ?? "", endpoint.url?.absoluteString ?? "",
-         endpoint.spkiSHA256?.map { String(format: "%02x", $0) }.joined() ?? "", endpoint.bootstrapAddress ?? ""].joined(separator: "/")
+        [
+            endpoint.kind.rawValue, endpoint.host, String(endpoint.port), endpoint.serverName ?? "", endpoint.url?.absoluteString ?? "",
+            endpoint.spkiSHA256?.map { String(format: "%02x", $0) }.joined() ?? "", endpoint.bootstrapAddress ?? ""
+        ].joined(separator: "/")
     }
 }
 
@@ -129,17 +181,23 @@ final class DNSActiveProfileWatcher: @unchecked Sendable {
     private let interval: TimeInterval
     private let lock = NSLock()
     private var task: Task<Void, Never>?
-    init(source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2) { self.source = source; self.router = router; self.interval = interval }
+    init(source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2) {
+        self.source = source
+        self.router = router
+        self.interval = interval
+    }
 
     /// One poll; returns whether the profile changed.
     @discardableResult func refresh() async -> Bool {
         let latest: String?
         do { latest = try await source.currentActiveProfile() } catch { return false }
         guard latest != router.activeProfile else { return false }
-        router.setActiveProfile(latest); return true
+        router.setActiveProfile(latest)
+        return true
     }
     func start() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard task == nil else { return }
         task = Task { [self] in
             while !Task.isCancelled {
@@ -148,5 +206,11 @@ final class DNSActiveProfileWatcher: @unchecked Sendable {
             }
         }
     }
-    func stop() { lock.lock(); let running = task; task = nil; lock.unlock(); running?.cancel() }
+    func stop() {
+        lock.lock()
+        let running = task
+        task = nil
+        lock.unlock()
+        running?.cancel()
+    }
 }

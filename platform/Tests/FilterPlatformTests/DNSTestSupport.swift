@@ -4,10 +4,18 @@ import DNSResolver
 
 /// Independent DNS packet builder, so the parser under test never validates its own fixtures.
 enum DNS {
-    struct Record { var owner: String; var type: UInt16; var ttl: UInt32; var data: [UInt8] }
+    struct Record {
+        var owner: String
+        var type: UInt16
+        var ttl: UInt32
+        var data: [UInt8]
+    }
     static func name(_ value: String) -> [UInt8] {
         var out: [UInt8] = []
-        for label in value.split(separator: ".") { out.append(UInt8(label.utf8.count)); out += Array(label.utf8) }
+        for label in value.split(separator: ".") {
+            out.append(UInt8(label.utf8.count))
+            out += Array(label.utf8)
+        }
         return out + [0]
     }
     static func u16(_ v: UInt16) -> [UInt8] { [UInt8(v >> 8), UInt8(v & 255)] }
@@ -42,7 +50,11 @@ final class ScriptedUpstream: DNSUpstream, @unchecked Sendable {
     private let lock = NSLock()
     private var queries: [Data] = []
     init(_ script: @escaping Script) { self.script = script }
-    var received: [Data] { lock.lock(); defer { lock.unlock() }; return queries }
+    var received: [Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return queries
+    }
     func resolve(_ query: Data) async throws -> DNSUpstreamAnswer {
         lock.withLock { queries.append(query) }
         return DNSUpstreamAnswer(response: try await script(query), endpoint: testResolver)
@@ -57,9 +69,12 @@ final class ScriptedUpstream: DNSUpstream, @unchecked Sendable {
 }
 enum DNSNameFixture {
     static func firstQuestionName(_ query: Data) -> String {
-        var labels: [String] = [], offset = 12
+        var labels: [String] = []
+        var offset = 12
         while query[offset] != 0 {
-            let length = Int(query[offset]); labels.append(String(decoding: query[(offset + 1)..<(offset + 1 + length)], as: UTF8.self)); offset += 1 + length
+            let length = Int(query[offset])
+            labels.append(String(decoding: query[(offset + 1)..<(offset + 1 + length)], as: UTF8.self))
+            offset += 1 + length
         }
         return labels.joined(separator: ".")
     }
@@ -71,7 +86,11 @@ final class RecordingSink: DNSObservationSink, @unchecked Sendable {
     private var items: [DNSExchangeObservation] = []
     private let behavior: Behavior
     init(_ behavior: @escaping Behavior = { _ in true }) { self.behavior = behavior }
-    var observations: [DNSExchangeObservation] { lock.lock(); defer { lock.unlock() }; return items }
+    var observations: [DNSExchangeObservation] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
+    }
     func record(_ observation: DNSExchangeObservation) async -> Bool {
         lock.withLock { items.append(observation) }
         return await behavior(observation)

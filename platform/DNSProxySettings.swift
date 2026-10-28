@@ -50,15 +50,18 @@ struct DNSProxySettings: Equatable, Sendable {
     var routingTable: DNSRoutingTable {
         switch source {
         case .system: return DNSRoutingTable(base: .system, exceptions: exceptions, profiles: profiles)
-        case .explicit(let primary, let secondary): return DNSRoutingTable(base: .encrypted(primary: primary, secondary: secondary), exceptions: exceptions, profiles: profiles)
+        case .explicit(let primary, let secondary):
+            return DNSRoutingTable(base: .encrypted(primary: primary, secondary: secondary), exceptions: exceptions, profiles: profiles)
         }
     }
 
     init(source: Source) { self.source = source }
 
-    private static let topKeys: Set<String> = ["schema", "source", "primary", "secondary", "secondaryDelayMilliseconds", "queryTimeoutMilliseconds",
+    private static let topKeys: Set<String> = [
+        "schema", "source", "primary", "secondary", "secondaryDelayMilliseconds", "queryTimeoutMilliseconds",
         "flowIdleTimeoutSeconds", "maximumUDPPayload", "maximumConcurrentFlows", "maximumQueriesInFlightPerFlow", "recordAttribution",
-        "exceptions", "profiles", "activeProfile"]
+        "exceptions", "profiles", "activeProfile"
+    ]
     private static let endpointKeys: Set<String> = ["protocol", "host", "port", "serverName", "url", "spkiSHA256", "bootstrapAddress"]
     private static let exceptionKeys: Set<String> = ["domain", "server", "profile"]
 
@@ -71,18 +74,21 @@ struct DNSProxySettings: Equatable, Sendable {
     // MARK: Encoding (host side)
 
     func dictionary() -> [String: Any] {
-        var out: [String: Any] = ["schema": Self.schemaVersion,
+        var out: [String: Any] = [
+            "schema": Self.schemaVersion,
             "secondaryDelayMilliseconds": Int((secondaryDelay * 1000).rounded()),
             "queryTimeoutMilliseconds": Int((queryTimeout * 1000).rounded()),
             "flowIdleTimeoutSeconds": Int(flowIdleTimeout.rounded()),
             "maximumUDPPayload": maximumUDPPayload,
             "maximumConcurrentFlows": maximumConcurrentFlows,
             "maximumQueriesInFlightPerFlow": maximumQueriesInFlightPerFlow,
-            "recordAttribution": recordAttribution]
+            "recordAttribution": recordAttribution
+        ]
         switch source {
         case .system: out["source"] = "system"
         case .explicit(let primary, let secondary):
-            out["source"] = "explicit"; out["primary"] = Self.encode(primary)
+            out["source"] = "explicit"
+            out["primary"] = Self.encode(primary)
             if let secondary { out["secondary"] = Self.encode(secondary) }
         }
         if !exceptions.isEmpty {
@@ -177,12 +183,15 @@ struct DNSProxySettings: Equatable, Sendable {
             guard let items = value as? [[String: Any]], items.count <= Self.maximumExceptions else { throw DNSProxySettingsError.invalid("exceptions") }
             var seen = Set<String>()
             for item in items {
-                guard Set(item.keys).isSubset(of: Self.exceptionKeys), let domain = item["domain"] as? String else { throw DNSProxySettingsError.invalid("exception entry") }
+                guard Set(item.keys).isSubset(of: Self.exceptionKeys), let domain = item["domain"] as? String else {
+                    throw DNSProxySettingsError.invalid("exception entry")
+                }
                 if let server = item["server"], !(server is String) { throw DNSProxySettingsError.invalid("exception server") }
                 if let profile = item["profile"], !(profile is String) { throw DNSProxySettingsError.invalid("exception profile") }
                 let rule: DNSExceptionRule
-                do { rule = try DNSExceptionRule(domain: domain, server: item["server"] as? String, profile: item["profile"] as? String) }
-                catch { throw DNSProxySettingsError.invalid("exception \(domain) rejected") }
+                do { rule = try DNSExceptionRule(domain: domain, server: item["server"] as? String, profile: item["profile"] as? String) } catch {
+                    throw DNSProxySettingsError.invalid("exception \(domain) rejected")
+                }
                 // Our rule: one exception per domain and profile scope, so precedence never depends on list order.
                 guard seen.insert("\(rule.domain)|\(rule.profile ?? "")").inserted else { throw DNSProxySettingsError.invalid("duplicate exception") }
                 exceptions.append(rule)
@@ -197,9 +206,12 @@ struct DNSProxySettings: Equatable, Sendable {
                     guard item.keys.count == 1 else { throw DNSProxySettingsError.invalid("encryptionOff takes no resolvers") }
                     profiles[id] = .encryptionOff
                 case "resolver":
-                    guard Set(item.keys).isSubset(of: ["mode", "primary", "secondary"]), let primary = item["primary"] as? [String: Any] else { throw DNSProxySettingsError.invalid("profile resolver") }
+                    guard Set(item.keys).isSubset(of: ["mode", "primary", "secondary"]), let primary = item["primary"] as? [String: Any] else {
+                        throw DNSProxySettingsError.invalid("profile resolver")
+                    }
                     if let second = item["secondary"], !(second is [String: Any]) { throw DNSProxySettingsError.invalid("profile secondary resolver") }
-                    profiles[id] = .resolver(primary: try Self.decodeEndpoint(primary), secondary: try (item["secondary"] as? [String: Any]).map(Self.decodeEndpoint))
+                    profiles[id] = .resolver(
+                        primary: try Self.decodeEndpoint(primary), secondary: try (item["secondary"] as? [String: Any]).map(Self.decodeEndpoint))
                 default: throw DNSProxySettingsError.invalid("profile mode")
                 }
             }
@@ -235,7 +247,9 @@ struct DNSProxySettings: Equatable, Sendable {
         var pin: Data?
         if let raw = value["spkiSHA256"] {
             // Property lists carry the pin as data; the JSON form stored with the service carries it as base64 text.
-            guard let data = (raw as? Data) ?? (raw as? String).flatMap({ Data(base64Encoded: $0) }) else { throw DNSProxySettingsError.invalid("SPKI pin must be 32 bytes of data") }
+            guard let data = (raw as? Data) ?? (raw as? String).flatMap({ Data(base64Encoded: $0) }) else {
+                throw DNSProxySettingsError.invalid("SPKI pin must be 32 bytes of data")
+            }
             pin = data
         }
         var bootstrap: String?
@@ -243,7 +257,9 @@ struct DNSProxySettings: Equatable, Sendable {
             guard let text = raw as? String else { throw DNSProxySettingsError.invalid("bootstrap address") }
             bootstrap = text
         }
-        do { return try ResolverEndpoint(kind: kind, host: host, port: port, serverName: value["serverName"] as? String, url: url, spkiSHA256: pin, bootstrapAddress: bootstrap) }
-        catch { throw DNSProxySettingsError.invalid("resolver endpoint rejected") }
+        do {
+            return try ResolverEndpoint(
+                kind: kind, host: host, port: port, serverName: value["serverName"] as? String, url: url, spkiSHA256: pin, bootstrapAddress: bootstrap)
+        } catch { throw DNSProxySettingsError.invalid("resolver endpoint rejected") }
     }
 }

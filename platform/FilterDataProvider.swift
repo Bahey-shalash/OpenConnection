@@ -24,11 +24,23 @@ struct CapturedFlow: Codable, Sendable {
     let assertedHostname: String?
     let observedAt: Date
 
-    init(id: UUID, sourceAppAuditToken: Data?, sourceProcessAuditToken: Data?, direction: Direction, transport: Transport, socketFamily: Int32, socketType: Int32, socketProtocol: Int32, local: CapturedEndpoint? = nil, remote: CapturedEndpoint?, assertedHostname: String? = nil, observedAt: Date = Date()) {
-        self.id = id; self.sourceAppAuditToken = sourceAppAuditToken; self.sourceProcessAuditToken = sourceProcessAuditToken
-        self.direction = direction; self.transport = transport; self.socketFamily = socketFamily; self.socketType = socketType
-        self.socketProtocol = socketProtocol; self.local = local; self.remote = remote
-        self.assertedHostname = assertedHostname; self.observedAt = observedAt
+    init(
+        id: UUID, sourceAppAuditToken: Data?, sourceProcessAuditToken: Data?, direction: Direction, transport: Transport, socketFamily: Int32,
+        socketType: Int32, socketProtocol: Int32, local: CapturedEndpoint? = nil, remote: CapturedEndpoint?, assertedHostname: String? = nil,
+        observedAt: Date = Date()
+    ) {
+        self.id = id
+        self.sourceAppAuditToken = sourceAppAuditToken
+        self.sourceProcessAuditToken = sourceProcessAuditToken
+        self.direction = direction
+        self.transport = transport
+        self.socketFamily = socketFamily
+        self.socketType = socketType
+        self.socketProtocol = socketProtocol
+        self.local = local
+        self.remote = remote
+        self.assertedHostname = assertedHostname
+        self.observedAt = observedAt
     }
 
     @available(macOS 15.4, *)
@@ -104,20 +116,34 @@ class FilterDataProvider: NEFilterDataProvider {
     private var reconnectScheduled = false
 
     func makeBridge() throws -> DecisionBridge {
-        throw NSError(domain: "OriginalFirewall.Configuration", code: 1,
-                      userInfo: [NSLocalizedDescriptionKey: "Authenticated local policy bridge is not configured."])
+        throw NSError(
+            domain: "OriginalFirewall.Configuration", code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "Authenticated local policy bridge is not configured."])
     }
 
     /// Starts filtering even when the policy service is not reachable yet: until a bridge connects, every flow is
     /// allowed (fail-open) and the provider keeps trying to connect. Only a missing configuration fails the start.
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
-        do { _ = try makeBridge() } catch { completionHandler(error); return }
-        state.async { self.stopping = false; self.reconnectDelay = 2 }
+        do { _ = try makeBridge() } catch {
+            completionHandler(error)
+            return
+        }
+        state.async {
+            self.stopping = false
+            self.reconnectDelay = 2
+        }
         // The OS routes new socket flows here; no payload inspection is requested.
         let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
         apply(settings) { [weak self] error in
-            guard let self else { completionHandler(XPCBridgeError.stopped); return }
-            if let error { self.state.async { self.stopping = true }; completionHandler(error); return }
+            guard let self else {
+                completionHandler(XPCBridgeError.stopped)
+                return
+            }
+            if let error {
+                self.state.async { self.stopping = true }
+                completionHandler(error)
+                return
+            }
             completionHandler(nil)
             self.state.async { self.connectBridge() }
         }
@@ -127,12 +153,23 @@ class FilterDataProvider: NEFilterDataProvider {
     private func connectBridge() {
         guard !stopping, bridge == nil else { return }
         let candidate: DecisionBridge
-        do { candidate = try makeBridge() } catch { scheduleReconnect(); return }
+        do { candidate = try makeBridge() } catch {
+            scheduleReconnect()
+            return
+        }
         candidate.start { [weak self] error in
-            guard let self else { candidate.stop(); return }
+            guard let self else {
+                candidate.stop()
+                return
+            }
             self.state.async {
-                guard !self.stopping, self.bridge == nil, error == nil else { candidate.stop(); if error != nil { self.scheduleReconnect() }; return }
-                self.bridge = candidate; self.reconnectDelay = 2
+                guard !self.stopping, self.bridge == nil, error == nil else {
+                    candidate.stop()
+                    if error != nil { self.scheduleReconnect() }
+                    return
+                }
+                self.bridge = candidate
+                self.reconnectDelay = 2
                 candidate.setFailureHandler { [weak provider = self, weak failed = candidate] _ in
                     provider?.state.async {
                         guard let self = provider, let failed, self.bridge === failed else { return }
@@ -149,7 +186,8 @@ class FilterDataProvider: NEFilterDataProvider {
     private func scheduleReconnect() {
         guard !stopping, !reconnectScheduled else { return }
         reconnectScheduled = true
-        let delay = reconnectDelay; reconnectDelay = min(reconnectDelay * 2, maximumReconnectDelay)
+        let delay = reconnectDelay
+        reconnectDelay = min(reconnectDelay * 2, maximumReconnectDelay)
         state.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
             self.reconnectScheduled = false
@@ -178,7 +216,8 @@ class FilterDataProvider: NEFilterDataProvider {
         let captured = CapturedFlow(socket)
         let accepted = state.sync { () -> Bool in
             guard !stopping, bridge != nil, pending.count < maximumPending,
-                  pending[captured.id] == nil else { return false }
+                pending[captured.id] == nil
+            else { return false }
             let expiry = DispatchWorkItem { [weak self] in
                 self?.finish(captured.id, verdict: XPCDecisionBridge.serviceUnavailableVerdict, cancelRequest: true)
             }
@@ -202,9 +241,14 @@ class FilterDataProvider: NEFilterDataProvider {
     override func handle(_ report: NEFilterReport) {
         guard let flow = report.flow, report.event == .statistics || report.event == .flowClosed else { return }
         let disposition: BridgeVerdict
-        switch report.action { case .allow: disposition = .allow; case .drop: disposition = .deny; default: return }
+        switch report.action {
+        case .allow: disposition = .allow
+        case .drop: disposition = .deny
+        default: return
+        }
         // These counters come from the OS report, never from an estimate of captured payload.
-        let sent = UInt64(report.bytesOutboundCount), received = UInt64(report.bytesInboundCount)
+        let sent = UInt64(report.bytesOutboundCount)
+        let received = UInt64(report.bytesInboundCount)
         let closed = report.event == .flowClosed
         let observedAt = Date()
         state.async {

@@ -11,9 +11,10 @@ import ProcessIdentityBoundary
 /// peer (`fe80::1%lo0`). Both shapes used to get no envelope and were allowed without asking the policy.
 final class DualStackAndScopedFlowPolicyTests: XCTestCase {
     private func flow(_ token: Data, _ host: NWEndpoint.Host, family: Int32) -> CapturedFlow {
-        CapturedFlow(id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
-                     socketFamily: family, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
-                     remote: CapturedFlow.endpoint(.hostPort(host: host, port: 443), socketFamily: family))
+        CapturedFlow(
+            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
+            socketFamily: family, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
+            remote: CapturedFlow.endpoint(.hostPort(host: host, port: 443), socketFamily: family))
     }
     private func address(_ flow: CapturedFlow) -> String? { XPCDecisionBridge.envelope(flow)?.remoteAddress }
 
@@ -45,8 +46,10 @@ final class DualStackAndScopedFlowPolicyTests: XCTestCase {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
-        let rules = [Rule(id: "deny-v4", action: .deny, destination: Destination(.cidr, "192.0.2.0/24")),
-                     Rule(id: "deny-link-local", action: .deny, destination: Destination(.cidr, "fe80::/10"))]
+        let rules = [
+            Rule(id: "deny-v4", action: .deny, destination: Destination(.cidr, "192.0.2.0/24")),
+            Rule(id: "deny-link-local", action: .deny, destination: Destination(.cidr, "fe80::/10"))
+        ]
         let coordinator = try PolicyCoordinator(policy: Policy(rules: rules, mode: .silentAllow))
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator)
         listener.activate()

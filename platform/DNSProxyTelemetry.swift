@@ -56,20 +56,39 @@ protocol DNSTelemetryRecording: Sendable {
 enum DNSDescribe {
     static func typeName(_ type: UInt16) -> String {
         switch type {
-        case 1: return "A"; case 2: return "NS"; case 5: return "CNAME"; case 6: return "SOA"; case 12: return "PTR"; case 15: return "MX"; case 16: return "TXT"
-        case 28: return "AAAA"; case 33: return "SRV"; case 64: return "SVCB"; case 65: return "HTTPS"; case 255: return "ANY"
+        case 1: return "A"
+        case 2: return "NS"
+        case 5: return "CNAME"
+        case 6: return "SOA"
+        case 12: return "PTR"
+        case 15: return "MX"
+        case 16: return "TXT"
+        case 28: return "AAAA"
+        case 33: return "SRV"
+        case 64: return "SVCB"
+        case 65: return "HTTPS"
+        case 255: return "ANY"
         default: return "TYPE\(type)"
         }
     }
     static func rcodeName(_ code: UInt16) -> String {
-        switch code { case 0: return "NOERROR"; case 1: return "FORMERR"; case 2: return "SERVFAIL"; case 3: return "NXDOMAIN"; case 4: return "NOTIMP"; case 5: return "REFUSED"; default: return "RCODE\(code)" }
+        switch code {
+        case 0: return "NOERROR"
+        case 1: return "FORMERR"
+        case 2: return "SERVFAIL"
+        case 3: return "NXDOMAIN"
+        case 4: return "NOTIMP"
+        case 5: return "REFUSED"
+        default: return "RCODE\(code)"
+        }
     }
     /// Dotted name; bytes that are not letters, digits, hyphen or underscore become `\DDD` so a log line cannot be forged.
     static func name(_ name: DNSName) -> String {
         if name.labels.isEmpty { return "." }
         return name.labels.map { label in
             label.map { byte -> String in
-                (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 45 || byte == 95 ? String(UnicodeScalar(byte)) : String(format: "\\%03d", byte)
+                (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 45 || byte == 95
+                    ? String(UnicodeScalar(byte)) : String(format: "\\%03d", byte)
             }.joined()
         }.joined(separator: ".")
     }
@@ -114,7 +133,11 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
     static let recordLimit = 20_000
     static let pendingLimit = 512
 
-    private struct Stored { let end: Date; let role: DNSResolverRole; let event: DNSQueryEvent }
+    private struct Stored {
+        let end: Date
+        let role: DNSResolverRole
+        let event: DNSQueryEvent
+    }
     private struct Lifetime {
         var lastCompletion: Date?
         var lastError: String?
@@ -134,7 +157,10 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
     private var configured: (primary: ResolverEndpoint?, secondary: ResolverEndpoint?) = (nil, nil)
     private(set) var droppedLogRecords = 0
 
-    init(clock: @escaping @Sendable () -> Date = { Date() }) { self.clock = clock; created = clock() }
+    init(clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.clock = clock
+        created = clock()
+    }
 
     /// The resolvers the settings name, so cards show their endpoint before the first query.
     func setConfigured(primary: ResolverEndpoint?, secondary: ResolverEndpoint?) {
@@ -146,14 +172,18 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
     }
     var loggingActive: Bool { lock.withLock { logging } }
     func setLoggingActive(_ value: Bool) {
-        lock.withLock { logging = value; if !value { pending.removeAll() } }
+        lock.withLock {
+            logging = value
+            if !value { pending.removeAll() }
+        }
     }
     var runningCount: Int { lock.withLock { running } }
 
     func queryBegan() { lock.withLock { running += 1 } }
 
     static func role(of event: DNSQueryEvent) -> DNSResolverRole {
-        guard event.outcome != .formatError, event.outcome != .notImplemented, event.outcome != .refused, event.outcome != .dropped, event.outcome != .blocked else { return .none }
+        guard event.outcome != .formatError, event.outcome != .notImplemented, event.outcome != .refused, event.outcome != .dropped, event.outcome != .blocked
+        else { return .none }
         if let route = event.route {
             if route.unencrypted { return .exception }
             return event.usedSecondary ? .secondary : .primary
@@ -173,26 +203,43 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
                 let failed = Self.isFailure(event.outcome)
                 if event.outcome != .cancelled {
                     life.lastCompletion = end
-                    if life.lastSucceeded == !failed { life.streak += 1 } else { life.streak = 1; life.lastSucceeded = !failed }
-                    if failed { life.lastError = event.message ?? event.outcome.rawValue; life.lastErrorDate = end }
+                    if life.lastSucceeded == !failed {
+                        life.streak += 1
+                    } else {
+                        life.streak = 1
+                        life.lastSucceeded = !failed
+                    }
+                    if failed {
+                        life.lastError = event.message ?? event.outcome.rawValue
+                        life.lastErrorDate = end
+                    }
                 }
                 if let endpoint = event.endpoint ?? event.route?.primary { life.endpoint = endpoint }
                 lifetime[role] = life
             }
             if logging {
-                let record = DNSLogRecord(time: event.time, appAuditToken: event.token, name: event.name, queryType: event.queryType, outcome: event.outcome, resolverRole: role,
-                                          resolver: (event.endpoint ?? event.route?.primary).map(DNSDescribe.endpoint), dnsProtocol: (event.endpoint ?? event.route?.primary)?.kind.rawValue,
-                                          channel: event.channel == .datagram ? "udp" : "tcp", route: Self.routeName(event.route?.reason), responseCode: event.responseCode,
-                                          answerSummary: event.answerSummary, message: event.message, latencyMilliseconds: event.duration * 1_000, usedSecondary: event.usedSecondary,
-                                          ruleID: event.ruleID, groupID: event.groupID)
+                let record = DNSLogRecord(
+                    time: event.time, appAuditToken: event.token, name: event.name, queryType: event.queryType, outcome: event.outcome, resolverRole: role,
+                    resolver: (event.endpoint ?? event.route?.primary).map(DNSDescribe.endpoint),
+                    dnsProtocol: (event.endpoint ?? event.route?.primary)?.kind.rawValue,
+                    channel: event.channel == .datagram ? "udp" : "tcp", route: Self.routeName(event.route?.reason), responseCode: event.responseCode,
+                    answerSummary: event.answerSummary, message: event.message, latencyMilliseconds: event.duration * 1_000, usedSecondary: event.usedSecondary,
+                    ruleID: event.ruleID, groupID: event.groupID)
                 pending.append(record)
-                if pending.count > Self.pendingLimit { droppedLogRecords += pending.count - Self.pendingLimit; pending.removeFirst(pending.count - Self.pendingLimit) }
+                if pending.count > Self.pendingLimit {
+                    droppedLogRecords += pending.count - Self.pendingLimit
+                    pending.removeFirst(pending.count - Self.pendingLimit)
+                }
             }
         }
     }
     static func isFailure(_ outcome: DNSLogOutcome) -> Bool { outcome == .timeout || outcome == .serverFailure || outcome == .noResolver }
     static func routeName(_ reason: DNSRouteReason?) -> String {
-        switch reason { case .exception?: return "exception"; case .profile?: return "profile"; default: return "base" }
+        switch reason {
+        case .exception?: return "exception"
+        case .profile?: return "profile"
+        default: return "base"
+        }
     }
 
     /// Takes up to `limit` pending log records.
@@ -215,13 +262,16 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
             if inWindow.count < records.count { records = inWindow }
             var summary = DNSSummaryMetrics(creationDate: created, windowSeconds: Self.windowSeconds)
             summary.blockedCount = 0
-            summary.queryCount = inWindow.count; summary.runningCount = running
+            summary.queryCount = inWindow.count
+            summary.runningCount = running
             var latencies: [Double] = []
             for item in inWindow {
                 let event = item.event
                 switch event.outcome {
                 case .answered: summary.answeredCount += 1
-                case .truncated: summary.answeredCount += 1; summary.truncatedCount += 1
+                case .truncated:
+                    summary.answeredCount += 1
+                    summary.truncatedCount += 1
                 case .timeout, .serverFailure, .noResolver: summary.failureCount += 1
                 case .formatError: summary.formatErrorCount += 1
                 case .refused: summary.refusedCount += 1
@@ -230,7 +280,12 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
                 case .cancelled: summary.abortionCount += 1
                 case .blocked: summary.blockedCount = (summary.blockedCount ?? 0) + 1
                 }
-                switch event.route?.reason { case .exception?: summary.exceptionRouteCount += 1; case .profile?: summary.profileRouteCount += 1; case .base?: summary.baseRouteCount += 1; case nil: break }
+                switch event.route?.reason {
+                case .exception?: summary.exceptionRouteCount += 1
+                case .profile?: summary.profileRouteCount += 1
+                case .base?: summary.baseRouteCount += 1
+                case nil: break
+                }
                 if event.outcome == .answered || event.outcome == .truncated {
                     latencies.append(event.duration)
                     if let kind = event.endpoint?.kind.rawValue { summary.queriesByProtocol[kind, default: 0] += 1 }
@@ -243,13 +298,19 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
                 let life = lifetime[role]
                 let endpoint = life?.endpoint ?? (role == .primary ? configured.primary : role == .secondary ? configured.secondary : nil)
                 guard !own.isEmpty || endpoint != nil || life?.lastCompletion != nil else { return nil }
-                var metrics = DNSResolverMetrics(creationDate: created, endpoint: endpoint.map(DNSDescribe.endpoint), dnsProtocol: endpoint?.kind.rawValue, serverName: endpoint?.serverName)
+                var metrics = DNSResolverMetrics(
+                    creationDate: created, endpoint: endpoint.map(DNSDescribe.endpoint), dnsProtocol: endpoint?.kind.rawValue, serverName: endpoint?.serverName)
                 var times: [Double] = []
                 for item in own {
                     switch item.event.outcome {
                     case .cancelled: metrics.abortionCount += 1
-                    case let outcome where Self.isFailure(outcome): metrics.completionCount += 1; metrics.failureCount += 1
-                    default: metrics.completionCount += 1; metrics.successCount += 1; times.append(item.event.duration)
+                    case let outcome where Self.isFailure(outcome):
+                        metrics.completionCount += 1
+                        metrics.failureCount += 1
+                    default:
+                        metrics.completionCount += 1
+                        metrics.successCount += 1
+                        times.append(item.event.duration)
                     }
                     if item.event.usedSecondary { metrics.secondaryUsageCount += 1 }
                 }
@@ -259,14 +320,20 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
                 }
                 metrics.averageResponseTime = times.isEmpty ? nil : times.reduce(0, +) / Double(times.count)
                 metrics.maximumResponseTime = times.max()
-                metrics.lastCompletionDate = life?.lastCompletion; metrics.lastError = life?.lastError; metrics.lastErrorDate = life?.lastErrorDate
-                metrics.consecutiveOutcomeCount = life?.streak ?? 0; metrics.lastOutcomeSucceeded = life?.lastSucceeded
+                metrics.lastCompletionDate = life?.lastCompletion
+                metrics.lastError = life?.lastError
+                metrics.lastErrorDate = life?.lastErrorDate
+                metrics.consecutiveOutcomeCount = life?.streak ?? 0
+                metrics.lastOutcomeSucceeded = life?.lastSucceeded
                 if let endpoint {
-                    metrics.transportMetrics = DNSTransportMetrics(httpVersion: endpoint.kind == .https ? "HTTP/2" : nil, remoteEndpoint: DNSDescribe.endpoint(endpoint))
+                    metrics.transportMetrics = DNSTransportMetrics(
+                        httpVersion: endpoint.kind == .https ? "HTTP/2" : nil, remoteEndpoint: DNSDescribe.endpoint(endpoint))
                 }
                 return metrics
             }
-            return DNSMetricsReport(summaryMetrics: summary, primaryResolverMetrics: card(.primary), secondaryResolverMetrics: card(.secondary), exceptionResolverMetrics: card(.exception))
+            return DNSMetricsReport(
+                summaryMetrics: summary, primaryResolverMetrics: card(.primary), secondaryResolverMetrics: card(.secondary),
+                exceptionResolverMetrics: card(.exception))
         }
     }
 }
@@ -287,7 +354,11 @@ final class DNSTelemetryReporter: @unchecked Sendable {
     private let lock = NSLock()
     private var task: Task<Void, Never>?
 
-    init(collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, interval: TimeInterval = 2) { self.collector = collector; self.sink = sink; self.interval = interval }
+    init(collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, interval: TimeInterval = 2) {
+        self.collector = collector
+        self.sink = sink
+        self.interval = interval
+    }
 
     /// One round: metrics (whose ack switches logging on or off), then the log records that piled up. Returns the log records sent.
     @discardableResult
@@ -297,14 +368,15 @@ final class DNSTelemetryReporter: @unchecked Sendable {
         while collector.loggingActive {
             let records = collector.takeLogRecords()
             if records.isEmpty { break }
-            guard let ack = await sink.sendLogEntries(DNSLogBatch(entries: records)) else { break }   // the records are dropped, never replayed
+            guard let ack = await sink.sendLogEntries(DNSLogBatch(entries: records)) else { break }  // the records are dropped, never replayed
             sent += ack.accepted
             collector.setLoggingActive(ack.loggingActive)
         }
         return sent
     }
     func start() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard task == nil else { return }
         task = Task { [self] in
             while !Task.isCancelled {
@@ -313,5 +385,11 @@ final class DNSTelemetryReporter: @unchecked Sendable {
             }
         }
     }
-    func stop() { lock.lock(); let running = task; task = nil; lock.unlock(); running?.cancel() }
+    func stop() {
+        lock.lock()
+        let running = task
+        task = nil
+        lock.unlock()
+        running?.cancel()
+    }
 }
