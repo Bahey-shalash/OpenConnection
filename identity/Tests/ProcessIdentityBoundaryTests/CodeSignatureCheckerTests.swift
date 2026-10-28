@@ -333,7 +333,8 @@ final class CodeSignatureCheckerTests: XCTestCase {
             XCTAssertEqual(try CodeSignatureChecker().evaluate(requirement: requirement, auditToken: token), .satisfied)
         }
         print(
-            "Own process: kind \(report.running.kind.rawValue), identifier \(report.running.identifier ?? "-"), team \(report.running.teamIdentifier ?? "-"), on disk matches: \(String(describing: report.onDiskMatchesRunning))."
+            "Own process: kind \(report.running.kind.rawValue), identifier \(report.running.identifier ?? "-"), team "
+                + "\(report.running.teamIdentifier ?? "-"), on disk matches: \(String(describing: report.onDiskMatchesRunning))."
         )
     }
 

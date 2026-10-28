@@ -22,7 +22,8 @@ final class AuditProcessIdentityTests: XCTestCase {
             XCTAssertFalse(resolved.signature.metadataValidatedAgainstRunningCode)
         }
         print(
-            "Self identity: PID/version matched kernel token; metadata status \(resolved.signature.metadataStatus); validation status \(resolved.signature.validationStatus); validity \(resolved.signature.validity.rawValue)."
+            "Self identity: PID/version matched kernel token; metadata status \(resolved.signature.metadataStatus); validation status "
+                + "\(resolved.signature.validationStatus); validity \(resolved.signature.validity.rawValue)."
         )
     }
 

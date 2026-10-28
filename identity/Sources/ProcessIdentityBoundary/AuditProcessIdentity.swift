@@ -124,7 +124,8 @@ public enum AuditProcessIdentity {
         if !validated { limitations.append("Signing metadata is partial or unvalidated and must not satisfy a signature-based allow rule.") }
         if kernelPath {
             limitations.append(
-                "The executable path came from the kernel for this exact audit token (proc_pidpath_audittoken), not from Security; signing metadata was unavailable."
+                "The executable path came from the kernel for this exact audit token (proc_pidpath_audittoken), not from Security; signing "
+                    + "metadata was unavailable."
             )
         }
         if path == nil { limitations.append("Neither Security nor the kernel supplied an executable path; no PID-based lookup was substituted.") }
