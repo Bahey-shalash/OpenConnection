@@ -36,6 +36,7 @@ struct AlertCardView: View {
     @State private var notes = ""
     @State private var confirmCancelAll = false
     @State private var confirmDisableIdentity = false
+    @FocusState private var noteFieldFocused: Bool
     private var alerts: AlertCoordinator { model.alerts }
     private var terminated: Bool { alerts.isTerminated(request) }
     private var siblings: Int { alerts.siblings(of: request).count }
@@ -128,7 +129,7 @@ struct AlertCardView: View {
                 switch tab {
                 case .details: details
                 case .origin: origin
-                case .notes: TextField("Notes stored with the new rule", text: Binding(get: { alerts.choice.notes }, set: { alerts.choice.notes = $0 }), axis: .vertical).lineLimit(2...4).textFieldStyle(.roundedBorder)
+                case .notes: TextField("Notes stored with the new rule", text: Binding(get: { alerts.choice.notes }, set: { alerts.choice.notes = $0 }), axis: .vertical).lineLimit(2...4).textFieldStyle(.roundedBorder).focused($noteFieldFocused)
                 case .warnings:
                     if warnings.isEmpty { Label("No warnings for this connection.", systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary) }
                     else { VStack(spacing: 6) { ForEach(warnings, id: \.self) { Banner(text: $0) } } }
@@ -215,7 +216,7 @@ struct AlertCardView: View {
                 HStack {
                     if alerts.choice.lifetime == .once { Text("Once: only this connection is answered. No rule is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     Spacer(minLength: 0)
-                    Button(showDetails ? "Fewer Options" : "More Options") { showDetails.toggle() }.buttonStyle(.link).font(.caption).keyboardShortcut("d", modifiers: [])
+                    Button(showDetails ? "Fewer Options" : "More Options") { showDetails.toggle() }.buttonStyle(.link).font(.caption).keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked)
                 }.padding(.horizontal, 6).padding(.top, 2)
             }
             HStack(spacing: 8) {
@@ -232,19 +233,21 @@ struct AlertCardView: View {
             shortcuts
         }
     }
+    /// Keys without a modifier are typing while the notes field has focus.
+    private var plainKeysBlocked: Bool { !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused) }
     /// Invisible buttons carry the alert's keyboard shortcuts. Answering by key is ignored for the first second.
     private var shortcuts: some View {
         let strict = model.store.settings.alert.confirmWithReturnAndEscape
         return HStack(spacing: 0) {
-            Button("") { Task { await alerts.keyboardConfirm(.allow) } }.keyboardShortcut(strict ? KeyboardShortcut(.return, modifiers: []) : KeyboardShortcut(.return, modifiers: .command))
-            Button("") { Task { await alerts.keyboardConfirm(.deny) } }.keyboardShortcut(strict ? KeyboardShortcut(.escape, modifiers: []) : KeyboardShortcut(.return, modifiers: .option))
-            Button("") { alerts.choice.lifetime = .forever }.keyboardShortcut("f", modifiers: [])
-            Button("") { alerts.choice.lifetime = .once }.keyboardShortcut("o", modifiers: [])
-            Button("") { alerts.choice.lifetime = .duration(LifetimeDuration.oneMinute) }.keyboardShortcut("0", modifiers: [])
-            Button("") { alerts.choice.lifetime = .untilQuit }.keyboardShortcut("q", modifiers: [])
-            Button("") { alerts.choice.lifetime = .untilLogout }.keyboardShortcut("l", modifiers: [])
-            Button("") { alerts.choice.lifetime = .untilRestart }.keyboardShortcut("r", modifiers: [])
-            Button("") { if model.store.activeProfileID != nil { alerts.choice.onlyInActiveProfile.toggle() } }.keyboardShortcut("p", modifiers: [])
+            Button("") { Task { await alerts.keyboardConfirm(.allow) } }.keyboardShortcut(strict ? KeyboardShortcut(.return, modifiers: []) : KeyboardShortcut(.return, modifiers: .command)).disabled(strict && plainKeysBlocked)
+            Button("") { Task { await alerts.keyboardConfirm(.deny) } }.keyboardShortcut(strict ? KeyboardShortcut(.escape, modifiers: []) : KeyboardShortcut(.return, modifiers: .option)).disabled(strict && plainKeysBlocked)
+            Button("") { alerts.choice.lifetime = .forever }.keyboardShortcut("f", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.choice.lifetime = .once }.keyboardShortcut("o", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.choice.lifetime = .duration(LifetimeDuration.oneMinute) }.keyboardShortcut("0", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.choice.lifetime = .untilQuit }.keyboardShortcut("q", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.choice.lifetime = .untilLogout }.keyboardShortcut("l", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.choice.lifetime = .untilRestart }.keyboardShortcut("r", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { if model.store.activeProfileID != nil { alerts.choice.onlyInActiveProfile.toggle() } }.keyboardShortcut("p", modifiers: []).disabled(plainKeysBlocked)
         }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
 
