@@ -99,32 +99,63 @@ enum LogCommands {
     // MARK: log-traffic
 
     static let logTrafficSpec = CommandSpec(
-        "log-traffic", summary: "Print traffic statistics: connections with bytes in and out, or totals.",
+        "log-traffic", summary: "Print traffic statistics: connections with bytes in and out, totals, a ranking or a map summary.",
         options: [
             OptionSpec(
                 "b", "begin-date", value: "YYYY-MM-DD HH:MM:SS",
-                help: "Print connections seen since this local time. Without it only the totals are printed (or the stream, with -s)."),
+                help: "Print connections seen since this local time. Without it only the totals are printed (or the stream, with -s). "
+                    + "With --top or --geo it sets the window."),
             OptionSpec("e", "end-date", value: "YYYY-MM-DD HH:MM:SS", help: "Stop at connections last seen before this time. Not with --stream."),
             OptionSpec("s", "stream", help: "Poll and print connections whose traffic changed (stop with Ctrl-C)."),
             OptionSpec("j", "json", help: "Output JSON (with --stream one object per line)."),
             OptionSpec(nil, "top", value: "process|host|domain|rule", help: "Print a ranking by total bytes instead of single connections."),
-            OptionSpec(nil, "limit", value: "n", help: "Most rows to print (default 1000, ranking default 10)."),
+            OptionSpec(nil, "geo", help: "Print connections per place on the map instead of single connections (default: the last hour)."),
+            OptionSpec(nil, "group-by", value: "location|country", help: "With --geo: one row per place (default) or per country."),
+            OptionSpec(nil, "limit", value: "n", help: "Most rows to print (default 1000, ranking default 10, places default 500)."),
             OptionSpec(nil, "min-bytes", value: "n", help: "Only connections with at least this many bytes in total."),
             OptionSpec(nil, "interval", value: "seconds", help: "Polling interval for --stream. Default 2."),
             OptionSpec(nil, "count", value: "n", help: "With --stream, stop after n polls.")
         ] + filterOptions,
-        notes: ["Statistics are the calling user's own. 'allowed' and 'denied' are the decisions recorded with each connection."])
+        notes: [
+            "Statistics are the calling user's own. 'allowed' and 'denied' are the decisions recorded with each connection.",
+            "Options a mode does not use are refused. --top and --geo take only --process and --outcome as filters.",
+            "--geo places connections with the host's geolocation database; without one only local-network connections have a place."
+        ])
 
-    static func query(_ args: ParsedArguments, filters f: Filters, since: Date?, until: Date?, limit: Int, offset: Int) throws -> TrafficConnectionsQuery {
-        var q = TrafficConnectionsQuery(sort: .firstSeenAscending, limit: limit, offset: offset)
+    static func query(
+        _ args: ParsedArguments, filters f: Filters, since: Date?, sort: TrafficConnectionsQuery.Sort, limit: Int, offset: Int
+    ) throws -> TrafficConnectionsQuery {
+        var q = TrafficConnectionsQuery(sort: sort, limit: limit, offset: offset)
         q.process = f.process
         q.hostContains = f.host
         q.ruleID = f.rule
         q.outcome = f.outcome
         q.seenSince = since.map { Int64($0.timeIntervalSince1970) }
-        q.seenUntil = until.map { Int64($0.timeIntervalSince1970) }
         q.minTotalBytes = try args.value("min-bytes").map { try UInt64(count($0, "--min-bytes")) }
         return q
+    }
+    /// Reads up to `limit` rows in pages of at most 500. `--end-date` is applied here, to the last time seen: the service
+    /// bounds the first time seen only (BUG-CLI-06).
+    static func fetch(
+        _ args: ParsedArguments, _ service: any ServiceAPI, filters: Filters, since: Date?, sort: TrafficConnectionsQuery.Sort, end: Date?, limit: Int
+    ) async throws -> [TrafficConnectionRow] {
+        let last = end.map { Int64($0.timeIntervalSince1970) } ?? Int64.max
+        var rows: [TrafficConnectionRow] = []
+        var offset = 0
+        while rows.count < limit {
+            let wanted = min(500, limit - rows.count)
+            let page = try await service.trafficConnections(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: offset))
+            offset += page.count
+            rows += page.filter { $0.lastSeen <= last }
+            if page.count < wanted { break }
+        }
+        return rows
+    }
+    /// Options that a mode does not use are refused rather than ignored (BUG-CLI-04).
+    static func refuse(_ args: ParsedArguments, _ names: [String], for mode: String) throws {
+        for name in names where args.flag(name) || args.value(name) != nil {
+            throw CLIError.usage("--\(name) does not apply to \(mode)")
+        }
     }
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
         let target = (r.host ?? r.remoteAddress ?? "?") + ":\(r.remotePort)"
@@ -142,12 +173,19 @@ enum LogCommands {
         let begin = try args.value("begin-date").map { try Format.parseDate($0, zone: zone) }
         let end = try args.value("end-date").map { try Format.parseDate($0, zone: zone) }
         if let begin, let end, end < begin { throw CLIError.usage("--end-date is before --begin-date") }
+        if args.value("group-by") != nil && !args.flag("geo") { throw CLIError.usage("--group-by needs --geo") }
+        if args.flag("geo") && args.value("top") != nil { throw CLIError.usage("--geo and --top exclude each other") }
         let service = try ctx.service()
 
+        if args.flag("geo") {
+            try await geoSummary(args, ctx, service: service, filters: filters, since: begin, json: json)
+            return
+        }
         if let dimension = args.value("top") {
             guard let dim = TrafficDimension(rawValue: dimension), [.process, .host, .domain, .rule].contains(dim) else {
                 throw CLIError.usage("--top must be process, host, domain or rule")
             }
+            try refuse(args, ["process", "host", "outcome", "rule", "min-bytes", "end-date", "stream", "interval", "count"], for: "--top")
             let limit = try args.value("limit").map { try count($0, "--limit") } ?? 10
             let window = begin.map { Int64(ctx.env.now().timeIntervalSince($0)) }
             guard window == nil || window! > 0 else { throw CLIError.usage("--begin-date is in the future") }
@@ -170,6 +208,7 @@ enum LogCommands {
             return
         }
         if begin == nil && !stream {
+            try refuse(args, ["process", "host", "outcome", "rule", "min-bytes", "end-date", "limit", "interval", "count"], for: "the totals")
             let o = try await service.trafficOverview()
             if json {
                 ctx.out(try Format.json(o))
@@ -185,13 +224,7 @@ enum LogCommands {
         }
         let limit = try args.value("limit").map { try count($0, "--limit") } ?? 1000
         if !stream {
-            var rows: [TrafficConnectionRow] = []
-            while rows.count < limit {
-                let page = try await service.trafficConnections(
-                    query(args, filters: filters, since: begin, until: end, limit: min(500, limit - rows.count), offset: rows.count))
-                rows += page
-                if page.count < min(500, limit - (rows.count - page.count)) || page.isEmpty { break }
-            }
+            let rows = try await fetch(args, service, filters: filters, since: begin, sort: .firstSeenAscending, end: end, limit: limit)
             if json { ctx.out(try Format.json(rows)) } else { rows.forEach { ctx.out(row($0, zone: zone)) } }
             return
         }
@@ -200,8 +233,9 @@ enum LogCommands {
         var known: [String: UInt64] = [:]
         var polls = 0
         repeat {
-            let page = try await service.trafficConnections(
-                query(args, filters: filters, since: begin ?? ctx.env.now().addingTimeInterval(-60), until: nil, limit: min(500, limit), offset: 0))
+            // Newest activity first: a connection that starts now is on the first page however many older ones match (BUG-CLI-03).
+            let page = try await fetch(
+                args, service, filters: filters, since: begin ?? ctx.env.now().addingTimeInterval(-60), sort: .lastSeenDescending, end: nil, limit: limit)
             for r in page {
                 let total = r.bytesIn &+ r.bytesOut &+ (r.closedAt == nil ? 0 : 1)
                 if known[r.connectionID] == total { continue }
@@ -212,6 +246,58 @@ enum LogCommands {
             if maxPolls.map({ polls >= $0 }) ?? false { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
+    }
+
+    /// `log-traffic --geo`: the service's map summary, one row per place or country. The window is `--begin-date` to now, or the
+    /// last hour; the service accepts at most 30 days.
+    static func geoSummary(
+        _ args: ParsedArguments, _ ctx: CommandContext, service: any ServiceAPI, filters: Filters, since begin: Date?, json: Bool
+    ) async throws {
+        try refuse(args, ["host", "rule", "min-bytes", "end-date", "stream", "interval", "count"], for: "--geo")
+        let groupBy: TrafficGeoSummaryQuery.GroupBy
+        switch args.value("group-by") ?? "location" {
+        case "location": groupBy = .location
+        case "country": groupBy = .country
+        default: throw CLIError.usage("--group-by must be location or country")
+        }
+        let window = begin.map { Int64(ctx.env.now().timeIntervalSince($0)) } ?? 3600
+        guard window > 0 else { throw CLIError.usage("--begin-date is in the future") }
+        guard window <= 2_592_000 else { throw CLIError.usage("--begin-date is more than 30 days back") }
+        let limit = try args.value("limit").map { try count($0, "--limit") } ?? 500
+        guard limit <= 2000 else { throw CLIError.usage("--limit for --geo is at most 2000") }
+        var geoQuery = TrafficGeoSummaryQuery(windowSeconds: window, groupBy: groupBy, limit: limit)
+        geoQuery.outcome = filters.outcome
+        geoQuery.process = filters.process
+        let summary = try await service.trafficGeoSummary(geoQuery)
+        if json {
+            ctx.out(try Format.json(summary))
+            return
+        }
+        if summary.groups.isEmpty {
+            ctx.out("No connections in this window.")
+        } else {
+            let rows: [[String]] = summary.groups.map { g in
+                [
+                    placeName(g.location), String(g.connections), String(g.activeConnections), String(g.allowed), String(g.denied),
+                    Format.bytes(g.bytesIn), Format.bytes(g.bytesOut), Format.timestamp(unix: g.lastSeen, zone: ctx.env.timeZone)
+                ]
+            }
+            let header = groupBy == .country ? "COUNTRY" : "PLACE"
+            ctx.out(Format.table([header, "CONNECTIONS", "ACTIVE", "ALLOWED", "DENIED", "IN", "OUT", "LAST SEEN"], rows))
+        }
+        ctx.out("\(summary.totalConnections) connections in the last \(summary.windowSeconds) seconds.")
+        if !summary.databaseAvailable { ctx.err("This host has no geolocation database: only local-network connections have a place.") }
+        if summary.truncated { ctx.err("More connections matched than the service examines (20,000); the places cover the most recent ones.") }
+        if let attribution = summary.attribution { ctx.out(attribution) }
+    }
+    static func placeName(_ location: TrafficLocation) -> String {
+        switch location.kind {
+        case .localNetwork: return "Local network"
+        case .unknown: return "Unknown location"
+        case .located:
+            let parts = [location.city, location.region, location.countryCode].compactMap { $0 }.filter { !$0.isEmpty }
+            return parts.isEmpty ? "Unknown location" : parts.joined(separator: ", ")
+        }
     }
 
     static func number(_ text: String?, default value: Double, name: String) throws -> Double {

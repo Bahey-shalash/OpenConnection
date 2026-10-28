@@ -57,6 +57,18 @@ public enum CLI {
         return lines.joined(separator: "\n")
     }
 
+    /// Whether a global-option token takes the next argument as its value: `--user`, or a short cluster whose last letter is a
+    /// valued option with nothing attached, such as `-u` or `-vu`. `-uroot` and `--user=root` carry their own value (BUG-CLI-05).
+    static func takesNextArgument(_ token: String) -> Bool {
+        if token.hasPrefix("--") {
+            return globalOptions.contains { $0.value != nil && "--" + $0.long == token }
+        }
+        let letters = Array(token.dropFirst())
+        let valuedShort = Set(globalOptions.compactMap { $0.value != nil ? $0.short : nil })
+        guard let position = letters.firstIndex(where: { valuedShort.contains($0) }) else { return false }
+        return position == letters.count - 1
+    }
+
     /// Runs one invocation (arguments without the program name) and returns the exit status.
     public static func run(_ arguments: [String], env: CLIEnvironment) async -> Int32 {
         do { return try await execute(arguments, env: env) } catch let error as CLIError {
@@ -75,12 +87,11 @@ public enum CLI {
         // Global options come before the command name.
         var index = 0
         var globals: [String] = []
-        let valued = Set(globalOptions.filter { $0.value != nil }.flatMap { o in ["--" + o.long] + (o.short.map { ["-\($0)"] } ?? []) })
         while index < arguments.count, arguments[index].hasPrefix("-"), arguments[index] != "-" {
             let a = arguments[index]
             globals.append(a)
             index += 1
-            if valued.contains(a), index < arguments.count {
+            if takesNextArgument(a), index < arguments.count {
                 globals.append(arguments[index])
                 index += 1
             }

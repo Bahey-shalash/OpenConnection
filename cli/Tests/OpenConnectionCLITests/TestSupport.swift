@@ -103,6 +103,9 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     private(set) var log: [String] = []
     private(set) var queries: [TrafficConnectionsQuery] = []
     private(set) var topQueries: [TrafficTopQuery] = []
+    /// The answer to `trafficGeoSummary`; nil makes the call answer "not supported", as a service without the call would.
+    var geo: TrafficGeoSummary?
+    private(set) var geoQueries: [TrafficGeoSummaryQuery] = []
     let principal = AgentPrincipal(userID: 501, sessionID: "audit-session:100001")
 
     init(configuration: Configuration = Configuration(policy: Policy(rules: []))) { self.configuration = configuration }
@@ -169,7 +172,22 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
                     && (query.process.map { r.process.contains($0) } ?? true) && (query.hostContains.map { (r.host ?? "").contains($0) } ?? true)
                     && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
             }
-            return Array(page.dropFirst(query.offset).prefix(query.limit))
+            // Sorted as the service sorts, so a page holds the rows the query asks for.
+            let sorted: [TrafficConnectionRow]
+            switch query.sort {
+            case .firstSeenAscending: sorted = page.sorted { ($0.firstSeen, $0.connectionID) < ($1.firstSeen, $1.connectionID) }
+            case .lastSeenDescending: sorted = page.sorted { ($0.lastSeen, $0.connectionID) > ($1.lastSeen, $1.connectionID) }
+            case .totalBytesDescending:
+                sorted = page.sorted { ($0.bytesIn + $0.bytesOut, $0.connectionID) > ($1.bytesIn + $1.bytesOut, $1.connectionID) }
+            }
+            return Array(sorted.dropFirst(query.offset).prefix(query.limit))
+        }
+    }
+    func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
+        try lock.withLock {
+            geoQueries.append(query)
+            guard let geo else { throw CLIError.unsupported("this service has no geo summary call") }
+            return geo
         }
     }
     func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] {

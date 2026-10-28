@@ -580,7 +580,7 @@ final class CommandTests: XCTestCase {
             ], service: s)
         XCTAssertEqual(bounded.out.split(separator: "\n").count, 1, bounded.out)
         let b = try XCTUnwrap(s.lastQuery())
-        XCTAssertEqual(b.seenUntil, 1_793_145_600)
+        XCTAssertNil(b.seenUntil, "the end date is applied to the last time seen by the CLI, not sent as a first-seen bound")
         XCTAssertEqual(b.outcome, "denied")
         XCTAssertEqual(b.ruleID, "r1")
         XCTAssertEqual(b.minTotalBytes, 5)
@@ -619,6 +619,143 @@ final class CommandTests: XCTestCase {
         let status = await CLI.run(["log-traffic", "-s", "--count", "3"], env: env)
         XCTAssertEqual(status, 0)
         XCTAssertEqual(out.text.split(separator: "\n").count, 2, "printed once, then again when its bytes changed, then not again: \(out.text)")
+    }
+
+    /// BUG-CLI-06: `--end-date` means last seen before the time, as its help says. A connection that started before the end and was
+    /// still active after it is left out; one that ended before it stays.
+    func testEndDateMeansLastSeenBefore() async throws {
+        let s = service()
+        let end: Int64 = 1_793_145_600  // 2026-10-28 00:00:00 UTC
+        s.rows = [
+            Wire.row("early", host: "early.example", first: end - 3600, last: end - 60),
+            Wire.row("spanning", host: "spanning.example", first: end - 600, last: end + 600),
+            Wire.row("late", host: "late.example", first: end + 10, last: end + 20)
+        ]
+        let r = await invoke(["log-traffic", "-b", "2026-10-27 00:00:00", "-e", "2026-10-28 00:00:00"], service: s)
+        XCTAssertEqual(r.status, 0, r.err)
+        XCTAssertTrue(r.out.contains("early.example:443"), r.out)
+        XCTAssertFalse(r.out.contains("spanning.example") || r.out.contains("late.example"), r.out)
+        XCTAssertNil(try XCTUnwrap(s.lastQuery()).seenUntil)
+    }
+
+    /// BUG-CLI-03: a stream with an old `--begin-date` still shows a connection that starts after 500 older ones. The newest activity
+    /// is asked for first, so the new connection is on the first page.
+    func testStreamShowsANewConnectionBehindOlderOnes() async {
+        let now = Date(timeIntervalSince1970: 1_793_200_000)
+        let s = service()
+        let base: Int64 = 1_793_110_000
+        s.rows = (0..<600).map { (i: Int) -> TrafficConnectionRow in
+            Wire.row("old\(i)", host: "old\(i).example", first: base + Int64(i), last: base + Int64(i))
+        }
+        let sleeps = SleepLog()
+        let out = BufferSink()
+        let env = makeEnvironment(s, now: now, out: out, sleeps: sleeps)
+        sleeps.onSleep = { n in
+            if n == 1 { s.rows.append(Wire.row("fresh", host: "fresh.example", first: 1_793_199_990, last: 1_793_199_995)) }
+        }
+        let status = await CLI.run(["log-traffic", "-s", "-b", "2026-10-27 12:00:00", "--count", "2"], env: env)
+        XCTAssertEqual(status, 0)
+        XCTAssertEqual(out.text.split(separator: "\n").count, 601, "600 older connections, then only the new one")
+        XCTAssertTrue(out.text.contains("fresh.example:443"), out.text)
+    }
+
+    /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.
+    func testTotalsAndRankingRefuseTheOptionsTheyIgnore() async {
+        let s = service()
+        let refused: [[String]] = [
+            ["log-traffic", "--top", "host", "--process", "Safari"], ["log-traffic", "--top", "process", "--min-bytes", "5", "-b", "2026-10-27"],
+            ["log-traffic", "--top", "process", "-s", "-b", "2026-10-27"], ["log-traffic", "--outcome", "denied"],
+            ["log-traffic", "--limit", "5"], ["log-traffic", "-e", "2026-10-28 00:00:00"], ["log-traffic", "--group-by", "country"]
+        ]
+        for args in refused {
+            let r = await invoke(args, service: s)
+            XCTAssertEqual(r.status, 2, "\(args): \(r.err)")
+            XCTAssertTrue(r.err.contains("does not apply") || r.err.contains("needs --geo"), r.err)
+        }
+        XCTAssertTrue(s.topQueries.isEmpty && s.queries.isEmpty && s.calls.isEmpty)
+        let ranked = await invoke(["log-traffic", "--top", "process", "--limit", "5", "-b", "2026-10-27"], service: s)
+        XCTAssertEqual(ranked.status, 0, ranked.err)
+        XCTAssertEqual(s.topQueries.last?.limit, 5)
+    }
+
+    /// `log-traffic --geo` prints the service's map summary, one row per place or per country, and sends the process and outcome
+    /// filters and the window. Without a geolocation database the note goes to standard error.
+    func testGeoSummaryPrintsPlacesAndSendsItsQuery() async throws {
+        let s = service()
+        let now = Date(timeIntervalSince1970: 1_793_200_000)
+        let groups: [[String: Any]] = [
+            [
+                "key": "DE|Brandenburg|Potsdam", "location": ["kind": "located", "countryCode": "DE", "region": "Brandenburg", "city": "Potsdam"],
+                "connections": 4, "activeConnections": 1, "allowed": 3, "denied": 1, "bytesIn": 2048, "bytesOut": 100, "lastSeen": 1_793_199_000
+            ],
+            [
+                "key": "local", "location": ["kind": "localNetwork"], "connections": 2, "activeConnections": 0, "allowed": 2, "denied": 0,
+                "bytesIn": 10, "bytesOut": 10, "lastSeen": 1_793_198_000
+            ]
+        ]
+        let summary: [String: Any] = [
+            "windowSeconds": 7200, "groupBy": "location", "groups": groups, "totalConnections": 6, "truncated": false,
+            "databaseAvailable": false, "attribution": "Geo data: test"
+        ]
+        s.geo = Wire.make(summary) as TrafficGeoSummary
+        let r = await invoke(
+            ["log-traffic", "--geo", "--outcome", "allowed", "--process", "curl", "-b", "2026-10-27 12:00:00"], service: s, now: now)
+        XCTAssertEqual(r.status, 0, r.err)
+        XCTAssertTrue(r.out.contains("Potsdam, Brandenburg, DE") && r.out.contains("Local network"), r.out)
+        XCTAssertTrue(r.out.contains("6 connections in the last 7200 seconds.") && r.out.contains("Geo data: test"), r.out)
+        XCTAssertTrue(r.err.contains("no geolocation database"), r.err)
+        let q = try XCTUnwrap(s.geoQueries.last)
+        XCTAssertEqual(q.windowSeconds, 1_793_200_000 - 1_793_102_400)
+        XCTAssertEqual(q.groupBy, .location)
+        XCTAssertEqual(q.outcome, "allowed")
+        XCTAssertEqual(q.process, "curl")
+        XCTAssertEqual(q.limit, 500)
+        let country = await invoke(["log-traffic", "--geo", "--group-by", "country", "--json"], service: s, now: now)
+        XCTAssertEqual(country.status, 0, country.err)
+        XCTAssertEqual(try XCTUnwrap(s.geoQueries.last).windowSeconds, 3600, "the last hour by default")
+        XCTAssertEqual(try XCTUnwrap(s.geoQueries.last).groupBy, .country)
+        XCTAssertTrue(country.out.contains("\"groupBy\""), country.out)
+        let none: [String: Any] = [
+            "windowSeconds": 3600, "groupBy": "location", "groups": [] as [Any], "totalConnections": 0, "truncated": false, "databaseAvailable": true
+        ]
+        s.geo = Wire.make(none) as TrafficGeoSummary
+        let empty = await invoke(["log-traffic", "--geo"], service: s, now: now)
+        XCTAssertTrue(empty.out.contains("No connections in this window."), empty.out)
+        for bad in [
+            ["--geo", "--host", "example"], ["--geo", "--top", "process"], ["--geo", "--stream"], ["--geo", "--limit", "5000"],
+            ["--geo", "--group-by", "city"], ["--geo", "-b", "2000-01-01"], ["--geo", "--interval", "5"]
+        ] {
+            let v = await invoke(["log-traffic"] + bad, service: s, now: now).status
+            XCTAssertEqual(v, 2, "\(bad)")
+        }
+    }
+
+    /// BUG-CLI-02 at the place it is read: a code hash is 40 ASCII hex digits. Other text is a usage error, not a crash, and a pair
+    /// such as `+f` is refused rather than read as a byte.
+    func testCodeHashMustBeFortyASCIIHexDigits() throws {
+        XCTAssertEqual(try ServiceConnector.codeHashBytes(String(repeating: "ab", count: 20)).count, 20)
+        for bad in [
+            String(repeating: "a", count: 38) + "é", "+f" + String(repeating: "0", count: 38), String(repeating: "a", count: 39), ""
+        ] {
+            XCTAssertThrowsError(try ServiceConnector.codeHashBytes(bad), bad) { error in
+                XCTAssertEqual(error as? CLIError, CLIError.usage("--code-hash needs 40 hex digits"))
+            }
+        }
+        var options = ConnectionOptions()
+        options.serviceName = "local.openconnection.policy.agent"
+        options.codeHash = String(repeating: "a", count: 38) + "é"
+        XCTAssertThrowsError(try ServiceConnector.makeConfiguration(options))
+    }
+
+    /// BUG-CLI-05: a global cluster that ends in a valued option takes the next argument, as `-u root` does.
+    func testGlobalClusterEndingInAValuedOptionTakesItsValue() async {
+        let s = service()
+        let version = await invoke(["-vu", "root", "log-traffic"], service: s)
+        XCTAssertEqual(version.status, 0, version.err)
+        XCTAssertTrue(version.out.hasPrefix(CLI.version), version.out)
+        let missing = await invoke(["-vu"], service: s)
+        XCTAssertEqual(missing.status, 2)
+        XCTAssertTrue(missing.err.contains("option -u needs a value"), missing.err)
     }
 
     // MARK: unsupported commands

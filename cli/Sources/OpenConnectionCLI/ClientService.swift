@@ -50,16 +50,7 @@ public enum ServiceConnector {
         let pin: PeerCodePin
         do {
             if let hash = options.codeHash {
-                guard hash.utf8.count == 40 else { throw CLIError.usage("--code-hash needs 40 hex digits") }
-                var bytes: [UInt8] = []
-                var index = hash.startIndex
-                while index < hash.endIndex {
-                    let next = hash.index(index, offsetBy: 2)
-                    guard let byte = UInt8(hash[index..<next], radix: 16) else { throw CLIError.usage("--code-hash needs 40 hex digits") }
-                    bytes.append(byte)
-                    index = next
-                }
-                pin = try .codeDirectoryHash(Data(bytes))
+                pin = try .codeDirectoryHash(codeHashBytes(hash))
             } else if let team = options.team, let bundle = options.bundleIdentifier {
                 pin = try .developer(team: team, bundleIdentifier: bundle)
             } else {
@@ -67,6 +58,21 @@ public enum ServiceConnector {
             }
             return try AgentServiceConfiguration(serviceName: name, peerPin: pin, privileged: options.privileged, timeoutSeconds: options.timeoutSeconds)
         } catch let error as CLIError { throw error } catch { throw CLIError.usage("invalid service identity or name (\(error))") }
+    }
+    /// 40 ASCII hex digits as 20 bytes. Anything else, including non-ASCII text, is a usage error (BUG-CLI-02): the digits are
+    /// checked as bytes before they are paired, so no pair can run past the end of the text.
+    public static func codeHashBytes(_ hash: String) throws -> Data {
+        let ascii = Array(hash.utf8)
+        let hexDigits = Set("0123456789abcdefABCDEF".utf8)
+        guard ascii.count == 40, ascii.allSatisfy({ hexDigits.contains($0) }) else { throw CLIError.usage("--code-hash needs 40 hex digits") }
+        var bytes = Data()
+        for index in stride(from: 0, to: 40, by: 2) {
+            guard let byte = UInt8(String(decoding: ascii[index..<(index + 2)], as: UTF8.self), radix: 16) else {
+                throw CLIError.usage("--code-hash needs 40 hex digits")
+            }
+            bytes.append(byte)
+        }
+        return bytes
     }
     public static func connect(_ options: ConnectionOptions) throws -> any ServiceAPI {
         ClientService(client: try AgentClient(configuration: try makeConfiguration(options)))
