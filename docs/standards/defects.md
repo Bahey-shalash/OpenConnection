@@ -5,7 +5,8 @@
 
 The audit was about structure, but reading every production line turned up real defects as well. This register lists
 all 87. Each entry is written up in its area document with the trigger, the outcome and a minimal fix. The audit
-itself changed no source code; wave 0 then fixed the fifteen listed under [Status after wave 0](#status-after-wave-0).
+itself changed no source code. Wave 0 fixed the fifteen listed under [Status after wave 0](#status-after-wave-0), and
+the branch `fix-all-defects` fixed the rest, see [Status after the defect fixes](#status-after-the-defect-fixes).
 
 The lead auditor checked these against the code a second time: BUG-CFG-01 (the tour's mode choice always starts at
 Silent Allow and is applied on Finish or Skip from page 2 on, also when the tour is rerun from Settings),
@@ -80,8 +81,8 @@ K09's "count and log an envelope that still cannot be built".
 ## Found in wave 2
 
 The characterization tests of wave 2 (branch `wave-2-pin-behaviour`, 28 October 2026) turned up eight more defects.
-They are not yet in the register or the area documents and have no BUG ID. Each gets an entry when it is planned into
-a wave. None is fixed. Severity and verdict follow the rules above. "Read" means the defect was found by reading the
+Two of them were already in the register: the profile lock is BUG-MDL-15 and the two status tables are BUG-IDN-02. The
+other six have no BUG ID. All eight are fixed on `fix-all-defects`. Severity and verdict follow the rules above. "Read" means the defect was found by reading the
 code while writing a test, and no test pins it yet.
 
 | Where | Severity | Verdict | What goes wrong |
@@ -95,12 +96,70 @@ code while writing a test, and no test pins it yet.
 | CLI geo summary (cli) | Low | Confirmed | `trafficGeoSummary` is declared and forwarded by `ClientService`, but no CLI command calls it. invariants.md K11 says the geo summary works from the CLI. |
 | Generated files (deployment) | Low | Confirmed | The tracked `project.pbxproj` and a local `Config/` carry the owner's team `XXXXXXXXXX`. invariants.md D17 describes the placeholder `XXXXXXXXXX`, which is what `generate.py` writes when no `--team` is given. This is a documentation gap. |
 
-Two expected failures are not strict, because the races they pin do not fire on every run: BUG-SVC-09 (subscriptions
-left after a burst of subscribe and unsubscribe calls) and K20 (about one lookup in 20,000). They will not start
-failing by themselves when the bug is fixed, so whoever fixes the bug removes the `XCTExpectFailure` by hand. The
-platform tests create real `NEFilterDataProvider` objects by swapping `-[NEProvider init]` for the framework's
+The platform tests create real `NEFilterDataProvider` objects by swapping `-[NEProvider init]` for the framework's
 `initAllowUnentitled:` inside the test process (`EntitlementBypass`, `platform/Tests`). A later macOS could break all
 of them at once.
+
+## Status after the defect fixes
+
+Fixed on branch `fix-all-defects`, 29 October 2026, before wave 3. Every defect in the register, the eight found in
+wave 2 and the gaps left by wave 0 have a fix and a regression test, and no `XCTExpectFailure` is left in any package.
+The wave 2 tests that pinned a defect now assert the fixed behaviour. `check.py` passes. Each row in
+[invariants.md](invariants.md) that names a defect names its regression test.
+
+Two defects are only partly fixed:
+
+- **BUG-MON-05.** The record of where an overflowed share went is kept in memory only, because the snapshot format is
+  pinned. After a restart or a roll-up into a coarser tier, `hide` falls back to the old rule. A full fix changes the
+  snapshot format and belongs to wave 5.
+- **BUG-SUB-03.** Only the comment was wrong. Adblock and plain-list rule IDs stay different, because changing them
+  would change the IDs of rules already stored on installed Macs. The IDs are pinned by `SubscriptionRuleIDTests`.
+
+Choices made while fixing, each the safer option for the user:
+
+- Profile edits are refused while rule editing is locked (BUG-MDL-15, F30).
+- A restore shows the backup's settings, the security switches first, and applies them only after a confirmation
+  (BUG-MDL-13).
+- The CLI exits with status 2 for an option the chosen mode does not use, instead of ignoring it (BUG-CLI-04), and
+  `--end-date` filters on the time a connection was last seen, as its help says (BUG-CLI-06).
+- "Run Test" and the local list download are hidden in builds that cannot run them (BUG-MDL-09). The unused "Include
+  extension traffic" switch is removed, and its stored key still loads (BUG-MDL-10).
+- The build number is one integer, the minutes since 1970, so the updater can read it and macOS sees it as newer than
+  the dotted numbers already installed (BUG-DEP-02, BUG-UPD-04). The updater refuses a dotted or oversized number with
+  the reason.
+- Uninstall waits up to five minutes for every extension removal to answer, then leaves the daemon registered if
+  macOS has not answered (BUG-DEP-04).
+- Endpoint Security reports "not entitled" when the extension is in the bundle and no entitlement grants it. No
+  activation path was built, because the entitlement cannot be obtained (BUG-DEP-03).
+- An unclassified Security status is `SignatureKind.unknown`: the service treats it as "could not be checked" and
+  stores no requirement for it, and the app shows "Signature could not be checked" (BUG-IDN-01).
+- With every resolver failed, a trust, pin or certificate failure is reported over a plain transport failure, the
+  primary's first (BUG-RES-01).
+- The map labels and the monitor's "local network" filter follow the engine's Local Network set. The monitor also
+  hides loopback and the broadcast address (BUG-SVC-04, BUG-MDL-06).
+- Flows that stay open but idle are retired only when the table is full (BUG-MON-03).
+- The daemon waits and retries, from 2 s up to every 30 s, when a store read is refused before the first unlock after
+  a restart, instead of exiting so that launchd restarts it every 10 s (the data-protection risk under
+  [Status after wave 0](#status-after-wave-0)).
+
+The owner's report that repeat connections from one process stop appearing in the history could not be reproduced in
+`ConnectionHistory` or `TrafficStats`: 1,500 repeat connections to new addresses are all stored and listed. The likely
+cause was the history store refusing an observation older than its saved watermark. A clock step in the VM or two
+interleaved reports in `ProviderIPC.report` could trigger it, and the BUG-MON-04 fix accepts such observations.
+
+**VM checks, 29 October 2026** (development build `29887167`):
+
+- Passed: the build number. `29887167` replaced the installed `20261028.1855` filter without a prompt (BUG-DEP-02).
+- Passed: repeat connections. Eight connections from one program to eight new IPv4 addresses all appear in
+  `openconnection log`. As before, `prlctl exec` traffic is attributed to `prltoolsd`.
+- Passed: a start before anyone logs in. After a restart the VM stopped at the login window. The daemon started
+  once, never exited, read its stores and served the filter. No read was refused, so the new retry never ran: it
+  stays as a safety net for a Mac where data protection does refuse the read.
+- Still to check, they need a logged-in session or a reinstall: uninstall order (BUG-DEP-04, BUG-DEP-05),
+  IPv4-mapped flows (BUG-CORE-05), no flow left hanging while the daemon is stopped (BUG-PLAT-05), a wrong DNS pin
+  shown as an authentication failure (BUG-RES-01), the alert window coming forward while the app is hidden, the
+  restore review (BUG-MDL-13), editing while the service is away (BUG-MDL-04), "Float on top" (BUG-MDL-10) and the K09
+  log lines.
 
 ## Fix first
 

@@ -174,6 +174,13 @@ and a few cases need the VM or a second user. Rows that are only partly pinned s
 - **New defects:** eight, listed in [defects.md](defects.md#found-in-wave-2). One needs an owner decision: whether
   profile edits fall under the rule-editing lock (F30).
 
+## Between waves 2 and 3: every defect fixed
+
+**Done 29 October 2026 on branch `fix-all-defects`**, at the owner's request ("before moving from one phase to another
+fix all the defects and bugs"). The register's 72 open defects, the eight found in wave 2 and the gaps left by wave 0
+are fixed with regression tests, two of them in part. `check.py` passes with 1,620 tests. The details, the choices
+made and the VM results are in [defects.md](defects.md#status-after-the-defect-fixes).
+
 ## Wave 3: contracts and ports
 
 Small new targets and protocols, with the old code calling through them. The structure does not change yet.
