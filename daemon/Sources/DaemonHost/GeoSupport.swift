@@ -8,7 +8,10 @@ public final class GeoDatabaseProvider: GeoLocationProviding, @unchecked Sendabl
     private let store: GeoDatabaseStore
     private let lock = NSLock()
     private var database: GeoDatabase?
-    public init(store: GeoDatabaseStore) { self.store = store; database = store.openCurrent() }
+    public init(store: GeoDatabaseStore) {
+        self.store = store
+        database = store.openCurrent()
+    }
 
     public var hasDatabase: Bool { lock.withLock { database != nil } }
     public var metadata: GeoMetadata? { lock.withLock { database?.metadata } }
@@ -22,7 +25,9 @@ public final class GeoDatabaseProvider: GeoLocationProviding, @unchecked Sendabl
 
     public func location(forAddress address: String) -> TrafficLocation? {
         guard let found = lock.withLock({ database })?.lookup(address) else { return nil }
-        return TrafficLocation(kind: .located, countryCode: found.countryCode, continentCode: found.continentCode, region: found.region, city: found.city, latitude: found.latitude, longitude: found.longitude)
+        return TrafficLocation(
+            kind: .located, countryCode: found.countryCode, continentCode: found.continentCode, region: found.region, city: found.city,
+            latitude: found.latitude, longitude: found.longitude)
     }
     public var attribution: String? { lock.withLock { database?.metadata.attribution } }
     public var attributionURL: String? { lock.withLock { database?.metadata.attributionURL } }
@@ -41,8 +46,12 @@ public struct URLSessionGeoDownloader: GeoDownloading {
         guard GeoSource.isAllowedDownload(url) else { throw GeoError.downloadRefused("only https://\(GeoSource.allowedDownloadHost) is allowed") }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.httpShouldSetCookies = false; configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForRequest = requestTimeout; configuration.timeoutIntervalForResource = totalTimeout
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.timeoutIntervalForResource = totalTimeout
         configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
         if let protocolClasses { configuration.protocolClasses = protocolClasses }
         var request = URLRequest(url: url)
@@ -53,8 +62,13 @@ public struct URLSessionGeoDownloader: GeoDownloading {
         let task = session.downloadTask(with: request)
         let failure: GeoError? = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<GeoError?, Never>) in collector.start(task, continuation) }
-        } onCancel: { task.cancel() }
-        if let failure { try? FileManager.default.removeItem(at: destination); throw failure }
+        } onCancel: {
+            task.cancel()
+        }
+        if let failure {
+            try? FileManager.default.removeItem(at: destination)
+            throw failure
+        }
     }
 }
 
@@ -65,7 +79,10 @@ private final class DownloadCollector: NSObject, URLSessionDownloadDelegate, @un
     private var continuation: CheckedContinuation<GeoError?, Never>?
     private var failure: GeoError?
     private var moved = false
-    init(maximumBytes: Int64, destination: URL) { self.maximumBytes = maximumBytes; self.destination = destination }
+    init(maximumBytes: Int64, destination: URL) {
+        self.maximumBytes = maximumBytes
+        self.destination = destination
+    }
     func start(_ task: URLSessionDownloadTask, _ continuation: CheckedContinuation<GeoError?, Never>) {
         lock.withLock { self.continuation = continuation }
         task.resume()
@@ -74,18 +91,35 @@ private final class DownloadCollector: NSObject, URLSessionDownloadDelegate, @un
         lock.withLock { if failure == nil { failure = error } }
         task?.cancel()
     }
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
         fail(.downloadRefused("redirect refused"), cancel: task)
         completionHandler(nil)
     }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        if totalBytesWritten > maximumBytes || totalBytesExpectedToWrite > maximumBytes { fail(.downloadRefused("larger than \(maximumBytes) bytes"), cancel: downloadTask) }
+    func urlSession(
+        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        if totalBytesWritten > maximumBytes || totalBytesExpectedToWrite > maximumBytes {
+            fail(.downloadRefused("larger than \(maximumBytes) bytes"), cancel: downloadTask)
+        }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let http = downloadTask.response as? HTTPURLResponse else { fail(.downloadFailed("no HTTP response"), cancel: nil); return }
-        guard http.statusCode == 200 else { fail(http.statusCode == 404 ? .notFound : .downloadFailed("HTTP status \(http.statusCode)"), cancel: nil); return }
+        guard let http = downloadTask.response as? HTTPURLResponse else {
+            fail(.downloadFailed("no HTTP response"), cancel: nil)
+            return
+        }
+        guard http.statusCode == 200 else {
+            fail(http.statusCode == 404 ? .notFound : .downloadFailed("HTTP status \(http.statusCode)"), cancel: nil)
+            return
+        }
         let size = ((try? FileManager.default.attributesOfItem(atPath: location.path)[.size]) as? NSNumber)?.int64Value ?? 0
-        guard size <= maximumBytes else { fail(.downloadRefused("larger than \(maximumBytes) bytes"), cancel: nil); return }
+        guard size <= maximumBytes else {
+            fail(.downloadRefused("larger than \(maximumBytes) bytes"), cancel: nil)
+            return
+        }
         do {
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: location, to: destination)
@@ -94,7 +128,8 @@ private final class DownloadCollector: NSObject, URLSessionDownloadDelegate, @un
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let (waiting, result): (CheckedContinuation<GeoError?, Never>?, GeoError?) = lock.withLock {
-            let waiting = continuation; continuation = nil
+            let waiting = continuation
+            continuation = nil
             var result = failure
             if result == nil, let error { result = .downloadFailed((error as? URLError).map { "network error \($0.code.rawValue)" } ?? "network error") }
             if result == nil, !moved { result = .downloadFailed("no data") }
@@ -119,9 +154,16 @@ public actor GeoUpdateScheduler {
     public private(set) var lastOutcome: GeoUpdateOutcome?
     public private(set) var checks = 0
 
-    public init(updater: GeoDatabaseUpdater, provider: GeoDatabaseProvider, clock: @escaping ServiceClock = { Date() }, timer: (any ServiceTimer)? = nil, startDelay: TimeInterval = 120, checkInterval: TimeInterval = 6 * 3600) {
-        self.updater = updater; self.provider = provider; self.clock = clock; self.timer = timer ?? SystemServiceTimer(clock: clock)
-        self.startDelay = max(0, startDelay); self.checkInterval = max(60, checkInterval)
+    public init(
+        updater: GeoDatabaseUpdater, provider: GeoDatabaseProvider, clock: @escaping ServiceClock = { Date() }, timer: (any ServiceTimer)? = nil,
+        startDelay: TimeInterval = 120, checkInterval: TimeInterval = 6 * 3600
+    ) {
+        self.updater = updater
+        self.provider = provider
+        self.clock = clock
+        self.timer = timer ?? SystemServiceTimer(clock: clock)
+        self.startDelay = max(0, startDelay)
+        self.checkInterval = max(60, checkInterval)
     }
     /// Called after a new database was installed and loaded.
     public func setInstalledHandler(_ handler: (@Sendable () async -> Void)?) { onInstalled = handler }
@@ -131,12 +173,15 @@ public actor GeoUpdateScheduler {
         loop = Task { await self.run() }
     }
     public func stop() async {
-        let running = loop; loop = nil
-        running?.cancel(); sleeper?.cancel()
+        let running = loop
+        loop = nil
+        running?.cancel()
+        sleeper?.cancel()
         await running?.value
     }
     private func sleep(_ seconds: TimeInterval) async {
-        let timer = timer, deadline = clock().addingTimeInterval(seconds)
+        let timer = timer
+        let deadline = clock().addingTimeInterval(seconds)
         let task = Task<Void, Never> { _ = try? await timer.sleep(until: deadline) }
         sleeper = task
         // The sleeper is not a child task: when stop() ran before it existed, cancel it here or stop() waits out the whole delay.

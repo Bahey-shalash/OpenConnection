@@ -23,26 +23,33 @@ private final class SignalWaiter: @unchecked Sendable {
 
 @main struct OpenConnectionDaemon {
     static let help = """
-    openconnection-daemon --settings /absolute/owned/settings.json
-    openconnection-daemon --validate-settings /absolute/owned/settings.json
-    openconnection-daemon --initialize-configuration /absolute/owned/settings.json
-    openconnection-daemon --help
+        openconnection-daemon --settings /absolute/owned/settings.json
+        openconnection-daemon --validate-settings /absolute/owned/settings.json
+        openconnection-daemon --initialize-configuration /absolute/owned/settings.json
+        openconnection-daemon --help
 
-    Loads only existing encrypted OpenConnection configuration and a pre-provisioned key
-    from exact Keychain service local.openconnection.daemon.configuration/account.
-    Never creates keys, prompts for Keychain access, installs launchd jobs, or enables filters.
-    Settings require separate explicit developer-team/bundle pins and Mach service labels.
-    --validate-settings parses and validates only: no Keychain queries or listener startup.
-    --initialize-configuration writes the first encrypted configuration (empty, Silent Allow) with the
-    pre-provisioned key, once; it refuses if a configuration already exists.
-    """
+        Loads only existing encrypted OpenConnection configuration and a pre-provisioned key
+        from exact Keychain service local.openconnection.daemon.configuration/account.
+        Never creates keys, prompts for Keychain access, installs launchd jobs, or enables filters.
+        Settings require separate explicit developer-team/bundle pins and Mach service labels.
+        --validate-settings parses and validates only: no Keychain queries or listener startup.
+        --initialize-configuration writes the first encrypted configuration (empty, Silent Allow) with the
+        pre-provisioned key, once; it refuses if a configuration already exists.
+        """
     static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        if arguments == ["--help"] || arguments == ["-h"] { print(help); return }
-        guard arguments.count == 2, ["--settings", "--validate-settings", "--initialize-configuration"].contains(arguments[0]), arguments[1].hasPrefix("/") else { fail("Expected --settings, --validate-settings or --initialize-configuration and an absolute settings path. Use --help.") }
+        if arguments == ["--help"] || arguments == ["-h"] {
+            print(help)
+            return
+        }
+        guard arguments.count == 2, ["--settings", "--validate-settings", "--initialize-configuration"].contains(arguments[0]), arguments[1].hasPrefix("/")
+        else { fail("Expected --settings, --validate-settings or --initialize-configuration and an absolute settings path. Use --help.") }
         do {
             let settings = try DaemonSettings.load(from: URL(fileURLWithPath: arguments[1]))
-            if arguments[0] == "--validate-settings" { print("Settings valid. No Keychain access or listeners started."); return }
+            if arguments[0] == "--validate-settings" {
+                print("Settings valid. No Keychain access or listeners started.")
+                return
+            }
             // Reads only. Besides the configured keys, a rotation target (`recryptConfiguration`) is looked up as a Keychain account of the
             // same name as its identifier; the operator provisions that item first.
             var known = [settings.keyIdentifier: settings.keychainAccount]
@@ -50,7 +57,8 @@ private final class SignalWaiter: @unchecked Sendable {
             let keys = try RotatableKeychainKeyProvider(known: known)
             if arguments[0] == "--initialize-configuration" {
                 let revision = try await ConfigurationInitializer.initialize(settings: settings, keys: keys)
-                print("Initial configuration written (revision \(revision)): no rules, Silent Allow, filter on."); return
+                print("Initial configuration written (revision \(revision)): no rules, Silent Allow, filter on.")
+                return
             }
             let settingsURL = URL(fileURLWithPath: arguments[1])
             let environment = HostEnvironment(persistConfigurationKey: { identifier in try persistConfigurationKey(identifier, in: settingsURL) })
@@ -66,7 +74,9 @@ private final class SignalWaiter: @unchecked Sendable {
     /// The new Keychain account has the same name as the new identifier. The file is validated before and after.
     static func persistConfigurationKey(_ identifier: String, in url: URL) throws {
         guard KeychainKeyProvider.validToken(identifier) else { throw KeyProviderError.invalidIdentifier }
-        guard var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else { throw DaemonHostError.invalidSettings("Settings file is not an object") }
+        guard var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else {
+            throw DaemonHostError.invalidSettings("Settings file is not an object")
+        }
         object["configurationKeyIdentifier"] = identifier
         object["configurationKeychainAccount"] = identifier
         let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
@@ -77,9 +87,13 @@ private final class SignalWaiter: @unchecked Sendable {
         do {
             _ = try JSONDecoder().decode(DaemonSettings.self, from: data)
             _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
-        } catch { try? FileManager.default.removeItem(at: temporary); throw error }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
     }
     private static func fail(_ message: String) -> Never {
-        FileHandle.standardError.write(Data((message + "\n").utf8)); exit(EXIT_FAILURE)
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+        exit(EXIT_FAILURE)
     }
 }

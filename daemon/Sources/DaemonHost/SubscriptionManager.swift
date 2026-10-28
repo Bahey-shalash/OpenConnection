@@ -13,8 +13,15 @@ public actor SubscriptionManager: SubscriptionManaging {
     private let configuration: ConfigurationService
     private let changes: ServiceChangeHub?
 
-    public init(updater: SubscriptionUpdater, store: SubscriptionStore, scheduler: SubscriptionScheduler, configuration: ConfigurationService, changes: ServiceChangeHub? = nil) {
-        self.updater = updater; self.store = store; self.scheduler = scheduler; self.configuration = configuration; self.changes = changes
+    public init(
+        updater: SubscriptionUpdater, store: SubscriptionStore, scheduler: SubscriptionScheduler, configuration: ConfigurationService,
+        changes: ServiceChangeHub? = nil
+    ) {
+        self.updater = updater
+        self.store = store
+        self.scheduler = scheduler
+        self.configuration = configuration
+        self.changes = changes
     }
 
     public func list() throws -> [SubscriptionInfo] {
@@ -22,8 +29,9 @@ public actor SubscriptionManager: SubscriptionManaging {
     }
 
     public func add(_ descriptor: SubscriptionDescriptor) async throws -> SubscriptionInfo {
-        let config = SubscriptionConfig(id: descriptor.id, url: descriptor.url, kind: descriptor.kind == .blocklist ? .blocklist : .ruleGroup, groupID: descriptor.groupID,
-                                        updateInterval: descriptor.updateIntervalSeconds, disableNewAllowRules: descriptor.disableNewAllowRules, active: descriptor.active)
+        let config = SubscriptionConfig(
+            id: descriptor.id, url: descriptor.url, kind: descriptor.kind == .blocklist ? .blocklist : .ruleGroup, groupID: descriptor.groupID,
+            updateInterval: descriptor.updateIntervalSeconds, disableNewAllowRules: descriptor.disableNewAllowRules, active: descriptor.active)
         try await updater.add(config)
         await scheduler.poke()
         changes?.publish(.subscriptions)
@@ -35,7 +43,8 @@ public actor SubscriptionManager: SubscriptionManaging {
         try await updater.remove(id: id)
         if deleteRules, (await configuration.currentConfiguration().configuration.policy.groups ?? []).contains(where: { $0.id == record.config.groupID }) {
             let current = await configuration.currentConfiguration()
-            try await configuration.apply(ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]))
+            try await configuration.apply(
+                ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]))
         }
         await scheduler.poke()
         changes?.publish(.subscriptions)
@@ -58,14 +67,24 @@ public actor SubscriptionManager: SubscriptionManaging {
     public func update(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
         guard try store.load().contains(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let run = await scheduler.updateNow(id: id, force: force)
-        let outcome: String, detail: String?
+        let outcome: String
+        let detail: String?
         switch run.outcome {
-        case .updated(let count): outcome = "updated"; detail = "\(count) rules"
-        case .notModified: outcome = "notModified"; detail = nil
-        case .failed(let message): outcome = "failed"; detail = message
-        case .skipped: outcome = "skipped"; detail = nil
+        case .updated(let count):
+            outcome = "updated"
+            detail = "\(count) rules"
+        case .notModified:
+            outcome = "notModified"
+            detail = nil
+        case .failed(let message):
+            outcome = "failed"
+            detail = message
+        case .skipped:
+            outcome = "skipped"
+            detail = nil
         }
-        return SubscriptionUpdateResult(info: try info(id), outcome: outcome, detail: detail, applied: run.applied, revision: run.revision, applyError: run.applyError)
+        return SubscriptionUpdateResult(
+            info: try info(id), outcome: outcome, detail: detail, applied: run.applied, revision: run.revision, applyError: run.applyError)
     }
 
     private func info(_ id: String) throws -> SubscriptionInfo {
@@ -74,11 +93,15 @@ public actor SubscriptionManager: SubscriptionManaging {
     }
 
     static func info(_ record: SubscriptionRecord) -> SubscriptionInfo {
-        let config = record.config, state = record.state
-        let phase: SubscriptionPhaseWire = !config.active ? .disabled : state.consecutiveFailures > 0 ? .failing : state.lastSuccess == nil ? .neverUpdated : .upToDate
-        return SubscriptionInfo(descriptor: SubscriptionDescriptor(id: config.id, url: config.url, kind: config.kind == .blocklist ? .blocklist : .ruleGroup, groupID: config.groupID,
-                                                                  updateIntervalSeconds: config.updateInterval, disableNewAllowRules: config.disableNewAllowRules, active: config.active),
-                                phase: phase, lastSuccess: state.lastSuccess, lastError: state.lastError, lastAttempt: state.lastAttempt, ruleCount: state.ruleCount,
-                                rejectedLineCount: state.rejectedLineCount, nextDue: state.nextDue, consecutiveFailures: state.consecutiveFailures, parseCounts: state.parseCounts)
+        let config = record.config
+        let state = record.state
+        let phase: SubscriptionPhaseWire =
+            !config.active ? .disabled : state.consecutiveFailures > 0 ? .failing : state.lastSuccess == nil ? .neverUpdated : .upToDate
+        return SubscriptionInfo(
+            descriptor: SubscriptionDescriptor(
+                id: config.id, url: config.url, kind: config.kind == .blocklist ? .blocklist : .ruleGroup, groupID: config.groupID,
+                updateIntervalSeconds: config.updateInterval, disableNewAllowRules: config.disableNewAllowRules, active: config.active),
+            phase: phase, lastSuccess: state.lastSuccess, lastError: state.lastError, lastAttempt: state.lastAttempt, ruleCount: state.ruleCount,
+            rejectedLineCount: state.rejectedLineCount, nextDue: state.nextDue, consecutiveFailures: state.consecutiveFailures, parseCounts: state.parseCounts)
     }
 }

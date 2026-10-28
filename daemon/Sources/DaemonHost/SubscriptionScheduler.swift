@@ -44,10 +44,17 @@ public actor SubscriptionScheduler {
     public private(set) var history: [Run] = []
     public private(set) var passes = 0
 
-    public init(updater: SubscriptionUpdater, store: SubscriptionStore, configuration: ConfigurationService, clock: @escaping ServiceClock = { Date() },
-                timer: (any ServiceTimer)? = nil, maximumIdle: TimeInterval = 3600, minimumGap: TimeInterval = 5) {
-        self.updater = updater; self.store = store; self.configuration = configuration; self.clock = clock
-        self.timer = timer ?? SystemServiceTimer(clock: clock); self.maximumIdle = max(maximumIdle, 1); self.minimumGap = max(minimumGap, 0)
+    public init(
+        updater: SubscriptionUpdater, store: SubscriptionStore, configuration: ConfigurationService, clock: @escaping ServiceClock = { Date() },
+        timer: (any ServiceTimer)? = nil, maximumIdle: TimeInterval = 3600, minimumGap: TimeInterval = 5
+    ) {
+        self.updater = updater
+        self.store = store
+        self.configuration = configuration
+        self.clock = clock
+        self.timer = timer ?? SystemServiceTimer(clock: clock)
+        self.maximumIdle = max(maximumIdle, 1)
+        self.minimumGap = max(minimumGap, 0)
     }
 
     public func setChangeHandler(_ handler: (@Sendable () -> Void)?) { changeHandler = handler }
@@ -57,12 +64,17 @@ public actor SubscriptionScheduler {
         loop = Task { await self.runLoop() }
     }
     public func stop() async {
-        let running = loop; loop = nil
-        running?.cancel(); sleeper?.cancel()
+        let running = loop
+        loop = nil
+        running?.cancel()
+        sleeper?.cancel()
         await running?.value
     }
     /// Re-read the schedule now, for example after a subscription was added or switched on.
-    public func poke() { pokeRequested = true; sleeper?.cancel() }
+    public func poke() {
+        pokeRequested = true
+        sleeper?.cancel()
+    }
 
     private func runLoop() async {
         while !Task.isCancelled {
@@ -72,7 +84,8 @@ public actor SubscriptionScheduler {
             if !unapplied.isEmpty { target = min(target, now.addingTimeInterval(minimumGap > 0 ? minimumGap : 1)) }
             target = max(target, lastPass.addingTimeInterval(minimumGap))
             if target > now, !pokeRequested {
-                let timer = timer, deadline = target
+                let timer = timer
+                let deadline = target
                 let task = Task<Void, Never> { _ = try? await timer.sleep(until: deadline) }
                 sleeper = task
                 // Not a child task: when stop() ran before it existed, cancel it here or stop() waits out the whole delay.
@@ -89,13 +102,18 @@ public actor SubscriptionScheduler {
     /// One pass: retries unapplied results, then updates every due subscription. Public for tests and "update now".
     @discardableResult
     public func runDue() async -> [Run] {
-        lastPass = clock(); passes += 1
+        lastPass = clock()
+        passes += 1
         var runs: [Run] = []
         for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
-            runs.append(await apply(id: id, groupID: pending.groupID, kind: pending.kind, rules: pending.rules, outcome: .updated(ruleCount: pending.rules.count)))
+            runs.append(
+                await apply(id: id, groupID: pending.groupID, kind: pending.kind, rules: pending.rules, outcome: .updated(ruleCount: pending.rules.count)))
         }
         let due = (try? await updater.dueIDs()) ?? []
-        for id in due { let (run, started) = await runOne(id: id, force: false); if started { runs.append(run) } }
+        for id in due {
+            let (run, started) = await runOne(id: id, force: false)
+            if started { runs.append(run) }
+        }
         record(runs)
         return runs
     }
@@ -126,11 +144,14 @@ public actor SubscriptionScheduler {
     }
 
     private func perform(id: String, force: Bool) async -> Run {
-        guard let record = ((try? store.load()) ?? []).first(where: { $0.config.id == id }) else { return Run(subscriptionID: id, outcome: .failed("Unknown online list"), applied: false, revision: nil, applyError: nil) }
+        guard let record = ((try? store.load()) ?? []).first(where: { $0.config.id == id }) else {
+            return Run(subscriptionID: id, outcome: .failed("Unknown online list"), applied: false, revision: nil, applyError: nil)
+        }
         let base = await configuration.currentPolicy()
         let result: UpdateResult
-        do { result = try await updater.update(id: id, policy: base, force: force) }
-        catch { return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil) }
+        do { result = try await updater.update(id: id, policy: base, force: force) } catch {
+            return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
+        }
         let groupID = record.config.groupID
         let rules = result.policy.rules.filter { $0.groupID == groupID }
         switch result.outcome {
@@ -148,7 +169,8 @@ public actor SubscriptionScheduler {
 
     private func apply(id: String, groupID: String, kind: SubscriptionKind, rules: [Rule], outcome: UpdateOutcome) async -> Run {
         do {
-            let revision = try await configuration.replaceGroupRules(groupID: groupID, rules: rules, creating: RuleGroup(id: groupID, enabled: true, isBlocklist: kind == .blocklist))
+            let revision = try await configuration.replaceGroupRules(
+                groupID: groupID, rules: rules, creating: RuleGroup(id: groupID, enabled: true, isBlocklist: kind == .blocklist))
             unapplied.removeValue(forKey: id)
             Log.notice(.subscriptions, "Online list applied: \(rules.count) rules in group (revision \(revision))", detail: id)
             return Run(subscriptionID: id, outcome: outcome, applied: true, revision: revision, applyError: nil)

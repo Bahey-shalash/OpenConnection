@@ -14,16 +14,30 @@ final class FakePathSource: NetworkPathSource, @unchecked Sendable {
     private let lock = NSLock()
     private var handler: (@Sendable (ObservedPath) -> Void)?
     private(set) var starts = 0, cancels = 0
-    func start(_ handler: @escaping @Sendable (ObservedPath) -> Void) { lock.withLock { self.handler = handler; starts += 1 } }
-    func cancel() { lock.withLock { handler = nil; cancels += 1 } }
-    func emit(_ path: ObservedPath) { let h = lock.withLock { handler }; h?(path) }
+    func start(_ handler: @escaping @Sendable (ObservedPath) -> Void) {
+        lock.withLock {
+            self.handler = handler
+            starts += 1
+        }
+    }
+    func cancel() {
+        lock.withLock {
+            handler = nil
+            cancels += 1
+        }
+    }
+    func emit(_ path: ObservedPath) {
+        let h = lock.withLock { handler }
+        h?(path)
+    }
 }
 struct FakeWiFi: WiFiNetworkNaming {
     let names: [String: String]
     func ssid(forInterface name: String?) -> String? { name.flatMap { names[$0] } }
 }
 final class Recorder: NSObject, AgentChangeReceiver, @unchecked Sendable {
-    private let lock = NSLock(); private var stored: [ChangeNotification] = []
+    private let lock = NSLock()
+    private var stored: [ChangeNotification] = []
     func serviceDidChange(payload: Data) {
         guard let value = try? ConfigurationWire.decoder.decode(ChangeNotification.self, from: payload) else { return }
         lock.withLock { stored.append(value) }
@@ -33,15 +47,22 @@ final class Recorder: NSObject, AgentChangeReceiver, @unchecked Sendable {
     func clear() { lock.withLock { stored.removeAll() } }
 }
 final class ScriptedLiveness: ProcessLivenessChecking, @unchecked Sendable {
-    private let lock = NSLock(); private var table: [String: Bool] = [:]
+    private let lock = NSLock()
+    private var table: [String: Bool] = [:]
     func set(_ id: String, alive: Bool) { lock.withLock { table[id] = alive } }
     func isAlive(instanceID: String) -> Bool? { lock.withLock { table[instanceID] } }
 }
 
 final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
     private struct Host {
-        var folder: URL; var settings: DaemonSettings; var runtime: DaemonRuntime; var clock: TestClock
-        var expiry: ManualTimer; var subscriptionTimer: ManualTimer; var source: FakePathSource; var keys: KeychainKeyProvider
+        var folder: URL
+        var settings: DaemonSettings
+        var runtime: DaemonRuntime
+        var clock: TestClock
+        var expiry: ManualTimer
+        var subscriptionTimer: ManualTimer
+        var source: FakePathSource
+        var keys: KeychainKeyProvider
         var listeners: ListenerOverride?
     }
     private let work = Profile(id: "work", name: "Work", mode: .silentDeny, priority: 1, networks: [NetworkMatch(wifiSSID: "Office")])
@@ -49,21 +70,29 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
 
     private func folder() throws -> URL {
         let url = URL(fileURLWithPath: "/private/tmp/daemon-feature-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]); TestDirectoryCleanup.track(url); return url
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        TestDirectoryCleanup.track(url)
+        return url
     }
     private func options(_ folder: URL, writers: [UInt32]? = nil, extra: ((inout [String: Any]) -> Void)? = nil) throws -> DaemonSettings {
-        var json: [String: Any] = ["providerTeam": "A1B2C3D4E5", "providerBundleIdentifier": "local.openconnection.provider", "agentTeam": "A1B2C3D4E5", "agentBundleIdentifier": "local.openconnection.agent",
-                                   "providerMachService": "local.openconnection.provider", "agentMachService": "local.openconnection.agent",
-                                   "configurationPath": folder.appendingPathComponent("configuration.enc").path, "historyPath": folder.appendingPathComponent("history.enc").path,
-                                   "keychainAccount": "master-v1", "keyIdentifier": "configuration-v1", "historySaveIntervalSeconds": 30]
+        var json: [String: Any] = [
+            "providerTeam": "A1B2C3D4E5", "providerBundleIdentifier": "local.openconnection.provider", "agentTeam": "A1B2C3D4E5",
+            "agentBundleIdentifier": "local.openconnection.agent",
+            "providerMachService": "local.openconnection.provider", "agentMachService": "local.openconnection.agent",
+            "configurationPath": folder.appendingPathComponent("configuration.enc").path, "historyPath": folder.appendingPathComponent("history.enc").path,
+            "keychainAccount": "master-v1", "keyIdentifier": "configuration-v1", "historySaveIntervalSeconds": 30
+        ]
         if let writers { json["configurationWriterUserIDs"] = writers }
         extra?(&json)
         return try JSONDecoder().decode(DaemonSettings.self, from: JSONSerialization.data(withJSONObject: json))
     }
     /// Builds a host. With `existing` the files of an earlier host are reused (a restart).
-    private func host(profiles: [Profile] = [], rules: [Rule] = [], settingsJSON: String? = nil, existing: Host? = nil, writers: [UInt32]? = nil, wifi: [String: String] = [:],
-                      liveness: (any ProcessLivenessChecking)? = nil, counter: (any GenerationCounterStore)? = nil, extra: ((inout [String: Any]) -> Void)? = nil,
-                      start: Bool = true) async throws -> Host {
+    private func host(
+        profiles: [Profile] = [], rules: [Rule] = [], settingsJSON: String? = nil, existing: Host? = nil, writers: [UInt32]? = nil,
+        wifi: [String: String] = [:],
+        liveness: (any ProcessLivenessChecking)? = nil, counter: (any GenerationCounterStore)? = nil, extra: ((inout [String: Any]) -> Void)? = nil,
+        start: Bool = true
+    ) async throws -> Host {
         let folder = try existing?.folder ?? folder()
         let opts = try options(folder, writers: writers, extra: extra)
         let keys = try KeychainKeyProvider(account: opts.keychainAccount, keyIdentifier: opts.keyIdentifier, backend: FixedKeychain())
@@ -71,14 +100,21 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
             _ = try await EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys)
                 .save(Configuration(policy: Policy(rules: rules), profiles: profiles), keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
             if let settingsJSON {
-                _ = try await EncryptedSettingsStore(url: URL(fileURLWithPath: opts.resolvedSettingsPath), keys: keys, keyIdentifier: opts.keyIdentifier).save(Data(settingsJSON.utf8), expectedRevision: nil)
+                _ = try await EncryptedSettingsStore(url: URL(fileURLWithPath: opts.resolvedSettingsPath), keys: keys, keyIdentifier: opts.keyIdentifier).save(
+                    Data(settingsJSON.utf8), expectedRevision: nil)
             }
         }
-        let clock = existing?.clock ?? TestClock(), expiry = ManualTimer(), subs = ManualTimer(), source = FakePathSource()
-        let environment = HostEnvironment(clock: { clock.now }, timer: expiry, subscriptionTimer: subs, fetcher: HTTPSFetcher(protocolClasses: [StubProtocol.self]),
-                                          networkSource: source, wifiNames: FakeWiFi(names: wifi), liveness: liveness, generationCounter: counter ?? InMemoryGenerationCounter(), originClassifier: FixedClientOrigin(.direct))
+        let clock = existing?.clock ?? TestClock()
+        let expiry = ManualTimer()
+        let subs = ManualTimer()
+        let source = FakePathSource()
+        let environment = HostEnvironment(
+            clock: { clock.now }, timer: expiry, subscriptionTimer: subs, fetcher: HTTPSFetcher(protocolClasses: [StubProtocol.self]),
+            networkSource: source, wifiNames: FakeWiFi(names: wifi), liveness: liveness, generationCounter: counter ?? InMemoryGenerationCounter(),
+            originClassifier: FixedClientOrigin(.direct))
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: environment)
-        var result = Host(folder: folder, settings: opts, runtime: runtime, clock: clock, expiry: expiry, subscriptionTimer: subs, source: source, keys: keys, listeners: nil)
+        var result = Host(
+            folder: folder, settings: opts, runtime: runtime, clock: clock, expiry: expiry, subscriptionTimer: subs, source: source, keys: keys, listeners: nil)
         if start {
             let token = try AuditProcessIdentity.currentProcessAuditToken()
             let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
@@ -93,12 +129,20 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let connection = NSXPCConnection(listenerEndpoint: listeners.agent.endpoint)
         connection.setCodeSigningRequirement(listeners.agentPin.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self)
-        if let receiver { connection.exportedInterface = NSXPCInterface(with: AgentChangeReceiver.self); connection.exportedObject = receiver }
-        connection.resume(); return connection
+        if let receiver {
+            connection.exportedInterface = NSXPCInterface(with: AgentChangeReceiver.self)
+            connection.exportedObject = receiver
+        }
+        connection.resume()
+        return connection
     }
-    private func call<T: Decodable>(_ type: T.Type, _ connection: NSXPCConnection, _ send: (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> T {
+    private func call<T: Decodable>(_ type: T.Type, _ connection: NSXPCConnection, _ send: (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void)
+        async throws -> T
+    {
         let data: Data = try await withCheckedThrowingContinuation { continuation in
-            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ continuation.resume(throwing: $0) }) as? AgentRPC else { return continuation.resume(throwing: ServiceReplyError.unavailable) }
+            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ continuation.resume(throwing: $0) }) as? AgentRPC else {
+                return continuation.resume(throwing: ServiceReplyError.unavailable)
+            }
             send(proxy) { data, error in
                 if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: ServiceReplyError(wire: error ?? "none")) }
             }
@@ -106,7 +150,9 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         return try ConfigurationWire.decoder.decode(type, from: data)
     }
     private func cleanup(_ host: Host) { try? FileManager.default.removeItem(at: host.folder) }
-    private func wifi(_ gateway: String?, name: String = "en0") -> ObservedPath { ObservedPath(satisfied: true, interfaceName: name, interfaceKind: .wifi, gateway: gateway) }
+    private func wifi(_ gateway: String?, name: String = "en0") -> ObservedPath {
+        ObservedPath(satisfied: true, interfaceName: name, interfaceKind: .wifi, gateway: gateway)
+    }
 
     // MARK: network discovery
 
@@ -115,7 +161,8 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let h = try await host(profiles: [work, home], settingsJSON: settings, wifi: ["en0": "Office"])
         defer { cleanup(h) }
         let recorder = Recorder()
-        let agent = try connect(h, receiver: recorder); defer { agent.invalidate() }
+        let agent = try connect(h, receiver: recorder)
+        defer { agent.invalidate() }
         _ = try await call(ChangeNotification.self, agent) { $0.subscribeToChanges(withReply: $1) }
         let started = h.source.starts
         XCTAssertEqual(started, 1)
@@ -129,7 +176,10 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let state = try await call(ActiveProfileState.self, agent) { $0.activeProfile(withReply: $1) }
         XCTAssertEqual(state.source, .automatic)
         let status = try await call(NetworkStatus.self, agent) { $0.networkStatus(withReply: $1) }
-        XCTAssertEqual(status.snapshot?.ssid, "Office"); XCTAssertEqual(status.snapshot?.gateway, "10.1.1.1"); XCTAssertEqual(status.snapshot?.interfaceName, "en0"); XCTAssertEqual(status.outcome, .switched)
+        XCTAssertEqual(status.snapshot?.ssid, "Office")
+        XCTAssertEqual(status.snapshot?.gateway, "10.1.1.1")
+        XCTAssertEqual(status.snapshot?.interfaceName, "en0")
+        XCTAssertEqual(status.outcome, .switched)
         // The same path again is not reported twice; a wired network with the home gateway switches to "home".
         h.source.emit(wifi("10.1.1.1"))
         h.source.emit(ObservedPath(satisfied: true, interfaceName: "en5", interfaceKind: .wired, gateway: "192.168.1.1"))
@@ -149,10 +199,16 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         // Restart: the profile comes back from the encrypted state before any network report.
         let again = try await host(existing: h, wifi: ["en0": "Office"])
         let restored = await again.runtime.configuration.activeProfileState()
-        XCTAssertEqual(restored.profileID, "home"); XCTAssertEqual(restored.source, .restored)
-        let flow = Flow(id: "f", process: ProcessIdentity(path: "/usr/bin/curl"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.9", remotePort: 443, timestamp: again.clock.now)
-        var admitted = flow; admitted.loginSessionID = "s"
-        guard case .decided(let decision) = try await again.runtime.policy.evaluate(admitted, principal: AgentPrincipal(userID: 501, sessionID: "s")) else { return XCTFail("silent allow decides") }
+        XCTAssertEqual(restored.profileID, "home")
+        XCTAssertEqual(restored.source, .restored)
+        let flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/usr/bin/curl"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.9",
+            remotePort: 443, timestamp: again.clock.now)
+        var admitted = flow
+        admitted.loginSessionID = "s"
+        guard case .decided(let decision) = try await again.runtime.policy.evaluate(admitted, principal: AgentPrincipal(userID: 501, sessionID: "s")) else {
+            return XCTFail("silent allow decides")
+        }
         XCTAssertEqual(decision.action, .allow, "the restored profile's mode applies at once")
         try await again.runtime.stop()
     }
@@ -176,10 +232,13 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
     func testPathObservationConvertsToTheSnapshotTheProfileLogicUses() {
         let snapshot = NetworkSnapshot(satisfied: true, interfaceName: "en0", interfaceKind: "wifi", gateway: "10.0.0.1", ssid: "Net", observedAt: Date())
         let context = snapshot.context
-        XCTAssertEqual(context.networkFingerprint, "gw:10.0.0.1"); XCTAssertEqual(context.wifiSSID, "Net"); XCTAssertEqual(context.interfaceName, "en0")
+        XCTAssertEqual(context.networkFingerprint, "gw:10.0.0.1")
+        XCTAssertEqual(context.wifiSSID, "Net")
+        XCTAssertEqual(context.interfaceName, "en0")
         // The real monitor can be started and stopped without any network access of ours.
         let system = SystemNetworkPathSource()
-        let seen = expectation(description: "first path report"); seen.assertForOverFulfill = false
+        let seen = expectation(description: "first path report")
+        seen.assertForOverFulfill = false
         system.start { _ in seen.fulfill() }
         wait(for: [seen], timeout: 5)
         system.cancel()
@@ -190,28 +249,49 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
     func testSubscriptionManagementThroughTheHostWithRealScheduler() async throws {
         let h = try await host()
         defer { cleanup(h) }
-        StubProtocol.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain", "ETag": "\"v1\""], body: Data("! Title\n||ads.example.com^\n||track.example.net^\n##.banner\n".utf8)) }
-        let agent = try connect(h); defer { agent.invalidate() }
+        StubProtocol.reset { _ in
+            .init(
+                status: 200, headers: ["Content-Type": "text/plain", "ETag": "\"v1\""],
+                body: Data("! Title\n||ads.example.com^\n||track.example.net^\n##.banner\n".utf8))
+        }
+        let agent = try connect(h)
+        defer { agent.invalidate() }
         let recorder = Recorder()
-        let watcher = try connect(h, receiver: recorder); defer { watcher.invalidate() }
+        let watcher = try connect(h, receiver: recorder)
+        defer { watcher.invalidate() }
         _ = try await call(ChangeNotification.self, watcher) { $0.subscribeToChanges(withReply: $1) }
         let empty = try await call([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }
         XCTAssertTrue(empty.isEmpty)
-        let descriptor = SubscriptionDescriptor(id: "ads", url: "https://lists.example.com/ads.txt", kind: .blocklist, groupID: "ads-group", updateIntervalSeconds: 3600)
-        let added = try await call(SubscriptionInfo.self, agent) { proxy, reply in proxy.addSubscription(payload: try! ConfigurationWire.encoder.encode(descriptor), withReply: reply) }
-        XCTAssertEqual(added.phase, .neverUpdated); XCTAssertNotNil(added.nextDue)
+        let descriptor = SubscriptionDescriptor(
+            id: "ads", url: "https://lists.example.com/ads.txt", kind: .blocklist, groupID: "ads-group", updateIntervalSeconds: 3600)
+        let added = try await call(SubscriptionInfo.self, agent) { proxy, reply in
+            proxy.addSubscription(payload: try! ConfigurationWire.encoder.encode(descriptor), withReply: reply)
+        }
+        XCTAssertEqual(added.phase, .neverUpdated)
+        XCTAssertNotNil(added.nextDue)
         let sawAdd = await waitUntil { recorder.contains(.subscriptions) }
         XCTAssertTrue(sawAdd)
         // Invalid input comes back as an invalid error, nothing is stored.
         do {
-            _ = try await call(SubscriptionInfo.self, agent) { proxy, reply in proxy.addSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionDescriptor(id: "bad", url: "http://insecure.example/x", kind: .blocklist, groupID: "g")), withReply: reply) }
+            _ = try await call(SubscriptionInfo.self, agent) { proxy, reply in
+                proxy.addSubscription(
+                    payload: try! ConfigurationWire.encoder.encode(
+                        SubscriptionDescriptor(id: "bad", url: "http://insecure.example/x", kind: .blocklist, groupID: "g")), withReply: reply)
+            }
             XCTFail("Insecure URL accepted")
         } catch let error as ServiceReplyError { guard case .invalid = error else { return XCTFail("\(error)") } }
         // Update now: downloads, parses, applies through the configuration store.
         recorder.clear()
-        let result = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply) }
-        XCTAssertEqual(result.outcome, "updated"); XCTAssertTrue(result.applied); XCTAssertEqual(result.revision, 2)
-        XCTAssertEqual(result.info.phase, .upToDate); XCTAssertEqual(result.info.ruleCount, 2); XCTAssertNotNil(result.info.lastSuccess); XCTAssertNil(result.info.lastError)
+        let result = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in
+            proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply)
+        }
+        XCTAssertEqual(result.outcome, "updated")
+        XCTAssertTrue(result.applied)
+        XCTAssertEqual(result.revision, 2)
+        XCTAssertEqual(result.info.phase, .upToDate)
+        XCTAssertEqual(result.info.ruleCount, 2)
+        XCTAssertNotNil(result.info.lastSuccess)
+        XCTAssertNil(result.info.lastError)
         XCTAssertNotNil(result.info.parseCounts, "adblock lists report what they ignored")
         let pushed = await waitUntil { recorder.contains(.subscriptions) && recorder.contains(.configuration) }
         XCTAssertTrue(pushed)
@@ -219,26 +299,43 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(snapshot.configuration.policy.rules.filter { $0.groupID == "ads-group" }.count, 2)
         // A failing server shows up as the status, the old rules stay.
         StubProtocol.reset { _ in .init(status: 500) }
-        let failed = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply) }
-        XCTAssertEqual(failed.outcome, "failed"); XCTAssertFalse(failed.applied)
-        XCTAssertEqual(failed.info.phase, .failing); XCTAssertEqual(failed.info.consecutiveFailures, 1); XCTAssertNotNil(failed.info.lastError); XCTAssertEqual(failed.info.ruleCount, 2)
+        let failed = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in
+            proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply)
+        }
+        XCTAssertEqual(failed.outcome, "failed")
+        XCTAssertFalse(failed.applied)
+        XCTAssertEqual(failed.info.phase, .failing)
+        XCTAssertEqual(failed.info.consecutiveFailures, 1)
+        XCTAssertNotNil(failed.info.lastError)
+        XCTAssertEqual(failed.info.ruleCount, 2)
         // The schedule can be changed after adding: manual means no next update.
-        let manual = try await call(SubscriptionInfo.self, agent) { proxy, reply in proxy.setSubscriptionSchedule?(payload: try! ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: "ads", updateIntervalSeconds: 0)), withReply: reply) }
+        let manual = try await call(SubscriptionInfo.self, agent) { proxy, reply in
+            proxy.setSubscriptionSchedule?(
+                payload: try! ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: "ads", updateIntervalSeconds: 0)), withReply: reply)
+        }
         XCTAssertEqual(manual.descriptor.updateIntervalSeconds, 0)
         // Disable: the schedule skips it; enable again.
-        let off = try await call(SubscriptionInfo.self, agent) { proxy, reply in proxy.setSubscriptionActive(payload: try! ConfigurationWire.encoder.encode(SubscriptionActivation(id: "ads", active: false)), withReply: reply) }
+        let off = try await call(SubscriptionInfo.self, agent) { proxy, reply in
+            proxy.setSubscriptionActive(payload: try! ConfigurationWire.encoder.encode(SubscriptionActivation(id: "ads", active: false)), withReply: reply)
+        }
         XCTAssertEqual(off.phase, .disabled)
-        let skipped = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply) }
+        let skipped = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in
+            proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply)
+        }
         XCTAssertEqual(skipped.outcome, "skipped")
         // Remove with its rules.
-        _ = try await call(ConfigurationRevisions.self, agent) { proxy, reply in proxy.removeSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionRemoval(id: "ads", deleteRules: true)), withReply: reply) }
+        _ = try await call(ConfigurationRevisions.self, agent) { proxy, reply in
+            proxy.removeSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionRemoval(id: "ads", deleteRules: true)), withReply: reply)
+        }
         let gone = try await call([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }
         XCTAssertTrue(gone.isEmpty)
         let cleaned = await h.runtime.configuration.snapshot()
         XCTAssertTrue(cleaned.configuration.policy.rules.filter { $0.groupID == "ads-group" }.isEmpty)
         XCTAssertFalse((cleaned.configuration.policy.groups ?? []).contains { $0.id == "ads-group" })
         do {
-            _ = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply) }
+            _ = try await call(SubscriptionUpdateResult.self, agent) { proxy, reply in
+                proxy.updateSubscription(payload: try! ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads")), withReply: reply)
+            }
             XCTFail("Removed subscription updated")
         } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Unknown online list")) }
         try await h.runtime.stop()
@@ -247,9 +344,12 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
     func testSubscriptionRPCsAreUnavailableWhenTheHostRunsNoScheduler() async throws {
         let h = try await host(extra: { $0["subscriptionsEnabled"] = false })
         defer { cleanup(h) }
-        let agent = try connect(h); defer { agent.invalidate() }
-        do { _ = try await call([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }; XCTFail("Listed without a scheduler") }
-        catch let error as ServiceReplyError { XCTAssertEqual(error, .unavailable) }
+        let agent = try connect(h)
+        defer { agent.invalidate() }
+        do {
+            _ = try await call([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }
+            XCTFail("Listed without a scheduler")
+        } catch let error as ServiceReplyError { XCTAssertEqual(error, .unavailable) }
         try await h.runtime.stop()
     }
 
@@ -260,13 +360,18 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let h = try await host(liveness: live)
         defer { cleanup(h) }
         let recorder = Recorder()
-        let agent = try connect(h, receiver: recorder); defer { agent.invalidate() }
+        let agent = try connect(h, receiver: recorder)
+        defer { agent.invalidate() }
         _ = try await call(ChangeNotification.self, agent) { $0.subscribeToChanges(withReply: $1) }
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let session = "audit-session:\(try AuditProcessIdentity.inspectToken(token).auditSessionID)"
-        var flow = Flow(id: "gone", process: ProcessIdentity(path: "/usr/bin/curl", instanceID: "proc-1"), userID: geteuid(), direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.9", remotePort: 443, timestamp: h.clock.now)
+        var flow = Flow(
+            id: "gone", process: ProcessIdentity(path: "/usr/bin/curl", instanceID: "proc-1"), userID: geteuid(), direction: .outgoing, transport: .tcp,
+            remoteAddress: "198.51.100.9", remotePort: 443, timestamp: h.clock.now)
         flow.loginSessionID = session
-        guard case .pending(let prompt) = try await h.runtime.policy.evaluate(flow, principal: AgentPrincipal(userID: geteuid(), sessionID: session)) else { return XCTFail("Expected prompt") }
+        guard case .pending(let prompt) = try await h.runtime.policy.evaluate(flow, principal: AgentPrincipal(userID: geteuid(), sessionID: session)) else {
+            return XCTFail("Expected prompt")
+        }
         let sawNew = await waitUntil { recorder.received.contains { $0.kinds.contains(.prompts) && $0.state?.pendingPromptCount == 1 } }
         XCTAssertTrue(sawNew)
         recorder.clear()
@@ -277,7 +382,9 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         await h.expiry.fire()
         let announced = await waitUntil { recorder.contains(.prompts) }
         XCTAssertTrue(announced)
-        let cancelled = try await call(PromptCancelResult.self, agent) { proxy, reply in proxy.cancelPrompt(payload: try! ConfigurationWire.encoder.encode(PromptCancelRequest(token: prompt.token)), withReply: reply) }
+        let cancelled = try await call(PromptCancelResult.self, agent) { proxy, reply in
+            proxy.cancelPrompt(payload: try! ConfigurationWire.encoder.encode(PromptCancelRequest(token: prompt.token)), withReply: reply)
+        }
         XCTAssertEqual(cancelled.cancelled, [prompt.token])
         let pending = await h.runtime.policy.pendingCount
         XCTAssertEqual(pending, 0)
@@ -287,12 +394,14 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
     // MARK: statistics anti-rollback
 
     func testRestoredOlderStatisticsAreSurfacedInHostStatusAndTheHostKeepsRunning() async throws {
-        let counter = InMemoryGenerationCounter()    // stands in for the Keychain item: outside the data directory
+        let counter = InMemoryGenerationCounter()  // stands in for the Keychain item: outside the data directory
         let allow = Rule(id: "allow-all", action: .allow)
         let h = try await host(rules: [allow], counter: counter)
         defer { cleanup(h) }
         func admit(_ id: String) async throws {
-            var flow = Flow(id: id, process: ProcessIdentity(path: "/usr/bin/curl"), userID: geteuid(), direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.9", remotePort: 443, timestamp: h.clock.now)
+            var flow = Flow(
+                id: id, process: ProcessIdentity(path: "/usr/bin/curl"), userID: geteuid(), direction: .outgoing, transport: .tcp,
+                remoteAddress: "198.51.100.9", remotePort: 443, timestamp: h.clock.now)
             flow.loginSessionID = "s"
             _ = try await h.runtime.policy.evaluate(flow, principal: AgentPrincipal(userID: geteuid(), sessionID: "s"))
         }
@@ -313,11 +422,16 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let status = await restarted.runtime.status()
         XCTAssertEqual(status.statistics.state, "rollback-detected")
         XCTAssertTrue(status.listenersActive, "the filter service still runs")
-        let agent = try connect(restarted); defer { agent.invalidate() }
+        let agent = try connect(restarted)
+        defer { agent.invalidate() }
         let reported = try await call(TrafficStoreStatus.self, agent) { $0.trafficStatus(withReply: $1) }
         XCTAssertEqual(reported.state, "rollback-detected")
-        do { _ = try await call([TrafficConnectionRow].self, agent) { proxy, reply in proxy.trafficConnections(payload: try! ConfigurationWire.encoder.encode(TrafficConnectionsQuery()), withReply: reply) }; XCTFail("Answered from a rolled-back store") }
-        catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("statistics-rollback-detected")) }
+        do {
+            _ = try await call([TrafficConnectionRow].self, agent) { proxy, reply in
+                proxy.trafficConnections(payload: try! ConfigurationWire.encoder.encode(TrafficConnectionsQuery()), withReply: reply)
+            }
+            XCTFail("Answered from a rolled-back store")
+        } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("statistics-rollback-detected")) }
         try await restarted.runtime.traffic.acceptRollback()
         let accepted = await restarted.runtime.status()
         XCTAssertEqual(accepted.statistics.state, "ok")
@@ -329,11 +443,13 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         let backend = InMemoryGenerationBackend()
         let counter = ProtectedGenerationCounter(backend: backend, key: key)
         XCTAssertNil(try counter.load())
-        try counter.store(41); try counter.store(42)
+        try counter.store(41)
+        try counter.store(42)
         XCTAssertEqual(try counter.load(), 42)
         // Another key (a different installation) cannot read it; a flipped bit is noticed.
         XCTAssertThrowsError(try ProtectedGenerationCounter(backend: backend, key: SymmetricKey(data: Data(repeating: 8, count: 32))).load())
-        var bytes = try XCTUnwrap(backend.read()); bytes[9] ^= 1
+        var bytes = try XCTUnwrap(backend.read())
+        bytes[9] ^= 1
         try backend.write(bytes)
         XCTAssertThrowsError(try counter.load()) { XCTAssertEqual($0 as? TrafficStatsError, .corrupt("generation counter authentication")) }
         try backend.write(Data([1, 2, 3]))
@@ -341,7 +457,8 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
     }
 
     func testNewSettingsKeysValidateAndOldFilesStillLoad() throws {
-        let folder = try folder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
         let plain = try options(folder)
         XCTAssertNoThrow(try plain.validate())
         XCTAssertEqual(plain.resolvedStatePath, folder.path + "/configuration.enc.state")
@@ -358,7 +475,8 @@ final class DaemonFeatureTests: XCTestCase, @unchecked Sendable {
         XCTAssertNoThrow(try keychain.validate())
     }
     func testCommandLineToolIsASecondAgentIdentityOfItsOwn() throws {
-        let folder = try folder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
         let plain = try options(folder)
         XCTAssertNil(plain.cliBundleIdentifier)
         XCTAssertEqual(plain.agentBundleIdentifiers, [plain.agentBundleIdentifier])

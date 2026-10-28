@@ -9,12 +9,22 @@ private final class RecordingKeychain: KeychainReadBackend, @unchecked Sendable 
     private var stored: [KeychainReadRequest] = []
     let bytes: Data
     let failure: KeyProviderError?
-    init(bytes: Data = Data(repeating: 7, count: 32), failure: KeyProviderError? = nil) { self.bytes = bytes; self.failure = failure }
-    func read(_ request: KeychainReadRequest) throws -> Data {
-        lock.lock(); stored.append(request); lock.unlock()
-        if let failure { throw failure }; return bytes
+    init(bytes: Data = Data(repeating: 7, count: 32), failure: KeyProviderError? = nil) {
+        self.bytes = bytes
+        self.failure = failure
     }
-    var requests: [KeychainReadRequest] { lock.lock(); defer { lock.unlock() }; return stored }
+    func read(_ request: KeychainReadRequest) throws -> Data {
+        lock.lock()
+        stored.append(request)
+        lock.unlock()
+        if let failure { throw failure }
+        return bytes
+    }
+    var requests: [KeychainReadRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
 }
 
 private actor HeldCheckpointWriter: HistoryCheckpointWriter {
@@ -29,12 +39,20 @@ private actor HeldCheckpointWriter: HistoryCheckpointWriter {
         calls += 1
         if calls == 1 {
             firstStarted = true
-            let ready = startedWaiters; startedWaiters.removeAll(); for waiter in ready { waiter.resume() }
+            let ready = startedWaiters
+            startedWaiters.removeAll()
+            for waiter in ready { waiter.resume() }
             if !released { await withCheckedContinuation { releaseWaiter = $0 } }
-        } else if !released { earlyFinal.fulfill() }
+        } else if !released {
+            earlyFinal.fulfill()
+        }
     }
     func waitForFirst() async { if !firstStarted { await withCheckedContinuation { startedWaiters.append($0) } } }
-    func release() { released = true; releaseWaiter?.resume(); releaseWaiter = nil }
+    func release() {
+        released = true
+        releaseWaiter?.resume()
+        releaseWaiter = nil
+    }
 }
 private actor RetryingCheckpointWriter: HistoryCheckpointWriter {
     enum Failure: Error { case simulatedIO }
@@ -48,10 +66,15 @@ private actor RetryingCheckpointWriter: HistoryCheckpointWriter {
 final class DaemonHostTests: XCTestCase, @unchecked Sendable {
     func directory() throws -> URL {
         let url = URL(fileURLWithPath: "/private/tmp/daemon-host-tests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]); return url
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return url
     }
     func settings(_ directory: URL, profile: String? = nil, service: String = "local.openconnection.provider") -> DaemonSettings {
-        DaemonSettings(providerTeam: "A1B2C3D4E5", providerBundleIdentifier: "local.openconnection.provider", agentTeam: "A1B2C3D4E5", agentBundleIdentifier: "local.openconnection.agent", providerMachService: service, agentMachService: "local.openconnection.agent", configurationPath: directory.appendingPathComponent("configuration.enc").path, historyPath: directory.appendingPathComponent("history.enc").path, keychainAccount: "master-v1", keyIdentifier: "configuration-v1", activeProfileID: profile)
+        DaemonSettings(
+            providerTeam: "A1B2C3D4E5", providerBundleIdentifier: "local.openconnection.provider", agentTeam: "A1B2C3D4E5",
+            agentBundleIdentifier: "local.openconnection.agent", providerMachService: service, agentMachService: "local.openconnection.agent",
+            configurationPath: directory.appendingPathComponent("configuration.enc").path, historyPath: directory.appendingPathComponent("history.enc").path,
+            keychainAccount: "master-v1", keyIdentifier: "configuration-v1", activeProfileID: profile)
     }
     func testExactReadOnlyNamespaceAndFailClosedKeyErrors() throws {
         let backend = RecordingKeychain()
@@ -80,16 +103,24 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotEqual(a.withUnsafeBytes { Data($0) }, c.withUnsafeBytes { Data($0) })
     }
     func testSettingsRejectUnpinnedAndCollidingRoles() throws {
-        let folder = try directory(); defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
         XCTAssertNoThrow(try settings(folder).validate())
         XCTAssertThrowsError(try settings(folder, service: "arbitrary.other-product").validate())
-        let invalid = DaemonSettings(providerTeam: "*", providerBundleIdentifier: "*", agentTeam: "A1B2C3D4E5", agentBundleIdentifier: "local.agent", providerMachService: "local.openconnection.p", agentMachService: "local.openconnection.a", configurationPath: "/tmp/c", historyPath: "/tmp/h", keychainAccount: "v1", keyIdentifier: "v1")
+        let invalid = DaemonSettings(
+            providerTeam: "*", providerBundleIdentifier: "*", agentTeam: "A1B2C3D4E5", agentBundleIdentifier: "local.agent",
+            providerMachService: "local.openconnection.p", agentMachService: "local.openconnection.a", configurationPath: "/tmp/c", historyPath: "/tmp/h",
+            keychainAccount: "v1", keyIdentifier: "v1")
         XCTAssertThrowsError(try invalid.validate())
     }
     func testProfileProjectionIsExplicitAndDoesNotMutateStoredConfig() throws {
-        var work = Rule(id: "work-rule", action: .deny); work.profileID = "work"
-        var home = Rule(id: "home-rule", action: .allow); home.profileID = "home"
-        let config = Configuration(policy: Policy(rules: [Rule(id: "global", action: .ask), work, home]), profiles: [Profile(id: "work", name: "Work", mode: .silentDeny), Profile(id: "home", name: "Home")])
+        var work = Rule(id: "work-rule", action: .deny)
+        work.profileID = "work"
+        var home = Rule(id: "home-rule", action: .allow)
+        home.profileID = "home"
+        let config = Configuration(
+            policy: Policy(rules: [Rule(id: "global", action: .ask), work, home]),
+            profiles: [Profile(id: "work", name: "Work", mode: .silentDeny), Profile(id: "home", name: "Home")])
         let selected = try DaemonRuntime.effectivePolicy(configuration: config, activeProfileID: "work")
         XCTAssertEqual(selected.rules.map(\.id), ["global", "work-rule"])
         XCTAssertTrue(selected.rules.allSatisfy { $0.profileID == nil })
@@ -98,7 +129,8 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         XCTAssertThrowsError(try DaemonRuntime.effectivePolicy(configuration: config, activeProfileID: "unknown"))
     }
     func testEncryptedPreparationCheckpointAndRestoreWithoutListeners() async throws {
-        let folder = try directory(); defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
         let configuration = Configuration(policy: Policy(rules: []))
         let opts = settings(folder)
         let backend = RecordingKeychain()
@@ -107,19 +139,24 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         _ = try await store.save(configuration, keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys)
         let status = await runtime.status()
-        XCTAssertFalse(status.listenersActive); XCTAssertEqual(status.configurationRevision, 1)
+        XCTAssertFalse(status.listenersActive)
+        XCTAssertEqual(status.configurationRevision, 1)
         try await runtime.flushHistory()
         let bytes = try Data(contentsOf: URL(fileURLWithPath: opts.historyPath))
         XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("connectionsOpened"))
         let restored = try await DaemonRuntime.prepare(settings: opts, keys: keys)
-        let restoredStatus = await restored.status(); XCTAssertFalse(restoredStatus.listenersActive)
-        try await runtime.stop(); try await restored.stop()
+        let restoredStatus = await restored.status()
+        XCTAssertFalse(restoredStatus.listenersActive)
+        try await runtime.stop()
+        try await restored.stop()
         let wrong = SymmetricKey(data: Data(repeating: 6, count: 32))
         XCTAssertThrowsError(try ConnectionHistoryStore.loadEncrypted(from: URL(fileURLWithPath: opts.historyPath), using: wrong))
     }
     func testSymlinkAndWritableStorageRejected() throws {
-        let folder = try directory(); defer { try? FileManager.default.removeItem(at: folder) }
-        let real = folder.appendingPathComponent("real"); try Data("x".utf8).write(to: real)
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let real = folder.appendingPathComponent("real")
+        try Data("x".utf8).write(to: real)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: real.path)
         let link = folder.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
@@ -128,7 +165,8 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         XCTAssertThrowsError(try LocalStorageBoundary.validateFile(real, required: true))
     }
     func testConcurrentStopWaitsForPriorCheckpointAndWritesFinalExactlyOnce() async throws {
-        let folder = try directory(); defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
         let opts = settings(folder)
         let keys = try KeychainKeyProvider(account: opts.keychainAccount, keyIdentifier: opts.keyIdentifier, backend: RecordingKeychain())
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys)
@@ -141,28 +179,46 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         await writer.waitForFirst()
         let first = Task { try await runtime.stop() }
         let second = Task { try await runtime.stop() }
-        for _ in 0..<1000 { if await runtime.status().stoppingOrStopped { break }; await Task.yield() }
-        let stopping = await runtime.status(); XCTAssertTrue(stopping.stoppingOrStopped)
+        for _ in 0..<1000 {
+            if await runtime.status().stoppingOrStopped { break }
+            await Task.yield()
+        }
+        let stopping = await runtime.status()
+        XCTAssertTrue(stopping.stoppingOrStopped)
         await fulfillment(of: [earlyFinal], timeout: 0.1)
         await writer.release()
-        try await flush.value; try await first.value; try await second.value
+        try await flush.value
+        try await first.value
+        try await second.value
         try await runtime.stop()
-        let calls = await writer.calls; XCTAssertEqual(calls, 2, "One prior checkpoint and exactly one final checkpoint")
-        do { try await runtime.flushHistory(); XCTFail("Stopped host admitted checkpoint") }
-        catch { XCTAssertEqual(error as? DaemonHostError, .lifecycle("Daemon stopped")) }
+        let calls = await writer.calls
+        XCTAssertEqual(calls, 2, "One prior checkpoint and exactly one final checkpoint")
+        do {
+            try await runtime.flushHistory()
+            XCTFail("Stopped host admitted checkpoint")
+        } catch { XCTAssertEqual(error as? DaemonHostError, .lifecycle("Daemon stopped")) }
     }
     func testFinalCheckpointFailureCanBeRetriedWithoutRestartingHost() async throws {
-        let folder = try directory(); defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
         let opts = settings(folder)
         let keys = try KeychainKeyProvider(account: opts.keychainAccount, keyIdentifier: opts.keyIdentifier, backend: RecordingKeychain())
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys)
         _ = try await store.save(Configuration(policy: Policy(rules: [])), keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
         let writer = RetryingCheckpointWriter()
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, checkpointWriter: writer)
-        do { try await runtime.stop(); XCTFail("Simulated archive failure ignored") } catch {}
-        try await runtime.stop(); try await runtime.stop()
-        let calls = await writer.calls; XCTAssertEqual(calls, 2)
-        do { try await runtime.start(); XCTFail("Stopped host restarted") } catch {}
+        do {
+            try await runtime.stop()
+            XCTFail("Simulated archive failure ignored")
+        } catch {}
+        try await runtime.stop()
+        try await runtime.stop()
+        let calls = await writer.calls
+        XCTAssertEqual(calls, 2)
+        do {
+            try await runtime.start()
+            XCTFail("Stopped host restarted")
+        } catch {}
     }
 
 }

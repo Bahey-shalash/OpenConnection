@@ -24,7 +24,9 @@ public struct KeychainKeyProvider: ConfigurationKeyProvider {
     private let backend: any KeychainReadBackend
     public init(account: String, keyIdentifier: String, backend: any KeychainReadBackend = SecurityKeychainReadBackend()) throws {
         guard Self.validToken(account), Self.validToken(keyIdentifier) else { throw KeyProviderError.invalidIdentifier }
-        self.account = account; self.keyIdentifier = keyIdentifier; self.backend = backend
+        self.account = account
+        self.keyIdentifier = keyIdentifier
+        self.backend = backend
     }
     public func key(for identifier: String) throws -> SymmetricKey {
         guard identifier == keyIdentifier else { throw KeyProviderError.invalidIdentifier }
@@ -33,7 +35,8 @@ public struct KeychainKeyProvider: ConfigurationKeyProvider {
         return SymmetricKey(data: bytes)
     }
     public static func validToken(_ value: String) -> Bool {
-        !value.isEmpty && value.utf8.count <= 128 && value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45,46,95].contains($0) }
+        !value.isEmpty && value.utf8.count <= 128
+            && value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46, 95].contains($0) }
     }
 }
 
@@ -45,12 +48,17 @@ public struct RotatableKeychainKeyProvider: ConfigurationKeyProvider {
     private let known: [String: String]
     private let backend: any KeychainReadBackend
     public init(known: [String: String], backend: any KeychainReadBackend = SecurityKeychainReadBackend()) throws {
-        guard !known.isEmpty, known.allSatisfy({ KeychainKeyProvider.validToken($0.key) && KeychainKeyProvider.validToken($0.value) }) else { throw KeyProviderError.invalidIdentifier }
-        self.known = known; self.backend = backend
+        guard !known.isEmpty, known.allSatisfy({ KeychainKeyProvider.validToken($0.key) && KeychainKeyProvider.validToken($0.value) }) else {
+            throw KeyProviderError.invalidIdentifier
+        }
+        self.known = known
+        self.backend = backend
     }
     public func key(for identifier: String) throws -> SymmetricKey {
         guard KeychainKeyProvider.validToken(identifier) else { throw KeyProviderError.invalidIdentifier }
-        let bytes = try backend.read(KeychainReadRequest(service: KeychainKeyProvider.service, account: known[identifier] ?? identifier, denyInteraction: true, allowSynchronizable: false))
+        let bytes = try backend.read(
+            KeychainReadRequest(
+                service: KeychainKeyProvider.service, account: known[identifier] ?? identifier, denyInteraction: true, allowSynchronizable: false))
         guard bytes.count == 32 else { throw KeyProviderError.invalidKeyLength }
         return SymmetricKey(data: bytes)
     }
@@ -59,8 +67,11 @@ public struct RotatableKeychainKeyProvider: ConfigurationKeyProvider {
 public struct SecurityKeychainReadBackend: KeychainReadBackend {
     public init() {}
     public func read(_ request: KeychainReadRequest) throws -> Data {
-        guard request.service == KeychainKeyProvider.service, KeychainKeyProvider.validToken(request.account), request.denyInteraction, !request.allowSynchronizable else { throw KeyProviderError.invalidIdentifier }
-        let context = LAContext(); context.interactionNotAllowed = true
+        guard request.service == KeychainKeyProvider.service, KeychainKeyProvider.validToken(request.account), request.denyInteraction,
+            !request.allowSynchronizable
+        else { throw KeyProviderError.invalidIdentifier }
+        let context = LAContext()
+        context.interactionNotAllowed = true
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: request.service,
@@ -74,7 +85,8 @@ public struct SecurityKeychainReadBackend: KeychainReadBackend {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         switch status {
         case errSecSuccess:
-            guard let data = item as? Data else { throw KeyProviderError.invalidKeyLength }; return data
+            guard let data = item as? Data else { throw KeyProviderError.invalidKeyLength }
+            return data
         case errSecItemNotFound: throw KeyProviderError.missingItem
         case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: throw KeyProviderError.accessDenied
         default: throw KeyProviderError.unexpectedStatus(status)
@@ -86,7 +98,8 @@ public enum HistoryKeyDerivation {
     /// Separate AES-GCM key/domain from configuration encryption; deterministic across restarts.
     public static func derive(master: SymmetricKey, keyIdentifier: String) throws -> SymmetricKey {
         guard master.bitCount == 256, KeychainKeyProvider.validToken(keyIdentifier) else { throw KeyProviderError.invalidIdentifier }
-        return HKDF<SHA256>.deriveKey(inputKeyMaterial: master, salt: Data("OpenConnection.HistoryKey.v1".utf8), info: Data(keyIdentifier.utf8), outputByteCount: 32)
+        return HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: master, salt: Data("OpenConnection.HistoryKey.v1".utf8), info: Data(keyIdentifier.utf8), outputByteCount: 32)
     }
 }
 
@@ -94,6 +107,7 @@ public enum TrafficKeyDerivation {
     /// Third domain-separated key, for the monitor's traffic statistics. Same master, different salt than history.
     public static func derive(master: SymmetricKey, keyIdentifier: String) throws -> SymmetricKey {
         guard master.bitCount == 256, KeychainKeyProvider.validToken(keyIdentifier) else { throw KeyProviderError.invalidIdentifier }
-        return HKDF<SHA256>.deriveKey(inputKeyMaterial: master, salt: Data("OpenConnection.TrafficKey.v1".utf8), info: Data(keyIdentifier.utf8), outputByteCount: 32)
+        return HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: master, salt: Data("OpenConnection.TrafficKey.v1".utf8), info: Data(keyIdentifier.utf8), outputByteCount: 32)
     }
 }

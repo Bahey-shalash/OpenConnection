@@ -21,7 +21,8 @@ public protocol GenerationValueBackend: Sendable {
 }
 
 public final class InMemoryGenerationBackend: GenerationValueBackend, @unchecked Sendable {
-    private let lock = NSLock(); private var value: Data?
+    private let lock = NSLock()
+    private var value: Data?
     public init(_ value: Data? = nil) { self.value = value }
     public func read() throws -> Data? { lock.withLock { value } }
     public func write(_ data: Data) throws { lock.withLock { value = data } }
@@ -66,12 +67,18 @@ public struct KeychainGenerationBackend: GenerationValueBackend {
     public let account: String
     public init(account: String) { self.account = account }
     private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: account,
-         kSecAttrSynchronizable as String: kCFBooleanFalse as Any]
+        [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any
+        ]
     }
     public func read() throws -> Data? {
         var request = query
-        request[kSecReturnData as String] = true; request[kSecMatchLimit as String] = kSecMatchLimitOne; let context = LAContext(); context.interactionNotAllowed = true; request[kSecUseAuthenticationContext as String] = context
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        request[kSecUseAuthenticationContext as String] = context
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
@@ -83,7 +90,8 @@ public struct KeychainGenerationBackend: GenerationValueBackend {
         if update == errSecSuccess { return }
         guard update == errSecItemNotFound else { throw TrafficStatsError.io("generation counter keychain update") }
         var add = query
-        add[kSecValueData as String] = data; add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw TrafficStatsError.io("generation counter keychain add") }
     }
 }
@@ -92,7 +100,9 @@ enum GenerationProtectionFactory {
     /// Keychain account first, then a file outside the statistics directory, else the monitor package's in-directory default.
     static func make(settings: DaemonSettings, key: SymmetricKey, override: (any GenerationCounterStore)?) -> GenerationProtection {
         if let override { return .custom(override) }
-        if let account = settings.generationCounterKeychainAccount { return .custom(ProtectedGenerationCounter(backend: KeychainGenerationBackend(account: account), key: key)) }
+        if let account = settings.generationCounterKeychainAccount {
+            return .custom(ProtectedGenerationCounter(backend: KeychainGenerationBackend(account: account), key: key))
+        }
         if let path = settings.generationCounterPath { return .custom(FileGenerationCounter(url: URL(fileURLWithPath: path), key: key)) }
         return .directoryFile
     }

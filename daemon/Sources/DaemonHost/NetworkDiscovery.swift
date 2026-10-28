@@ -17,7 +17,10 @@ public struct ObservedPath: Sendable, Equatable {
     /// Numeric default gateway.
     public var gateway: String?
     public init(satisfied: Bool, interfaceName: String? = nil, interfaceKind: Kind? = nil, gateway: String? = nil) {
-        self.satisfied = satisfied; self.interfaceName = interfaceName; self.interfaceKind = interfaceKind; self.gateway = gateway
+        self.satisfied = satisfied
+        self.interfaceName = interfaceName
+        self.interfaceKind = interfaceKind
+        self.gateway = gateway
     }
 }
 
@@ -31,7 +34,10 @@ public protocol WiFiNetworkNaming: Sendable {
     /// The Wi-Fi network name of that interface (or the first Wi-Fi interface), nil when unavailable.
     func ssid(forInterface name: String?) -> String?
 }
-public struct NoWiFiNames: WiFiNetworkNaming { public init() {}; public func ssid(forInterface name: String?) -> String? { nil } }
+public struct NoWiFiNames: WiFiNetworkNaming {
+    public init() {}
+    public func ssid(forInterface name: String?) -> String? { nil }
+}
 
 /// `NWPathMonitor`. The gateway and interface come from the monitor's current path: the first available interface that the
 /// path says it uses, and the first IP gateway. VPN remote hostnames are not visible through this API (limitation).
@@ -47,7 +53,12 @@ public final class SystemNetworkPathSource: NetworkPathSource, @unchecked Sendab
         lock.withLock { self.monitor = monitor }
         monitor.start(queue: queue)
     }
-    public func cancel() { lock.withLock { monitor?.cancel(); monitor = nil } }
+    public func cancel() {
+        lock.withLock {
+            monitor?.cancel()
+            monitor = nil
+        }
+    }
 
     static func observed(_ path: NWPath) -> ObservedPath {
         let usable = path.status == .satisfied
@@ -65,7 +76,11 @@ public final class SystemNetworkPathSource: NetworkPathSource, @unchecked Sendab
         var gateway: String?
         for endpoint in path.gateways {
             if case .hostPort(let host, _) = endpoint {
-                switch host { case .ipv4(let address): gateway = "\(address)"; case .ipv6(let address): gateway = "\(address)"; default: break }
+                switch host {
+                case .ipv4(let address): gateway = "\(address)"
+                case .ipv6(let address): gateway = "\(address)"
+                default: break
+                }
                 if gateway != nil { break }
             }
         }
@@ -107,8 +122,14 @@ public actor NetworkDiscovery {
     public private(set) var reported = 0
     public private(set) var failures = 0
 
-    public init(source: any NetworkPathSource, wifi: any WiFiNetworkNaming = CoreWLANNames(), configuration: ConfigurationService, clock: @escaping ServiceClock = { Date() }) {
-        self.source = source; self.wifi = wifi; self.configuration = configuration; self.clock = clock
+    public init(
+        source: any NetworkPathSource, wifi: any WiFiNetworkNaming = CoreWLANNames(), configuration: ConfigurationService,
+        clock: @escaping ServiceClock = { Date() }
+    ) {
+        self.source = source
+        self.wifi = wifi
+        self.configuration = configuration
+        self.clock = clock
     }
 
     public var isRunning: Bool { running }
@@ -131,8 +152,10 @@ public actor NetworkDiscovery {
     public func stop() async {
         running = false
         source.cancel()
-        inbox?.finish(); inbox = nil
-        await consumer?.value; consumer = nil
+        inbox?.finish()
+        inbox = nil
+        await consumer?.value
+        consumer = nil
         let backlog = accepted.value
         delivered = max(delivered, backlog)
         await idle()
@@ -152,12 +175,20 @@ public actor NetworkDiscovery {
         processing = true
         while !pending.isEmpty, running {
             let next = pending.removeFirst()
-            let snapshot = NetworkSnapshot(satisfied: next.satisfied, interfaceName: next.interfaceName, interfaceKind: next.interfaceKind?.rawValue, gateway: next.gateway,
-                                           ssid: next.satisfied && next.interfaceKind == .wifi ? wifi.ssid(forInterface: next.interfaceName) : nil, observedAt: clock())
+            let snapshot = NetworkSnapshot(
+                satisfied: next.satisfied, interfaceName: next.interfaceName, interfaceKind: next.interfaceKind?.rawValue, gateway: next.gateway,
+                ssid: next.satisfied && next.interfaceKind == .wifi ? wifi.ssid(forInterface: next.interfaceName) : nil, observedAt: clock())
             // Same network as the last report: nothing to do (the monitor repeats itself on many unrelated changes).
             if let last, Self.sameNetwork(last, snapshot) { continue }
             last = snapshot
-            do { _ = try await configuration.networkChanged(snapshot); reported += 1; Log.info(.config, "Network change reported (\(snapshot.satisfied ? "online" : "offline"))") } catch { failures += 1; Log.error(.config, "Network change could not be applied") }
+            do {
+                _ = try await configuration.networkChanged(snapshot)
+                reported += 1
+                Log.info(.config, "Network change reported (\(snapshot.satisfied ? "online" : "offline"))")
+            } catch {
+                failures += 1
+                Log.error(.config, "Network change could not be applied")
+            }
         }
         processing = false
         resumeIdleWaiters()
@@ -172,11 +203,14 @@ public actor NetworkDiscovery {
 
     private func resumeIdleWaiters() {
         guard !processing, delivered >= accepted.value else { return }
-        let ready = idleWaiters; idleWaiters.removeAll(); for waiter in ready { waiter.resume() }
+        let ready = idleWaiters
+        idleWaiters.removeAll()
+        for waiter in ready { waiter.resume() }
     }
 
     private static func sameNetwork(_ a: NetworkSnapshot, _ b: NetworkSnapshot) -> Bool {
-        a.satisfied == b.satisfied && a.interfaceName == b.interfaceName && a.interfaceKind == b.interfaceKind && a.gateway == b.gateway && a.ssid == b.ssid && a.vpnRemoteHostname == b.vpnRemoteHostname
+        a.satisfied == b.satisfied && a.interfaceName == b.interfaceName && a.interfaceKind == b.interfaceKind && a.gateway == b.gateway && a.ssid == b.ssid
+            && a.vpnRemoteHostname == b.vpnRemoteHostname
     }
 }
 
