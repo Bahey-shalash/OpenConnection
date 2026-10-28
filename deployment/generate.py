@@ -56,6 +56,29 @@ class GenerationError(Exception):
 # Command line
 # ---------------------------------------------------------------------------------------------------------------------
 
+# The build number is CFBundleVersion of every bundle, and it has one owner: this definition.
+#
+# - macOS replaces an installed system extension only when CFBundleVersion increases, comparing it one dot-separated integer at a
+#   time. A single integer keeps that comparison trivial, and it must stay above the first integer of any build installed before
+#   (the dotted 'YYYYMMDD.HHMM' form, whose first integer is 20261028 for the last of them).
+# - The updater (OpenConnectionUpdater BundleInfo.read) reads CFBundleVersion as one integer and compares builds as integers, so a dotted
+#   value makes the running app unupdatable.
+# - The largest accepted value is the largest 32-bit signed integer, so no consumer that parses it as a 32-bit integer overflows.
+#
+# build.py passes build_number_from(now): whole minutes since the Unix epoch, about 29.9 million in 2026, which fits until the year 6000.
+MAXIMUM_BUILD_NUMBER = 2**31 - 1
+
+
+def build_number_from(moment):
+    """The build number for `moment`, a timezone-aware datetime: whole minutes since the Unix epoch, as text."""
+    return str(int(moment.timestamp()) // 60)
+
+
+def is_valid_build_number(text):
+    """True when `text` is one integer from 1 to MAXIMUM_BUILD_NUMBER with no sign, no leading zero and no dot."""
+    return re.fullmatch(r'[1-9][0-9]{0,9}', text) is not None and int(text) <= MAXIMUM_BUILD_NUMBER
+
+
 def build_argument_parser():
     """Return the parser for the command line that build.py and the README use.
 
@@ -73,7 +96,7 @@ def build_argument_parser():
     parser.add_argument('--signing', choices=['none', 'development', 'developer-id'], default='none')
     # Leave out the Endpoint Security extension (its entitlement needs Apple's separate approval).
     parser.add_argument('--no-endpoint-security', action='store_true')
-    # macOS replaces an installed system extension only when CFBundleVersion increases; build.py passes a timestamp.
+    # macOS replaces an installed system extension only when CFBundleVersion increases; build.py passes build_number_from(now).
     parser.add_argument('--build-number', default='1')
     # Tests: write Config/ and project.json into this folder and stop, with no XcodeGen run and no project patch.
     # Hidden from --help, which stays as it was.
@@ -83,8 +106,8 @@ def build_argument_parser():
 
 def validate_arguments(parser, arguments):
     """Reject option combinations the build cannot use. `parser.error` prints usage and exits with status 2."""
-    if not re.fullmatch(r'[0-9]+(\.[0-9]+){0,2}', arguments.build_number):
-        parser.error('--build-number must be numeric')
+    if not is_valid_build_number(arguments.build_number):
+        parser.error('--build-number must be one integer from 1 to ' + str(MAXIMUM_BUILD_NUMBER) + ' (no dots): the updater reads it as an integer')
     if arguments.signing == 'development' and not arguments.team:
         parser.error('--signing development requires --team')
     if arguments.team and not re.fullmatch('[A-Z0-9]{10}', arguments.team):
@@ -471,6 +494,7 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
         {'path': '../app/Sources/OpenConnectionApp'},
         {'path': 'Sources/DeploymentController.swift'},
         {'path': 'Sources/DeploymentActivator.swift'},
+        {'path': 'Sources/DeploymentSupport.swift'},
         {'path': 'Sources/DNSSettingsConversion.swift'},
         {'path': '../platform/DNSProxySettings.swift'},
         {'path': '../platform/DNSProxyRoutingModel.swift'},

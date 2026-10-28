@@ -52,7 +52,8 @@ import OpenConnectionKit
         case .filterExtension: return Self.map(controller.extensionStep == .completed ? controller.filterConfigurationStep : controller.extensionStep)
         case .dnsProxy: return Self.map(controller.extensionStep == .completed ? controller.dnsProxyConfigurationStep : controller.extensionStep)
         case .policyDaemon: return Self.map(controller.daemonStep)
-        case .endpointSecurity: return .unavailable("this build has no Endpoint Security extension.")
+        // No activation path exists: the extension needs Apple's Endpoint Security entitlement, which this project does not hold.
+        case .endpointSecurity: return .unavailable(EndpointSecurityAvailability.reason(appBundle: Bundle.main.bundleURL))
         }
     }
 

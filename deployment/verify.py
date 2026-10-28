@@ -74,11 +74,11 @@ GEO_DOWNLOAD_HOST = 'download.db-ip.com'
 GEO_SEED_MAGIC = b'OCGEOIP1'
 MINIMUM_GERMAN_ENTRIES = 600
 
-# Recorded in the JSON as-is. The first line is not true: the daemon check below runs the built daemon with
-# --validate-settings (audit finding BUG-DEP-01). It is kept unchanged here because this rewrite must not change
-# the recorded output; the correction belongs to the fix for that finding.
+# Recorded in the JSON. The verifier does run one executable, the built daemon with --validate-settings
+# (check_daemon_validates_template), and says so here (audit finding BUG-DEP-01).
 LIMITATIONS = [
-    'No executable was launched.',
+    'One executable was launched: the built daemon, with --validate-settings on a temporary copy of the settings template '
+    '(parse and validate only: no Keychain access, no listener, nothing registered). No other executable was launched.',
     'No system extension or launchd service was activated.',
     'Layout and static linkage do not prove provisioning, runtime IPC, enforcement, or OS callbacks.',
 ]

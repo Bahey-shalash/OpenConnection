@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 /// Pins the Info.plist keys the extensions and the app read (invariants.md D61), the Network Extension provider classes and slots (D60),
-/// and the build number (D59, K37, expected failures for BUG-DEP-02).
+/// and the build number (D59, K37, BUG-DEP-02).
 final class InfoPlistKeysTests: XCTestCase {
     /// Pins invariants.md D60: the filter declares exactly the filter-data and DNS-proxy slots, each with its own class; the Mach service is
     /// under an App Group the filter declares; both classes carry the same `@objc` names in the platform sources.
@@ -74,16 +74,18 @@ final class InfoPlistKeysTests: XCTestCase {
         }
     }
 
-    /// Pins invariants.md D59 and K37 (BUG-DEP-02, BUG-UPD-04): the updater reads CFBundleVersion as one integer. The generated value is
-    /// `YYYYMMDD.HHMM`, so this fails until the build number is one increasing integer, which is the expected failure.
+    /// Pins invariants.md D59 and K37 (BUG-DEP-02, BUG-UPD-04): the updater reads CFBundleVersion as one integer, and macOS replaces an
+    /// installed system extension only when it increases. Every generated plist carries one integer, with no dot, that is above the first
+    /// integer of the dotted build that was installed before (20261028.1855).
     func testBuildNumberIsOneIntegerTheUpdaterCanRead() throws {
         let versions = try ["AppInfo", "FilterInfo", "EndpointSecurityInfo", "DaemonInfo", "CLIInfo"].map {
             try XCTUnwrap(GoldenFile.plist("Config/\($0).plist")["CFBundleVersion"] as? String, $0)
         }
-        XCTExpectFailure("BUG-DEP-02: CFBundleVersion is a dotted YYYYMMDD.HHMM that the updater cannot read as an integer") {
-            for version in versions {
-                XCTAssertNotNil(Int(version), "CFBundleVersion \(version) is not one integer")
-            }
+        for version in versions {
+            let number = try XCTUnwrap(Int(version), "CFBundleVersion \(version) is not one integer")
+            XCTAssertEqual(String(number), version, "no sign, no leading zero")
+            XCTAssertGreaterThan(number, 20_261_028, "macOS compares 20261028.1855 component by component: the first integer must grow")
+            XCTAssertLessThanOrEqual(number, Int(Int32.max))
         }
     }
 }

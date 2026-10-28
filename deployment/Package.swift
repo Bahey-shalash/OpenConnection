@@ -16,7 +16,7 @@ let package = Package(
             path: "Sources",
             exclude: [
                 "DeploymentActivator.swift", "DeploymentController.swift", "FilterMain.swift", "EndpointSecurityMain.swift", "TrafficStatsBundleShim.swift"
-            ], sources: ["DNSSettingsConversion.swift"]),
+            ], sources: ["DNSSettingsConversion.swift", "DeploymentSupport.swift"]),
         .testTarget(
             name: "DNSSettingsConversionTests",
             dependencies: [

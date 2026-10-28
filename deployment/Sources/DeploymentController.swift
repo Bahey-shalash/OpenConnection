@@ -4,13 +4,6 @@ import NetworkExtension
 import SystemExtensions
 import ServiceManagement
 
-/// Observable progress of one deployment step.
-enum DeploymentStep: Equatable {
-    case idle, requested, awaitingApproval, completed
-    case failed(String)
-    var isPending: Bool { self == .requested }
-}
-
 /// Explicit user-action entry points. No method is invoked on application startup.
 /// The existing app UI must wire these actions only after reviewing installed product identities.
 /// One system extension carries both the content-filter and the DNS-proxy provider, so a single
@@ -34,6 +27,10 @@ enum DeploymentStep: Equatable {
     private var endpointSecurityActivation: OSSystemExtensionRequest?
     /// Deactivation requests in flight (uninstall); their delegate callbacks must not run the activation follow-ups.
     private var deactivations: [OSSystemExtensionRequest] = []
+    /// The same requests by identity: uninstall waits on this until every one has completed or failed.
+    private let pendingDeactivations = PendingRequests<ObjectIdentifier>()
+    /// How long uninstall waits for the extensions to answer (macOS asks the user to approve their removal) before it leaves the daemon alone.
+    private static let deactivationWaitLimit: TimeInterval = 300
     @Published private(set) var uninstallStatus = "Not uninstalled."
     private let filterManager = NEFilterManager.shared()
     private let dnsProxyManager = NEDNSProxyManager.shared()
@@ -67,12 +64,11 @@ enum DeploymentStep: Equatable {
             }
             if enabled { dnsProxyConfigurationStep = .completed }
         }
-        if daemonStep == .idle {
-            switch SMAppService.daemon(plistName: "local.openconnection.policy.plist").status {
-            case .enabled: daemonStep = .completed
-            case .requiresApproval: daemonStep = .awaitingApproval
-            default: break
-            }
+        // An approval that is still pending can have been given since: look again. Other steps are requests in flight or finished.
+        if daemonStep == .idle || daemonStep == .awaitingApproval,
+            let found = DeploymentStep.daemon(SMAppService.daemon(plistName: "local.openconnection.policy.plist").status)
+        {
+            daemonStep = found
         }
     }
     /// What the properties lookup reports, copied out of the non-Sendable OSSystemExtensionProperties.
@@ -99,9 +95,20 @@ enum DeploymentStep: Equatable {
 
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
-        try SMAppService.daemon(plistName: "local.openconnection.policy.plist").register()
-        daemonStep = .completed
-        status = "Daemon registration requested. macOS may require approval in System Settings."
+        let service = SMAppService.daemon(plistName: "local.openconnection.policy.plist")
+        try service.register()
+        // register() returns without throwing while the user's approval is still pending: the step follows what macOS reports now.
+        switch DeploymentStep.daemon(service.status) {
+        case .completed?:
+            daemonStep = .completed
+            status = "Daemon registered and enabled."
+        case .awaitingApproval?:
+            daemonStep = .awaitingApproval
+            status = "Approve the daemon in System Settings (Login Items) to continue."
+        default:
+            daemonStep = .failed("macOS did not register the daemon.")
+            status = "Daemon registration was requested but macOS reports it as not registered."
+        }
     }
     func activateFilter() throws {
         try requireSigningMetadata()
@@ -151,6 +158,7 @@ enum DeploymentStep: Equatable {
         if let index = deactivations.firstIndex(where: { $0 === request }) {
             deactivations.remove(at: index)
             uninstallStatus = "Removing \(request.identifier) failed: \(error.localizedDescription)"
+            pendingDeactivations.end(ObjectIdentifier(request))
             return
         }
         if isEndpointSecurity(request) {
@@ -181,6 +189,7 @@ enum DeploymentStep: Equatable {
             deactivations.remove(at: index)
             if request.identifier == extensionIdentifier { extensionStep = .idle } else { endpointSecurityStep = .idle }
             uninstallStatus = result == .completed ? "Removed \(request.identifier)." : "Removal of \(request.identifier) completes after a restart."
+            pendingDeactivations.end(ObjectIdentifier(request))
             return
         }
         if isEndpointSecurity(request) {
@@ -302,17 +311,23 @@ enum DeploymentStep: Equatable {
             let request = OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: identifier, queue: .main)
             request.delegate = self
             deactivations.append(request)
+            pendingDeactivations.begin(ObjectIdentifier(request))
             OSSystemExtensionManager.shared.submitRequest(request)
         }
-        // Give the extensions time to stop before the daemon goes away (the filter fails open either way).
-        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        // The daemon goes away only after every extension has answered (completed or failed). Approval can take as long as the user needs.
+        uninstallStatus = "Waiting for macOS to remove the extensions (approve it if asked)…"
+        let extensionsAnswered = await pendingDeactivations.waitUntilEmpty(limit: Self.deactivationWaitLimit)
         var daemonError: String?
-        do { try await SMAppService.daemon(plistName: "local.openconnection.policy.plist").unregister() } catch { daemonError = error.localizedDescription }
-        daemonStep = .idle
+        if extensionsAnswered {
+            do { try await SMAppService.daemon(plistName: "local.openconnection.policy.plist").unregister() } catch { daemonError = error.localizedDescription }
+            daemonStep = .idle
+        } else {
+            daemonError = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"
+        }
         let problems = [filterError.map { "filter: \($0)" }, dnsError.map { "DNS proxy: \($0)" }, daemonError.map { "daemon: \($0)" }].compactMap { $0 }
         uninstallStatus =
             problems.isEmpty
-            ? "Configurations removed and daemon unregistered; extension removal requested (approve it if macOS asks)."
+            ? "Configurations removed, extensions removed or scheduled for removal, daemon unregistered."
             : "Uninstall finished with problems — " + problems.joined(separator: "; ")
     }
     private func removeConfiguration(_ manager: NEFilterManager) async -> String? {
