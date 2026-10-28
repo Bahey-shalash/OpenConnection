@@ -126,17 +126,13 @@ public final class UpdateController {
             try unarchiver.unpack(archive: archive, into: out)
             let app = try BundleFinder.findApp(in: out)
             let info = try BundleInfo.read(from: app)
-            let running = try BundleInfo.read(from: configuration.runningApp)
-            guard info.identifier == running.identifier else {
-                throw UpdateError.bundleMismatch("identifier \(info.identifier) is not \(running.identifier)")
-            }
             guard info.build == item.build, Version(info.version) == item.version else {
                 throw UpdateError.bundleMismatch("bundle is \(info.version) (\(info.build)), feed says \(item.version) (\(item.build))")
             }
             guard info.build > configuration.currentBuild else {
                 throw UpdateError.downgradeRefused(current: configuration.currentBuild, offered: info.build)
             }
-            try verifier.verify(candidate: app, runningApp: configuration.runningApp)
+            try requireSameAppAndSigner(app)
             return StagedUpdate(item: item, bundle: app, stagingDirectory: dir)
         } catch {
             try? fm.removeItem(at: dir)
@@ -155,8 +151,26 @@ public final class UpdateController {
         }
     }
 
-    /// Puts the kept previous version back.
+    /// Puts the kept previous version back. The backup gets the same identity and signature admission as an update,
+    /// before the swap and again on the installed copy; a refused backup leaves the installed app untouched.
     public func rollbackToPrevious(over target: URL? = nil) throws -> InstallReceipt {
-        try installer.restorePrevious(over: target ?? configuration.runningApp)
+        try installer.restorePrevious(over: target ?? configuration.runningApp,
+                                      admit: { [self] in try requireSameAppAndSigner($0) },
+                                      postInstallCheck: { [verifier, configuration] installed in
+                                          try verifier.verify(candidate: installed, runningApp: configuration.runningApp)
+                                      })
+    }
+
+    // MARK: Admission
+
+    /// Shared by `stage` and `rollbackToPrevious`: the bundle must be this app (same identifier as the running one), and
+    /// its code signature must be valid with the running app's Team ID. Version rules stay with the caller.
+    func requireSameAppAndSigner(_ bundle: URL) throws {
+        let info = try BundleInfo.read(from: bundle)
+        let running = try BundleInfo.read(from: configuration.runningApp)
+        guard info.identifier == running.identifier else {
+            throw UpdateError.bundleMismatch("identifier \(info.identifier) is not \(running.identifier)")
+        }
+        try verifier.verify(candidate: bundle, runningApp: configuration.runningApp)
     }
 }

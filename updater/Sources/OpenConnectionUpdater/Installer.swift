@@ -125,7 +125,10 @@ public struct AtomicInstaller {
     }
 
     /// Restores the kept previous version over `target` (the user-triggered "go back").
-    public func restorePrevious(over target: URL, postInstallCheck: (URL) throws -> Void = { _ in }) throws -> InstallReceipt {
+    /// - Parameter admit: runs on the backup bundle before anything is swapped; throwing refuses the restore and puts the
+    ///   backup back. Required, because the backup folder is user-writable and needs the same admission as an update.
+    public func restorePrevious(over target: URL, admit: (URL) throws -> Void,
+                                postInstallCheck: (URL) throws -> Void = { _ in }) throws -> InstallReceipt {
         let name = target.deletingPathExtension().lastPathComponent
         let all = (try? FileManager.default.contentsOfDirectory(at: backupDirectory, includingPropertiesForKeys: nil)) ?? []
         let candidates = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
@@ -135,7 +138,9 @@ public struct AtomicInstaller {
         let staging = backupDirectory.appendingPathComponent(".restore-\(UUID().uuidString.prefix(8)).app")
         try ops.move(latest, to: staging)
         defer { try? ops.remove(staging) }
-        do { return try install(new: staging, over: target, postInstallCheck: postInstallCheck) }
-        catch { try? ops.move(staging, to: latest); throw error }
+        do {
+            try admit(staging)
+            return try install(new: staging, over: target, postInstallCheck: postInstallCheck)
+        } catch { try? ops.move(staging, to: latest); throw error }
     }
 }
