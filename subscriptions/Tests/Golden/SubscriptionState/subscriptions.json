@@ -1,0 +1,50 @@
+{
+  "records" : [
+    {
+      "config" : {
+        "active" : true,
+        "disableNewAllowRules" : true,
+        "groupID" : "group-ads",
+        "id" : "list-weekly",
+        "kind" : "blocklist",
+        "strategy" : "replaceGroup",
+        "updateInterval" : 604800,
+        "url" : "https:\/\/lists.example.com\/hosts.txt"
+      },
+      "state" : {
+        "consecutiveFailures" : 0,
+        "etag" : "\"v7\"",
+        "lastAttempt" : "2027-01-15T08:00:00Z",
+        "lastModified" : "Wed, 21 Oct 2026 07:28:00 GMT",
+        "lastSuccess" : "2027-01-15T08:00:00Z",
+        "nextDue" : "2027-01-22T08:00:00Z",
+        "parseCounts" : {
+          "cosmeticRulesIgnored" : 3,
+          "exceptions" : 1
+        },
+        "rejectedLineCount" : 5,
+        "ruleCount" : 1234
+      }
+    },
+    {
+      "config" : {
+        "active" : false,
+        "disableNewAllowRules" : false,
+        "groupID" : "group-rules",
+        "id" : "list-manual",
+        "kind" : "ruleGroup",
+        "strategy" : "retainExisting",
+        "updateInterval" : 0,
+        "url" : "https:\/\/rules.example.org\/g.lsrules"
+      },
+      "state" : {
+        "consecutiveFailures" : 2,
+        "lastAttempt" : "2027-01-16T11:46:40Z",
+        "lastError" : "HTTP status 503",
+        "rejectedLineCount" : 0,
+        "ruleCount" : 0
+      }
+    }
+  ],
+  "version" : 1
+}
