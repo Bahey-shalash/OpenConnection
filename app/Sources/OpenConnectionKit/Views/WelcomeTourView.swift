@@ -19,6 +19,15 @@ struct AppTile: View {
     }
 }
 
+/// The mode page's state. The tour changes the operation mode only when the user picked one there; finishing or skipping
+/// without a pick leaves the mode as it is, and the page shows the mode in force until then.
+struct TourModeChoice: Equatable {
+    private(set) var picked: OperationMode?
+    mutating func pick(_ mode: OperationMode) { picked = mode }
+    func selected(current: OperationMode) -> OperationMode { picked ?? current }
+    @MainActor func apply(to model: AppModel) { if let picked { model.operationMode = picked } }
+}
+
 /// First-run tour. Our own words and drawings: what alerts are, how to choose a mode, where lists and groups come from, and
 /// where the Control Center and the Network Monitor are (spec section 10: Welcome, Intro, Mode, Blocklists and rule groups,
 /// Control Center, Network Monitor, Finish).
@@ -26,7 +35,7 @@ struct WelcomeTourView: View {
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
-    @State private var mode: OperationMode = .silentAllow
+    @State private var modeChoice = TourModeChoice()
     private let pageCount = 7
 
     var body: some View {
@@ -64,7 +73,7 @@ struct WelcomeTourView: View {
 
     private func go(_ delta: Int) { withAnimation(.easeInOut(duration: 0.2)) { page = min(max(page + delta, 0), pageCount - 1) } }
     private func finish() {
-        if page >= 2 { model.operationMode = mode }
+        modeChoice.apply(to: model)
         model.store.settings.general.welcomeShown = true
         dismiss()
     }
@@ -91,13 +100,14 @@ struct WelcomeTourView: View {
     }
 
     private var modePage: some View {
-        VStack(spacing: 16) {
+        let selected = modeChoice.selected(current: model.operationMode)
+        return VStack(spacing: 16) {
             Image(systemName: "switch.2").font(.system(size: 44)).foregroundStyle(.tint).accessibilityHidden(true)
             Text("Choose how to begin").font(.title.bold())
             Text("You can change this at any time in the menu bar.").foregroundStyle(.secondary)
             VStack(spacing: 8) {
                 ForEach([OperationMode.silentAllow, .interactive], id: \.self) { m in
-                    Button { mode = m } label: {
+                    Button { modeChoice.pick(m) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: m == .interactive ? "bell.fill" : "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34)
                                 .background((m == .interactive ? Theme.ask : Theme.allow).gradient, in: RoundedRectangle(cornerRadius: 8))
@@ -106,12 +116,12 @@ struct WelcomeTourView: View {
                                 Text(verbatim: tr(m == .interactive ? "You answer each new connection yourself." : "Recommended for new users. Rules and blocklists still apply, and nothing interrupts you.")).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
-                            Image(systemName: mode == m ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(mode == m ? Color.accentColor : .secondary)
+                            Image(systemName: selected == m ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(selected == m ? Color.accentColor : .secondary)
                         }
                         .padding(10).contentShape(Rectangle())
-                        .background(mode == m ? Color.accentColor.opacity(0.14) : Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(mode == m ? Color.accentColor.opacity(0.6) : .clear))
-                    }.buttonStyle(.plain).accessibilityAddTraits(mode == m ? .isSelected : [])
+                        .background(selected == m ? Color.accentColor.opacity(0.14) : Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(selected == m ? Color.accentColor.opacity(0.6) : .clear))
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected == m ? .isSelected : [])
                 }
             }.frame(maxWidth: 480)
         }.padding(24)
