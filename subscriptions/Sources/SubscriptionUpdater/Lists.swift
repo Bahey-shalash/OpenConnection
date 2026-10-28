@@ -14,7 +14,31 @@ enum ListText {
             throw PolicyError.invalid("List must be UTF-8 and at most 16 MiB")
         }
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
-        return text.components(separatedBy: .newlines)
+        return splitLines(text)
+    }
+
+    /// Splits on CRLF, LF and CR, one break each. `components(separatedBy: .newlines)` would split CR and LF of a CRLF separately.
+    static func splitLines(_ text: String) -> [String] {
+        var lines: [String] = []
+        var current = ""
+        var previousWasCR = false
+        for character in text.unicodeScalars {
+            if character == "\n" && previousWasCR {
+                previousWasCR = false
+                continue
+            }
+            previousWasCR = character == "\r"
+            if character == "\r" || character == "\n" || character == "\u{2028}" || character == "\u{2029}" || character == "\u{0B}"
+                || character == "\u{0C}" || character == "\u{85}"
+            {
+                lines.append(current)
+                current = ""
+            } else {
+                current.unicodeScalars.append(character)
+            }
+        }
+        lines.append(current)
+        return lines
     }
 
     static func ruleID(group: String, kind: String, value: String) -> String {
@@ -59,7 +83,7 @@ public enum AdblockListParser {
 
     enum Line: Equatable {
         case skip, comment, header, cosmetic, unsupported
-        case block(String), except(String)
+        case block(String), importantBlock(String), except(String)
     }
 
     /// Classifies one line. Domain text is returned unvalidated.
@@ -80,11 +104,13 @@ public enum AdblockListParser {
         let host = body.prefix { !hostStop.contains($0) }
         guard !host.isEmpty else { return .unsupported }
         var rest = body.dropFirst(host.count)
+        var important = false
         guard rest.hasPrefix("^") else { return .unsupported }
         rest = rest.dropFirst()
         if !rest.isEmpty {
             guard rest.hasPrefix("$") else { return .unsupported }
             let options = rest.dropFirst().split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            important = options.contains("important")
             let allowed = isException ? neutralExceptionOptions : neutralBlockOptions
             guard !options.isEmpty, options.allSatisfy({ allowed.contains($0) }) else {
                 // Exception options such as `elemhide` only affect cosmetic filtering.
@@ -94,11 +120,12 @@ public enum AdblockListParser {
                 return .unsupported
             }
         }
-        return isException ? .except(String(host)) : .block(String(host))
+        return isException ? .except(String(host)) : important ? .importantBlock(String(host)) : .block(String(host))
     }
 
     public static func parse(_ data: Data) throws -> AdblockParseResult {
         var blocked: [(line: Int, text: String)] = []
+        var importantBlocked: Set<String> = []
         var excepted: [(line: Int, text: String)] = []
         var result = AdblockParseResult(
             domains: [], exceptionDomains: [], domainsRemovedByExceptions: 0, unrepresentableExceptions: 0,
@@ -115,6 +142,9 @@ public enum AdblockListParser {
             case .cosmetic: result.cosmeticRuleCount += 1
             case .unsupported: result.unsupportedRuleCount += 1
             case .block(let d): blocked.append((index + 1, d))
+            case .importantBlock(let d):
+                blocked.append((index + 1, d))
+                importantBlocked.insert(d)
             case .except(let d): excepted.append((index + 1, d))
             }
         }
@@ -143,9 +173,11 @@ public enum AdblockListParser {
             exceptSet.insert(ace)
         }
         result.invalidLineNumbers.sort()
-        // Exceptions remove the named domain and everything below it from the block set.
+        // Exceptions remove the named domain and everything below it from the block set, except a `$important` block: in
+        // Adblock semantics an ordinary exception does not override it (BUG-SUB-04).
+        let important = Set(normalize(importantBlocked.sorted().map { (0, $0) }).compactMap { $0?.1 })
         let before = blockSet.count
-        blockSet = blockSet.filter { domain in !exceptSet.contains { domain == $0 || domain.hasSuffix("." + $0) } }
+        blockSet = blockSet.filter { domain in important.contains(domain) || !exceptSet.contains { domain == $0 || domain.hasSuffix("." + $0) } }
         result.domainsRemovedByExceptions = before - blockSet.count
         // An exception strictly below a still-blocked domain cannot be represented.
         result.unrepresentableExceptions = exceptSet.filter { e in blockSet.contains { e.hasSuffix("." + $0) } }.count
@@ -154,7 +186,9 @@ public enum AdblockListParser {
         return result
     }
 
-    /// Deny-only blocklist rules, one per domain (same shape and IDs as plain domain lists).
+    /// Deny-only blocklist rules, one per domain (same shape as plain domain lists). The IDs are not the same: the recipe here adds the kind
+    /// (`groupID NUL "domain" NUL domain`, see `ListText.ruleID`), so one domain gets a different ID in an Adblock list than in a plain list.
+    /// Stored rules, disabled states and usage counters are keyed by these IDs, so they stay as they are (BUG-SUB-03).
     public static func rules(from result: AdblockParseResult, groupID: String) -> [Rule] {
         result.domains.map { domain in
             var rule = Rule(id: ListText.ruleID(group: groupID, kind: "domain", value: domain), action: .deny, destination: Destination(.domain, domain))

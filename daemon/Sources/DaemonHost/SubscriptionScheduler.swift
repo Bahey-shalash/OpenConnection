@@ -109,7 +109,13 @@ public actor SubscriptionScheduler {
             runs.append(
                 await apply(id: id, groupID: pending.groupID, kind: pending.kind, rules: pending.rules, outcome: .updated(ruleCount: pending.rules.count)))
         }
-        let due = (try? await updater.dueIDs()) ?? []
+        let due: [String]
+        do { due = try await updater.dueIDs() } catch {
+            // An unreadable store must not look like "nothing is due": say so, the lists stay as they are.
+            Log.error(.subscriptions, "Online lists cannot be updated: the list store is unreadable", detail: "\(error)")
+            record(runs)
+            return runs
+        }
         for id in due {
             let (run, started) = await runOne(id: id, force: false)
             if started { runs.append(run) }
@@ -144,7 +150,12 @@ public actor SubscriptionScheduler {
     }
 
     private func perform(id: String, force: Bool) async -> Run {
-        guard let record = ((try? store.load()) ?? []).first(where: { $0.config.id == id }) else {
+        let records: [SubscriptionRecord]
+        do { records = try store.load() } catch {
+            Log.error(.subscriptions, "Online list cannot be updated: the list store is unreadable", detail: "\(id): \(error)")
+            return Run(subscriptionID: id, outcome: .failed("The online list store is unreadable"), applied: false, revision: nil, applyError: nil)
+        }
+        guard let record = records.first(where: { $0.config.id == id }) else {
             return Run(subscriptionID: id, outcome: .failed("Unknown online list"), applied: false, revision: nil, applyError: nil)
         }
         let base = await configuration.currentPolicy()

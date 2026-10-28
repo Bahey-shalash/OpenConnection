@@ -24,7 +24,7 @@ final class SubscriptionRestartAfterFailedApplyTests: XCTestCase {
         .init(status: 200, headers: ["Content-Type": "text/plain", "ETag": etag], body: Data(body.utf8))
     }
 
-    /// Pins invariants.md D35, K34 and M23. The correct rule: after a restart, a 304 leaves the group with the new rules.
+    /// Fixes BUG-SUB-05 (invariants.md D35, K34, M23). The correct rule: after a restart, a 304 leaves the group with the new rules.
     func testNotModifiedAfterARestartThatLostTheApplyEndsWithTheNewRules() async throws {
         let config = SubscriptionConfig(id: "s1", url: "https://lists.example.com/list.txt", kind: .blocklist, groupID: "g1", updateInterval: 3600)
         let empty = Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true, isBlocklist: true)])
@@ -46,7 +46,6 @@ final class SubscriptionRestartAfterFailedApplyTests: XCTestCase {
         let restarted = try makeUpdater()
         let result = try await restarted.update(id: "s1", policy: applied.policy)
         XCTAssertEqual(result.outcome, .notModified)
-        XCTExpectFailure("BUG-SUB-05: a 304 restores last-good rules only when the group is empty, so the old rules stay with the new validators")
         XCTAssertEqual(result.policy.rules.compactMap { $0.destination?.value }, ["new.example.com"])
     }
 }

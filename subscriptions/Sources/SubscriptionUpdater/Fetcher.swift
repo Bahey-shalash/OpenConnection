@@ -181,7 +181,11 @@ private final class Collector: NSObject, URLSessionDataDelegate, @unchecked Send
         var result = Outcome(data: data, response: response, error: failure)
         if result.error == nil, let error {
             let ns = error as NSError
-            result.error = ns.code == NSURLErrorTimedOut ? .timeout : .transport(ns.localizedDescription)
+            switch ns.code {
+            case NSURLErrorTimedOut: result.error = .timeout
+            case NSURLErrorCancelled: result.error = .cancelled
+            default: result.error = .transport(ns.localizedDescription)
+            }
         }
         let cont = continuation
         continuation = nil

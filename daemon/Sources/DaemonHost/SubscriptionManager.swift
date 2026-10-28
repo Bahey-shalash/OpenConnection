@@ -40,11 +40,25 @@ public actor SubscriptionManager: SubscriptionManaging {
 
     public func remove(id: String, deleteRules: Bool) async throws {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
-        try await updater.remove(id: id)
-        if deleteRules, (await configuration.currentConfiguration().configuration.policy.groups ?? []).contains(where: { $0.id == record.config.groupID }) {
-            let current = await configuration.currentConfiguration()
-            try await configuration.apply(
-                ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]))
+        // The rules go first: if that fails, nothing has changed and the list is still there to try again. The configuration is read once.
+        var rulesDeleted = false
+        do {
+            if deleteRules {
+                let current = await configuration.currentConfiguration()
+                if (current.configuration.policy.groups ?? []).contains(where: { $0.id == record.config.groupID }) {
+                    try await configuration.apply(
+                        ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]))
+                    rulesDeleted = true
+                }
+            }
+            try await updater.remove(id: id)
+        } catch {
+            // The rules are already gone but the list is still registered: agents must hear that the lists changed.
+            if rulesDeleted {
+                await scheduler.poke()
+                changes?.publish(.subscriptions)
+            }
+            throw error
         }
         await scheduler.poke()
         changes?.publish(.subscriptions)

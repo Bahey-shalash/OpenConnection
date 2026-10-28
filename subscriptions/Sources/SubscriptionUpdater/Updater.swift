@@ -82,7 +82,13 @@ public actor SubscriptionUpdater {
         var current = policy
         var results: [UpdateResult] = []
         for id in try dueIDs() {
-            let result = try await update(id: id, policy: current)
+            // A store failure on a later list must not discard the lists already updated (their state is saved): return those,
+            // the remaining ones stay due. The failure itself is thrown when nothing was updated.
+            let result: UpdateResult
+            do { result = try await update(id: id, policy: current) } catch {
+                if results.isEmpty { throw error }
+                break
+            }
             current = result.policy
             results.append(result)
         }
@@ -103,8 +109,9 @@ public actor SubscriptionUpdater {
             switch response {
             case .notModified:
                 var next = policy
-                // Restore the retained rules if the caller's policy lost the group's content.
-                if !policy.rules.contains(where: { $0.groupID == record.config.groupID }), let kept = try store.loadLastGood(id: id) {
+                // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
+                // (failure, restart) after its validators were saved (BUG-SUB-05).
+                if let kept = try store.loadLastGood(id: id), Self.lacksLastGood(kept, in: policy, config: record.config) {
                     next = try apply(kept, config: record.config, to: policy)
                 }
                 state.lastSuccess = now
@@ -130,6 +137,11 @@ public actor SubscriptionUpdater {
                 return UpdateResult(
                     policy: merged, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .updated(ruleCount: rules.count))
             }
+        } catch FetchError.cancelled {
+            // Cancelled by the caller: not a failure of the list, so no backoff and no state change.
+            throw FetchError.cancelled
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             // Keep the last good version: the policy is returned untouched, ruleCount and validators are not changed.
             state.consecutiveFailures += 1
@@ -144,6 +156,15 @@ public actor SubscriptionUpdater {
     }
 
     // MARK: internals
+
+    /// True when the group in `policy` is not the last-good version: a last-good rule is missing, or (replaceGroup) the group holds rules
+    /// that the last-good version no longer has. Compared by rule id; a rule the user changed or disabled does not count as different.
+    private static func lacksLastGood(_ kept: [Rule], in policy: Policy, config: SubscriptionConfig) -> Bool {
+        let current = Set(policy.rules.filter { $0.groupID == config.groupID }.map(\.id))
+        let wanted = Set(kept.map(\.id))
+        if !wanted.isSubset(of: current) { return true }
+        return config.strategy == .replaceGroup && !current.isSubset(of: wanted)
+    }
 
     private func save(_ state: SubscriptionState, id: String) throws {
         try store.mutate { records in

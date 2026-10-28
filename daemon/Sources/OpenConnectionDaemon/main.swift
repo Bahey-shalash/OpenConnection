@@ -62,7 +62,8 @@ private final class SignalWaiter: @unchecked Sendable {
             }
             let settingsURL = URL(fileURLWithPath: arguments[1])
             let environment = HostEnvironment(persistConfigurationKey: { identifier in try persistConfigurationKey(identifier, in: settingsURL) })
-            let runtime = try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
+            // Before the first unlock the data-protected stores may refuse to be read: wait for that instead of exiting (see DataProtectionRetry).
+            let runtime = try await DataProtectionRetry.run { try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment) }
             let signals = SignalWaiter()
             try await runtime.start()
             print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")

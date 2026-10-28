@@ -109,6 +109,8 @@ public enum FetchError: Error, Equatable, LocalizedError, Sendable {
     case transport(String)
     case unexpectedContent(String)
     case unexpectedNotModified
+    /// The caller cancelled the fetch. Not a list failure: no backoff, no state change.
+    case cancelled
 
     public var errorDescription: String? {
         switch self {
@@ -121,6 +123,7 @@ public enum FetchError: Error, Equatable, LocalizedError, Sendable {
         case .transport(let m): return "Transport error: \(m)"
         case .unexpectedContent(let m): return "Unexpected content: \(m)"
         case .unexpectedNotModified: return "304 received without a conditional request"
+        case .cancelled: return "Cancelled"
         }
     }
 }

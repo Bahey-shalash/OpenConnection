@@ -31,7 +31,7 @@ public enum ContentSniffer {
         let isAdblockHeader = lower.hasPrefix("[adblock") || lower.hasPrefix("[ublock")
         if !isAdblockHeader, trimmed.first == "{" || trimmed.first == "[" || declared == "application/json" { return .lsrules }
         // Look at whole lines only: the last line of a truncated head may be cut in the middle.
-        var sample = text.components(separatedBy: .newlines)
+        var sample = ListText.splitLines(text)
         if data.count > head.count, sample.count > 1 { sample.removeLast() }
         if looksLikeAdblock(sample) { return .adblock }
         if AddressListParser.looksLikeAddressList(sample) { return .addressList }
