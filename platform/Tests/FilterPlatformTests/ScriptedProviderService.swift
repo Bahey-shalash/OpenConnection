@@ -1,0 +1,101 @@
+import Foundation
+import PolicyCore
+import PolicyService
+import ProcessIdentityBoundary
+
+/// A provider-role service whose answers the test scripts, so the bridge sees replies the real service never sends.
+final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRPC, @unchecked Sendable {
+    enum Answer {
+        case reply(Data?, String?)
+        case silent
+    }
+    private let lock = NSLock()
+    private let listener = NSXPCListener.anonymous()
+    private var _ready: Bool?
+    private var _evaluate: Answer = .silent
+    private var _report: Bool?
+    private var _retired: [String] = []
+    private var _reports: [Data] = []
+    private var _held: [@Sendable (Data?, String?) -> Void] = []
+    private var _observations: [Data] = []
+    private var _settings: Answer = .reply(nil, "not scripted")
+    /// - Parameter ready: the answer to the handshake; nil never answers.
+    init(ready: Bool? = true) {
+        _ready = ready
+        super.init()
+        listener.delegate = self
+        listener.activate()
+    }
+    deinit { listener.invalidate() }
+    var endpoint: NSXPCListenerEndpoint { listener.endpoint }
+    var evaluate: Answer {
+        get { lock.withLock { _evaluate } }
+        set { lock.withLock { _evaluate = newValue } }
+    }
+    /// The answer to a report; nil never answers.
+    var reportAck: Bool? {
+        get { lock.withLock { _report } }
+        set { lock.withLock { _report = newValue } }
+    }
+    /// The answer to `dnsProxySettings`.
+    var settings: Answer {
+        get { lock.withLock { _settings } }
+        set { lock.withLock { _settings = newValue } }
+    }
+    var observations: [Data] { lock.withLock { _observations } }
+    var retired: [String] { lock.withLock { _retired } }
+    var reports: [Data] { lock.withLock { _reports } }
+    func invalidate() { listener.invalidate() }
+
+    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        connection.exportedInterface = NSXPCInterface(with: ProviderRPC.self)
+        connection.exportedObject = self
+        connection.resume()
+        return true
+    }
+
+    /// Encodes a service answer for `evaluate` and `poll`.
+    static func evaluation(state: String, flowID: UUID? = nil, action: String? = nil) throws -> Data {
+        var object: [String: Any] = ["state": state]
+        if let flowID, let action {
+            object["decision"] = ["flowID": flowID.uuidString, "action": action, "reason": "scripted", "hideFromMonitor": false]
+        }
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    func ready(withReply reply: @escaping @Sendable (Bool) -> Void) {
+        if let answer = lock.withLock({ _ready }) { reply(answer) }
+    }
+    func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
+        let ack = lock.withLock { () -> Bool? in
+            _reports.append(payload)
+            return _report
+        }
+        if let ack { reply(ack) }
+    }
+    func evaluate(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        switch lock.withLock({ _evaluate }) {
+        case .reply(let data, let error): reply(data, error)
+        case .silent: lock.withLock { _held.append(reply) }
+        }
+    }
+    func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
+        lock.withLock { _retired.append(flowID) }
+        reply(true)
+    }
+    func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
+        lock.withLock { _observations.append(payload) }
+        reply(true)
+    }
+    func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        switch lock.withLock({ _settings }) {
+        case .reply(let data, let error): reply(data, error)
+        case .silent: lock.withLock { _held.append(reply) }
+        }
+    }
+    func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+}
