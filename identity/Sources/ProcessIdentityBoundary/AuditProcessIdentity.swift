@@ -69,10 +69,11 @@ public enum AuditProcessIdentity {
         var summary = OC_AuditTokenSummary()
         _ = data.withUnsafeBytes { oc_audit_token_summary($0.baseAddress, $0.count, &summary) }
         guard summary.pid > 0 else { throw IdentityResolutionError.invalidProcessID(summary.pid) }
-        return AuditSubject(pid: summary.pid, pidVersion: summary.pid_version,
-                            effectiveUserID: summary.effective_uid, realUserID: summary.real_uid,
-                            auditUserID: summary.audit_uid, auditSessionID: summary.audit_session,
-                            instanceID: "audit-token:" + data.base64EncodedString())
+        return AuditSubject(
+            pid: summary.pid, pidVersion: summary.pid_version,
+            effectiveUserID: summary.effective_uid, realUserID: summary.real_uid,
+            auditUserID: summary.audit_uid, auditSessionID: summary.audit_session,
+            instanceID: "audit-token:" + data.base64EncodedString())
     }
 
     /// Resolve only OS-provided NE tokens or tokens obtained from authenticated Mach/XPC metadata.
@@ -100,14 +101,17 @@ public enum AuditProcessIdentity {
         // and a program under a privacy-protected folder (~/Documents, ~/Desktop, ~/Downloads). The kernel still knows
         // the path of exactly this audit token's process, so path rules keep working; the signature stays unvalidated.
         var kernelPath = false
-        if path == nil, let fallback = Self.kernelExecutablePath(data) { path = fallback; kernelPath = true }
+        if path == nil, let fallback = Self.kernelExecutablePath(data) {
+            path = fallback
+            kernelPath = true
+        }
         let identifier = dictionary[kSecCodeInfoIdentifier as String] as? String
         let validity: DynamicSignatureValidity
         switch status {
         case errSecSuccess: validity = .valid
         case errSecCSUnsigned: validity = .unsigned
         case errSecCSSignatureFailed, errSecCSBadResource, errSecCSResourcesInvalid,
-             errSecCSReqFailed, errSecCSStaticCodeChanged:
+            errSecCSReqFailed, errSecCSStaticCodeChanged:
             validity = .invalid
         default: validity = .unknown
         }
@@ -118,16 +122,21 @@ public enum AuditProcessIdentity {
             "Security may read signing metadata from disk; use metadata for identity matching only when metadataValidatedAgainstRunningCode is true."
         ]
         if !validated { limitations.append("Signing metadata is partial or unvalidated and must not satisfy a signature-based allow rule.") }
-        if kernelPath { limitations.append("The executable path came from the kernel for this exact audit token (proc_pidpath_audittoken), not from Security; signing metadata was unavailable.") }
+        if kernelPath {
+            limitations.append(
+                "The executable path came from the kernel for this exact audit token (proc_pidpath_audittoken), not from Security; signing metadata was unavailable."
+            )
+        }
         if path == nil { limitations.append("Neither Security nor the kernel supplied an executable path; no PID-based lookup was substituted.") }
         return ResolvedProcessIdentity(
             subject: subject, executablePath: path, codeIdentifier: identifier,
             teamIdentifier: dictionary[kSecCodeInfoTeamIdentifier as String] as? String,
             codeDirectoryHash: dictionary[kSecCodeInfoUnique as String] as? Data,
             dynamicCodeStatus: (dictionary[kSecCodeInfoStatus as String] as? NSNumber)?.uint32Value,
-            signature: SignatureAssessment(validity: validity, validationStatus: status,
-                                           developerTrust: .notEvaluated, metadataStatus: metadataStatus,
-                                           metadataValidatedAgainstRunningCode: validated),
+            signature: SignatureAssessment(
+                validity: validity, validationStatus: status,
+                developerTrust: .notEvaluated, metadataStatus: metadataStatus,
+                metadataValidatedAgainstRunningCode: validated),
             resolvedAt: Date(), limitations: limitations)
     }
 

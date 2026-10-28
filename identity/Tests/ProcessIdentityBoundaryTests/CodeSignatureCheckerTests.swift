@@ -9,19 +9,19 @@ import AuditTokenSupport
 /// no identity is used, no app is launched.
 final class CodeSignatureCheckerTests: XCTestCase {
     private static let helperSource = """
-    import Foundation
-    var token = audit_token_t()
-    var count = mach_msg_type_number_t(MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size)
-    let status = withUnsafeMutablePointer(to: &token) { pointer in
-        pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_AUDIT_TOKEN), $0, &count) }
-    }
-    precondition(status == KERN_SUCCESS)
-    let bytes = withUnsafeBytes(of: &token) { Array($0) }
-    print(bytes.map { String(format: "%02x", $0) }.joined())
-    fflush(stdout)
-    sleep(120)
-    // VARIANT
-    """
+        import Foundation
+        var token = audit_token_t()
+        var count = mach_msg_type_number_t(MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size)
+        let status = withUnsafeMutablePointer(to: &token) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_AUDIT_TOKEN), $0, &count) }
+        }
+        precondition(status == KERN_SUCCESS)
+        let bytes = withUnsafeBytes(of: &token) { Array($0) }
+        print(bytes.map { String(format: "%02x", $0) }.joined())
+        fflush(stdout)
+        sleep(120)
+        // VARIANT
+        """
 
     private var directory: URL!
     private var children: [Process] = []
@@ -31,7 +31,10 @@ final class CodeSignatureCheckerTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     }
     override func tearDown() {
-        for child in children where child.isRunning { child.terminate(); child.waitUntilExit() }
+        for child in children where child.isRunning {
+            child.terminate()
+            child.waitUntilExit()
+        }
         children.removeAll()
         try? FileManager.default.removeItem(at: directory)
     }
@@ -40,15 +43,18 @@ final class CodeSignatureCheckerTests: XCTestCase {
 
     /// Compiles the helper. `unsigned` asks the linker not to add its ad hoc signature. `variant` changes the bytes.
     private func build(_ name: String, unsigned: Bool = false, variant: String = "a") throws -> URL {
-        let source = directory.appendingPathComponent(name + ".swift"), output = directory.appendingPathComponent(name)
-        try Self.helperSource.replacingOccurrences(of: "// VARIANT", with: "// variant \(variant)\nlet marker = \"\(variant)\"; _ = marker").write(to: source, atomically: true, encoding: .utf8)
+        let source = directory.appendingPathComponent(name + ".swift")
+        let output = directory.appendingPathComponent(name)
+        try Self.helperSource.replacingOccurrences(of: "// VARIANT", with: "// variant \(variant)\nlet marker = \"\(variant)\"; _ = marker").write(
+            to: source, atomically: true, encoding: .utf8)
         let swiftc = Process()
         swiftc.executableURL = URL(fileURLWithPath: "/usr/bin/swiftc")
         var arguments = ["-O", "-module-cache-path", directory.appendingPathComponent("modules").path, source.path, "-o", output.path]
         if unsigned { arguments += ["-Xlinker", "-no_adhoc_codesign"] }
         swiftc.arguments = arguments
         let sink = Pipe()
-        swiftc.standardOutput = sink; swiftc.standardError = sink
+        swiftc.standardOutput = sink
+        swiftc.standardError = sink
         do { try swiftc.run() } catch { throw XCTSkip("swiftc is not available: \(error)") }
         // Drain so a chatty compiler can never block on a full pipe.
         let log = sink.fileHandleForReading.readDataToEndOfFile()
@@ -63,7 +69,8 @@ final class CodeSignatureCheckerTests: XCTestCase {
         process.executableURL = executable
         let out = Pipe()
         process.standardOutput = out
-        try process.run(); children.append(process)
+        try process.run()
+        children.append(process)
         var line = Data()
         let handle = out.fileHandleForReading
         while !line.contains(0x0a) {
@@ -77,7 +84,8 @@ final class CodeSignatureCheckerTests: XCTestCase {
         while index < hex.endIndex {
             let next = hex.index(index, offsetBy: 2)
             guard let byte = UInt8(hex[index..<next], radix: 16) else { break }
-            token.append(byte); index = next
+            token.append(byte)
+            index = next
         }
         XCTAssertEqual(token.count, AuditProcessIdentity.auditTokenByteCount, "helper did not print its audit token: \(hex)")
         return (process, token)
@@ -125,8 +133,11 @@ final class CodeSignatureCheckerTests: XCTestCase {
         XCTAssertEqual(checker.evaluate(requirement: trueRequirement, path: "/usr/bin/true"), .satisfied)
         XCTAssertEqual(checker.evaluate(requirement: "identifier \"com.apple.true\" and anchor apple", path: "/usr/bin/true"), .satisfied)
         // Another Apple program does not satisfy it, and neither does a developer-team requirement.
-        guard case .unsatisfied = checker.evaluate(requirement: trueRequirement, path: "/usr/bin/false") else { return XCTFail("false must not satisfy the requirement of true") }
-        guard case .unsatisfied = checker.evaluate(requirement: "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\"", path: "/usr/bin/true") else { return XCTFail() }
+        guard case .unsatisfied = checker.evaluate(requirement: trueRequirement, path: "/usr/bin/false") else {
+            return XCTFail("false must not satisfy the requirement of true")
+        }
+        guard case .unsatisfied = checker.evaluate(requirement: "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\"", path: "/usr/bin/true")
+        else { return XCTFail() }
         XCTAssertEqual(checker.evaluate(requirement: trueRequirement, path: "/System/Applications/Calculator.app"), .unsatisfied(status: errSecCSReqFailed))
         guard case .malformedRequirement = checker.evaluate(requirement: "identifier (", path: "/usr/bin/true") else { return XCTFail() }
         XCTAssertFalse(CodeSignatureChecker.isWellFormedRequirement(""))
@@ -138,8 +149,10 @@ final class CodeSignatureCheckerTests: XCTestCase {
         let checker = CodeSignatureChecker()
         // A running Apple platform binary (the token comes from the kernel for the child's pid).
         let sleeper = Process()
-        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep"); sleeper.arguments = ["60"]
-        try sleeper.run(); children.append(sleeper)
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["60"]
+        try sleeper.run()
+        children.append(sleeper)
         var appleToken = Data(count: AuditProcessIdentity.auditTokenByteCount)
         let found = appleToken.withUnsafeMutableBytes { oc_audit_token_for_pid(sleeper.processIdentifier, $0.baseAddress, $0.count) }
         guard found == 0 else { throw XCTSkip("no audit token for the child process (\(found))") }
@@ -154,7 +167,8 @@ final class CodeSignatureCheckerTests: XCTestCase {
         XCTAssertFalse(checker.isAppleProgram(auditToken: appleToken.prefix(8)))
         XCTAssertFalse(checker.isAppleProgram(auditToken: Data()))
         // Once the process has ended the same token no longer resolves.
-        sleeper.terminate(); sleeper.waitUntilExit()
+        sleeper.terminate()
+        sleeper.waitUntilExit()
         XCTAssertFalse(checker.isAppleProgram(auditToken: appleToken))
     }
 
@@ -170,7 +184,9 @@ final class CodeSignatureCheckerTests: XCTestCase {
         let checker = CodeSignatureChecker()
         _ = try checker.inspect(path: "/usr/bin/true")
         let first = checker.cacheStatistics
-        XCTAssertEqual(first.entries, 1); XCTAssertEqual(first.misses, 1); XCTAssertEqual(first.hits, 0)
+        XCTAssertEqual(first.entries, 1)
+        XCTAssertEqual(first.misses, 1)
+        XCTAssertEqual(first.hits, 0)
         _ = try checker.inspect(path: "/usr/bin/true")
         _ = try checker.inspect(path: "/usr/bin/true")
         XCTAssertEqual(checker.cacheStatistics.hits, 2)
@@ -180,15 +196,24 @@ final class CodeSignatureCheckerTests: XCTestCase {
     }
 
     func testRequirementOutcomesAreCachedAndExpire() throws {
-        let clockLock = NSLock(); nonisolated(unsafe) var now = Date(timeIntervalSince1970: 1_800_000_000)
-        let checker = CodeSignatureChecker(timeToLive: 60, clock: { clockLock.lock(); defer { clockLock.unlock() }; return now })
+        let clockLock = NSLock()
+        nonisolated(unsafe) var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let checker = CodeSignatureChecker(
+            timeToLive: 60,
+            clock: {
+                clockLock.lock()
+                defer { clockLock.unlock() }
+                return now
+            })
         let requirement = "identifier \"com.apple.true\" and anchor apple"
         XCTAssertEqual(checker.evaluate(requirement: requirement, path: "/usr/bin/true"), .satisfied)
         let afterFirst = checker.cacheStatistics
         XCTAssertEqual(afterFirst.requirementEntries, 1)
         XCTAssertEqual(checker.evaluate(requirement: requirement, path: "/usr/bin/true"), .satisfied)
         XCTAssertEqual(checker.cacheStatistics.hits, afterFirst.hits + 1)
-        clockLock.lock(); now = now.addingTimeInterval(61); clockLock.unlock()
+        clockLock.lock()
+        now = now.addingTimeInterval(61)
+        clockLock.unlock()
         XCTAssertEqual(checker.evaluate(requirement: requirement, path: "/usr/bin/true"), .satisfied)
         XCTAssertEqual(checker.cacheStatistics.misses, afterFirst.misses + 1, "an entry older than the time to live is recomputed")
     }
@@ -253,7 +278,9 @@ final class CodeSignatureCheckerTests: XCTestCase {
         XCTAssertEqual(try checker.evaluate(requirement: designated, auditToken: token), .satisfied)
         XCTAssertEqual(try checker.evaluate(requirement: "identifier \"running-fixture\"", auditToken: token), .satisfied)
         guard case .unsatisfied = try checker.evaluate(requirement: "identifier \"some.other.program\"", auditToken: token) else { return XCTFail() }
-        guard case .unsatisfied = try checker.evaluate(requirement: "anchor apple", auditToken: token) else { return XCTFail("ad hoc code is not anchored in Apple") }
+        guard case .unsatisfied = try checker.evaluate(requirement: "anchor apple", auditToken: token) else {
+            return XCTFail("ad hoc code is not anchored in Apple")
+        }
         guard case .malformedRequirement = try checker.evaluate(requirement: "(((", auditToken: token) else { return XCTFail() }
         // And it agrees with the existing resolver.
         let resolved = try AuditProcessIdentity.resolveTrustedAuditToken(token)
@@ -285,7 +312,9 @@ final class CodeSignatureCheckerTests: XCTestCase {
         // A new launch from that path does not satisfy the requirement stored for the old build.
         let disk = try checker.inspect(path: adhoc.path)
         XCTAssertNotEqual(disk.facts.cdHash, oldHash)
-        guard case .unsatisfied = checker.evaluate(requirement: designated, path: adhoc.path) else { return XCTFail("a replaced ad hoc binary must not satisfy the old pin") }
+        guard case .unsatisfied = checker.evaluate(requirement: designated, path: adhoc.path) else {
+            return XCTFail("a replaced ad hoc binary must not satisfy the old pin")
+        }
     }
 
     // MARK: tokens and our own process
@@ -303,7 +332,9 @@ final class CodeSignatureCheckerTests: XCTestCase {
         if let requirement = report.running.designatedRequirement {
             XCTAssertEqual(try CodeSignatureChecker().evaluate(requirement: requirement, auditToken: token), .satisfied)
         }
-        print("Own process: kind \(report.running.kind.rawValue), identifier \(report.running.identifier ?? "-"), team \(report.running.teamIdentifier ?? "-"), on disk matches: \(String(describing: report.onDiskMatchesRunning)).")
+        print(
+            "Own process: kind \(report.running.kind.rawValue), identifier \(report.running.identifier ?? "-"), team \(report.running.teamIdentifier ?? "-"), on disk matches: \(String(describing: report.onDiskMatchesRunning))."
+        )
     }
 
     func testStaleOrMalformedTokensAreRejectedWithoutPIDFallback() throws {
@@ -315,8 +346,12 @@ final class CodeSignatureCheckerTests: XCTestCase {
         let actual = try AuditProcessIdentity.inspectToken(token)
         var mismatched: Data?
         for index in token.indices {
-            var modified = token; modified[index] ^= 0x80
-            if let parsed = try? AuditProcessIdentity.inspectToken(modified), parsed.pid == actual.pid, parsed.pidVersion != actual.pidVersion { mismatched = modified; break }
+            var modified = token
+            modified[index] ^= 0x80
+            if let parsed = try? AuditProcessIdentity.inspectToken(modified), parsed.pid == actual.pid, parsed.pidVersion != actual.pidVersion {
+                mismatched = modified
+                break
+            }
         }
         let stale = try XCTUnwrap(mismatched)
         XCTAssertThrowsError(try checker.inspect(auditToken: stale)) { error in

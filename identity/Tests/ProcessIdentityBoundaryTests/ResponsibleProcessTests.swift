@@ -10,16 +10,20 @@ final class ResponsibleProcessTests: XCTestCase {
         return words.withUnsafeBufferPointer { Data(buffer: $0) }
     }
     static func identity(_ token: Data, path: String? = "/Applications/App.app/Contents/MacOS/App") throws -> ResolvedProcessIdentity {
-        ResolvedProcessIdentity(subject: try AuditProcessIdentity.inspectToken(token), executablePath: path, codeIdentifier: nil, teamIdentifier: nil,
-                                codeDirectoryHash: nil, dynamicCodeStatus: nil,
-                                signature: SignatureAssessment(validity: .unknown, validationStatus: 0, developerTrust: .notEvaluated, metadataStatus: 0, metadataValidatedAgainstRunningCode: false),
-                                resolvedAt: Date(), limitations: [])
+        ResolvedProcessIdentity(
+            subject: try AuditProcessIdentity.inspectToken(token), executablePath: path, codeIdentifier: nil, teamIdentifier: nil,
+            codeDirectoryHash: nil, dynamicCodeStatus: nil,
+            signature: SignatureAssessment(
+                validity: .unknown, validationStatus: 0, developerTrust: .notEvaluated, metadataStatus: 0, metadataValidatedAgainstRunningCode: false),
+            resolvedAt: Date(), limitations: [])
     }
     /// Child 200 owned by responsible 100; both alive; the parent started first.
-    static func env(responsible: Int32? = 100, starts: @escaping @Sendable (Int32, Int) -> UInt64? = { pid, _ in pid == 100 ? 1_000 : 2_000 },
-                    tokenFor: @escaping @Sendable (Int32) -> Data? = { token(pid: $0, version: 7) },
-                    alive: @escaping @Sendable (Data) -> Bool = { _ in true },
-                    resolve: (@Sendable (Data) -> ResolvedProcessIdentity?)? = nil) -> ResponsibleProcess.Environment {
+    static func env(
+        responsible: Int32? = 100, starts: @escaping @Sendable (Int32, Int) -> UInt64? = { pid, _ in pid == 100 ? 1_000 : 2_000 },
+        tokenFor: @escaping @Sendable (Int32) -> Data? = { token(pid: $0, version: 7) },
+        alive: @escaping @Sendable (Data) -> Bool = { _ in true },
+        resolve: (@Sendable (Data) -> ResolvedProcessIdentity?)? = nil
+    ) -> ResponsibleProcess.Environment {
         let counter = Counter()
         return ResponsibleProcess.Environment(
             responsiblePID: { _ in responsible }, auditToken: tokenFor,
@@ -27,8 +31,15 @@ final class ResponsibleProcessTests: XCTestCase {
             resolve: resolve ?? { try? identity($0, path: "/Applications/Parent.app/Contents/MacOS/Parent") })
     }
     final class Counter: @unchecked Sendable {
-        let lock = NSLock(); var seen: [Int32: Int] = [:]
-        func next(_ pid: Int32) -> Int { lock.lock(); defer { lock.unlock() }; let n = seen[pid, default: 0]; seen[pid] = n + 1; return n }
+        let lock = NSLock()
+        var seen: [Int32: Int] = [:]
+        func next(_ pid: Int32) -> Int {
+            lock.lock()
+            defer { lock.unlock() }
+            let n = seen[pid, default: 0]
+            seen[pid] = n + 1
+            return n
+        }
     }
     func lookup(_ env: ResponsibleProcess.Environment, childPID: Int32 = 200) throws -> ResolvedProcessIdentity? {
         ResponsibleProcess.identity(forAuditToken: Self.token(pid: childPID), environment: env)
@@ -68,7 +79,8 @@ final class ResponsibleProcessTests: XCTestCase {
     }
     func testSecurityResolutionFailureOrMismatchedSubjectIsRejected() throws {
         XCTAssertNil(try lookup(Self.env(resolve: { _ in nil })))
-        XCTAssertNil(try lookup(Self.env(resolve: { _ in try? Self.identity(Self.token(pid: 100, version: 8)) })), "pid version differs from the token that was read")
+        XCTAssertNil(
+            try lookup(Self.env(resolve: { _ in try? Self.identity(Self.token(pid: 100, version: 8)) })), "pid version differs from the token that was read")
         XCTAssertNil(try lookup(Self.env(resolve: { _ in try? Self.identity(Self.token(pid: 101, version: 7)) })))
     }
     func testResponsibilityChangingDuringLookupIsRejected() throws {

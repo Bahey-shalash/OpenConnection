@@ -21,14 +21,17 @@ final class AuditProcessIdentityTests: XCTestCase {
         } else {
             XCTAssertFalse(resolved.signature.metadataValidatedAgainstRunningCode)
         }
-        print("Self identity: PID/version matched kernel token; metadata status \(resolved.signature.metadataStatus); validation status \(resolved.signature.validationStatus); validity \(resolved.signature.validity.rawValue).")
+        print(
+            "Self identity: PID/version matched kernel token; metadata status \(resolved.signature.metadataStatus); validation status \(resolved.signature.validationStatus); validity \(resolved.signature.validity.rawValue)."
+        )
     }
 
     func testMalformedLengthsAndZeroTokenAreRejected() {
         for size in [0, 1, AuditProcessIdentity.auditTokenByteCount - 1, AuditProcessIdentity.auditTokenByteCount + 1] {
             XCTAssertThrowsError(try AuditProcessIdentity.resolveTrustedAuditToken(Data(count: size))) { error in
-                XCTAssertEqual(error as? IdentityResolutionError,
-                               .invalidTokenLength(expected: AuditProcessIdentity.auditTokenByteCount, actual: size))
+                XCTAssertEqual(
+                    error as? IdentityResolutionError,
+                    .invalidTokenLength(expected: AuditProcessIdentity.auditTokenByteCount, actual: size))
             }
         }
         XCTAssertThrowsError(try AuditProcessIdentity.resolveTrustedAuditToken(Data(count: AuditProcessIdentity.auditTokenByteCount))) { error in
@@ -45,9 +48,9 @@ final class AuditProcessIdentityTests: XCTestCase {
             var modified = token
             modified[index] ^= 0x80
             guard let parsed = try? AuditProcessIdentity.inspectToken(modified) else { continue }
-            if parsed.pid == actual.pid && parsed.pidVersion != actual.pidVersion &&
-                parsed.effectiveUserID == actual.effectiveUserID && parsed.realUserID == actual.realUserID &&
-                parsed.auditUserID == actual.auditUserID && parsed.auditSessionID == actual.auditSessionID {
+            if parsed.pid == actual.pid && parsed.pidVersion != actual.pidVersion && parsed.effectiveUserID == actual.effectiveUserID
+                && parsed.realUserID == actual.realUserID && parsed.auditUserID == actual.auditUserID && parsed.auditSessionID == actual.auditSessionID
+            {
                 candidate = modified
                 break
             }
@@ -69,8 +72,9 @@ final class AuditProcessIdentityTests: XCTestCase {
         // Used when Security cannot read the executable (root daemon, privacy-protected folder).
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let path = try XCTUnwrap(AuditProcessIdentity.kernelExecutablePath(token))
-        XCTAssertEqual(URL(fileURLWithPath: path).resolvingSymlinksInPath().path,
-                       URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path)
+        XCTAssertEqual(
+            URL(fileURLWithPath: path).resolvingSymlinksInPath().path,
+            URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path)
         XCTAssertNil(AuditProcessIdentity.kernelExecutablePath(Data([1, 2, 3])), "a malformed token gives no path")
         var stale = token
         stale.withUnsafeMutableBytes { raw in raw.storeBytes(of: UInt32.max, toByteOffset: 28, as: UInt32.self) }  // pid version
