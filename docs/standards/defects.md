@@ -4,8 +4,8 @@
 > 28 October 2026. Line numbers refer to that commit.
 
 The audit was about structure, but reading every production line turned up real defects as well. This register lists
-all 87. Each entry is written up in its area document with the trigger, the outcome and a minimal fix. None was fixed:
-the audit changed no source code.
+all 87. Each entry is written up in its area document with the trigger, the outcome and a minimal fix. The audit
+itself changed no source code; wave 0 then fixed the fifteen listed under [Status after wave 0](#status-after-wave-0).
 
 The lead auditor checked these against the code a second time: BUG-CFG-01 (the tour's mode choice always starts at
 Silent Allow and is applied on Finish or Skip from page 2 on, also when the tour is rerun from Settings),
@@ -45,6 +45,33 @@ complete:
 - BUG-ACT-01 and BUG-MDL-11 are the same: alerts open a window only from the menu bar label.
 - BUG-UPD-04 and BUG-DEP-02 are the same: a dotted `CFBundleVersion` cannot be read by the updater.
 - BUG-CLI-02's code-hash crash also exists in `ServiceConnection.swift:55-61` in the app.
+
+## Status after wave 0
+
+Fixed on branch `wave-0-defect-fixes`, 28 October 2026, one commit per defect with a regression test named after the
+behaviour. All 14 packages' tests pass on the branch. "VM" marks a fix whose run-time behaviour still needs the
+Parallels VM check from [Fix first](#fix-first); its unit tests pass but cannot settle SwiftUI or NetworkExtension timing.
+
+| Defect | Commit | Regression tests | VM |
+|---|---|---|---|
+| BUG-CLI-01 | `8ddbc13` | none possible without a live service (ClientService wraps a real `AgentClient`) | |
+| BUG-CORE-01 | `ad6cff0` | `LargeListMergeTests` (exact semantics, 20,000 into 20,000 in 1.7 s) | |
+| BUG-ACT-03 | `601dd0a` | `AlertShortcutsWhileTypingTests` | VM |
+| BUG-UPD-01 | `89edae9` | `KeygenRefusesExistingKeyTests` | |
+| BUG-UPD-02 | `3bea9c3` | `RollbackAdmissionTests` | |
+| BUG-UPD-03 | `e6008ec` | `ReplayProtectionSurvivesBadStateFileTests` (a deleted file still looks like a first run; see SRP-UPD-02) | |
+| BUG-CFG-01 | `7898110` | `WelcomeTourKeepsTheModeTests`. The first-run tour no longer preselects Silent Allow; it shows the mode in force | |
+| BUG-CFG-02 | `f14265c` | `ImportAppStateRespectsTheEditingLockTests` | |
+| BUG-MDL-01 | `4c8e210` | `UnreadableConfigurationIsKeptTests` (file moved aside as `.unreadable-<time>`) | |
+| BUG-MDL-08 | `d4da250` | `UnreadableDestinationLogIsKeptTests` | |
+| BUG-MDL-14 | `6568ae5` | `UnreadableServiceSettingsAreNotOverwrittenTests` | |
+| BUG-CORE-02 | `919c53c` | `DNSBlockFollowsRuleRankingTests` (168 generated matcher and engine parity cases). Address allows are still not consulted: a DNS query has no resolved address | |
+| BUG-PLAT-02 | `06f291a` | `BridgeFailureBeforeHandlerTests` | VM (the provider's reconnect path) |
+| BUG-PLAT-03 | `10bdcff` | `DualStackAndScopedFlowPolicyTests` (5 of 6 fail without the fix) | VM |
+| BUG-ACT-01, BUG-MDL-11, BUG-ACT-02 | `704c8a6` | `LaunchStartsBackgroundWorkTests` | VM (menu bar item hidden, main window closed at launch) |
+
+Not done in wave 0: the AppSettings sections that fail to decode when a field is added (noted under BUG-MDL-01), and
+K09's "count and log an envelope that still cannot be built".
 
 ## Fix first
 
