@@ -58,18 +58,23 @@ public enum RuleImporter {
         // Validate duplicate IDs and malformed input before merging, even when skipped as equivalent.
         _ = try PolicyEngine(policy: Policy(rules: incoming, groups: policy.groups ?? []))
         if strategy == .replaceGroup { result.rules.removeAll { $0.groupID == groupID } }
+        // Index the group's rules by equivalence key once. Removed rules leave a nil slot so later positions stay valid and order is kept.
+        var slots: [Rule?] = result.rules
+        var slotsByKey: [Data: [Int]] = [:]
+        for index in slots.indices {
+            guard let existing = slots[index], existing.groupID == groupID else { continue }
+            slotsByKey[try equivalenceKey(existing), default: []].append(index)
+        }
         for rule in incoming {
             let signature = try equivalenceKey(rule)
-            let equivalent = try result.rules.indices.filter {
-                guard result.rules[$0].groupID == groupID else { return false }
-                return try equivalenceKey(result.rules[$0]) == signature
-            }
-            if !equivalent.isEmpty {
+            if let equivalent = slotsByKey[signature], !equivalent.isEmpty {
                 if strategy == .retainExisting { continue }
-                for index in equivalent.reversed() { result.rules.remove(at: index) }
+                for index in equivalent { slots[index] = nil }
             }
-            result.rules.append(rule)
+            slotsByKey[signature] = [slots.count]
+            slots.append(rule)
         }
+        result.rules = slots.compactMap { $0 }
         _ = try PolicyEngine(policy: result)
         return result
     }
