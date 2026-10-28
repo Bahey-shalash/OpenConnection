@@ -123,6 +123,15 @@ regression test named after the behaviour.
 
 **Exit:** no line over 160 characters, `check.py` passes, size report passes with updated rows.
 
+**Done 28 October 2026 on branch `wave-1-reviewable-code`.** `.swift-format` (160 columns, one statement and one variable per
+line, every other rule off) applied with one commit per package; the 2,668 lines over 160 are now 0 (string literals split
+with unchanged values, localized SwiftUI texts as multi-line literals so their keys stay the same). Round-named test files in
+`app` and `clone` split into one file per test class, with unchanged test counts. `deployment/check.py` runs line length,
+`swift format lint --strict`, the size report and every package's tests. `generate.py` and `verify.py` rewritten with
+byte-identical output. The `service/test-*.txt` captures removed. 144 new size items reviewed. Found along the way:
+`generate.py` writes into the gitignored `deployment/Config/` without creating it, so a fresh clone fails until the folder
+exists.
+
 ## Wave 2: pin behaviour and formats
 
 Characterization tests against today's code, before anything moves: one per row of [invariants.md](invariants.md)
