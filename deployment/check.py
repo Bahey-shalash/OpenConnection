@@ -20,8 +20,8 @@ Checks, run in this order (standard library only):
 3. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
                 has no review row in docs/standards/size-review.md (FR-11).
 4. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
-                Package.swift, in a fixed order. The test count is the largest "Executed N tests" (XCTest) or
-                "Test run with N tests" (Swift Testing) number in the output; a failing exit code or a
+                Package.swift, in a fixed order. The test count is the sum of each XCTest bundle's "All tests"
+                total, or the "Test run with N tests" (Swift Testing) number if larger; a failing exit code or a
                 reported failure fails the package. The full log of each package goes to <scratch>/<pkg>.log.
 
 The repository sits in an iCloud-synced folder, where building in place breaks code signing, so the tests
@@ -54,6 +54,7 @@ PACKAGES = ["clone", "service", "daemon", "platform", "platform-es", "resolver",
 FORMAT_BATCH = 100
 
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (\d+) failures?")
+ALL_TESTS = re.compile(r"Test Suite 'All tests' (?:passed|failed) at [^\n]*\n\s*Executed (\d+) tests?, with (\d+) failures?")
 SWIFT_TESTING = re.compile(r"Test run with (\d+) tests?")
 SWIFT_TESTING_FAILED = re.compile(r"Test run with \d+ tests? .*failed|with (\d+) issues?")
 
@@ -143,10 +144,14 @@ def scratch_problem(scratch):
 
 
 def parse_tests(output):
-    count, failures = 0, 0
-    for match in EXECUTED.finditer(output):
-        count = max(count, int(match.group(1)))
-        failures = max(failures, int(match.group(2)))
+    # Each XCTest bundle ends with its own "All tests" total, so a package with several test targets sums them.
+    bundles = ALL_TESTS.findall(output)
+    count = sum(int(executed) for executed, _ in bundles)
+    failures = sum(int(failed) for _, failed in bundles)
+    if not bundles:
+        for match in EXECUTED.finditer(output):
+            count = max(count, int(match.group(1)))
+            failures = max(failures, int(match.group(2)))
     for match in SWIFT_TESTING.finditer(output):
         count = max(count, int(match.group(1)))
     if re.search(r"Test run with \d+ tests? .*failed", output) or re.search(r"✘ Test run", output):
