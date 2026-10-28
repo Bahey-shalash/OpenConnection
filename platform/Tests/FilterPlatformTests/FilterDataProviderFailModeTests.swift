@@ -79,9 +79,10 @@ final class FilterDataProviderFailModeTests: XCTestCase {
                     return test.outcome(provider, test.socketFlow())
                 }
             },
-            Row(id: "F05", situation: "flow without a valid envelope: the bridge completes allow", expected: Outcome(returned: "pause", resumed: "allow")) {
+            Row(id: "F05", situation: "flow without a valid envelope: the bridge completes allow", expected: Outcome(returned: "allow", resumed: nil)) {
                 test in
-                // The provider holds the flow first; the bridge refuses to build an envelope and completes allow (see XPCDecisionBridgeFailOpenTests).
+                // The bridge refuses to build an envelope and completes allow before `decide` returns (see XPCDecisionBridgeFailOpenTests), so
+                // `handleNewFlow` returns the allow itself (K33).
                 try await test.withProvider([FakeDecisionBridge(answer: .immediately(XPCDecisionBridge.serviceUnavailableVerdict))]) { provider in
                     test.outcome(provider, StubSocketFlow(token: nil))
                 }
@@ -109,7 +110,7 @@ final class FilterDataProviderFailModeTests: XCTestCase {
                     return Outcome(returned: test.kind(returned), resumed: provider.resumed.first.map { test.kind($0.verdict) })
                 }
             },
-            Row(id: "F12", situation: "the service denies the flow", expected: Outcome(returned: "pause", resumed: "drop")) { test in
+            Row(id: "F12", situation: "the service denies the flow at once", expected: Outcome(returned: "drop", resumed: nil)) { test in
                 try await test.withProvider([FakeDecisionBridge(answer: .immediately(.deny))]) { provider in
                     test.outcome(provider, test.socketFlow())
                 }
@@ -182,18 +183,31 @@ final class FilterDataProviderFailModeTests: XCTestCase {
         await provider.stopAndWait()
     }
 
-    /// Pins invariants.md F12: a denied flow is dropped and reported once as closed with no traffic.
+    /// Pins invariants.md F12: a denied flow is dropped and reported once as closed with no traffic, whether the deny comes while
+    /// the flow is held or before `handleNewFlow` returns (K33).
     func testADeniedFlowIsDroppedAndReportedOnceAsClosedWithNoTraffic() async throws {
-        let bridge = FakeDecisionBridge(answer: .immediately(.deny))
-        let provider = RecordingFilterProvider(bridges: [bridge])
+        let held = FakeDecisionBridge()
+        let provider = RecordingFilterProvider(bridges: [held])
         try await provider.startAndWaitForBridge()
         let flow = socketFlow()
         XCTAssertEqual(kind(provider.handleNewFlow(flow)), "pause")
         provider.settle()
+        held.completion(for: flow.identifier)?(.deny)
+        provider.settle()
         XCTAssertEqual(provider.resumed.map { kind($0.verdict) }, ["drop"])
         XCTAssertEqual(provider.resumed.first?.flowID, flow.identifier)
-        XCTAssertEqual(bridge.reports, [FakeDecisionBridge.Report(flowID: flow.identifier, disposition: .deny, sent: 0, received: 0, closed: true)])
+        XCTAssertEqual(held.reports, [FakeDecisionBridge.Report(flowID: flow.identifier, disposition: .deny, sent: 0, received: 0, closed: true)])
         await provider.stopAndWait()
+
+        let atOnce = FakeDecisionBridge(answer: .immediately(.deny))
+        let second = RecordingFilterProvider(bridges: [atOnce])
+        try await second.startAndWaitForBridge()
+        let denied = socketFlow()
+        XCTAssertEqual(kind(second.handleNewFlow(denied)), "drop")
+        second.settle()
+        XCTAssertTrue(second.resumed.isEmpty, "a flow that was never paused is not resumed")
+        XCTAssertEqual(atOnce.reports, [FakeDecisionBridge.Report(flowID: denied.identifier, disposition: .deny, sent: 0, received: 0, closed: true)])
+        await second.stopAndWait()
     }
 
     /// Pins invariants.md F09: while the service is unreachable flows pass at once, and the provider tries again after 2 seconds.
@@ -251,11 +265,22 @@ final class FilterDataProviderFailModeTests: XCTestCase {
         try await provider.startAndWaitForBridge()
         let returned = kind(provider.handleNewFlow(socketFlow()))
         provider.settle()
-        let resumed = provider.resumed.count
-        XCTExpectFailure("BUG-PLAT-05: handleNewFlow returns pause and resumeFlow follows, instead of returning allow itself") {
-            XCTAssertEqual(returned, "allow")
-            XCTAssertEqual(resumed, 0)
-        }
+        XCTAssertEqual(returned, "allow")
+        XCTAssertEqual(provider.resumed.count, 0)
+        XCTAssertEqual(provider.pendingCount, 0, "nothing is left held")
+        await provider.stopAndWait()
+    }
+
+    /// Pins invariants.md K33 (BUG-PLAT-05) and F09: a service lost while `handleNewFlow` is still deciding lets the flow through
+    /// from `handleNewFlow`; the provider's fail-open sweep does not resume a flow that was never paused.
+    func testAServiceLostBeforeHandleNewFlowReturnsAllowsTheFlowWithoutAResume() async throws {
+        let provider = RecordingFilterProvider(bridges: [FakeDecisionBridge(answer: .loseService(XPCBridgeError.transportFailure))])
+        try await provider.startAndWaitForBridge()
+        let returned = kind(provider.handleNewFlow(socketFlow()))
+        provider.settle()
+        XCTAssertEqual(returned, "allow")
+        XCTAssertEqual(provider.resumed.count, 0)
+        XCTAssertEqual(provider.pendingCount, 0)
         await provider.stopAndWait()
     }
 }

@@ -1019,7 +1019,7 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await transport.exchange(queryPacket(), endpoint: wrong, timeout: 5)
             XCTFail("wrong pin accepted")
-        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        } catch { XCTAssertEqual(error as? ResolverError, .pinMismatch) }
         XCTAssertEqual(server.requests.count, before, "no DNS bytes went over a connection that failed the pin")
         // And a name the certificate does not cover is rejected on its own connection too.
         let other = try ResolverEndpoint(
@@ -1027,7 +1027,7 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await transport.exchange(queryPacket(), endpoint: other, timeout: 5)
             XCTFail("accepted a certificate for another name")
-        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        } catch { XCTAssertEqual(error as? ResolverError, .invalidCertificate) }
         XCTAssertEqual(server.requests.count, before)
     }
 }

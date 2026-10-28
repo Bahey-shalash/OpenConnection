@@ -63,25 +63,50 @@ struct TLSVerificationContext: Sendable {
         self.testVerifyDate = testVerifyDate
     }
     var usesTestAnchors: Bool { testAnchorsDER != nil }
-    func evaluate(_ trust: SecTrust, serverName: String, spkiSHA256: Data?) -> Bool {
-        guard SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, serverName as CFString)) == errSecSuccess else { return false }
+    func evaluate(_ trust: SecTrust, serverName: String, spkiSHA256: Data?) -> Bool { refusal(trust, serverName: serverName, spkiSHA256: spkiSHA256) == nil }
+    /// Nil when the chain is trusted for `serverName` and matches the pin; otherwise why the handshake is refused:
+    /// `invalidCertificate` for a certificate that does not cover the name or cannot be read, `pinMismatch` for a wrong key,
+    /// `trustFailure` for any other failed evaluation (untrusted root, expired, revoked).
+    func refusal(_ trust: SecTrust, serverName: String, spkiSHA256: Data?) -> ResolverError? {
+        guard SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, serverName as CFString)) == errSecSuccess else { return .trustFailure }
         if let roots = testAnchorsDER {
             let anchors = roots.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
             guard !anchors.isEmpty, anchors.count == roots.count,
                 SecTrustSetAnchorCertificates(trust, anchors as CFArray) == errSecSuccess,
                 SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess
-            else { return false }
+            else { return .trustFailure }
             SecTrustSetNetworkFetchAllowed(trust, false)
             if let date = testVerifyDate { SecTrustSetVerifyDate(trust, date as CFDate) }
         }
-        guard SecTrustEvaluateWithError(trust, nil) else { return false }
-        if let expected = spkiSHA256 {
-            guard expected.count == 32,
-                let certificates = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = certificates.first,
-                let fingerprint = try? SPKIFingerprint.sha256(certificateDER: SecCertificateCopyData(leaf) as Data)
-            else { return false }
-            return zip(expected, fingerprint).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+        var failure: CFError?
+        guard SecTrustEvaluateWithError(trust, &failure) else {
+            return failure.map { CFErrorGetCode($0) == Int(errSecHostNameMismatch) } == true ? .invalidCertificate : .trustFailure
         }
-        return true
+        if let expected = spkiSHA256 {
+            guard expected.count == 32 else { return .pinMismatch }
+            guard let certificates = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = certificates.first,
+                let fingerprint = try? SPKIFingerprint.sha256(certificateDER: SecCertificateCopyData(leaf) as Data)
+            else { return .invalidCertificate }
+            return zip(expected, fingerprint).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0 ? nil : .pinMismatch
+        }
+        return nil
     }
+}
+
+/// Why a verify block refused the handshake. Network.framework reports a refused handshake only as a TLS failure, so the
+/// connection that installed the block keeps the reason here and reports it in place of `transport` (BUG-RES-01).
+final class TLSRefusal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reason: ResolverError?
+    /// The verify block for one handshake: records why it refused, and completes with the verdict.
+    func verify(_ context: TLSVerificationContext, serverName: String, spkiSHA256: Data?) -> sec_protocol_verify_t {
+        { [self] _, trust, complete in
+            let refused = context.refusal(sec_trust_copy_ref(trust).takeRetainedValue(), serverName: serverName, spkiSHA256: spkiSHA256)
+            if let refused { lock.withLock { reason = reason ?? refused } }
+            complete(refused == nil)
+        }
+    }
+    /// The refusal if the verify block refused the handshake, else `error`.
+    func error(or error: Error) -> Error { lock.withLock { reason } ?? error }
+    var recorded: ResolverError? { lock.withLock { reason } }
 }

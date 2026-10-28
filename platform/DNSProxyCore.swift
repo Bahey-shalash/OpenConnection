@@ -453,6 +453,8 @@ final class DNSBlockGate: @unchecked Sendable {
     let timeout: TimeInterval, cacheLifetime: TimeInterval, retryAfterFailure: TimeInterval
     private let cacheLimit: Int
     private let clock: @Sendable () -> Date
+    /// Waits `nanoseconds` for the deadline; throws when cancelled. Tests replace it to order the timer against the answer.
+    private let sleep: @Sendable (UInt64) async throws -> Void
     private let lock = NSLock()
     private var cache: [Key: (verdict: DNSBlockVerdict?, at: Date)] = [:]
     private var inflight: [Key: Task<DNSBlockCheckResult, Never>] = [:]
@@ -462,9 +464,11 @@ final class DNSBlockGate: @unchecked Sendable {
     init(
         checker: any DNSBlockChecking, timeout: TimeInterval = 0.15, cacheLifetime: TimeInterval = 30, cacheLimit: Int = 4096,
         retryAfterFailure: TimeInterval = 1,
-        clock: @escaping @Sendable () -> Date = { Date() }
+        clock: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }
     ) {
         self.checker = checker
+        self.sleep = sleep
         self.timeout = timeout
         self.cacheLifetime = cacheLifetime
         self.cacheLimit = cacheLimit
@@ -504,14 +508,16 @@ final class DNSBlockGate: @unchecked Sendable {
         }
         let result: DNSBlockCheckResult = await withCheckedContinuation { continuation in
             let once = Once(continuation)
-            let timer = Task {
-                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            // The answer is delivered before the timer is cancelled, and a cancelled timer reports nothing, so a cancelled
+            // timer can never replace a real answer with `.unavailable` (BUG-PLAT-01).
+            let timer = Task { [sleep, timeout] in
+                guard (try? await sleep(UInt64(timeout * 1_000_000_000))) != nil, !Task.isCancelled else { return }
                 once.finish(.unavailable)
             }
             Task {
                 let value = await task.value
-                timer.cancel()
                 once.finish(value)
+                timer.cancel()
             }
         }
         if case .blocked(let verdict) = result { return verdict }

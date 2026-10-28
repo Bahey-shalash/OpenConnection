@@ -52,7 +52,8 @@ final class StubSocketFlow: NEFilterSocketFlow, @unchecked Sendable {
 
 /// A bridge the test drives by hand. `decide` either stays silent, answers at once, or leaves the completion for the test to call.
 final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
-    enum Answer { case silent, immediately(BridgeVerdict) }
+    /// `loseService`: the bridge reports a lost service from inside `decide` and never completes the flow itself.
+    enum Answer { case silent, immediately(BridgeVerdict), loseService(Error) }
     struct Report: Equatable {
         let flowID: UUID
         let disposition: BridgeVerdict
@@ -100,7 +101,11 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
             _completions[flow.id] = completion
             return _answer
         }
-        if case .immediately(let verdict) = answer { completion(verdict) }
+        switch answer {
+        case .silent: break
+        case .immediately(let verdict): completion(verdict)
+        case .loseService(let error): fail(error)
+        }
     }
     func cancel(flowID: UUID) { lock.withLock { _cancelled.append(flowID) } }
     func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date) {

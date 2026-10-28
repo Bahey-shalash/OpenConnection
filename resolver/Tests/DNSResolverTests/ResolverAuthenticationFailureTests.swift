@@ -3,8 +3,8 @@ import Network
 import Security
 @testable import DNSResolver
 
-/// What a resolver that fails authentication looks like to the caller (N29, N31, K22). Today every failure is `transport`,
-/// so the typed expectations are expected failures that name BUG-RES-01.
+/// What a resolver that fails authentication looks like to the caller (N29, N31, K22): a typed failure that tells it apart
+/// from an unreachable resolver (BUG-RES-01).
 final class ResolverAuthenticationFailureTests: XCTestCase, @unchecked Sendable {
     private let dohName = "resolver.test"
     private func server() async throws -> LocalDoHServer {
@@ -44,11 +44,27 @@ final class ResolverAuthenticationFailureTests: XCTestCase, @unchecked Sendable 
         XCTAssertNotNil(untrusted)
         XCTAssertNotNil(wrongPin)
         XCTAssertTrue(server.requests.isEmpty, "no DNS bytes cross an unauthenticated connection")
-        XCTExpectFailure("BUG-RES-01: authentication failures surface as transport errors") {
-            XCTAssertEqual(wrongName, .invalidCertificate)
-            XCTAssertEqual(untrusted, .trustFailure)
-            XCTAssertEqual(wrongPin, .pinMismatch)
+        XCTAssertEqual(wrongName, .invalidCertificate)
+        XCTAssertEqual(untrusted, .trustFailure)
+        XCTAssertEqual(wrongPin, .pinMismatch)
+    }
+
+    /// Pins invariants.md K22 on the URLSession path (a DoH URL without a bootstrap address): a wrong pin and an untrusted root
+    /// are typed there too, and nothing is sent.
+    func testAuthenticationFailuresAreTypedWithoutABootstrapAddress() async throws {
+        let server = try await server()
+        defer { server.stop() }
+        func endpoint(pin: Data?) throws -> ResolverEndpoint {
+            try ResolverEndpoint(
+                kind: .https, host: "localhost", port: server.port, url: URL(string: "https://localhost:\(server.port)/dns-query"), spkiSHA256: pin)
         }
+        let wrongPin = await failure {
+            try await doh.exchange(queryPacket(id: 0x5151), endpoint: try endpoint(pin: Data(repeating: 0x42, count: 32)), timeout: 5)
+        }
+        let untrusted = await failure { try await HTTPSDNSTransport().exchange(queryPacket(id: 0x5151), endpoint: try endpoint(pin: nil), timeout: 5) }
+        XCTAssertEqual(wrongPin, .pinMismatch)
+        XCTAssertEqual(untrusted, .trustFailure)
+        XCTAssertTrue(server.requests.isEmpty, "no DNS bytes cross an unauthenticated connection")
     }
 
     /// Pins invariants.md N29 and N31: a DoT resolver whose key does not match its pin never completes the handshake, so no DNS
@@ -70,8 +86,6 @@ final class ResolverAuthenticationFailureTests: XCTestCase, @unchecked Sendable 
         let right = await failure { try await transport.exchange(queryPacket(id: 0x5151), endpoint: try endpoint(pin: try TestPKI.leafSPKIHash()), timeout: 1) }
         XCTAssertNotNil(right)
         XCTAssertEqual(server.handshakeCount, 1, "the same server completes a handshake when the pin matches")
-        XCTExpectFailure("BUG-RES-01: a DoT pin mismatch surfaces as a transport error or a timeout, not a typed pin failure") {
-            XCTAssertEqual(wrong, .pinMismatch)
-        }
+        XCTAssertEqual(wrong, .pinMismatch)
     }
 }

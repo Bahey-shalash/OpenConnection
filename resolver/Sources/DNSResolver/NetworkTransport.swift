@@ -63,7 +63,11 @@ private final class NetworkExchange: @unchecked Sendable {
     var outcome: Result<Data, Error>?
     var decoder = DNSFrameDecoder()
     var timer: DispatchWorkItem?
+    /// Why the verify block refused the handshake, reported in place of the TLS failure it causes.
+    let refusal: TLSRefusal
     init(query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval, verification: TLSVerificationContext) throws {
+        let refusal = TLSRefusal()
+        self.refusal = refusal
         self.query = query
         self.kind = endpoint.kind
         self.timeout = timeout
@@ -76,7 +80,7 @@ private final class NetworkExchange: @unchecked Sendable {
             (endpoint.serverName ?? endpoint.host).withCString { sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, $0) }
             sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
             if endpoint.spkiSHA256 != nil || verification.usesTestAnchors {
-                Self.configureVerification(tls.securityProtocolOptions, endpoint: endpoint, context: verification)
+                Self.configureVerification(tls.securityProtocolOptions, endpoint: endpoint, context: verification, refusal: refusal)
             }
             parameters = NWParameters(tls: tls)
         case .quic:
@@ -85,7 +89,7 @@ private final class NetworkExchange: @unchecked Sendable {
             options.isDatagram = false
             (endpoint.serverName ?? endpoint.host).withCString { sec_protocol_options_set_tls_server_name(options.securityProtocolOptions, $0) }
             if endpoint.spkiSHA256 != nil || verification.usesTestAnchors {
-                Self.configureVerification(options.securityProtocolOptions, endpoint: endpoint, context: verification)
+                Self.configureVerification(options.securityProtocolOptions, endpoint: endpoint, context: verification, refusal: refusal)
             }
             parameters = NWParameters(quic: options)
         case .https: throw ResolverError.invalidEndpoint
@@ -93,13 +97,12 @@ private final class NetworkExchange: @unchecked Sendable {
         parameters.includePeerToPeer = false
         connection = NWConnection(host: NWEndpoint.Host(endpoint.host), port: NWEndpoint.Port(rawValue: endpoint.port)!, using: parameters)
     }
-    static func configureVerification(_ options: sec_protocol_options_t, endpoint: ResolverEndpoint, context: TLSVerificationContext) {
+    static func configureVerification(
+        _ options: sec_protocol_options_t, endpoint: ResolverEndpoint, context: TLSVerificationContext, refusal: TLSRefusal
+    ) {
         sec_protocol_options_set_verify_block(
-            options,
-            { _, trust, complete in
-                let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-                complete(context.evaluate(secTrust, serverName: endpoint.serverName ?? endpoint.host, spkiSHA256: endpoint.spkiSHA256))
-            }, DispatchQueue(label: "local.openconnection.dns.trust"))
+            options, refusal.verify(context, serverName: endpoint.serverName ?? endpoint.host, spkiSHA256: endpoint.spkiSHA256),
+            DispatchQueue(label: "local.openconnection.dns.trust"))
     }
     func run() async throws -> Data {
         try await withCheckedThrowingContinuation { next in
@@ -109,14 +112,16 @@ private final class NetworkExchange: @unchecked Sendable {
                     return
                 }
                 self.continuation = next
-                let timer = DispatchWorkItem { self.finish(.failure(ResolverError.timeout)) }
+                let timer = DispatchWorkItem { self.finish(.failure(self.refusal.error(or: ResolverError.timeout))) }
                 self.timer = timer
                 self.queue.asyncAfter(deadline: .now() + self.timeout, execute: timer)
                 self.connection.stateUpdateHandler = { [weak self] state in
                     guard let self else { return }
                     switch state {
                     case .ready: self.send()
-                    case .failed(let error): self.finish(.failure(ResolverError.transport(String(describing: error))))
+                    case .failed(let error): self.finish(.failure(self.refusal.error(or: ResolverError.transport(String(describing: error)))))
+                    // A refused handshake can leave the connection waiting to try again; it would be refused again.
+                    case .waiting: if let refused = self.refusal.recorded { self.finish(.failure(refused)) }
                     case .cancelled: self.finish(.failure(ResolverError.cancelled))
                     default: break
                     }
@@ -169,6 +174,12 @@ private final class NetworkExchange: @unchecked Sendable {
                 }
                 guard let data, data.count <= 65_535 else {
                     self.finish(.failure(ResolverError.oversizedMessage))
+                    return
+                }
+                // A datagram that is not the answer to this query (wrong ID or question, not a response) is dropped and the
+                // exchange keeps waiting until its deadline, as stub resolvers do (BUG-RES-02).
+                guard (try? DNSValidation.response(data, for: self.query, permitTruncated: true)) != nil else {
+                    self.receive()
                     return
                 }
                 self.finish(.success(data))

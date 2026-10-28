@@ -11,7 +11,13 @@ import SystemConfiguration
 // provider class named LSDNSProxyProvider for the `com.apple.networkextension.dns-proxy` slot and the
 // `dns-proxy-systemextension` entitlement. Everything below is our own design.
 
-enum DNSProxyError: Error, Equatable { case alreadyStarted, noUsableSystemResolver, invalidBundleConfiguration, serviceUnavailable }
+enum DNSProxyError: Error, Equatable { case alreadyStarted, noUsableSystemResolver, invalidBundleConfiguration, serviceUnavailable, stopped }
+
+/// Where `startProxy` fetches the settings the app stored with the service (the pinned service channel).
+protocol DNSStoredSettingsSource: AnyObject, Sendable {
+    func storedProxySettings() async throws -> [String: Any]
+    func invalidate()
+}
 
 /// Maps the OS-reported system DNS settings to our resolver endpoints. Only addresses and
 /// authenticated names present in those settings are used; nothing is invented.
@@ -181,6 +187,13 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
     private var router: DNSRoutedUpstream?
     private var watcher: DNSActiveProfileWatcher?
     private var reporter: DNSTelemetryReporter?
+    /// The settings fetch of a start without options, and its channel; a stop cancels both (BUG-PLAT-04).
+    private var startTask: Task<Void, Never>?
+    private var settingsChannel: (any DNSStoredSettingsSource)?
+    private var stopped = false
+    /// Seams for tests: the stored-settings channel and the pause between fetch attempts.
+    var makeSettingsSource: () throws -> any DNSStoredSettingsSource = { try XPCDNSObservationSink.fromBundle() }
+    var settingsRetryInterval: UInt64 = 1_000_000_000
 
     /// Overrides the active-profile source (tests, other transports). When nil, the service channel itself is the source:
     /// `ProviderRPC.activeDNSProfile` over the same pinned connection the attribution sink uses, so a profile switch reaches
@@ -188,6 +201,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
     nonisolated(unsafe) static var activeProfileSourceFactory: (@Sendable () -> (any DNSActiveProfileSource)?)?
 
     override func startProxy(options: [String: Any]? = nil, completionHandler: @escaping (Error?) -> Void) {
+        lock.withLock { stopped = false }
         if options?[DNSProxySettings.optionsKey] != nil {
             start(options: options, completionHandler: completionHandler)
             return
@@ -196,27 +210,36 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
         // options lacked it while the saved configuration had it), and NEDNSProxyManager in the extension sees only its own,
         // empty configuration. The app stores the same settings with the service; fetch them over the pinned channel. At boot the
         // service may still be starting, so keep asking for a while.
-        let channel: XPCDNSObservationSink
-        do { channel = try XPCDNSObservationSink.fromBundle() } catch {
+        let channel: any DNSStoredSettingsSource
+        do { channel = try makeSettingsSource() } catch {
             Log.error(.dns, "DNS proxy could not start: \(error)")
             completionHandler(error)
             return
         }
-        Task { [self] in
+        let retryInterval = settingsRetryInterval
+        // A stop cancels this task and waits for it, so the start completion comes first and nothing is built after the stop.
+        lock.lock()
+        settingsChannel = channel
+        startTask = Task { [self] in
             var stored: [String: Any]?
-            for attempt in 0..<Self.settingsAttempts {
+            for attempt in 0..<Self.settingsAttempts where !Task.isCancelled && !lock.withLock({ stopped }) {
                 if let settings = try? await channel.storedProxySettings() {
                     stored = settings
                     break
                 }
-                if attempt + 1 < Self.settingsAttempts { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+                if attempt + 1 < Self.settingsAttempts { try? await Task.sleep(nanoseconds: retryInterval) }
             }
             channel.invalidate()
+            guard !lock.withLock({ stopped }) else {
+                completionHandler(DNSProxyError.stopped)
+                return
+            }
             // Nothing stored (service still starting at boot, or settings not pushed yet): run the system-resolver mode, which sends every
             // query where it would go without the proxy, so names are still attributed. Stored settings apply at the next start.
             if stored == nil { Log.error(.dns, "DNS proxy found no stored settings; using the system resolvers until its next start") }
             start(options: [DNSProxySettings.optionsKey: stored ?? DNSProxySettings(source: .system).dictionary()], completionHandler: completionHandler)
         }
+        lock.unlock()
     }
     private static let settingsAttempts = 15
 
@@ -255,10 +278,11 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
             let profileSource: (any DNSActiveProfileSource)? = Self.activeProfileSourceFactory?() ?? channel
             let watcher = profileSource.map { DNSActiveProfileWatcher(source: $0, router: router) }
             lock.lock()
-            guard engine == nil else {
+            guard engine == nil, !stopped else {
+                let error = stopped ? DNSProxyError.stopped : DNSProxyError.alreadyStarted
                 lock.unlock()
                 channel?.invalidate()
-                throw DNSProxyError.alreadyStarted
+                throw error
             }
             engine = DNSProxyEngine(handler: handler, limits: limits)
             self.sink = channel
@@ -277,6 +301,11 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
 
     override func stopProxy(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         lock.lock()
+        stopped = true
+        let starting = startTask
+        let fetching = settingsChannel
+        startTask = nil
+        settingsChannel = nil
         let stopping = engine
         let closing = sink
         let watching = watcher
@@ -289,7 +318,11 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
         lock.unlock()
         watching?.stop()
         reporting?.stop()
+        starting?.cancel()
+        fetching?.invalidate()
         Task {
+            // A start still fetching its settings ends now and calls its completion (with `stopped`) before this one.
+            await starting?.value
             await stopping?.stop()
             closing?.invalidate()
             completionHandler()
@@ -487,6 +520,8 @@ private final class ReplyGate: @unchecked Sendable {
 }
 
 // MARK: Active profile over the service channel
+
+extension XPCDNSObservationSink: DNSStoredSettingsSource {}
 
 extension XPCDNSObservationSink: DNSActiveProfileSource {
     /// Asks the service which profile is active. Any failure (service down, handshake not finished, refused, malformed answer)

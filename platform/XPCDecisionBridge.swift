@@ -53,6 +53,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     private var handshakeTimer: DispatchWorkItem?
     private var pending: [UUID: Pending] = [:]
     private let maximumPending = 256
+    private var unbuildableEnvelopes = 0
 
     init(
         serviceName: String, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25, udpDuration: TimeInterval = 7,
@@ -128,12 +129,19 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
     }
 
+    /// Runs synchronously on the bridge queue, so the cases decided at once (not running, table full, no envelope) complete
+    /// before `decide` returns and the provider returns their verdict from `handleNewFlow` itself (BUG-PLAT-05). Never call it
+    /// from a completion or failure handler, which run on that queue.
     func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void) {
-        queue.async { [self] in
+        queue.sync { [self] in
             guard self.phase == .running, self.pending[flow.id] == nil, self.active[flow.id] == nil,
-                self.pending.count < self.maximumPending, self.pending.count + self.active.count < self.maximumTrackedFlows,
-                let envelope = Self.envelope(flow), let payload = try? JSONEncoder().encode(envelope), payload.count <= 65_536
+                self.pending.count < self.maximumPending, self.pending.count + self.active.count < self.maximumTrackedFlows
             else {
+                completion(Self.serviceUnavailableVerdict)
+                return
+            }
+            guard let envelope = Self.envelope(flow), let payload = try? JSONEncoder().encode(envelope), payload.count <= 65_536 else {
+                self.countUnbuildableEnvelope(flow)
                 completion(Self.serviceUnavailableVerdict)
                 return
             }
@@ -145,6 +153,20 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
             }
         }
     }
+
+    /// Flows allowed because no envelope could be built for them (K09): counted, and logged at the 1st, 2nd, 4th, 8th, ... so a
+    /// shape macOS reports that the envelope does not accept shows up in the log without flooding it.
+    private func countUnbuildableEnvelope(_ flow: CapturedFlow) {
+        unbuildableEnvelopes += 1
+        guard unbuildableEnvelopes & (unbuildableEnvelopes - 1) == 0 else { return }
+        Log.error(
+            .filter,
+            "flow allowed without a policy decision: no envelope could be built (\(unbuildableEnvelopes) so far; family \(flow.socketFamily), "
+                + "\(flow.transport.rawValue), type \(flow.socketType), protocol \(flow.socketProtocol), \(flow.direction.rawValue))",
+            detail: flow.remote.map { "remote \($0.host)" })
+    }
+    /// Number of flows allowed so far because no envelope could be built for them.
+    var unbuildableEnvelopeCount: Int { queue.sync { unbuildableEnvelopes } }
 
     func cancel(flowID: UUID) {
         queue.async { [self] in

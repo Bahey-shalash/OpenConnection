@@ -131,6 +131,8 @@ fileprivate final class DoHCachedSession: NSObject, URLSessionDataDelegate, @unc
     private var active: [Int: DoHURLExchange] = [:]
     /// Queries answered on this session; zero means its connection is brand new.
     var completed = 0
+    /// Why the last server-trust challenge on this session was refused (nil once one passes); its tasks report it (BUG-RES-01).
+    var refusal: ResolverError?
     private var idleTimer: DispatchWorkItem?
 
     init(cache: DoHSessionCache, key: String, endpoint: ResolverEndpoint) {
@@ -185,9 +187,13 @@ fileprivate final class DoHCachedSession: NSObject, URLSessionDataDelegate, @unc
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        guard let trust = challenge.protectionSpace.serverTrust,
-            verification.evaluate(trust, serverName: endpoint.host, spkiSHA256: endpoint.spkiSHA256)
-        else {
+        guard let trust = challenge.protectionSpace.serverTrust else {
+            refusal = .trustFailure
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        refusal = verification.refusal(trust, serverName: endpoint.host, spkiSHA256: endpoint.spkiSHA256)
+        guard refusal == nil else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
@@ -297,6 +303,12 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
             finish(.success(bytes))
             return
         }
+        if let refused = entry.refusal ?? Self.authenticationFailure(error) {
+            // A later query starts on a new session, so a stale refusal never explains a later failure.
+            cache.discard(entry)
+            finish(.failure(refused))
+            return
+        }
         // A reused connection that the server dropped fails with "connection lost" (POST is not repeated by URLSession itself).
         if onReusedSession, !retried, (error as NSError).domain == NSURLErrorDomain, (error as NSError).code == NSURLErrorNetworkConnectionLost {
             retried = true
@@ -306,6 +318,18 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
             return
         }
         finish(.failure(ResolverError.transport("URLSession error \((error as NSError).domain):\((error as NSError).code)")))
+    }
+    /// The typed failure for URLSession's own certificate checks (endpoints without a pin use the default evaluation).
+    static func authenticationFailure(_ error: Error) -> ResolverError? {
+        let error = error as NSError
+        guard error.domain == NSURLErrorDomain else { return nil }
+        switch error.code {
+        // URLSession reports a name mismatch as "untrusted" too, so the name case cannot be told apart here.
+        case NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateHasBadDate,
+            NSURLErrorServerCertificateNotYetValid:
+            return .trustFailure
+        default: return nil
+        }
     }
     func finish(_ result: Result<Data, Error>) {
         guard outcome == nil else { return }

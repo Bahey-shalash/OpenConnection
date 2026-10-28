@@ -40,11 +40,14 @@ private final class LoopbackFixture: @unchecked Sendable {
     }
     /// Plain UDP server that ignores the first copy of each query and answers the next, like a lossy NAT resolver.
     var dropFirstUDP = false
-    func start(udpTruncation: Bool = false, lossyUDP: Bool = false) async throws -> UInt16 {
+    /// Plain UDP server that sends a datagram that is not the answer (another transaction ID) before the real answer.
+    var strayFirstUDP = false
+    func start(udpTruncation: Bool = false, lossyUDP: Bool = false, strayUDP: Bool = false) async throws -> UInt16 {
         tcp.newConnectionHandler = { [weak self] connection in self?.serveTCP(connection) }
         let port = try await ready(tcp)
         dropFirstUDP = lossyUDP
-        if udpTruncation || lossyUDP {
+        strayFirstUDP = strayUDP
+        if udpTruncation || lossyUDP || strayUDP {
             let parameters = NWParameters.udp
             parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
             let listener = try NWListener(using: parameters)
@@ -118,8 +121,13 @@ private final class LoopbackFixture: @unchecked Sendable {
                     return
                 }
                 var response = data
-                response[2] = self.dropFirstUDP ? 0x81 : 0x83
+                response[2] = self.dropFirstUDP || self.strayFirstUDP ? 0x81 : 0x83
                 response[3] = 0x80
+                if self.strayFirstUDP {
+                    var stray = response
+                    stray[0] ^= 0xff
+                    connection.send(content: stray, completion: .contentProcessed { _ in })
+                }
                 connection.send(content: response, completion: .contentProcessed { _ in })
             }
         }
@@ -229,6 +237,18 @@ final class TransportTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(response.attempts.map(\.endpoint.kind), [.udp], "answered over UDP, no TCP fallback")
         XCTAssertEqual(fixture.counts().0, 2)
         XCTAssertLessThan(Date().timeIntervalSince(started), 2.5)
+    }
+    /// Pins BUG-RES-02: a datagram that does not answer the query (here another transaction ID) is dropped, and the real answer
+    /// that follows is taken, over UDP and without a TCP fallback.
+    func testAStrayUDPDatagramIsIgnoredAndTheRealAnswerIsTaken() async throws {
+        let fixture = try LoopbackFixture()
+        defer { fixture.stop() }
+        let port = try await fixture.start(strayUDP: true)
+        let response = try await NetworkDNSTransport().exchangeWithEvidence(
+            queryPacket(), endpoint: ResolverEndpoint(kind: .udp, host: "127.0.0.1", port: port), timeout: 2)
+        XCTAssertEqual(response.response, queryPacket(response: true))
+        XCTAssertEqual(response.attempts.map(\.endpoint.kind), [.udp])
+        XCTAssertEqual(fixture.counts().0, 1, "answered by the first copy of the query, not a retransmit")
     }
     func testTLSDoesNotDowngradeToPlaintextDNS() async throws {
         let fixture = try LoopbackFixture()

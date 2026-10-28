@@ -54,8 +54,8 @@ public struct FailoverResolver: Sendable {
                 return .startSecondary
             }
             var secondaryStarted = false
-            var primaryFailed = false
-            var secondaryFailed = false
+            var primaryFailure: Error?
+            var secondaryFailure: Error?
             func remaining() -> TimeInterval { max(0.000_001, timeout - Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000) }
             while let event = try await group.next() {
                 try Task.checkCancellation()
@@ -65,13 +65,13 @@ public struct FailoverResolver: Sendable {
                         group.cancelAll()
                         return Resolution(response: response, endpoint: primary, usedSecondary: false)
                     }
-                    primaryFailed = true
+                    primaryFailure = result.failure ?? ResolverError.responseMismatch
                 case .secondary(let result):
                     if case .success(let response) = result, (try? DNSValidation.response(response, for: query)) != nil {
                         group.cancelAll()
                         return Resolution(response: response, endpoint: secondary, usedSecondary: true)
                     }
-                    secondaryFailed = true
+                    secondaryFailure = result.failure ?? ResolverError.responseMismatch
                 case .startSecondary: break
                 }
                 if !secondaryStarted {
@@ -83,12 +83,27 @@ public struct FailoverResolver: Sendable {
                         }
                     }
                 }
-                if primaryFailed && secondaryFailed {
+                if let primaryFailure, let secondaryFailure {
                     group.cancelAll()
-                    throw ResolverError.allResolversFailed
+                    throw Self.combinedFailure(primaryFailure, secondaryFailure)
                 }
             }
-            throw ResolverError.allResolversFailed
+            throw Self.combinedFailure(primaryFailure, secondaryFailure)
         }
+    }
+    /// When every resolver failed: a failed authentication (trust, name or pin) is reported as such, the primary's first, so a
+    /// resolver that may be intercepted is not hidden behind "all resolvers failed" (BUG-RES-01); otherwise the combined failure.
+    static func combinedFailure(_ primary: Error?, _ secondary: Error?) -> ResolverError {
+        for failure in [primary, secondary] {
+            if let typed = failure as? ResolverError, [.trustFailure, .pinMismatch, .invalidCertificate].contains(typed) { return typed }
+        }
+        return .allResolversFailed
+    }
+}
+
+extension Result {
+    fileprivate var failure: Failure? {
+        guard case .failure(let error) = self else { return nil }
+        return error
     }
 }

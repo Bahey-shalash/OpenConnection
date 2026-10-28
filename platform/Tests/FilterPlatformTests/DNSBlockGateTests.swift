@@ -12,7 +12,8 @@ final class DNSBlockGateTests: XCTestCase {
     }
 
     /// Pins invariants.md K20 and N07: a service that answers "blocked" in time is never reported as unavailable, and never
-    /// suspends checking. Cancelling the timer after the answer lets its sleep return and report `.unavailable` first.
+    /// suspends checking. Before the fix, cancelling the timer before delivering the answer let the woken timer report
+    /// `.unavailable` first.
     func testABlockedAnswerIsNeverReplacedByTheCancelledTimer() async {
         let gate = DNSBlockGate(checker: BlockingChecker(), timeout: 5, cacheLifetime: 0, retryAfterFailure: 5)
         let token = Data(repeating: 7, count: 32)
@@ -23,12 +24,30 @@ final class DNSBlockGateTests: XCTestCase {
             }
             return await group.reduce(0, +)
         }
-        // The loss needs the cancelled timer to run before the answer is delivered, which happens in about one lookup in 20,000, so
-        // the expectation cannot be strict: it would fail the runs where the race does not fire. A scheduler seam makes it exact.
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        XCTExpectFailure("BUG-PLAT-01: the cancelled timer can win and report unavailable in place of the block", options: options) {
-            XCTAssertEqual(lost, 0, "blocked answers reported as unavailable")
-        }
+        // The loss needed the cancelled timer to run before the answer was delivered, about one lookup in 20,000, so this run
+        // rarely caught it; `testATimerWhoseSleepWasCancelledNeverReportsUnavailable` catches the cause on every run.
+        XCTAssertEqual(lost, 0, "blocked answers reported as unavailable")
+    }
+
+    /// Pins invariants.md K20 (BUG-PLAT-01) on every run: the gate's sleep ends with cancellation at once (what a cancelled timer's
+    /// sleep does) while the service answers "blocked" 50 ms later. The cancelled timer reports nothing, so the block is answered
+    /// and checking is not suspended. Before the fix the timer swallowed the cancellation and reported `.unavailable` first.
+    func testATimerWhoseSleepWasCancelledNeverReportsUnavailable() async {
+        let gate = DNSBlockGate(
+            checker: SlowBlockingChecker(), timeout: 5, cacheLifetime: 0, retryAfterFailure: 5, sleep: { _ in throw CancellationError() })
+        let token = Data(repeating: 7, count: 32)
+        let verdict = await gate.verdict(name: "tracker.example", queryType: 1, token: token)
+        XCTAssertEqual(verdict, DNSBlockVerdict(ruleID: "rule", groupID: "list"), "the block is answered")
+        let next = await gate.verdict(name: "other.example", queryType: 1, token: token)
+        XCTAssertNotNil(next)
+        XCTAssertEqual(gate.requestCount, 2, "checking was not suspended as if the service had failed")
+    }
+}
+
+/// Answers "blocked" after 50 ms, long after a timer whose sleep ends at once would have reported.
+private struct SlowBlockingChecker: DNSBlockChecking {
+    func check(_ queries: [DNSBlockQuery]) async -> [DNSBlockCheckResult] {
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        return queries.map { _ in .blocked(DNSBlockVerdict(ruleID: "rule", groupID: "list")) }
     }
 }

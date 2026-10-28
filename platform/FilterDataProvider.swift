@@ -86,7 +86,8 @@ enum BridgeVerdict: Equatable, Sendable { case allow, deny }
 /// UID, hostname or signature state supplied by an untrusted UI client.
 protocol DecisionBridge: AnyObject {
     func start(completion: @escaping (Error?) -> Void)
-    /// Nonblocking. Completion may arrive on any queue; the adapter serializes and deduplicates it.
+    /// Nonblocking. Completion may arrive on any queue; the adapter serializes and deduplicates it. A case decided without the
+    /// service should complete before `decide` returns, so `handleNewFlow` returns it instead of pausing the flow.
     /// An interactive ask completes only when resolved, canceled or denied by service policy.
     func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void)
     func cancel(flowID: UUID)
@@ -104,6 +105,10 @@ class FilterDataProvider: NEFilterDataProvider {
     private struct Pending {
         let flow: NEFilterSocketFlow
         let timeout: DispatchWorkItem
+        /// `handleNewFlow` has returned `.pause()` for the flow. Before that a verdict is kept here for `handleNewFlow` to
+        /// return itself, because a flow resumed before it was paused could stay paused with nothing to resume it (BUG-PLAT-05).
+        var paused = false
+        var early: BridgeVerdict?
     }
     private let state = DispatchQueue(label: "local.originalfirewall.flow-decisions")
     private var bridge: DecisionBridge?
@@ -214,28 +219,38 @@ class FilterDataProvider: NEFilterDataProvider {
         // Flows this provider cannot hand to a working policy service are allowed (fail-open), never dropped.
         guard let socket = flow as? NEFilterSocketFlow else { return .allow() }
         let captured = CapturedFlow(socket)
-        let accepted = state.sync { () -> Bool in
-            guard !stopping, bridge != nil, pending.count < maximumPending,
+        let accepted = state.sync { () -> DecisionBridge? in
+            guard !stopping, let bridge, pending.count < maximumPending,
                 pending[captured.id] == nil
-            else { return false }
+            else { return nil }
             let expiry = DispatchWorkItem { [weak self] in
                 self?.finish(captured.id, verdict: XPCDecisionBridge.serviceUnavailableVerdict, cancelRequest: true)
             }
             pending[captured.id] = Pending(flow: socket, timeout: expiry)
             // Apple's SDK documents a 10-second UDP pause limit. Leave a two-second margin.
             state.asyncAfter(deadline: .now() + (captured.transport == .tcp ? 30 : 8), execute: expiry)
-            return true
+            return bridge
         }
-        guard accepted else { return .allow() }
-        // All IPC is asynchronous. Never block the NetworkExtension callback waiting for a user.
-        state.async { [self] in
-            guard !self.stopping, self.pending[captured.id] != nil else { return }
-            self.bridge?.decide(captured) { [weak self] verdict in
-                guard let self else { return }
-                self.state.async { self.finish(captured.id, verdict: verdict, cancelRequest: false) }
+        guard let bridge = accepted else { return .allow() }
+        // All IPC is asynchronous. Never block the NetworkExtension callback waiting for a user. The bridge answers the cases it
+        // decides at once (not running, table full, no envelope) before `decide` returns, so they are returned below.
+        bridge.decide(captured) { [weak self] verdict in
+            guard let self else { return }
+            self.state.async { self.finish(captured.id, verdict: verdict, cancelRequest: false) }
+        }
+        return state.sync { () -> NEFilterNewFlowVerdict in
+            // Removed by a stop: the framework owns the flow, and nothing would resume a paused one.
+            guard var entry = pending[captured.id] else { return .allow() }
+            guard let verdict = entry.early else {
+                entry.paused = true
+                pending[captured.id] = entry
+                return .pause()
             }
+            pending[captured.id] = nil
+            entry.timeout.cancel()
+            if verdict == .deny { bridge.report(flowID: captured.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date()) }
+            return Self.newFlowVerdict(verdict)
         }
-        return .pause()
     }
 
     override func handle(_ report: NEFilterReport) {
@@ -259,15 +274,25 @@ class FilterDataProvider: NEFilterDataProvider {
 
     /// Runs exclusively on state. Late and duplicate service responses have no effect.
     private func finish(_ id: UUID, verdict: BridgeVerdict, cancelRequest: Bool) {
-        guard !stopping, let entry = pending.removeValue(forKey: id) else { return }
-        entry.timeout.cancel()
+        guard !stopping, var entry = pending[id] else { return }
         if cancelRequest { bridge?.cancel(flowID: id) }
-        let result: NEFilterNewFlowVerdict = verdict == .allow ? .allow() : .drop()
-        result.shouldReport = true
-        result.statisticsReportFrequency = .low
-        resumeFlow(entry.flow, with: result)
+        guard entry.paused else {
+            // `handleNewFlow` has not returned yet: it returns the first verdict itself.
+            if entry.early == nil { entry.early = verdict }
+            pending[id] = entry
+            return
+        }
+        pending[id] = nil
+        entry.timeout.cancel()
+        resumeFlow(entry.flow, with: Self.newFlowVerdict(verdict))
         // A flow dropped before its first byte gets no statistics or close report from the OS, so the history would never
         // see it. Report the denial here as a closed flow with no traffic.
         if verdict == .deny { bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date()) }
+    }
+    private static func newFlowVerdict(_ verdict: BridgeVerdict) -> NEFilterNewFlowVerdict {
+        let result: NEFilterNewFlowVerdict = verdict == .allow ? .allow() : .drop()
+        result.shouldReport = true
+        result.statisticsReportFrequency = .low
+        return result
     }
 }

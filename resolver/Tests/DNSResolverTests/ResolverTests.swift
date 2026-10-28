@@ -7,7 +7,7 @@ func queryPacket(id: UInt16 = 0x1234, response: Bool = false, truncated: Bool = 
         + Data("example".utf8) + Data([4]) + Data("test".utf8) + Data([0, 0, 1, 0, 1])
 }
 private actor ScriptedTransport: DNSExchangeTransport {
-    enum Behavior: Sendable { case reply(milliseconds: UInt64, malformed: Bool), fail }
+    enum Behavior: Sendable { case reply(milliseconds: UInt64, malformed: Bool), fail, failWith(ResolverError) }
     var calls: [String] = []
     var cancellations = 0
     let scripts: [String: Behavior]
@@ -17,6 +17,7 @@ private actor ScriptedTransport: DNSExchangeTransport {
         do {
             switch scripts[endpoint.host] ?? .fail {
             case .fail: throw ResolverError.transport("fixture")
+            case .failWith(let error): throw error
             case .reply(let milliseconds, let malformed):
                 try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
                 return queryPacket(id: malformed ? 7 : UInt16(query[0]) << 8 | UInt16(query[1]), response: true)
@@ -66,6 +67,25 @@ final class ResolverTests: XCTestCase, @unchecked Sendable {
         var incomplete = DNSFrameDecoder()
         XCTAssertThrowsError(try incomplete.append(framed.dropLast(), complete: true))
         XCTAssertThrowsError(try DNSFrameDecoder.encode(Data(repeating: 0, count: 65_536)))
+    }
+    /// Pins invariants.md K22 with failover (BUG-RES-01): when every resolver fails, a failed authentication is reported as such,
+    /// the primary's first; only when neither failed authentication is the result the combined `allResolversFailed`.
+    func testAnAuthenticationFailureIsNotHiddenByFailover() async throws {
+        let cases: [(String, ScriptedTransport.Behavior, ScriptedTransport.Behavior, ResolverError)] = [
+            ("primary pin, secondary unreachable", .failWith(.pinMismatch), .fail, .pinMismatch),
+            ("primary unreachable, secondary untrusted", .fail, .failWith(.trustFailure), .trustFailure),
+            ("both unreachable", .fail, .fail, .allResolversFailed),
+            ("both fail authentication", .failWith(.pinMismatch), .failWith(.invalidCertificate), .pinMismatch),
+            ("primary invalid answer, secondary unreachable", .reply(milliseconds: 0, malformed: true), .fail, .allResolversFailed)
+        ]
+        for (name, primary, secondary, expected) in cases {
+            let resolver = try FailoverResolver(transport: ScriptedTransport(["primary": primary, "secondary": secondary]), secondaryDelay: 0.05)
+            do {
+                _ = try await resolver.resolve(
+                    queryPacket(), primary: ResolverEndpoint(kind: .tls, host: "primary"), secondary: ResolverEndpoint(kind: .tls, host: "secondary"))
+                XCTFail("\(name): answered")
+            } catch { XCTAssertEqual(error as? ResolverError, expected, name) }
+        }
     }
     func testFastPrimaryDoesNotStartSecondary() async throws {
         let transport = ScriptedTransport(["primary": .reply(milliseconds: 5, malformed: false), "secondary": .reply(milliseconds: 1, malformed: false)])

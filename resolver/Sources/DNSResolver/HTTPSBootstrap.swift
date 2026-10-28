@@ -12,6 +12,8 @@ import Security
 /// The pool (DoHConnectionPool.swift) speaks whichever protocol was negotiated through the sans-I/O sessions in HTTPWire.swift.
 final class NWDoHLink: DoHLink, @unchecked Sendable {
     private let connection: NWConnection
+    /// Why the verify block refused the handshake, reported in place of the TLS failure it causes.
+    private let refusal: TLSRefusal
     private var closed = false
     private var receiving = false
 
@@ -25,14 +27,13 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
         for proto in applicationProtocols { proto.withCString { sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, $0) } }
         let pin = endpoint.spkiSHA256
+        let refusal = TLSRefusal()
+        self.refusal = refusal
         // Always install the verify block: the certificate must be valid for the URL's host name even though the
         // socket goes to an address, and the optional pin is checked on the same chain.
         sec_protocol_options_set_verify_block(
-            tls.securityProtocolOptions,
-            { _, trust, complete in
-                let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-                complete(verification.evaluate(secTrust, serverName: name, spkiSHA256: pin))
-            }, DispatchQueue(label: "local.openconnection.doh.bootstrap.trust"))
+            tls.securityProtocolOptions, refusal.verify(verification, serverName: name, spkiSHA256: pin),
+            DispatchQueue(label: "local.openconnection.doh.bootstrap.trust"))
         let parameters = NWParameters(tls: tls)
         parameters.includePeerToPeer = false
         connection = NWConnection(host: NWEndpoint.Host(bootstrapAddress), port: nwPort, using: parameters)
@@ -49,8 +50,8 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
                 let selected = metadata.flatMap { sec_protocol_metadata_get_negotiated_protocol($0.securityProtocolMetadata) }.map { String(cString: $0) }
                 handler(.ready(applicationProtocol: selected))
                 self.receive(handler)
-            case .failed(let error): handler(.failed(ResolverError.transport(String(describing: error))))
-            case .waiting(let error): handler(.failed(ResolverError.transport(String(describing: error))))
+            case .failed(let error): handler(.failed(self.refusal.error(or: ResolverError.transport(String(describing: error)))))
+            case .waiting(let error): handler(.failed(self.refusal.error(or: ResolverError.transport(String(describing: error)))))
             case .cancelled: handler(.failed(ResolverError.cancelled))
             default: break
             }

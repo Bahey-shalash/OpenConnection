@@ -409,7 +409,7 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, host: "other.test"), timeout: 5)
             XCTFail("accepted a certificate that does not cover the name")
-        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        } catch { XCTAssertEqual(error as? ResolverError, .invalidCertificate) }
         XCTAssertTrue(server.requests.isEmpty, "no DNS bytes were sent over the unauthenticated connection")
     }
 
@@ -419,7 +419,7 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await HTTPSDNSTransport().exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5)
             XCTFail("accepted an untrusted root")
-        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        } catch { XCTAssertEqual(error as? ResolverError, .trustFailure) }
         XCTAssertTrue(server.requests.isEmpty)
     }
 
@@ -432,7 +432,7 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, pin: Data(repeating: 0x42, count: 32)), timeout: 5)
             XCTFail("wrong pin accepted")
-        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        } catch { XCTAssertEqual(error as? ResolverError, .pinMismatch) }
         XCTAssertEqual(server.requests.count, before, "a pin mismatch sends nothing")
     }
 
