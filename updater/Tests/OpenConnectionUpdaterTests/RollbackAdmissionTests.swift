@@ -20,15 +20,17 @@ final class RollbackAdmissionTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
     func controller(verifier: BundleVerifier) -> UpdateController {
-        let cfg = UpdaterConfiguration(feedURL: URL(string: "https://updates.example.org/appcast.json")!, publicKey: PinnedKey(key.publicKey),
-                                       allowedHosts: ["updates.example.org"], runningApp: running, currentVersion: Version("1.0")!,
-                                       currentBuild: 10, operatingSystem: Version("15.4")!,
-                                       stagingRoot: root.appendingPathComponent("staging"), backupDirectory: backupDir)
+        let cfg = UpdaterConfiguration(
+            feedURL: URL(string: "https://updates.example.org/appcast.json")!, publicKey: PinnedKey(key.publicKey),
+            allowedHosts: ["updates.example.org"], runningApp: running, currentVersion: Version("1.0")!,
+            currentBuild: 10, operatingSystem: Version("15.4")!,
+            stagingRoot: root.appendingPathComponent("staging"), backupDirectory: backupDir)
         let built = root.appendingPathComponent("built-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(at: built, withIntermediateDirectories: true)
         let source = Fixture.makeApp(in: built, version: "2.0", build: 20, marker: "new")
-        return UpdateController(configuration: cfg, store: InMemoryPreferencesStore(), session: StubURLProtocol.session(),
-                                verifier: verifier, unarchiver: FakeUnarchiver(source: source))
+        return UpdateController(
+            configuration: cfg, store: InMemoryPreferencesStore(), session: StubURLProtocol.session(),
+            verifier: verifier, unarchiver: FakeUnarchiver(source: source))
     }
 
     /// Installs 2.0 over 1.0 with a passing verifier, so the backup folder holds 1.0.
@@ -74,8 +76,9 @@ final class RollbackAdmissionTests: XCTestCase {
         _ = try controller(verifier: recorder).rollbackToPrevious()
         XCTAssertEqual(Fixture.marker(running), "old")
         XCTAssertEqual(recorder.candidates.count, 2, "checked before the swap and again on the installed copy")
-        XCTAssertEqual(recorder.candidates.first?.deletingLastPathComponent().standardizedFileURL, backupDir.standardizedFileURL,
-                       "the first check runs on the backup bundle, before it is installed")
+        XCTAssertEqual(
+            recorder.candidates.first?.deletingLastPathComponent().standardizedFileURL, backupDir.standardizedFileURL,
+            "the first check runs on the backup bundle, before it is installed")
         XCTAssertEqual(recorder.candidates.last?.standardizedFileURL, running.standardizedFileURL)
     }
 }

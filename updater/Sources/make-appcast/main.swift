@@ -3,18 +3,21 @@ import CryptoKit
 import OpenConnectionUpdater
 
 let usage = """
-make-appcast: sign OpenConnection update feeds (Ed25519)
+    make-appcast: sign OpenConnection update feeds (Ed25519)
 
-  make-appcast keygen  --private-key FILE            create a key pair; prints the public key to pin
-  make-appcast sign    --private-key FILE --items items.json --output appcast.json
-                       items.json is an array; an item may give "archive": "path" instead of sha256/size
-  make-appcast verify  --public-key BASE64 --feed appcast.json
-  make-appcast hash    FILE                          print SHA-256 and size
+      make-appcast keygen  --private-key FILE            create a key pair; prints the public key to pin
+      make-appcast sign    --private-key FILE --items items.json --output appcast.json
+                           items.json is an array; an item may give "archive": "path" instead of sha256/size
+      make-appcast verify  --public-key BASE64 --feed appcast.json
+      make-appcast hash    FILE                          print SHA-256 and size
 
-The private key file holds a base64 seed with mode 0600. Never commit it.
-"""
+    The private key file holds a base64 seed with mode 0600. Never commit it.
+    """
 
-func fail(_ m: String) -> Never { FileHandle.standardError.write(Data((m + "\n").utf8)); exit(1) }
+func fail(_ m: String) -> Never {
+    FileHandle.standardError.write(Data((m + "\n").utf8))
+    exit(1)
+}
 func option(_ name: String, in args: [String]) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
     return args[i + 1]

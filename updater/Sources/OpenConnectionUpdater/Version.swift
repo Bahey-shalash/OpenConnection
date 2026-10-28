@@ -20,7 +20,9 @@ public struct Version: Comparable, Hashable, Codable, CustomStringConvertible, S
         if parts.count == 2 {
             guard !parts[1].isEmpty else { return nil }
             prerelease = String(parts[1])
-        } else { prerelease = nil }
+        } else {
+            prerelease = nil
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -31,7 +33,8 @@ public struct Version: Comparable, Hashable, Codable, CustomStringConvertible, S
         self = v
     }
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer(); try c.encode(description)
+        var c = encoder.singleValueContainer()
+        try c.encode(description)
     }
 
     public var description: String {

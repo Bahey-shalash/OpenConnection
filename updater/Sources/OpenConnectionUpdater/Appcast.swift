@@ -18,11 +18,18 @@ public struct AppcastItem: Codable, Equatable, Sendable {
     /// Exact byte size of the downloaded file.
     public var size: Int64
 
-    public init(version: Version, build: Int, channel: Channel, minimumOS: Version,
-                releaseNotesURL: URL, downloadURL: URL, sha256: String, size: Int64) {
-        self.version = version; self.build = build; self.channel = channel; self.minimumOS = minimumOS
-        self.releaseNotesURL = releaseNotesURL; self.downloadURL = downloadURL
-        self.sha256 = sha256.lowercased(); self.size = size
+    public init(
+        version: Version, build: Int, channel: Channel, minimumOS: Version,
+        releaseNotesURL: URL, downloadURL: URL, sha256: String, size: Int64
+    ) {
+        self.version = version
+        self.build = build
+        self.channel = channel
+        self.minimumOS = minimumOS
+        self.releaseNotesURL = releaseNotesURL
+        self.downloadURL = downloadURL
+        self.sha256 = sha256.lowercased()
+        self.size = size
     }
 }
 
@@ -34,15 +41,21 @@ public struct Appcast: Codable, Equatable, Sendable {
     public var items: [AppcastItem]
 
     public init(generatedAt: Date, items: [AppcastItem], schema: Int = Appcast.currentSchema) {
-        self.schema = schema; self.generatedAt = generatedAt; self.items = items
+        self.schema = schema
+        self.generatedAt = generatedAt
+        self.items = items
     }
 
     static func makeEncoder() -> JSONEncoder {
-        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        e.dateEncodingStrategy = .iso8601; return e
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        e.dateEncodingStrategy = .iso8601
+        return e
     }
     static func makeDecoder() -> JSONDecoder {
-        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
     }
 
     /// Structural checks that do not depend on the network: HTTPS everywhere, sane hash, sizes.
@@ -65,7 +78,10 @@ public struct SignedAppcast: Codable, Equatable, Sendable {
     public var payload: String
     /// Base64 Ed25519 signature over the decoded payload bytes.
     public var signature: String
-    public init(payload: String, signature: String) { self.payload = payload; self.signature = signature }
+    public init(payload: String, signature: String) {
+        self.payload = payload
+        self.signature = signature
+    }
 }
 
 /// Public key pinned in the app. Construct from the base64 text printed by `make-appcast keygen`.
@@ -73,7 +89,8 @@ public struct PinnedKey: Sendable {
     public let key: Curve25519.Signing.PublicKey
     public init(base64: String) throws {
         guard let d = Data(base64Encoded: base64.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let k = try? Curve25519.Signing.PublicKey(rawRepresentation: d) else {
+            let k = try? Curve25519.Signing.PublicKey(rawRepresentation: d)
+        else {
             throw UpdateError.malformedFeed("bad pinned public key")
         }
         key = k
@@ -90,7 +107,8 @@ public enum AppcastSigner {
     }
 
     public static func encode(_ signed: SignedAppcast) throws -> Data {
-        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try e.encode(signed)
     }
 }
@@ -99,8 +117,9 @@ public enum AppcastVerifier {
     /// Decodes the envelope, checks the Ed25519 signature first, and only then parses the payload.
     public static func verify(_ data: Data, pinned: PinnedKey) throws -> Appcast {
         guard let env = try? JSONDecoder().decode(SignedAppcast.self, from: data),
-              let payload = Data(base64Encoded: env.payload),
-              let sig = Data(base64Encoded: env.signature) else {
+            let payload = Data(base64Encoded: env.payload),
+            let sig = Data(base64Encoded: env.signature)
+        else {
             throw UpdateError.malformedFeed("envelope")
         }
         guard pinned.key.isValidSignature(sig, for: payload) else { throw UpdateError.invalidFeedSignature }

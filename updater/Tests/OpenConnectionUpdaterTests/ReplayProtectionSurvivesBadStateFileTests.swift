@@ -28,11 +28,13 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
 
     /// A fresh store and controller each time, as after a relaunch.
     func controller() -> UpdateController {
-        let cfg = UpdaterConfiguration(feedURL: feedURL, publicKey: PinnedKey(key.publicKey), allowedHosts: ["updates.example.org"],
-                                       runningApp: running, currentVersion: Version("1.0")!, currentBuild: 10, operatingSystem: Version("15.4")!,
-                                       stagingRoot: root.appendingPathComponent("staging"), backupDirectory: root.appendingPathComponent("backup"))
-        return UpdateController(configuration: cfg, store: FilePreferencesStore(url: stateFile), session: StubURLProtocol.session(),
-                                verifier: FakeVerifier(), now: { Date(timeIntervalSince1970: 1_800_000_100) })
+        let cfg = UpdaterConfiguration(
+            feedURL: feedURL, publicKey: PinnedKey(key.publicKey), allowedHosts: ["updates.example.org"],
+            runningApp: running, currentVersion: Version("1.0")!, currentBuild: 10, operatingSystem: Version("15.4")!,
+            stagingRoot: root.appendingPathComponent("staging"), backupDirectory: root.appendingPathComponent("backup"))
+        return UpdateController(
+            configuration: cfg, store: FilePreferencesStore(url: stateFile), session: StubURLProtocol.session(),
+            verifier: FakeVerifier(), now: { Date(timeIntervalSince1970: 1_800_000_100) })
     }
     func serveFeed(date: Date, build: Int = 20) {
         let version = build == 20 ? "2.0" : "1.\(build - 10)"
@@ -47,17 +49,21 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
     func testReplayedOlderFeedRefusedAfterRelaunch() async throws {
         try await acceptNewerFeed()
         serveFeed(date: older, build: 15)
-        do { _ = try await controller().checkForUpdate(force: true); XCTFail("older feed accepted") }
-        catch { XCTAssertEqual(error as? UpdateError, .staleFeed) }
+        do {
+            _ = try await controller().checkForUpdate(force: true)
+            XCTFail("older feed accepted")
+        } catch { XCTAssertEqual(error as? UpdateError, .staleFeed) }
     }
 
     func testCorruptStateFileRefusesCheckInsteadOfAcceptingOlderFeed() async throws {
         try await acceptNewerFeed()
-        try Data("{\"newestFeedDate\": tru".utf8).write(to: stateFile)   // truncated
+        try Data("{\"newestFeedDate\": tru".utf8).write(to: stateFile)  // truncated
         StubURLProtocol.reset()
         serveFeed(date: older, build: 15)
-        do { _ = try await controller().checkForUpdate(force: true); XCTFail("older feed accepted") }
-        catch { guard case .preferencesUnreadable = error as? UpdateError else { return XCTFail("\(error)") } }
+        do {
+            _ = try await controller().checkForUpdate(force: true)
+            XCTFail("older feed accepted")
+        } catch { guard case .preferencesUnreadable = error as? UpdateError else { return XCTFail("\(error)") } }
         XCTAssertTrue(StubURLProtocol.requested.isEmpty, "no feed is fetched while the state is unknown")
     }
 
@@ -65,8 +71,10 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
         try await acceptNewerFeed()
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: stateFile.path)
         serveFeed(date: older, build: 15)
-        do { _ = try await controller().checkForUpdate(force: true); XCTFail("older feed accepted") }
-        catch { guard case .preferencesUnreadable = error as? UpdateError else { return XCTFail("\(error)") } }
+        do {
+            _ = try await controller().checkForUpdate(force: true)
+            XCTFail("older feed accepted")
+        } catch { guard case .preferencesUnreadable = error as? UpdateError else { return XCTFail("\(error)") } }
     }
 
     func testUnreadableStateFileIsNeverOverwrittenWithDefaults() async throws {
@@ -84,10 +92,12 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
     func testFeedDateThatCannotBeSavedIsNotOffered() async throws {
         try await acceptNewerFeed()
         let saved = try Data(contentsOf: stateFile)
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: stateDir.path)   // atomic write cannot create its temp file
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: stateDir.path)  // atomic write cannot create its temp file
         serveFeed(date: newer.addingTimeInterval(60), build: 30)
-        do { _ = try await controller().checkForUpdate(force: true); XCTFail("offer returned without saving the feed date") }
-        catch { guard case .preferencesUnwritable = error as? UpdateError else { return XCTFail("\(error)") } }
+        do {
+            _ = try await controller().checkForUpdate(force: true)
+            XCTFail("offer returned without saving the feed date")
+        } catch { guard case .preferencesUnwritable = error as? UpdateError else { return XCTFail("\(error)") } }
         XCTAssertEqual(try Data(contentsOf: stateFile), saved)
     }
 

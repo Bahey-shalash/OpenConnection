@@ -12,7 +12,9 @@ public struct DittoUnarchiver: Unarchiver {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         p.arguments = ["-x", "-k", archive.path, destination.path]
-        let err = Pipe(); p.standardError = err; p.standardOutput = FileHandle.nullDevice
+        let err = Pipe()
+        p.standardError = err
+        p.standardOutput = FileHandle.nullDevice
         do { try p.run() } catch { throw UpdateError.unarchiveFailed("\(error)") }
         p.waitUntilExit()
         guard p.terminationStatus == 0 else {

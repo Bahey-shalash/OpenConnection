@@ -22,7 +22,8 @@ final class FeedTests: XCTestCase {
         var env = try JSONDecoder().decode(SignedAppcast.self, from: Fixture.feedData([Fixture.item()], key: key))
         var payload = Data(base64Encoded: env.payload)!
         let text = String(data: payload, encoding: .utf8)!.replacingOccurrences(of: "OpenConnection-2.0.zip", with: "Evil-2.0.zip")
-        payload = Data(text.utf8); env.payload = payload.base64EncodedString()
+        payload = Data(text.utf8)
+        env.payload = payload.base64EncodedString()
         let data = try JSONEncoder().encode(env)
         XCTAssertThrowsError(try AppcastVerifier.verify(data, pinned: PinnedKey(key.publicKey))) { XCTAssertEqual($0 as? UpdateError, .invalidFeedSignature) }
     }
@@ -32,7 +33,8 @@ final class FeedTests: XCTestCase {
     }
 
     func testSigningRefusesHTTPDownloadURL() {
-        var item = Fixture.item(); item.downloadURL = URL(string: "http://updates.example.org/x.zip")!
+        var item = Fixture.item()
+        item.downloadURL = URL(string: "http://updates.example.org/x.zip")!
         XCTAssertThrowsError(try AppcastSigner.sign(Appcast(generatedAt: Date(), items: [item]), with: key))
     }
 
@@ -49,18 +51,21 @@ final class FeedTests: XCTestCase {
     }
 
     func testFeedBuilderHashesArchive() throws {
-        let dir = Fixture.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = Fixture.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         try Data("hello".utf8).write(to: dir.appendingPathComponent("a.zip"))
-        let input = FeedBuilder.Input(version: Version("1.1")!, build: 11, channel: .beta, minimumOS: Version("15.4")!,
-                                      releaseNotesURL: URL(string: "https://x.example/n")!, downloadURL: URL(string: "https://x.example/a.zip")!,
-                                      sha256: nil, size: nil, archive: "a.zip")
+        let input = FeedBuilder.Input(
+            version: Version("1.1")!, build: 11, channel: .beta, minimumOS: Version("15.4")!,
+            releaseNotesURL: URL(string: "https://x.example/n")!, downloadURL: URL(string: "https://x.example/a.zip")!,
+            sha256: nil, size: nil, archive: "a.zip")
         let cast = try FeedBuilder.build(inputs: [input], relativeTo: dir, generatedAt: Date())
         XCTAssertEqual(cast.items[0].sha256, Fixture.sha(Data("hello".utf8)))
         XCTAssertEqual(cast.items[0].size, 5)
     }
 
     func testPrivateKeyFilePermissionsEnforced() throws {
-        let dir = Fixture.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = Fixture.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         let f = dir.appendingPathComponent("k.key")
         try FeedBuilder.writePrivateKey(key, to: f)
         XCTAssertEqual(try FeedBuilder.loadPrivateKey(at: f).publicKey.rawRepresentation, key.publicKey.rawRepresentation)

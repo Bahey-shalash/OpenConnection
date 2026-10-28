@@ -26,17 +26,27 @@ public struct UpdaterConfiguration {
     public var backupDirectory: URL
     public var limits = NetworkLimits()
 
-    public init(feedURL: URL, publicKey: PinnedKey, allowedHosts: Set<String> = [], runningApp: URL,
-                currentVersion: Version, currentBuild: Int, operatingSystem: Version,
-                stagingRoot: URL, backupDirectory: URL) {
-        self.feedURL = feedURL; self.publicKey = publicKey; self.allowedHosts = Set(allowedHosts.map { $0.lowercased() })
-        self.runningApp = runningApp; self.currentVersion = currentVersion; self.currentBuild = currentBuild
-        self.operatingSystem = operatingSystem; self.stagingRoot = stagingRoot; self.backupDirectory = backupDirectory
+    public init(
+        feedURL: URL, publicKey: PinnedKey, allowedHosts: Set<String> = [], runningApp: URL,
+        currentVersion: Version, currentBuild: Int, operatingSystem: Version,
+        stagingRoot: URL, backupDirectory: URL
+    ) {
+        self.feedURL = feedURL
+        self.publicKey = publicKey
+        self.allowedHosts = Set(allowedHosts.map { $0.lowercased() })
+        self.runningApp = runningApp
+        self.currentVersion = currentVersion
+        self.currentBuild = currentBuild
+        self.operatingSystem = operatingSystem
+        self.stagingRoot = stagingRoot
+        self.backupDirectory = backupDirectory
     }
 
     /// Reads version, build and OS from the running bundle and ProcessInfo.
-    public static func forRunningApp(_ app: URL, feedURL: URL, publicKey: PinnedKey, allowedHosts: Set<String>,
-                                     stagingRoot: URL, backupDirectory: URL) throws -> UpdaterConfiguration {
+    public static func forRunningApp(
+        _ app: URL, feedURL: URL, publicKey: PinnedKey, allowedHosts: Set<String>,
+        stagingRoot: URL, backupDirectory: URL
+    ) throws -> UpdaterConfiguration {
         let info = try BundleInfo.read(from: app)
         let os = ProcessInfo.processInfo.operatingSystemVersion
         return UpdaterConfiguration(
@@ -57,15 +67,20 @@ public final class UpdateController {
     private let installer: AtomicInstaller
     private let now: () -> Date
 
-    public init(configuration: UpdaterConfiguration, store: PreferencesStore,
-                session: URLSession = URLSession(configuration: .ephemeral),
-                verifier: BundleVerifier = SecurityBundleVerifier(),
-                unarchiver: Unarchiver = DittoUnarchiver(),
-                fileOps: InstallFileOps = DefaultInstallFileOps(),
-                now: @escaping () -> Date = Date.init) {
-        self.configuration = configuration; self.store = store
+    public init(
+        configuration: UpdaterConfiguration, store: PreferencesStore,
+        session: URLSession = URLSession(configuration: .ephemeral),
+        verifier: BundleVerifier = SecurityBundleVerifier(),
+        unarchiver: Unarchiver = DittoUnarchiver(),
+        fileOps: InstallFileOps = DefaultInstallFileOps(),
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.configuration = configuration
+        self.store = store
         self.client = HTTPSClient(session: session, allowedHosts: configuration.allowedHosts, limits: configuration.limits)
-        self.verifier = verifier; self.unarchiver = unarchiver; self.now = now
+        self.verifier = verifier
+        self.unarchiver = unarchiver
+        self.now = now
         self.installer = AtomicInstaller(backupDirectory: configuration.backupDirectory, ops: fileOps)
     }
 
@@ -81,12 +96,14 @@ public final class UpdateController {
             let cast = try AppcastVerifier.verify(data, pinned: configuration.publicKey)
             if let newest = prefs.newestFeedDate, cast.generatedAt < newest { throw UpdateError.staleFeed }
             prefs.newestFeedDate = cast.generatedAt
-            prefs.lastCheck = now(); prefs.lastCheckFailed = false
-            try store.saveOrThrow(prefs)   // the newer feed date must be on disk before its offer is used
+            prefs.lastCheck = now()
+            prefs.lastCheckFailed = false
+            try store.saveOrThrow(prefs)  // the newer feed date must be on disk before its offer is used
             if let item = select(from: cast, prefs: prefs, ignoreSkipped: force) { return .available(item) }
             return .upToDate
         } catch {
-            prefs.lastCheck = now(); prefs.lastCheckFailed = true
+            prefs.lastCheck = now()
+            prefs.lastCheckFailed = true
             store.save(prefs)
             throw error
         }
@@ -155,11 +172,12 @@ public final class UpdateController {
     /// Puts the kept previous version back. The backup gets the same identity and signature admission as an update,
     /// before the swap and again on the installed copy; a refused backup leaves the installed app untouched.
     public func rollbackToPrevious(over target: URL? = nil) throws -> InstallReceipt {
-        try installer.restorePrevious(over: target ?? configuration.runningApp,
-                                      admit: { [self] in try requireSameAppAndSigner($0) },
-                                      postInstallCheck: { [verifier, configuration] installed in
-                                          try verifier.verify(candidate: installed, runningApp: configuration.runningApp)
-                                      })
+        try installer.restorePrevious(
+            over: target ?? configuration.runningApp,
+            admit: { [self] in try requireSameAppAndSigner($0) },
+            postInstallCheck: { [verifier, configuration] installed in
+                try verifier.verify(candidate: installed, runningApp: configuration.runningApp)
+            })
     }
 
     // MARK: Admission

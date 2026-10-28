@@ -17,22 +17,30 @@ public enum FeedBuilder {
     }
 
     public static func sha256Hex(of file: URL) throws -> (hex: String, size: Int64) {
-        let h = try FileHandle(forReadingFrom: file); defer { try? h.close() }
-        var hasher = SHA256(); var total: Int64 = 0
-        while let d = try h.read(upToCount: 1 << 20), !d.isEmpty { hasher.update(data: d); total += Int64(d.count) }
+        let h = try FileHandle(forReadingFrom: file)
+        defer { try? h.close() }
+        var hasher = SHA256()
+        var total: Int64 = 0
+        while let d = try h.read(upToCount: 1 << 20), !d.isEmpty {
+            hasher.update(data: d)
+            total += Int64(d.count)
+        }
         return (hasher.finalize().map { String(format: "%02x", $0) }.joined(), total)
     }
 
     public static func build(inputs: [Input], relativeTo base: URL, generatedAt: Date) throws -> Appcast {
         let items: [AppcastItem] = try inputs.map { i in
-            var sha = i.sha256, size = i.size
+            var sha = i.sha256
+            var size = i.size
             if let a = i.archive {
                 let r = try sha256Hex(of: (a.hasPrefix("/") ? URL(fileURLWithPath: a) : base.appendingPathComponent(a)))
-                sha = r.hex; size = r.size
+                sha = r.hex
+                size = r.size
             }
             guard let sha, let size else { throw UpdateError.malformedFeed("item \(i.version) needs sha256+size or an archive") }
-            return AppcastItem(version: i.version, build: i.build, channel: i.channel, minimumOS: i.minimumOS,
-                               releaseNotesURL: i.releaseNotesURL, downloadURL: i.downloadURL, sha256: sha, size: size)
+            return AppcastItem(
+                version: i.version, build: i.build, channel: i.channel, minimumOS: i.minimumOS,
+                releaseNotesURL: i.releaseNotesURL, downloadURL: i.downloadURL, sha256: sha, size: size)
         }
         return Appcast(generatedAt: generatedAt, items: items)
     }
@@ -62,7 +70,7 @@ public enum FeedBuilder {
             try handle.write(contentsOf: Data((key.rawRepresentation.base64EncodedString() + "\n").utf8))
             try handle.close()
         } catch {
-            try? FileManager.default.removeItem(at: url)   // only the file created above
+            try? FileManager.default.removeItem(at: url)  // only the file created above
             throw UpdateError.malformedFeed("cannot write \(url.path): \(error)")
         }
     }

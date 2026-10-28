@@ -5,11 +5,15 @@ import CryptoKit
 final class RedirectGuard: NSObject, URLSessionTaskDelegate {
     let hosts: Set<String>
     init(hosts: Set<String>) { self.hosts = hosts }
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
         if let url = request.url, (try? URLPolicy.requireAllowed(url, hosts: hosts)) != nil {
             completionHandler(request)
-        } else { completionHandler(nil) }
+        } else {
+            completionHandler(nil)
+        }
     }
 }
 
@@ -54,8 +58,15 @@ struct HTTPSClient {
         defer { try? handle.close() }
         var hasher = SHA256()
         var total: Int64 = 0
-        var chunk = Data(); chunk.reserveCapacity(65536)
-        func flush() throws { if !chunk.isEmpty { hasher.update(data: chunk); try handle.write(contentsOf: chunk); chunk.removeAll(keepingCapacity: true) } }
+        var chunk = Data()
+        chunk.reserveCapacity(65536)
+        func flush() throws {
+            if !chunk.isEmpty {
+                hasher.update(data: chunk)
+                try handle.write(contentsOf: chunk)
+                chunk.removeAll(keepingCapacity: true)
+            }
+        }
         for try await b in bytes {
             total += 1
             if total > limit { throw UpdateError.oversize(limit: limit) }

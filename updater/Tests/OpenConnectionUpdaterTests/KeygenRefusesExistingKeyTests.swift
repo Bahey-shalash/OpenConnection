@@ -5,7 +5,8 @@ import CryptoKit
 /// BUG-UPD-01: `make-appcast keygen` must never replace the release signing key.
 final class KeygenRefusesExistingKeyTests: XCTestCase {
     func testKeygenRefusesExistingKeyFileAndLeavesItUnchanged() throws {
-        let dir = Fixture.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = Fixture.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         let f = dir.appendingPathComponent("release.key")
         let original = Curve25519.Signing.PrivateKey()
         try FeedBuilder.writePrivateKey(original, to: f)
@@ -20,7 +21,8 @@ final class KeygenRefusesExistingKeyTests: XCTestCase {
     }
 
     func testKeygenRefusesAnyExistingFileEvenIfNotAKey() throws {
-        let dir = Fixture.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = Fixture.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         let f = dir.appendingPathComponent("notes.txt")
         try Data("keep me".utf8).write(to: f)
         XCTAssertThrowsError(try FeedBuilder.writePrivateKey(Curve25519.Signing.PrivateKey(), to: f))
@@ -28,7 +30,8 @@ final class KeygenRefusesExistingKeyTests: XCTestCase {
     }
 
     func testKeygenCreatesNewKeyOwnerOnly() throws {
-        let dir = Fixture.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = Fixture.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
         let f = dir.appendingPathComponent("new.key")
         try FeedBuilder.writePrivateKey(Curve25519.Signing.PrivateKey(), to: f)
         let mode = try FileManager.default.attributesOfItem(atPath: f.path)[.posixPermissions] as? Int

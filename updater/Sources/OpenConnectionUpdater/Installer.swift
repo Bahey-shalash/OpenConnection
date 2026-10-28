@@ -37,7 +37,9 @@ public struct AtomicInstaller {
     public let keep: Int
 
     public init(backupDirectory: URL, ops: InstallFileOps = DefaultInstallFileOps(), keep: Int = 1) {
-        self.backupDirectory = backupDirectory; self.ops = ops; self.keep = max(1, keep)
+        self.backupDirectory = backupDirectory
+        self.ops = ops
+        self.keep = max(1, keep)
     }
 
     func backupURL(for info: BundleInfo, name: String) -> URL {
@@ -87,8 +89,10 @@ public struct AtomicInstaller {
     }
 
     /// Post-install check, then retire the old copy into the backup folder. Rolls back on failure.
-    private func finish(previous: BundleInfo, incoming: BundleInfo, target: URL, backup: URL, name: String,
-                        check: (URL) throws -> Void, oldLocation: URL?) throws {
+    private func finish(
+        previous: BundleInfo, incoming: BundleInfo, target: URL, backup: URL, name: String,
+        check: (URL) throws -> Void, oldLocation: URL?
+    ) throws {
         do {
             let now = try BundleInfo.read(from: target)
             guard now == incoming else { throw UpdateError.bundleMismatch("installed bundle differs from the verified one") }
@@ -100,12 +104,17 @@ public struct AtomicInstaller {
         } catch {
             // Roll back: put the previous bundle back at the target.
             if let old = oldLocation {
-                do { try ops.swap(old, target); try? ops.remove(old) }
-                catch { throw UpdateError.installFailed("rollback swap failed: \(error); previous version is at \(old.path)") }
+                do {
+                    try ops.swap(old, target)
+                    try? ops.remove(old)
+                } catch { throw UpdateError.installFailed("rollback swap failed: \(error); previous version is at \(old.path)") }
             } else {
                 let failed = target.deletingLastPathComponent().appendingPathComponent(".\(name).oc-failed")
-                do { try ops.move(target, to: failed); try ops.move(backup, to: target); try? ops.remove(failed) }
-                catch { throw UpdateError.installFailed("rollback failed: \(error); previous version is at \(backup.path)") }
+                do {
+                    try ops.move(target, to: failed)
+                    try ops.move(backup, to: target)
+                    try? ops.remove(failed)
+                } catch { throw UpdateError.installFailed("rollback failed: \(error); previous version is at \(backup.path)") }
             }
             throw UpdateError.rolledBack("\(error)")
         }
@@ -127,8 +136,10 @@ public struct AtomicInstaller {
     /// Restores the kept previous version over `target` (the user-triggered "go back").
     /// - Parameter admit: runs on the backup bundle before anything is swapped; throwing refuses the restore and puts the
     ///   backup back. Required, because the backup folder is user-writable and needs the same admission as an update.
-    public func restorePrevious(over target: URL, admit: (URL) throws -> Void,
-                                postInstallCheck: (URL) throws -> Void = { _ in }) throws -> InstallReceipt {
+    public func restorePrevious(
+        over target: URL, admit: (URL) throws -> Void,
+        postInstallCheck: (URL) throws -> Void = { _ in }
+    ) throws -> InstallReceipt {
         let name = target.deletingPathExtension().lastPathComponent
         let all = (try? FileManager.default.contentsOfDirectory(at: backupDirectory, includingPropertiesForKeys: nil)) ?? []
         let candidates = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
@@ -141,6 +152,9 @@ public struct AtomicInstaller {
         do {
             try admit(staging)
             return try install(new: staging, over: target, postInstallCheck: postInstallCheck)
-        } catch { try? ops.move(staging, to: latest); throw error }
+        } catch {
+            try? ops.move(staging, to: latest)
+            throw error
+        }
     }
 }

@@ -67,13 +67,15 @@ public final class FilePreferencesStore: PreferencesStore {
         } catch {
             throw UpdateError.preferencesUnreadable("\(url.path): \(error.localizedDescription)")
         }
-        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
-        do { return try dec.decode(UpdatePreferences.self, from: d) }
-        catch { throw UpdateError.preferencesUnreadable("\(url.path): \(error)") }
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        do { return try dec.decode(UpdatePreferences.self, from: d) } catch { throw UpdateError.preferencesUnreadable("\(url.path): \(error)") }
     }
 
     public func saveOrThrow(_ p: UpdatePreferences) throws {
-        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {
             let d = try enc.encode(p)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
