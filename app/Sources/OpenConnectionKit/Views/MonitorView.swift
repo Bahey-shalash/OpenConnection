@@ -84,7 +84,10 @@ public struct MonitorWindowView: View {
             Button("Cancel", role: .cancel) { monitor.pendingHide = nil }
         } message: {
             Text(
-                "Current history keeps aggregated traffic but loses the application, destination and per-connection details. Older backups may still contain them."
+                """
+                Current history keeps aggregated traffic but loses the application, destination and per-connection details. Older backups may still \
+                contain them.
+                """
             )
         }
         .onChange(of: rows.first?.id, initial: true) { _, first in
@@ -693,7 +696,10 @@ public struct MonitorWindowView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                             Text(
-                                "\([r.transport?.uppercased(), r.direction?.rawValue, r.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")) · \(r.lastSeen.formatted(date: .omitted, time: .shortened))"
+                                """
+                                \([r.transport?.uppercased(), r.direction?.rawValue, r.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")) · \
+                                \(r.lastSeen.formatted(date: .omitted, time: .shortened))
+                                """
                             ).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
                             if r.host == nil, let a = r.assertedHostname { Text("App claims \(a) (unverified)").font(.caption).foregroundStyle(.orange) }
                         }.padding(.top, 2)
@@ -1079,7 +1085,10 @@ private struct TrafficChart: View {
             .accessibilityLabel("Traffic chart")
             .accessibilityValue(
                 Text(
-                    "Sent \(ByteFormat.string(points.reduce(0) { $0 + $1.sent }, bits: bits)), received \(ByteFormat.string(points.reduce(0) { $0 + $1.received }, bits: bits))"
+                    """
+                    Sent \(ByteFormat.string(points.reduce(0) { $0 + $1.sent }, bits: bits)), received \
+                    \(ByteFormat.string(points.reduce(0) { $0 + $1.received }, bits: bits))
+                    """
                 ))
         }
     }

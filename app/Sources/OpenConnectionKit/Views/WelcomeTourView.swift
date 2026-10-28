@@ -204,7 +204,10 @@ struct WelcomeTourView: View {
             AppTile(size: 128, badge: "checkmark.circle.fill")
             Text("Ready to go!").font(.system(size: 34, weight: .bold))
             Text(
-                "Rules you make appear in the list on the left. New ones can wait under Unapproved until you have looked at them. Live filtering also needs the filter extension to be installed, which you do under Install and Activate."
+                """
+                Rules you make appear in the list on the left. New ones can wait under Unapproved until you have looked at them. Live filtering also \
+                needs the filter extension to be installed, which you do under Install and Activate.
+                """
             )
             .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 460)
         }.padding(24)

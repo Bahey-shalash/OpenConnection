@@ -635,7 +635,10 @@ struct RulesContentView: View {
                 Label("No rules yet", systemImage: "list.bullet.rectangle")
             } description: {
                 Text(
-                    "Rules decide which programs may connect to which servers. Create one, answer a connection alert, or load a small synthetic example set to explore the interface."
+                    """
+                    Rules decide which programs may connect to which servers. Create one, answer a connection alert, or load a small synthetic example \
+                    set to explore the interface.
+                    """
                 )
             } actions: {
                 Button("New Rule") { showingNew = true }.buttonStyle(.borderedProminent).disabled(store.editingLocked)

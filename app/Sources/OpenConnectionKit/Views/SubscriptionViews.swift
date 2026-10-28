@@ -208,7 +208,10 @@ struct AddSubscriptionSheet: View {
             Picker("Update", selection: $interval) { ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0) } }
             Text(
                 verbatim: tr(
-                    "The list is downloaded from its address when you add it, and again only when you choose Update Now or on the schedule you pick. Each download contacts that server."
+                    """
+                    The list is downloaded from its address when you add it, and again only when you choose Update Now or on the schedule you pick. Each \
+                    download contacts that server.
+                    """
                 )
             ).font(.caption).foregroundStyle(.secondary)
             Toggle("Disable new allow rules so I can review them", isOn: $disableAllow)

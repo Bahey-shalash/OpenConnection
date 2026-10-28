@@ -49,7 +49,10 @@ struct ActivationView: View {
                     title: "Install and Activate", subtitle: String(localized: "\(requiredActive) of \(requiredTotal) required components active"),
                     symbol: "shield.lefthalf.filled", tint: activation.canRunFilter ? Theme.allow : Theme.ask)
                 Text(
-                    "Filtering needs a signed network extension, a DNS proxy and a background service. Nothing is installed until you press a button, and macOS asks for your approval in System Settings."
+                    """
+                    Filtering needs a signed network extension, a DNS proxy and a background service. Nothing is installed until you press a button, and \
+                    macOS asks for your approval in System Settings.
+                    """
                 ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !(activation.state(.filterExtension).isActive && activation.state(.policyDaemon).isActive) {
                     Banner(text: "The network filter is not active, so rules are saved but no connection is filtered.")
@@ -85,7 +88,10 @@ struct ActivationView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions."
+                """
+                Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are \
+                never left blocked. macOS asks you to approve removing the extensions.
+                """
             )
         }
         .confirmationDialog(
@@ -209,8 +215,15 @@ struct ServicePanel: View {
                         Text(
                             verbatim: tr(
                                 model.store.isRemote
-                                    ? "Connected: rules, groups, profiles and settings are read from and written to the service with revision checks. The local configuration is kept aside and returns when you disconnect. Simulation uses the service's rules while connected."
-                                    : "Not connected: rules, profiles and settings are stored locally in this app. When you connect, the service's configuration replaces them on screen until you disconnect."
+                                    ? """
+                                    Connected: rules, groups, profiles and settings are read from and written to the service with revision checks. The \
+                                    local configuration is kept aside and returns when you disconnect. Simulation uses the service's rules while \
+                                    connected.
+                                    """
+                                    : """
+                                    Not connected: rules, profiles and settings are stored locally in this app. When you connect, the service's \
+                                    configuration replaces them on screen until you disconnect.
+                                    """
                             )
                         ).fixedSize(horizontal: false, vertical: true)
                     } icon: {

@@ -391,7 +391,10 @@ struct MonitorPane: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the monitor's history can reappear. Your rules are not touched."
+                """
+                This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the \
+                monitor's history can reappear. Your rules are not touched.
+                """
             )
         }
     }
@@ -402,7 +405,11 @@ struct MonitorPane: View {
             VStack(alignment: .leading, spacing: 4) {
                 OnOffSwitch(title: "Record destinations", isOn: $store.settings.monitor.recordDestinations)
                 Text(
-                    "Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, connections, data and the verdict. Review it in the Destinations list, where you can block servers for every program. Nothing leaves this Mac."
+                    """
+                    Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, \
+                    connections, data and the verdict. Review it in the Destinations list, where you can block servers for every program. Nothing leaves \
+                    this Mac.
+                    """
                 )
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -679,7 +686,10 @@ struct FilterVerificationSection: View {
                 }
                 ForEach(Array(v.recent.enumerated()), id: \.offset) { _, m in
                     Text(
-                        "\(m.at.formatted(date: .omitted, time: .standard)) · \(FilterVerificationText.kind(m.kind)) · decided \(m.decided?.rawValue ?? "nothing"), reported \(m.reported.rawValue)"
+                        """
+                        \(m.at.formatted(date: .omitted, time: .standard)) · \(FilterVerificationText.kind(m.kind)) · decided \
+                        \(m.decided?.rawValue ?? "nothing"), reported \(m.reported.rawValue)
+                        """
                     ).font(.caption).foregroundStyle(.secondary)
                 }
                 if !v.enabled { Text("Checking is off.").font(.caption).foregroundStyle(.secondary) }

@@ -63,7 +63,10 @@ struct BackupWizardView: View {
             ToolCard {
                 Label {
                     Text(
-                        "Choose a backup file (.lsbackup). Restoring replaces all rules, rule groups and profiles with the contents of the file. A copy of the current configuration is kept first."
+                        """
+                        Choose a backup file (.lsbackup). Restoring replaces all rules, rule groups and profiles with the contents of the file. A copy of \
+                        the current configuration is kept first.
+                        """
                     ).fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "doc.badge.arrow.up")
@@ -96,7 +99,10 @@ struct BackupWizardView: View {
                         Image(systemName: "doc.text")
                     }
                     Text(
-                        "\(r.carriedRuleCount) of \(r.sourceRuleCount) rules, \(preview.configuration.profiles.count) profiles and \((preview.configuration.policy.groups ?? []).count) rule groups can be restored."
+                        """
+                        \(r.carriedRuleCount) of \(r.sourceRuleCount) rules, \(preview.configuration.profiles.count) profiles and \
+                        \((preview.configuration.policy.groups ?? []).count) rule groups can be restored.
+                        """
                     ).fixedSize(horizontal: false, vertical: true)
                     if let m = r.versionMismatch {
                         ToolNote(

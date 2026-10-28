@@ -154,7 +154,10 @@ struct DestinationsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the monitor's history can reappear. Your rules are not touched."
+                """
+                This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the \
+                monitor's history can reappear. Your rules are not touched.
+                """
             )
         }
         .errorAlert($error)
@@ -302,7 +305,11 @@ struct DestinationsView: View {
             let recording = store.settings.monitor.recordDestinations
             Text(
                 verbatim: tr(
-                    "Every program and server it connects to is recorded here and in the file destinations.csv in your Library folder: when it was first and last seen, how many connections, how much data and the verdict. Nothing is sent anywhere. Review the list, then block a server for every program, block it for one program, or allow it in a profile."
+                    """
+                    Every program and server it connects to is recorded here and in the file destinations.csv in your Library folder: when it was first \
+                    and last seen, how many connections, how much data and the verdict. Nothing is sent anywhere. Review the list, then block a server \
+                    for every program, block it for one program, or allow it in a profile.
+                    """
                 )
                     + (recording ? "" : "\n\n" + tr("Recording is off right now.")))
         } actions: {

@@ -81,7 +81,9 @@ struct AlertCardView: View {
             Button("Keep Waiting", role: .cancel) {}
         } message: {
             Text(
-                "\(siblings) more questions from \(request.processName), which has quit. Drop them all, or look at each?"
+                """
+                \(siblings) more questions from \(request.processName), which has quit. Drop them all, or look at each?
+                """
             )
         }
         .confirmationDialog("Turn off identity checks for \(request.processName)?", isPresented: $confirmDisableIdentity, titleVisibility: .visible) {
@@ -231,7 +233,10 @@ struct AlertCardView: View {
                 Text(
                     verbatim: String(
                         localized:
-                            "\(request.transport.title) · \(request.direction.title.lowercased()) · port \(request.remotePort.map(String.init) ?? String(localized: "unknown"))"
+                            """
+                            \(request.transport.title) · \(request.direction.title.lowercased()) · port \
+                            \(request.remotePort.map(String.init) ?? String(localized: "unknown"))
+                            """
                     ))
             }
             GridRow {
