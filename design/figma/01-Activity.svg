@@ -1,0 +1,486 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<rect id="Window" x="0" y="0" width="1440" height="900" rx="14" fill="#1E1E20" fill-opacity="1" stroke="#000000" stroke-width="1"/>
+<circle cx="20" cy="26" r="6" fill="#FF5F57" fill-opacity="1"/>
+<circle cx="40" cy="26" r="6" fill="#FEBC2E" fill-opacity="1"/>
+<circle cx="60" cy="26" r="6" fill="#28C840" fill-opacity="1"/>
+<text x="300" y="31" font-family="Inter" font-size="15" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Activity</text>
+<rect x="470" y="14" width="132" height="26" rx="13" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<circle cx="486" cy="27" r="5" fill="#30D158" fill-opacity="1"/>
+<text x="498" y="31" font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Protected</text>
+<rect x="560" y="16" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="587" cy="27" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="616" y="14" width="186" height="26" rx="8" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="648" y="31" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Ask</text>
+<rect x="679" y="16" width="60" height="22" rx="6" fill="#55555B" fill-opacity="1"/>
+<text x="709" y="31" font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="770" y="31" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Block</text>
+<text x="709" y="54" font-family="Inter" font-size="10" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="middle">for connections no rule covers</text>
+<rect x="816" y="14" width="120" height="26" rx="8" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="828" y="31" font-family="Inter" font-size="12" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Profile: Home</text>
+<path d="M920 24 L924 29 L928 24" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="1110" y="14" width="108" height="26" rx="8" fill="#3A1E1E" fill-opacity="1" stroke="#6B2A2A" stroke-width="1"/>
+<text x="1164" y="31" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#9211;  Block All</text>
+<rect x="1234" y="14" width="190" height="26" rx="8" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="1256" y="31" font-family="Inter" font-size="12" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="start">&#8981;  Search programs, servers</text>
+<line x1="0" y1="64" x2="1440" y2="64" stroke="#3A3A3F" stroke-width="1" stroke-opacity="1"/>
+<rect id="Sidebar" x="0" y="64" width="240" height="836" rx="0" fill="#262629" fill-opacity="1"/>
+<line x1="240" y1="64" x2="240" y2="900" stroke="#3A3A3F" stroke-width="1" stroke-opacity="1"/>
+<text x="18" y="96" font-family="Inter" font-size="11" font-weight="700" fill="#6E6E73" fill-opacity="1" text-anchor="start">Monitor</text>
+<rect x="10" y="108" width="220" height="30" rx="7" fill="#0A84FF" fill-opacity="0.9"/>
+<text x="30" y="128" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">&#9673;</text>
+<text x="46" y="128" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Activity</text>
+<text x="30" y="160" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#8982;</text>
+<text x="46" y="160" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Destinations</text>
+<text x="218" y="160" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">1 284</text>
+<text x="18" y="198" font-family="Inter" font-size="11" font-weight="700" fill="#6E6E73" fill-opacity="1" text-anchor="start">Protection</text>
+<text x="30" y="230" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9776;</text>
+<text x="46" y="230" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Rules</text>
+<text x="218" y="230" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">128</text>
+<text x="30" y="262" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="46" y="262" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Blocklists</text>
+<text x="218" y="262" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">7 on</text>
+<text x="30" y="294" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9678;</text>
+<text x="46" y="294" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">DNS</text>
+<text x="218" y="294" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">Encrypted</text>
+<text x="18" y="332" font-family="Inter" font-size="11" font-weight="700" fill="#6E6E73" fill-opacity="1" text-anchor="start">Setup</text>
+<text x="30" y="364" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9707;</text>
+<text x="46" y="364" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Profiles</text>
+<text x="218" y="364" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">2</text>
+<text x="30" y="396" font-family="Inter" font-size="13" font-weight="600" fill="#30D158" fill-opacity="1" text-anchor="middle">&#9679;</text>
+<text x="46" y="396" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Status</text>
+<text x="218" y="396" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">All running</text>
+<text x="18" y="880" font-family="Inter" font-size="10" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="start">OpenConnection 0.1 &#183; filter, DNS proxy, service running</text>
+<rect x="241" y="64" width="380" height="836" rx="0" fill="#222225" fill-opacity="1"/>
+<rect x="255" y="78" width="40" height="24" rx="12" fill="#0A84FF" fill-opacity="0.9"/>
+<text x="275" y="94" font-family="Inter" font-size="12" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">All</text>
+<rect x="301" y="78" width="72" height="24" rx="12" fill="#2C2C30" fill-opacity="1"/>
+<text x="337" y="94" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Allowed</text>
+<rect x="381" y="78" width="80" height="24" rx="12" fill="#2C2C30" fill-opacity="1"/>
+<text x="421" y="94" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Denied 3</text>
+<rect x="469" y="78" width="76" height="24" rx="12" fill="#2C2C30" fill-opacity="1"/>
+<text x="507" y="94" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Incoming</text>
+<text x="607" y="94" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="end">Last hour &#9662;</text>
+<rect x="247" y="114" width="368" height="28" rx="6" fill="#0A84FF" fill-opacity="0.25"/>
+<path d="M255 124 L259 128 L255 132" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="267" y="118" width="20" height="20" rx="4.6000000000000005" fill="#2F7BD8" fill-opacity="1"/>
+<text x="277.0" y="131.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">V</text>
+<text x="295" y="133" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">VSCodium</text>
+<text x="497" y="133" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">86</text>
+<rect x="505" y="120" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="505.5" y="128.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="509.5" y="125.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="509.5" y="128.0" width="3.0" height="3.5" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="513.5" y="127.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="128.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="123.8" width="3.0" height="4.2" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="128.0" width="3.0" height="5.6" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="521.5" y="126.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="128.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="525.5" y="128.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="125.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="128.0" width="3.0" height="4.9" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="533.5" y="126.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="533.5" y="128.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="537.5" y="127.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="537.5" y="128.0" width="3.0" height="3.5" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="124.5" width="3.0" height="3.5" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="128.0" width="3.0" height="6.3" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="545.5" y="125.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="545.5" y="128.0" width="3.0" height="2.8" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="126.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="128.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="118" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="118" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 124 L576 132 M576 124 L568 132" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 128 L593 132 L599 124" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="247" y="144" width="368" height="28" rx="6" fill="#0A84FF" fill-opacity="0.25"/>
+<path d="M271 154 L275 158 L271 162" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="283" y="148" width="20" height="20" rx="4.6000000000000005" fill="#2F7BD8" fill-opacity="1"/>
+<text x="293.0" y="161.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">V</text>
+<text x="311" y="163" font-family="Inter" font-size="12.5" font-weight="400" fill="#F2F2F7" fill-opacity="1" text-anchor="start">VSCodium via ssh</text>
+<text x="497" y="163" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">12</text>
+<rect x="505" y="150" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="513.5" y="157.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="158.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="155.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="158.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="156.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="158.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="157.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="158.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="156.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="158.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="148" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="148" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 154 L576 162 M576 154 L568 162" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 158 L593 162 L599 154" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M287 184 L291 188 L287 192" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<text x="309" y="193" font-family="Inter" font-size="13" font-weight="600" fill="#66A8FF" fill-opacity="1" text-anchor="middle">&#9677;</text>
+<text x="327" y="193" font-family="Inter" font-size="12.5" font-weight="400" fill="#F2F2F7" fill-opacity="1" text-anchor="start">example.edu</text>
+<text x="497" y="193" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">12</text>
+<rect x="505" y="180" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="513.5" y="187.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="188.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="185.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="188.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="186.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="188.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="187.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="188.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="186.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="188.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="178" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="178" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 184 L576 192 M576 184 L568 192" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 188 L593 192 L599 184" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<text x="325" y="223" font-family="Inter" font-size="13" font-weight="600" fill="#66A8FF" fill-opacity="1" text-anchor="middle">&#9636;</text>
+<text x="343" y="223" font-family="Inter" font-size="12.5" font-weight="400" fill="#F2F2F7" fill-opacity="1" text-anchor="start">vcs.example.edu</text>
+<text x="497" y="223" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">12</text>
+<rect x="505" y="210" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="513.5" y="217.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="218.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="215.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="218.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="216.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="218.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="217.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="218.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="216.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="218.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="208" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="208" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 214 L576 222 M576 214 L568 222" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 218 L593 222 L599 214" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<text x="293" y="253" font-family="Inter" font-size="13" font-weight="600" fill="#66A8FF" fill-opacity="1" text-anchor="middle">&#9677;</text>
+<text x="311" y="253" font-family="Inter" font-size="12.5" font-weight="400" fill="#F2F2F7" fill-opacity="1" text-anchor="start">open-vsx.org</text>
+<text x="497" y="253" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">41</text>
+<rect x="505" y="240" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="505.5" y="247.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="505.5" y="248.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="509.5" y="246.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="509.5" y="248.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="513.5" y="248.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="245.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="248.0" width="3.0" height="4.9" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="521.5" y="247.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="248.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="246.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="248.0" width="3.0" height="3.5" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="533.5" y="247.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="533.5" y="248.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="537.5" y="248.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="245.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="248.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="545.5" y="247.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="545.5" y="248.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="248.0" width="3.0" height="2.8" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="238" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="238" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 244 L576 252 M576 244 L568 252" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 248 L593 252 L599 244" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M255 274 L259 278 L255 282" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="267" y="268" width="20" height="20" rx="4.6000000000000005" fill="#1E88E5" fill-opacity="1"/>
+<text x="277.0" y="281.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">S</text>
+<text x="295" y="283" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Safari</text>
+<text x="497" y="283" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">312</text>
+<rect x="505" y="270" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="505.5" y="275.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="505.5" y="278.0" width="3.0" height="6.3" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="509.5" y="273.8" width="3.0" height="4.2" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="509.5" y="278.0" width="3.0" height="7.0" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="513.5" y="275.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="278.0" width="3.0" height="4.9" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="274.5" width="3.0" height="3.5" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="278.0" width="3.0" height="6.3" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="521.5" y="273.1" width="3.0" height="4.9" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="278.0" width="3.0" height="7.0" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="525.5" y="275.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="525.5" y="278.0" width="3.0" height="5.6" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="276.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="278.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="533.5" y="274.5" width="3.0" height="3.5" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="533.5" y="278.0" width="3.0" height="6.3" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="537.5" y="275.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="537.5" y="278.0" width="3.0" height="4.9" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="273.8" width="3.0" height="4.2" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="278.0" width="3.0" height="7.0" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="545.5" y="275.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="545.5" y="278.0" width="3.0" height="5.6" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="274.5" width="3.0" height="3.5" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="278.0" width="3.0" height="6.3" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="268" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="268" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 274 L576 282 M576 274 L568 282" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 278 L593 282 L599 274" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M255 304 L259 308 L255 312" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="267" y="298" width="20" height="20" rx="4.6000000000000005" fill="#F2542D" fill-opacity="1"/>
+<text x="277.0" y="311.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">B</text>
+<text x="295" y="313" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Brave Browser</text>
+<text x="497" y="313" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">204</text>
+<rect x="505" y="300" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="505.5" y="306.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="505.5" y="308.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="509.5" y="305.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="509.5" y="308.0" width="3.0" height="4.9" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="513.5" y="304.5" width="3.0" height="3.5" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="308.0" width="3.0" height="5.6" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="307.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="308.0" width="3.0" height="2.8" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="521.5" y="305.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="308.0" width="3.0" height="4.9" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="525.5" y="306.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="525.5" y="308.0" width="3.0" height="3.5" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="305.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="308.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="533.5" y="305.2" width="3.0" height="2.8" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="533.5" y="308.0" width="3.0" height="5.6" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="537.5" y="306.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="537.5" y="308.0" width="3.0" height="2.8" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="307.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="308.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="545.5" y="305.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="545.5" y="308.0" width="3.0" height="4.2" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="306.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="308.0" width="3.0" height="3.5" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="298" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="298" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 304 L576 312 M576 304 L568 312" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 308 L593 312 L599 304" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M255 334 L259 338 L255 342" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="267" y="328" width="20" height="20" rx="4.6000000000000005" fill="#3A7BD5" fill-opacity="1"/>
+<text x="277.0" y="341.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">M</text>
+<text x="295" y="343" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Microsoft AutoUpdate</text>
+<text x="497" y="343" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">9</text>
+<rect x="505" y="330" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="509.5" y="337.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="337.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="338.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="537.5" y="337.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="561" y="328" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="561" y="328" width="22" height="20" rx="6" fill="#FF453A" fill-opacity="1"/>
+<path d="M568 334 L576 342 M576 334 L568 342" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 338 L593 342 L599 334" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M255 364 L259 368 L255 372" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="267" y="358" width="20" height="20" rx="4.6000000000000005" fill="#8E8E93" fill-opacity="1"/>
+<text x="277.0" y="371.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle"></text>
+<text x="295" y="373" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">macOS</text>
+<text x="497" y="373" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">1 044</text>
+<rect x="505" y="360" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="505.5" y="367.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="505.5" y="368.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="509.5" y="366.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="509.5" y="368.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="513.5" y="367.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="513.5" y="368.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="366.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="517.5" y="368.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="521.5" y="367.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="521.5" y="368.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="525.5" y="366.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="525.5" y="368.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="529.5" y="367.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="529.5" y="368.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="533.5" y="365.9" width="3.0" height="2.1" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="533.5" y="368.0" width="3.0" height="2.8" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="537.5" y="367.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="537.5" y="368.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="366.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="368.0" width="3.0" height="2.1" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="545.5" y="367.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="545.5" y="368.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="366.6" width="3.0" height="1.4" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="549.5" y="368.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="358" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="358" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 364 L576 372 M576 364 L568 372" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 368 L593 372 L599 364" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M255 394 L259 398 L255 402" fill="none" stroke="#A1A1A6" stroke-width="1.4" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="267" y="388" width="20" height="20" rx="4.6000000000000005" fill="#34C759" fill-opacity="1"/>
+<text x="277.0" y="401.6" font-family="Inter" font-size="11.0" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">M</text>
+<text x="295" y="403" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Messages</text>
+<text x="497" y="403" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">18</text>
+<rect x="505" y="390" width="48" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.06"/>
+<rect x="505.5" y="398.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="509.5" y="397.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="509.5" y="398.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="517.5" y="398.0" width="3.0" height="1.4" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="525.5" y="397.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="525.5" y="398.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="533.5" y="398.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="541.5" y="397.3" width="3.0" height="0.7" rx="0.5" fill="#B98AFF" fill-opacity="1"/>
+<rect x="541.5" y="398.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="549.5" y="398.0" width="3.0" height="0.7" rx="0.5" fill="#66A8FF" fill-opacity="1"/>
+<rect x="561" y="388" width="44" height="20" rx="6" fill="#333338" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<rect x="583" y="388" width="22" height="20" rx="6" fill="#30D158" fill-opacity="1"/>
+<path d="M568 394 L576 402 M576 394 L568 402" fill="none" stroke="#A1A1A6" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M589 398 L593 402 L599 394" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-opacity="1"/>
+<line x1="241" y1="870" x2="621" y2="870" stroke="#3A3A3F" stroke-width="1" stroke-opacity="1"/>
+<text x="255" y="889" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="start">1 284 connections &#183; 6 programs denied today</text>
+<rect x="622" y="65" width="818" height="835" rx="0" fill="#132744" fill-opacity="1"/>
+<path d="M662 160 C782 120 922 140 1002 210 S1142 300 1092 420 S922 520 882 640 S742 760 682 820 L622 820 L622 180 Z" fill="#2E4A3C"/>
+<path d="M1042 150 C1142 110 1262 120 1322 170 S1382 260 1312 300 S1182 280 1122 240 Z" fill="#39563F"/>
+<path d="M952 480 C1042 450 1142 470 1182 560 S1162 720 1092 760 S982 700 962 600 Z" fill="#2E4A3C"/>
+<line x1="622" y1="230" x2="1440" y2="230" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.25" stroke-dasharray="3 5"/>
+<line x1="622" y1="560" x2="1440" y2="560" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.25" stroke-dasharray="3 5"/>
+<path d="M922 330 Q952.0 240 982 300" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round" stroke-opacity="0.35"/>
+<path d="M922 330 Q952.0 240 982 300" fill="none" stroke="#30D158" stroke-width="3" stroke-linecap="round" stroke-opacity="1"/>
+<path d="M922 330 Q1007.0 150 1092 210" fill="none" stroke="#C8DCFF" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.5"/>
+<path d="M922 330 Q1032.0 190 1142 250" fill="none" stroke="#C8DCFF" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.5"/>
+<path d="M922 330 Q1072.0 130 1222 190" fill="none" stroke="#C8DCFF" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.5"/>
+<path d="M922 330 Q832.0 270 742 380" fill="none" stroke="#C8DCFF" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.5"/>
+<path d="M922 330 Q897.0 270 872 470" fill="none" stroke="#C8DCFF" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.5"/>
+<path d="M922 330 Q722 190 612 270" fill="none" stroke="#C8DCFF" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.5"/>
+<path d="M922 330 Q1102 370 1242 420" fill="none" stroke="#FF453A" stroke-width="2.5" stroke-linecap="round" stroke-opacity="1" stroke-dasharray="6 5"/>
+<circle cx="1242" cy="420" r="9" fill="#DDDDDD" fill-opacity="1" stroke="#FF453A" stroke-width="3"/>
+<path d="M1238 416 L1246 424 M1246 416 L1238 424" fill="none" stroke="#FF453A" stroke-width="2" stroke-linecap="round" stroke-opacity="1"/>
+<circle cx="982" cy="300" r="13" fill="#0A84FF" fill-opacity="0.35"/>
+<circle cx="982" cy="300" r="9" fill="#DDDDDD" fill-opacity="1" stroke="#FFFFFF" stroke-width="3"/>
+<rect x="941.0" y="264" width="82" height="22" rx="11" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.5"/>
+<text x="982" y="279" font-family="Inter" font-size="12" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">Lausanne</text>
+<circle cx="1092" cy="210" r="9" fill="#6E87A8" fill-opacity="0.35"/>
+<circle cx="1092" cy="210" r="7" fill="#DDDDDD" fill-opacity="1" stroke="#6E87A8" stroke-width="3"/>
+<rect x="1047.0" y="174" width="90" height="22" rx="11" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.5"/>
+<text x="1092" y="189" font-family="Inter" font-size="12" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">Frankfurt</text>
+<circle cx="1142" cy="250" r="9" fill="#6E87A8" fill-opacity="0.35"/>
+<circle cx="1142" cy="250" r="7" fill="#DDDDDD" fill-opacity="1" stroke="#6E87A8" stroke-width="3"/>
+<circle cx="1222" cy="190" r="9" fill="#6E87A8" fill-opacity="0.35"/>
+<circle cx="1222" cy="190" r="7" fill="#DDDDDD" fill-opacity="1" stroke="#6E87A8" stroke-width="3"/>
+<rect x="1177.0" y="154" width="90" height="22" rx="11" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.5"/>
+<text x="1222" y="169" font-family="Inter" font-size="12" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">Stockholm</text>
+<circle cx="742" cy="380" r="9" fill="#6E87A8" fill-opacity="0.35"/>
+<circle cx="742" cy="380" r="7" fill="#DDDDDD" fill-opacity="1" stroke="#6E87A8" stroke-width="3"/>
+<rect x="709.0" y="344" width="66" height="22" rx="11" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.5"/>
+<text x="742" y="359" font-family="Inter" font-size="12" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">Dublin</text>
+<circle cx="872" cy="470" r="9" fill="#6E87A8" fill-opacity="0.35"/>
+<circle cx="872" cy="470" r="7" fill="#DDDDDD" fill-opacity="1" stroke="#6E87A8" stroke-width="3"/>
+<circle cx="922" cy="330" r="19" fill="#294066" fill-opacity="1" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="922" y="335" font-family="Inter" font-size="14" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">&#9000;</text>
+<rect x="948" y="314" width="124" height="32" rx="7" fill="#000000" fill-opacity="0.55"/>
+<text x="958" y="328" font-family="Inter" font-size="11" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="start">My Location</text>
+<text x="958" y="341" font-family="Inter" font-size="9.5" font-weight="400" fill="#FFFFFF" fill-opacity="0.8" text-anchor="start">Lausanne &#183; Location Services</text>
+<line x1="922" y1="349" x2="922" y2="407" stroke="#30D158" stroke-width="3" stroke-opacity="1"/>
+<rect x="840.5" y="407" width="163" height="26" rx="13" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.6"/>
+<text x="854.5" y="425" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="start">Local Network</text>
+<text x="989.5" y="425" font-family="Inter" font-size="11" font-weight="500" fill="#FFFFFF" fill-opacity="0.75" text-anchor="end">253</text>
+<line x1="922" y1="349" x2="922" y2="459" stroke="#C8DCFF" stroke-width="1.4" stroke-opacity="0.5"/>
+<rect x="840.5" y="459" width="163" height="26" rx="13" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.6"/>
+<text x="854.5" y="477" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="start">Private Relay</text>
+<text x="989.5" y="477" font-family="Inter" font-size="11" font-weight="500" fill="#FFFFFF" fill-opacity="0.75" text-anchor="end">1</text>
+<line x1="922" y1="349" x2="922" y2="511" stroke="#C8DCFF" stroke-width="1.4" stroke-opacity="0.5"/>
+<rect x="827.0" y="511" width="190" height="26" rx="13" fill="#33507A" fill-opacity="1" stroke="#FFFFFF" stroke-width="0.6"/>
+<text x="841.0" y="529" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="start">Unknown Location</text>
+<text x="1003.0" y="529" font-family="Inter" font-size="11" font-weight="500" fill="#FFFFFF" fill-opacity="0.75" text-anchor="end">4</text>
+<rect x="1068" y="750" width="36" height="72" rx="18" fill="#2A2D33" fill-opacity="0.9"/>
+<text x="1086" y="777" font-family="Inter" font-size="18" font-weight="400" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">+</text>
+<text x="1086" y="811" font-family="Inter" font-size="18" font-weight="400" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">&#8722;</text>
+<text x="638" y="886" font-family="Inter" font-size="11" font-weight="600" fill="#FFFFFF" fill-opacity="0.8" text-anchor="start">Maps  Legal</text>
+<text x="1096" y="886" font-family="Inter" font-size="10" font-weight="400" fill="#FFFFFF" fill-opacity="0.7" text-anchor="end">IP Geolocation by DB-IP &#183; CC BY 4.0</text>
+<rect id="Inspector (Liquid Glass)" x="1110" y="76" width="318" height="788" rx="16" fill="#2A2D33" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="0.5"/>
+<rect x="1126" y="92" width="38" height="38" rx="8.74" fill="#2F7BD8" fill-opacity="1"/>
+<text x="1145.0" y="117.84" font-family="Inter" font-size="20.900000000000002" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">V</text>
+<text x="1174" y="109" font-family="Inter" font-size="16" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">VSCodium via ssh</text>
+<text x="1174" y="126" font-family="Inter" font-size="12" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">12 connections &#183; 2 servers</text>
+<rect x="1126" y="146" width="138" height="32" rx="9" fill="#B98AFF" fill-opacity="0.8"/>
+<text x="1138" y="167" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="start">&#8593;  sent</text>
+<text x="1252" y="167" font-family="Inter" font-size="13" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="end">48 KB</text>
+<rect x="1274" y="146" width="138" height="32" rx="9" fill="#66A8FF" fill-opacity="0.8"/>
+<text x="1286" y="167" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="start">&#8595;  received</text>
+<text x="1400" y="167" font-family="Inter" font-size="13" font-weight="700" fill="#FFFFFF" fill-opacity="1" text-anchor="end">1.2 MB</text>
+<rect x="1122" y="194" width="294" height="26" rx="7" fill="#FFFFFF" fill-opacity="0.06"/>
+<path d="M1134 204 L1138 209 L1142 204" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<text x="1150" y="211" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Process</text>
+<text x="1210" y="236" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">Path:</text>
+<text x="1218" y="236" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">/Applications/VSCodium.app</text>
+<text x="1210" y="254" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">Via:</text>
+<text x="1218" y="254" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">/usr/bin/ssh</text>
+<text x="1210" y="272" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">Code ID:</text>
+<text x="1218" y="272" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">com.vscodium &#183; Team C7&#8230;</text>
+<text x="1210" y="290" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">User:</text>
+<text x="1218" y="290" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">sam</text>
+<rect x="1122" y="316" width="294" height="26" rx="7" fill="#FFFFFF" fill-opacity="0.06"/>
+<path d="M1134 326 L1138 331 L1142 326" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<text x="1150" y="333" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Rules</text>
+<circle cx="1140" cy="354" r="4" fill="#30D158" fill-opacity="1"/>
+<text x="1152" y="358" font-family="Inter" font-size="12" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Allow VSCodium via ssh to example.edu</text>
+<rect x="1134" y="368" width="70" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1169" y="384" font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow &#9662;</text>
+<rect x="1212" y="368" width="70" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1247" y="384" font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Deny &#9662;</text>
+<text x="1296" y="384" font-family="Inter" font-size="12" font-weight="500" fill="#0A84FF" fill-opacity="1" text-anchor="start">Show Rules</text>
+<rect x="1122" y="410" width="294" height="26" rx="7" fill="#FFFFFF" fill-opacity="0.06"/>
+<path d="M1134 420 L1138 425 L1142 420" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<text x="1150" y="427" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Code Signature</text>
+<text x="1210" y="452" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">Signed by:</text>
+<text x="1218" y="452" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Developer ID Application: VSCodium</text>
+<text x="1210" y="470" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">Check:</text>
+<text x="1218" y="470" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">VirusTotal &#8599;  (opens the browser)</text>
+<rect x="1122" y="496" width="294" height="26" rx="7" fill="#FFFFFF" fill-opacity="0.06"/>
+<path d="M1134 506 L1138 511 L1142 506" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<text x="1150" y="513" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Traffic</text>
+<rect x="1130.0" y="558.0" width="6" height="0.0" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1130.0" y="560" width="6" height="22.0" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1139.4" y="546.4040816297215" width="6" height="11.595918370278438" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1139.4" y="560" width="6" height="19.3068163615882" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1148.8" y="540.2619048602077" width="6" height="17.738095139792282" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1148.8" y="560" width="6" height="11.886650729099074" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1158.2" y="542.4622314003203" width="6" height="15.537768599679731" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1158.2" y="560" width="6" height="1.556218436689464" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1167.6" y="551.9702132971937" width="6" height="6.029786702806292" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1167.6" y="560" width="6" height="9.155230404037132" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1177.0" y="551.6859019015868" width="6" height="6.314098098413157" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1177.0" y="560" width="6" height="17.62515954203254" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1186.4" y="542.3116360965554" width="6" height="15.688363903444579" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1186.4" y="560" width="6" height="21.779834925209798" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1195.8" y="540.3158529727621" width="6" height="17.684147027237987" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1195.8" y="560" width="6" height="20.60204712039752" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1205.2" y="546.6372005182982" width="6" height="11.362799481701789" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1205.2" y="560" width="6" height="14.380159658999462" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1214.6" y="557.6973497912817" width="6" height="0.30265020871829484" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1214.6" y="560" width="6" height="4.637507587477153" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1224.0" y="546.1742412230618" width="6" height="11.825758776938203" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1224.0" y="560" width="6" height="6.240568080190977" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1233.4" y="540.2129717902139" width="6" height="17.787028209786005" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1233.4" y="560" width="6" height="15.59073503440772" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1242.8" y="542.617219654411" width="6" height="15.382780345589065" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1242.8" y="560" width="6" height="21.12374630630805" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1252.2" y="552.2562294777117" width="6" height="5.743770522288338" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1252.2" y="560" width="6" height="21.48492776601652" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1261.6" y="551.4033756734653" width="6" height="6.596624326534682" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1261.6" y="560" width="6" height="16.585849595552702" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1271.0" y="542.1654763205099" width="6" height="15.834523679490063" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1271.0" y="560" width="6" height="7.6259769923705685" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1280.4" y="540.3748008752763" width="6" height="17.625199124723714" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1280.4" y="560" width="6" height="3.201000743789498" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1289.8" y="546.8735319797333" width="6" height="11.126468020266625" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1289.8" y="560" width="6" height="13.24426185906612" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1299.2" y="557.3947851500195" width="6" height="0.6052148499804605" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1299.2" y="560" width="6" height="20.044865761462894" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1308.6" y="545.9477442804612" width="6" height="12.052255719538818" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1308.6" y="560" width="6" height="21.937787436320328" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1318.0" y="540.1690675974924" width="6" height="17.830932402507667" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1318.0" y="560" width="6" height="18.459573639681953" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1327.4" y="542.7765570394272" width="6" height="15.223442960572816" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1327.4" y="560" width="6" height="10.461812415911837" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1336.8" y="552.5438695785773" width="6" height="5.456130421422672" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1336.8" y="560" width="6" height="0.09736535573711728" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1346.2" y="551.1227144906879" width="6" height="6.877285509312105" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1346.2" y="560" width="6" height="10.63270469256613" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1355.6" y="542.023793395533" width="6" height="15.976206604467052" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1355.6" y="560" width="6" height="18.564787092114827" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1365.0" y="540.4387319015732" width="6" height="17.561268098426837" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1365.0" y="560" width="6" height="21.951562141928775" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1374.4" y="547.1130091966869" width="6" height="10.886990803313115" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1374.4" y="560" width="6" height="19.963829191904317" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1383.8" y="557.0923916194774" width="6" height="0.9076083805226021" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1383.8" y="560" width="6" height="13.088254592817623" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1393.2" y="545.7246548387736" width="6" height="12.275345161226394" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1393.2" y="560" width="6" height="3.0082188005723394" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1402.6" y="540.1302046949537" width="6" height="17.86979530504632" rx="2" fill="#B98AFF" fill-opacity="1"/>
+<rect x="1402.6" y="560" width="6" height="7.808333869351509" rx="2" fill="#66A8FF" fill-opacity="1"/>
+<rect x="1122" y="598" width="294" height="26" rx="7" fill="#FFFFFF" fill-opacity="0.06"/>
+<path d="M1134 608 L1138 613 L1142 608" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<text x="1150" y="615" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Geographic Information</text>
+<text x="1140" y="638" font-family="Inter" font-size="12" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">&#8982;  Lausanne, Switzerland</text>
+<text x="1404" y="638" font-family="Inter" font-size="12" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">12</text>
+</svg>

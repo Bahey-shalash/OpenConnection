@@ -1,0 +1,74 @@
+import Foundation
+import DNSResolver
+import OpenConnectionKit
+#if SWIFT_PACKAGE
+@testable import FilterPlatform   // package checks only; the Xcode targets compile DNSProxySettings.swift directly
+#endif
+
+enum DNSSettingsConversionError: Error, Equatable { case disabled, invalidResolver(String), invalidException(String) }
+
+extension DNSProxySettings {
+    /// Builds proxy settings from the app's DNS settings. With encryption off (`enabled == false`) the proxy still runs, so
+    /// connections can be attributed to the names they were looked up by (host and domain rules need that), but every query
+    /// goes to the system's own resolvers, exactly where it would go without the proxy: `.system`, no exceptions, no overrides.
+    ///
+    /// - A domain exception keeps its scope: `DNSException.profileID == nil` is an all-profiles exception, otherwise it applies only
+    ///   while that profile is active. The optional plain server is its resolver (blank means the system resolver). An invalid
+    ///   exception is rejected loudly instead of being dropped, because dropping a private-name exception would send that name to
+    ///   the public resolver.
+    /// - "Disable in Profile" entries become `.encryptionOff` overrides for those profile ids.
+    /// - `profileResolvers` become per-profile resolver overrides (`.resolver`) with the same endpoint rules as the base resolvers,
+    ///   including `effectiveBootstrap` for DoH, DoT and DoQ. A profile that is both disabled and has its own resolver is rejected.
+    /// - `activeProfile` is the profile active now; the host converts again when it changes.
+    init(appSettings: DNSSettings, activeProfile: String? = nil) throws {
+        guard appSettings.enabled else { self.init(source: .system); self.activeProfile = activeProfile; return }
+        let secondary = try appSettings.secondary.map(Self.endpoint)
+        self.init(source: .explicit(primary: try Self.endpoint(appSettings.primary), secondary: secondary))
+        for exception in appSettings.exceptions {
+            let server = exception.plainServer.trimmingCharacters(in: .whitespaces)
+            do { exceptions.append(try DNSExceptionRule(domain: exception.domain, server: server.isEmpty ? nil : server, profile: exception.profileID)) }
+            catch { throw DNSSettingsConversionError.invalidException(exception.domain + (exception.profileID.map { " in profile \($0)" } ?? "")) }
+        }
+        for id in appSettings.disabledInProfiles {
+            guard Self.validProfileID(id) else { throw DNSSettingsConversionError.invalidException("profile \(id)") }
+            profiles[id] = .encryptionOff
+        }
+        for (id, resolver) in appSettings.profileResolvers.sorted(by: { $0.key < $1.key }) {
+            guard Self.validProfileID(id), profiles[id] == nil else { throw DNSSettingsConversionError.invalidException("profile \(id)") }
+            profiles[id] = .resolver(primary: try Self.endpoint(resolver.primary), secondary: try resolver.secondary.map(Self.endpoint))
+        }
+        self.activeProfile = activeProfile
+    }
+    private static func endpoint(_ choice: DNSResolverChoice) throws -> ResolverEndpoint {
+        guard choice.validate().isEmpty else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
+        let preset = choice.preset.flatMap { name in DNSPresets.all.first { $0.name == name } }
+        let host = preset?.host ?? choice.host.trimmingCharacters(in: .whitespaces)
+        let kind: ResolverProtocol
+        switch choice.dnsProtocol {
+        case .https: kind = .https
+        case .tls: kind = .tls
+        case .quic: kind = .quic
+        case .udp: kind = .udp
+        case .tcp: kind = .tcp
+        }
+        var url: URL?
+        if kind == .https {
+            let text = preset?.dohURL ?? choice.url.trimmingCharacters(in: .whitespaces)
+            guard let parsed = URL(string: text) else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
+            url = parsed
+        }
+        let pinText = choice.spkiBase64.trimmingCharacters(in: .whitespaces)
+        let pin = pinText.isEmpty ? nil : Data(base64Encoded: pinText)
+        // Encrypted transports authenticate the configured host name; cleartext ones take no server name.
+        let serverName = (kind == .tls || kind == .quic) ? host : nil
+        // A bootstrap IP lets a named resolver be reached without system DNS while its name is still authenticated.
+        // DoT/DoQ take the address as the connection host plus the server name; DoH keeps the URL's host name and
+        // carries the address separately (the resolver connects to it and authenticates the URL's host).
+        let bootstrap = choice.effectiveBootstrap
+        let connectHost = kind == .https ? (url?.host ?? host) : (bootstrap ?? host)
+        let dohBootstrap = kind == .https ? bootstrap : nil
+        do {
+            return try ResolverEndpoint(kind: kind, host: connectHost, port: kind == .https ? url?.port.map { UInt16($0) } : choice.port, serverName: serverName, url: url, spkiSHA256: pin, bootstrapAddress: dohBootstrap)
+        } catch { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
+    }
+}

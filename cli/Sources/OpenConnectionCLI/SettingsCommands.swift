@@ -1,0 +1,109 @@
+import Foundation
+import PolicyCore
+import PolicyService
+
+enum SettingsCommands {
+    /// Loads the service's settings object and its revision. No stored settings reads as an empty object.
+    static func load(_ ctx: CommandContext) async throws -> (value: JSONValue, revision: UInt64) {
+        let snapshot = try await ctx.service().settings()
+        if snapshot.data.isEmpty { return (.object([:]), snapshot.revision) }
+        let value = try JSONValue.parse(snapshot.data)
+        guard case .object = value else { throw CLIError.failure("the service settings are not a JSON object") }
+        return (value, snapshot.revision)
+    }
+
+    static let listSpec = CommandSpec("list-preferences", summary: "List all preferences (the service's settings) as key = value lines.",
+        options: [OptionSpec("g", "global-only", help: "Only preferences affecting all users."),
+                  OptionSpec("u", "user-only", help: "Only preferences affecting the current user."),
+                  OptionSpec("j", "json", help: "Print the settings object as JSON.")],
+        notes: ["The service keeps one settings object for the machine, so every preference is global: --user-only lists nothing.",
+                "Nested keys are shown as dotted paths, for example settings.security.allowTerminalAccess."])
+    static func list(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let (value, _) = try await load(ctx)
+        if args.flag("global-only") && args.flag("user-only") { throw CLIError.usage("--global-only and --user-only exclude each other") }
+        if args.flag("user-only") { ctx.err("No per-user preferences: the service stores one machine-wide settings object."); return }
+        if args.flag("json") { ctx.out(String(decoding: value.encoded(pretty: true), as: UTF8.self)); return }
+        for (key, leaf) in value.flattened() { ctx.out("\(key) = \(leaf.compact)") }
+    }
+
+    static let readSpec = CommandSpec("read-preference", summary: "Read one or more preference values.",
+        options: [OptionSpec("j", "json", help: "Print values as JSON (strings quoted).")],
+        positionals: [PositionalSpec("preference key", required: true, variadic: true)],
+        notes: ["One key prints just its value; several keys print key = value lines. A missing key is an error (exit 1)."])
+    static func read(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let (value, _) = try await load(ctx)
+        var missing: [String] = []
+        for key in args.positionals {
+            guard let found = value.lookup(key) else { missing.append(key); continue }
+            let text = args.flag("json") ? String(decoding: found.encoded(), as: UTF8.self) : found.compact
+            ctx.out(args.positionals.count == 1 ? text : "\(key) = \(text)")
+        }
+        if !missing.isEmpty { throw CLIError.failure("no value for: " + missing.joined(separator: ", ")) }
+    }
+
+    static let writeSpec = CommandSpec("write-preference", summary: "Write (or remove) a preference value.",
+        options: [OptionSpec("r", "remove", help: "Remove the value for the key."),
+                  OptionSpec("s", "string", help: "Store the value as a string even if it reads as JSON (true, 12, ...).")],
+        positionals: [PositionalSpec("key", required: true), PositionalSpec("new value")],
+        notes: ["Values that parse as JSON (true, 5, [\"a\"], {\"b\":1}) are stored as such; anything else is a string.",
+                "The change is checked against the settings revision read just before: if another writer saved in between, nothing changes.",
+                "Needs the service's write permission (see: openconnection restrictions)."])
+    static func write(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let key = args.positionals[0]
+        guard !key.isEmpty else { throw CLIError.usage("empty key") }
+        if args.flag("remove") {
+            guard args.positionals.count == 1 else { throw CLIError.usage("--remove takes no value") }
+        } else if args.positionals.count != 2 { throw CLIError.usage("missing <new value> (use --remove to delete a key)") }
+        var (value, revision) = try await load(ctx)
+        if args.flag("remove") {
+            guard value.lookup(key) != nil else { throw CLIError.failure("no value for \(key)") }
+            // Remove at the exact top-level key if present, else at the dotted path.
+            value.set(key, to: nil)
+        } else {
+            value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: args.flag("string")))
+        }
+        let revisions = try await ctx.service().updateSettings(SettingsChange(expectedRevision: revision, data: value.encoded()))
+        if args.flag("remove") { ctx.out("Removed \(key) (settings revision \(revisions.settingsRevision))") }
+        else { ctx.out("\(key) = \(value.lookup(key)?.compact ?? "") (settings revision \(revisions.settingsRevision))") }
+    }
+
+    static let restrictionsSpec = CommandSpec("restrictions", summary: "Show what this caller may do with the service.",
+        options: [OptionSpec("j", "json", help: "Output JSON.")],
+        notes: ["Reads are open to the pinned user. Writes are checked by the service against its settings and writer list; this command reports the settings it can read and how this client would be classified, but it never tries a write."])
+    struct Report: Codable {
+        var userID: UInt32; var session: String; var clientOrigin: String
+        var allowTerminalAccess: Bool; var allowGUIScripting: Bool; var allowGlobalRuleEditing: Bool
+        var allowProfileSwitching: Bool; var hideConnectionsFromOtherUsers: Bool
+        var writesBlockedByOrigin: Bool; var notes: [String]
+    }
+    static func restrictions(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let service = try ctx.service()
+        let snapshot = try await service.settings()
+        let s = snapshot.data.isEmpty ? ServiceSettings() : ServiceSettings(json: snapshot.data)
+        let origin = ctx.env.clientOrigin()
+        let blocked = (origin == .terminal && !s.allowTerminalAccess) || (origin == .guiScripting && !s.allowGUIScripting)
+        var notes: [String] = []
+        if blocked { notes.append("This client runs under a \(origin == .terminal ? "terminal" : "scripting host") and the matching setting is off: the service refuses its writes.") }
+        notes.append(s.allowGlobalRuleEditing ? "Standard users may edit global rules, groups, subscriptions and imports."
+                     : "Global rules, groups, subscriptions and whole-model restores need an administrator (a user in the service's writer list).")
+        notes.append("Mode, profile definitions and settings changes are always administrator-only.")
+        notes.append("Whether this user is in the writer list cannot be queried; a refused write answers 'not authorised'.")
+        let report = Report(userID: service.principal.userID, session: service.principal.sessionID, clientOrigin: origin.rawValue,
+                            allowTerminalAccess: s.allowTerminalAccess, allowGUIScripting: s.allowGUIScripting, allowGlobalRuleEditing: s.allowGlobalRuleEditing,
+                            allowProfileSwitching: s.allowProfileSwitching, hideConnectionsFromOtherUsers: s.hideConnectionsFromOtherUsers,
+                            writesBlockedByOrigin: blocked, notes: notes)
+        if args.flag("json") { ctx.out(try Format.json(report)); return }
+        ctx.out("""
+        User:                          \(report.userID) (\(report.session))
+        Client started from:           \(origin == .direct ? "direct (no terminal or scripting parent found)" : origin == .terminal ? "a terminal" : "a scripting host")
+        Reading:                       allowed
+        Writing from this client:      \(blocked ? "refused by the service" : "allowed by settings (the writer list may still refuse)")
+        Allow terminal access:         \(s.allowTerminalAccess ? "on" : "off")
+        Allow GUI scripting:           \(s.allowGUIScripting ? "on" : "off")
+        Allow global rule editing:     \(s.allowGlobalRuleEditing ? "on" : "off")
+        Allow profile switching:       \(s.allowProfileSwitching ? "on" : "off")
+        Hide connections from others:  \(s.hideConnectionsFromOtherUsers ? "on" : "off")
+        """)
+        for n in notes { ctx.out("- " + n) }
+    }
+}

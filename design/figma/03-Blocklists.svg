@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<rect id="Window" x="0" y="0" width="1440" height="900" rx="14" fill="#1E1E20" fill-opacity="1" stroke="#000000" stroke-width="1"/>
+<circle cx="20" cy="26" r="6" fill="#FF5F57" fill-opacity="1"/>
+<circle cx="40" cy="26" r="6" fill="#FEBC2E" fill-opacity="1"/>
+<circle cx="60" cy="26" r="6" fill="#28C840" fill-opacity="1"/>
+<text x="300" y="31" font-family="Inter" font-size="15" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Blocklists</text>
+<rect x="470" y="14" width="132" height="26" rx="13" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<circle cx="486" cy="27" r="5" fill="#30D158" fill-opacity="1"/>
+<text x="498" y="31" font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Protected</text>
+<rect x="560" y="16" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="587" cy="27" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="616" y="14" width="186" height="26" rx="8" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="648" y="31" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Ask</text>
+<rect x="679" y="16" width="60" height="22" rx="6" fill="#55555B" fill-opacity="1"/>
+<text x="709" y="31" font-family="Inter" font-size="12" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="770" y="31" font-family="Inter" font-size="12" font-weight="500" fill="#A1A1A6" fill-opacity="1" text-anchor="middle">Block</text>
+<text x="709" y="54" font-family="Inter" font-size="10" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="middle">for connections no rule covers</text>
+<rect x="816" y="14" width="120" height="26" rx="8" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="828" y="31" font-family="Inter" font-size="12" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Profile: Home</text>
+<path d="M920 24 L924 29 L928 24" fill="none" stroke="#A1A1A6" stroke-width="1.5" stroke-linecap="round" stroke-opacity="1"/>
+<rect x="1110" y="14" width="108" height="26" rx="8" fill="#3A1E1E" fill-opacity="1" stroke="#6B2A2A" stroke-width="1"/>
+<text x="1164" y="31" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#9211;  Block All</text>
+<rect x="1234" y="14" width="190" height="26" rx="8" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="1256" y="31" font-family="Inter" font-size="12" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="start">&#8981;  Search programs, servers</text>
+<line x1="0" y1="64" x2="1440" y2="64" stroke="#3A3A3F" stroke-width="1" stroke-opacity="1"/>
+<rect id="Sidebar" x="0" y="64" width="240" height="836" rx="0" fill="#262629" fill-opacity="1"/>
+<line x1="240" y1="64" x2="240" y2="900" stroke="#3A3A3F" stroke-width="1" stroke-opacity="1"/>
+<text x="18" y="96" font-family="Inter" font-size="11" font-weight="700" fill="#6E6E73" fill-opacity="1" text-anchor="start">Monitor</text>
+<text x="30" y="128" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9673;</text>
+<text x="46" y="128" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Activity</text>
+<text x="30" y="160" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#8982;</text>
+<text x="46" y="160" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Destinations</text>
+<text x="218" y="160" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">1 284</text>
+<text x="18" y="198" font-family="Inter" font-size="11" font-weight="700" fill="#6E6E73" fill-opacity="1" text-anchor="start">Protection</text>
+<text x="30" y="230" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9776;</text>
+<text x="46" y="230" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Rules</text>
+<text x="218" y="230" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">128</text>
+<rect x="10" y="242" width="220" height="30" rx="7" fill="#0A84FF" fill-opacity="0.9"/>
+<text x="30" y="262" font-family="Inter" font-size="13" font-weight="600" fill="#FFFFFF" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="46" y="262" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Blocklists</text>
+<text x="218" y="262" font-family="Inter" font-size="11" font-weight="400" fill="#FFFFFF" fill-opacity="1" text-anchor="end">7 on</text>
+<text x="30" y="294" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9678;</text>
+<text x="46" y="294" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">DNS</text>
+<text x="218" y="294" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">Encrypted</text>
+<text x="18" y="332" font-family="Inter" font-size="11" font-weight="700" fill="#6E6E73" fill-opacity="1" text-anchor="start">Setup</text>
+<text x="30" y="364" font-family="Inter" font-size="13" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">&#9707;</text>
+<text x="46" y="364" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Profiles</text>
+<text x="218" y="364" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">2</text>
+<text x="30" y="396" font-family="Inter" font-size="13" font-weight="600" fill="#30D158" fill-opacity="1" text-anchor="middle">&#9679;</text>
+<text x="46" y="396" font-family="Inter" font-size="13" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Status</text>
+<text x="218" y="396" font-family="Inter" font-size="11" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="end">All running</text>
+<text x="18" y="880" font-family="Inter" font-size="10" font-weight="400" fill="#6E6E73" fill-opacity="1" text-anchor="start">OpenConnection 0.1 &#183; filter, DNS proxy, service running</text>
+<rect x="281" y="86" width="1120" height="120" rx="14" fill="#2C2C30" fill-opacity="1"/>
+<text x="305" y="122" font-family="Inter" font-size="20" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Telemetry and tracker blocking</text>
+<text x="305" y="146" font-family="Inter" font-size="13" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Names on these lists never resolve on this Mac, for every program (like Pi-hole). Their connections are denied too.</text>
+<rect x="1331" y="104" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="1358" cy="115" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<text x="305" y="186" font-family="Inter" font-size="18" font-weight="700" fill="#FF453A" fill-opacity="1" text-anchor="start">641</text>
+<text x="346" y="186" font-family="Inter" font-size="12" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">blocked today</text>
+<text x="505" y="186" font-family="Inter" font-size="18" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">8 912</text>
+<text x="564" y="186" font-family="Inter" font-size="12" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">DNS lookups</text>
+<text x="705" y="186" font-family="Inter" font-size="18" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">7 of 8</text>
+<text x="773" y="186" font-family="Inter" font-size="12" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">lists on</text>
+<text x="905" y="186" font-family="Inter" font-size="18" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">2</text>
+<text x="928" y="186" font-family="Inter" font-size="12" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">profiles with exceptions</text>
+<text x="281" y="242" font-family="Inter" font-size="15" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Lists</text>
+<rect x="1241" y="228" width="160" height="26" rx="7" fill="#2C2C30" fill-opacity="1" stroke="#3A3A3F" stroke-width="1"/>
+<text x="1321" y="245" font-family="Inter" font-size="12" font-weight="600" fill="#0A84FF" fill-opacity="1" text-anchor="middle">+  Add Subscription&#8230;</text>
+<rect x="281" y="268" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="290" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Analytics SDKs</text>
+<text x="327" y="308" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Google Analytics, Firebase, Segment, Mixpanel&#8230;</text>
+<text x="305" y="300" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="299" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">29 entries</text>
+<rect x="813" y="282" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="298" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Everywhere</text>
+<rect x="927" y="283" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="294" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="326" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="348" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Crash Reporting</text>
+<text x="327" y="366" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Sentry, Crashlytics, Bugsnag&#8230;</text>
+<text x="305" y="358" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="357" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">8 entries</text>
+<rect x="813" y="340" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="356" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Everywhere</text>
+<rect x="927" y="341" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="352" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="384" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="406" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Microsoft Telemetry</text>
+<text x="327" y="424" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Office and Windows diagnostics</text>
+<text x="305" y="416" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="415" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">9 entries</text>
+<rect x="813" y="398" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="414" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Off in Work</text>
+<rect x="927" y="399" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="410" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="442" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="464" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Google</text>
+<text x="327" y="482" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Ads and usage reporting</text>
+<text x="305" y="474" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="473" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">14 entries</text>
+<rect x="813" y="456" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="472" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Everywhere</text>
+<rect x="927" y="457" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="468" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="500" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="522" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Adobe</text>
+<text x="327" y="540" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Creative Cloud analytics</text>
+<text x="305" y="532" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="531" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">7 entries</text>
+<rect x="813" y="514" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="530" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Everywhere</text>
+<rect x="927" y="515" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="526" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="558" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="580" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">App Telemetry</text>
+<text x="327" y="598" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Other apps' analytics endpoints</text>
+<text x="305" y="590" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="589" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">21 entries</text>
+<rect x="813" y="572" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="588" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Everywhere</text>
+<rect x="927" y="573" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="584" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="616" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="638" font-family="Inter" font-size="13" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Apple Analytics</text>
+<text x="327" y="656" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">May affect some Apple features</text>
+<text x="305" y="648" font-family="Inter" font-size="15" font-weight="600" fill="#6E6E73" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="647" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">6 entries</text>
+<rect x="813" y="630" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="646" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Off</text>
+<rect x="927" y="631" width="38" height="22" rx="11" fill="#48484D" fill-opacity="1"/>
+<circle cx="938" cy="642" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="281" y="674" width="700" height="52" rx="10" fill="#2C2C30" fill-opacity="1"/>
+<text x="327" y="696" font-family="Inter" font-size="13" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="start">HaGeZi &#183; Native Trackers (subscription)</text>
+<text x="327" y="714" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Updated 2 h ago</text>
+<text x="305" y="706" font-family="Inter" font-size="15" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="middle">&#8856;</text>
+<text x="801" y="705" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="end">1 204 entries</text>
+<rect x="813" y="688" width="100" height="24" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="863" y="704" font-family="Inter" font-size="11" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Everywhere</text>
+<rect x="927" y="689" width="38" height="22" rx="11" fill="#30D158" fill-opacity="1"/>
+<circle cx="954" cy="700" r="9" fill="#FFFFFF" fill-opacity="1"/>
+<rect x="1005" y="268" width="396" height="458" rx="12" fill="#2C2C30" fill-opacity="1"/>
+<text x="1025" y="296" font-family="Inter" font-size="15" font-weight="700" fill="#F2F2F7" fill-opacity="1" text-anchor="start">Most blocked today</text>
+<text x="1025" y="328" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="328" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">www.google-analytics.com</text>
+<text x="1047" y="344" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Safari, Brave</text>
+<text x="1311" y="328" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">212&#215;</text>
+<rect x="1323" y="313" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="328" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="1025" y="372" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="372" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">app-measurement.com</text>
+<text x="1047" y="388" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Messages</text>
+<text x="1311" y="372" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">133&#215;</text>
+<rect x="1323" y="357" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="372" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="1025" y="416" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="416" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">mobile.events.data.microsoft.com</text>
+<text x="1047" y="432" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Microsoft AutoUpdate</text>
+<text x="1311" y="416" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">88&#215;</text>
+<rect x="1323" y="401" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="416" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="1025" y="460" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="460" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">api.segment.io</text>
+<text x="1047" y="476" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Slack</text>
+<text x="1311" y="460" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">61&#215;</text>
+<rect x="1323" y="445" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="460" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="1025" y="504" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="504" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">sentry.io</text>
+<text x="1047" y="520" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">VSCodium</text>
+<text x="1311" y="504" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">40&#215;</text>
+<rect x="1323" y="489" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="504" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="1025" y="548" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="548" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">browser.events.data.msn.com</text>
+<text x="1047" y="564" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Edge</text>
+<text x="1311" y="548" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">33&#215;</text>
+<rect x="1323" y="533" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="548" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+<text x="1025" y="592" font-family="Inter" font-size="12" font-weight="600" fill="#FF453A" fill-opacity="1" text-anchor="start">&#9995;</text>
+<text x="1047" y="592" font-family="Inter" font-size="12.5" font-weight="500" fill="#F2F2F7" fill-opacity="1" text-anchor="start">e.crashlytics.com</text>
+<text x="1047" y="608" font-family="Inter" font-size="11" font-weight="400" fill="#A1A1A6" fill-opacity="1" text-anchor="start">Spotify</text>
+<text x="1311" y="592" font-family="Inter" font-size="12" font-weight="600" fill="#A1A1A6" fill-opacity="1" text-anchor="end">21&#215;</text>
+<rect x="1323" y="577" width="58" height="22" rx="6" fill="#333338" fill-opacity="1"/>
+<text x="1352" y="592" font-family="Inter" font-size="11" font-weight="600" fill="#F2F2F7" fill-opacity="1" text-anchor="middle">Allow</text>
+</svg>

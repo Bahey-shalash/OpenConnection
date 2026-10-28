@@ -1,0 +1,100 @@
+import Foundation
+import DNSResolver
+import OpenConnectionKit
+
+/// Adapter that lets the app's `ActivationModel` drive `DeploymentController`. It is not constructed or wired
+/// by this folder: the application must create it (inside an explicit user action path) and pass it as
+/// `AppModel(activator:)`. Nothing here runs at launch, and an unsigned build refuses via the controller's
+/// signing-metadata check.
+///
+/// The filter and the DNS proxy live in one system extension, so activating either component requests that
+/// extension; the DNS proxy additionally needs resolver settings, supplied by `dnsSettings`.
+@MainActor final class DeploymentActivator: SystemExtensionActivating {
+    private let controller: DeploymentController
+    private let dnsSettings: @MainActor () -> DNSSettings
+    private let activeProfile: @MainActor () -> String?
+    private let waitLimit: TimeInterval
+    private let publishProxySettings: @MainActor (String?) async -> Void
+    /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
+    /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
+    /// (`AppSettings.dnsProxy`, which is where the proxy extension reads them) and returns once the service has them.
+    init(controller: DeploymentController, dnsSettings: @escaping @MainActor () -> DNSSettings, activeProfile: @escaping @MainActor () -> String? = { nil },
+         publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in }, waitLimit: TimeInterval = 20) {
+        self.controller = controller; self.dnsSettings = dnsSettings; self.activeProfile = activeProfile; self.waitLimit = waitLimit
+        self.publishProxySettings = publishProxySettings
+        controller.onProxySettings = { settings in
+            // Never let an encoding failure clear the stored settings: the proxy would fall back to plain system DNS.
+            guard let settings else { Task { await publishProxySettings(nil) }; return }
+            guard let json = Self.json(settings) else { return }
+            Task { await publishProxySettings(json) }
+        }
+    }
+    /// The proxy dictionary as compact JSON text with sorted keys, so unchanged settings produce the same text.
+    static func json(_ settings: DNSProxySettings) -> String? {
+        (try? settings.jsonData()).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Call when the active profile changes (profile switch, automatic profile switching). Saves the proxy settings
+    /// again with the new `activeProfile`, so the OS restarts the DNS proxy with the profile's exceptions and resolver.
+    /// A no-op until the proxy has been configured, and when the profile did not change.
+    func activeProfileDidChange(_ id: String?) { controller.applyDNSActiveProfile(id) }
+
+    func state(of component: ActivationComponent) -> ActivationState {
+        switch component {
+        case .filterExtension: return Self.map(controller.extensionStep == .completed ? controller.filterConfigurationStep : controller.extensionStep)
+        case .dnsProxy: return Self.map(controller.extensionStep == .completed ? controller.dnsProxyConfigurationStep : controller.extensionStep)
+        case .policyDaemon: return Self.map(controller.daemonStep)
+        case .endpointSecurity: return .unavailable("this build has no Endpoint Security extension.")
+        }
+    }
+
+    func activate(_ component: ActivationComponent) async -> ActivationState {
+        do {
+            switch component {
+            case .policyDaemon: try controller.registerPolicyDaemon()
+            case .endpointSecurity: return state(of: component)
+            case .filterExtension, .dnsProxy:
+                if component == .dnsProxy {
+                    // Never fall back to a built-in resolver: the user's enabled DNS settings must name a valid one.
+                    do { controller.dnsProxySettings = try DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile()) }
+                    catch { return .unavailable("DNS settings are not usable by the proxy: \(error).") }
+                    // The proxy fetches its settings from the service when it starts, which saving the configuration triggers: store them first.
+                    if let settings = controller.dnsProxySettings { await publishProxySettings(Self.json(settings)) }
+                }
+                if controller.extensionStep == .completed {
+                    if component == .dnsProxy, let settings = controller.dnsProxySettings { controller.configureDNSProxy(settings) }
+                } else { try controller.activateFilter() }
+            }
+        } catch { return .failed(error.localizedDescription) }
+        // Poll the controller's published progress; approval can take arbitrarily long, so stop waiting there.
+        let deadline = Date().addingTimeInterval(waitLimit)
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            let current = state(of: component)
+            if current != .requested { return current }
+        }
+        return state(of: component)
+    }
+
+    func deactivate(_ component: ActivationComponent) async -> ActivationState {
+        switch component {
+        case .dnsProxy: controller.disableDNSProxy(); return .notInstalled
+        default: return .unavailable("remove components with Uninstall OpenConnection, which removes them in a safe order.")
+        }
+    }
+    func refreshState() async { await controller.refreshInstalledState() }
+    func uninstallAll() async -> String {
+        await controller.uninstallAll()
+        return controller.uninstallStatus
+    }
+
+    private static func map(_ step: DeploymentStep) -> ActivationState {
+        switch step {
+        case .idle: .notInstalled
+        case .requested: .requested
+        case .awaitingApproval: .awaitingUserApproval
+        case .completed: .active
+        case .failed(let message): .failed(message)
+        }
+    }
+}

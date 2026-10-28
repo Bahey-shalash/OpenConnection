@@ -1,0 +1,225 @@
+import Foundation
+import Network
+import NetworkExtension
+import Darwin
+
+/// Original platform boundary. Hostnames asserted by apps are never promoted to DNS-verified names.
+struct CapturedEndpoint: Codable, Sendable {
+    let host: String
+    let port: UInt16
+}
+struct CapturedFlow: Codable, Sendable {
+    enum Direction: String, Codable, Sendable { case incoming, outgoing, unknown }
+    enum Transport: String, Codable, Sendable { case tcp, udp, icmp, other }
+    let id: UUID
+    let sourceAppAuditToken: Data?
+    let sourceProcessAuditToken: Data?
+    let direction: Direction
+    let transport: Transport
+    let socketFamily: Int32
+    let socketType: Int32
+    let socketProtocol: Int32
+    let local: CapturedEndpoint?
+    let remote: CapturedEndpoint?
+    let assertedHostname: String?
+    let observedAt: Date
+
+    init(id: UUID, sourceAppAuditToken: Data?, sourceProcessAuditToken: Data?, direction: Direction, transport: Transport, socketFamily: Int32, socketType: Int32, socketProtocol: Int32, local: CapturedEndpoint? = nil, remote: CapturedEndpoint?, assertedHostname: String? = nil, observedAt: Date = Date()) {
+        self.id = id; self.sourceAppAuditToken = sourceAppAuditToken; self.sourceProcessAuditToken = sourceProcessAuditToken
+        self.direction = direction; self.transport = transport; self.socketFamily = socketFamily; self.socketType = socketType
+        self.socketProtocol = socketProtocol; self.local = local; self.remote = remote
+        self.assertedHostname = assertedHostname; self.observedAt = observedAt
+    }
+
+    @available(macOS 15.4, *)
+    init(_ flow: NEFilterSocketFlow) {
+        id = flow.identifier
+        sourceAppAuditToken = flow.sourceAppAuditToken
+        sourceProcessAuditToken = flow.sourceProcessAuditToken
+        switch flow.direction {
+        case .inbound: direction = .incoming
+        case .outbound: direction = .outgoing
+        default: direction = .unknown
+        }
+        switch flow.socketProtocol {
+        case IPPROTO_TCP: transport = .tcp
+        case IPPROTO_UDP: transport = .udp
+        case IPPROTO_ICMP, IPPROTO_ICMPV6: transport = .icmp
+        default: transport = .other
+        }
+        socketFamily = flow.socketFamily
+        socketType = flow.socketType
+        socketProtocol = flow.socketProtocol
+        local = Self.endpoint(flow.localFlowEndpoint)
+        remote = Self.endpoint(flow.remoteFlowEndpoint)
+        assertedHostname = flow.remoteHostname
+        observedAt = Date()
+    }
+
+    @available(macOS 15.4, *)
+    private static func endpoint(_ endpoint: Network.NWEndpoint?) -> CapturedEndpoint? {
+        guard let endpoint, case let .hostPort(host, port) = endpoint else { return nil }
+        return CapturedEndpoint(host: String(describing: host), port: port.rawValue)
+    }
+}
+
+enum BridgeVerdict: Equatable, Sendable { case allow, deny }
+
+/// Implement with authenticated IPC to a local policy service. The service resolves audit tokens
+/// to code identity and user ownership, then evaluates PolicyCore and presents asks in the user agent.
+/// It must bind responses to the request UUID, enforce caller authorization and never trust a path,
+/// UID, hostname or signature state supplied by an untrusted UI client.
+protocol DecisionBridge: AnyObject {
+    func start(completion: @escaping (Error?) -> Void)
+    /// Nonblocking. Completion may arrive on any queue; the adapter serializes and deduplicates it.
+    /// An interactive ask completes only when resolved, canceled or denied by service policy.
+    func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void)
+    func cancel(flowID: UUID)
+    func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date)
+    func stop()
+    /// Called once if a started bridge loses its service. Its pending flows have already been completed (fail-open).
+    func setFailureHandler(_ handler: @escaping (Error) -> Void)
+}
+
+/// Compile-checked system-extension provider scaffold. This base implementation deliberately
+/// cannot start until an authenticated DecisionBridge implementation is supplied by a subclass.
+@available(macOS 15.4, *)
+class FilterDataProvider: NEFilterDataProvider {
+    private struct Pending {
+        let flow: NEFilterSocketFlow
+        let timeout: DispatchWorkItem
+    }
+    private let state = DispatchQueue(label: "local.originalfirewall.flow-decisions")
+    private var bridge: DecisionBridge?
+    private var pending: [UUID: Pending] = [:]
+    private var stopping = true
+    private let maximumPending = 256
+    /// Seconds between attempts to reach the policy service while it is unavailable (grows to the maximum).
+    private var reconnectDelay: TimeInterval = 2
+    private let maximumReconnectDelay: TimeInterval = 30
+    private var reconnectScheduled = false
+
+    func makeBridge() throws -> DecisionBridge {
+        throw NSError(domain: "OriginalFirewall.Configuration", code: 1,
+                      userInfo: [NSLocalizedDescriptionKey: "Authenticated local policy bridge is not configured."])
+    }
+
+    /// Starts filtering even when the policy service is not reachable yet: until a bridge connects, every flow is
+    /// allowed (fail-open) and the provider keeps trying to connect. Only a missing configuration fails the start.
+    override func startFilter(completionHandler: @escaping (Error?) -> Void) {
+        do { _ = try makeBridge() } catch { completionHandler(error); return }
+        state.async { self.stopping = false; self.reconnectDelay = 2 }
+        // The OS routes new socket flows here; no payload inspection is requested.
+        let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
+        apply(settings) { [weak self] error in
+            guard let self else { completionHandler(XPCBridgeError.stopped); return }
+            if let error { self.state.async { self.stopping = true }; completionHandler(error); return }
+            completionHandler(nil)
+            self.state.async { self.connectBridge() }
+        }
+    }
+
+    /// Runs on state. Creates and starts a bridge; on failure schedules another attempt.
+    private func connectBridge() {
+        guard !stopping, bridge == nil else { return }
+        let candidate: DecisionBridge
+        do { candidate = try makeBridge() } catch { scheduleReconnect(); return }
+        candidate.start { [weak self] error in
+            guard let self else { candidate.stop(); return }
+            self.state.async {
+                guard !self.stopping, self.bridge == nil, error == nil else { candidate.stop(); if error != nil { self.scheduleReconnect() }; return }
+                self.bridge = candidate; self.reconnectDelay = 2
+                candidate.setFailureHandler { [weak provider = self, weak failed = candidate] _ in
+                    provider?.state.async {
+                        guard let self = provider, let failed, self.bridge === failed else { return }
+                        self.bridge = nil
+                        // Flows this provider is still holding are resumed by the bridge's fail-open completions;
+                        // anything left is let through here.
+                        for (id, _) in self.pending { self.finish(id, verdict: .allow, cancelRequest: false) }
+                        self.scheduleReconnect()
+                    }
+                }
+            }
+        }
+    }
+    private func scheduleReconnect() {
+        guard !stopping, !reconnectScheduled else { return }
+        reconnectScheduled = true
+        let delay = reconnectDelay; reconnectDelay = min(reconnectDelay * 2, maximumReconnectDelay)
+        state.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.reconnectScheduled = false
+            self.connectBridge()
+        }
+    }
+
+    override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        state.async {
+            self.stopping = true
+            // Do not resume flows after provider teardown starts. The framework owns their lifetime.
+            for (id, entry) in self.pending {
+                entry.timeout.cancel()
+                self.bridge?.cancel(flowID: id)
+            }
+            self.pending.removeAll()
+            self.bridge?.stop()
+            self.bridge = nil
+            completionHandler()
+        }
+    }
+
+    override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
+        // Flows this provider cannot hand to a working policy service are allowed (fail-open), never dropped.
+        guard let socket = flow as? NEFilterSocketFlow else { return .allow() }
+        let captured = CapturedFlow(socket)
+        let accepted = state.sync { () -> Bool in
+            guard !stopping, bridge != nil, pending.count < maximumPending,
+                  pending[captured.id] == nil else { return false }
+            let expiry = DispatchWorkItem { [weak self] in
+                self?.finish(captured.id, verdict: XPCDecisionBridge.serviceUnavailableVerdict, cancelRequest: true)
+            }
+            pending[captured.id] = Pending(flow: socket, timeout: expiry)
+            // Apple's SDK documents a 10-second UDP pause limit. Leave a two-second margin.
+            state.asyncAfter(deadline: .now() + (captured.transport == .tcp ? 30 : 8), execute: expiry)
+            return true
+        }
+        guard accepted else { return .allow() }
+        // All IPC is asynchronous. Never block the NetworkExtension callback waiting for a user.
+        state.async { [self] in
+            guard !self.stopping, self.pending[captured.id] != nil else { return }
+            self.bridge?.decide(captured) { [weak self] verdict in
+                guard let self else { return }
+                self.state.async { self.finish(captured.id, verdict: verdict, cancelRequest: false) }
+            }
+        }
+        return .pause()
+    }
+
+    override func handle(_ report: NEFilterReport) {
+        guard let flow = report.flow, report.event == .statistics || report.event == .flowClosed else { return }
+        let disposition: BridgeVerdict
+        switch report.action { case .allow: disposition = .allow; case .drop: disposition = .deny; default: return }
+        // These counters come from the OS report, never from an estimate of captured payload.
+        let sent = UInt64(report.bytesOutboundCount), received = UInt64(report.bytesInboundCount)
+        let closed = report.event == .flowClosed
+        let observedAt = Date()
+        state.async {
+            guard !self.stopping else { return }
+            self.bridge?.report(flowID: flow.identifier, disposition: disposition, sent: sent, received: received, closed: closed, observedAt: observedAt)
+        }
+    }
+
+    /// Runs exclusively on state. Late and duplicate service responses have no effect.
+    private func finish(_ id: UUID, verdict: BridgeVerdict, cancelRequest: Bool) {
+        guard !stopping, let entry = pending.removeValue(forKey: id) else { return }
+        entry.timeout.cancel()
+        if cancelRequest { bridge?.cancel(flowID: id) }
+        let result: NEFilterNewFlowVerdict = verdict == .allow ? .allow() : .drop()
+        result.shouldReport = true
+        result.statisticsReportFrequency = .low
+        resumeFlow(entry.flow, with: result)
+        // A flow dropped before its first byte gets no statistics or close report from the OS, so the history would never
+        // see it. Report the denial here as a closed flow with no traffic.
+        if verdict == .deny { bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date()) }
+    }
+}

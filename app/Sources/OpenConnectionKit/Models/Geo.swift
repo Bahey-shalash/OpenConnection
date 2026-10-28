@@ -1,0 +1,121 @@
+import Foundation
+import Observation
+import PolicyService
+import AgentClient
+
+/// Attribution the licence of the location data requires wherever the data is shown (CC BY 4.0).
+public enum GeoAttribution {
+    public static let text = "IP Geolocation by DB-IP"
+    public static let url = URL(string: "https://db-ip.com")!
+    public static let licenseURL = URL(string: "https://creativecommons.org/licenses/by/4.0/")!
+}
+
+/// One place on the map, or one of the groups that have no coordinates.
+public struct GeoMarker: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var location: TrafficLocation
+    public var title: String
+    public var connections: Int
+    public var active: Int
+    public var allowed: Int
+    public var denied: Int
+    public var bytesIn: UInt64
+    public var bytesOut: UInt64
+    public var lastSeen: Date
+    public var bytes: UInt64 { bytesIn + bytesOut }
+    public var latitude: Double? { location.kind == .located ? location.latitude : nil }
+    public var longitude: Double? { location.kind == .located ? location.longitude : nil }
+    public var isPlaced: Bool { latitude != nil && longitude != nil }
+    /// Every connection here was denied.
+    public var onlyDenied: Bool { denied > 0 && allowed == 0 }
+}
+
+/// Where connections went, from the service's `trafficGeoSummary`, for the Network Monitor's map.
+@MainActor @Observable public final class GeoMapModel {
+    public var source: (any TrafficSource)?
+    public private(set) var summary: TrafficGeoSummary?
+    public private(set) var status = tr("The map shows where connections went once the policy service is connected.")
+    public private(set) var busy = false
+    /// Group keys the user selected on the map or in the list. The connection list shows only these places.
+    public private(set) var selection: Set<String> = []
+    /// The map panel is shown.
+    public var visible = false
+    public var clock: () -> Date = { Date() }
+
+    public init() {}
+
+    public var attribution: String { summary?.attribution ?? GeoAttribution.text }
+    public var attributionURL: URL { summary?.attributionURL.flatMap(URL.init(string:)) ?? GeoAttribution.url }
+    public var databaseAvailable: Bool { summary?.databaseAvailable ?? false }
+
+    public var markers: [GeoMarker] {
+        (summary?.groups ?? []).map { g in
+            GeoMarker(id: g.key, location: g.location, title: Self.title(for: g.location), connections: g.connections, active: g.activeConnections, allowed: g.allowed, denied: g.denied,
+                      bytesIn: g.bytesIn, bytesOut: g.bytesOut, lastSeen: Date(timeIntervalSince1970: TimeInterval(g.lastSeen)))
+        }.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.title < $1.title }
+    }
+    /// Places with coordinates, drawn on the map.
+    public var placed: [GeoMarker] { markers.filter(\.isPlaced) }
+    /// Local network and unknown places: listed beside the map, not drawn.
+    public var unplaced: [GeoMarker] { markers.filter { !$0.isPlaced } }
+    public var maximumBytes: UInt64 { placed.map(\.bytes).max() ?? 0 }
+
+    /// The places the user selected, as locations, for filtering connection rows.
+    public var selectedLocations: Set<TrafficLocation> {
+        Set(markers.filter { selection.contains($0.id) }.map(\.location))
+    }
+    public var hasSelection: Bool { !selection.isEmpty }
+    public func toggle(_ id: String, extend: Bool = false) {
+        if selection.contains(id) { selection.remove(id) }
+        else { if !extend { selection = [] }; selection.insert(id) }
+    }
+    public func clearSelection() { selection = [] }
+
+    /// Marker radius in points: the area follows the bytes, within limits, and a place with no bytes still shows.
+    public static func radius(bytes: UInt64, maximum: UInt64, smallest: Double = 7, largest: Double = 30) -> Double {
+        guard maximum > 0, bytes > 0 else { return smallest }
+        return smallest + (largest - smallest) * (Double(bytes) / Double(maximum)).squareRoot()
+    }
+    public static func title(for location: TrafficLocation) -> String {
+        switch location.kind {
+        case .localNetwork: return tr("Local Network")
+        case .unknown: return tr("Unknown Location")
+        case .located:
+            let country = location.countryCode.flatMap { Locale.current.localizedString(forRegionCode: $0) ?? $0 }
+            return [location.city, country].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+    }
+    /// "Berlin, Germany" for a connection row, or nil when the service sent no location.
+    public static func caption(for location: TrafficLocation?) -> String? {
+        guard let location else { return nil }
+        let t = title(for: location); return t.isEmpty ? tr("Unknown Location") : t
+    }
+
+    /// Window in seconds for the monitor's time range. "All" is the service's limit of 30 days.
+    public static func windowSeconds(for range: MonitorRange) -> Int64 { Int64(range.seconds ?? 30 * 86_400) }
+
+    public func refresh(range: MonitorRange, userScope: MonitorUserScope) async {
+        guard let source, !busy else { return }
+        busy = true; defer { busy = false }
+        var query = TrafficGeoSummaryQuery(windowSeconds: Self.windowSeconds(for: range), groupBy: .location, limit: 500)
+        if userScope == .all { query.includeOtherUsers = true }
+        do {
+            let result = try await source.geoSummary(query)
+            summary = result
+            selection = selection.filter { key in result.groups.contains { $0.key == key } }
+            status = Self.statusText(result)
+        } catch {
+            status = tr("The location summary could not be read:") + " " + MonitorModel.describe(error)
+        }
+    }
+    static func statusText(_ s: TrafficGeoSummary) -> String {
+        var text = "\(s.totalConnections) " + tr("connections")
+        if !s.databaseAvailable { text += ". " + tr("The service has no location database, so only the local network can be told apart.") }
+        if s.truncated { text += ". " + tr("Only the most recent connections were examined.") }
+        return text
+    }
+}
+
+extension TrafficSource {
+    public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { throw StoreError.invalid("The service does not offer a location summary.") }
+}

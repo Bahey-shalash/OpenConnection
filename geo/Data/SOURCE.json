@@ -1,0 +1,33 @@
+{
+  "source": {
+    "name": "DB-IP IP to City Lite",
+    "url": "https://download.db-ip.com/free/dbip-city-lite-2026-10.csv.gz",
+    "page": "https://db-ip.com/db/download/ip-to-city-lite",
+    "datasetMonth": "2026-10",
+    "downloadedAt": "2026-10-27T17:43:40+01:00",
+    "archiveBytes": 85827400,
+    "archiveSHA256": "d0a4d9446c1e5b826b95f99ed3b3ce151b9844df0044fe223a636cde26c75f2a",
+    "csvBytes": 692751220,
+    "csvRows": 7786864,
+    "serverLastModified": "Thu, 01 Oct 2026 06:29:26 GMT"
+  },
+  "licence": {
+    "name": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "IP Geolocation by DB-IP",
+    "attributionURL": "https://db-ip.com"
+  },
+  "converted": {
+    "file": "geoip.ocgeo",
+    "format": "OCGEOIP1 (see geo/Sources/GeoLookup/GeoFormat.swift)",
+    "bytes": 53830012,
+    "sha256": "67063fc40ef9777ff8e6907e27af814b24d21e8d81e57a12736ceea07fd9b2ec",
+    "contentSHA256": "83afeabb0263201cc750af9c22f054d026e51cee25ac42dc06a04da44091b283",
+    "ipv4Ranges": 3620434,
+    "ipv6Ranges": 4165940,
+    "places": 562500,
+    "builtWith": "swift run -c release geo-build --input dbip-city-lite-2026-10.csv.gz --month 2026-10 --output Data/geoip.ocgeo",
+    "ipv6Note": "IPv6 lookups use the high 64 bits (network prefix); 13,070 source ranges that start or end inside a /64 are approximated at /64 granularity."
+  },
+  "excludedFromSourceArchives": "geoip.ocgeo is about 51 MiB and is excluded from tools/checkpoint.py archives; the archive keeps this file and ATTRIBUTION.txt."
+}

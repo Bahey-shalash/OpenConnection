@@ -1,0 +1,293 @@
+import Foundation
+import CryptoKit
+
+/// Encrypted, crash-safe persistence for `TrafficHistory`.
+///
+/// Layout (our design, not the vendor `ODREPLOG` format): `traffic.snapshot` is a full AES-256-GCM sealed state;
+/// `traffic.log` is an append-only journal of sealed operation batches. Every record binds its sequence number as
+/// authenticated data, so records cannot be reordered, replayed or spliced across files without detection.
+/// Recovery = load snapshot, replay journal records newer than the snapshot, stop at the first torn or
+/// unauthenticated record and truncate it. Compaction writes a new snapshot (temp file, fsync, rename), then
+/// swaps in a fresh journal; a crash between the two steps is safe because stale records are skipped by sequence.
+public actor PersistentTrafficHistory {
+    public struct RecoveryInfo: Sendable, Equatable {
+        public var replayedRecords = 0
+        public var skippedStaleRecords = 0
+        public var discardedTailBytes = 0
+        public var createdFresh = false
+        /// The generation counter had no value yet (first run, or a store from before the counter existed) and was initialised.
+        public var generationCounterInitialized = false
+        /// Set when a rollback was detected and `allowRollback` was true: the generation that had been recorded.
+        public var acceptedRollbackFrom: UInt64?
+    }
+
+    static let snapMagic = Array("OCTSNP01".utf8)
+    static let logMagic = Array("OCTLOG01".utf8)
+    static let maxFile = 512 * 1024 * 1024
+    static let maxRecord = 64 * 1024 * 1024
+
+    public private(set) var history: TrafficHistory
+    public private(set) var recovery = RecoveryInfo()
+    private let directory: URL
+    private let key: SymmetricKey
+    private let durable: Bool
+    private let compactionThreshold: Int
+    private let clock: @Sendable () -> Int64
+    private var handle: FileHandle
+    private var lastSeq: UInt64 = 0
+    private var snapshotSeq: UInt64 = 0
+    private var logBytes = 8
+    private let counter: GenerationCounterStore?
+    private var counterWritten: UInt64 = 0
+
+    private var snapURL: URL { directory.appendingPathComponent("traffic.snapshot") }
+    private var logURL: URL { directory.appendingPathComponent("traffic.log") }
+
+    /// - Parameters:
+    ///   - durable: fsync after every appended batch and snapshot.
+    ///   - compactionThresholdBytes: journal size that triggers an automatic compaction.
+    public init(directory: URL, key: SymmetricKey, configuration: HistoryConfiguration = HistoryConfiguration(),
+                durable: Bool = true, compactionThresholdBytes: Int = 4 * 1024 * 1024,
+                generationProtection: GenerationProtection = .directoryFile, allowRollback: Bool = false,
+                clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970) }) throws {
+        guard key.bitCount == 256 else { throw TrafficStatsError.invalidConfiguration("256-bit key required") }
+        self.clock = clock; self.directory = directory; self.key = key; self.durable = durable; self.compactionThreshold = max(compactionThresholdBytes, 4096)
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let snap = directory.appendingPathComponent("traffic.snapshot"), log = directory.appendingPathComponent("traffic.log")
+        var info = RecoveryInfo()
+        let counter: GenerationCounterStore?
+        switch generationProtection {
+        case .directoryFile: counter = FileGenerationCounter(url: directory.appendingPathComponent("traffic.generation"), key: key, durable: durable)
+        case .custom(let c): counter = c
+        case .none: counter = nil
+        }
+        var recorded: UInt64?
+        var h: TrafficHistory
+        var sseq: UInt64 = 0
+        if fm.fileExists(atPath: snap.path) {
+            (h, sseq) = try Self.loadSnapshot(snap, key: key, configuration: configuration)   // proves the key before the counter is read
+            recorded = try counter?.load()
+        } else {
+            guard !fm.fileExists(atPath: log.path) else { throw TrafficStatsError.corrupt("journal without snapshot") }
+            // A recorded generation with no store means the files were removed.
+            recorded = try counter?.load()
+            if let r = recorded, r > 0, !allowRollback { throw TrafficStatsError.rollbackDetected(recorded: r, found: 0) }
+            h = try TrafficHistory(configuration: configuration)
+            try Self.writeSnapshot(h, seq: 0, to: snap, dir: directory, key: key, durable: durable)
+            info.createdFresh = true
+        }
+        // Journal.
+        var goodEnd = 8
+        var last = sseq
+        var needsReset = false
+        if fm.fileExists(atPath: log.path) {
+            let attrs = try fm.attributesOfItem(atPath: log.path)
+            guard let size = (attrs[.size] as? NSNumber)?.intValue, size <= Self.maxFile else { throw TrafficStatsError.corrupt("journal size") }
+            let data = [UInt8](try Data(contentsOf: log))
+            if data.count < 8 { needsReset = true }
+            else {
+                guard Array(data[0..<8]) == Self.logMagic else { throw TrafficStatsError.corrupt("journal magic") }
+                var pos = 8; var expected = sseq + 1
+                scan: while pos + 12 <= data.count {
+                    let len = Int(data[pos]) | Int(data[pos + 1]) << 8 | Int(data[pos + 2]) << 16 | Int(data[pos + 3]) << 24
+                    guard len >= 28, len <= Self.maxRecord, pos + 12 + len <= data.count else { break }
+                    var seq: UInt64 = 0
+                    for i in 0..<8 { seq |= UInt64(data[pos + 4 + i]) << UInt64(8 * i) }
+                    guard let plain = Self.open(Data(data[(pos + 12)..<(pos + 12 + len)]), seq: seq, magic: Self.logMagic, key: key) else { break }
+                    if seq <= sseq { info.skippedStaleRecords += 1 }
+                    else {
+                        guard seq == expected else { break scan }
+                        var r = ByteReader([UInt8](plain))
+                        let n = try r.count()
+                        for _ in 0..<n { h.apply(try HistoryOperation.decode(from: &r)) }
+                        guard r.atEnd else { throw TrafficStatsError.corrupt("record trailing bytes") }
+                        expected += 1; last = seq; info.replayedRecords += 1
+                    }
+                    pos += 12 + len; goodEnd = pos
+                }
+                if goodEnd < data.count {
+                    info.discardedTailBytes = data.count - goodEnd
+                    let fh = try FileHandle(forWritingTo: log)
+                    try fh.truncate(atOffset: UInt64(goodEnd)); try fh.synchronize(); try fh.close()
+                }
+                if info.skippedStaleRecords > 0 { needsReset = true }
+            }
+        } else { needsReset = true }
+        if needsReset || !fm.fileExists(atPath: log.path) {
+            try Self.writeLog(header: log, dir: directory, durable: durable); goodEnd = 8
+        }
+        // Anti-rollback: the recovered generation must not be older than the one last recorded outside the store.
+        if let r = recorded, last < r {
+            guard allowRollback else { throw TrafficStatsError.rollbackDetected(recorded: r, found: last) }
+            info.acceptedRollbackFrom = r
+        }
+        if counter != nil, recorded == nil { info.generationCounterInitialized = true }
+        if let counter, recorded == nil || recorded != last { try counter.store(last) }
+        let fh = try FileHandle(forWritingTo: log)
+        try fh.seekToEnd()
+        self.counter = counter; self.counterWritten = last
+        self.handle = fh; self.history = h; self.lastSeq = last; self.snapshotSeq = sseq; self.logBytes = goodEnd; self.recovery = info
+    }
+
+    deinit { try? handle.close() }
+
+    // MARK: Public API
+
+    /// Journals then applies a batch. Returns per-reason rejection counts; rejected events are journaled too
+    /// (replay rejects them identically).
+    @discardableResult
+    public func ingest(_ events: [TrafficEvent]) throws -> IngestReport {
+        var report = IngestReport()
+        // Events from the future are refused before journaling: replay has no wall clock.
+        let limit = clock() + history.configuration.maxFutureSkew
+        var events = events
+        if events.contains(where: { $0.at > limit }) {
+            let kept = events.filter { $0.at <= limit }
+            report.rejected[.timeOutOfRange] = events.count - kept.count
+            events = kept
+        }
+        var i = 0
+        while i < events.count {
+            let chunk = events[i..<min(i + 10_000, events.count)]
+            try append(chunk.map { .event($0) })
+            for e in chunk {
+                if let why = history.apply(.event(e)) { report.rejected[why, default: 0] += 1 } else { report.accepted += 1 }
+            }
+            i += chunk.count
+        }
+        try compactIfNeeded()
+        try syncCounter()
+        return report
+    }
+
+    /// Monotonic count of committed changes (journal batches and compactions) over the whole life of the store.
+    public var generation: UInt64 { lastSeq }
+
+    public func advance(to time: Int64) throws {
+        guard time <= clock() + history.configuration.maxFutureSkew else { throw TrafficStatsError.invalidConfiguration("time in the future") }
+        try append([.advance(to: time)]); history.apply(.advance(to: time)); try compactIfNeeded(); try syncCounter()
+    }
+
+    public func recordRuleMatch(ruleID: String, at: Int64, userID: UInt32 = 0) throws {
+        guard at <= clock() + history.configuration.maxFutureSkew else { throw TrafficStatsError.invalidConfiguration("time in the future") }
+        let op = HistoryOperation.ruleMatch(ruleID: ruleID, at: at, userID: userID)
+        try append([op]); history.apply(op); try compactIfNeeded(); try syncCounter()
+    }
+
+    /// Hides connections and compacts immediately so neither the snapshot nor the journal still holds their details.
+    /// Not secure erasure: earlier files, backups and filesystem snapshots may still contain them.
+    @discardableResult
+    public func hide(connectionIDs: [String], userID: UInt32? = nil) throws -> Int {
+        let n = history.hide(connectionIDs: connectionIDs, userID: userID)
+        if n > 0 { try compact() }
+        return n
+    }
+
+    @discardableResult
+    public func hide(matching filter: ConnectionFilter, userID: UInt32? = nil) throws -> Int {
+        let n = history.hide(matching: filter, userID: userID)
+        if n > 0 { try compact() }
+        return n
+    }
+
+    public func forgetRule(_ ruleID: String, userID: UInt32? = nil) throws { history.forgetRule(ruleID, userID: userID); try compact() }
+
+    /// Writes a fresh snapshot and an empty journal.
+    public func compact() throws {
+        // A compaction is a committed state change too (hide and forgetRule are only visible in the snapshot), so it
+        // takes a new generation: restoring the snapshot from before it is then detectable.
+        let next = lastSeq + 1
+        try Self.writeSnapshot(history, seq: next, to: snapURL, dir: directory, key: key, durable: durable)
+        lastSeq = next; snapshotSeq = next
+        try handle.close()
+        try Self.writeLog(header: logURL, dir: directory, durable: durable)
+        handle = try FileHandle(forWritingTo: logURL); try handle.seekToEnd(); logBytes = 8
+        try syncCounter()
+    }
+
+    public var journalBytes: Int { logBytes }
+
+    // MARK: Internals
+
+    private func syncCounter() throws {
+        guard let counter, counterWritten != lastSeq else { return }
+        do { try counter.store(lastSeq) } catch { throw TrafficStatsError.io("generation counter not updated; the change itself is committed") }
+        counterWritten = lastSeq
+    }
+
+    private func compactIfNeeded() throws { if logBytes >= compactionThreshold { try compact() } }
+
+    private func append(_ ops: [HistoryOperation]) throws {
+        var w = ByteWriter(reserve: ops.count * 48)
+        w.uv(UInt64(ops.count))
+        for op in ops { op.encode(into: &w) }
+        let seq = lastSeq + 1
+        let sealed = try Self.seal(w.bytes, seq: seq, magic: Self.logMagic, key: key)
+        var rec = Data(capacity: sealed.count + 12)
+        let len = UInt32(sealed.count)
+        for i in 0..<4 { rec.append(UInt8((len >> UInt32(8 * i)) & 0xff)) }
+        for i in 0..<8 { rec.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }
+        rec.append(sealed)
+        do {
+            try handle.write(contentsOf: rec)
+            if durable { try handle.synchronize() }
+        } catch {
+            try? handle.truncate(atOffset: UInt64(logBytes)); try? handle.seek(toOffset: UInt64(logBytes))
+            throw TrafficStatsError.io("journal append failed")
+        }
+        lastSeq = seq; logBytes += rec.count
+    }
+
+    private static func aad(_ magic: [UInt8], _ seq: UInt64) -> Data {
+        var d = Data(magic); for i in 0..<8 { d.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }; return d
+    }
+    private static func seal(_ plain: [UInt8], seq: UInt64, magic: [UInt8], key: SymmetricKey) throws -> Data {
+        let box = try AES.GCM.seal(plain, using: key, authenticating: aad(magic, seq))
+        guard let c = box.combined else { throw TrafficStatsError.io("seal") }
+        return c
+    }
+    private static func open<D: DataProtocol>(_ combined: D, seq: UInt64, magic: [UInt8], key: SymmetricKey) -> Data? {
+        guard let box = try? AES.GCM.SealedBox(combined: combined) else { return nil }
+        return try? AES.GCM.open(box, using: key, authenticating: aad(magic, seq))
+    }
+
+    private static func loadSnapshot(_ url: URL, key: SymmetricKey, configuration: HistoryConfiguration) throws -> (TrafficHistory, UInt64) {
+        let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? -1
+        guard size >= 16 + 28, size <= maxFile else { throw TrafficStatsError.corrupt("snapshot size") }
+        // Mapped and opened in place: the sealed bytes are never copied to the heap, only the plaintext is (and then handed on as an array).
+        let d = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard d.count >= 16 + 28, d.prefix(8).elementsEqual(snapMagic) else { throw TrafficStatsError.corrupt("snapshot magic") }
+        var seq: UInt64 = 0
+        for i in 0..<8 { seq |= UInt64(d[d.startIndex + 8 + i]) << UInt64(8 * i) }
+        guard let plain = open(d.dropFirst(16), seq: seq, magic: snapMagic, key: key) else { throw TrafficStatsError.wrongKeyOrCorrupt }
+        return (try TrafficHistory.decodeSnapshot([UInt8](plain), configuration: configuration), seq)
+    }
+
+    private static func writeSnapshot(_ h: TrafficHistory, seq: UInt64, to url: URL, dir: URL, key: SymmetricKey, durable: Bool) throws {
+        var head = Data(snapMagic)
+        for i in 0..<8 { head.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }
+        // Header and sealed body go to the file one after the other; joining them first would copy the whole snapshot once more.
+        try atomicWrite([head, try seal(h.encodeSnapshot(), seq: seq, magic: snapMagic, key: key)], to: url, dir: dir, durable: durable)
+    }
+
+    private static func writeLog(header url: URL, dir: URL, durable: Bool) throws {
+        try atomicWrite([Data(logMagic)], to: url, dir: dir, durable: durable)
+    }
+
+    private static func atomicWrite(_ parts: [Data], to url: URL, dir: URL, durable: Bool) throws {
+        let tmp = dir.appendingPathComponent(url.lastPathComponent + ".tmp")
+        try? FileManager.default.removeItem(at: tmp)
+        guard FileManager.default.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw TrafficStatsError.io("create temp file")
+        }
+        let fh = try FileHandle(forWritingTo: tmp)
+        do { for part in parts { try fh.write(contentsOf: part) }; if durable { try fh.synchronize() }; try fh.close() }
+        catch { try? fh.close(); throw TrafficStatsError.io("write temp file") }
+        guard rename(tmp.path, url.path) == 0 else { throw TrafficStatsError.io("rename") }
+        if durable {
+            let fd = Darwin.open(dir.path, O_RDONLY)
+            if fd >= 0 { fsync(fd); close(fd) }
+        }
+    }
+}

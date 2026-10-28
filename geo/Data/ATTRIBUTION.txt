@@ -1,0 +1,10 @@
+IP Geolocation by DB-IP (https://db-ip.com)
+
+The IP-to-location data used for the world map comes from the "IP to City Lite" database by DB-IP.com, which is
+licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+This product converts that data into its own compact file format (geoip.ocgeo). The conversion keeps the continent,
+country, region, city and coordinates of each range and adds no data. The source file name, download URL,
+dataset month and SHA-256 of the downloaded archive are recorded inside the converted file and in SOURCE.json.
+The attribution text above must stay visible wherever locations from this data are shown.

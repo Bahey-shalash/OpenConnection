@@ -1,0 +1,5 @@
+# Telemetry of other common apps and engines. Default: on.
+incoming.telemetry.mozilla.org   # Firefox and Thunderbird telemetry
+cdp.cloud.unity3d.com            # Unity analytics
+perf-events.cloud.unity3d.com
+slackb.com                       # Slack client analytics

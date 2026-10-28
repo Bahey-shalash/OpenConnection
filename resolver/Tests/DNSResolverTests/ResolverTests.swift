@@ -1,0 +1,102 @@
+import XCTest
+import Network
+@testable import DNSResolver
+
+func queryPacket(id: UInt16 = 0x1234, response: Bool = false, truncated: Bool = false) -> Data {
+    Data([UInt8(id >> 8), UInt8(id & 255), response ? (truncated ? 0x83 : 0x81) : 0x01, response ? 0x80 : 0x00, 0,1,0,0,0,0,0,0,7]) + Data("example".utf8) + Data([4]) + Data("test".utf8) + Data([0,0,1,0,1])
+}
+private actor ScriptedTransport: DNSExchangeTransport {
+    enum Behavior: Sendable { case reply(milliseconds: UInt64, malformed: Bool), fail }
+    var calls: [String] = []
+    var cancellations = 0
+    let scripts: [String: Behavior]
+    init(_ scripts: [String: Behavior]) { self.scripts = scripts }
+    func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval) async throws -> Data {
+        calls.append(endpoint.host)
+        do {
+            switch scripts[endpoint.host] ?? .fail {
+            case .fail: throw ResolverError.transport("fixture")
+            case .reply(let milliseconds, let malformed):
+                try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
+                return queryPacket(id: malformed ? 7 : UInt16(query[0]) << 8 | UInt16(query[1]), response: true)
+            }
+        } catch is CancellationError { cancellations += 1; throw CancellationError() }
+    }
+}
+
+final class ResolverTests: XCTestCase, @unchecked Sendable {
+    func testEndpointAndQueryValidation() throws {
+        XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: "resolver.test", url: URL(string: "http://resolver.test/dns-query")))
+        XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: "resolver.test", url: URL(string: "https://user:secret@resolver.test/dns-query")))
+        XCTAssertThrowsError(try ResolverEndpoint(kind: .tls, host: "bad\0host"))
+        XCTAssertThrowsError(try DNSValidation.query(queryPacket(response: true)))
+        var multi = queryPacket(); multi[5] = 2
+        XCTAssertThrowsError(try DNSValidation.query(multi))
+        XCTAssertNoThrow(try DNSValidation.query(queryPacket()))
+    }
+    func testTransactionQuestionAndTruncationBinding() throws {
+        let query = queryPacket()
+        XCTAssertNoThrow(try DNSValidation.response(queryPacket(response: true), for: query))
+        XCTAssertThrowsError(try DNSValidation.response(queryPacket(id: 9, response: true), for: query))
+        var wrongQuestion = queryPacket(response: true); wrongQuestion[13] = 120
+        XCTAssertThrowsError(try DNSValidation.response(wrongQuestion, for: query))
+        XCTAssertThrowsError(try DNSValidation.response(queryPacket(response: true, truncated: true), for: query))
+        XCTAssertTrue(try DNSValidation.response(queryPacket(response: true, truncated: true), for: query, permitTruncated: true).isTruncated)
+    }
+    func testStreamFrameFragmentsBoundsAndQUICFIN() throws {
+        let message = queryPacket(response: true), framed = try DNSFrameDecoder.encode(message)
+        var decoder = DNSFrameDecoder()
+        XCTAssertNil(try decoder.append(framed.prefix(1), complete: false))
+        XCTAssertNil(try decoder.append(framed.dropFirst().dropLast(), complete: false))
+        XCTAssertEqual(try decoder.append(framed.suffix(1), complete: false), message)
+        var quic = DNSFrameDecoder()
+        XCTAssertNil(try quic.append(framed, complete: false, requireFIN: true))
+        XCTAssertEqual(try quic.append(Data(), complete: true, requireFIN: true), message)
+        var extra = DNSFrameDecoder(); XCTAssertThrowsError(try extra.append(framed + Data([0]), complete: true))
+        var short = DNSFrameDecoder(); XCTAssertThrowsError(try short.append(Data([0,2,0,0]), complete: true))
+        var incomplete = DNSFrameDecoder(); XCTAssertThrowsError(try incomplete.append(framed.dropLast(), complete: true))
+        XCTAssertThrowsError(try DNSFrameDecoder.encode(Data(repeating: 0, count: 65_536)))
+    }
+    func testFastPrimaryDoesNotStartSecondary() async throws {
+        let transport = ScriptedTransport(["primary": .reply(milliseconds: 5, malformed: false), "secondary": .reply(milliseconds: 1, malformed: false)])
+        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.1)
+        let result = try await resolver.resolve(queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: ResolverEndpoint(kind: .udp, host: "secondary"))
+        XCTAssertFalse(result.usedSecondary)
+        let calls = await transport.calls; XCTAssertEqual(calls, ["primary"])
+    }
+    func testSlowPrimaryRacesSecondaryAndCancelsLoser() async throws {
+        let transport = ScriptedTransport(["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 5, malformed: false)])
+        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.02)
+        let result = try await resolver.resolve(queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: ResolverEndpoint(kind: .udp, host: "secondary"))
+        XCTAssertTrue(result.usedSecondary)
+        let cancelled = await transport.cancellations; XCTAssertEqual(cancelled, 1)
+    }
+    func testImmediateFailureOrMismatchedResponseStartsSecondary() async throws {
+        for primaryBehavior in [ScriptedTransport.Behavior.fail, .reply(milliseconds: 1, malformed: true)] {
+            let transport = ScriptedTransport(["primary": primaryBehavior, "secondary": .reply(milliseconds: 1, malformed: false)])
+            let result = try await FailoverResolver(transport: transport, secondaryDelay: 1).resolve(queryPacket(), primary: ResolverEndpoint(kind: .tcp, host: "primary"), secondary: ResolverEndpoint(kind: .tcp, host: "secondary"))
+            XCTAssertTrue(result.usedSecondary)
+        }
+    }
+    func testCancellationDoesNotStartFreshQueries() async throws {
+        let transport = ScriptedTransport(["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 500, malformed: false)])
+        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.2)
+        let task = Task { try await resolver.resolve(queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: ResolverEndpoint(kind: .udp, host: "secondary")) }
+        try await Task.sleep(nanoseconds: 10_000_000); task.cancel()
+        do { _ = try await task.value; XCTFail("Cancellation ignored") } catch {}
+        let calls = await transport.calls; XCTAssertEqual(calls, ["primary"])
+    }
+    func testOverallDeadlineBoundsInjectedTransportAndDoesNotStartLateSecondary() async throws {
+        for hasSecondary in [false, true] {
+            let transport = ScriptedTransport(["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 500, malformed: false)])
+            let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.2)
+            do {
+                _ = try await resolver.resolve(queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: hasSecondary ? ResolverEndpoint(kind: .udp, host: "secondary") : nil, timeout: 0.02)
+                XCTFail("Overall deadline ignored")
+            } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
+            let calls = await transport.calls; XCTAssertEqual(calls, ["primary"])
+            let cancellations = await transport.cancellations; XCTAssertEqual(cancellations, 1)
+        }
+    }
+
+}

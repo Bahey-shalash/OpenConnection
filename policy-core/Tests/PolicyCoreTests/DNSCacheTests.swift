@@ -1,0 +1,143 @@
+import Foundation
+import XCTest
+@testable import PolicyCore
+
+@MainActor
+final class DNSCacheTests: XCTestCase {
+    let now = Date(timeIntervalSince1970: 1000)
+    func scope(_ process: String = "pid-10-start-100", network: String = "network-a", user: UInt32 = 501) throws -> DNSObservationScope {
+        try DNSObservationScope(processInstanceID: process, userID: user, networkID: network)
+    }
+    func resolver(_ ip: String = "192.0.2.53") throws -> DNSResolverEndpoint { try DNSResolverEndpoint(address: ip) }
+    func observe(_ cache: DNSHostnameCache, query: Data = DNSFixture.query(), response: Data, scope: DNSObservationScope, at date: Date) async throws -> DNSObservationOutcome {
+        let server = try resolver()
+        let token = try await cache.registerQuery(query, scope: scope, resolver: server, at: date)
+        return try await cache.observeResponse(response, for: token, scope: scope, resolver: server, at: date)
+    }
+    func testCNAMEProvenanceTTLAndScopeIsolation() async throws {
+        let cache = try DNSHostnameCache(), owner = try scope()
+        let response = DNSFixture.response(answers: [
+            .init(owner: "app.example", ttl: 10, value: .cname("edge.example")),
+            .init(owner: "edge.example", ttl: 120, value: .a([203, 0, 113, 10])),
+            .init(owner: "unrelated.example", ttl: 120, value: .a([203, 0, 113, 11]))
+        ], additionals: [.init(owner: "injected.example", ttl: 120, value: .a([203, 0, 113, 12]))])
+        _ = try await observe(cache, response: response, scope: owner, at: now)
+        let names = try await cache.names(for: "203.0.113.10", scope: owner, at: now)
+        XCTAssertEqual(names.map(\.hostname), ["app.example", "edge.example"])
+        XCTAssertEqual(names[0].expiresAt, now.addingTimeInterval(10))
+        XCTAssertEqual(names[0].provenance.querySHA256.count, 64); XCTAssertEqual(names[0].provenance.responseSHA256.count, 64)
+        XCTAssertEqual(names[0].cnameChain, ["app.example", "edge.example"])
+        for otherScope in [try scope("other-process"), try scope(network: "other-network"), try scope(user: 502)] {
+            let absent = try await cache.names(for: "203.0.113.10", scope: otherScope, at: now); XCTAssertTrue(absent.isEmpty)
+        }
+        let unrelated = try await cache.names(for: "203.0.113.11", scope: owner, at: now)
+        let injected = try await cache.names(for: "203.0.113.12", scope: owner, at: now)
+        let expired = try await cache.names(for: "203.0.113.10", scope: owner, at: now.addingTimeInterval(10))
+        XCTAssertTrue(unrelated.isEmpty); XCTAssertTrue(injected.isEmpty); XCTAssertTrue(expired.isEmpty)
+    }
+    func testResponseBindingRejectsMismatchesAndKeepsPendingQuery() async throws {
+        let cache = try DNSHostnameCache(), owner = try scope(), server = try resolver()
+        let token = try await cache.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now)
+        let response = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .a([203, 0, 113, 1]))])
+        do { _ = try await cache.observeResponse(response, for: token, scope: try scope("other"), resolver: server, at: now); XCTFail("Scope mismatch") }
+        catch DNSCacheError.scopeMismatch { }
+        do { _ = try await cache.observeResponse(response, for: token, scope: owner, resolver: try resolver("192.0.2.54"), at: now); XCTFail("Resolver mismatch") }
+        catch DNSCacheError.resolverMismatch { }
+        do { _ = try await cache.observeResponse(DNSFixture.response(id: 9), for: token, scope: owner, resolver: server, at: now); XCTFail("Transaction mismatch") }
+        catch DNSCacheError.transactionMismatch { }
+        do { _ = try await cache.observeResponse(DNSFixture.response("other.example"), for: token, scope: owner, resolver: server, at: now); XCTFail("Question mismatch") }
+        catch DNSCacheError.questionMismatch { }
+        let duplicateOPT = DNSFixture.response(additionals: [.init(owner: "", ttl: 0, value: .opaque(type: 41, bytes: [])), .init(owner: "", ttl: 0, value: .opaque(type: 41, bytes: []))])
+        do { _ = try await cache.observeResponse(duplicateOPT, for: token, scope: owner, resolver: server, at: now); XCTFail("Duplicate EDNS OPT") }
+        catch DNSCacheError.invalidResponse { }
+        let contradictory = DNSFixture.response(code: 3, answers: [.init(owner: "app.example", ttl: 30, value: .a([203, 0, 113, 1]))])
+        do { _ = try await cache.observeResponse(contradictory, for: token, scope: owner, resolver: server, at: now); XCTFail("NXDOMAIN cannot supply final address") }
+        catch DNSCacheError.invalidResponse { }
+        _ = try await cache.observeResponse(response, for: token, scope: owner, resolver: server, at: now)
+        do { _ = try await cache.observeResponse(response, for: token, scope: owner, resolver: server, at: now); XCTFail("Replay must fail") }
+        catch DNSCacheError.unknownQuery { }
+    }
+    func testRebindingZeroTTLAndScopedFlush() async throws {
+        let cache = try DNSHostnameCache(), owner = try scope(), other = try scope("other")
+        let first = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .a([203, 0, 113, 1]))])
+        let second = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .a([203, 0, 113, 2]))])
+        _ = try await observe(cache, response: first, scope: owner, at: now)
+        _ = try await observe(cache, response: first, scope: other, at: now)
+        _ = try await observe(cache, response: second, scope: owner, at: now.addingTimeInterval(1))
+        let old = try await cache.names(for: "203.0.113.1", scope: owner, at: now.addingTimeInterval(1)); XCTAssertTrue(old.isEmpty)
+        let rebound = try await cache.names(for: "203.0.113.2", scope: owner, at: now.addingTimeInterval(1)); XCTAssertEqual(rebound.count, 1)
+        let zero = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 0, value: .a([203, 0, 113, 2]))])
+        _ = try await observe(cache, response: zero, scope: owner, at: now.addingTimeInterval(2))
+        let zeroNames = try await cache.names(for: "203.0.113.2", scope: owner, at: now.addingTimeInterval(2)); XCTAssertTrue(zeroNames.isEmpty)
+        await cache.flush(scope: owner)
+        let otherNames = try await cache.names(for: "203.0.113.1", scope: other, at: now.addingTimeInterval(2)); XCTAssertEqual(otherNames.count, 1)
+        await cache.flush()
+        let cleared = try await cache.names(for: "203.0.113.1", scope: other, at: now.addingTimeInterval(2)); XCTAssertTrue(cleared.isEmpty)
+    }
+    func testNegativeCachingSOACoverageTypesAndExpiration() async throws {
+        let cache = try DNSHostnameCache(negativeTTLMaximum: 20), owner = try scope()
+        let soa = DNSFixture.Record(owner: "example", ttl: 100, value: .soa(zone: "example", minimum: 30))
+        let nx = DNSFixture.response(code: 3, authorities: [soa])
+        _ = try await observe(cache, response: nx, scope: owner, at: now)
+        let negative = await cache.negativeResult(forHostname: "APP.EXAMPLE.", type: 28, scope: owner, at: now)
+        XCTAssertEqual(negative?.kind, .nameError); XCTAssertEqual(negative?.expiresAt, now.addingTimeInterval(20))
+        let expired = await cache.negativeResult(forHostname: "app.example", type: 1, scope: owner, at: now.addingTimeInterval(20)); XCTAssertNil(expired)
+        _ = try await observe(cache, response: DNSFixture.response(authorities: [soa]), scope: owner, at: now.addingTimeInterval(21))
+        let a = await cache.negativeResult(forHostname: "app.example", type: 1, scope: owner, at: now.addingTimeInterval(21))
+        let aaaa = await cache.negativeResult(forHostname: "app.example", type: 28, scope: owner, at: now.addingTimeInterval(21))
+        XCTAssertEqual(a?.kind, .noData); XCTAssertNil(aaaa)
+        let unrelatedSOA = DNSFixture.Record(owner: "unrelated", ttl: 50, value: .soa(zone: "unrelated", minimum: 30))
+        _ = try await observe(cache, query: DNSFixture.query("new.example"), response: DNSFixture.response("new.example", code: 3, authorities: [unrelatedSOA]), scope: owner, at: now.addingTimeInterval(21))
+        let absent = await cache.negativeResult(forHostname: "new.example", type: 1, scope: owner, at: now.addingTimeInterval(21)); XCTAssertNil(absent)
+    }
+    func testCNAMEAmbiguityLoopsTimeoutAndCapacity() async throws {
+        let cache = try DNSHostnameCache(queryTimeout: 2, maximumPending: 1), owner = try scope(), server = try resolver()
+        let token = try await cache.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now)
+        do { _ = try await cache.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now); XCTFail("Capacity bound") }
+        catch DNSCacheError.pendingCapacity { }
+        let loop = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .cname("app.example"))])
+        do { _ = try await cache.observeResponse(loop, for: token, scope: owner, resolver: server, at: now); XCTFail("CNAME cycle") }
+        catch DNSCacheError.cnameLoop { }
+        let ambiguous = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .cname("a.example")), .init(owner: "app.example", ttl: 30, value: .cname("b.example"))])
+        do { _ = try await cache.observeResponse(ambiguous, for: token, scope: owner, resolver: server, at: now); XCTFail("Ambiguous CNAME") }
+        catch DNSCacheError.ambiguousCNAME { }
+        do { _ = try await cache.observeResponse(DNSFixture.response(), for: token, scope: owner, resolver: server, at: now.addingTimeInterval(2)); XCTFail("Expired transaction") }
+        catch DNSCacheError.expiredQuery { }
+        _ = try await cache.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now.addingTimeInterval(3))
+    }
+    func testIPv6CanonicalLookupAndPositiveTTLCap() async throws {
+        let cache = try DNSHostnameCache(positiveTTLMaximum: 5), owner = try scope()
+        let response = DNSFixture.response(type: 28, answers: [.init(owner: "app.example", ttl: 100, value: .aaaa([0x20, 1, 0x0d, 0xb8] + [UInt8](repeating: 0, count: 11) + [1]))])
+        _ = try await observe(cache, query: DNSFixture.query(type: 28), response: response, scope: owner, at: now)
+        let names = try await cache.names(for: "2001:0db8:0:0:0:0:0:1", scope: owner, at: now)
+        XCTAssertEqual(names.first?.hostname, "app.example"); XCTAssertEqual(names.first?.expiresAt, now.addingTimeInterval(5))
+    }
+    func testNegativeSupersessionAndAttributionBudget() async throws {
+        let owner = try scope(), cache = try DNSHostnameCache(maximumOrigins: 1, maximumAttributions: 2)
+        let positive = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 100, value: .a([203, 0, 113, 1]))])
+        _ = try await observe(cache, response: positive, scope: owner, at: now)
+        let soa = DNSFixture.Record(owner: "example", ttl: 100, value: .soa(zone: "example", minimum: 100))
+        _ = try await observe(cache, response: DNSFixture.response(code: 3, authorities: [soa]), scope: owner, at: now.addingTimeInterval(1))
+        let oldPositive = try await cache.names(for: "203.0.113.1", scope: owner, at: now.addingTimeInterval(1)); XCTAssertTrue(oldPositive.isEmpty)
+        _ = try await observe(cache, response: DNSFixture.response(authorities: [soa]), scope: owner, at: now.addingTimeInterval(2))
+        let oldNX = await cache.negativeResult(forHostname: "app.example", type: 28, scope: owner, at: now.addingTimeInterval(2)); XCTAssertNil(oldNX)
+        _ = try await observe(cache, query: DNSFixture.query("other.example"), response: DNSFixture.response("other.example", answers: [.init(owner: "other.example", ttl: 100, value: .a([203, 0, 113, 2]))]), scope: owner, at: now.addingTimeInterval(3))
+        let evicted = await cache.negativeResult(forHostname: "app.example", type: 1, scope: owner, at: now.addingTimeInterval(3)); XCTAssertNil(evicted)
+        let future = try await cache.names(for: "203.0.113.2", scope: owner, at: now.addingTimeInterval(2)); XCTAssertTrue(future.isEmpty)
+        let tiny = try DNSHostnameCache(maximumAttributions: 1)
+        let chain = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .cname("edge.example")), .init(owner: "edge.example", ttl: 30, value: .a([203, 0, 113, 3]))])
+        do { _ = try await observe(tiny, response: chain, scope: owner, at: now); XCTFail("Attribution expansion must be bounded") }
+        catch DNSCacheError.attributionCapacity { }
+        let noPartial = try await tiny.names(for: "203.0.113.3", scope: owner, at: now); XCTAssertTrue(noPartial.isEmpty)
+    }
+    func testRRsetMinimumTTLAndDuplicateConsolidation() async throws {
+        let cache = try DNSHostnameCache(), owner = try scope()
+        let duplicated = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .a([203, 0, 113, 1])), .init(owner: "app.example", ttl: 10, value: .a([203, 0, 113, 1]))])
+        _ = try await observe(cache, response: duplicated, scope: owner, at: now)
+        let names = try await cache.names(for: "203.0.113.1", scope: owner, at: now)
+        XCTAssertEqual(names.count, 1); XCTAssertEqual(names.first?.expiresAt, now.addingTimeInterval(10))
+        let zeroRRset = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 30, value: .a([203, 0, 113, 1])), .init(owner: "app.example", ttl: 0, value: .a([203, 0, 113, 2]))])
+        _ = try await observe(cache, response: zeroRRset, scope: owner, at: now.addingTimeInterval(1))
+        let cleared = try await cache.names(for: "203.0.113.1", scope: owner, at: now.addingTimeInterval(1)); XCTAssertTrue(cleared.isEmpty)
+    }
+}

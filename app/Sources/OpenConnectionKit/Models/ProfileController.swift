@@ -1,0 +1,159 @@
+import Foundation
+import Observation
+import PolicyCore
+
+public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
+    case emptyName, duplicateName, switchingNotAllowed, unknown
+    public var description: String {
+        switch self {
+        case .emptyName: "Enter a profile name."
+        case .duplicateName: "A profile with that name already exists."
+        case .switchingNotAllowed: "Profile switching is turned off in Security settings."
+        case .unknown: "That profile no longer exists."
+        }
+    }
+}
+
+@MainActor @Observable public final class ProfileController {
+    public let store: RuleStore
+    /// Set when automatic switching meets an unknown network and the setting is "Ask".
+    public private(set) var networkQuestion: NetworkContext?
+    public private(set) var lastSwitchNote: String?
+    /// Called with a short sentence when automatic switching changes the profile.
+    public var onSwitch: ((String) -> Void)?
+
+    public init(store: RuleStore) { self.store = store }
+    public var profiles: [Profile] { store.profiles }
+    public var active: Profile? { store.activeProfileID.flatMap { id in store.profiles.first { $0.id == id } } }
+
+    public func create(name: String, mode: OperationMode = .interactive, networks: [NetworkMatch] = []) throws -> Profile {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw ProfileError.emptyName }
+        guard !store.profiles.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw ProfileError.duplicateName }
+        let profile = Profile(id: UUID().uuidString, name: trimmed, mode: mode, priority: 0, networks: networks)
+        try store.addProfile(profile)
+        return profile
+    }
+    public func rename(_ id: String, to name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw ProfileError.emptyName }
+        guard var p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
+        guard !store.profiles.contains(where: { $0.id != id && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw ProfileError.duplicateName }
+        p.name = trimmed; try store.updateProfile(p)
+    }
+    public func setMode(_ mode: OperationMode, for id: String) throws {
+        guard var p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
+        p.mode = mode; try store.updateProfile(p)
+        if store.activeProfileID == id && !store.isRemote { store.mode = mode }
+    }
+    public func addNetwork(_ match: NetworkMatch, to id: String) throws {
+        guard var p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
+        p.networks.append(match); try store.updateProfile(p)
+    }
+    public func removeNetwork(at index: Int, from id: String) throws {
+        guard var p = store.profiles.first(where: { $0.id == id }), p.networks.indices.contains(index) else { throw ProfileError.unknown }
+        p.networks.remove(at: index); try store.updateProfile(p)
+    }
+    /// nil deactivates. The profile's operation mode takes effect while it is active.
+    public func activate(_ id: String?) throws {
+        guard store.settings.security.allowProfileSwitching else { throw ProfileError.switchingNotAllowed }
+        if let id {
+            guard let p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
+            store.activeProfileID = id
+            if !store.isRemote { store.mode = p.mode }   // the service applies the profile's mode itself
+        } else { store.activeProfileID = nil }
+    }
+    /// Called by the OS adapter when the network changes.
+    public func networkChanged(_ context: NetworkContext, known: Bool? = nil) {
+        guard store.settings.profiles.automaticSwitching else { return }
+        networkQuestion = nil
+        do {
+            if let match = store.configuration.automaticProfile(for: context) {
+                try activate(match.id); lastSwitchNote = "Switched to \(match.name)."; onSwitch?("Profile \(match.name) is active.")
+                return
+            }
+            let s = store.settings.profiles
+            switch s.unknownNetwork {
+            case .ask: networkQuestion = context; lastSwitchNote = "Unknown network. Choose a profile."
+            case .deactivate: try activate(nil); lastSwitchNote = "Unknown network. Profile deactivated."
+            case .nothing: lastSwitchNote = "Unknown network. No change."
+            case .activate: try activate(s.unknownNetworkProfileID); lastSwitchNote = "Unknown network. Applied the chosen default profile."
+            }
+        } catch { lastSwitchNote = String(describing: error) }
+    }
+    /// Closes the new-network question without choosing. It is asked again at the next join.
+    public func decideLater() { networkQuestion = nil }
+    public func answerNetworkQuestion(profileID: String?, remember: Bool) throws {
+        guard let context = networkQuestion else { return }
+        try activate(profileID)
+        if remember, let profileID {
+            let match = NetworkMatch(interfaceName: context.interfaceName.flatMap { context.networkFingerprint == nil && context.wifiSSID == nil ? $0 : nil }, networkFingerprint: context.networkFingerprint, wifiSSID: context.wifiSSID, vpnRemoteHostname: context.vpnRemoteHostname)
+            if match.interfaceName != nil || match.networkFingerprint != nil || match.wifiSSID != nil || match.vpnRemoteHostname != nil { try addNetwork(match, to: profileID) }
+        }
+        networkQuestion = nil
+    }
+}
+
+/// Reports every component as not installed. Used until the user presses an install button, so no real controller exists before then.
+@MainActor final class NotYetRequestedActivator: SystemExtensionActivating {
+    func state(of component: ActivationComponent) -> ActivationState { .notInstalled }
+    func activate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
+    func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
+    func activeProfileDidChange(_ id: String?) {}
+    func uninstallAll() async -> String { "Nothing to uninstall." }
+}
+
+@MainActor @Observable public final class ActivationModel {
+    public private(set) var states: [ActivationComponent: ActivationState] = [:]
+    public private(set) var busy: Set<ActivationComponent> = []
+    public private(set) var log: [String] = []
+    private var activator: any SystemExtensionActivating
+    private var factory: (@MainActor () -> any SystemExtensionActivating)?
+    /// `factory` builds the real controller. It runs once, on the first activate or remove request, never at launch.
+    public init(activator: any SystemExtensionActivating, factory: (@MainActor () -> any SystemExtensionActivating)? = nil) {
+        self.activator = factory == nil ? activator : NotYetRequestedActivator(); self.factory = factory; refresh()
+    }
+    public var hasDeferredController: Bool { factory != nil }
+    func setFactory(_ f: @escaping @MainActor () -> any SystemExtensionActivating) { factory = f; activator = NotYetRequestedActivator(); refresh() }
+    public func refresh() { for c in ActivationComponent.allCases { states[c] = activator.state(of: c) } }
+    public private(set) var refreshing = false
+    /// Asks the system what is installed (after a relaunch nothing is remembered) and shows it. Reading installs nothing, so the
+    /// deployment controller is created for this when it does not exist yet. Components with a request in flight keep their state.
+    public func refreshFromSystem() async {
+        guard !refreshing else { return }
+        refreshing = true; defer { refreshing = false }
+        let source = realActivator()
+        await source.refreshState()
+        for c in ActivationComponent.allCases where !busy.contains(c) { states[c] = source.state(of: c) }
+    }
+    /// Forwarded only once the real controller exists, so a profile switch never creates it.
+    public func activeProfileDidChange(_ id: String?) { if factory == nil { activator.activeProfileDidChange(id) } }
+    public func state(_ c: ActivationComponent) -> ActivationState { states[c] ?? .notInstalled }
+    public var canRunFilter: Bool { ActivationComponent.allCases.filter(\.required).allSatisfy { state($0).isActive } }
+    private func realActivator() -> any SystemExtensionActivating {
+        if let factory { activator = factory(); self.factory = nil; log.append("Created the deployment controller on request") }
+        return activator
+    }
+    public func activate(_ c: ActivationComponent) async {
+        guard !busy.contains(c) else { return }
+        busy.insert(c); defer { busy.remove(c) }
+        log.append("Requested activation of \(c.title)")
+        let s = await realActivator().activate(c); states[c] = s; log.append("\(c.title): \(s.title)")
+    }
+    public func deactivate(_ c: ActivationComponent) async {
+        guard !busy.contains(c) else { return }
+        busy.insert(c); defer { busy.remove(c) }
+        log.append("Requested removal of \(c.title)")
+        let s = await realActivator().deactivate(c); states[c] = s; log.append("\(c.title): \(s.title)")
+    }
+    public private(set) var uninstalling = false
+    /// Removes every component, including ones this app session did not install (state is not remembered across launches).
+    public func uninstallAll() async {
+        guard !uninstalling else { return }
+        uninstalling = true; defer { uninstalling = false }
+        log.append("Requested uninstall of OpenConnection")
+        let result = await realActivator().uninstallAll()
+        log.append(result)
+        for c in ActivationComponent.allCases { states[c] = .notInstalled }
+    }
+}

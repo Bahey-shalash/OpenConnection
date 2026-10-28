@@ -1,0 +1,7 @@
+# Google analytics and telemetry. Default: on.
+google-analytics.com
+analytics.google.com
+app-measurement.com         # Firebase / Google Analytics for apps
+firebaselogging-pa.googleapis.com
+crashlyticsreports-pa.googleapis.com
+firebase-settings.crashlytics.com

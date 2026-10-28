@@ -1,0 +1,92 @@
+import Foundation
+import PolicyCore
+
+// Active profile, network observations and the encrypted state they are saved in. Original design.
+
+public enum ActiveProfileSource: String, Codable, Sendable {
+    /// Nothing saved yet; the host's starting profile (or none).
+    case startup
+    /// Read back from the saved state after a restart.
+    case restored
+    /// A person (or the app) chose it.
+    case manual
+    /// Chosen by network discovery.
+    case automatic
+}
+
+public struct ActiveProfileState: Codable, Equatable, Sendable {
+    public var profileID: String?
+    public var source: ActiveProfileSource
+    public var changedAt: Date?
+    /// False when the last change could not be written to the encrypted state (the profile is still applied; the
+    /// service retries at the next change).
+    public var persisted: Bool
+    public init(profileID: String?, source: ActiveProfileSource, changedAt: Date? = nil, persisted: Bool = true) {
+        self.profileID = profileID; self.source = source; self.changedAt = changedAt; self.persisted = persisted
+    }
+}
+/// `setActiveProfile(payload:)`: nil clears the profile.
+public struct ActiveProfileChange: Codable, Sendable {
+    public var profileID: String?
+    public init(profileID: String?) { self.profileID = profileID }
+}
+
+/// What network discovery saw. Interface, Wi-Fi name and gateway are reported by the OS adapter; none of it is
+/// authenticated by the policy core.
+public struct NetworkSnapshot: Codable, Equatable, Sendable {
+    /// False while there is no usable route (transient between two networks). Profiles are never switched then.
+    public var satisfied: Bool
+    public var interfaceName: String?
+    /// "wifi", "wired", "cellular", "loopback" or "other".
+    public var interfaceKind: String?
+    /// Default gateway, numeric.
+    public var gateway: String?
+    public var ssid: String?
+    public var vpnRemoteHostname: String?
+    public var observedAt: Date
+    public init(satisfied: Bool, interfaceName: String? = nil, interfaceKind: String? = nil, gateway: String? = nil, ssid: String? = nil, vpnRemoteHostname: String? = nil, observedAt: Date) {
+        self.satisfied = satisfied; self.interfaceName = interfaceName; self.interfaceKind = interfaceKind; self.gateway = gateway
+        self.ssid = ssid; self.vpnRemoteHostname = vpnRemoteHostname; self.observedAt = observedAt
+    }
+    /// The matching input for `Configuration.automaticProfile(for:)`. The fingerprint is `gw:<gateway address>`: readable,
+    /// and enough to tell two routers of the same SSID apart. Two networks with the same gateway address and no other
+    /// distinguishing field still look alike.
+    public var context: NetworkContext {
+        NetworkContext(interfaceName: interfaceName, networkFingerprint: gateway.map { "gw:" + $0 }, wifiSSID: ssid, vpnRemoteHostname: vpnRemoteHostname)
+    }
+}
+
+public enum NetworkSwitchOutcome: String, Codable, Sendable {
+    /// A profile matched and was activated.
+    case switched
+    /// A profile matched and was already active.
+    case unchanged
+    /// No profile matches and the unknown-network setting says to leave things alone ("nothing", "deactivate" or "ask").
+    /// For "ask" the app shows its new-network alert from `NetworkStatus`.
+    case noMatch
+    /// No profile matches and the unknown-network setting named a profile to activate.
+    case unknownNetworkProfile
+    /// Automatic switching is off; the observation was only recorded.
+    case disabled
+    /// No usable route; recorded only.
+    case offline
+}
+
+public struct NetworkStatus: Codable, Equatable, Sendable {
+    public var snapshot: NetworkSnapshot?
+    public var matchedProfileID: String?
+    public var outcome: NetworkSwitchOutcome?
+    public var switchedAt: Date?
+    public init(snapshot: NetworkSnapshot? = nil, matchedProfileID: String? = nil, outcome: NetworkSwitchOutcome? = nil, switchedAt: Date? = nil) {
+        self.snapshot = snapshot; self.matchedProfileID = matchedProfileID; self.outcome = outcome; self.switchedAt = switchedAt
+    }
+}
+
+/// What is written to the encrypted state file. Versioned by `schema`.
+struct ServiceState: Codable, Equatable {
+    var schema = 1
+    var activeProfileID: String?
+    var source: ActiveProfileSource = .startup
+    var changedAt: Date?
+    var network: NetworkStatus?
+}

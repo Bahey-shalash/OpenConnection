@@ -1,0 +1,287 @@
+import Foundation
+import Darwin
+import NetworkExtension
+import PolicyCore
+import PolicyService
+import ProcessIdentityBoundary
+import ConnectionHistory
+
+enum XPCBridgeError: Error { case invalidConfiguration, notReady, handshakeRejected, malformedReply, transportFailure, stopped }
+
+/// Client for the separate provider-role endpoint. Never accepts a caller-supplied path/UID/trust claim.
+/// Both sides must pin their peer's signing identity. queue owns every mutable field and callback.
+final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
+    private enum Phase { case idle, starting, running, stopped }
+    private enum Destination { case service(String), endpoint(NSXPCListenerEndpoint) }
+    private struct Pending {
+        let completion: (BridgeVerdict) -> Void
+        let timeout: DispatchWorkItem
+        var poll: DispatchWorkItem?
+        /// The service accepted the flow and reported it pending (an alert is open). Only then may a timeout deny it.
+        var serviceAnswered = false
+    }
+    /// Verdict when the policy service cannot decide: unreachable, failed, malformed reply, or silent until the deadline.
+    /// Failing closed here blocked every connection on the machine when the daemon stopped (27 October 2026 live test),
+    /// so the filter fails open; only an explicit service deny, or an open alert that times out, blocks a flow.
+    static let serviceUnavailableVerdict = BridgeVerdict.allow
+    private var failureHandler: ((Error) -> Void)?
+    private struct Active {
+        let verdict: BridgeVerdict
+        var sequence: UInt64 = 0
+        var sent: UInt64 = 0
+        var received: UInt64 = 0
+        var observedAt: Date?
+        var inFlight = false
+        var queued: ProviderReport?
+        var closing = false
+        var retirement: DispatchWorkItem?
+    }
+    private var active: [UUID: Active] = [:]
+    private let maximumTrackedFlows = 10_000
+    private let queue = DispatchQueue(label: "local.openconnection.provider-xpc-client")
+    private let destination: Destination
+    private let daemonPin: PeerCodePin
+    private let handshakeDuration: TimeInterval
+    private let pollInterval: TimeInterval
+    private let udpDuration: TimeInterval
+    private let tcpDuration: TimeInterval
+    private var phase = Phase.idle
+    private var connection: NSXPCConnection?
+    private var startup: ((Error?) -> Void)?
+    private var handshakeTimer: DispatchWorkItem?
+    private var pending: [UUID: Pending] = [:]
+    private let maximumPending = 256
+
+    init(serviceName: String, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25, udpDuration: TimeInterval = 7, tcpDuration: TimeInterval = 29) throws {
+        guard !serviceName.isEmpty, serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45,46].contains($0) }) else { throw XPCBridgeError.invalidConfiguration }
+        self.destination = .service(serviceName); self.daemonPin = daemonPin
+        self.handshakeDuration = handshakeDuration; self.pollInterval = pollInterval; self.udpDuration = udpDuration; self.tcpDuration = tcpDuration
+        try validateDurations()
+    }
+    /// Anonymous endpoints support a real local transport test without launchd installation.
+    init(endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25, udpDuration: TimeInterval = 7, tcpDuration: TimeInterval = 29) throws {
+        self.destination = .endpoint(endpoint); self.daemonPin = daemonPin
+        self.handshakeDuration = handshakeDuration; self.pollInterval = pollInterval; self.udpDuration = udpDuration; self.tcpDuration = tcpDuration
+        try validateDurations()
+    }
+    private func validateDurations() throws {
+        guard [handshakeDuration, pollInterval, udpDuration, tcpDuration].allSatisfy({ $0.isFinite && $0 > 0 }), udpDuration < 8, tcpDuration < 30 else { throw XPCBridgeError.invalidConfiguration }
+    }
+
+    func start(completion: @escaping (Error?) -> Void) {
+        queue.async { [self] in
+            guard self.phase == .idle else { completion(XPCBridgeError.notReady); return }
+            self.phase = .starting; self.startup = completion
+            let connection: NSXPCConnection
+            switch self.destination {
+            case .service(let service): connection = NSXPCConnection(machServiceName: service, options: .privileged)
+            case .endpoint(let endpoint): connection = NSXPCConnection(listenerEndpoint: endpoint)
+            }
+            connection.setCodeSigningRequirement(self.daemonPin.requirement)
+            connection.remoteObjectInterface = NSXPCInterface(with: ProviderRPC.self)
+            connection.invalidationHandler = { [weak self] in self?.queue.async { self?.fail(XPCBridgeError.transportFailure) } }
+            connection.interruptionHandler = { [weak self] in self?.queue.async { self?.fail(XPCBridgeError.transportFailure) } }
+            self.connection = connection; connection.resume()
+            let timeout = DispatchWorkItem { [weak self] in self?.fail(XPCBridgeError.notReady) }
+            self.handshakeTimer = timeout
+            self.queue.asyncAfter(deadline: .now() + self.handshakeDuration, execute: timeout)
+            self.proxy()?.ready { [weak self] accepted in
+                self?.queue.async { [self] in
+                    guard let self, self.phase == .starting else { return }
+                    guard accepted else { self.fail(XPCBridgeError.handshakeRejected); return }
+                    self.handshakeTimer?.cancel(); self.handshakeTimer = nil
+                    self.phase = .running
+                    let callback = self.startup; self.startup = nil; callback?(nil)
+                }
+            }
+        }
+    }
+
+    func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void) {
+        queue.async { [self] in
+            guard self.phase == .running, self.pending[flow.id] == nil, self.active[flow.id] == nil,
+                  self.pending.count < self.maximumPending, self.pending.count + self.active.count < self.maximumTrackedFlows,
+                  let envelope = Self.envelope(flow), let payload = try? JSONEncoder().encode(envelope), payload.count <= 65_536 else { completion(Self.serviceUnavailableVerdict); return }
+            let timeout = DispatchWorkItem { [weak self] in self?.timedOut(flow.id) }
+            self.pending[flow.id] = Pending(completion: completion, timeout: timeout)
+            self.queue.asyncAfter(deadline: .now() + (flow.transport == .tcp ? self.tcpDuration : self.udpDuration), execute: timeout)
+            self.proxy()?.evaluate(payload: payload) { [weak self] data, error in
+                self?.queue.async { self?.receive(data, error: error, id: flow.id) }
+            }
+        }
+    }
+
+    func cancel(flowID: UUID) {
+        queue.async { [self] in
+            if let record = self.pending.removeValue(forKey: flowID) { record.timeout.cancel(); record.poll?.cancel() }
+            self.active.removeValue(forKey: flowID)?.retirement?.cancel()
+            self.retire(flowID)
+            // A late evaluate reply repeats retirement after the daemon's admission has completed.
+        }
+    }
+    func stop() { queue.async { self.fail(XPCBridgeError.stopped) } }
+
+    private func proxy() -> (any ProviderRPC)? {
+        guard let connection else { fail(XPCBridgeError.notReady); return nil }
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ [weak self] _ in
+            self?.queue.async { self?.fail(XPCBridgeError.transportFailure) }
+        }) as? ProviderRPC else { fail(XPCBridgeError.transportFailure); return nil }
+        return proxy
+    }
+    private func receive(_ data: Data?, error: String?, id: UUID) {
+        guard phase == .running else { return }
+        guard pending[id] != nil else { if active[id] == nil { retire(id) }; return }
+        guard error == nil, let data, data.count <= 65_536, let reply = try? Self.interpret(data, flowID: id) else { finish(id, verdict: Self.serviceUnavailableVerdict); return }
+        switch reply {
+        case .decided(let verdict): finish(id, verdict: verdict, keepForReports: true)
+        case .pending:
+            pending[id]?.serviceAnswered = true
+            let poll = DispatchWorkItem { [weak self] in
+                guard let self, self.pending[id] != nil, self.phase == .running else { return }
+                self.proxy()?.poll(flowID: id.uuidString) { [weak self] data, error in self?.queue.async { self?.receive(data, error: error, id: id) } }
+            }
+            pending[id]?.poll = poll
+            queue.asyncAfter(deadline: .now() + pollInterval, execute: poll)
+        }
+    }
+    /// An alert the service reported as open and that nobody answered is denied, as in the vendor; a flow the service
+    /// never answered is a service failure and fails open.
+    private func timedOut(_ id: UUID) {
+        guard let record = pending[id] else { return }
+        guard record.serviceAnswered else { finish(id, verdict: Self.serviceUnavailableVerdict); return }
+        // Record the denial in the connection history as a closed, empty flow; the acknowledgement retires the alert at once.
+        finish(id, verdict: .deny, keepForReports: true)
+        guard var denied = active[id] else { return }
+        let now = Date()
+        denied.sequence = 1; denied.observedAt = now; denied.closing = true; denied.inFlight = true; active[id] = denied
+        sendReport(ProviderReport(flowID: id, disposition: .deny, observation: TrafficObservation(sequence: 1, observedAt: now, sent: 0, received: 0, closed: true)))
+    }
+    func setFailureHandler(_ handler: @escaping (Error) -> Void) { queue.async { self.failureHandler = handler } }
+    private func finish(_ id: UUID, verdict: BridgeVerdict, keepForReports: Bool = false) {
+        guard let record = pending.removeValue(forKey: id) else { return }
+        record.timeout.cancel(); record.poll?.cancel()
+        if keepForReports { active[id] = Active(verdict: verdict) }
+        else { retire(id) }
+        record.completion(verdict)
+    }
+    func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date) {
+        queue.async { [self] in
+            guard phase == .running, var record = active[flowID], !record.closing,
+                  record.verdict == disposition, record.sequence < UInt64.max,
+                  sent >= record.sent, received >= record.received,
+                  record.observedAt.map({ observedAt >= $0 }) ?? true else { return }
+            record.sequence += 1; record.sent = sent; record.received = received; record.observedAt = observedAt
+            let observation = TrafficObservation(sequence: record.sequence, observedAt: observedAt, sent: sent, received: received, closed: closed)
+            let message = ProviderReport(flowID: flowID, disposition: disposition == .allow ? .allow : .deny, observation: observation)
+            record.closing = closed
+            if closed {
+                let cleanup = DispatchWorkItem { [weak self] in
+                    guard let self, self.active.removeValue(forKey: flowID) != nil else { return }
+                    self.retire(flowID)
+                }
+                record.retirement = cleanup
+                queue.asyncAfter(deadline: .now() + 2, execute: cleanup)
+            }
+            if record.inFlight { record.queued = message; active[flowID] = record }
+            else { record.inFlight = true; active[flowID] = record; sendReport(message) }
+        }
+    }
+    private func sendReport(_ report: ProviderReport) {
+        guard let data = try? JSONEncoder().encode(report), data.count <= 65_536 else {
+            active.removeValue(forKey: report.flowID)?.retirement?.cancel(); retire(report.flowID); return
+        }
+        proxy()?.report(payload: data) { [weak self] _ in
+            self?.queue.async { [self] in
+                guard let self, var record = self.active[report.flowID] else { return }
+                if report.observation.closed {
+                    record.retirement?.cancel(); self.active.removeValue(forKey: report.flowID); self.retire(report.flowID)
+                } else if let queued = record.queued {
+                    record.queued = nil; self.active[report.flowID] = record; self.sendReport(queued)
+                } else { record.inFlight = false; self.active[report.flowID] = record }
+                // A false acknowledgement means unavailable/rejected history, not stored statistics.
+                // Policy decisions remain enforced; this transport does not fabricate a history entry.
+            }
+        }
+    }
+
+    private func retire(_ id: UUID) {
+        guard phase == .running else { return }
+        proxy()?.retire(flowID: id.uuidString) { _ in }
+    }
+    private func fail(_ error: Error) {
+        guard phase != .stopped else { return }
+        let records = pending; pending.removeAll()
+        for record in active.values { record.retirement?.cancel() }; active.removeAll()
+        for record in records.values { record.timeout.cancel(); record.poll?.cancel() }
+        handshakeTimer?.cancel(); handshakeTimer = nil
+        phase = .stopped
+        let initial = startup; startup = nil
+        let old = connection; connection = nil; old?.invalidate()
+        initial?(error)
+        for record in records.values { record.completion(Self.serviceUnavailableVerdict) }
+        // A running bridge that loses its service tells the provider, which drops it and reconnects later.
+        if initial == nil, let handler = failureHandler { failureHandler = nil; handler(error) }
+        // Connection invalidation closes the daemon's per-connection flow owner, including
+        // evaluate requests that were still awaiting admission when stop/cancel raced them.
+    }
+
+    enum Reply { case pending, decided(BridgeVerdict) }
+    static func interpret(_ data: Data, flowID: UUID) throws -> Reply {
+        let result = try JSONDecoder().decode(ProviderEvaluation.self, from: data)
+        switch result.state {
+        case .pending:
+            guard result.decision == nil else { throw XPCBridgeError.malformedReply }
+            return .pending
+        case .decided:
+            guard let decision = result.decision, decision.flowID == flowID.uuidString else { throw XPCBridgeError.malformedReply }
+            switch decision.action {
+            case .allow: return .decided(.allow)
+            case .deny: return .decided(.deny)
+            case .ask: throw XPCBridgeError.malformedReply
+            }
+        }
+    }
+    static func envelope(_ flow: CapturedFlow) -> ProviderFlowEnvelope? {
+        guard let app = flow.sourceAppAuditToken, let process = flow.sourceProcessAuditToken,
+              app.count == AuditProcessIdentity.auditTokenByteCount, process.count == AuditProcessIdentity.auditTokenByteCount,
+              let remote = flow.remote, numericAddressFamily(remote.host) == flow.socketFamily,
+              flow.assertedHostname.map({ $0.utf8.count <= 253 }) ?? true else { return nil }
+        let direction: PolicyCore.Direction
+        switch flow.direction { case .incoming: direction = .incoming; case .outgoing: direction = .outgoing; case .unknown: return nil }
+        let transport: PolicyCore.Transport
+        switch flow.transport {
+        case .tcp: guard flow.socketProtocol == IPPROTO_TCP, flow.socketType == SOCK_STREAM else { return nil }; transport = .tcp
+        case .udp: guard flow.socketProtocol == IPPROTO_UDP, flow.socketType == SOCK_DGRAM else { return nil }; transport = .udp
+        // ICMP and other protocols go to the policy like TCP and UDP, so the operation mode and rules decide them. They used to be
+        // refused here, which denied every ping even in Silent Allow. ICMP has no port; a port-restricted rule's ICMP handling is
+        // spec row 26 (unresolved) and is the policy's call.
+        case .icmp: guard flow.socketProtocol == IPPROTO_ICMP || flow.socketProtocol == IPPROTO_ICMPV6 else { return nil }; transport = .icmp
+        case .other: transport = .other
+        }
+        guard flow.socketFamily == AF_INET || flow.socketFamily == AF_INET6 else { return nil }
+        return ProviderFlowEnvelope(id: flow.id, sourceAppAuditToken: app, sourceProcessAuditToken: process,
+            direction: direction, transport: transport, remoteAddress: remote.host, remotePort: transport == .tcp || transport == .udp ? remote.port : nil,
+            assertedHostname: flow.assertedHostname, observedAt: flow.observedAt)
+    }
+    private static func numericAddressFamily(_ value: String) -> Int32? {
+        var ipv4 = in_addr(), ipv6 = in6_addr()
+        return value.withCString {
+            if inet_pton(AF_INET, $0, &ipv4) == 1 { return AF_INET }
+            if inet_pton(AF_INET6, $0, &ipv6) == 1 { return AF_INET6 }
+            return nil
+        }
+    }
+}
+
+/// Extension target entry point. Signed bundle metadata supplies installed daemon identity;
+/// absent/invalid metadata fails startup instead of using an unpinned local service.
+@available(macOS 15.4, *)
+@objc(OpenConnectionXPCFilterDataProvider)
+final class XPCFilterDataProvider: FilterDataProvider {
+    override func makeBridge() throws -> DecisionBridge {
+        guard let service = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyServiceName") as? String,
+              let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyTeamIdentifier") as? String,
+              let identifier = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyBundleIdentifier") as? String else { throw XPCBridgeError.invalidConfiguration }
+        return try XPCDecisionBridge(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier))
+    }
+}

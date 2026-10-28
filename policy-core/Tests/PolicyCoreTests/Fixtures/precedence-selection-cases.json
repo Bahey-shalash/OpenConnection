@@ -1,0 +1,24 @@
+{
+  "source": {
+    "artifact_sha256": "n/a",
+    "comparator": "n/a",
+    "endpoint_comparator": "n/a",
+    "ordinary_callbacks": ["n/a", "n/a"],
+    "blocklist_gateway": "n/a",
+    "note": "Expected winners for pairs of rules, as regression fixtures."
+  },
+  "cases": [
+    {"name":"action-deny-outranks-allow-without-ID-tie", "rules":[{"id":"a-allow","action":"allow"},{"id":"z-deny","action":"deny"}], "expectedRuleID":"z-deny", "expectedAction":"deny"},
+    {"name":"narrower-port-union-before-owner-specificity", "rules":[{"id":"owner","action":"deny","ports":[{"lower":400,"upper":500}],"userID":501},{"id":"port","action":"allow","ports":[{"lower":443,"upper":443}]}], "expectedRuleID":"port", "expectedAction":"allow"},
+    {"name":"overlapping-port-ranges-count-union", "rules":[{"id":"overlap","action":"allow","ports":[{"lower":442,"upper":444},{"lower":442,"upper":444}]},{"id":"wide","action":"deny","ports":[{"lower":441,"upper":445}]}], "expectedRuleID":"overlap", "expectedAction":"allow"},
+    {"name":"domain-label-depth-before-port-count", "rules":[{"id":"wide-port-specific-domain","action":"allow","destination":{"kind":"domain","value":"api.example.com"}},{"id":"one-port-broad-domain","action":"deny","destination":{"kind":"domain","value":"example.com"},"ports":[{"lower":443,"upper":443}]}], "expectedRuleID":"wide-port-specific-domain", "expectedAction":"allow"},
+    {"name":"protocol-before-user-specificity", "rules":[{"id":"protocol","action":"allow","transport":"tcp"},{"id":"owner","action":"deny","userID":501}], "expectedRuleID":"protocol", "expectedAction":"allow"},
+    {"name":"owner-before-direction", "rules":[{"id":"owner","action":"allow","userID":501},{"id":"direction","action":"deny","direction":"outgoing"}], "expectedRuleID":"owner", "expectedAction":"allow"},
+    {"name":"specific-direction-before-action-deny", "rules":[{"id":"outgoing","action":"allow","direction":"outgoing"},{"id":"both","action":"deny"}], "expectedRuleID":"outgoing", "expectedAction":"allow"},
+    {"name":"priority-before-IP-endpoint", "rules":[{"id":"priority-host","action":"allow","priority":1,"destination":{"kind":"host","value":"api.example.com"}},{"id":"regular-IP","action":"deny","destination":{"kind":"ip","value":"203.0.113.5"}}], "expectedRuleID":"priority-host", "expectedAction":"allow"},
+    {"name":"regular-direct-IP-skips-blocklist-gateway", "rules":[{"id":"direct-IP","action":"allow","destination":{"kind":"ip","value":"203.0.113.5"}},{"id":"block-IP","action":"deny","destination":{"kind":"ip","value":"203.0.113.5"},"groupID":"block"}], "groups":[{"id":"block","enabled":true,"isBlocklist":true}], "expectedRuleID":"direct-IP", "expectedAction":"allow"},
+    {"name":"regular-host-loses-to-blocklist-domain", "rules":[{"id":"normal-host","action":"allow","destination":{"kind":"host","value":"api.example.com"}},{"id":"block-domain","action":"deny","destination":{"kind":"domain","value":"example.com"},"groupID":"block"}], "groups":[{"id":"block","enabled":true,"isBlocklist":true}], "expectedRuleID":"block-domain", "expectedAction":"deny"},
+    {"name":"high-priority-host-skips-blocklist-IP", "rules":[{"id":"high-host","action":"allow","priority":1,"destination":{"kind":"host","value":"api.example.com"}},{"id":"block-IP","action":"deny","destination":{"kind":"ip","value":"203.0.113.5"},"groupID":"block"}], "groups":[{"id":"block","enabled":true,"isBlocklist":true}], "expectedRuleID":"high-host", "expectedAction":"allow"},
+    {"name":"IP-blocklist-hit-before-host-hit", "rules":[{"id":"host-hit","action":"deny","destination":{"kind":"host","value":"api.example.com"},"groupID":"block"},{"id":"IP-hit","action":"deny","destination":{"kind":"ip","value":"203.0.113.5"},"groupID":"block"}], "groups":[{"id":"block","enabled":true,"isBlocklist":true}], "expectedRuleID":"IP-hit", "expectedAction":"deny"}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "policy": {
+    "mode": "interactive",
+    "groups": [{"id": "privacy-list", "enabled": true, "isBlocklist": true}],
+    "rules": [
+      {"id": "block-example", "action": "deny", "groupID": "privacy-list", "destination": {"kind": "domain", "value": "example.com"}},
+      {"id": "explicit-override", "action": "allow", "priority": 10, "destination": {"kind": "host", "value": "api.example.com"}, "transport": "tcp", "ports": [{"lower": 443, "upper": 443}]}
+    ]
+  },
+  "flows": [
+    {"id": "override-demo", "process": {"path": "/synthetic/example"}, "userID": 501, "direction": "outgoing", "transport": "tcp", "remoteAddress": "203.0.113.5", "remotePort": 443, "verifiedHostnames": ["api.example.com"], "timestamp": "2026-10-26T13:00:00Z"},
+    {"id": "block-demo", "process": {"path": "/synthetic/example"}, "userID": 501, "direction": "outgoing", "transport": "tcp", "remoteAddress": "203.0.113.6", "remotePort": 443, "verifiedHostnames": ["ads.example.com"], "timestamp": "2026-10-26T13:00:00Z"}
+  ]
+}

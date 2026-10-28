@@ -1,0 +1,217 @@
+import Foundation
+import PolicyCore
+import ProcessIdentityBoundary
+
+/// Application change protection for admitted flows (spec row 21, Medium). For the connecting process and its
+/// helper the guard looks up the requirement stored for the executable and checks the running code against it
+/// with `CodeSignatureChecker`. The result becomes `ProcessIdentity.storedRequirement`, which PolicyCore turns into
+/// an alert when `alertOnUnsatisfiedStoredRequirement` is on (the coordinator switches it on when it has a guard).
+///
+/// What the guard never does: take a requirement text from a caller, or treat a check it could not make as
+/// satisfied. A process that cannot be inspected while a requirement is stored counts as unsatisfied; the worst
+/// outcome is an extra prompt, never a silent allow.
+public actor ApplicationIdentityGuard {
+    public struct Assessment: Equatable, Sendable {
+        public var process: CodeRequirementState?
+        public var helper: CodeRequirementState?
+        public var change: IdentityChange?
+    }
+    private struct Observed {
+        var token: Data
+        var path: String
+        var report: CodeSignatureReport?
+        var record: CodeRequirementRecord?
+        var unsatisfied = false
+    }
+    private struct FlowState {
+        var process: Observed
+        var helper: Observed?
+        var assessment: Assessment
+        var serial: UInt64
+    }
+
+    public let store: CodeRequirementStore
+    private let checker: CodeSignatureChecker
+    private let clock: @Sendable () -> Date
+    private var flows: [String: FlowState] = [:]
+    private var serial: UInt64 = 0
+    private let maximumFlows: Int
+
+    public init(store: CodeRequirementStore, checker: CodeSignatureChecker = CodeSignatureChecker(), maximumFlows: Int = 10_000, clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.store = store; self.checker = checker; self.maximumFlows = maximumFlows; self.clock = clock
+    }
+
+    // MARK: admission
+
+    /// Checks the flow's processes against their stored requirements. A second call for the same flow returns the
+    /// current state (including a later accept or disable), so a repeated admission never changes the flow's fingerprint.
+    public func assess(flowID: String, processToken: Data, processPath: String, helperToken: Data? = nil, helperPath: String? = nil) async -> Assessment {
+        if let existing = flows[flowID] { return existing.assessment }
+        var process = Observed(token: processToken, path: processPath)
+        var helper = helperToken.flatMap { token in helperPath.map { Observed(token: token, path: $0) } }
+        let checker = self.checker
+        let state1 = await check(&process, role: .process, checker: checker)
+        var state2: CodeRequirementState?
+        if helper != nil { var copy = helper!; state2 = await check(&copy, role: .helper, checker: checker); helper = copy }
+        var subjects: [IdentitySubject] = []
+        if process.unsatisfied, let subject = subject(.process, process) { subjects.append(subject) }
+        if let helper, helper.unsatisfied, let subject = subject(.helper, helper) { subjects.append(subject) }
+        let change = subjects.isEmpty ? nil : IdentityChange(severity: subjects.contains { $0.issues.contains(where: Self.suspicious) } ? .suspicious : .modified, subjects: subjects)
+        let assessment = Assessment(process: state1, helper: state2, change: change)
+        serial += 1
+        flows[flowID] = FlowState(process: process, helper: helper, assessment: assessment, serial: serial)
+        evictIfNeeded()
+        if change != nil { Log.notice(.prompts, "Stored code requirement not satisfied", detail: subjects.map(\.path).joined(separator: ", ")) }
+        return assessment
+    }
+
+    public func assessment(forFlow id: String) -> Assessment? { flows[id]?.assessment }
+    public var trackedFlowCount: Int { flows.count }
+    public func forget(flowID: String) { flows.removeValue(forKey: flowID) }
+
+    /// Inspects the flow's processes now, while they are alive, so that a rule reply can store their requirements later
+    /// even if they exit first. Done for flows that ask (the only ones a person answers).
+    public func capture(flowID: String) async {
+        guard let state = flows[flowID] else { return }
+        let checker = self.checker
+        let process = state.process.report == nil ? await inspect(state.process.token, checker) : nil
+        let helper = (state.helper != nil && state.helper?.report == nil) ? await inspect(state.helper!.token, checker) : nil
+        guard var current = flows[flowID] else { return }
+        if current.process.report == nil { current.process.report = process }
+        if current.helper != nil, current.helper?.report == nil { current.helper?.report = helper }
+        flows[flowID] = current
+    }
+
+    // MARK: storing
+
+    /// After a rule was stored for the flow: remember the designated requirement of each process that does not have one.
+    /// Unsigned and invalid code has none to remember. Returns the records that were added.
+    @discardableResult
+    public func remember(flowID: String) async throws -> [CodeRequirementRecord] {
+        guard let state = flows[flowID] else { return [] }
+        var added: [CodeRequirementRecord] = []
+        for observed in [state.process] + (state.helper.map { [$0] } ?? []) {
+            var report = observed.report
+            if report == nil { report = await inspect(observed.token, checker) }
+            guard let report, let record = makeRecord(path: observed.path, report: report) else { continue }
+            if try await store.insertIfAbsent(record) { added.append(record) }
+        }
+        if !added.isEmpty { Log.info(.config, "Stored \(added.count) code requirement(s)", detail: added.map(\.path).joined(separator: ", ")) }
+        return added
+    }
+
+    /// "Accept Modification": the current designated requirement of each changed process replaces the stored one. Only
+    /// code that passes dynamic validation and has a designated requirement is accepted. Marks the flow satisfied.
+    public func acceptModification(flowID: String) async throws -> [CodeRequirementRecord] {
+        guard var state = flows[flowID], state.assessment.change != nil else { throw ServiceError.invalidConfiguration("The flow has no identity change") }
+        var updated: [CodeRequirementRecord] = []
+        var staged: [(role: IdentityRole, record: CodeRequirementRecord)] = []
+        for (role, observed) in changed(state) {
+            var found = observed.report
+            if found == nil { found = await inspect(observed.token, checker) }
+            guard let report = found, report.runningValidity == .valid, report.runningMetadataValidated,
+                  var record = makeRecord(path: observed.path, report: report), let old = observed.record else {
+                throw ServiceError.invalidConfiguration("The program cannot be checked, so its modification cannot be accepted")
+            }
+            record.createdAt = old.createdAt; record.acceptedModifications = old.acceptedModifications + 1
+            staged.append((role, record))
+        }
+        for item in staged { try await store.replace(item.record); updated.append(item.record) }
+        resolve(&state, roles: staged.map(\.role), disabled: false)
+        flows[flowID] = state
+        Log.notice(.config, "Accepted a modified application", detail: updated.map(\.path).joined(separator: ", "))
+        return updated
+    }
+
+    /// "Disable Identity Check": the stored requirements of the changed processes are removed.
+    public func disableCheck(flowID: String) async throws -> [String] {
+        guard var state = flows[flowID], state.assessment.change != nil else { throw ServiceError.invalidConfiguration("The flow has no identity change") }
+        var removed: [String] = []
+        let items = changed(state)
+        for (_, observed) in items { if try await store.remove(key: ExecutableKey.key(forPath: observed.path)) { removed.append(ExecutableKey.key(forPath: observed.path)) } }
+        resolve(&state, roles: items.map(\.role), disabled: true)
+        flows[flowID] = state
+        Log.notice(.config, "Identity check disabled for \(removed.count) executable(s)", detail: removed.joined(separator: ", "))
+        return removed
+    }
+
+    /// The executable paths that failed their check for this flow, for a deny rule.
+    public func changedSubjects(flowID: String) -> [IdentitySubject] { flows[flowID]?.assessment.change?.subjects ?? [] }
+
+    // MARK: internals
+
+    private func changed(_ state: FlowState) -> [(role: IdentityRole, observed: Observed)] {
+        var result: [(IdentityRole, Observed)] = []
+        if state.process.unsatisfied { result.append((.process, state.process)) }
+        if let helper = state.helper, helper.unsatisfied { result.append((.helper, helper)) }
+        return result
+    }
+    private func resolve(_ state: inout FlowState, roles: [IdentityRole], disabled: Bool) {
+        let result: CodeRequirementState? = disabled ? nil : .satisfied
+        if roles.contains(.process) { state.process.unsatisfied = false; state.assessment.process = result }
+        if roles.contains(.helper) { state.helper?.unsatisfied = false; state.assessment.helper = result }
+        // Both roles are in `roles` when both changed, so nothing unsatisfied is left behind.
+        state.assessment.change = nil
+    }
+
+    private func check(_ observed: inout Observed, role: IdentityRole, checker: CodeSignatureChecker) async -> CodeRequirementState? {
+        let key = ExecutableKey.key(forPath: observed.path)
+        guard let record = await store.record(forKey: key) else { return nil }
+        observed.record = record
+        let token = observed.token
+        let (report, outcome) = await Task.detached(priority: .userInitiated) { () -> (CodeSignatureReport?, RequirementOutcome) in
+            guard let report = try? checker.inspect(auditToken: token) else { return (nil, .indeterminate(status: errSecCSNoSuchCode)) }
+            let outcome = (try? checker.evaluate(requirement: record.requirement, auditToken: token)) ?? .indeterminate(status: errSecCSNoSuchCode)
+            return (report, outcome)
+        }.value
+        observed.report = report
+        if outcome == .satisfied { return .satisfied }
+        observed.unsatisfied = true
+        return .unsatisfied
+    }
+    private func inspect(_ token: Data, _ checker: CodeSignatureChecker) async -> CodeSignatureReport? {
+        await Task.detached(priority: .userInitiated) { try? checker.inspect(auditToken: token) }.value
+    }
+
+    private func subject(_ role: IdentityRole, _ observed: Observed) -> IdentitySubject? {
+        guard let record = observed.record else { return nil }
+        let stored = StoredIdentity(identifier: record.identifier, teamIdentifier: record.teamIdentifier, cdHash: record.cdHash, signatureKind: record.signatureKind, requirement: record.requirement, storedAt: record.updatedAt)
+        var issues: [IdentityIssue] = [.requirementNotSatisfied]
+        var current: CurrentIdentity?
+        var acceptable = false
+        if let report = observed.report {
+            let now = report.running
+            current = CurrentIdentity(identifier: now.identifier, teamIdentifier: now.teamIdentifier, cdHash: now.cdHash, signatureKind: now.kind, designatedRequirement: now.designatedRequirement, validity: report.runningValidity)
+            if report.runningValidity == .invalid { issues.append(.signatureInvalid) }
+            if now.kind == .unsigned { issues.append(.becameUnsigned) }
+            if now.kind == .adHoc && record.signatureKind != .adHoc { issues.append(.becameAdHoc) }
+            if record.signatureKind == .apple && now.kind != .apple { issues.append(.leftAppleSigning) }
+            if record.teamIdentifier != now.teamIdentifier { issues.append(.teamChanged) }
+            if record.identifier != now.identifier { issues.append(.identifierChanged) }
+            if record.cdHash != now.cdHash { issues.append(.codeHashChanged) }
+            if report.onDiskMatchesRunning == false { issues.append(.fileChangedSinceLaunch) }
+            acceptable = report.runningValidity == .valid && report.runningMetadataValidated && now.designatedRequirement != nil && now.kind != .unsigned && now.kind != .invalid
+        } else { issues.append(.couldNotBeChecked) }
+        return IdentitySubject(role: role, path: observed.path, stored: stored, current: current, issues: issues, acceptable: acceptable)
+    }
+    private static func suspicious(_ issue: IdentityIssue) -> Bool {
+        switch issue {
+        case .becameUnsigned, .becameAdHoc, .signatureInvalid, .leftAppleSigning, .teamChanged, .identifierChanged, .couldNotBeChecked: true
+        default: false
+        }
+    }
+
+    private func makeRecord(path: String, report: CodeSignatureReport) -> CodeRequirementRecord? {
+        guard report.runningValidity == .valid, report.runningMetadataValidated, let requirement = report.running.designatedRequirement,
+              report.running.kind != .unsigned, report.running.kind != .invalid, CodeSignatureChecker.isWellFormedRequirement(requirement) else { return nil }
+        let executable = report.executablePath ?? path
+        let now = clock()
+        return CodeRequirementRecord(key: ExecutableKey.key(forPath: path), path: executable, requirement: requirement, identifier: report.running.identifier,
+                                     teamIdentifier: report.running.teamIdentifier, cdHash: report.running.cdHash, signatureKind: report.running.kind,
+                                     createdAt: now, updatedAt: now, acceptedModifications: 0)
+    }
+    private func evictIfNeeded() {
+        guard flows.count > maximumFlows else { return }
+        for (id, _) in flows.sorted(by: { $0.value.serial < $1.value.serial }).prefix(flows.count - maximumFlows) { flows.removeValue(forKey: id) }
+    }
+}

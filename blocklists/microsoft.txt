@@ -1,0 +1,10 @@
+# Microsoft telemetry (Office, Teams, Edge, Visual Studio Code). Default: on.
+events.data.microsoft.com   # self., mobile., browser., v10., v20.events.data.microsoft.com
+vortex.data.microsoft.com
+watson.telemetry.microsoft.com
+telemetry.microsoft.com
+nexus.officeapps.live.com
+nexusrules.officeapps.live.com
+dc.services.visualstudio.com # Application Insights (VS Code and many apps)
+dc.applicationinsights.azure.com
+dc.applicationinsights.microsoft.com

@@ -1,0 +1,72 @@
+import Foundation
+import Security
+import CryptoKit
+import AppKit
+
+/// Who signed a program, read from its signature on disk for the monitor's inspector. The contents are not validated (that
+/// hashes every file of a large app); the filter checks signatures itself when it decides.
+public struct CodeSignatureInfo: Equatable, Sendable {
+    public var identifier: String?
+    public var teamIdentifier: String?
+    /// Common name of the signing certificate ("Developer ID Application: …", "Software Signing").
+    public var signer: String?
+    public var adHoc = false
+    public var platformBinary = false
+
+    public var signerDescription: String {
+        if platformBinary { return tr("Apple (part of macOS)") }
+        if let signer { return signer }
+        return adHoc ? tr("Ad hoc signature (no identity)") : tr("Not signed")
+    }
+
+    /// nil when the file is not on this Mac.
+    public static func read(path: String) -> CodeSignatureInfo? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return CodeSignatureInfo() }
+        var raw: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &raw) == errSecSuccess, let info = raw as? [String: Any] else { return CodeSignatureInfo() }
+        var result = CodeSignatureInfo()
+        result.identifier = info[kSecCodeInfoIdentifier as String] as? String
+        result.teamIdentifier = info[kSecCodeInfoTeamIdentifier as String] as? String
+        if let leaf = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first {
+            var name: CFString?
+            if SecCertificateCopyCommonName(leaf, &name) == errSecSuccess { result.signer = name as String? }
+        }
+        let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+        result.adHoc = flags & 0x2 != 0   // kSecCodeSignatureAdhoc
+        result.platformBinary = ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0
+        return result
+    }
+
+    @MainActor private static var cache: [String: CodeSignatureInfo?] = [:]
+    /// `read` off the main thread, remembered for the rest of the run.
+    @MainActor public static func load(path: String) async -> CodeSignatureInfo? {
+        if let hit = cache[path] { return hit }
+        let value = await Task.detached(priority: .utility) { read(path: path) }.value
+        cache[path] = .some(value)
+        return value
+    }
+
+    /// SHA-256 of the program file, read in 1 MB pieces off the main thread.
+    public static func sha256(path: String) async -> String? {
+        await Task.detached(priority: .userInitiated) { () -> String? in
+            guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+            defer { try? handle.close() }
+            var hasher = SHA256()
+            while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+            return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        }.value
+    }
+    /// Opens VirusTotal's page for the program's hash in the browser (LuLu's check). Only the hash goes in the address;
+    /// nothing is uploaded, and VirusTotal answers from what it already knows.
+    @MainActor public static func openVirusTotal(path: String) async -> Bool {
+        guard let hash = await sha256(path: path), let url = URL(string: "https://www.virustotal.com/gui/file/" + hash) else { return false }
+        return NSWorkspace.shared.open(url)
+    }
+
+    public static func userName(_ uid: UInt32) -> String {
+        guard let entry = getpwuid(uid), let name = entry.pointee.pw_name else { return "uid \(uid)" }
+        return String(cString: name)
+    }
+}

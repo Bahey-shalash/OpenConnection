@@ -1,0 +1,9 @@
+# Apple analytics and ad attribution. Default: OFF: some Apple features may expect these.
+xp.apple.com                 # analytics for App Store, Apple Music, TV and others
+iadsdk.apple.com             # ad attribution
+api-adservices.apple.com     # AdServices attribution
+metrics.icloud.com
+books-analytics-events.apple.com
+weather-analytics-events.apple.com
+notes-analytics-events.apple.com
+stocks-analytics-events.apple.com

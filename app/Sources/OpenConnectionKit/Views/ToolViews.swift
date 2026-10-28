@@ -1,0 +1,202 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import PolicyCore
+
+/// Rounded panel with an optional small heading, shared by the tool screens (Install and Activate, Policy Service, Simulation,
+/// Subscriptions, Backup and Restore).
+struct ToolCard<Content: View>: View {
+    var title: String?
+    var tint: Color?
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title { Text(verbatim: tr(title)).font(.callout.weight(.semibold)).foregroundStyle(.secondary) }
+            content()
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background((tint ?? Color.secondary).opacity(tint == nil ? 0.08 : 0.12), in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(Color.secondary.opacity(0.15)))
+    }
+}
+
+/// Small explanatory line under a control.
+struct ToolNote: View {
+    let text: String
+    var tint: Color = .secondary
+    init(_ text: String, tint: Color = .secondary) { self.text = text; self.tint = tint }
+    var body: some View { Text(verbatim: tr(text)).font(.caption).foregroundStyle(tint).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+}
+
+// MARK: Install and Activate
+
+/// State of the network filter, DNS proxy, policy service and packet-filter monitor. The state is read from the system when the
+/// screen appears and on Refresh Status, because nothing is remembered across launches (spec section 10).
+struct ActivationView: View {
+    @Bindable var model: AppModel
+    @State private var confirming: ActivationComponent?
+    @State private var confirmingUninstall = false
+    private var activation: ActivationModel { model.activation }
+    private var requiredActive: Int { ActivationComponent.allCases.filter(\.required).filter { activation.state($0).isActive }.count }
+    private var requiredTotal: Int { ActivationComponent.allCases.filter(\.required).count }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                CategoryHeader(title: "Install and Activate", subtitle: String(localized: "\(requiredActive) of \(requiredTotal) required components active"), symbol: "shield.lefthalf.filled", tint: activation.canRunFilter ? Theme.allow : Theme.ask)
+                Text("Filtering needs a signed network extension, a DNS proxy and a background service. Nothing is installed until you press a button, and macOS asks for your approval in System Settings.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !(activation.state(.filterExtension).isActive && activation.state(.policyDaemon).isActive) { Banner(text: "The network filter is not active, so rules are saved but no connection is filtered.") }
+                ForEach(ActivationComponent.allCases) { c in componentRow(c) }
+                HStack {
+                    Button { Task { await activation.refreshFromSystem() } } label: { Label("Refresh Status", systemImage: "arrow.clockwise") }.disabled(activation.refreshing)
+                    if activation.refreshing { ProgressView().controlSize(.small) }
+                    Spacer()
+                    if activation.uninstalling { ProgressView().controlSize(.small) }
+                    Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }.disabled(activation.uninstalling)
+                }
+                if !activation.log.isEmpty {
+                    ToolCard(title: "Log") {
+                        VStack(alignment: .leading, spacing: 2) { ForEach(Array(activation.log.suffix(8).enumerated()), id: \.offset) { Text(verbatim: $0.element).font(.caption.monospaced()).textSelection(.enabled) } }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }.padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Install and Activate")
+        .task { await activation.refreshFromSystem() }
+        .confirmationDialog("Uninstall OpenConnection?", isPresented: $confirmingUninstall, titleVisibility: .visible) {
+            Button("Uninstall", role: .destructive) { Task { await activation.uninstallAll() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions.") }
+        .confirmationDialog(confirming.map { activation.state($0).isActive ? "Remove \($0.title)?" : "Activate \($0.title)?" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            if let c = confirming {
+                if activation.state(c).isActive { Button("Remove", role: .destructive) { Task { await activation.deactivate(c) } } }
+                else { Button("Request Activation") { Task { await activation.activate(c) } } }
+                Button("Cancel", role: .cancel) {}
+            }
+        } message: { Text("macOS may ask you to approve this in System Settings. This build can only send the request if it is signed with the right entitlements.") }
+    }
+
+    private func componentRow(_ c: ActivationComponent) -> some View {
+        let state = activation.state(c)
+        return ToolCard {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: Self.symbol(c)).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36).background(color(state).gradient, in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) { Text(verbatim: c.title).font(.headline); if !c.required { PillBadge(text: tr("Optional")) } }
+                    Text(verbatim: c.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Label { Text(verbatim: state.title).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol(state)) }
+                        .font(.callout).foregroundStyle(color(state) == .gray ? Color.secondary : color(state))
+                }
+                Spacer(minLength: 8)
+                if activation.busy.contains(c) { ProgressView().controlSize(.small) }
+                Button(state.isActive ? "Remove…" : "Activate…") { confirming = c }.disabled(activation.busy.contains(c))
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+    private static func symbol(_ c: ActivationComponent) -> String {
+        switch c { case .filterExtension: "shield.lefthalf.filled"; case .dnsProxy: "lock.shield"; case .policyDaemon: "gearshape.2"; case .endpointSecurity: "waveform.path.ecg" }
+    }
+    private func symbol(_ s: ActivationState) -> String { switch s { case .active: "checkmark.circle.fill"; case .failed, .unavailable: "exclamationmark.triangle"; case .awaitingUserApproval, .requested: "hourglass"; case .notInstalled: "circle" } }
+    private func color(_ s: ActivationState) -> Color { switch s { case .active: Theme.allow; case .failed: Theme.deny; case .unavailable: Theme.ask; case .awaitingUserApproval, .requested: .blue; case .notInstalled: .gray } }
+}
+
+// MARK: Policy Service
+
+struct ServicePanel: View {
+    @Bindable var model: AppModel
+    private var agent: ServiceConnection { model.service }
+    var body: some View {
+        @Bindable var agent = model.service
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                CategoryHeader(title: "Policy Service", subtitle: model.store.isRemote ? String(localized: "Connected") : String(localized: "Not connected"), symbol: "server.rack", tint: model.store.isRemote ? Theme.allow : .gray)
+                ToolCard(title: "Authenticated policy service") {
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
+                        SettingsRow(label: "Mach service name") { TextField("Installed Mach service name", text: $agent.serviceName).labelsHidden() }
+                        SettingsRow(label: "Domain") { Toggle("System daemon (privileged launchd domain)", isOn: $agent.privilegedService) }
+                        SettingsRow(label: "Identity check") { Toggle("Use exact code-directory hash for development", isOn: $agent.useExactDevelopmentHash) }
+                        if agent.useExactDevelopmentHash {
+                            SettingsRow(label: "Code-directory hash", detail: "Obtain this exact hash from trusted local installation state. An update changes the pin.") {
+                                TextField("Expected service code-directory hash (40 hexadecimal characters)", text: $agent.developmentHash).labelsHidden()
+                            }
+                        } else {
+                            SettingsRow(label: "Developer team") { TextField("Expected developer team (10 characters)", text: $agent.developerTeam).labelsHidden() }
+                            SettingsRow(label: "Bundle identifier") { TextField("Expected service bundle identifier", text: $agent.serviceBundleIdentifier).labelsHidden() }
+                        }
+                    }
+                    Divider()
+                    HStack(spacing: 8) {
+                        Button("Connect") { agent.connect() }.buttonStyle(.borderedProminent).disabled(!agent.configured || agent.busy)
+                        Button("Disconnect") { agent.disconnect() }
+                        if agent.busy { ProgressView().controlSize(.small) }
+                        Spacer(minLength: 8)
+                        Circle().fill(statusTint).frame(width: 9, height: 9).accessibilityHidden(true)
+                        Text(verbatim: agent.status).font(.callout).lineLimit(2).textSelection(.enabled).multilineTextAlignment(.trailing)
+                    }
+                }
+                ToolNote("Prompts from this service appear in Connection Alerts. Statistics appear in the Network Monitor. No daemon or network extension is installed by this app.")
+                ToolCard(title: "What connecting changes") {
+                    Label { Text(verbatim: tr(model.store.isRemote ? "Connected: rules, groups, profiles and settings are read from and written to the service with revision checks. The local configuration is kept aside and returns when you disconnect. Simulation uses the service's rules while connected." : "Not connected: rules, profiles and settings are stored locally in this app. When you connect, the service's configuration replaces them on screen until you disconnect.")).fixedSize(horizontal: false, vertical: true) }
+                        icon: { Image(systemName: model.store.isRemote ? "link" : "externaldrive") }
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let message = model.store.syncMessage { Banner(text: message) }
+            }.padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+        }.navigationTitle("Policy Service")
+    }
+    private var statusTint: Color { agent.authenticated ? Theme.allow : agent.busy ? Theme.ask : agent.configured ? .gray : Theme.deny }
+}
+
+// MARK: Simulation
+
+struct SimulationView: View {
+    @Bindable var model: AppModel
+    @State private var importing = false
+    private var sim: Simulation { model.simulation }
+    var body: some View {
+        @Bindable var sim = model.simulation
+        VStack(alignment: .leading, spacing: 12) {
+            CategoryHeader(title: "Simulation", subtitle: model.store.isRemote ? String(localized: "Using the policy service's rules") : String(localized: "Using this app's rules"), symbol: "testtube.2", tint: .purple)
+            ToolCard(title: "Synthetic connection") {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
+                    SettingsRow(label: "Application") { TextField("Application executable path", text: $sim.processPath).labelsHidden() }
+                    SettingsRow(label: "Hostname") { TextField("Verified hostname", text: $sim.hostname).labelsHidden() }
+                    SettingsRow(label: "Remote IP") { TextField("Remote IP", text: $sim.address).labelsHidden() }
+                    SettingsRow(label: "Port") { TextField("Port", text: $sim.port).labelsHidden().frame(width: 80) }
+                }
+                ToolNote("Inputs are test data, including the claimed process identity and verified hostname. A result of Ask raises a connection alert.")
+            }
+            HStack(spacing: 8) {
+                Button("Evaluate connection", systemImage: "play.fill") { sim.simulate() }.buttonStyle(.borderedProminent)
+                Picker("Action", selection: $sim.selectedAction) { Text("Allow").tag(Action.allow); Text("Deny").tag(Action.deny); Text("Ask").tag(Action.ask) }.frame(maxWidth: 200)
+                Button("Add domain rule", systemImage: "plus") { sim.addDomainRule() }
+                Spacer()
+                Button("Import Policy…") { importing = true }
+            }
+            List(sim.entries) { e in row(e) }
+                .listStyle(.inset).overlay { if sim.entries.isEmpty { ContentUnavailableView("No test connections", systemImage: "network", description: Text("Evaluate a synthetic connection to inspect the policy decision.")) } }
+                .frame(minHeight: 160)
+            Text(verbatim: sim.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+        .padding(20).navigationTitle("Simulation")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
+            switch r { case .success(let url): sim.importPolicy(url); case .failure(let e): sim.notice = e.localizedDescription }
+        }
+    }
+    private func row(_ e: Simulation.Entry) -> some View {
+        HStack(spacing: 10) {
+            VerdictGlyph(action: e.decision.action, size: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: (e.flow.process.path as NSString).lastPathComponent).font(.headline).lineLimit(1)
+                Text(verbatim: "\(e.flow.verifiedHostnames?.first ?? e.flow.remoteAddress) · \(e.flow.remoteAddress):\(e.flow.remotePort.map(String.init) ?? "?")").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(verbatim: e.answeredAs.map { tr("Answered") + " " + $0.title } ?? e.decision.action.title).bold()
+                Text(verbatim: e.decision.ruleID.map { tr("Rule") + " " + $0.prefix(8) } ?? tr("Operation Mode")).font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 3)
+    }
+}

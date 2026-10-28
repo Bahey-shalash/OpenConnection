@@ -1,0 +1,242 @@
+import Foundation
+import XCTest
+import PolicyCore
+import PolicyService
+import ConnectionHistory
+import AgentClient
+@testable import OpenConnectionCLI
+
+/// Builds wire types that have no public initialiser by decoding JSON, the way the real client receives them.
+enum Wire {
+    static func make<T: Decodable>(_ object: Any) -> T {
+        let data = try! JSONSerialization.data(withJSONObject: object)
+        return try! ConfigurationWire.decoder.decode(T.self, from: data)
+    }
+    static func object<T: Encodable>(_ value: T) -> Any {
+        try! JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(value))
+    }
+    static func dnsEntry(_ sequence: UInt64, _ name: String, outcome: String = "answered", time: Int64 = 1_800_000_000, resolver: String? = "9.9.9.9:853", process: String? = "/usr/bin/curl", answers: String? = "A 192.0.2.1",
+                         latency: Double? = 12, role: String = "primary", secondary: Bool = false) -> DNSLogEntry {
+        var d: [String: Any] = ["sequence": sequence, "time": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(time))), "name": name, "queryType": "A", "outcome": outcome, "resolverRole": role,
+                                "channel": "udp", "route": "base", "usedSecondary": secondary]
+        if let resolver { d["resolver"] = resolver; d["dnsProtocol"] = "tls" }
+        if let process { d["process"] = process }; if let answers { d["answerSummary"] = answers }; if let latency { d["latencyMilliseconds"] = latency }
+        return make(d)
+    }
+    static func revisions(_ r: UInt64, _ s: UInt64) -> ConfigurationRevisions { make(["revision": r, "settingsRevision": s]) }
+    static func totals(_ i: UInt64 = 0, _ o: UInt64 = 0, _ c: UInt64 = 0, _ a: UInt64 = 0, _ d: UInt64 = 0) -> [String: Any] {
+        ["bytesIn": i, "bytesOut": o, "connections": c, "allowed": a, "denied": d]
+    }
+    static func row(_ id: String, process: String = "/usr/bin/curl", host: String? = "example.com", outcome: String = "allowed", first: Int64, last: Int64, closed: Int64? = nil,
+                    bytesIn: UInt64 = 0, bytesOut: UInt64 = 0, rule: String? = nil) -> TrafficConnectionRow {
+        var d: [String: Any] = ["connectionID": id, "process": process, "remoteAddress": "93.184.216.34", "remotePort": 443, "outcome": outcome,
+                                "firstSeen": first, "lastSeen": last, "bytesIn": bytesIn, "bytesOut": bytesOut]
+        if let host { d["host"] = host }; if let closed { d["closedAt"] = closed }; if let rule { d["ruleID"] = rule }
+        return make(d)
+    }
+    static func record(_ flow: String, path: String, host: String?, address: String = "192.0.2.5", verdict: HistoricalVerdict, rule: String?, at: Date, sent: UInt64 = 0, received: UInt64 = 0) -> ConnectionRecord {
+        let descriptor = ConnectionDescriptor(flowID: flow, userID: 501, processInstanceID: "p", executablePath: path, remoteAddress: address, remotePort: 443,
+                                              verifiedHostnames: host.map { [$0] } ?? [], startedAt: at, historicalVerdict: verdict, historicalRuleID: rule)
+        let latest = TrafficObservation(sequence: 1, observedAt: at, sent: sent, received: received)
+        let enc = JSONEncoder(); let dec = JSONDecoder()
+        let obj: [String: Any] = ["descriptor": try! JSONSerialization.jsonObject(with: enc.encode(descriptor)), "latest": try! JSONSerialization.jsonObject(with: enc.encode(latest)), "timeline": []]
+        return try! dec.decode(ConnectionRecord.self, from: JSONSerialization.data(withJSONObject: obj))
+    }
+    static func history(_ records: [ConnectionRecord]) -> UserHistorySnapshot {
+        let enc = JSONEncoder()
+        let recs = records.map { try! JSONSerialization.jsonObject(with: enc.encode($0)) }
+        let zero: [String: Any] = ["sent": 0, "received": 0]
+        return try! JSONDecoder().decode(UserHistorySnapshot.self, from: JSONSerialization.data(withJSONObject: [
+            "userID": 501, "totalTraffic": zero, "hiddenTraffic": zero, "connectionsOpened": records.count, "hiddenConnections": 0,
+            "connections": recs, "timeline": [], "hiddenTimeline": []] as [String: Any]))
+    }
+}
+
+/// An in-memory stand-in for the service: it applies the operations the CLI sends and enforces revisions.
+final class FakeService: ServiceAPI, @unchecked Sendable {
+    private let lock = NSLock()
+    var configuration: Configuration
+    var revision: UInt64 = 7
+    var settingsData = Data()
+    var settingsRevision: UInt64 = 0
+    var activeProfileID: String?
+    var records: [ConnectionRecord] = []
+    var rows: [TrafficConnectionRow] = []
+    var ranks: [TrafficRank] = []
+    var subs: [SubscriptionInfo] = []
+    var updateOutcomes: [String: String] = [:]
+    var failNextUpdateWith: ServiceReplyError?
+    /// Bumps the revision before the next write, simulating another writer.
+    var raceBeforeNextWrite = false
+    private(set) var log: [String] = []
+    private(set) var queries: [TrafficConnectionsQuery] = []
+    private(set) var topQueries: [TrafficTopQuery] = []
+    let principal = AgentPrincipal(userID: 501, sessionID: "audit-session:100001")
+
+    init(configuration: Configuration = Configuration(policy: Policy(rules: []))) { self.configuration = configuration }
+
+    func revisions() async throws -> ConfigurationRevisions { lock.withLock { Wire.revisions(revision, settingsRevision) } }
+    func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
+        lock.withLock {
+            Wire.make(["revision": revision, "settingsRevision": settingsRevision, "configuration": Wire.object(configuration),
+                       "activeProfileID": activeProfileID as Any? ?? NSNull(), "effectiveMode": "interactive", "omittedRuleCounts": [String: Int]()] as [String: Any])
+        }
+    }
+    func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
+        try lock.withLock {
+            log.append("updateConfiguration(\(change.expectedRevision))")
+            if let e = failNextUpdateWith { failNextUpdateWith = nil; throw AgentClientError.service(e) }
+            if raceBeforeNextWrite { raceBeforeNextWrite = false; revision += 1 }
+            guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
+            for op in change.operations {
+                switch op {
+                case .replaceConfiguration(let c): configuration = c
+                case .upsertGroup(let g):
+                    var groups = configuration.policy.groups ?? []
+                    if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
+                    configuration.policy.groups = groups
+                default: throw AgentClientError.service(.invalid("unexpected operation in fake"))
+                }
+            }
+            revision += 1
+            return Wire.make(["revision": revision, "effectiveMode": "interactive", "removedRuleIDs": [String]()] as [String: Any])
+        }
+    }
+    func settings() async throws -> SettingsSnapshot { lock.withLock { Wire.make(["revision": settingsRevision, "data": settingsData.base64EncodedString()] as [String: Any]) } }
+    func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
+        try lock.withLock {
+            log.append("updateSettings(\(change.expectedRevision))")
+            guard change.expectedRevision == settingsRevision else { throw AgentClientError.service(.revisionConflict(current: settingsRevision)) }
+            settingsData = change.data; settingsRevision += 1
+            return Wire.revisions(revision, settingsRevision)
+        }
+    }
+    func history() async throws -> UserHistorySnapshot { lock.withLock { Wire.history(records) } }
+    func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
+        lock.withLock {
+            queries.append(query)
+            let page = rows.filter { r in
+                (query.seenSince.map { r.lastSeen >= $0 } ?? true) && (query.seenUntil.map { r.firstSeen <= $0 } ?? true)
+                && (query.outcome.map { r.outcome == $0 } ?? true) && (query.ruleID.map { r.ruleID == $0 } ?? true)
+                && (query.process.map { r.process.contains($0) } ?? true) && (query.hostContains.map { (r.host ?? "").contains($0) } ?? true)
+                && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
+            }
+            return Array(page.dropFirst(query.offset).prefix(query.limit))
+        }
+    }
+    func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] { lock.withLock { topQueries.append(query); return ranks } }
+    func trafficOverview() async throws -> TrafficOverview {
+        Wire.make(["all": Wire.totals(1500, 500, 4, 3, 1), "hidden": Wire.totals(10, 20), "activeConnections": 2, "watermark": 5] as [String: Any])
+    }
+    func activeProfile() async throws -> ActiveProfileState { lock.withLock { ActiveProfileState(profileID: activeProfileID, source: .manual) } }
+    func setActiveProfile(_ id: String?) async throws -> ActiveProfileState {
+        lock.withLock { log.append("setActiveProfile(\(id ?? "nil"))"); activeProfileID = id; return ActiveProfileState(profileID: id, source: .manual) }
+    }
+    func subscriptions() async throws -> [SubscriptionInfo] { lock.withLock { subs } }
+    func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
+        lock.withLock {
+            log.append("updateSubscription(\(id),\(force))")
+            let info = subs.first { $0.descriptor.id == id }!
+            let outcome = updateOutcomes[id] ?? "updated"
+            return SubscriptionUpdateResult(info: info, outcome: outcome, detail: outcome == "failed" ? "HTTP 500" : nil, applied: outcome == "updated", revision: outcome == "updated" ? 99 : nil)
+        }
+    }
+    // Re-encryption, log categories, DNS (added 27 October 2026).
+    var keyIdentifier = "k1"
+    var failRecryptWith: ServiceReplyError?
+    var logLevels: [String: LogLevel] = Dictionary(uniqueKeysWithValues: ["policy", "prompts", "dns", "filter", "subscriptions", "statistics", "config", "ipc"].map { ($0, LogLevel.notice) })
+    var dnsEntries: [DNSLogEntry] = []
+    var dnsSnapshot: DNSMetricsSnapshot?
+    private(set) var dnsFilters: [(DNSLogFilter, Int)] = []
+    var onDNSLog: (@Sendable (Int) -> Void)?
+    func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult {
+        try lock.withLock {
+            log.append("recrypt(\(expectedRevision),\(newKeyIdentifier))")
+            if let e = failRecryptWith { throw AgentClientError.service(e) }
+            guard expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
+            guard newKeyIdentifier != keyIdentifier else { throw AgentClientError.service(.invalid("A different, valid key identifier is required")) }
+            let previous = keyIdentifier; keyIdentifier = newKeyIdentifier; revision += 1
+            return Wire.make(["keyIdentifier": newKeyIdentifier, "previousKeyIdentifier": previous, "revision": revision, "settingsRevision": settingsRevision, "rewritten": ["configuration", "settings"]] as [String: Any])
+        }
+    }
+    private func categories() -> [LogCategoryInfo] { logLevels.keys.sorted().map { Wire.make(["name": $0, "level": logLevels[$0]!.rawValue, "subsystem": "local.openconnection"] as [String: Any]) } }
+    func logCategories() async throws -> [LogCategoryInfo] { lock.withLock { log.append("logCategories"); return categories() } }
+    func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] {
+        try lock.withLock {
+            log.append("setLogCategory(\(name),\(level.rawValue))")
+            if name == "*" { for key in logLevels.keys { logLevels[key] = level } }
+            else if logLevels[name] != nil { logLevels[name] = level } else { throw AgentClientError.service(.invalid("Unknown log category")) }
+            return categories()
+        }
+    }
+    func dnsMetrics() async throws -> DNSMetricsSnapshot {
+        try lock.withLock { guard let dnsSnapshot else { throw AgentClientError.service(.unavailable) }; return dnsSnapshot }
+    }
+    func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult {
+        let (result, hook) = lock.withLock { () -> (DNSLogResult, (@Sendable (Int) -> Void)?) in
+            dnsFilters.append((filter, limit))
+            var matches = dnsEntries.filter { e in
+                e.sequence > (filter.afterSequence ?? 0) && (filter.nameContains.map { e.name.contains($0) } ?? true) && (filter.outcome.map { e.outcome == $0 } ?? true)
+                && (filter.errorsOnly != true || e.outcome.isError) && (filter.since.map { e.time >= $0 } ?? true)
+            }
+            matches = filter.afterSequence == nil ? Array(matches.suffix(limit)) : Array(matches.prefix(limit))
+            let last = dnsEntries.last?.sequence ?? 0
+            return (Wire.make(["entries": matches.map { Wire.object($0) }, "lastSequence": last, "missed": 0, "loggingActive": true, "capacity": 2000] as [String: Any]), onDNSLog)
+        }
+        hook?(dnsFilters.count)
+        return result
+    }
+    var calls: [String] { lock.withLock { log } }
+    func lastQuery() -> TrafficConnectionsQuery? { lock.withLock { queries.last } }
+}
+
+/// Files kept in memory so tests never touch the disk.
+final class MemoryFiles: @unchecked Sendable {
+    private let lock = NSLock(); private var files: [String: Data] = [:]
+    var stdin = Data()
+    subscript(path: String) -> Data? {
+        get { lock.withLock { files[path] } }
+        set { lock.withLock { files[path] = newValue } }
+    }
+    func write(_ path: String, _ data: Data, replace: Bool) throws {
+        try lock.withLock {
+            if !replace, files[path] != nil { throw CLIError.failure("\(path) exists; use --force to replace it") }
+            files[path] = data
+        }
+    }
+}
+
+struct Run { var status: Int32; var out: String; var err: String }
+
+func makeEnvironment(_ service: any ServiceAPI, files: MemoryFiles = MemoryFiles(), now: Date = Date(timeIntervalSince1970: 1_800_000_000), origin: ClientOrigin = .direct,
+                     out: BufferSink = BufferSink(), err: BufferSink = BufferSink(), sleeps: SleepLog = SleepLog(), uid: UInt32 = 501,
+                     environment: [String: String] = [:]) -> CLIEnvironment {
+    CLIEnvironment(connect: { _ in service }, stdout: out, stderr: err,
+                   readFile: { path in guard let d = files[path] else { throw CLIError.failure("cannot read \(path)") }; return d },
+                   readStandardInput: { files.stdin }, writeFile: { try files.write($0, $1, replace: $2) },
+                   now: { now }, sleep: { try await sleeps.sleep($0) }, timeZone: TimeZone(identifier: "UTC")!, environment: environment,
+                   currentUserID: uid, userIDForName: { $0 == "alice" ? 501 : $0 == "bob" ? 502 : nil }, clientOrigin: { origin })
+}
+final class SleepLog: @unchecked Sendable {
+    private let lock = NSLock(); private var list: [Double] = []
+    /// Called with the number of sleeps so far, before sleep returns; lets a test change the fake between polls.
+    var onSleep: (@Sendable (Int) -> Void)?
+    var intervals: [Double] { lock.withLock { list } }
+    func sleep(_ s: Double) async throws { let n = lock.withLock { list.append(s); return list.count }; onSleep?(n) }
+}
+
+func invoke(_ args: [String], service: any ServiceAPI, files: MemoryFiles = MemoryFiles(), origin: ClientOrigin = .direct, sleeps: SleepLog = SleepLog(),
+         now: Date = Date(timeIntervalSince1970: 1_800_000_000), environment: [String: String] = [:]) async -> Run {
+    let out = BufferSink(), err = BufferSink()
+    let env = makeEnvironment(service, files: files, now: now, origin: origin, out: out, err: err, sleeps: sleeps, environment: environment)
+    let status = await CLI.run(args, env: env)
+    return Run(status: status, out: out.text, err: err.text)
+}
+
+func sampleConfiguration() -> Configuration {
+    var r1 = Rule(id: "r1", action: .deny); r1.destination = Destination(.domain, "ads.example.com"); r1.userID = 501; r1.groupID = "apple"
+    var r2 = Rule(id: "r2", action: .allow); r2.destination = Destination(.domain, "example.com"); r2.userID = 502
+    var r3 = Rule(id: "r3", action: .allow); r3.destination = Destination(.domain, "apple.com")
+    let policy = Policy(rules: [r1, r2, r3], groups: [RuleGroup(id: "blk", enabled: true, isBlocklist: true, name: "Ad Blocklist"), RuleGroup(id: "apple", enabled: false, name: "Apple Apps")])
+    return Configuration(policy: policy, profiles: [Profile(id: "home", name: "Home", mode: .interactive, priority: 1), Profile(id: "cafe", name: "Cafe", mode: .silentDeny, priority: 2)])
+}

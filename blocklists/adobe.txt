@@ -1,0 +1,5 @@
+# Adobe analytics and usage reporting. Default: on.
+omtrdc.net             # Adobe Analytics collection
+demdex.net             # Adobe Audience Manager
+2o7.net                # legacy Adobe Analytics
+cc-api-data.adobe.io   # Creative Cloud usage data

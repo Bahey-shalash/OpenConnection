@@ -1,0 +1,30 @@
+# Product analytics and attribution SDKs. Default: on.
+api.segment.io        # Segment collection
+cdn.segment.com       # Segment analytics.js
+mixpanel.com
+amplitude.com
+heapanalytics.com
+hotjar.com
+hotjar.io
+fullstory.com
+i.posthog.com         # PostHog cloud intake (us.i., eu.i.posthog.com)
+app.posthog.com
+clarity.ms            # Microsoft Clarity session recording
+mc.yandex.ru          # Yandex Metrica
+scorecardresearch.com # comScore
+quantserve.com        # Quantcast
+branch.io             # Branch attribution
+appsflyer.com
+appsflyersdk.com
+adjust.com
+kochava.com
+flurry.com
+pendo.io
+bam.nr-data.net       # New Relic browser agent
+browser-intake-datadoghq.com
+browser-intake-datadoghq.eu
+logrocket.io
+logrocket.com
+mouseflow.com
+smartlook.com
+statcounter.com

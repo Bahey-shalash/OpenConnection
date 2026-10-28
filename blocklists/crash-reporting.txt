@@ -1,0 +1,9 @@
+# Crash and error reporting. Default: on.
+ingest.sentry.io      # Sentry event intake (o<org>.ingest.sentry.io)
+sessions.bugsnag.com
+notify.bugsnag.com
+api.bugsnag.com
+in.appcenter.ms       # Visual Studio App Center
+api.raygun.com
+api.rollbar.com
+crashlytics.com
