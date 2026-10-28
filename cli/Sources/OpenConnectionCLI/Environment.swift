@@ -26,8 +26,8 @@ public protocol ServiceAPI: Sendable {
     func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult
     func logCategories() async throws -> [LogCategoryInfo]
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo]
-    /// DNS dashboard and log, and the world-map summary. `AgentClient` has no wrapper for these service calls yet (`app/` is not ours), so
-    /// `ClientService` answers "not supported" until it does; see the README for the exact methods to add.
+    /// DNS dashboard and log, and the world-map summary. `ClientService` forwards them to `AgentClient`; the defaults below answer
+    /// "not supported" for other conformers.
     func dnsMetrics() async throws -> DNSMetricsSnapshot
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
@@ -35,9 +35,9 @@ public protocol ServiceAPI: Sendable {
 
 public extension ServiceAPI {
     func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo { throw CLIError.unsupported("this service has no schedule call") }
-    func dnsMetrics() async throws -> DNSMetricsSnapshot { throw CLIError.unsupported("the client library has no DNS metrics call yet") }
-    func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { throw CLIError.unsupported("the client library has no DNS log call yet") }
-    func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { throw CLIError.unsupported("the client library has no geo summary call yet") }
+    func dnsMetrics() async throws -> DNSMetricsSnapshot { throw CLIError.unsupported("this service has no DNS metrics call") }
+    func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { throw CLIError.unsupported("this service has no DNS log call") }
+    func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { throw CLIError.unsupported("this service has no geo summary call") }
 }
 
 public protocol TextSink: Sendable { func write(_ text: String) }

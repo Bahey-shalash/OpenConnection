@@ -27,8 +27,9 @@ public struct ClientService: ServiceAPI {
     public func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult { try await client.recryptConfiguration(expectedRevision: expectedRevision, newKeyIdentifier: newKeyIdentifier) }
     public func logCategories() async throws -> [LogCategoryInfo] { try await client.logCategories() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try await client.setLogCategory(name: name, level: level) }
-    // dnsMetrics, dnsLog and trafficGeoSummary: add `client.dnsMetrics()`, `client.dnsLog(filter:limit:)` and `client.trafficGeoSummary(_:)` here once
-    // AgentClient (app/Sources/AgentClient) has them. Until then the ServiceAPI defaults answer "not supported".
+    public func dnsMetrics() async throws -> DNSMetricsSnapshot { try await client.dnsMetrics() }
+    public func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { try await client.dnsLog(filter: filter, limit: limit) }
+    public func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await client.trafficGeoSummary(query) }
 }
 
 public enum ServiceConnector {
