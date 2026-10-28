@@ -109,20 +109,18 @@ struct GeoMapView: View {
     }
     @State private var look: Look = Look(rawValue: ProcessInfo.processInfo.environment["OPENCONNECTION_MAP_STYLE"] ?? "") ?? .map
     @State private var position: MapCameraPosition = .region(GeoMapView.world)
-    @State private var camera = Camera()
-    /// Drawn flat while zoomed far out (see `elevation`); changed only when the camera crosses the threshold.
-    @State private var flat = true
+    @State private var visibleRegion = GeoMapView.world
+    /// Where the hanging pills sit: this far apart (map points) below or above My Location. Worked out when the camera is framed
+    /// and kept while it is moved by hand, so the pills stay put on the map like everything else on it.
+    @State private var dockStep = MKMapRect.world.height / 14
+    @State private var dockBelow = true
+    /// False when the camera has left My Location: the pills then sit at the map's left edge so they can still be clicked.
+    @State private var meOnScreen = true
     /// Set by the zoom buttons and cleared by `fit`, so that the camera, once moved by hand, stays where it was put.
     @State private var zoomedByHand = false
     @State private var size = CGSize(width: 800, height: 600)
     /// The camera is first framed once the real size is known; framing for the placeholder size put places under the inspector.
     @State private var sized = false
-    /// The camera as it moves. It is kept out of this view's own state so that following it redraws the hanging pills only,
-    /// not the map and its hundreds of arcs and pins (which made pinching and scrolling stutter).
-    @MainActor @Observable final class Camera {
-        var region = GeoMapView.world
-        var tick = 0
-    }
     /// Set by hand in the map menu, else where the network is (see `MyLocationProvider`).
     private var me: MyLocation {
         let f = model.monitor.here.fix
@@ -204,8 +202,8 @@ struct GeoMapView: View {
 
     /// The centre of the part of the map the inspector does not cover.
     private var openCentre: CLLocationCoordinate2D {
-        var c = camera.region.center
-        if size.width > 0 { c.longitude -= camera.region.span.longitudeDelta * Double(trailingInset / 2 / size.width) }
+        var c = visibleRegion.center
+        if size.width > 0 { c.longitude -= visibleRegion.span.longitudeDelta * Double(trailingInset / 2 / size.width) }
         return c
     }
     @ViewBuilder private var locationItems: some View {
@@ -251,11 +249,28 @@ struct GeoMapView: View {
         }.buttonStyle(.plain)
         .help(item.help).accessibilityLabel(Text(verbatim: "\(item.title), \(item.count)")).accessibilityAddTraits(item.chosen ? .isSelected : [])
     }
-    /// About the width of a hanging pill: symbol, title and count at the callout size.
-    private static func pillWidth(_ item: DockItem) -> CGFloat {
-        CGFloat(item.title.count) * 8.2 + CGFloat(String(item.count).count) * 7 + (item.symbol == nil ? 40 : 58)
+    /// The place of hanging pill `index` on the map, straight below (or above) My Location.
+    private func dockCoordinate(_ index: Int) -> CLLocationCoordinate2D {
+        let p = MKMapPoint(me.coordinate)
+        let y = p.y + (dockBelow ? 1 : -1) * dockStep * Double(index + 1)
+        return MKMapPoint(x: p.x, y: min(max(y, 0), MKMapRect.world.height)).coordinate
     }
-    /// For the plot, which has no camera: the pills stacked on the left edge.
+    /// Spaces the hanging pills for the rect the camera is about to show: below My Location when there is room, else above.
+    private func placeDock(in rect: MKMapRect) {
+        let p = MKMapPoint(me.coordinate), count = Double(max(dockItems.count, 1))
+        let roomBelow = rect.maxY - p.y, roomAbove = p.y - rect.minY
+        dockBelow = roomBelow >= rect.height * 0.25 || roomBelow >= roomAbove
+        let room = max(dockBelow ? roomBelow : roomAbove, rect.height * 0.2)
+        dockStep = min(rect.height * 0.12, max(rect.height * 0.06, room * 0.85 / (count + 0.5)))
+    }
+    /// Whether My Location is inside `region`, apart from the strip the inspector covers.
+    private func shows(_ region: MKCoordinateRegion) -> Bool {
+        let open = size.width > 0 ? max(0.2, 1 - Double(trailingInset / size.width)) : 1
+        var dLon = me.longitude - (region.center.longitude - region.span.longitudeDelta / 2)
+        dLon = dLon.truncatingRemainder(dividingBy: 360); if dLon < 0 { dLon += 360 }
+        return abs(me.latitude - region.center.latitude) < region.span.latitudeDelta / 2 && dLon < region.span.longitudeDelta * open
+    }
+    /// For the plot, and for the map while My Location is off screen: the pills stacked on the left edge.
     private var dockedPills: some View {
         VStack(alignment: .leading, spacing: 6) { ForEach(dockItems) { dockPill($0, rounded: false) } }
     }
@@ -298,7 +313,7 @@ struct GeoMapView: View {
     }
 
     private func zoom(_ factor: Double) {
-        var region = camera.region
+        var region = visibleRegion
         region.span.latitudeDelta = max(0.05, min(170, region.span.latitudeDelta * factor))
         region.span.longitudeDelta = max(0.05, min(340, region.span.longitudeDelta * factor))
         zoomedByHand = true
@@ -334,11 +349,13 @@ struct GeoMapView: View {
             // A selection with nothing on the map (Local Network, Unknown Location) leaves the camera where it is, as in the reference.
             if hasFocus && places.isEmpty { return }
             let coordinates = places + [me.coordinate]
-            guard coordinates.count > 1 else { withAnimation(.easeInOut(duration: 0.35)) { position = .region(Self.world) }; return }
+            guard coordinates.count > 1 else { placeDock(in: .world); withAnimation(.easeInOut(duration: 0.35)) { position = .region(Self.world) }; return }
             rect = Self.rect(fitting: coordinates)
         }
         // A map rect, unlike a region, is always shown whole whatever the pane's aspect ratio (a region was clipped at the sides).
-        withAnimation(.easeInOut(duration: 0.8)) { position = .rect(Self.rect(rect, in: size, trailingInset: trailingInset)) }
+        let framed = Self.rect(rect, in: size, trailingInset: trailingInset)
+        placeDock(in: framed)
+        withAnimation(.easeInOut(duration: 0.8)) { position = .rect(framed) }
     }
 
     /// The map rect around every coordinate, with a margin of a fifth on each side and a minimum size, so pins and their pills
@@ -373,11 +390,7 @@ struct GeoMapView: View {
     // MARK: map
 
     private var map: some View {
-        MapReader { proxy in
-            mapContent.overlay {
-                HangingPills(proxy: proxy, camera: camera, me: me.coordinate, items: dockItems, trailingInset: trailingInset, width: Self.pillWidth) { dockPill($0, rounded: $1) }
-            }
-        }
+        mapContent.overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, 34) } }
     }
     private var mapContent: some View {
         Map(position: $position, interactionModes: [.pan, .zoom]) {
@@ -399,6 +412,15 @@ struct GeoMapView: View {
                     }
                 }
             }
+            // The hanging pills, on the map itself so that they move with it exactly. A selected pill keeps its line alone.
+            let items = dockItems, anyChosen = items.contains(where: \.chosen)
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                if !anyChosen || item.chosen {
+                    MapPolyline(coordinates: [me.coordinate, dockCoordinate(i)])
+                        .stroke(item.chosen ? Color.accentColor.opacity(0.9) : Color(red: 0.78, green: 0.88, blue: 1).opacity(0.55), lineWidth: item.chosen ? 2 : 1.6)
+                }
+                Annotation(item.title, coordinate: dockCoordinate(i), anchor: dockBelow ? .top : .bottom) { dockPill(item, rounded: true) }.annotationTitles(.hidden)
+            }
             ForEach(geo.placed) { m in
                 if let lat = m.latitude, let lon = m.longitude {
                     Annotation(m.title, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), anchor: .center) { pin(m) }.annotationTitles(.hidden)
@@ -409,12 +431,11 @@ struct GeoMapView: View {
         }
         .mapStyle(look == .satellite ? .hybrid(elevation: elevation, pointsOfInterest: .excludingAll) : .standard(elevation: elevation, emphasis: .automatic, pointsOfInterest: .all))
         .mapControls {}
-        .onMapCameraChange(frequency: .continuous) { context in
-            camera.region = context.region; camera.tick &+= 1
-            let far = context.region.span.longitudeDelta > 100
-            if far != flat { flat = far }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            visibleRegion = context.region
+            meOnScreen = shows(context.region)
         }
-        .onAppear { fit() }
+        .onAppear { fit(); MapScrollZoom.install() }
         .onChange(of: focusKey) { _, _ in fit() }
         .onChange(of: placesKey) { _, _ in if !movedByHand { fit() } }
         .overlay { if geo.placed.isEmpty { emptyNote } }
@@ -422,7 +443,7 @@ struct GeoMapView: View {
     }
 
     /// The terrain relief is drawn when zoomed in. Zoomed far out, MapKit turns a relief map into a globe, which hides the pins and bends the arcs.
-    private var elevation: MapStyle.Elevation { flat ? .flat : .realistic }
+    private var elevation: MapStyle.Elevation { visibleRegion.span.longitudeDelta > 100 ? .flat : .realistic }
 
     private var emptyNote: some View {
         Text(geo.databaseAvailable ? "No located connections in this range." : "No locations to show.")
@@ -562,63 +583,41 @@ private struct PlaceSearchSheet: View {
     }
 }
 
-extension GeoMapView {
-    /// As in the reference: while My Location is on screen the pills hang below it, each joined to it by a thin line, and follow
-    /// the camera. A selected pill keeps its line and the others lose theirs. When the camera has moved away from My Location
-    /// they dock at the map's left edge without lines. Its own view, reading `Camera.tick`, so that only it redraws as the
-    /// camera moves.
-    private struct HangingPills<Pill: View>: View {
-        let proxy: MapProxy
-        let camera: Camera
-        let me: CLLocationCoordinate2D
-        let items: [DockItem]
-        let trailingInset: CGFloat
-        let width: (DockItem) -> CGFloat
-        @ViewBuilder let pill: (DockItem, _ rounded: Bool) -> Pill
+/// Scrolling zooms the map around the pointer, as in most map apps, when the scroll comes from a mouse wheel (no gesture phase)
+/// or with Option or Command held. Two-finger scrolling on a trackpad still pans and a pinch still zooms (MapKit's own). In a
+/// virtual machine pinches never reach the guest's apps and scrolling arrives as wheel events, so this is how one zooms there.
+@MainActor enum MapScrollZoom {
+    private static var monitor: Any?
+    /// The map width is multiplied by 2^(-delta × factor): precise (pixel) deltas are much smaller than wheel lines.
+    private static let preciseFactor = 0.006, lineFactor = 0.12
+    private static let narrowest = MKMapRect.world.width / 200_000
 
-        var body: some View {
-            let _ = camera.tick
-            GeometryReader { box in
-                let open = max(140, box.size.width - trailingInset)
-                if let p = proxy.convert(me, to: .local), p.x >= 20, p.x <= open - 20, p.y >= 20, p.y <= box.size.height - 20 {
-                    hanging(from: p, in: box.size, open: open)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) { ForEach(items) { pill($0, false) } }
-                        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 34)
-                }
-            }
-        }
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in zoom(event) ? nil : event }
+    }
 
-        private func hanging(from p: CGPoint, in size: CGSize, open: CGFloat) -> some View {
-            // Below the pin (above only when not even one pill fits below), spread out, closer together when room is short.
-            let roomBelow = size.height - 50 - p.y
-            let below = roomBelow >= 70
-            let room = below ? roomBelow : p.y - 40
-            let step = min(130, max(44, room / CGFloat(max(items.count, 1))))
-            // Each pill stays whole inside the uncovered map by its own width.
-            let points = items.enumerated().map { i, item in
-                let half = width(item) / 2
-                return CGPoint(x: min(max(p.x, 12 + half), open - 12 - half), y: below ? p.y + step * CGFloat(i + 1) : max(30, p.y - step * CGFloat(i + 1)))
-            }
-            let anyChosen = items.contains(where: \.chosen)
-            return ZStack {
-                Canvas { context, _ in
-                    // From the edge of the pin (the overlay is drawn above it) to the pill's near edge, bowed slightly like the
-                    // map's arcs; the pills are drawn over the lines, so they seem to run on from pill to pill.
-                    for (i, point) in points.enumerated() where !anyChosen || items[i].chosen {
-                        let end = CGPoint(x: point.x, y: point.y + (below ? -13 : 13))
-                        let dx = end.x - p.x, dy = end.y - p.y, length = max(1, (dx * dx + dy * dy).squareRoot())
-                        guard length > 22 else { continue }
-                        let start = CGPoint(x: p.x + dx / length * 20, y: p.y + dy / length * 20)
-                        let bow = CGFloat(i % 2 == 0 ? -1 : 1) * min(18, length * 0.06)
-                        var line = Path(); line.move(to: start)
-                        line.addQuadCurve(to: end, control: CGPoint(x: (start.x + end.x) / 2 + bow, y: (start.y + end.y) / 2))
-                        let colour = items[i].chosen ? Color.accentColor.opacity(0.9) : Color(red: 0.78, green: 0.88, blue: 1).opacity(0.55)
-                        context.stroke(line, with: .color(colour), style: StrokeStyle(lineWidth: items[i].chosen ? 2 : 1.6, lineCap: .round))
-                    }
-                }.allowsHitTesting(false)
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in pill(item, true).position(points[i]) }
-            }
-        }
+    /// Zooms the map under the pointer and says whether it did (the event is then not passed on).
+    private static func zoom(_ event: NSEvent) -> Bool {
+        let wheel = event.phase.isEmpty && event.momentumPhase.isEmpty
+        guard wheel || !event.modifierFlags.isDisjoint(with: [.option, .command]), event.scrollingDeltaY != 0,
+              let mapView = map(under: event) else { return false }
+        let delta = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? preciseFactor : lineFactor)
+        let scale = pow(2, -Double(delta))
+        let visible = mapView.visibleMapRect
+        let width = min(max(visible.width * scale, narrowest), MKMapRect.world.width)
+        let f = width / visible.width
+        guard f != 1 else { return true }
+        // The point under the pointer stays where it is.
+        let anchor = MKMapPoint(mapView.convert(mapView.convert(event.locationInWindow, from: nil), toCoordinateFrom: mapView))
+        let rect = MKMapRect(x: anchor.x - (anchor.x - visible.minX) * f, y: anchor.y - (anchor.y - visible.minY) * f, width: width, height: visible.height * f)
+        mapView.setVisibleMapRect(rect, animated: false)
+        return true
+    }
+
+    private static func map(under event: NSEvent) -> MKMapView? {
+        var view = event.window?.contentView?.hitTest(event.locationInWindow)
+        while let v = view { if let map = v as? MKMapView { return map }; view = v.superview }
+        return nil
     }
 }
