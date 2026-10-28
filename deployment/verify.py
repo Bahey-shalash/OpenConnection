@@ -1,173 +1,608 @@
 #!/usr/bin/env python3
-"""Inspect built artifacts without running them or activating a system extension."""
-import argparse,hashlib,json,pathlib,plistlib,re,subprocess
-p=argparse.ArgumentParser();p.add_argument('app',type=pathlib.Path);p.add_argument('--signed-team');a=p.parse_args()
-app=a.app.resolve();ext=app/'Contents/Library/SystemExtensions/local.openconnection.filter.systemextension'
-def info(bundle):return plistlib.loads((bundle/'Contents/Info.plist').read_bytes())
-es=app/'Contents/Library/SystemExtensions/local.openconnection.endpointsecurity.systemextension'
-# A build made with --no-endpoint-security (its entitlement needs Apple's approval) has no second extension.
-has_es=es.is_dir()
-ai,ei=info(app),info(ext);si=info(es) if has_es else None
-assert ai['CFBundleIdentifier']=='local.openconnection.app'
-assert ei['CFBundleIdentifier']=='local.openconnection.filter'
-assert ei['CFBundlePackageType']=='SYSX'
-# OSSystemExtensionRequest finds an extension only if its bundle is named <CFBundleIdentifier>.systemextension.
-assert ext.name==ei['CFBundleIdentifier']+'.systemextension'
-assert ei.get('NSSystemExtensionUsageDescription'),'network extensions must carry NSSystemExtensionUsageDescription'
-# NEMachServiceName must start with an App Group the extension's entitlements declare (checked against the signed value when signed).
-filter_groups=plistlib.loads((pathlib.Path(__file__).resolve().parent/'Config'/'Filter.entitlements').read_bytes()).get('com.apple.security.application-groups',[])
-mach_suffix=ei['NetworkExtension']['NEMachServiceName'].split('.',1)[1]  # drop the team ID prefix
-assert any(mach_suffix.startswith(g.replace('$(TeamIdentifierPrefix)','')) for g in filter_groups),'NEMachServiceName is not under an App Group'
-assert ei['NetworkExtension']['NEProviderClasses']['com.apple.networkextension.filter-data']=='OpenConnectionXPCFilterDataProvider'
-# DNS proxy: exact provider slot and class (vendor evidence: LSDNSProxyProvider in the same slot; our own class name).
-assert ei['NetworkExtension']['NEProviderClasses']['com.apple.networkextension.dns-proxy']=='OpenConnectionDNSProxyProvider'
-assert set(ei['NetworkExtension']['NEProviderClasses'])=={'com.apple.networkextension.filter-data','com.apple.networkextension.dns-proxy'}
-assert ei['OpenConnectionPolicyServiceName']=='local.openconnection.policy.provider'
-assert ei['OpenConnectionPolicyBundleIdentifier']=='local.openconnection.daemon'
-launch=plistlib.loads((app/'Contents/Library/LaunchDaemons/local.openconnection.policy.plist').read_bytes())
-assert launch['BundleProgram']=='Contents/Library/LaunchServices/openconnection-daemon'
-assert set(launch['MachServices'])=={'local.openconnection.policy.provider','local.openconnection.policy.agent','local.openconnection.policy.lifecycle'}
-# Second system extension: Endpoint Security (process exec/exit events). It is its own bundle with its own identity and has no
-# NetworkExtension provider; it talks to the daemon over a separate, separately pinned Mach role.
-if has_es:
- assert si['CFBundleIdentifier']=='local.openconnection.endpointsecurity'
- assert si['CFBundlePackageType']=='SYSX'
- assert 'NetworkExtension' not in si,'the Endpoint Security extension must not declare network providers'
- assert si['NSEndpointSecurityEarlyBoot'] is False and si['NSEndpointSecurityRebootRequired'] is False
- assert si['OpenConnectionLifecycleServiceName']=='local.openconnection.policy.lifecycle'
- assert si['OpenConnectionPolicyBundleIdentifier']=='local.openconnection.daemon'
- assert 'OpenConnectionPolicyServiceName' not in si,'the Endpoint Security extension must not know the filter provider role'
-binaries={'app':app/'Contents/MacOS'/ai['CFBundleExecutable'],'filter':ext/'Contents/MacOS'/ei['CFBundleExecutable'],'daemon':app/launch['BundleProgram'],'cli':app/'Contents/Helpers/openconnection'}
-if has_es:binaries['endpointsecurity']=es/'Contents/MacOS'/si['CFBundleExecutable']
-result={'dns_proxy':{'provider_slot':'com.apple.networkextension.dns-proxy','provider_class':'OpenConnectionDNSProxyProvider','vendor_declared_class':'LSDNSProxyProvider (installed Little Snitch metadata)','entitlement':'dns-proxy-systemextension (source file, unsigned build does not apply it)'},'app':str(app),'mode':'developer-signed validation' if a.signed_team else 'unsigned/linker-adhoc layout only','artifacts':{},'limitations':['No executable was launched.','No system extension or launchd service was activated.','Layout and static linkage do not prove provisioning, runtime IPC, enforcement, or OS callbacks.']}
-for name,binary in binaries.items():
- assert binary.is_file() and binary.stat().st_mode & 0o111
- kind=subprocess.check_output(['file',str(binary)],text=True).strip();assert 'Mach-O' in kind
- libraries=subprocess.check_output(['otool','-L',str(binary)],text=True)
- # Static module dependencies must not refer to build-directory frameworks at runtime.
- assert not re.search(r'@rpath/(?:PolicyCore|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport|DNSResolver|GeoLookup|OpenConnectionUpdater)\.framework',libraries)
- signature=subprocess.run(['codesign','-d','--verbose=4',str(binary)],capture_output=True,text=True)
- result['artifacts'][name]={'path':str(binary),'bytes':binary.stat().st_size,'sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'file':kind,'libraries':libraries,'signature':signature.stderr}
- if a.signed_team:
-  assert re.fullmatch('[A-Z0-9]{10}',a.signed_team)
-  assert 'TeamIdentifier='+a.signed_team in signature.stderr
-  assert 'Signature=adhoc' not in signature.stderr and 'flags=0x20002(adhoc' not in signature.stderr
-  expected={'app':'local.openconnection.app','filter':'local.openconnection.filter','endpointsecurity':'local.openconnection.endpointsecurity','daemon':'local.openconnection.daemon','cli':'local.openconnection.cli'}[name]
-  assert 'Identifier='+expected+'\n' in signature.stderr
-  subprocess.run(['codesign','--verify','--strict',str(binary)],check=True)
-symbols=subprocess.check_output(['nm','-a',str(binaries['filter'])],text=True)
-assert '_OBJC_CLASS_$_OpenConnectionXPCFilterDataProvider' in symbols
-# Both providers must be defined (not merely referenced) in the extension executable, and the DNS provider must
-# derive from the SDK's NEDNSProxyProvider.
-defined=subprocess.check_output(['nm','-U','-g',str(binaries['filter'])],text=True)
-assert re.search(r' [SsDd] _OBJC_CLASS_\$_OpenConnectionDNSProxyProvider$',defined,re.M),'DNS proxy provider class is not defined in the extension'
-assert re.search(r' [SsDd] _OBJC_CLASS_\$_OpenConnectionXPCFilterDataProvider$',defined,re.M)
-assert '_OBJC_CLASS_$_NEDNSProxyProvider' in subprocess.check_output(['nm','-u',str(binaries['filter'])],text=True),'extension does not reference NEDNSProxyProvider'
-filter_libraries=result['artifacts']['filter']['libraries']
-assert 'NetworkExtension.framework' in filter_libraries and 'Network.framework' in filter_libraries
-# Settings schema key shared by host and extension, resolver module symbols linked statically into the extension.
-for name in ('filter','app'):
- assert b'OpenConnectionDNSProxySettings' in binaries[name].read_bytes(),name+' lacks the DNS proxy settings key'
-assert re.search(r'DNSResolver',subprocess.check_output(['nm','-a',str(binaries['filter'])],text=True)),'resolver package is not linked into the extension'
-# DNS exceptions / profile overrides and the DoH bootstrap are linked into the extension; the host carries the settings
-# model and the app-settings conversion. Substring checks against mangled names: layout evidence only.
-extension_symbols=subprocess.check_output(['nm','-a',str(binaries['filter'])],text=True)
-for needed in ('DNSRoutedUpstream','DNSRoutingTable','DNSExceptionRule','DNSActiveProfileWatcher','NWDoHLink','DoHConnectionPool','HTTP2DoHConnection','HPACKDecoder'):
- assert needed in extension_symbols,'extension lacks '+needed
-host_symbols=subprocess.check_output(['nm','-a',str(binaries['app'])],text=True)
-for needed in ('DNSExceptionRule','DNSRoutingTable','DNSSettingsConversionError','applyDNSActiveProfile'):
- assert needed in host_symbols,'host lacks '+needed
-result['dns_exceptions']={'extension_symbols':['DNSRoutedUpstream','DNSRoutingTable','DNSExceptionRule','DNSActiveProfileWatcher'],'doh_bootstrap_symbols':['NWDoHLink','DoHConnectionPool','HTTP2DoHConnection','HPACKDecoder'],'host_symbols':['DNSExceptionRule','DNSRoutingTable','DNSSettingsConversionError','applyDNSActiveProfile']}
-# TrafficStats resources (the bundled public suffix list) must sit where the shimmed Bundle.module looks: the app's
-# Resources and next to the daemon executable, whose main bundle is its directory.
-for folder in (app/'Contents/Resources',app/'Contents/Library/LaunchServices'):
- for resource in ('public_suffix_list.dat','public_suffix_list.source.json'):
-  assert (folder/resource).is_file(),str(folder/resource)+' is missing'
-# Host: configures NEDNSProxyManager next to NEFilterManager.
-host_undefined=subprocess.check_output(['nm','-u',str(binaries['app'])],text=True)
-assert '_OBJC_CLASS_$_NEDNSProxyManager' in host_undefined and '_OBJC_CLASS_$_NEFilterManager' in host_undefined
-assert '_OBJC_CLASS_$_NEDNSProxyProviderProtocol' in host_undefined
-# Source entitlements request the DNS-proxy capability for host and extension. They are not applied in an
-# unsigned build; a signed build must be inspected with codesign instead.
-here=pathlib.Path(__file__).resolve().parent
-for entitlement in ('App.entitlements','Filter.entitlements'):
- values=plistlib.loads((here/'Config'/entitlement).read_bytes())['com.apple.developer.networking.networkextension']
- # Developer ID uses the -systemextension forms; an Apple Development build (build.py --development) uses the plain ones.
- assert ({'dns-proxy-systemextension','content-filter-provider-systemextension'}<=set(values)) or ({'dns-proxy','content-filter-provider'}<=set(values)),entitlement
-if has_es:
- # Endpoint Security extension: links EndpointSecurity (and not NetworkExtension), defines its event handling, and references the ES client calls.
- es_libraries=result['artifacts']['endpointsecurity']['libraries']
- assert 'libEndpointSecurity' in es_libraries,'the extension does not link EndpointSecurity'
- assert 'NetworkExtension' not in es_libraries
- es_undefined=subprocess.check_output(['nm','-u',str(binaries['endpointsecurity'])],text=True)
- for symbol in ('_es_new_client','_es_subscribe','_es_delete_client'):
-  assert symbol in es_undefined,'missing '+symbol
- es_symbols=subprocess.check_output(['nm','-a',str(binaries['endpointsecurity'])],text=True)
- for needed in ('ESProcessLifecycleSource','ESEventConversion','ProcessLifecycleRelay','XPCLifecycleSender','EndpointSecurityRuntime','ProcessLifecycleEvent'):
-  assert needed in es_symbols,'endpoint security extension lacks '+needed
- # Least privilege, both ways: the filter and the host do not link EndpointSecurity, and the extension subscribes to notify events only.
- assert 'EndpointSecurity' not in result['artifacts']['filter']['libraries'] and 'EndpointSecurity' not in result['artifacts']['app']['libraries']
- here=pathlib.Path(__file__).resolve().parent
- es_source=(here.parent/'platform-es'/'EndpointSecurityClient.swift').read_text()
- assert 'ES_EVENT_TYPE_NOTIFY_EXEC' in es_source and 'ES_EVENT_TYPE_NOTIFY_EXIT' in es_source
- assert 'ES_EVENT_TYPE_AUTH_' not in es_source and 'es_respond' not in es_source,'the extension must observe only'
- es_entitlements=plistlib.loads((here/'Config'/'EndpointSecurity.entitlements').read_bytes())
- assert es_entitlements.get('com.apple.developer.endpoint-security.client') is True
- for entitlement in ('App.entitlements','Filter.entitlements'):
-  assert 'com.apple.developer.endpoint-security.client' not in plistlib.loads((here/'Config'/entitlement).read_bytes()),entitlement
- result['endpoint_security']={'bundle':str(es),'identifier':si['CFBundleIdentifier'],'lifecycle_mach_service':si['OpenConnectionLifecycleServiceName'],'client_calls':['es_new_client','es_subscribe','es_delete_client'],'subscribed_events':['ES_EVENT_TYPE_NOTIFY_EXEC','ES_EVENT_TYPE_NOTIFY_EXIT'],'entitlement':'com.apple.developer.endpoint-security.client (source file only; cannot run without it)'}
-else:
- result['endpoint_security']={'bundle':None,'note':'built with --no-endpoint-security'}
+"""Check a built OpenConnection.app and print the evidence as JSON on stdout.
 
-# DNS dashboard and log producer lives in the filter extension; the geolocation database, its monthly updater and the DNS telemetry hub in the daemon.
-filter_symbols=subprocess.check_output(['nm','-a',str(binaries['filter'])],text=True)
-for name in ('DNSTelemetryCollector','DNSTelemetryReporter','DNSQueryEvent'):
- assert name in filter_symbols,'the filter extension lacks '+name
-daemon_symbols=subprocess.check_output(['nm','-a',str(binaries['daemon'])],text=True)
-for name in ('GeoDatabaseUpdater','GeoUpdateScheduler','GeoDatabaseProvider','URLSessionGeoDownloader','DNSTelemetryHub','GeoDatabaseStore'):
- assert name in daemon_symbols,'the daemon lacks '+name
-assert 'libcompression' in result['artifacts']['daemon']['libraries'],'the daemon must link libcompression (gunzip of the monthly dataset)'
-assert b'IP Geolocation by DB-IP' in binaries['daemon'].read_bytes(),'the licence-required attribution text is not in the daemon'
-assert b'download.db-ip.com' in binaries['daemon'].read_bytes()
-# Attribution text and daemon settings template ship as app resources.
-attribution=app/'Contents/Resources/ATTRIBUTION.txt'
-assert attribution.is_file() and 'IP Geolocation by DB-IP' in attribution.read_text() and 'CC BY 4.0' in attribution.read_text()
-seed=app/'Contents/Library/LaunchServices/geoip.ocgeo'
-geo_source=here.parent/'geo'/'Data'/'geoip.ocgeo'
-if geo_source.is_file():
- assert seed.is_file() and seed.stat().st_size==geo_source.stat().st_size,'the geolocation seed is missing from the bundle'
- assert seed.read_bytes()[:8]==b'OCGEOIP1'
-template_path=app/'Contents/Resources/DaemonSettings.template.json'
-template=json.loads(template_path.read_text())
-# The daemon settings tie the launchd job, the three pinned roles and the Info.plists together.
-assert template['providerBundleIdentifier']==ei['CFBundleIdentifier'] and template['agentBundleIdentifier']==ai['CFBundleIdentifier'] and (not has_es or template['lifecycleBundleIdentifier']==si['CFBundleIdentifier'])
-assert {template['providerMachService'],template['agentMachService'],template['lifecycleMachService']}==set(launch['MachServices']),'daemon settings and launchd job disagree on Mach services'
-assert template['providerMachService']==ei['OpenConnectionPolicyServiceName'] and (not has_es or template['lifecycleMachService']==si['OpenConnectionLifecycleServiceName'])
-assert launch['ProgramArguments'][1:]==['--settings','/Library/Application Support/OpenConnection/settings.json']
-assert template['providerTeam']==template['agentTeam']==template['lifecycleTeam']
-# The command line tool in Contents/Helpers is the agent listener's second accepted identity.
-assert template['cliBundleIdentifier']=='local.openconnection.cli'!=template['agentBundleIdentifier']
-if a.signed_team: assert template['providerTeam']==a.signed_team
-# The built daemon validates the template itself (parse and validate only: no Keychain access, no listeners, nothing is registered).
-import shutil,tempfile
-scratch=pathlib.Path(tempfile.mkdtemp(prefix='oc-verify-'))
-try:
- settings_copy=scratch/'settings.json';settings_copy.write_text(template_path.read_text());settings_copy.chmod(0o600)
- checked=subprocess.run([str(binaries['daemon']),'--validate-settings',str(settings_copy)],capture_output=True,text=True,timeout=60)
- assert checked.returncode==0 and 'Settings valid' in checked.stdout,'daemon rejected the settings template: '+checked.stderr
-finally: shutil.rmtree(scratch,ignore_errors=True)
-result['geolocation']={'seed_in_bundle':seed.is_file(),'seed_bytes':seed.stat().st_size if seed.is_file() else None,'attribution':'IP Geolocation by DB-IP','download_host':'download.db-ip.com','daemon_settings_template':str(template_path),'daemon_validated_template':True}
-# German localisation: the app's string catalog is compiled into the bundle.
-strings=app/'Contents/Resources/de.lproj/Localizable.strings'
-assert strings.is_file(),'the compiled German localisation is missing'
-try: table=plistlib.loads(strings.read_bytes())
-except Exception: table=json.loads(subprocess.check_output(['plutil','-convert','json','-o','-',str(strings)],text=True))
-assert len(table)>=600,'German table has only %d entries'%len(table)
-result['localization']={'de_entries':len(table),'path':str(strings)}
-# Check the tool's embedded identity plist without executing it.
-load=subprocess.check_output(['otool','-l',str(binaries['daemon'])],text=True)
-assert 'sectname __info_plist' in load
-if a.signed_team:
- assert ai['OpenConnectionSigningTeam']==a.signed_team and ei['OpenConnectionPolicyTeamIdentifier']==a.signed_team
- subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
-print(json.dumps(result,indent=2))
+build.py runs this after xcodebuild and saves stdout as Verification/layout-<stamp>.json:
+
+    verify.py <path to OpenConnection.app> [--signed-team <TEAM ID>]
+
+It checks the bundle layout, the Info.plists and the launchd job, the identities and Mach services the daemon pins,
+the static linkage and symbols of every binary, the bundled resources, the entitlements source files in Config/ and,
+with --signed-team, the code signatures. It never activates a system extension or registers the daemon. It does run
+the built daemon once, with --validate-settings on a temporary copy of the settings template (parse and validate
+only: no Keychain access, no listeners, nothing registered).
+
+Every check is an explicit test that stops with a message on stderr and exit status 1, so `python3 -O` cannot turn
+the checks off. Standard library only, because the build machine has a stock python3.
+"""
+import argparse
+import hashlib
+import json
+import pathlib
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+DEPLOYMENT_DIRECTORY = pathlib.Path(__file__).resolve().parent
+CONFIG_DIRECTORY = DEPLOYMENT_DIRECTORY / 'Config'
+REPOSITORY_DIRECTORY = DEPLOYMENT_DIRECTORY.parent
+
+FILTER_BUNDLE_PATH = 'Contents/Library/SystemExtensions/local.openconnection.filter.systemextension'
+ENDPOINT_SECURITY_BUNDLE_PATH = 'Contents/Library/SystemExtensions/local.openconnection.endpointsecurity.systemextension'
+LAUNCHD_JOB_PATH = 'Contents/Library/LaunchDaemons/local.openconnection.policy.plist'
+
+FILTER_DATA_PROVIDER_SLOT = 'com.apple.networkextension.filter-data'
+DNS_PROXY_PROVIDER_SLOT = 'com.apple.networkextension.dns-proxy'
+NETWORK_EXTENSION_ENTITLEMENT = 'com.apple.developer.networking.networkextension'
+ENDPOINT_SECURITY_ENTITLEMENT = 'com.apple.developer.endpoint-security.client'
+DAEMON_MACH_SERVICES = {'local.openconnection.policy.provider', 'local.openconnection.policy.agent', 'local.openconnection.policy.lifecycle'}
+DAEMON_SETTINGS_ARGUMENTS = ['--settings', '/Library/Application Support/OpenConnection/settings.json']
+
+# Static module frameworks must be linked in, never referenced at run time from the build directory.
+BUILD_DIRECTORY_FRAMEWORK_REFERENCE = re.compile(
+    r'@rpath/(?:PolicyCore|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport'
+    r'|DNSResolver|GeoLookup|OpenConnectionUpdater)\.framework')
+
+# The signing identifier each binary must carry, keyed by the names used in the JSON "artifacts" section.
+SIGNING_IDENTIFIERS = {
+    'app': 'local.openconnection.app',
+    'filter': 'local.openconnection.filter',
+    'endpointsecurity': 'local.openconnection.endpointsecurity',
+    'daemon': 'local.openconnection.daemon',
+    'cli': 'local.openconnection.cli',
+}
+
+# Symbol name fragments checked with substring matches against mangled names: layout evidence only.
+FILTER_DNS_EXCEPTION_SYMBOLS = ['DNSRoutedUpstream', 'DNSRoutingTable', 'DNSExceptionRule', 'DNSActiveProfileWatcher']
+FILTER_DOH_BOOTSTRAP_SYMBOLS = ['NWDoHLink', 'DoHConnectionPool', 'HTTP2DoHConnection', 'HPACKDecoder']
+HOST_DNS_SYMBOLS = ['DNSExceptionRule', 'DNSRoutingTable', 'DNSSettingsConversionError', 'applyDNSActiveProfile']
+FILTER_TELEMETRY_SYMBOLS = ['DNSTelemetryCollector', 'DNSTelemetryReporter', 'DNSQueryEvent']
+DAEMON_GEO_AND_TELEMETRY_SYMBOLS = [
+    'GeoDatabaseUpdater', 'GeoUpdateScheduler', 'GeoDatabaseProvider', 'URLSessionGeoDownloader', 'DNSTelemetryHub', 'GeoDatabaseStore',
+]
+ENDPOINT_SECURITY_CLIENT_CALLS = ['es_new_client', 'es_subscribe', 'es_delete_client']
+ENDPOINT_SECURITY_SYMBOLS = [
+    'ESProcessLifecycleSource', 'ESEventConversion', 'ProcessLifecycleRelay', 'XPCLifecycleSender', 'EndpointSecurityRuntime',
+    'ProcessLifecycleEvent',
+]
+ENDPOINT_SECURITY_SUBSCRIBED_EVENTS = ['ES_EVENT_TYPE_NOTIFY_EXEC', 'ES_EVENT_TYPE_NOTIFY_EXIT']
+
+GEO_ATTRIBUTION = 'IP Geolocation by DB-IP'
+GEO_DOWNLOAD_HOST = 'download.db-ip.com'
+GEO_SEED_MAGIC = b'OCGEOIP1'
+MINIMUM_GERMAN_ENTRIES = 600
+
+# Recorded in the JSON as-is. The first line is not true: the daemon check below runs the built daemon with
+# --validate-settings (audit finding BUG-DEP-01). It is kept unchanged here because this rewrite must not change
+# the recorded output; the correction belongs to the fix for that finding.
+LIMITATIONS = [
+    'No executable was launched.',
+    'No system extension or launchd service was activated.',
+    'Layout and static linkage do not prove provisioning, runtime IPC, enforcement, or OS callbacks.',
+]
+
+
+class VerificationFailed(Exception):
+    """A check failed. The message says which one."""
+
+
+def require(condition, message):
+    """Stop the verification with `message` unless `condition` holds. Unlike `assert`, this survives `python -O`."""
+    if not condition:
+        raise VerificationFailed(message)
+
+
+def read_plist(path):
+    """Load a property list file (XML or binary)."""
+    return plistlib.loads(path.read_bytes())
+
+
+def read_bundle_info(bundle):
+    """Load the Info.plist of an .app or .systemextension bundle."""
+    return read_plist(bundle / 'Contents/Info.plist')
+
+
+def read_config_entitlements(file_name):
+    """Load one entitlements source file that generate.py wrote into Config/."""
+    return read_plist(CONFIG_DIRECTORY / file_name)
+
+
+def tool_output(command):
+    """Run a read-only inspection tool (file, otool, nm, plutil) and return its stdout; a failing tool stops the run."""
+    return subprocess.check_output(command, text=True)
+
+
+class BuiltApp:
+    """The bundle under test: its paths, its parsed plists, and the symbol tables of its binaries (read once each)."""
+
+    def __init__(self, app_path):
+        self.path = app_path.resolve()
+        self.filter_bundle = self.path / FILTER_BUNDLE_PATH
+        self.endpoint_security_bundle = self.path / ENDPOINT_SECURITY_BUNDLE_PATH
+        # A build made with --no-endpoint-security (its entitlement needs Apple's approval) has no second extension.
+        self.has_endpoint_security = self.endpoint_security_bundle.is_dir()
+        self.app_info = read_bundle_info(self.path)
+        self.filter_info = read_bundle_info(self.filter_bundle)
+        self.endpoint_security_info = read_bundle_info(self.endpoint_security_bundle) if self.has_endpoint_security else None
+        self.launchd_job = None
+        self.binaries = {}
+        self._symbol_tables = {}
+
+    def load_launchd_job(self):
+        """Read the launchd job that SMAppService registers from inside the bundle."""
+        self.launchd_job = read_plist(self.path / LAUNCHD_JOB_PATH)
+
+    def locate_binaries(self):
+        """Find every executable, keyed by the names used in the JSON report."""
+        self.binaries = {
+            'app': self.path / 'Contents/MacOS' / self.app_info['CFBundleExecutable'],
+            'filter': self.filter_bundle / 'Contents/MacOS' / self.filter_info['CFBundleExecutable'],
+            'daemon': self.path / self.launchd_job['BundleProgram'],
+            'cli': self.path / 'Contents/Helpers/openconnection',
+        }
+        if self.has_endpoint_security:
+            self.binaries['endpointsecurity'] = self.endpoint_security_bundle / 'Contents/MacOS' / self.endpoint_security_info['CFBundleExecutable']
+
+    def symbols(self, binary_name, nm_flags):
+        """Output of `nm <flags>` for one binary: -a all symbols, -u undefined (referenced), -U -g defined globals."""
+        key = (binary_name, tuple(nm_flags))
+        if key not in self._symbol_tables:
+            self._symbol_tables[key] = tool_output(['nm'] + list(nm_flags) + [str(self.binaries[binary_name])])
+        return self._symbol_tables[key]
+
+    def all_symbols(self, binary_name):
+        return self.symbols(binary_name, ['-a'])
+
+    def undefined_symbols(self, binary_name):
+        return self.symbols(binary_name, ['-u'])
+
+    def defined_global_symbols(self, binary_name):
+        return self.symbols(binary_name, ['-U', '-g'])
+
+    def binary_bytes(self, binary_name):
+        return self.binaries[binary_name].read_bytes()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Bundle identities, providers and Mach services
+# ---------------------------------------------------------------------------------------------------------------------
+
+def check_bundle_identities(app):
+    """The app and filter carry the expected identifiers, and the filter is a correctly named system extension."""
+    require(app.app_info['CFBundleIdentifier'] == 'local.openconnection.app', 'the app bundle identifier is not local.openconnection.app')
+    require(app.filter_info['CFBundleIdentifier'] == 'local.openconnection.filter', 'the filter bundle identifier is not local.openconnection.filter')
+    require(app.filter_info['CFBundlePackageType'] == 'SYSX', 'the filter bundle is not a system extension (CFBundlePackageType SYSX)')
+    # OSSystemExtensionRequest finds an extension only if its bundle is named <CFBundleIdentifier>.systemextension.
+    require(app.filter_bundle.name == app.filter_info['CFBundleIdentifier'] + '.systemextension',
+            'the filter bundle is not named <CFBundleIdentifier>.systemextension')
+    require(app.filter_info.get('NSSystemExtensionUsageDescription'), 'network extensions must carry NSSystemExtensionUsageDescription')
+
+
+def check_filter_mach_service_group(app):
+    """NEMachServiceName must start with an App Group the extension's entitlements declare (source file in Config/)."""
+    filter_groups = read_config_entitlements('Filter.entitlements').get('com.apple.security.application-groups', [])
+    mach_service_without_team = app.filter_info['NetworkExtension']['NEMachServiceName'].split('.', 1)[1]
+    group_prefixes = [group.replace('$(TeamIdentifierPrefix)', '') for group in filter_groups]
+    require(any(mach_service_without_team.startswith(prefix) for prefix in group_prefixes), 'NEMachServiceName is not under an App Group')
+
+
+def check_filter_providers(app):
+    """Exactly two provider slots, each with our own class (the vendor's app uses LSDNSProxyProvider in the DNS slot)."""
+    provider_classes = app.filter_info['NetworkExtension']['NEProviderClasses']
+    require(provider_classes[FILTER_DATA_PROVIDER_SLOT] == 'OpenConnectionXPCFilterDataProvider',
+            'the filter-data provider class is not OpenConnectionXPCFilterDataProvider')
+    require(provider_classes[DNS_PROXY_PROVIDER_SLOT] == 'OpenConnectionDNSProxyProvider',
+            'the dns-proxy provider class is not OpenConnectionDNSProxyProvider')
+    require(set(provider_classes) == {FILTER_DATA_PROVIDER_SLOT, DNS_PROXY_PROVIDER_SLOT},
+            'the filter declares provider slots other than filter-data and dns-proxy')
+
+
+def check_filter_daemon_pins(app):
+    """The filter knows the daemon's provider Mach service and bundle identifier."""
+    require(app.filter_info['OpenConnectionPolicyServiceName'] == 'local.openconnection.policy.provider',
+            'the filter policy service name is not local.openconnection.policy.provider')
+    require(app.filter_info['OpenConnectionPolicyBundleIdentifier'] == 'local.openconnection.daemon',
+            'the filter policy bundle identifier is not local.openconnection.daemon')
+
+
+def check_launchd_job(app):
+    """The launchd job runs the embedded daemon and declares exactly the three daemon Mach services."""
+    require(app.launchd_job['BundleProgram'] == 'Contents/Library/LaunchServices/openconnection-daemon',
+            'the launchd job does not run Contents/Library/LaunchServices/openconnection-daemon')
+    require(set(app.launchd_job['MachServices']) == DAEMON_MACH_SERVICES,
+            'the launchd job does not declare exactly the provider, agent and lifecycle Mach services')
+
+
+def check_endpoint_security_info(app):
+    """The Endpoint Security extension is its own bundle with its own identity and no NetworkExtension provider; it
+    talks to the daemon over a separate, separately pinned Mach role."""
+    info = app.endpoint_security_info
+    require(info['CFBundleIdentifier'] == 'local.openconnection.endpointsecurity',
+            'the Endpoint Security bundle identifier is not local.openconnection.endpointsecurity')
+    require(info['CFBundlePackageType'] == 'SYSX', 'the Endpoint Security bundle is not a system extension (CFBundlePackageType SYSX)')
+    require('NetworkExtension' not in info, 'the Endpoint Security extension must not declare network providers')
+    require(info['NSEndpointSecurityEarlyBoot'] is False and info['NSEndpointSecurityRebootRequired'] is False,
+            'the Endpoint Security extension must not request early boot or a reboot')
+    require(info['OpenConnectionLifecycleServiceName'] == 'local.openconnection.policy.lifecycle',
+            'the Endpoint Security lifecycle service name is not local.openconnection.policy.lifecycle')
+    require(info['OpenConnectionPolicyBundleIdentifier'] == 'local.openconnection.daemon',
+            'the Endpoint Security policy bundle identifier is not local.openconnection.daemon')
+    require('OpenConnectionPolicyServiceName' not in info, 'the Endpoint Security extension must not know the filter provider role')
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Binaries: layout, linkage, signatures
+# ---------------------------------------------------------------------------------------------------------------------
+
+def check_signature(binary_name, signature_details, signed_team, binary):
+    """In signed mode: the binary is signed by `signed_team` with its own identifier, not ad hoc, and verifies."""
+    require(re.fullmatch('[A-Z0-9]{10}', signed_team), '--signed-team must be a ten-character team ID')
+    require('TeamIdentifier=' + signed_team in signature_details, binary_name + ' is not signed by team ' + signed_team)
+    require('Signature=adhoc' not in signature_details and 'flags=0x20002(adhoc' not in signature_details,
+            binary_name + ' has an ad-hoc signature')
+    expected_identifier = SIGNING_IDENTIFIERS[binary_name]
+    require('Identifier=' + expected_identifier + '\n' in signature_details,
+            binary_name + ' is not signed with identifier ' + expected_identifier)
+    subprocess.run(['codesign', '--verify', '--strict', str(binary)], check=True)
+
+
+def inspect_binaries(app, signed_team):
+    """Check every executable and return the "artifacts" report: path, size, hash, file type, libraries, signature."""
+    artifacts = {}
+    for binary_name, binary in app.binaries.items():
+        require(binary.is_file() and binary.stat().st_mode & 0o111, str(binary) + ' is missing or not executable')
+        file_kind = tool_output(['file', str(binary)]).strip()
+        require('Mach-O' in file_kind, str(binary) + ' is not a Mach-O binary')
+        libraries = tool_output(['otool', '-L', str(binary)])
+        require(not BUILD_DIRECTORY_FRAMEWORK_REFERENCE.search(libraries),
+                binary_name + ' refers to a build-directory module framework at run time instead of linking it statically')
+        # codesign -d writes its details to stderr; an unsigned binary is recorded as such, not rejected.
+        signature = subprocess.run(['codesign', '-d', '--verbose=4', str(binary)], capture_output=True, text=True)
+        artifacts[binary_name] = {
+            'path': str(binary),
+            'bytes': binary.stat().st_size,
+            'sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+            'file': file_kind,
+            'libraries': libraries,
+            'signature': signature.stderr,
+        }
+        if signed_team:
+            check_signature(binary_name, signature.stderr, signed_team, binary)
+    return artifacts
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# DNS proxy and filter
+# ---------------------------------------------------------------------------------------------------------------------
+
+def check_filter_provider_symbols(app):
+    """Both provider classes are defined (not merely referenced) in the extension, and the DNS provider derives from
+    the SDK's NEDNSProxyProvider."""
+    require('_OBJC_CLASS_$_OpenConnectionXPCFilterDataProvider' in app.all_symbols('filter'),
+            'the filter extension has no OpenConnectionXPCFilterDataProvider class symbol')
+    defined = app.defined_global_symbols('filter')
+    require(re.search(r' [SsDd] _OBJC_CLASS_\$_OpenConnectionDNSProxyProvider$', defined, re.M),
+            'DNS proxy provider class is not defined in the extension')
+    require(re.search(r' [SsDd] _OBJC_CLASS_\$_OpenConnectionXPCFilterDataProvider$', defined, re.M),
+            'filter data provider class is not defined in the extension')
+    require('_OBJC_CLASS_$_NEDNSProxyProvider' in app.undefined_symbols('filter'), 'extension does not reference NEDNSProxyProvider')
+
+
+def check_filter_links_network_frameworks(artifacts):
+    """The filter links NetworkExtension and Network."""
+    filter_libraries = artifacts['filter']['libraries']
+    require('NetworkExtension.framework' in filter_libraries and 'Network.framework' in filter_libraries,
+            'the filter extension does not link NetworkExtension.framework and Network.framework')
+
+
+def check_dns_settings_key(app):
+    """The settings schema key is shared by host and extension."""
+    for binary_name in ('filter', 'app'):
+        require(b'OpenConnectionDNSProxySettings' in app.binary_bytes(binary_name), binary_name + ' lacks the DNS proxy settings key')
+
+
+def check_resolver_linked(app):
+    """The resolver module is linked statically into the extension."""
+    require('DNSResolver' in app.all_symbols('filter'), 'resolver package is not linked into the extension')
+
+
+def check_dns_exception_symbols(app):
+    """DNS exceptions, profile overrides and the DoH bootstrap are in the extension; the host carries the settings model
+    and the app-settings conversion. Returns the "dns_exceptions" report."""
+    extension_symbols = app.all_symbols('filter')
+    for needed in FILTER_DNS_EXCEPTION_SYMBOLS + FILTER_DOH_BOOTSTRAP_SYMBOLS:
+        require(needed in extension_symbols, 'extension lacks ' + needed)
+    host_symbols = app.all_symbols('app')
+    for needed in HOST_DNS_SYMBOLS:
+        require(needed in host_symbols, 'host lacks ' + needed)
+    return {
+        'extension_symbols': FILTER_DNS_EXCEPTION_SYMBOLS,
+        'doh_bootstrap_symbols': FILTER_DOH_BOOTSTRAP_SYMBOLS,
+        'host_symbols': HOST_DNS_SYMBOLS,
+    }
+
+
+def check_traffic_stats_resources(app):
+    """The bundled public suffix list sits where the shimmed Bundle.module looks: the app's Resources and next to the
+    daemon executable, whose main bundle is its directory."""
+    for folder in (app.path / 'Contents/Resources', app.path / 'Contents/Library/LaunchServices'):
+        for resource in ('public_suffix_list.dat', 'public_suffix_list.source.json'):
+            require((folder / resource).is_file(), str(folder / resource) + ' is missing')
+
+
+def check_host_configures_dns_proxy(app):
+    """The host configures NEDNSProxyManager next to NEFilterManager."""
+    host_undefined = app.undefined_symbols('app')
+    require('_OBJC_CLASS_$_NEDNSProxyManager' in host_undefined and '_OBJC_CLASS_$_NEFilterManager' in host_undefined,
+            'the host does not reference NEDNSProxyManager and NEFilterManager')
+    require('_OBJC_CLASS_$_NEDNSProxyProviderProtocol' in host_undefined, 'the host does not reference NEDNSProxyProviderProtocol')
+
+
+def check_network_extension_entitlement_sources():
+    """The entitlements source files request the content filter and DNS proxy for host and extension.
+
+    These are the files in Config/, not the entitlements embedded in the binaries (an unsigned build does not apply
+    them). Developer ID uses the -systemextension forms; an Apple Development build (build.py --development) the plain
+    ones.
+    """
+    developer_id_values = {'dns-proxy-systemextension', 'content-filter-provider-systemextension'}
+    development_values = {'dns-proxy', 'content-filter-provider'}
+    for file_name in ('App.entitlements', 'Filter.entitlements'):
+        values = set(read_config_entitlements(file_name)[NETWORK_EXTENSION_ENTITLEMENT])
+        require(developer_id_values <= values or development_values <= values,
+                file_name + ' does not request both content-filter-provider and dns-proxy (plain or -systemextension forms)')
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Endpoint Security
+# ---------------------------------------------------------------------------------------------------------------------
+
+def check_endpoint_security(app, artifacts):
+    """The ES extension links EndpointSecurity and not NetworkExtension, defines its event handling and calls the ES
+    client API; least privilege holds both ways. Returns the "endpoint_security" report."""
+    es_libraries = artifacts['endpointsecurity']['libraries']
+    require('libEndpointSecurity' in es_libraries, 'the extension does not link EndpointSecurity')
+    require('NetworkExtension' not in es_libraries, 'the Endpoint Security extension links NetworkExtension')
+
+    es_undefined = app.undefined_symbols('endpointsecurity')
+    for call in ENDPOINT_SECURITY_CLIENT_CALLS:
+        symbol = '_' + call
+        require(symbol in es_undefined, 'missing ' + symbol)
+    es_symbols = app.all_symbols('endpointsecurity')
+    for needed in ENDPOINT_SECURITY_SYMBOLS:
+        require(needed in es_symbols, 'endpoint security extension lacks ' + needed)
+
+    # Least privilege: the filter and the host do not link EndpointSecurity ...
+    require('EndpointSecurity' not in artifacts['filter']['libraries'] and 'EndpointSecurity' not in artifacts['app']['libraries'],
+            'the filter or the host links EndpointSecurity')
+    # ... and the extension subscribes to notify events only (checked in its source).
+    es_source = (REPOSITORY_DIRECTORY / 'platform-es' / 'EndpointSecurityClient.swift').read_text()
+    require('ES_EVENT_TYPE_NOTIFY_EXEC' in es_source and 'ES_EVENT_TYPE_NOTIFY_EXIT' in es_source,
+            'the Endpoint Security client does not subscribe to notify exec and exit')
+    require('ES_EVENT_TYPE_AUTH_' not in es_source and 'es_respond' not in es_source, 'the extension must observe only')
+
+    # Only the ES extension's entitlements source requests the ES client entitlement.
+    require(read_config_entitlements('EndpointSecurity.entitlements').get(ENDPOINT_SECURITY_ENTITLEMENT) is True,
+            'EndpointSecurity.entitlements does not grant ' + ENDPOINT_SECURITY_ENTITLEMENT)
+    for file_name in ('App.entitlements', 'Filter.entitlements'):
+        require(ENDPOINT_SECURITY_ENTITLEMENT not in read_config_entitlements(file_name), file_name + ' must not request ' + ENDPOINT_SECURITY_ENTITLEMENT)
+
+    return {
+        'bundle': str(app.endpoint_security_bundle),
+        'identifier': app.endpoint_security_info['CFBundleIdentifier'],
+        'lifecycle_mach_service': app.endpoint_security_info['OpenConnectionLifecycleServiceName'],
+        'client_calls': ENDPOINT_SECURITY_CLIENT_CALLS,
+        'subscribed_events': ENDPOINT_SECURITY_SUBSCRIBED_EVENTS,
+        'entitlement': ENDPOINT_SECURITY_ENTITLEMENT + ' (source file only; cannot run without it)',
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Telemetry, geolocation and the daemon settings
+# ---------------------------------------------------------------------------------------------------------------------
+
+def check_telemetry_and_geo_symbols(app, artifacts):
+    """The DNS dashboard and log producer live in the filter; the geolocation database, its monthly updater and the DNS
+    telemetry hub in the daemon, which also carries the licence-required attribution."""
+    filter_symbols = app.all_symbols('filter')
+    for name in FILTER_TELEMETRY_SYMBOLS:
+        require(name in filter_symbols, 'the filter extension lacks ' + name)
+    daemon_symbols = app.all_symbols('daemon')
+    for name in DAEMON_GEO_AND_TELEMETRY_SYMBOLS:
+        require(name in daemon_symbols, 'the daemon lacks ' + name)
+    require('libcompression' in artifacts['daemon']['libraries'], 'the daemon must link libcompression (gunzip of the monthly dataset)')
+    daemon_bytes = app.binary_bytes('daemon')
+    require(GEO_ATTRIBUTION.encode() in daemon_bytes, 'the licence-required attribution text is not in the daemon')
+    require(GEO_DOWNLOAD_HOST.encode() in daemon_bytes, 'the daemon does not contain the download host ' + GEO_DOWNLOAD_HOST)
+
+
+def check_attribution_resource(app):
+    """The attribution text ships as an app resource."""
+    attribution = app.path / 'Contents/Resources/ATTRIBUTION.txt'
+    require(attribution.is_file() and GEO_ATTRIBUTION in attribution.read_text() and 'CC BY 4.0' in attribution.read_text(),
+            str(attribution) + ' is missing or lacks the DB-IP attribution and the CC BY 4.0 licence')
+
+
+def geo_seed_in_bundle(app):
+    return app.path / 'Contents/Library/LaunchServices/geoip.ocgeo'
+
+
+def check_geo_seed(app):
+    """When the repository has a geolocation database, the bundle carries the same file next to the daemon."""
+    seed = geo_seed_in_bundle(app)
+    geo_source = REPOSITORY_DIRECTORY / 'geo' / 'Data' / 'geoip.ocgeo'
+    if geo_source.is_file():
+        require(seed.is_file() and seed.stat().st_size == geo_source.stat().st_size, 'the geolocation seed is missing from the bundle')
+        require(seed.read_bytes()[:8] == GEO_SEED_MAGIC, 'the geolocation seed does not start with ' + GEO_SEED_MAGIC.decode())
+
+
+def daemon_settings_template_path(app):
+    return app.path / 'Contents/Resources/DaemonSettings.template.json'
+
+
+def check_daemon_settings_template(app, signed_team):
+    """The daemon settings template agrees with the launchd job, the three pinned roles and the Info.plists."""
+    template = json.loads(daemon_settings_template_path(app).read_text())
+    es_info = app.endpoint_security_info
+    has_es = app.has_endpoint_security
+
+    require(template['providerBundleIdentifier'] == app.filter_info['CFBundleIdentifier']
+            and template['agentBundleIdentifier'] == app.app_info['CFBundleIdentifier']
+            and (not has_es or template['lifecycleBundleIdentifier'] == es_info['CFBundleIdentifier']),
+            'daemon settings and Info.plists disagree on the provider, agent or lifecycle bundle identifier')
+    require({template['providerMachService'], template['agentMachService'], template['lifecycleMachService']} == set(app.launchd_job['MachServices']),
+            'daemon settings and launchd job disagree on Mach services')
+    require(template['providerMachService'] == app.filter_info['OpenConnectionPolicyServiceName']
+            and (not has_es or template['lifecycleMachService'] == es_info['OpenConnectionLifecycleServiceName']),
+            'daemon settings and extension Info.plists disagree on the provider or lifecycle Mach service')
+    require(app.launchd_job['ProgramArguments'][1:] == DAEMON_SETTINGS_ARGUMENTS,
+            'the launchd job does not pass --settings /Library/Application Support/OpenConnection/settings.json')
+    require(template['providerTeam'] == template['agentTeam'] == template['lifecycleTeam'],
+            'daemon settings name different teams for the provider, agent and lifecycle roles')
+    # The command line tool in Contents/Helpers is the agent listener's second accepted identity.
+    require(template['cliBundleIdentifier'] == 'local.openconnection.cli' and template['agentBundleIdentifier'] != 'local.openconnection.cli',
+            'daemon settings must name local.openconnection.cli as a second agent identity, distinct from the app')
+    if signed_team:
+        require(template['providerTeam'] == signed_team, 'daemon settings do not name the signing team ' + signed_team)
+
+
+def check_daemon_validates_template(app):
+    """The built daemon parses and validates a copy of the template itself (no Keychain access, no listeners,
+    nothing registered). This is the one run of a built binary."""
+    scratch = pathlib.Path(tempfile.mkdtemp(prefix='oc-verify-'))
+    try:
+        settings_copy = scratch / 'settings.json'
+        settings_copy.write_text(daemon_settings_template_path(app).read_text())
+        settings_copy.chmod(0o600)
+        checked = subprocess.run([str(app.binaries['daemon']), '--validate-settings', str(settings_copy)], capture_output=True, text=True, timeout=60)
+        require(checked.returncode == 0 and 'Settings valid' in checked.stdout, 'daemon rejected the settings template: ' + checked.stderr)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def geolocation_report(app):
+    """The "geolocation" report."""
+    seed = geo_seed_in_bundle(app)
+    return {
+        'seed_in_bundle': seed.is_file(),
+        'seed_bytes': seed.stat().st_size if seed.is_file() else None,
+        'attribution': GEO_ATTRIBUTION,
+        'download_host': GEO_DOWNLOAD_HOST,
+        'daemon_settings_template': str(daemon_settings_template_path(app)),
+        'daemon_validated_template': True,
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Localisation, embedded identity, whole-bundle signature
+# ---------------------------------------------------------------------------------------------------------------------
+
+def check_german_localization(app):
+    """The app's string catalog is compiled into the bundle with the German table. Returns the "localization" report."""
+    strings = app.path / 'Contents/Resources/de.lproj/Localizable.strings'
+    require(strings.is_file(), 'the compiled German localisation is missing')
+    try:
+        table = plistlib.loads(strings.read_bytes())
+    except Exception:
+        # plistlib cannot read every .strings format Xcode writes; plutil can convert them all.
+        table = json.loads(tool_output(['plutil', '-convert', 'json', '-o', '-', str(strings)]))
+    require(len(table) >= MINIMUM_GERMAN_ENTRIES, 'German table has only %d entries' % len(table))
+    return {'de_entries': len(table), 'path': str(strings)}
+
+
+def check_daemon_embedded_info_plist(app):
+    """The daemon carries its identity plist in a __info_plist section (read without running it)."""
+    load_commands = tool_output(['otool', '-l', str(app.binaries['daemon'])])
+    require('sectname __info_plist' in load_commands, 'the daemon has no embedded __info_plist section')
+
+
+def check_signed_bundle(app, signed_team):
+    """In signed mode: the plists name the signing team and the whole bundle verifies strictly."""
+    require(app.app_info['OpenConnectionSigningTeam'] == signed_team and app.filter_info['OpenConnectionPolicyTeamIdentifier'] == signed_team,
+            'the app or filter Info.plist does not name the signing team ' + signed_team)
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app.path)], check=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------------------------------------------------
+
+def parse_arguments():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('app', type=pathlib.Path)
+    parser.add_argument('--signed-team')
+    return parser.parse_args()
+
+
+def verify(app_path, signed_team):
+    """Run every check in order and return the report. The order is fixed so the first failure is reported."""
+    app = BuiltApp(app_path)
+    check_bundle_identities(app)
+    check_filter_mach_service_group(app)
+    check_filter_providers(app)
+    check_filter_daemon_pins(app)
+    app.load_launchd_job()
+    check_launchd_job(app)
+    if app.has_endpoint_security:
+        check_endpoint_security_info(app)
+    app.locate_binaries()
+
+    report = {
+        'dns_proxy': {
+            'provider_slot': DNS_PROXY_PROVIDER_SLOT,
+            'provider_class': 'OpenConnectionDNSProxyProvider',
+            'vendor_declared_class': 'LSDNSProxyProvider (installed Little Snitch metadata)',
+            'entitlement': 'dns-proxy-systemextension (source file, unsigned build does not apply it)',
+        },
+        'app': str(app.path),
+        'mode': 'developer-signed validation' if signed_team else 'unsigned/linker-adhoc layout only',
+        'artifacts': {},
+        'limitations': LIMITATIONS,
+    }
+    report['artifacts'] = inspect_binaries(app, signed_team)
+    artifacts = report['artifacts']
+
+    check_filter_provider_symbols(app)
+    check_filter_links_network_frameworks(artifacts)
+    check_dns_settings_key(app)
+    check_resolver_linked(app)
+    report['dns_exceptions'] = check_dns_exception_symbols(app)
+    check_traffic_stats_resources(app)
+    check_host_configures_dns_proxy(app)
+    check_network_extension_entitlement_sources()
+    if app.has_endpoint_security:
+        report['endpoint_security'] = check_endpoint_security(app, artifacts)
+    else:
+        report['endpoint_security'] = {'bundle': None, 'note': 'built with --no-endpoint-security'}
+
+    check_telemetry_and_geo_symbols(app, artifacts)
+    check_attribution_resource(app)
+    check_geo_seed(app)
+    check_daemon_settings_template(app, signed_team)
+    check_daemon_validates_template(app)
+    report['geolocation'] = geolocation_report(app)
+    report['localization'] = check_german_localization(app)
+    check_daemon_embedded_info_plist(app)
+    if signed_team:
+        check_signed_bundle(app, signed_team)
+    return report
+
+
+def main():
+    arguments = parse_arguments()
+    try:
+        report = verify(arguments.app, arguments.signed_team)
+    except VerificationFailed as failure:
+        print('verify.py: check failed: ' + str(failure), file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print('verify.py: check failed: ' + ' '.join(error.cmd) + ' exited with status ' + str(error.returncode), file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

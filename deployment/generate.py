@@ -1,165 +1,820 @@
 #!/usr/bin/env python3
-"""Generate reproducible native targets from original local source; never installs or signs."""
+"""Generate the OpenConnection Xcode project and the configuration files it builds from.
+
+The script writes, relative to this folder:
+
+- Config/: the five Info.plists, the three entitlements files, the launchd job
+  (local.openconnection.policy.plist) and the daemon settings template;
+- project.json: the XcodeGen spec, which `xcodegen` turns into OpenConnection.xcodeproj;
+- the native copy phases that embed the extensions, the daemon and the command line tool, patched into
+  OpenConnection.xcodeproj/project.pbxproj after XcodeGen has written it;
+- OpenConnection.xcworkspace/contents.xcworkspacedata.
+
+These files decide what the shipped firewall trusts: bundle identifiers, Mach service names, the team the
+daemon pins, and the entitlements. A one-character change here changes who the daemon accepts, so every value
+is written out in full in the function that owns that file.
+
+The script never signs, installs, registers the daemon or activates an extension. build.py runs it before
+xcodebuild. It uses the Python standard library only, because the build machine has a stock python3.
+"""
+import argparse
+import hashlib
+import json
+import plistlib
+import re
+import subprocess
+import sys
 from pathlib import Path
-import argparse,json,plistlib,re,subprocess,hashlib
-ROOT=Path(__file__).resolve().parent
-p=argparse.ArgumentParser();p.add_argument('--team');p.add_argument('--identity');p.add_argument('--app-profile');p.add_argument('--filter-profile');p.add_argument('--endpoint-security-profile')
-# development: Apple Development certificate, Xcode-managed profiles (xcodebuild -allowProvisioningUpdates), the development
-# NetworkExtension entitlement values; for local testing only. developer-id: the distribution form with manual profiles.
-p.add_argument('--signing',choices=['none','development','developer-id'],default='none')
-# Leave out the Endpoint Security extension (its entitlement needs Apple's separate approval).
-p.add_argument('--no-endpoint-security',action='store_true')
-# macOS replaces an installed system extension only when CFBundleVersion increases; build.py passes a timestamp.
-p.add_argument('--build-number',default='1');a=p.parse_args()
-if not re.fullmatch('[0-9]+(\\.[0-9]+){0,2}',a.build_number):p.error('--build-number must be numeric')
-if a.signing=='development' and not a.team:p.error('--signing development requires --team')
-with_es=not a.no_endpoint_security
-if a.team and not re.fullmatch('[A-Z0-9]{10}',a.team):p.error('--team must be the actual ten-character developer team ID')
-team=a.team or ''
-def plist(name,value):
- (ROOT/'Config'/name).write_bytes(plistlib.dumps(value,sort_keys=True))
-common={'CFBundleDevelopmentRegion':'en','CFBundleVersion':a.build_number,'CFBundleShortVersionString':'0.1.0','LSMinimumSystemVersion':'15.4'}
-plist('AppInfo.plist',dict(common,CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleName='OpenConnection',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundlePackageType='APPL',CFBundleLocalizations=['en','de'],NSHighResolutionCapable=True,NSSystemExtensionUsageDescription='OpenConnection needs its network filter to apply your application connection rules.',OpenConnectionSigningTeam='$(OPENCONNECTION_TEAM_ID)'))
-# macOS refuses a network-extension-category system extension whose own Info.plist lacks NSSystemExtensionUsageDescription.
-plist('FilterInfo.plist',dict(common,CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleName='OpenConnection Filter',NSSystemExtensionUsageDescription='Applies your OpenConnection rules to network connections and DNS lookups.',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundlePackageType='SYSX',NetworkExtension={'NEMachServiceName':'$(TeamIdentifierPrefix)local.openconnection.filter','NEProviderClasses':{'com.apple.networkextension.filter-data':'OpenConnectionXPCFilterDataProvider','com.apple.networkextension.dns-proxy':'OpenConnectionDNSProxyProvider'}},OpenConnectionPolicyServiceName='local.openconnection.policy.provider',OpenConnectionPolicyTeamIdentifier='$(OPENCONNECTION_TEAM_ID)',OpenConnectionPolicyBundleIdentifier='local.openconnection.daemon'))
-plist('EndpointSecurityInfo.plist',dict(common,CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleName='OpenConnection Endpoint Security',NSSystemExtensionUsageDescription='Tells OpenConnection when programs start and stop, so rules follow the right process.',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundlePackageType='SYSX',NSEndpointSecurityEarlyBoot=False,NSEndpointSecurityRebootRequired=False,OpenConnectionLifecycleServiceName='local.openconnection.policy.lifecycle',OpenConnectionPolicyTeamIdentifier='$(OPENCONNECTION_TEAM_ID)',OpenConnectionPolicyBundleIdentifier='local.openconnection.daemon'))
-plist('DaemonInfo.plist',dict(common,CFBundleIdentifier='local.openconnection.daemon',CFBundleName='OpenConnection policy service',CFBundleExecutable='openconnection-daemon'))
-# The command line tool ships inside the app (Contents/Helpers/openconnection) with its own identifier, which the daemon's agent pin also accepts.
-plist('CLIInfo.plist',dict(common,CFBundleIdentifier='local.openconnection.cli',CFBundleName='openconnection',CFBundleExecutable='openconnection'))
-# Daemon settings template: the values that tie the launchd job, the three pinned roles and the geolocation seed together. The daemon reads its real
-# settings from the path in the launchd job's arguments; an installer copies this file there with the actual team ID. verify.py checks it against the plists.
-tmpl_team=team or 'XXXXXXXXXX'
-(ROOT/'Config'/'DaemonSettings.template.json').write_text(json.dumps({
- '_note':'Template. Replace the team ID with the actual signing team, then install as /Library/Application Support/OpenConnection/settings.json (owner root, mode 0600). The Keychain items it names must be provisioned first; the daemon never creates keys.',
- 'providerTeam':tmpl_team,'providerBundleIdentifier':'local.openconnection.filter','providerMachService':'local.openconnection.policy.provider',
- 'agentTeam':tmpl_team,'agentBundleIdentifier':'local.openconnection.app','agentMachService':'local.openconnection.policy.agent','cliBundleIdentifier':'local.openconnection.cli',
- 'lifecycleTeam':tmpl_team,'lifecycleBundleIdentifier':'local.openconnection.endpointsecurity','lifecycleMachService':'local.openconnection.policy.lifecycle',
- 'configurationPath':'/Library/Application Support/OpenConnection/configuration.enc','historyPath':'/Library/Application Support/OpenConnection/history.enc',
- 'keychainAccount':'master-v1','keyIdentifier':'configuration-v1','historySaveIntervalSeconds':60,
- 'geoPath':'/Library/Application Support/OpenConnection/geo','geoSeedPath':'/Applications/OpenConnection.app/Contents/Library/LaunchServices/geoip.ocgeo','geoEnabled':True,'geoUpdatesEnabled':False},indent=2,sort_keys=True)+'\n')
-# Apple Development profiles grant the plain NetworkExtension values; Developer ID profiles grant the -systemextension forms.
-ne_values=['content-filter-provider','dns-proxy'] if a.signing=='development' else ['content-filter-provider-systemextension','dns-proxy-systemextension']
-# NetworkExtension requires the provider's NEMachServiceName to start with one of its App Groups; the team-prefixed group
-# $(TeamIdentifierPrefix)local.openconnection covers $(TeamIdentifierPrefix)local.openconnection.filter.
-app_groups=['$(TeamIdentifierPrefix)local.openconnection']
-plist('App.entitlements',{'com.apple.developer.system-extension.install':True,'com.apple.developer.networking.networkextension':ne_values,'com.apple.security.application-groups':app_groups})
-plist('Filter.entitlements',{'com.apple.developer.networking.networkextension':ne_values,'com.apple.security.app-sandbox':False,'com.apple.security.application-groups':app_groups})
-plist('EndpointSecurity.entitlements',{'com.apple.developer.endpoint-security.client':True,'com.apple.security.app-sandbox':False})
-plist('local.openconnection.policy.plist',{'Label':'local.openconnection.policy','BundleProgram':'Contents/Library/LaunchServices/openconnection-daemon','ProgramArguments':['openconnection-daemon','--settings','/Library/Application Support/OpenConnection/settings.json'],'MachServices':{'local.openconnection.policy.provider':True,'local.openconnection.policy.agent':True,'local.openconnection.policy.lifecycle':True},'ProcessType':'Interactive','KeepAlive':{'SuccessfulExit':False}})
-packages={name:{'path':str(ROOT.parent/folder)} for name,folder in [('Core','clone'),('Service','service'),('Identity','identity'),('History','monitor'),('Agent','app'),('Daemon','daemon')]}
-def package(name,product):return {'package':name,'product':product}
-base={'MACOSX_DEPLOYMENT_TARGET':'15.4','SWIFT_VERSION':'6.0','ENABLE_HARDENED_RUNTIME':'YES','ENABLE_DEBUG_DYLIB':'NO','REGISTER_APP_WITH_LAUNCH_SERVICES':'NO','CODE_SIGN_STYLE':'Manual','DEVELOPMENT_TEAM':team,'OPENCONNECTION_TEAM_ID':team,'GENERATE_INFOPLIST_FILE':'NO','CLANG_MODULE_CACHE_PATH':'$(PROJECT_DIR)/build/ModuleCache','SWIFT_MODULE_CACHE_PATH':'$(PROJECT_DIR)/build/ModuleCache'}
-copy='''set -eu
-extension="$BUILT_PRODUCTS_DIR/OpenConnectionFilter.systemextension"
-root="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH"
-mkdir -p "$root/Library/SystemExtensions" "$root/Library/LaunchServices" "$root/Library/LaunchDaemons"
-/usr/bin/ditto "$extension" "$root/Library/SystemExtensions/OpenConnectionFilter.systemextension"
-/usr/bin/ditto "$BUILT_PRODUCTS_DIR/openconnection-daemon" "$root/Library/LaunchServices/openconnection-daemon"
-/usr/bin/ditto "$SRCROOT/Config/local.openconnection.policy.plist" "$root/Library/LaunchDaemons/local.openconnection.policy.plist"
-'''
-spec={'name':'OpenConnection','options':{'deploymentTarget':{'macOS':'15.4'},'createIntermediateGroups':True},'settings':{'base':base},'packages':packages,'targets':{
- 'OpenConnection':{'type':'application','platform':'macOS','sources':[{'path':'../app/Sources/OpenConnectionApp'},{'path':'Sources/DeploymentController.swift'},{'path':'Sources/DeploymentActivator.swift'},{'path':'Sources/DNSSettingsConversion.swift'},{'path':'../platform/DNSProxySettings.swift'},{'path':'../platform/DNSProxyRoutingModel.swift'},{'path':'../monitor/Sources/TrafficStats/Resources/public_suffix_list.dat','buildPhase':'resources'},{'path':'../monitor/Sources/TrafficStats/Resources/public_suffix_list.source.json','buildPhase':'resources'},{'path':'../app/Resources/Localizable.xcstrings','buildPhase':'resources'},{'path':'Config/DaemonSettings.template.json','buildPhase':'resources'},{'path':'../geo/Data/ATTRIBUTION.txt','buildPhase':'resources'},{'path':'../blocklists','type':'folder','buildPhase':'resources'}]+([{'path':'../geo/Data/geoip.ocgeo','buildPhase':'none'}] if (ROOT.parent/'geo/Data/geoip.ocgeo').is_file() else []),'settings':{'base':{'PRODUCT_BUNDLE_IDENTIFIER':'local.openconnection.app','INFOPLIST_FILE':'Config/AppInfo.plist','CODE_SIGN_ENTITLEMENTS':'Config/App.entitlements','ENABLE_USER_SCRIPT_SANDBOXING':'YES'}},'dependencies':[package('Agent','AgentClient'),package('Core','PolicyCore'),package('Service','PolicyService'),package('History','ConnectionHistory'),{'target':'OpenConnectionFilter','embed':False,'link':False},{'target':'OpenConnectionDaemon','embed':False,'link':False}],'postBuildScripts':[{'name':'Embed original filter and policy host','script':copy,'basedOnDependencyAnalysis':False,'inputFiles':['$(BUILT_PRODUCTS_DIR)/OpenConnectionFilter.systemextension','$(BUILT_PRODUCTS_DIR)/openconnection-daemon','$(SRCROOT)/Config/local.openconnection.policy.plist'],'outputFiles':['$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library']}]},
- 'OpenConnectionFilter':{'type':'system-extension','platform':'macOS','sources':[{'path':'../platform/FilterDataProvider.swift'},{'path':'../platform/XPCDecisionBridge.swift'},{'path':'../platform/DNSProxySettings.swift'},{'path':'../platform/DNSProxyCore.swift'},{'path':'../platform/DNSProxyFlows.swift'},{'path':'../platform/DNSProxyRoutingModel.swift'},{'path':'../platform/DNSProxyRouting.swift'},{'path':'../platform/DNSProxyTelemetry.swift'},{'path':'../platform/DNSProxyProvider.swift'},{'path':'Sources/FilterMain.swift'}],'settings':{'base':{'PRODUCT_BUNDLE_IDENTIFIER':'local.openconnection.filter','PRODUCT_NAME':'local.openconnection.filter','INFOPLIST_FILE':'Config/FilterInfo.plist','CODE_SIGN_ENTITLEMENTS':'Config/Filter.entitlements','SWIFT_VERSION':'5.0','INSTALL_PATH':'$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions','SKIP_INSTALL':'YES'}},'dependencies':[package('Core','PolicyCore'),package('Service','PolicyService'),package('History','ConnectionHistory')]},
- 'OpenConnectionCommandLine':{'type':'tool','platform':'macOS','sources':[{'path':'../cli/Sources/openconnection'}],'settings':{'base':{'PRODUCT_NAME':'openconnection','PRODUCT_BUNDLE_IDENTIFIER':'local.openconnection.cli','INFOPLIST_FILE':'Config/CLIInfo.plist','CREATE_INFOPLIST_SECTION_IN_BINARY':'YES','SKIP_INSTALL':'YES'}},'dependencies':[]},
- 'OpenConnectionDaemon':{'type':'tool','platform':'macOS','sources':[{'path':'../daemon/Sources/OpenConnectionDaemon'}],'settings':{'base':{'PRODUCT_NAME':'openconnection-daemon','PRODUCT_BUNDLE_IDENTIFIER':'local.openconnection.daemon','INFOPLIST_FILE':'Config/DaemonInfo.plist','CREATE_INFOPLIST_SECTION_IN_BINARY':'YES','SKIP_INSTALL':'YES'}},'dependencies':[package('Daemon','DaemonHost')]}
-},'schemes':{'OpenConnection':{'build':{'targets':{'OpenConnection':'all'}},'run':{'config':'Debug'},'archive':{'config':'Release'}}}}
-# Xcode27's local Swift-package resolver failed to bind these local products in this
-# environment. Compile the same unchanged package source directories as native static
-# framework modules. The original SwiftPM manifests/tests remain canonical and untouched.
-modules = {
- 'AuditTokenSupport':('../identity/Sources/AuditTokenSupport',[]),
- 'PolicyCore':('../clone/Sources/PolicyCore',[]),
- 'ProcessIdentityBoundary':('../identity/Sources/ProcessIdentityBoundary',['AuditTokenSupport']),
- 'ConnectionHistory':('../monitor/Sources/ConnectionHistory',[]),
- 'TrafficStats':('../monitor/Sources/TrafficStats',[]),
- 'SubscriptionUpdater':('../subscriptions/Sources/SubscriptionUpdater',['PolicyCore']),
- 'PolicyService':('../service/Sources/PolicyService',['PolicyCore','ProcessIdentityBoundary','ConnectionHistory','TrafficStats']),
- 'AgentClient':('../app/Sources/AgentClient',['PolicyService','PolicyCore','ProcessIdentityBoundary','ConnectionHistory']),
- 'OpenConnectionUpdater':('../updater/Sources/OpenConnectionUpdater',[]),
- 'OpenConnectionKit':('../app/Sources/OpenConnectionKit',['AgentClient','PolicyCore','PolicyService','ConnectionHistory','ProcessIdentityBoundary','TrafficStats','OpenConnectionUpdater','GeoLookup']),
- 'GeoLookup':('../geo/Sources/GeoLookup',[]),
- 'DaemonHost':('../daemon/Sources/DaemonHost',['PolicyCore','PolicyService','ConnectionHistory','SubscriptionUpdater','GeoLookup']),
- 'DNSResolver':('../resolver/Sources/DNSResolver',['PolicyCore']),
- 'OpenConnectionCLI':('../cli/Sources/OpenConnectionCLI',['AgentClient','PolicyCore','PolicyService','ConnectionHistory'])
+
+ROOT = Path(__file__).resolve().parent
+CONFIG_DIRECTORY = ROOT / 'Config'
+PROJECT_SPEC_PATH = ROOT / 'project.json'
+PROJECT_FILE_PATH = ROOT / 'OpenConnection.xcodeproj/project.pbxproj'
+WORKSPACE_DIRECTORY = ROOT / 'OpenConnection.xcworkspace'
+# The monthly geolocation database is optional (it is built separately, see geo/README.md). When it exists it
+# ships next to the daemon as the first-run seed.
+GEO_SEED_PATH = ROOT.parent / 'geo/Data/geoip.ocgeo'
+
+MINIMUM_MACOS_VERSION = '15.4'
+MARKETING_VERSION = '0.1.0'
+# Written into the settings template when no --team is given; an installer replaces it with the real team.
+PLACEHOLDER_TEAM = 'XXXXXXXXXX'
+DATA_DIRECTORY = '/Library/Application Support/OpenConnection'
+SYSTEM_EXTENSIONS_INSTALL_PATH = '$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions'
+
+SUCCESS_MESSAGE = 'Generated native source-backed project; no signing, installation, daemon registration or activation performed.'
+
+
+class GenerationError(Exception):
+    """The generated project could not be written as expected."""
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Command line
+# ---------------------------------------------------------------------------------------------------------------------
+
+def build_argument_parser():
+    """Return the parser for the command line that build.py and the README use.
+
+    The options carry no help text on purpose: `--help` output is part of the interface and stays as it was.
+    """
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--team')
+    parser.add_argument('--identity')
+    parser.add_argument('--app-profile')
+    parser.add_argument('--filter-profile')
+    parser.add_argument('--endpoint-security-profile')
+    # development: Apple Development certificate, Xcode-managed profiles (xcodebuild -allowProvisioningUpdates), the
+    # development NetworkExtension entitlement values; for local testing only. developer-id: the distribution form
+    # with manual profiles.
+    parser.add_argument('--signing', choices=['none', 'development', 'developer-id'], default='none')
+    # Leave out the Endpoint Security extension (its entitlement needs Apple's separate approval).
+    parser.add_argument('--no-endpoint-security', action='store_true')
+    # macOS replaces an installed system extension only when CFBundleVersion increases; build.py passes a timestamp.
+    parser.add_argument('--build-number', default='1')
+    return parser
+
+
+def validate_arguments(parser, arguments):
+    """Reject option combinations the build cannot use. `parser.error` prints usage and exits with status 2."""
+    if not re.fullmatch(r'[0-9]+(\.[0-9]+){0,2}', arguments.build_number):
+        parser.error('--build-number must be numeric')
+    if arguments.signing == 'development' and not arguments.team:
+        parser.error('--signing development requires --team')
+    if arguments.team and not re.fullmatch('[A-Z0-9]{10}', arguments.team):
+        parser.error('--team must be the actual ten-character developer team ID')
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Info.plists
+# ---------------------------------------------------------------------------------------------------------------------
+
+def common_bundle_info(build_number):
+    """Keys every bundle and tool shares. CFBundleVersion is the build number macOS compares on replacement."""
+    return {
+        'CFBundleDevelopmentRegion': 'en',
+        'CFBundleVersion': build_number,
+        'CFBundleShortVersionString': MARKETING_VERSION,
+        'LSMinimumSystemVersion': MINIMUM_MACOS_VERSION,
+    }
+
+
+def app_info(build_number):
+    """Info.plist of the app. OpenConnectionSigningTeam lets the app read its own signing team at run time."""
+    info = common_bundle_info(build_number)
+    info.update({
+        'CFBundleIdentifier': '$(PRODUCT_BUNDLE_IDENTIFIER)',
+        'CFBundleName': 'OpenConnection',
+        'CFBundleExecutable': '$(EXECUTABLE_NAME)',
+        'CFBundlePackageType': 'APPL',
+        'CFBundleLocalizations': ['en', 'de'],
+        'NSHighResolutionCapable': True,
+        'NSSystemExtensionUsageDescription': 'OpenConnection needs its network filter to apply your application connection rules.',
+        'OpenConnectionSigningTeam': '$(OPENCONNECTION_TEAM_ID)',
+    })
+    return info
+
+
+def filter_info(build_number):
+    """Info.plist of the network filter system extension.
+
+    It declares both NetworkExtension providers (content filter and DNS proxy), the Mach service it listens on, and
+    the daemon identity (team, bundle identifier, service name) it accepts policy decisions from.
+    """
+    info = common_bundle_info(build_number)
+    info.update({
+        'CFBundleIdentifier': '$(PRODUCT_BUNDLE_IDENTIFIER)',
+        'CFBundleName': 'OpenConnection Filter',
+        # macOS refuses a network-extension-category system extension whose own Info.plist lacks this key.
+        'NSSystemExtensionUsageDescription': 'Applies your OpenConnection rules to network connections and DNS lookups.',
+        'CFBundleExecutable': '$(EXECUTABLE_NAME)',
+        'CFBundlePackageType': 'SYSX',
+        'NetworkExtension': {
+            'NEMachServiceName': '$(TeamIdentifierPrefix)local.openconnection.filter',
+            'NEProviderClasses': {
+                'com.apple.networkextension.filter-data': 'OpenConnectionXPCFilterDataProvider',
+                'com.apple.networkextension.dns-proxy': 'OpenConnectionDNSProxyProvider',
+            },
+        },
+        'OpenConnectionPolicyServiceName': 'local.openconnection.policy.provider',
+        'OpenConnectionPolicyTeamIdentifier': '$(OPENCONNECTION_TEAM_ID)',
+        'OpenConnectionPolicyBundleIdentifier': 'local.openconnection.daemon',
+    })
+    return info
+
+
+def endpoint_security_info(build_number):
+    """Info.plist of the Endpoint Security system extension: no network providers, its own lifecycle Mach role."""
+    info = common_bundle_info(build_number)
+    info.update({
+        'CFBundleIdentifier': '$(PRODUCT_BUNDLE_IDENTIFIER)',
+        'CFBundleName': 'OpenConnection Endpoint Security',
+        'NSSystemExtensionUsageDescription': 'Tells OpenConnection when programs start and stop, so rules follow the right process.',
+        'CFBundleExecutable': '$(EXECUTABLE_NAME)',
+        'CFBundlePackageType': 'SYSX',
+        'NSEndpointSecurityEarlyBoot': False,
+        'NSEndpointSecurityRebootRequired': False,
+        'OpenConnectionLifecycleServiceName': 'local.openconnection.policy.lifecycle',
+        'OpenConnectionPolicyTeamIdentifier': '$(OPENCONNECTION_TEAM_ID)',
+        'OpenConnectionPolicyBundleIdentifier': 'local.openconnection.daemon',
+    })
+    return info
+
+
+def daemon_info(build_number):
+    """Info.plist embedded in the policy daemon binary (it is a tool, so the plist lives in a __info_plist section)."""
+    info = common_bundle_info(build_number)
+    info.update({
+        'CFBundleIdentifier': 'local.openconnection.daemon',
+        'CFBundleName': 'OpenConnection policy service',
+        'CFBundleExecutable': 'openconnection-daemon',
+    })
+    return info
+
+
+def command_line_tool_info(build_number):
+    """Info.plist embedded in the command line tool.
+
+    The tool ships inside the app (Contents/Helpers/openconnection) with its own identifier, which the daemon's agent
+    pin also accepts.
+    """
+    info = common_bundle_info(build_number)
+    info.update({
+        'CFBundleIdentifier': 'local.openconnection.cli',
+        'CFBundleName': 'openconnection',
+        'CFBundleExecutable': 'openconnection',
+    })
+    return info
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Entitlements and the launchd job
+# ---------------------------------------------------------------------------------------------------------------------
+
+def network_extension_entitlement_values(signing):
+    """Apple Development profiles grant the plain NetworkExtension values; Developer ID profiles grant the
+    -systemextension forms."""
+    if signing == 'development':
+        return ['content-filter-provider', 'dns-proxy']
+    return ['content-filter-provider-systemextension', 'dns-proxy-systemextension']
+
+
+def application_groups():
+    """App Groups of the app and the filter.
+
+    NetworkExtension requires the provider's NEMachServiceName to start with one of its App Groups; the team-prefixed
+    group $(TeamIdentifierPrefix)local.openconnection covers $(TeamIdentifierPrefix)local.openconnection.filter.
+    """
+    return ['$(TeamIdentifierPrefix)local.openconnection']
+
+
+def app_entitlements(signing):
+    """The app may install system extensions and configure the filter and DNS proxy."""
+    return {
+        'com.apple.developer.system-extension.install': True,
+        'com.apple.developer.networking.networkextension': network_extension_entitlement_values(signing),
+        'com.apple.security.application-groups': application_groups(),
+    }
+
+
+def filter_entitlements(signing):
+    """The filter extension provides the content filter and the DNS proxy, unsandboxed."""
+    return {
+        'com.apple.developer.networking.networkextension': network_extension_entitlement_values(signing),
+        'com.apple.security.app-sandbox': False,
+        'com.apple.security.application-groups': application_groups(),
+    }
+
+
+def endpoint_security_entitlements():
+    """The Endpoint Security extension is an ES client and nothing else."""
+    return {
+        'com.apple.developer.endpoint-security.client': True,
+        'com.apple.security.app-sandbox': False,
+    }
+
+
+def launchd_job():
+    """The SMAppService daemon descriptor: where the daemon binary sits in the app, its settings path, and the three
+    Mach services it listens on (filter provider, app agent, Endpoint Security lifecycle)."""
+    return {
+        'Label': 'local.openconnection.policy',
+        'BundleProgram': 'Contents/Library/LaunchServices/openconnection-daemon',
+        'ProgramArguments': ['openconnection-daemon', '--settings', DATA_DIRECTORY + '/settings.json'],
+        'MachServices': {
+            'local.openconnection.policy.provider': True,
+            'local.openconnection.policy.agent': True,
+            'local.openconnection.policy.lifecycle': True,
+        },
+        'ProcessType': 'Interactive',
+        'KeepAlive': {'SuccessfulExit': False},
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Daemon settings template
+# ---------------------------------------------------------------------------------------------------------------------
+
+def daemon_settings_template(team):
+    """Settings that tie the launchd job, the three pinned roles and the geolocation seed together.
+
+    The daemon reads its real settings from the path in the launchd job's arguments; an installer copies this file
+    there with the actual team ID. verify.py checks it against the plists. `team` is the --team value, or the
+    placeholder when none was given.
+    """
+    return {
+        '_note': 'Template. Replace the team ID with the actual signing team, then install as '
+                 + DATA_DIRECTORY + '/settings.json (owner root, mode 0600). '
+                 'The Keychain items it names must be provisioned first; the daemon never creates keys.',
+        # Role 1: the filter extension (provider).
+        'providerTeam': team,
+        'providerBundleIdentifier': 'local.openconnection.filter',
+        'providerMachService': 'local.openconnection.policy.provider',
+        # Role 2: the app, plus the command line tool as a second accepted identity (agent).
+        'agentTeam': team,
+        'agentBundleIdentifier': 'local.openconnection.app',
+        'agentMachService': 'local.openconnection.policy.agent',
+        'cliBundleIdentifier': 'local.openconnection.cli',
+        # Role 3: the Endpoint Security extension (lifecycle).
+        'lifecycleTeam': team,
+        'lifecycleBundleIdentifier': 'local.openconnection.endpointsecurity',
+        'lifecycleMachService': 'local.openconnection.policy.lifecycle',
+        # Encrypted state and its Keychain key.
+        'configurationPath': DATA_DIRECTORY + '/configuration.enc',
+        'historyPath': DATA_DIRECTORY + '/history.enc',
+        'keychainAccount': 'master-v1',
+        'keyIdentifier': 'configuration-v1',
+        'historySaveIntervalSeconds': 60,
+        # Geolocation database and its first-run seed inside the installed app.
+        'geoPath': DATA_DIRECTORY + '/geo',
+        'geoSeedPath': '/Applications/OpenConnection.app/Contents/Library/LaunchServices/geoip.ocgeo',
+        'geoEnabled': True,
+        'geoUpdatesEnabled': False,
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Writing Config/
+# ---------------------------------------------------------------------------------------------------------------------
+
+def write_plist(file_name, value):
+    """Write one XML property list into Config/ with sorted keys, so the output does not depend on dict order."""
+    (CONFIG_DIRECTORY / file_name).write_bytes(plistlib.dumps(value, sort_keys=True))
+
+
+def write_config_files(build_number, signing, team):
+    """Write every file in Config/. The Endpoint Security files are written even when that extension is left out."""
+    write_plist('AppInfo.plist', app_info(build_number))
+    write_plist('FilterInfo.plist', filter_info(build_number))
+    write_plist('EndpointSecurityInfo.plist', endpoint_security_info(build_number))
+    write_plist('DaemonInfo.plist', daemon_info(build_number))
+    write_plist('CLIInfo.plist', command_line_tool_info(build_number))
+
+    template_team = team or PLACEHOLDER_TEAM
+    template_text = json.dumps(daemon_settings_template(template_team), indent=2, sort_keys=True) + '\n'
+    (CONFIG_DIRECTORY / 'DaemonSettings.template.json').write_text(template_text)
+
+    write_plist('App.entitlements', app_entitlements(signing))
+    write_plist('Filter.entitlements', filter_entitlements(signing))
+    write_plist('EndpointSecurity.entitlements', endpoint_security_entitlements())
+    write_plist('local.openconnection.policy.plist', launchd_job())
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# XcodeGen spec: static framework modules
+# ---------------------------------------------------------------------------------------------------------------------
+# Xcode 27's local Swift-package resolver failed to bind these local products in this environment, so the same,
+# unchanged package source directories are compiled as native static framework modules. The SwiftPM manifests and
+# tests stay canonical and untouched.
+
+# (module name, source directory relative to this folder, modules it depends on). The order is the target order in
+# project.json and the order of the app's dependencies.
+MODULES = [
+    ('AuditTokenSupport', '../identity/Sources/AuditTokenSupport', []),
+    ('PolicyCore', '../clone/Sources/PolicyCore', []),
+    ('ProcessIdentityBoundary', '../identity/Sources/ProcessIdentityBoundary', ['AuditTokenSupport']),
+    ('ConnectionHistory', '../monitor/Sources/ConnectionHistory', []),
+    ('TrafficStats', '../monitor/Sources/TrafficStats', []),
+    ('SubscriptionUpdater', '../subscriptions/Sources/SubscriptionUpdater', ['PolicyCore']),
+    ('PolicyService', '../service/Sources/PolicyService', ['PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats']),
+    ('AgentClient', '../app/Sources/AgentClient', ['PolicyService', 'PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory']),
+    ('OpenConnectionUpdater', '../updater/Sources/OpenConnectionUpdater', []),
+    ('OpenConnectionKit', '../app/Sources/OpenConnectionKit', [
+        'AgentClient', 'PolicyCore', 'PolicyService', 'ConnectionHistory', 'ProcessIdentityBoundary', 'TrafficStats',
+        'OpenConnectionUpdater', 'GeoLookup',
+    ]),
+    ('GeoLookup', '../geo/Sources/GeoLookup', []),
+    ('DaemonHost', '../daemon/Sources/DaemonHost', ['PolicyCore', 'PolicyService', 'ConnectionHistory', 'SubscriptionUpdater', 'GeoLookup']),
+    ('DNSResolver', '../resolver/Sources/DNSResolver', ['PolicyCore']),
+    ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyService', 'ConnectionHistory']),
+]
+
+# System libraries and frameworks a module links in addition to other modules.
+MODULE_SDK_DEPENDENCIES = {
+    'AuditTokenSupport': ['libbsm.tbd', 'Security.framework'],
+    'DaemonHost': ['Security.framework', 'LocalAuthentication.framework'],
+    'GeoLookup': ['libcompression.tbd'],
 }
-def native(name): return {'target':name,'embed':False,'link':True}
-for name,(path,deps) in modules.items():
-    sources = [{'path':path}]
-    if name == 'TrafficStats': sources.append({'path':'Sources/TrafficStatsBundleShim.swift'})  # Bundle.module for a SwiftPM-resource target
-    if name == 'AuditTokenSupport':
-        sources = [{'path':path+'/AuditTokenSupport.c'}, {'path':path+'/include/AuditTokenSupport.h','headerVisibility':'public'}]
-    settings = {'PRODUCT_BUNDLE_IDENTIFIER':'local.openconnection.module.'+name,'PRODUCT_MODULE_NAME':name,'MACH_O_TYPE':'staticlib','DEFINES_MODULE':'YES','GENERATE_INFOPLIST_FILE':'YES','SKIP_INSTALL':'YES'}
-    target={'type':'framework','platform':'macOS','sources':sources,'settings':{'base':settings},'dependencies':[native(d) for d in deps]}
-    if name == 'AuditTokenSupport': target['dependencies'] += [{'sdk':'libbsm.tbd'},{'sdk':'Security.framework'}]
-    if name == 'DaemonHost': target['dependencies'] += [{'sdk':'Security.framework'},{'sdk':'LocalAuthentication.framework'}]
-    if name == 'GeoLookup': target['dependencies'] += [{'sdk':'libcompression.tbd'}]
-    if name in ('DNSResolver','SubscriptionUpdater','OpenConnectionUpdater'): settings['SWIFT_VERSION'] = '5.0'  # these packages build in Swift 5 mode
-    spec['targets'][name]=target
-spec.pop('packages')
-spec['fileGroups']=['Config']
-spec['targets']['OpenConnection'].pop('postBuildScripts')
-app_modules=[m for m in modules if m!='OpenConnectionCLI']
-cli_modules=['OpenConnectionCLI','AgentClient','PolicyCore','PolicyService','ProcessIdentityBoundary','ConnectionHistory','TrafficStats','AuditTokenSupport']
-filter_modules=['PolicyCore','PolicyService','ProcessIdentityBoundary','ConnectionHistory','TrafficStats','AuditTokenSupport','DNSResolver']
-daemon_modules=['DaemonHost','PolicyCore','PolicyService','ProcessIdentityBoundary','ConnectionHistory','TrafficStats','SubscriptionUpdater','AuditTokenSupport','GeoLookup']
-spec['targets']['OpenConnection']['dependencies']=[native(x) for x in app_modules]+[{'target':'OpenConnectionFilter','embed':False,'link':False},{'target':'OpenConnectionDaemon','embed':False,'link':False},{'target':'OpenConnectionCommandLine','embed':False,'link':False}]
-spec['targets']['OpenConnectionCommandLine']['dependencies']=[native(x) for x in cli_modules]+[{'sdk':'Security.framework'}]
-spec['targets']['OpenConnectionCommandLine']['productName']='openconnection'
-spec['targets']['OpenConnectionFilter']['dependencies']=[native(x) for x in filter_modules]
-spec['targets']['OpenConnectionDaemon']['dependencies']=[native(x) for x in daemon_modules]
-spec['targets']['OpenConnectionDaemon']['productName']='openconnection-daemon'
-# XcodeGen names the product reference from productName; the extension bundle must be <bundle id>.systemextension.
-spec['targets']['OpenConnectionFilter']['productName']='local.openconnection.filter'
-for executable in ['OpenConnection','OpenConnectionDaemon']:
-    spec['targets'][executable]['settings']['base']['OTHER_SWIFT_FLAGS']='$(inherited) -parse-as-library'
-# The command line tool's main.swift has top-level code; the CLI module is compiled in Swift 6 mode like its package.
-# Second system extension: Endpoint Security (process exec/exit events for the policy service). Source from platform-es/ is compiled
-# directly, like platform/ for the filter. It links EndpointSecurity and the service modules only; no NetworkExtension.
-es_sources=[{'path':'../platform-es/'+name} for name in ['ProcessLifecycleSource.swift','ESEventConversion.swift','EndpointSecurityClient.swift','ProcessLifecycleRelay.swift','XPCLifecycleSender.swift','EndpointSecurityRuntime.swift']]+[{'path':'Sources/EndpointSecurityMain.swift'}]
-es_modules=['PolicyCore','PolicyService','ProcessIdentityBoundary','ConnectionHistory','TrafficStats','AuditTokenSupport']
-if with_es:
-  spec['targets']['OpenConnectionEndpointSecurity']={'type':'system-extension','platform':'macOS','sources':es_sources,'settings':{'base':{'PRODUCT_BUNDLE_IDENTIFIER':'local.openconnection.endpointsecurity','PRODUCT_NAME':'local.openconnection.endpointsecurity','INFOPLIST_FILE':'Config/EndpointSecurityInfo.plist','CODE_SIGN_ENTITLEMENTS':'Config/EndpointSecurity.entitlements','SWIFT_VERSION':'5.0','INSTALL_PATH':'$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions','SKIP_INSTALL':'YES'}},'dependencies':[native(x) for x in es_modules]+[{'sdk':'libEndpointSecurity.tbd'}]}
-  spec['targets']['OpenConnection']['dependencies'].append({'target':'OpenConnectionEndpointSecurity','embed':False,'link':False})
-  spec['targets']['OpenConnectionEndpointSecurity']['productName']='local.openconnection.endpointsecurity'
-for executable in ['OpenConnection','OpenConnectionFilter','OpenConnectionDaemon','OpenConnectionCommandLine']+(['OpenConnectionEndpointSecurity'] if with_es else []):
-    spec['targets'][executable]['dependencies'].append({'sdk':'libbsm.tbd'})
-if a.signing=='development':
-    spec['settings']['base'].update(CODE_SIGN_STYLE='Automatic',CODE_SIGN_IDENTITY='Apple Development')
-if a.identity:
-    spec['settings']['base']['CODE_SIGN_IDENTITY']=a.identity
-if a.app_profile:
-    spec['targets']['OpenConnection']['settings']['base']['PROVISIONING_PROFILE_SPECIFIER']=a.app_profile
-if a.filter_profile:
-    spec['targets']['OpenConnectionFilter']['settings']['base']['PROVISIONING_PROFILE_SPECIFIER']=a.filter_profile
-if a.endpoint_security_profile and with_es:
-    spec['targets']['OpenConnectionEndpointSecurity']['settings']['base']['PROVISIONING_PROFILE_SPECIFIER']=a.endpoint_security_profile
-(ROOT/'project.json').write_text(json.dumps(spec,indent=2)+'\n')
-subprocess.run(['xcodegen','generate','--spec',str(ROOT/'project.json'),'--project',str(ROOT)],check=True,cwd=ROOT)
-# System extension bundles are named <bundle identifier>.systemextension: OSSystemExtensionRequest looks them up by that name.
-# Native copy phases preserve script sandboxing and let Xcode sign embedded code on copy.
-project=ROOT/'OpenConnection.xcodeproj/project.pbxproj'
-text=project.read_text()
-def stable(label):return hashlib.sha256(label.encode()).hexdigest()[:24].upper()
-def reference(name):
-    section=text.split('/* Begin PBXFileReference section */',1)[1].split('/* End PBXFileReference section */',1)[0]
-    result=re.search(r'^\t\t([A-F0-9]{24}) /\* '+re.escape(name)+r' \*/ =',section,re.M)
-    if not result:raise ValueError('Missing file reference '+name)
-    return result.group(1)
-copy_specs=[('Embed filter','local.openconnection.filter.systemextension','Contents/Library/SystemExtensions',True)]+([('Embed endpoint security','local.openconnection.endpointsecurity.systemextension','Contents/Library/SystemExtensions',True)] if with_es else [])+[('Embed daemon','openconnection-daemon','Contents/Library/LaunchServices',True),('Embed daemon registration','local.openconnection.policy.plist','Contents/Library/LaunchDaemons',False),('Embed command line tool','openconnection','Contents/Helpers',True),('Embed daemon suffix list','public_suffix_list.dat','Contents/Library/LaunchServices',False),('Embed daemon suffix list source','public_suffix_list.source.json','Contents/Library/LaunchServices',False)]
-if (ROOT.parent/'geo/Data/geoip.ocgeo').is_file():copy_specs.append(('Embed geolocation seed','geoip.ocgeo','Contents/Library/LaunchServices',False))
-builds=[];phases=[];phase_ids=[]
-for label,name,destination,code in copy_specs:
-    file_id=reference(name);build_id=stable(label+' build');phase_id=stable(label+' phase');phase_ids.append((phase_id,label))
-    attributes=' settings = {ATTRIBUTES = (CodeSignOnCopy, ); };' if code else ''
-    builds.append('\t\t'+build_id+' /* '+name+' in '+label+' */ = {isa = PBXBuildFile; fileRef = '+file_id+';'+attributes+' };')
-    phases.append('\t\t'+phase_id+' /* '+label+' */ = {\n\t\t\tisa = PBXCopyFilesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tdstPath = '+destination+';\n\t\t\tdstSubfolderSpec = 1;\n\t\t\tfiles = ('+build_id+', );\n\t\t\tname = "'+label+'";\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t};')
-text=text.replace('/* End PBXBuildFile section */','\n'.join(builds)+'\n/* End PBXBuildFile section */')
-text=text.replace('/* Begin PBXFrameworksBuildPhase section */','/* Begin PBXCopyFilesBuildPhase section */\n'+'\n'.join(phases)+'\n/* End PBXCopyFilesBuildPhase section */\n\n/* Begin PBXFrameworksBuildPhase section */')
-pattern=r'(^\t\t[A-F0-9]{24} /\* OpenConnection \*/ = \{\n\t\t\tisa = PBXNativeTarget;.*?buildPhases = \(.*?)(\n\t\t\t\);)'
-def attach(match):return match.group(1)+''.join('\n\t\t\t\t'+pid+' /* '+label+' */,' for pid,label in phase_ids)+match.group(2)
-text,count=re.subn(pattern,attach,text,flags=re.M|re.S)
-if count!=1:raise ValueError('App target copy phase insertion failed')
-project.write_text(text)
-workspace=ROOT/'OpenConnection.xcworkspace';workspace.mkdir(exist_ok=True)
-(workspace/'contents.xcworkspacedata').write_text('<?xml version="1.0" encoding="UTF-8"?><Workspace version="1.0"><FileRef location="group:OpenConnection.xcodeproj"/></Workspace>\n')
-print('Generated native source-backed project; no signing, installation, daemon registration or activation performed.')
+
+# These packages build in Swift 5 mode.
+SWIFT_5_MODULES = ['DNSResolver', 'SubscriptionUpdater', 'OpenConnectionUpdater']
+
+# Modules each executable links, in link order. The app links every module except the command line module.
+COMMAND_LINE_MODULES = [
+    'OpenConnectionCLI', 'AgentClient', 'PolicyCore', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory',
+    'TrafficStats', 'AuditTokenSupport',
+]
+FILTER_MODULES = ['PolicyCore', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport', 'DNSResolver']
+DAEMON_MODULES = [
+    'DaemonHost', 'PolicyCore', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats',
+    'SubscriptionUpdater', 'AuditTokenSupport', 'GeoLookup',
+]
+ENDPOINT_SECURITY_MODULES = ['PolicyCore', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport']
+
+
+def module_dependency(module_name):
+    """A statically linked dependency on one of the framework modules."""
+    return {'target': module_name, 'embed': False, 'link': True}
+
+
+def build_only_dependency(target_name):
+    """A target that must be built first but is neither linked nor embedded (the copy phases embed it)."""
+    return {'target': target_name, 'embed': False, 'link': False}
+
+
+def sdk_dependency(library_name):
+    """A system library or framework from the SDK."""
+    return {'sdk': library_name}
+
+
+def module_sources(module_name, source_directory):
+    """Source entries of one module. Two modules need more than their package directory."""
+    if module_name == 'AuditTokenSupport':
+        # A C module: list the implementation and the public header explicitly.
+        return [
+            {'path': source_directory + '/AuditTokenSupport.c'},
+            {'path': source_directory + '/include/AuditTokenSupport.h', 'headerVisibility': 'public'},
+        ]
+    if module_name == 'TrafficStats':
+        # Bundle.module for a SwiftPM-resource target, which this Xcode build does not synthesise.
+        return [{'path': source_directory}, {'path': 'Sources/TrafficStatsBundleShim.swift'}]
+    return [{'path': source_directory}]
+
+
+def module_target(module_name, source_directory, module_dependencies):
+    """XcodeGen target for one static framework module."""
+    settings = {
+        'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.module.' + module_name,
+        'PRODUCT_MODULE_NAME': module_name,
+        'MACH_O_TYPE': 'staticlib',
+        'DEFINES_MODULE': 'YES',
+        'GENERATE_INFOPLIST_FILE': 'YES',
+        'SKIP_INSTALL': 'YES',
+    }
+    if module_name in SWIFT_5_MODULES:
+        settings['SWIFT_VERSION'] = '5.0'
+
+    dependencies = [module_dependency(name) for name in module_dependencies]
+    for library_name in MODULE_SDK_DEPENDENCIES.get(module_name, []):
+        dependencies.append(sdk_dependency(library_name))
+
+    return {
+        'type': 'framework',
+        'platform': 'macOS',
+        'sources': module_sources(module_name, source_directory),
+        'settings': {'base': settings},
+        'dependencies': dependencies,
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# XcodeGen spec: the app, the extensions and the tools
+# ---------------------------------------------------------------------------------------------------------------------
+
+def shared_build_settings(arguments, team):
+    """Project-wide build settings. Development signing switches to Xcode-managed (automatic) signing."""
+    settings = {
+        'MACOSX_DEPLOYMENT_TARGET': MINIMUM_MACOS_VERSION,
+        'SWIFT_VERSION': '6.0',
+        'ENABLE_HARDENED_RUNTIME': 'YES',
+        'ENABLE_DEBUG_DYLIB': 'NO',
+        'REGISTER_APP_WITH_LAUNCH_SERVICES': 'NO',
+        'CODE_SIGN_STYLE': 'Automatic' if arguments.signing == 'development' else 'Manual',
+        'DEVELOPMENT_TEAM': team,
+        'OPENCONNECTION_TEAM_ID': team,
+        'GENERATE_INFOPLIST_FILE': 'NO',
+        'CLANG_MODULE_CACHE_PATH': '$(PROJECT_DIR)/build/ModuleCache',
+        'SWIFT_MODULE_CACHE_PATH': '$(PROJECT_DIR)/build/ModuleCache',
+    }
+    # An explicit --identity wins over the development default.
+    if arguments.identity:
+        settings['CODE_SIGN_IDENTITY'] = arguments.identity
+    elif arguments.signing == 'development':
+        settings['CODE_SIGN_IDENTITY'] = 'Apple Development'
+    return settings
+
+
+def app_target(arguments, include_endpoint_security, include_geo_seed):
+    """The app: the SwiftUI sources, the deployment controller, the DNS settings conversion and the bundled resources.
+
+    It builds the extensions, the daemon and the tool first; the copy phases patched in later embed them.
+    """
+    sources = [
+        {'path': '../app/Sources/OpenConnectionApp'},
+        {'path': 'Sources/DeploymentController.swift'},
+        {'path': 'Sources/DeploymentActivator.swift'},
+        {'path': 'Sources/DNSSettingsConversion.swift'},
+        {'path': '../platform/DNSProxySettings.swift'},
+        {'path': '../platform/DNSProxyRoutingModel.swift'},
+        {'path': '../monitor/Sources/TrafficStats/Resources/public_suffix_list.dat', 'buildPhase': 'resources'},
+        {'path': '../monitor/Sources/TrafficStats/Resources/public_suffix_list.source.json', 'buildPhase': 'resources'},
+        {'path': '../app/Resources/Localizable.xcstrings', 'buildPhase': 'resources'},
+        {'path': 'Config/DaemonSettings.template.json', 'buildPhase': 'resources'},
+        {'path': '../geo/Data/ATTRIBUTION.txt', 'buildPhase': 'resources'},
+        {'path': '../blocklists', 'type': 'folder', 'buildPhase': 'resources'},
+    ]
+    if include_geo_seed:
+        # Listed so the copy phase can find its file reference; it is not copied as a resource.
+        sources.append({'path': '../geo/Data/geoip.ocgeo', 'buildPhase': 'none'})
+
+    settings = {
+        'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.app',
+        'INFOPLIST_FILE': 'Config/AppInfo.plist',
+        'CODE_SIGN_ENTITLEMENTS': 'Config/App.entitlements',
+        'ENABLE_USER_SCRIPT_SANDBOXING': 'YES',
+        'OTHER_SWIFT_FLAGS': '$(inherited) -parse-as-library',
+    }
+    if arguments.app_profile:
+        settings['PROVISIONING_PROFILE_SPECIFIER'] = arguments.app_profile
+
+    app_modules = [name for name, _, _ in MODULES if name != 'OpenConnectionCLI']
+    dependencies = [module_dependency(name) for name in app_modules]
+    dependencies.append(build_only_dependency('OpenConnectionFilter'))
+    dependencies.append(build_only_dependency('OpenConnectionDaemon'))
+    dependencies.append(build_only_dependency('OpenConnectionCommandLine'))
+    if include_endpoint_security:
+        dependencies.append(build_only_dependency('OpenConnectionEndpointSecurity'))
+    dependencies.append(sdk_dependency('libbsm.tbd'))
+
+    return {
+        'type': 'application',
+        'platform': 'macOS',
+        'sources': sources,
+        'settings': {'base': settings},
+        'dependencies': dependencies,
+    }
+
+
+def filter_target(arguments):
+    """The network filter system extension: content filter and DNS proxy providers from platform/.
+
+    XcodeGen names the product from productName, and OSSystemExtensionRequest finds the extension only if its bundle
+    is named <bundle identifier>.systemextension, so the product name is the bundle identifier.
+    """
+    platform_sources = [
+        'FilterDataProvider.swift',
+        'XPCDecisionBridge.swift',
+        'DNSProxySettings.swift',
+        'DNSProxyCore.swift',
+        'DNSProxyFlows.swift',
+        'DNSProxyRoutingModel.swift',
+        'DNSProxyRouting.swift',
+        'DNSProxyTelemetry.swift',
+        'DNSProxyProvider.swift',
+    ]
+    sources = [{'path': '../platform/' + file_name} for file_name in platform_sources]
+    sources.append({'path': 'Sources/FilterMain.swift'})
+
+    settings = {
+        'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.filter',
+        'PRODUCT_NAME': 'local.openconnection.filter',
+        'INFOPLIST_FILE': 'Config/FilterInfo.plist',
+        'CODE_SIGN_ENTITLEMENTS': 'Config/Filter.entitlements',
+        'SWIFT_VERSION': '5.0',
+        'INSTALL_PATH': SYSTEM_EXTENSIONS_INSTALL_PATH,
+        'SKIP_INSTALL': 'YES',
+    }
+    if arguments.filter_profile:
+        settings['PROVISIONING_PROFILE_SPECIFIER'] = arguments.filter_profile
+
+    dependencies = [module_dependency(name) for name in FILTER_MODULES]
+    dependencies.append(sdk_dependency('libbsm.tbd'))
+
+    return {
+        'type': 'system-extension',
+        'platform': 'macOS',
+        'sources': sources,
+        'settings': {'base': settings},
+        'dependencies': dependencies,
+        'productName': 'local.openconnection.filter',
+    }
+
+
+def command_line_target():
+    """The command line tool. Its main.swift has top-level code; the CLI module is compiled in Swift 6 mode like its
+    package."""
+    settings = {
+        'PRODUCT_NAME': 'openconnection',
+        'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.cli',
+        'INFOPLIST_FILE': 'Config/CLIInfo.plist',
+        'CREATE_INFOPLIST_SECTION_IN_BINARY': 'YES',
+        'SKIP_INSTALL': 'YES',
+    }
+    dependencies = [module_dependency(name) for name in COMMAND_LINE_MODULES]
+    dependencies.append(sdk_dependency('Security.framework'))
+    dependencies.append(sdk_dependency('libbsm.tbd'))
+
+    return {
+        'type': 'tool',
+        'platform': 'macOS',
+        'sources': [{'path': '../cli/Sources/openconnection'}],
+        'settings': {'base': settings},
+        'dependencies': dependencies,
+        'productName': 'openconnection',
+    }
+
+
+def daemon_target():
+    """The policy daemon, a command line tool with its Info.plist embedded in the binary."""
+    settings = {
+        'PRODUCT_NAME': 'openconnection-daemon',
+        'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.daemon',
+        'INFOPLIST_FILE': 'Config/DaemonInfo.plist',
+        'CREATE_INFOPLIST_SECTION_IN_BINARY': 'YES',
+        'SKIP_INSTALL': 'YES',
+        'OTHER_SWIFT_FLAGS': '$(inherited) -parse-as-library',
+    }
+    dependencies = [module_dependency(name) for name in DAEMON_MODULES]
+    dependencies.append(sdk_dependency('libbsm.tbd'))
+
+    return {
+        'type': 'tool',
+        'platform': 'macOS',
+        'sources': [{'path': '../daemon/Sources/OpenConnectionDaemon'}],
+        'settings': {'base': settings},
+        'dependencies': dependencies,
+        'productName': 'openconnection-daemon',
+    }
+
+
+def endpoint_security_target(arguments):
+    """The second system extension: Endpoint Security process exec and exit events for the policy service.
+
+    Its sources in platform-es/ are compiled directly, like platform/ for the filter. It links EndpointSecurity and the
+    service modules only, and no NetworkExtension.
+    """
+    platform_sources = [
+        'ProcessLifecycleSource.swift',
+        'ESEventConversion.swift',
+        'EndpointSecurityClient.swift',
+        'ProcessLifecycleRelay.swift',
+        'XPCLifecycleSender.swift',
+        'EndpointSecurityRuntime.swift',
+    ]
+    sources = [{'path': '../platform-es/' + file_name} for file_name in platform_sources]
+    sources.append({'path': 'Sources/EndpointSecurityMain.swift'})
+
+    settings = {
+        'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.endpointsecurity',
+        'PRODUCT_NAME': 'local.openconnection.endpointsecurity',
+        'INFOPLIST_FILE': 'Config/EndpointSecurityInfo.plist',
+        'CODE_SIGN_ENTITLEMENTS': 'Config/EndpointSecurity.entitlements',
+        'SWIFT_VERSION': '5.0',
+        'INSTALL_PATH': SYSTEM_EXTENSIONS_INSTALL_PATH,
+        'SKIP_INSTALL': 'YES',
+    }
+    if arguments.endpoint_security_profile:
+        settings['PROVISIONING_PROFILE_SPECIFIER'] = arguments.endpoint_security_profile
+
+    dependencies = [module_dependency(name) for name in ENDPOINT_SECURITY_MODULES]
+    dependencies.append(sdk_dependency('libEndpointSecurity.tbd'))
+    dependencies.append(sdk_dependency('libbsm.tbd'))
+
+    return {
+        'type': 'system-extension',
+        'platform': 'macOS',
+        'sources': sources,
+        'settings': {'base': settings},
+        'dependencies': dependencies,
+        'productName': 'local.openconnection.endpointsecurity',
+    }
+
+
+def xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed):
+    """The whole XcodeGen spec. Key order matters: project.json is written without sorting."""
+    targets = {
+        'OpenConnection': app_target(arguments, include_endpoint_security, include_geo_seed),
+        'OpenConnectionFilter': filter_target(arguments),
+        'OpenConnectionCommandLine': command_line_target(),
+        'OpenConnectionDaemon': daemon_target(),
+    }
+    for module_name, source_directory, module_dependencies in MODULES:
+        targets[module_name] = module_target(module_name, source_directory, module_dependencies)
+    if include_endpoint_security:
+        targets['OpenConnectionEndpointSecurity'] = endpoint_security_target(arguments)
+
+    return {
+        'name': 'OpenConnection',
+        'options': {'deploymentTarget': {'macOS': MINIMUM_MACOS_VERSION}, 'createIntermediateGroups': True},
+        'settings': {'base': shared_build_settings(arguments, team)},
+        'targets': targets,
+        'schemes': {
+            'OpenConnection': {
+                'build': {'targets': {'OpenConnection': 'all'}},
+                'run': {'config': 'Debug'},
+                'archive': {'config': 'Release'},
+            },
+        },
+        'fileGroups': ['Config'],
+    }
+
+
+def write_project_spec_and_generate(spec):
+    """Write project.json and let XcodeGen turn it into OpenConnection.xcodeproj."""
+    PROJECT_SPEC_PATH.write_text(json.dumps(spec, indent=2) + '\n')
+    subprocess.run(['xcodegen', 'generate', '--spec', str(PROJECT_SPEC_PATH), '--project', str(ROOT)], check=True, cwd=ROOT)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# project.pbxproj: native copy phases
+# ---------------------------------------------------------------------------------------------------------------------
+# System extension bundles are named <bundle identifier>.systemextension: OSSystemExtensionRequest looks them up by that
+# name. Native copy phases (instead of a copy script) preserve script sandboxing and let Xcode sign embedded code on
+# copy. They are added to the generated text because the spec above does not express them.
+
+def copy_phase_specs(include_endpoint_security, include_geo_seed):
+    """One (phase label, product or file name, destination in the app, sign on copy) entry per copy phase, in the
+    order the phases run."""
+    specs = [('Embed filter', 'local.openconnection.filter.systemextension', 'Contents/Library/SystemExtensions', True)]
+    if include_endpoint_security:
+        specs.append(('Embed endpoint security', 'local.openconnection.endpointsecurity.systemextension', 'Contents/Library/SystemExtensions', True))
+    specs.append(('Embed daemon', 'openconnection-daemon', 'Contents/Library/LaunchServices', True))
+    specs.append(('Embed daemon registration', 'local.openconnection.policy.plist', 'Contents/Library/LaunchDaemons', False))
+    specs.append(('Embed command line tool', 'openconnection', 'Contents/Helpers', True))
+    # The daemon's main bundle is its own directory, so TrafficStats' resources must also sit next to it.
+    specs.append(('Embed daemon suffix list', 'public_suffix_list.dat', 'Contents/Library/LaunchServices', False))
+    specs.append(('Embed daemon suffix list source', 'public_suffix_list.source.json', 'Contents/Library/LaunchServices', False))
+    if include_geo_seed:
+        specs.append(('Embed geolocation seed', 'geoip.ocgeo', 'Contents/Library/LaunchServices', False))
+    return specs
+
+
+def stable_object_identifier(label):
+    """A 24-hex-digit pbxproj object identifier derived from the label, so every run produces the same project."""
+    return hashlib.sha256(label.encode()).hexdigest()[:24].upper()
+
+
+def file_reference_identifier(project_text, file_name):
+    """Identifier of the PBXFileReference XcodeGen wrote for `file_name`."""
+    section = project_text.split('/* Begin PBXFileReference section */', 1)[1]
+    section = section.split('/* End PBXFileReference section */', 1)[0]
+    match = re.search(r'^\t\t([A-F0-9]{24}) /\* ' + re.escape(file_name) + r' \*/ =', section, re.M)
+    if not match:
+        raise GenerationError('Missing file reference ' + file_name)
+    return match.group(1)
+
+
+def build_file_entry(build_identifier, file_identifier, file_name, label, sign_on_copy):
+    """One PBXBuildFile line that puts a file into a copy phase."""
+    attributes = ' settings = {ATTRIBUTES = (CodeSignOnCopy, ); };' if sign_on_copy else ''
+    return ('\t\t' + build_identifier + ' /* ' + file_name + ' in ' + label + ' */ = '
+            '{isa = PBXBuildFile; fileRef = ' + file_identifier + ';' + attributes + ' };')
+
+
+def copy_phase_entry(phase_identifier, build_identifier, label, destination):
+    """One PBXCopyFilesBuildPhase object. dstSubfolderSpec 1 means "relative to the wrapper" (the .app)."""
+    return ('\t\t' + phase_identifier + ' /* ' + label + ' */ = {\n'
+            '\t\t\tisa = PBXCopyFilesBuildPhase;\n'
+            '\t\t\tbuildActionMask = 2147483647;\n'
+            '\t\t\tdstPath = ' + destination + ';\n'
+            '\t\t\tdstSubfolderSpec = 1;\n'
+            '\t\t\tfiles = (' + build_identifier + ', );\n'
+            '\t\t\tname = "' + label + '";\n'
+            '\t\t\trunOnlyForDeploymentPostprocessing = 0;\n'
+            '\t\t};')
+
+
+def add_copy_phases(project_text, specs):
+    """Return the project text with the copy phases defined and attached to the app target's build phases."""
+    build_entries = []
+    phase_entries = []
+    attached_phases = []
+    for label, file_name, destination, sign_on_copy in specs:
+        file_identifier = file_reference_identifier(project_text, file_name)
+        build_identifier = stable_object_identifier(label + ' build')
+        phase_identifier = stable_object_identifier(label + ' phase')
+        build_entries.append(build_file_entry(build_identifier, file_identifier, file_name, label, sign_on_copy))
+        phase_entries.append(copy_phase_entry(phase_identifier, build_identifier, label, destination))
+        attached_phases.append((phase_identifier, label))
+
+    # 1. The build files go at the end of the PBXBuildFile section.
+    project_text = project_text.replace(
+        '/* End PBXBuildFile section */',
+        '\n'.join(build_entries) + '\n/* End PBXBuildFile section */')
+
+    # 2. A new PBXCopyFilesBuildPhase section goes just before the PBXFrameworksBuildPhase section.
+    copy_section = '/* Begin PBXCopyFilesBuildPhase section */\n' + '\n'.join(phase_entries) + '\n/* End PBXCopyFilesBuildPhase section */\n\n'
+    project_text = project_text.replace(
+        '/* Begin PBXFrameworksBuildPhase section */',
+        copy_section + '/* Begin PBXFrameworksBuildPhase section */')
+
+    # 3. The phases are appended to the buildPhases list of the OpenConnection native target, which must match once.
+    app_target_build_phases = r'(^\t\t[A-F0-9]{24} /\* OpenConnection \*/ = \{\n\t\t\tisa = PBXNativeTarget;.*?buildPhases = \(.*?)(\n\t\t\t\);)'
+
+    def append_phases(match):
+        phase_lines = ''
+        for phase_identifier, label in attached_phases:
+            phase_lines += '\n\t\t\t\t' + phase_identifier + ' /* ' + label + ' */,'
+        return match.group(1) + phase_lines + match.group(2)
+
+    project_text, match_count = re.subn(app_target_build_phases, append_phases, project_text, flags=re.M | re.S)
+    if match_count != 1:
+        raise GenerationError('App target copy phase insertion failed')
+    return project_text
+
+
+def patch_project_file(specs):
+    """Rewrite the generated project.pbxproj with the copy phases added."""
+    project_text = PROJECT_FILE_PATH.read_text()
+    PROJECT_FILE_PATH.write_text(add_copy_phases(project_text, specs))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Workspace
+# ---------------------------------------------------------------------------------------------------------------------
+
+def write_workspace():
+    """A workspace that holds only the generated project."""
+    WORKSPACE_DIRECTORY.mkdir(exist_ok=True)
+    contents = '<?xml version="1.0" encoding="UTF-8"?><Workspace version="1.0"><FileRef location="group:OpenConnection.xcodeproj"/></Workspace>\n'
+    (WORKSPACE_DIRECTORY / 'contents.xcworkspacedata').write_text(contents)
+
+
+def main():
+    """Validate the options, write Config/, generate and patch the project, write the workspace."""
+    parser = build_argument_parser()
+    arguments = parser.parse_args()
+    validate_arguments(parser, arguments)
+
+    team = arguments.team or ''
+    include_endpoint_security = not arguments.no_endpoint_security
+    include_geo_seed = GEO_SEED_PATH.is_file()
+
+    try:
+        write_config_files(arguments.build_number, arguments.signing, team)
+        write_project_spec_and_generate(xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed))
+        patch_project_file(copy_phase_specs(include_endpoint_security, include_geo_seed))
+        write_workspace()
+    except GenerationError as error:
+        print('generate.py: error: ' + str(error), file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print('generate.py: error: ' + ' '.join(error.cmd) + ' exited with status ' + str(error.returncode), file=sys.stderr)
+        return 1
+
+    print(SUCCESS_MESSAGE)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
