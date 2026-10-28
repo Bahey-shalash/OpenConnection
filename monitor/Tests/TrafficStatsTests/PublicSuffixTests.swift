@@ -111,7 +111,8 @@ final class PublicSuffixTests: XCTestCase {
     func testSectionMarkersAreTrackedInOrder() {
         let list = PublicSuffixList(
             parsing:
-                "// ===BEGIN ICANN DOMAINS===\nicann.test\n// ===END ICANN DOMAINS===\n// ===BEGIN PRIVATE DOMAINS===\nprivate.test\n// ===END PRIVATE DOMAINS===\nafter.test\n"
+                "// ===BEGIN ICANN DOMAINS===\nicann.test\n// ===END ICANN DOMAINS===\n// ===BEGIN PRIVATE DOMAINS===\nprivate.test\n// ===END "
+                + "PRIVATE DOMAINS===\nafter.test\n"
         )
         XCTAssertEqual(list.publicSuffix(of: "a.icann.test"), "icann.test")
         XCTAssertEqual(list.publicSuffix(of: "a.private.test"), "test", "private-section rule ignored when ICANN only")

@@ -596,7 +596,8 @@ final class TrafficStatsTests: XCTestCase {
         let elapsed = start.duration(to: .now)
         let secs = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         print(
-            "PERF ingest \(total) events in \(String(format: "%.3f", secs)) s (\(Int(Double(total) / secs)) events/s), rejected=\(rejected), connections=\(h.connectionCount), buckets=\(h.bucketCountsPerTier)"
+            "PERF ingest \(total) events in \(String(format: "%.3f", secs)) s (\(Int(Double(total) / secs)) events/s), rejected=\(rejected), "
+                + "connections=\(h.connectionCount), buckets=\(h.bucketCountsPerTier)"
         )
         XCTAssertEqual(rejected, 0)
         XCTAssertEqual(h.counters(.all).bytesIn, inSum)
