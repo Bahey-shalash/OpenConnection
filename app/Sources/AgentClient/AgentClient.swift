@@ -19,9 +19,13 @@ public struct AgentServiceConfiguration: Sendable {
     public let timeoutSeconds: TimeInterval
     public init(serviceName: String, peerPin: PeerCodePin, privileged: Bool = true, timeoutSeconds: TimeInterval = 5) throws {
         guard !serviceName.isEmpty, serviceName.utf8.count <= 255,
-              serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45,46,95].contains($0) }),
-              timeoutSeconds.isFinite, timeoutSeconds > 0, timeoutSeconds <= 60 else { throw AgentClientError.invalidConfiguration }
-        self.serviceName = serviceName; self.peerPin = peerPin; self.privileged = privileged; self.timeoutSeconds = timeoutSeconds
+            serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46, 95].contains($0) }),
+            timeoutSeconds.isFinite, timeoutSeconds > 0, timeoutSeconds <= 60
+        else { throw AgentClientError.invalidConfiguration }
+        self.serviceName = serviceName
+        self.peerPin = peerPin
+        self.privileged = privileged
+        self.timeoutSeconds = timeoutSeconds
     }
 }
 
@@ -36,39 +40,77 @@ final class ReplyGate: @unchecked Sendable {
     init(finished: @escaping @Sendable () -> Void) { self.finished = finished }
     @discardableResult func install(_ continuation: CheckedContinuation<Data, any Error>) -> Bool {
         lock.lock()
-        if let result { lock.unlock(); continuation.resume(with: result); return false }
-        self.continuation = continuation; lock.unlock(); return true
+        if let result {
+            lock.unlock()
+            continuation.resume(with: result)
+            return false
+        }
+        self.continuation = continuation
+        lock.unlock()
+        return true
     }
     func setTimer(_ timer: DispatchWorkItem) {
         lock.lock()
-        if result != nil { lock.unlock(); timer.cancel(); return }
-        self.timer = timer; lock.unlock()
+        if result != nil {
+            lock.unlock()
+            timer.cancel()
+            return
+        }
+        self.timer = timer
+        lock.unlock()
     }
     func finish(_ value: Result<Data, any Error>) {
         lock.lock()
-        guard result == nil else { lock.unlock(); return }
-        result = value; let current = continuation; continuation = nil
-        let pendingTimer = timer; timer = nil; lock.unlock()
-        pendingTimer?.cancel(); finished(); current?.resume(with: value)
+        guard result == nil else {
+            lock.unlock()
+            return
+        }
+        result = value
+        let current = continuation
+        continuation = nil
+        let pendingTimer = timer
+        timer = nil
+        lock.unlock()
+        pendingTimer?.cancel()
+        finished()
+        current?.resume(with: value)
     }
-    var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return result != nil }
+    var isFinished: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return result != nil
+    }
 }
 
 /// Exported on the client's connection so the service can push change hints. Only forwards what it is given.
 final class ChangeReceiver: NSObject, AgentChangeReceiver, @unchecked Sendable {
     private let lock = NSLock()
     private var handler: (@Sendable (ChangeNotification) -> Void)?
-    func setHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) { lock.lock(); handler = h; lock.unlock() }
+    func setHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) {
+        lock.lock()
+        handler = h
+        lock.unlock()
+    }
     private var dnsHandler: (@Sendable (DNSPush) -> Void)?
-    func setDNSHandler(_ h: (@Sendable (DNSPush) -> Void)?) { lock.lock(); dnsHandler = h; lock.unlock() }
+    func setDNSHandler(_ h: (@Sendable (DNSPush) -> Void)?) {
+        lock.lock()
+        dnsHandler = h
+        lock.unlock()
+    }
     /// The DNS stream (`subscribeToDNS`). A push that does not decode, or that is far larger than the service sends, is ignored.
     func dnsDidUpdate(payload: Data) {
         guard payload.count <= 2 * 1024 * 1024, let push = try? ConfigurationWire.decoder.decode(DNSPush.self, from: payload) else { return }
-        lock.lock(); let h = dnsHandler; lock.unlock(); h?(push)
+        lock.lock()
+        let h = dnsHandler
+        lock.unlock()
+        h?(push)
     }
     func serviceDidChange(payload: Data) {
         guard payload.count <= 64 * 1024, let note = try? ConfigurationWire.decoder.decode(ChangeNotification.self, from: payload) else { return }
-        lock.lock(); let h = handler; lock.unlock(); h?(note)
+        lock.lock()
+        let h = handler
+        lock.unlock()
+        h?(note)
     }
 }
 
@@ -100,7 +142,8 @@ public final class AgentClient: @unchecked Sendable {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let subject = try AuditProcessIdentity.inspectToken(token)
         principal = AgentPrincipal(userID: subject.effectiveUserID, sessionID: "audit-session:\(subject.auditSessionID)")
-        timeout = timeoutSeconds; self.connection = connection
+        timeout = timeoutSeconds
+        self.connection = connection
         connection.setCodeSigningRequirement(peerPin.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self)
         connection.exportedInterface = NSXPCInterface(with: AgentChangeReceiver.self)
@@ -116,7 +159,8 @@ public final class AgentClient: @unchecked Sendable {
         let data = try await request { proxy, reply in proxy.prompts(withReply: reply) }
         let prompts = try JSONDecoder().decode([Prompt].self, from: data)
         guard prompts.count <= 256, Set(prompts.map(\.token)).count == prompts.count,
-              prompts.allSatisfy({ $0.principal == principal && $0.flow.userID == principal.userID && $0.flow.loginSessionID == principal.sessionID }) else { throw AgentClientError.unauthorizedReply }
+            prompts.allSatisfy({ $0.principal == principal && $0.flow.userID == principal.userID && $0.flow.loginSessionID == principal.sessionID })
+        else { throw AgentClientError.unauthorizedReply }
         return prompts
     }
     public func respond(token: UUID, forFlowID expectedFlowID: String, action: Action) async throws -> ServiceDecision {
@@ -131,7 +175,9 @@ public final class AgentClient: @unchecked Sendable {
     public func fetchHistory() async throws -> UserHistorySnapshot {
         let data = try await request { proxy, reply in proxy.history(withReply: reply) }
         let snapshot = try JSONDecoder().decode(UserHistorySnapshot.self, from: data)
-        guard snapshot.userID == principal.userID, snapshot.connections.allSatisfy({ $0.descriptor.userID == principal.userID }) else { throw AgentClientError.unauthorizedReply }
+        guard snapshot.userID == principal.userID, snapshot.connections.allSatisfy({ $0.descriptor.userID == principal.userID }) else {
+            throw AgentClientError.unauthorizedReply
+        }
         return snapshot
     }
     public func hideHistory(flowID: String) async throws {
@@ -146,7 +192,9 @@ public final class AgentClient: @unchecked Sendable {
 
     /// Answers a prompt, optionally with the rule the user chose. The service validates and stores the rule and fills
     /// lifetime tokens; `once` lifetimes must be sent as no rule. A rejected rule leaves the prompt pending.
-    public func respondWithRule(token: UUID, forFlowID expectedFlowID: String, action: Action, rule: Rule?, rememberIdentity: Bool? = nil) async throws -> PromptReplyResult {
+    public func respondWithRule(token: UUID, forFlowID expectedFlowID: String, action: Action, rule: Rule?, rememberIdentity: Bool? = nil) async throws
+        -> PromptReplyResult
+    {
         guard !expectedFlowID.isEmpty else { throw AgentClientError.invalidConfiguration }
         guard action == .allow || action == .deny else { throw AgentClientError.invalidAction }
         let payload = try ConfigurationWire.encoder.encode(PromptReply(token: token, action: action, rule: rule, rememberIdentity: rememberIdentity))
@@ -308,8 +356,7 @@ public final class AgentClient: @unchecked Sendable {
     /// Sends one request, maps service error codes, and decodes the JSON reply with the service's coders.
     private func call<T: Decodable>(_ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> T {
         let data: Data
-        do { data = try await request(send) }
-        catch AgentClientError.remote(let message) { throw AgentClientError.service(ServiceReplyError(wire: message)) }
+        do { data = try await request(send) } catch AgentClientError.remote(let message) { throw AgentClientError.service(ServiceReplyError(wire: message)) }
         do { return try ConfigurationWire.decoder.decode(T.self, from: data) } catch { throw AgentClientError.malformedReply }
     }
 
@@ -319,35 +366,59 @@ public final class AgentClient: @unchecked Sendable {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 guard let connection = register(id, failure: { gate.finish(.failure($0)) }) else {
-                    gate.finish(.failure(AgentClientError.disconnected)); gate.install(continuation); return
+                    gate.finish(.failure(AgentClientError.disconnected))
+                    gate.install(continuation)
+                    return
                 }
-                guard gate.install(continuation) else { remove(id); return }
+                guard gate.install(continuation) else {
+                    remove(id)
+                    return
+                }
                 let deadline = DispatchWorkItem { gate.finish(.failure(AgentClientError.timedOut)) }
                 gate.setTimer(deadline)
                 DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout, execute: deadline)
                 guard !gate.isFinished else { return }
                 guard let proxy = connection.remoteObjectProxyWithErrorHandler({ gate.finish(.failure($0)) }) as? AgentRPC else {
-                    gate.finish(.failure(AgentClientError.malformedReply)); return
+                    gate.finish(.failure(AgentClientError.malformedReply))
+                    return
                 }
                 send(proxy) { [maximumReplyBytes] data, error in
-                    if let error { gate.finish(.failure(AgentClientError.remote(String(error.prefix(4096))))) }
-                    else if let data {
-                        guard data.count <= maximumReplyBytes else { gate.finish(.failure(AgentClientError.oversizedReply)); return }
+                    if let error {
+                        gate.finish(.failure(AgentClientError.remote(String(error.prefix(4096)))))
+                    } else if let data {
+                        guard data.count <= maximumReplyBytes else {
+                            gate.finish(.failure(AgentClientError.oversizedReply))
+                            return
+                        }
                         gate.finish(.success(data))
-                    } else { gate.finish(.failure(AgentClientError.malformedReply)) }
+                    } else {
+                        gate.finish(.failure(AgentClientError.malformedReply))
+                    }
                 }
             }
-        } onCancel: { gate.finish(.failure(CancellationError())) }
+        } onCancel: {
+            gate.finish(.failure(CancellationError()))
+        }
     }
     private func register(_ id: UUID, failure: @escaping @Sendable (any Error) -> Void) -> NSXPCConnection? {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard let connection else { return nil }
-        pending[id] = failure; return connection
+        pending[id] = failure
+        return connection
     }
-    private func remove(_ id: UUID) { lock.lock(); pending.removeValue(forKey: id); lock.unlock() }
+    private func remove(_ id: UUID) {
+        lock.lock()
+        pending.removeValue(forKey: id)
+        lock.unlock()
+    }
     private func failConnection(_ error: any Error) {
-        lock.lock(); let old = connection; connection = nil
-        let failures = Array(pending.values); pending.removeAll(); lock.unlock()
+        lock.lock()
+        let old = connection
+        connection = nil
+        let failures = Array(pending.values)
+        pending.removeAll()
+        lock.unlock()
         old?.invalidate()
         for failure in failures { failure(error) }
     }

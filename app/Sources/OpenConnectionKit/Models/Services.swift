@@ -68,10 +68,19 @@ extension SystemExtensionActivating {
     private let reason: String
     public init(reason: String = "this build is unsigned. Activation needs a signed build with the NetworkExtension entitlement.") { self.reason = reason }
     public func state(of component: ActivationComponent) -> ActivationState { .unavailable(reason) }
-    public func activate(_ component: ActivationComponent) async -> ActivationState { requests.append((component, true)); return .unavailable(reason) }
-    public func deactivate(_ component: ActivationComponent) async -> ActivationState { requests.append((component, false)); return .unavailable(reason) }
+    public func activate(_ component: ActivationComponent) async -> ActivationState {
+        requests.append((component, true))
+        return .unavailable(reason)
+    }
+    public func deactivate(_ component: ActivationComponent) async -> ActivationState {
+        requests.append((component, false))
+        return .unavailable(reason)
+    }
     public private(set) var uninstallRequests = 0
-    public func uninstallAll() async -> String { uninstallRequests += 1; return "Unavailable: \(reason)" }
+    public func uninstallAll() async -> String {
+        uninstallRequests += 1
+        return "Unavailable: \(reason)"
+    }
 }
 
 // MARK: Prompts
@@ -81,7 +90,10 @@ public struct SignatureIssue: Equatable, Sendable {
     public enum Kind: String, Sendable { case modified, suspicious, wildcardNotApplied }
     public var kind: Kind
     public var detail: String
-    public init(kind: Kind, detail: String) { self.kind = kind; self.detail = detail }
+    public init(kind: Kind, detail: String) {
+        self.kind = kind
+        self.detail = detail
+    }
     public var headline: String {
         switch kind {
         case .modified: tr("This program has changed since a rule was made for it.")
@@ -123,13 +135,18 @@ public enum IdentityText {
     }
     public static func hash(_ d: Data?) -> String { d.map { $0.prefix(10).map { String(format: "%02x", $0) }.joined() + ($0.count > 10 ? "…" : "") } ?? "-" }
     public static func kind(_ k: SignatureKind) -> String {
-        switch k { case .unsigned: tr("Not signed"); case .adHoc: tr("Ad-hoc"); case .apple: tr("Apple"); default: tr("Developer") }
+        switch k {
+        case .unsigned: tr("Not signed")
+        case .adHoc: tr("Ad-hoc")
+        case .apple: tr("Apple")
+        default: tr("Developer")
+        }
     }
 }
 
 /// App-level view of a pending connection decision. Built from `PolicyService.Prompt` or from the simulator.
 public struct AlertRequest: Identifiable, Equatable, Sendable {
-    public let id: UUID                    // prompt token
+    public let id: UUID  // prompt token
     public let flowID: String
     public let processPath: String
     public let processCodeID: String?
@@ -171,24 +188,55 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public var bestName: String? { verifiedHostnames.first }
     public var displayHost: String { bestName ?? remoteAddress }
 
-    public init(id: UUID = UUID(), flowID: String, processPath: String, processCodeID: String? = nil, processTeam: String? = nil, helperPath: String? = nil, remoteAddress: String, remotePort: UInt16?, transport: Transport = .tcp, direction: Direction = .outgoing, verifiedHostnames: [String] = [], assertedHostname: String? = nil, isLocalNetwork: Bool = false, userID: UInt32 = 501, processInstanceID: String? = nil, loginSessionID: String? = nil, bootID: String? = nil, createdAt: Date = Date(), evidenceReason: String? = nil, evidenceUnresolved: Bool = false, limitations: [String] = [], askRuleID: String? = nil, serviceFillsTokens: Bool = false, signatureIssue: SignatureIssue? = nil, processEnded: Bool? = nil, identityChange: IdentityChange? = nil) {
-        self.id = id; self.flowID = flowID; self.processPath = processPath; self.processCodeID = processCodeID; self.processTeam = processTeam; self.helperPath = helperPath
-        self.remoteAddress = remoteAddress; self.remotePort = remotePort; self.transport = transport; self.direction = direction
-        self.verifiedHostnames = verifiedHostnames; self.assertedHostname = assertedHostname; self.isLocalNetwork = isLocalNetwork; self.userID = userID
-        self.processInstanceID = processInstanceID; self.loginSessionID = loginSessionID; self.bootID = bootID; self.createdAt = createdAt
-        self.evidenceReason = evidenceReason; self.evidenceUnresolved = evidenceUnresolved; self.limitations = limitations; self.askRuleID = askRuleID; self.serviceFillsTokens = serviceFillsTokens; self.signatureIssue = signatureIssue ?? identityChange.map { Self.issue(from: $0) }; self.processEnded = processEnded; self.identityChange = identityChange
+    public init(
+        id: UUID = UUID(), flowID: String, processPath: String, processCodeID: String? = nil, processTeam: String? = nil, helperPath: String? = nil,
+        remoteAddress: String, remotePort: UInt16?, transport: Transport = .tcp, direction: Direction = .outgoing, verifiedHostnames: [String] = [],
+        assertedHostname: String? = nil, isLocalNetwork: Bool = false, userID: UInt32 = 501, processInstanceID: String? = nil, loginSessionID: String? = nil,
+        bootID: String? = nil, createdAt: Date = Date(), evidenceReason: String? = nil, evidenceUnresolved: Bool = false, limitations: [String] = [],
+        askRuleID: String? = nil, serviceFillsTokens: Bool = false, signatureIssue: SignatureIssue? = nil, processEnded: Bool? = nil,
+        identityChange: IdentityChange? = nil
+    ) {
+        self.id = id
+        self.flowID = flowID
+        self.processPath = processPath
+        self.processCodeID = processCodeID
+        self.processTeam = processTeam
+        self.helperPath = helperPath
+        self.remoteAddress = remoteAddress
+        self.remotePort = remotePort
+        self.transport = transport
+        self.direction = direction
+        self.verifiedHostnames = verifiedHostnames
+        self.assertedHostname = assertedHostname
+        self.isLocalNetwork = isLocalNetwork
+        self.userID = userID
+        self.processInstanceID = processInstanceID
+        self.loginSessionID = loginSessionID
+        self.bootID = bootID
+        self.createdAt = createdAt
+        self.evidenceReason = evidenceReason
+        self.evidenceUnresolved = evidenceUnresolved
+        self.limitations = limitations
+        self.askRuleID = askRuleID
+        self.serviceFillsTokens = serviceFillsTokens
+        self.signatureIssue = signatureIssue ?? identityChange.map { Self.issue(from: $0) }
+        self.processEnded = processEnded
+        self.identityChange = identityChange
     }
     public init(prompt: Prompt) {
         let f = prompt.flow
-        self.init(id: prompt.token, flowID: f.id, processPath: f.process.path, processCodeID: f.process.codeIdentifier, processTeam: f.process.teamIdentifier, helperPath: f.helper?.path,
-                  remoteAddress: f.remoteAddress, remotePort: f.remotePort, transport: f.transport, direction: f.direction,
-                  verifiedHostnames: f.verifiedHostnames ?? [], assertedHostname: f.assertedHostname, isLocalNetwork: f.isLocalNetwork == true, userID: f.userID,
-                  processInstanceID: f.process.instanceID, loginSessionID: f.loginSessionID, bootID: f.bootID, createdAt: f.timestamp,
-                  evidenceReason: prompt.policyEvidence?.reason,
-                  evidenceUnresolved: prompt.policyEvidence.map { $0.selectionStatus == .unresolved || $0.selectionStatus == .ambiguousAttribution } ?? false,
-                  limitations: prompt.policyEvidence?.limitations ?? [], askRuleID: prompt.ruleID, serviceFillsTokens: true,
-                  signatureIssue: f.process.signatureTrusted == false ? SignatureIssue(kind: .suspicious, detail: "The operating system reports this program's code signature as not trusted.") : nil,
-                  processEnded: prompt.processEnded, identityChange: prompt.identityChange)
+        self.init(
+            id: prompt.token, flowID: f.id, processPath: f.process.path, processCodeID: f.process.codeIdentifier, processTeam: f.process.teamIdentifier,
+            helperPath: f.helper?.path,
+            remoteAddress: f.remoteAddress, remotePort: f.remotePort, transport: f.transport, direction: f.direction,
+            verifiedHostnames: f.verifiedHostnames ?? [], assertedHostname: f.assertedHostname, isLocalNetwork: f.isLocalNetwork == true, userID: f.userID,
+            processInstanceID: f.process.instanceID, loginSessionID: f.loginSessionID, bootID: f.bootID, createdAt: f.timestamp,
+            evidenceReason: prompt.policyEvidence?.reason,
+            evidenceUnresolved: prompt.policyEvidence.map { $0.selectionStatus == .unresolved || $0.selectionStatus == .ambiguousAttribution } ?? false,
+            limitations: prompt.policyEvidence?.limitations ?? [], askRuleID: prompt.ruleID, serviceFillsTokens: true,
+            signatureIssue: f.process.signatureTrusted == false
+                ? SignatureIssue(kind: .suspicious, detail: "The operating system reports this program's code signature as not trusted.") : nil,
+            processEnded: prompt.processEnded, identityChange: prompt.identityChange)
         ancestry = prompt.ancestry
     }
 }
@@ -202,7 +250,11 @@ public struct PromptOutcome: Equatable, Sendable {
     /// Keys of the code requirements the service stored along with the rule (the program's signature, remembered).
     public var codeRequirementsStored: [String]?
     public init(ruleStored: Bool = false, ruleID: String? = nil, revision: UInt64? = nil, ruleError: String? = nil, codeRequirementsStored: [String]? = nil) {
-        self.ruleStored = ruleStored; self.ruleID = ruleID; self.revision = revision; self.ruleError = ruleError; self.codeRequirementsStored = codeRequirementsStored
+        self.ruleStored = ruleStored
+        self.ruleID = ruleID
+        self.revision = revision
+        self.ruleError = ruleError
+        self.codeRequirementsStored = codeRequirementsStored
     }
 }
 
@@ -227,33 +279,48 @@ public protocol PromptSource: Sendable {
     func cancelAllEnded() async throws -> [UUID]
 }
 extension PromptSource {
-    public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome { try await respond(to: request, action: action, rule: rule) }
+    public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
+        try await respond(to: request, action: action, rule: rule)
+    }
     public func resolvesIdentityChange(_ request: AlertRequest) async -> Bool { false }
-    public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution { throw StoreError.invalid("The service does not offer this.") }
+    public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
+        throw StoreError.invalid("The service does not offer this.")
+    }
     public func cancelsViaService(_ request: AlertRequest) async -> Bool { false }
     public func cancel(_ request: AlertRequest, includeOthers: Bool) async throws -> [UUID] { [request.id] }
     public func cancelAllEnded() async throws -> [UUID] { [] }
     public func storesRules(for request: AlertRequest) async -> Bool { false }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?) async throws -> PromptOutcome {
-        try await respond(to: request, action: action); return PromptOutcome()
+        try await respond(to: request, action: action)
+        return PromptOutcome()
     }
 }
 extension AgentClient: PromptSource {
     public func fetchRequests() async throws -> [AlertRequest] { try await fetchPrompts().map(AlertRequest.init(prompt:)) }
-    public func respond(to request: AlertRequest, action: Action) async throws { _ = try await respond(token: request.id, forFlowID: request.flowID, action: action) }
+    public func respond(to request: AlertRequest, action: Action) async throws {
+        _ = try await respond(token: request.id, forFlowID: request.flowID, action: action)
+    }
     public func storesRules(for request: AlertRequest) async -> Bool { true }
     public func cancelsViaService(_ request: AlertRequest) async -> Bool { true }
-    public func cancel(_ request: AlertRequest, includeOthers: Bool) async throws -> [UUID] { try await cancelPrompt(token: request.id, includeOthers: includeOthers).cancelled }
+    public func cancel(_ request: AlertRequest, includeOthers: Bool) async throws -> [UUID] {
+        try await cancelPrompt(token: request.id, includeOthers: includeOthers).cancelled
+    }
     public func cancelAllEnded() async throws -> [UUID] { try await cancelTerminatedPrompts().cancelled }
-    public func respond(to request: AlertRequest, action: Action, rule: Rule?) async throws -> PromptOutcome { try await respond(to: request, action: action, rule: rule, rememberIdentity: nil) }
+    public func respond(to request: AlertRequest, action: Action, rule: Rule?) async throws -> PromptOutcome {
+        try await respond(to: request, action: action, rule: rule, rememberIdentity: nil)
+    }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
         let result = try await respondWithRule(token: request.id, forFlowID: request.flowID, action: action, rule: rule, rememberIdentity: rememberIdentity)
-        return PromptOutcome(ruleStored: result.ruleStored, ruleID: result.ruleID, revision: result.revision, ruleError: result.ruleError, codeRequirementsStored: result.codeRequirementsStored)
+        return PromptOutcome(
+            ruleStored: result.ruleStored, ruleID: result.ruleID, revision: result.revision, ruleError: result.ruleError,
+            codeRequirementsStored: result.codeRequirementsStored)
     }
     public func resolvesIdentityChange(_ request: AlertRequest) async -> Bool { request.identityChange != nil }
     public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
         let r = try await resolveIdentityChange(token: request.id, action: action)
-        return IdentityResolution(action: action, answered: r.decision != nil, answeredAs: r.decision?.action, next: r.prompt.map(AlertRequest.init(prompt:)), updatedKeys: r.records.map(\.key), removedKeys: r.removedKeys, ruleID: r.ruleID, ruleError: r.ruleError)
+        return IdentityResolution(
+            action: action, answered: r.decision != nil, answeredAs: r.decision?.action, next: r.prompt.map(AlertRequest.init(prompt:)),
+            updatedKeys: r.records.map(\.key), removedKeys: r.removedKeys, ruleID: r.ruleID, ruleError: r.ruleError)
     }
 }
 public actor SimulatedPromptSource: PromptSource {
@@ -264,7 +331,8 @@ public actor SimulatedPromptSource: PromptSource {
     public func fetchRequests() async throws -> [AlertRequest] { queue }
     public func respond(to request: AlertRequest, action: Action) async throws {
         guard queue.contains(where: { $0.id == request.id }) else { throw AgentClientError.remote("Prompt is no longer pending") }
-        queue.removeAll { $0.id == request.id }; answered.append((request.id, action))
+        queue.removeAll { $0.id == request.id }
+        answered.append((request.id, action))
     }
 }
 
@@ -279,15 +347,27 @@ extension AgentClient: HistorySource {
 }
 /// Reads a local `ConnectionHistoryStore`, for demos and tests. It still enforces owner-scoped snapshots.
 public struct StoreHistorySource: HistorySource {
-    let store: ConnectionHistoryStore; let uid: UInt32; let clock: @Sendable () -> Date
-    public init(store: ConnectionHistoryStore, uid: UInt32, clock: @escaping @Sendable () -> Date = { Date() }) { self.store = store; self.uid = uid; self.clock = clock }
+    let store: ConnectionHistoryStore
+    let uid: UInt32
+    let clock: @Sendable () -> Date
+    public init(store: ConnectionHistoryStore, uid: UInt32, clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.store = store
+        self.uid = uid
+        self.clock = clock
+    }
     public func fetchHistory() async throws -> UserHistorySnapshot { try await store.snapshot(viewerUID: uid, now: clock()) }
     public func hide(flowID: String) async throws { try await store.hide(flowID: flowID, userID: uid, now: clock()) }
 }
 
 // MARK: Optional collaborators with stubs
 
-public struct DNSTestResult: Equatable, Sendable { public var domain: String; public var ipv4: Bool; public var ipv6: Bool; public var encrypted: Bool; public var message: String }
+public struct DNSTestResult: Equatable, Sendable {
+    public var domain: String
+    public var ipv4: Bool
+    public var ipv6: Bool
+    public var encrypted: Bool
+    public var message: String
+}
 public protocol DNSLookupTesting: Sendable { func test(domain: String, settings: DNSSettings) async -> DNSTestResult }
 public struct UnavailableDNSLookupTester: DNSLookupTesting {
     public init() {}
@@ -298,7 +378,9 @@ public struct UnavailableDNSLookupTester: DNSLookupTesting {
 public protocol SubscriptionFetching: Sendable { func fetch(url: URL) async throws -> Data }
 public struct UnavailableSubscriptionFetcher: SubscriptionFetching {
     public init() {}
-    public func fetch(url: URL) async throws -> Data { throw StoreError.invalid("Downloading lists needs the networking helper, which is not connected. Import a downloaded file instead.") }
+    public func fetch(url: URL) async throws -> Data {
+        throw StoreError.invalid("Downloading lists needs the networking helper, which is not connected. Import a downloaded file instead.")
+    }
 }
 
 // MARK: Service-backed configuration and statistics
@@ -358,7 +440,9 @@ extension ConfigurationBackend {
 extension AgentClient: ConfigurationBackend {
     public func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?) { onChange = handler }
     public func revisions() async throws -> ConfigurationRevisions { try await configurationRevisions() }
-    public func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot { try await configuration(includeBlocklistRules: includeBlocklistRules) }
+    public func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
+        try await configuration(includeBlocklistRules: includeBlocklistRules)
+    }
     public func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await updateConfiguration(change) }
     public func settingsSnapshot() async throws -> SettingsSnapshot { try await settings() }
     public func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { try await updateSettings(change) }

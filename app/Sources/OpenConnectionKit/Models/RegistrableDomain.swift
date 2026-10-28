@@ -8,8 +8,16 @@ public enum RegistrableDomain {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var list: PublicSuffixList?
 
-    public static var usesPublicSuffixList: Bool { lock.lock(); defer { lock.unlock() }; return list != nil }
-    public static func use(_ newList: PublicSuffixList?) { lock.lock(); list = newList; lock.unlock() }
+    public static var usesPublicSuffixList: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return list != nil
+    }
+    public static func use(_ newList: PublicSuffixList?) {
+        lock.lock()
+        list = newList
+        lock.unlock()
+    }
 
     /// Loads the pinned list only when its resource is present. `Bundle.module` aborts the process when the resource
     /// bundle is missing, so existence is checked first. A packaged app carries the list in its main bundle.
@@ -22,7 +30,9 @@ public enum RegistrableDomain {
     }
 
     public static func of(_ host: String) -> String? {
-        lock.lock(); let current = list; lock.unlock()
+        lock.lock()
+        let current = list
+        lock.unlock()
         if let current { return current.registrableDomain(of: host) }
         let labels = host.lowercased().split(separator: ".").map(String.init)
         guard labels.count >= 2, !host.contains(":"), labels.contains(where: { Int($0) == nil }) else { return nil }

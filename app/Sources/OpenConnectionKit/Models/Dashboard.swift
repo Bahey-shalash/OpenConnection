@@ -29,19 +29,33 @@ public enum WidgetKind: String, Codable, CaseIterable, Identifiable, Sendable {
     }
     public var symbol: String {
         switch self {
-        case .trafficVolume: "arrow.up.arrow.down"; case .sent: "arrow.up"; case .received: "arrow.down"; case .trafficRate: "gauge.with.dots.needle.33percent"
-        case .denied: "hand.raised"; case .blocked: "shield.slash"; case .dnsLookups: "magnifyingglass"; case .dnsEncryption: "lock.shield"
+        case .trafficVolume: "arrow.up.arrow.down"
+        case .sent: "arrow.up"
+        case .received: "arrow.down"
+        case .trafficRate: "gauge.with.dots.needle.33percent"
+        case .denied: "hand.raised"
+        case .blocked: "shield.slash"
+        case .dnsLookups: "magnifyingglass"
+        case .dnsEncryption: "lock.shield"
         }
     }
 }
-public enum WidgetSize: String, Codable, Sendable { case small, large; public var units: Int { self == .small ? 1 : 2 } }
+public enum WidgetSize: String, Codable, Sendable {
+    case small, large
+    public var units: Int { self == .small ? 1 : 2 }
+}
 
 public struct DashboardWidget: Codable, Equatable, Identifiable, Sendable {
     public var kind: WidgetKind
     public var size: WidgetSize
     public var id: String { kind.rawValue }
-    public init(_ kind: WidgetKind, _ size: WidgetSize = .small) { self.kind = kind; self.size = size }
-    public static let defaultArrangement: [DashboardWidget] = [.init(.trafficVolume, .large), .init(.denied), .init(.blocked), .init(.trafficRate), .init(.dnsEncryption)]
+    public init(_ kind: WidgetKind, _ size: WidgetSize = .small) {
+        self.kind = kind
+        self.size = size
+    }
+    public static let defaultArrangement: [DashboardWidget] = [
+        .init(.trafficVolume, .large), .init(.denied), .init(.blocked), .init(.trafficRate), .init(.dnsEncryption)
+    ]
 }
 
 /// Widget placement. Two columns; a small tile takes one cell, a large tile a whole row; four cells per page.
@@ -54,8 +68,12 @@ public enum DashboardLayout {
             let need = w.size == .large ? 2 : 1
             // A large tile starts on a fresh row, so skip the odd cell.
             if w.size == .large, used % 2 == 1 { used += 1 }
-            if used + need > cellsPerPage { pages.append([]); used = 0 }
-            pages[pages.count - 1].append(w); used += need
+            if used + need > cellsPerPage {
+                pages.append([])
+                used = 0
+            }
+            pages[pages.count - 1].append(w)
+            used += need
         }
         return pages.last?.isEmpty == true && pages.count > 1 ? Array(pages.dropLast()) : pages
     }
@@ -69,7 +87,9 @@ public enum DashboardLayout {
     public static func move(_ kind: WidgetKind, by offset: Int, in widgets: [DashboardWidget]) -> [DashboardWidget] {
         guard let i = widgets.firstIndex(where: { $0.kind == kind }) else { return widgets }
         let j = min(max(i + offset, 0), widgets.count - 1)
-        var copy = widgets; copy.insert(copy.remove(at: i), at: j); return copy
+        var copy = widgets
+        copy.insert(copy.remove(at: i), at: j)
+        return copy
     }
 }
 

@@ -7,7 +7,11 @@ import AgentClient
 /// versioned and never reads it. Usage numbers are not stored here (the service counts them) and blocklist entries
 /// carry no metadata, which keeps the object far below the 256 KiB limit.
 struct SettingsEnvelope: Codable {
-    struct CompactRule: Codable, Equatable { var created: Date; var modified: Date; var approved: Bool }
+    struct CompactRule: Codable, Equatable {
+        var created: Date
+        var modified: Date
+        var approved: Bool
+    }
     var schema = 1
     var settings: AppSettings
     var groups: [String: GroupMetadata]
@@ -24,7 +28,9 @@ extension RuleStore {
         Task { await flushOperations() }
     }
     func requireCompleteForReplacement() throws {
-        if isRemote && !partialBlocklists.isEmpty { throw StoreError.invalid("The service sent only part of its blocklists, so the whole configuration cannot be replaced from here.") }
+        if isRemote && !partialBlocklists.isEmpty {
+            throw StoreError.invalid("The service sent only part of its blocklists, so the whole configuration cannot be replaced from here.")
+        }
     }
 
     /// Sends queued operations in order, at most 5,000 per change. A conflict or rejection drops what is queued, reloads the
@@ -36,15 +42,20 @@ extension RuleStore {
     func flushOperations() async {
         while flushing { try? await Task.sleep(nanoseconds: 5_000_000) }
         guard let backend, !pendingOps.isEmpty else { return }
-        flushing = true; defer { flushing = false }
+        flushing = true
+        defer { flushing = false }
         while !pendingOps.isEmpty {
-            let batch = Array(pendingOps.prefix(5_000)); pendingOps.removeFirst(batch.count)
+            let batch = Array(pendingOps.prefix(5_000))
+            pendingOps.removeFirst(batch.count)
             do {
                 let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: batch))
                 knownRevision = result.revision
                 remoteEffectiveMode = result.effectiveMode
-                applyingRemote = true; activeProfileID = result.activeProfileID; applyingRemote = false
-                syncMessage = nil; lastChangeFailed = false
+                applyingRemote = true
+                activeProfileID = result.activeProfileID
+                applyingRemote = false
+                syncMessage = nil
+                lastChangeFailed = false
             } catch {
                 lastChangeFailed = true
                 pendingOps = []
@@ -67,11 +78,13 @@ extension RuleStore {
         let backup = snapshot()
         do {
             let snap: ConfigurationSnapshot
-            do { snap = try await backend.snapshot(includeBlocklistRules: true) }
-            catch AgentClientError.oversizedReply { snap = try await backend.snapshot(includeBlocklistRules: false) }
+            do { snap = try await backend.snapshot(includeBlocklistRules: true) } catch AgentClientError.oversizedReply {
+                snap = try await backend.snapshot(includeBlocklistRules: false)
+            }
             let settings = try await backend.settingsSnapshot()
             localBackup = backup
-            self.backend = backend; isRemote = true
+            self.backend = backend
+            isRemote = true
             applyConfiguration(snap)
             applySettings(settings)
             syncMessage = nil
@@ -86,23 +99,45 @@ extension RuleStore {
     }
     public func detach() {
         guard isRemote else { return }
-        settingsPushTask?.cancel(); settingsPushTask = nil; settingsEnvelopeUnreadable = false
-        let old = backend; Task { _ = try? await old?.unsubscribeFromChanges() }; old?.setChangeHandler(nil)
-        backend = nil; isRemote = false; pendingOps = []; remoteEffectiveMode = nil; partialBlocklists = [:]
-        pushActive = false; lastPushSequence = nil; activeProfileState = nil; networkStatus = nil; filterVerification = nil; trafficStatus = nil; subscriptions = []
+        settingsPushTask?.cancel()
+        settingsPushTask = nil
+        settingsEnvelopeUnreadable = false
+        let old = backend
+        Task { _ = try? await old?.unsubscribeFromChanges() }
+        old?.setChangeHandler(nil)
+        backend = nil
+        isRemote = false
+        pendingOps = []
+        remoteEffectiveMode = nil
+        partialBlocklists = [:]
+        pushActive = false
+        lastPushSequence = nil
+        activeProfileState = nil
+        networkStatus = nil
+        filterVerification = nil
+        trafficStatus = nil
+        subscriptions = []
         if let state = localBackup {
-            policy = state.configuration.policy; profiles = state.configuration.profiles
-            ruleMetadata = state.ruleMetadata; groupMetadata = state.groupMetadata; settings = state.settings
-            applyingRemote = true; activeProfileID = state.activeProfileID; applyingRemote = false
+            policy = state.configuration.policy
+            profiles = state.configuration.profiles
+            ruleMetadata = state.ruleMetadata
+            groupMetadata = state.groupMetadata
+            settings = state.settings
+            applyingRemote = true
+            activeProfileID = state.activeProfileID
+            applyingRemote = false
         }
         localBackup = nil
         syncMessage = nil
     }
 
     func applyConfiguration(_ snap: ConfigurationSnapshot) {
-        applyingRemote = true; defer { applyingRemote = false }
-        policy = snap.configuration.policy; profiles = snap.configuration.profiles
-        knownRevision = snap.revision; knownSettingsRevision = max(knownSettingsRevision, 0)
+        applyingRemote = true
+        defer { applyingRemote = false }
+        policy = snap.configuration.policy
+        profiles = snap.configuration.profiles
+        knownRevision = snap.revision
+        knownSettingsRevision = max(knownSettingsRevision, 0)
         remoteEffectiveMode = snap.effectiveMode
         activeProfileID = snap.activeProfileID
         partialBlocklists = snap.omittedRuleCounts.filter { $0.value > 0 }
@@ -110,20 +145,32 @@ extension RuleStore {
         ruleMetadata = ruleMetadata.filter { known.contains($0.key) }
         let groupIDs = Set(groups.map(\.id))
         groupMetadata = groupMetadata.filter { groupIDs.contains($0.key) }
-        for g in groups where groupMetadata[g.id] == nil { groupMetadata[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .subscribed : .local) }
-        for id in unapprovedWhenSeen where known.contains(id) { var m = ruleMetadata[id] ?? RuleMetadata(createdAt: now); m.approved = false; ruleMetadata[id] = m; unapprovedWhenSeen.remove(id) }
+        for g in groups where groupMetadata[g.id] == nil {
+            groupMetadata[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .subscribed : .local)
+        }
+        for id in unapprovedWhenSeen where known.contains(id) {
+            var m = ruleMetadata[id] ?? RuleMetadata(createdAt: now)
+            m.approved = false
+            ruleMetadata[id] = m
+            unapprovedWhenSeen.remove(id)
+        }
     }
     static func decodeEnvelope(_ data: Data) throws -> SettingsEnvelope {
-        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
         return try d.decode(SettingsEnvelope.self, from: data)
     }
-    static let unreadableSettingsMessage = "The service holds settings this version of OpenConnection cannot read, so they were left as they are. "
+    static let unreadableSettingsMessage =
+        "The service holds settings this version of OpenConnection cannot read, so they were left as they are. "
         + "Settings changed here are not sent to the service."
     /// The service has never stored settings (an empty object, or nothing).
     static func isEmptySettings(_ data: Data) -> Bool { data.isEmpty || data == Data("{}".utf8) }
     func applySettings(_ snap: SettingsSnapshot) {
         knownSettingsRevision = snap.revision
-        if Self.isEmptySettings(snap.data) { settingsEnvelopeUnreadable = false; return }
+        if Self.isEmptySettings(snap.data) {
+            settingsEnvelopeUnreadable = false
+            return
+        }
         guard let envelope = try? Self.decodeEnvelope(snap.data) else {
             // Written by another version. Pushing the local copy would replace it, so settings stay local until detach.
             settingsEnvelopeUnreadable = true
@@ -131,12 +178,15 @@ extension RuleStore {
             return
         }
         settingsEnvelopeUnreadable = false
-        applyingRemote = true; defer { applyingRemote = false }
+        applyingRemote = true
+        defer { applyingRemote = false }
         settings = envelope.settings
         for (id, meta) in envelope.groups where groups.contains(where: { $0.id == id }) { groupMetadata[id] = meta }
         for (id, meta) in envelope.rules where rule(id) != nil {
             var m = ruleMetadata[id] ?? RuleMetadata(createdAt: meta.created)
-            m.createdAt = meta.created; m.modifiedAt = meta.modified; m.approved = meta.approved
+            m.createdAt = meta.created
+            m.modifiedAt = meta.modified
+            m.approved = meta.approved
             ruleMetadata[id] = m
         }
     }
@@ -144,8 +194,9 @@ extension RuleStore {
         guard let backend else { return }
         do {
             let snap: ConfigurationSnapshot
-            do { snap = try await backend.snapshot(includeBlocklistRules: partialBlocklists.isEmpty) }
-            catch AgentClientError.oversizedReply { snap = try await backend.snapshot(includeBlocklistRules: false) }
+            do { snap = try await backend.snapshot(includeBlocklistRules: partialBlocklists.isEmpty) } catch AgentClientError.oversizedReply {
+                snap = try await backend.snapshot(includeBlocklistRules: false)
+            }
             applyConfiguration(snap)
         } catch { syncMessage = "Could not reload the service configuration: \(error)" }
     }
@@ -154,20 +205,25 @@ extension RuleStore {
 
     /// Sends the profile choice through `setActiveProfile`. A refusal puts the service's profile back and says why.
     func requestRemoteActiveProfile(_ id: String?) {
-        profileRequestID += 1; let ticket = profileRequestID
+        profileRequestID += 1
+        let ticket = profileRequestID
         profileTask = Task {
             await flushOperations()
             guard let backend, ticket == profileRequestID else { return }
             do {
                 let state = try await backend.setActiveProfile(id)
                 guard ticket == profileRequestID else { return }
-                activeProfileState = state; syncMessage = nil
-                await reloadConfiguration()   // the profile's operation mode is part of the effective mode
+                activeProfileState = state
+                syncMessage = nil
+                await reloadConfiguration()  // the profile's operation mode is part of the effective mode
             } catch {
                 guard ticket == profileRequestID else { return }
                 syncMessage = Self.describeSync(error)
                 if let state = try? await backend.activeProfile() {
-                    activeProfileState = state; applyingRemote = true; activeProfileID = state.profileID; applyingRemote = false
+                    activeProfileState = state
+                    applyingRemote = true
+                    activeProfileID = state.profileID
+                    applyingRemote = false
                 }
             }
         }
@@ -175,7 +231,12 @@ extension RuleStore {
     /// Reads the service's status endpoints. A missing one only leaves its part empty.
     public func refreshStatus() async {
         guard let backend else { return }
-        if let s = try? await backend.activeProfile() { activeProfileState = s; applyingRemote = true; activeProfileID = s.profileID; applyingRemote = false }
+        if let s = try? await backend.activeProfile() {
+            activeProfileState = s
+            applyingRemote = true
+            activeProfileID = s.profileID
+            applyingRemote = false
+        }
         networkStatus = try? await backend.networkStatus()
         filterVerification = try? await backend.filterVerification()
         trafficStatus = try? await backend.trafficStatus()
@@ -194,33 +255,58 @@ extension RuleStore {
     }
     public func removeCodeRequirement(key: String) async {
         guard let backend else { return }
-        do { codeRequirements = try await backend.removeCodeRequirement(key: key); syncMessage = nil } catch { syncMessage = Self.describeSync(error) }
+        do {
+            codeRequirements = try await backend.removeCodeRequirement(key: key)
+            syncMessage = nil
+        } catch { syncMessage = Self.describeSync(error) }
     }
     public func refreshLogCategories() async {
         guard let backend else { return }
-        do { logCategories = try await backend.logCategories(); syncMessage = nil } catch { syncMessage = Self.describeSync(error) }
+        do {
+            logCategories = try await backend.logCategories()
+            syncMessage = nil
+        } catch { syncMessage = Self.describeSync(error) }
     }
     public func setLogCategory(_ name: String, level: LogLevel) async {
         guard let backend else { return }
-        do { logCategories = try await backend.setLogCategory(name: name, level: level); syncMessage = nil } catch { syncMessage = Self.describeSync(error) }
+        do {
+            logCategories = try await backend.setLogCategory(name: name, level: level)
+            syncMessage = nil
+        } catch { syncMessage = Self.describeSync(error) }
     }
     /// Rewrites the service's encrypted files under a new key identifier. Administrator only. Queued edits go first.
     @discardableResult public func recryptConfiguration(newKeyIdentifier: String) async -> RecryptResult? {
-        guard let backend else { syncMessage = "Connect the policy service first."; return nil }
+        guard let backend else {
+            syncMessage = "Connect the policy service first."
+            return nil
+        }
         await flushRemote()
         do {
             let r = try await backend.recryptConfiguration(expectedRevision: knownRevision, newKeyIdentifier: newKeyIdentifier)
-            knownRevision = r.revision; knownSettingsRevision = r.settingsRevision; lastRecrypt = r; syncMessage = nil
+            knownRevision = r.revision
+            knownSettingsRevision = r.settingsRevision
+            lastRecrypt = r
+            syncMessage = nil
             return r
-        } catch { syncMessage = Self.describeSync(error); await reloadConfiguration(); return nil }
+        } catch {
+            syncMessage = Self.describeSync(error)
+            await reloadConfiguration()
+            return nil
+        }
     }
 
     /// Subscribes to pushed hints. Polling continues at a lower rate, because hints can be lost.
     func startPush() async {
         guard let backend else { return }
         backend.setChangeHandler { [weak self] note in Task { @MainActor in await self?.handleChange(note) } }
-        do { let first = try await backend.subscribeToChanges(); lastPushSequence = first.sequence; pushActive = true }
-        catch { pushActive = false; backend.setChangeHandler(nil) }
+        do {
+            let first = try await backend.subscribeToChanges()
+            lastPushSequence = first.sequence
+            pushActive = true
+        } catch {
+            pushActive = false
+            backend.setChangeHandler(nil)
+        }
     }
     /// A pushed change hint: re-read only what the kinds name. A gap in the sequence means a hint was lost, so everything is re-read.
     public func handleChange(_ note: ChangeNotification) async {
@@ -230,8 +316,17 @@ extension RuleStore {
         let kinds = gap ? Set(ChangeKind.allCases) : Set(note.kinds)
         if kinds.contains(.configuration) || kinds.contains(.activeProfile), pendingOps.isEmpty, !flushing { await reloadConfiguration() }
         if kinds.contains(.configuration) || kinds.contains(.activeProfile) { scheduleRevisionCheck() }
-        if kinds.contains(.settings), settingsPushTask == nil, !settingsPushInFlight, let snap = try? await backend.settingsSnapshot(), snap.revision != knownSettingsRevision { applySettings(snap) }
-        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile() { activeProfileState = s; applyingRemote = true; activeProfileID = s.profileID; applyingRemote = false }
+        if kinds.contains(.settings), settingsPushTask == nil, !settingsPushInFlight, let snap = try? await backend.settingsSnapshot(),
+            snap.revision != knownSettingsRevision
+        {
+            applySettings(snap)
+        }
+        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile() {
+            activeProfileState = s
+            applyingRemote = true
+            activeProfileID = s.profileID
+            applyingRemote = false
+        }
         if kinds.contains(.subscriptions) { subscriptions = (try? await backend.subscriptions()) ?? subscriptions }
         if kinds.contains(.network) { networkStatus = try? await backend.networkStatus() }
         if kinds.contains(.filterVerification) { filterVerification = try? await backend.filterVerification() }
@@ -259,7 +354,10 @@ extension RuleStore {
             let revs = try await backend.revisions()
             if revs.revision != knownRevision { await reloadConfiguration() }
             if revs.settingsRevision != knownSettingsRevision, settingsPushTask == nil { applySettings(try await backend.settingsSnapshot()) }
-            if pollCounter % 3 == 1 || pushActive { applyUsage(try await backend.ruleUsage()); await refreshStatus() }
+            if pollCounter % 3 == 1 || pushActive {
+                applyUsage(try await backend.ruleUsage())
+                await refreshStatus()
+            }
         } catch { syncMessage = "Lost contact with the service: \(error)" }
     }
     /// Service-counted usage replaces the local counters, so "last used" reflects real decisions.
@@ -286,7 +384,8 @@ extension RuleStore {
     }
     /// Sends settings and metadata to the service now, replacing any scheduled push. On a revision conflict the service's copy wins.
     public func pushSettingsNow() async {
-        settingsPushTask?.cancel(); settingsPushTask = nil
+        settingsPushTask?.cancel()
+        settingsPushTask = nil
         await performSettingsPush()
     }
     /// The push itself. It must not cancel `settingsPushTask`: the scheduled push runs inside that task, and cancelling it
@@ -294,13 +393,16 @@ extension RuleStore {
     private func performSettingsPush() async {
         guard let backend, !settingsEnvelopeUnreadable else { return }
         while settingsPushInFlight { try? await Task.sleep(nanoseconds: 5_000_000) }
-        settingsPushInFlight = true; defer { settingsPushInFlight = false }
+        settingsPushInFlight = true
+        defer { settingsPushInFlight = false }
         var compact: [String: SettingsEnvelope.CompactRule] = [:]
         let blockIDs = Set(blocklists.map(\.id))
         let blockRules = Set(policy.rules.filter { $0.groupID.map(blockIDs.contains) ?? false }.map(\.id))
         for (id, m) in ruleMetadata where !blockRules.contains(id) { compact[id] = .init(created: m.createdAt, modified: m.modifiedAt, approved: m.approved) }
         let envelope = SettingsEnvelope(settings: settings, groups: groupMetadata, rules: compact)
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601; encoder.outputFormatting = [.sortedKeys]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
         do {
             let data = try encoder.encode(envelope)
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownSettingsRevision, data: data))
@@ -312,7 +414,9 @@ extension RuleStore {
                 if let snap = try? await backend.settingsSnapshot() { applySettings(snap) }
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
-            } else { syncMessage = "Settings were not saved: \(Self.describeSync(error))" }
+            } else {
+                syncMessage = "Settings were not saved: \(Self.describeSync(error))"
+            }
         }
     }
 }

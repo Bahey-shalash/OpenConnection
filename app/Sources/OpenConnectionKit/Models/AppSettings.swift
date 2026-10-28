@@ -2,64 +2,150 @@ import Foundation
 import Darwin
 import PolicyCore
 
-public enum RatesDisplay: String, Codable, CaseIterable, Identifiable, Sendable { case always, automatic, never; public var id: String { rawValue } }
-public enum RateUnit: String, Codable, CaseIterable, Identifiable, Sendable { case bytes, bits; public var id: String { rawValue } }
-public enum MeterStyle: String, Codable, CaseIterable, Identifiable, Sendable { case history, rate; public var id: String { rawValue } }
+public enum RatesDisplay: String, Codable, CaseIterable, Identifiable, Sendable {
+    case always, automatic, never
+    public var id: String { rawValue }
+}
+public enum RateUnit: String, Codable, CaseIterable, Identifiable, Sendable {
+    case bytes, bits
+    public var id: String { rawValue }
+}
+public enum MeterStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case history, rate
+    public var id: String { rawValue }
+}
 /// What the menu bar item shows: the two-line rates with level meters (as in the reference), or the shield symbol.
-public enum MenuBarStyle: String, Codable, CaseIterable, Identifiable, Sendable { case rates, symbol; public var id: String { rawValue } }
-public enum TimeoutAction: String, Codable, CaseIterable, Identifiable, Sendable { case allow, deny, cancel; public var id: String { rawValue } }
+public enum MenuBarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case rates, symbol
+    public var id: String { rawValue }
+}
+public enum TimeoutAction: String, Codable, CaseIterable, Identifiable, Sendable {
+    case allow, deny, cancel
+    public var id: String { rawValue }
+}
 /// The clone package's vendor-order lifetime menu is used as it is. Our own wording and the saved form live here.
 extension LifetimeOption: @retroactive Identifiable {
     public var id: Int { menuTag }
     /// Our own menu wording (the catalog translates it).
     public var appTitle: String {
         switch self {
-        case .forever: tr("Forever"); case .untilQuit: tr("Until quit"); case .untilLogout: tr("Until logout"); case .untilRestart: tr("Until restart"); case .once: tr("Once")
+        case .forever: tr("Forever")
+        case .untilQuit: tr("Until quit")
+        case .untilLogout: tr("Until logout")
+        case .untilRestart: tr("Until restart")
+        case .once: tr("Once")
         case .duration(let s):
             switch s {
-            case LifetimeDuration.oneMinute: tr("For 1 minute"); case LifetimeDuration.tenMinutes: tr("For 10 minutes"); case LifetimeDuration.twoHours: tr("For 2 hours")
-            case LifetimeDuration.oneDay: tr("For 1 day"); case LifetimeDuration.sevenDays: tr("For 7 days"); case LifetimeDuration.thirtyDays: tr("For 30 days")
+            case LifetimeDuration.oneMinute: tr("For 1 minute")
+            case LifetimeDuration.tenMinutes: tr("For 10 minutes")
+            case LifetimeDuration.twoHours: tr("For 2 hours")
+            case LifetimeDuration.oneDay: tr("For 1 day")
+            case LifetimeDuration.sevenDays: tr("For 7 days")
+            case LifetimeDuration.thirtyDays: tr("For 30 days")
             default: tr("For \(Int(s)) seconds")
             }
         }
     }
     /// Seconds for date-bounded choices.
-    var interval: TimeInterval? { if case .duration(let s) = self { return s }; return nil }
+    var interval: TimeInterval? {
+        if case .duration(let s) = self { return s }
+        return nil
+    }
     /// Settings saved before the clone package's menu existed named the options by words.
     static func legacy(_ name: String) -> LifetimeOption? {
-        ["once": .once, "oneMinute": .duration(60), "tenMinutes": .duration(600), "twoHours": .duration(7200), "oneDay": .duration(86_400), "sevenDays": .duration(604_800),
-         "thirtyDays": .duration(2_592_000), "untilQuit": .untilQuit, "untilLogout": .untilLogout, "untilRestart": .untilRestart, "forever": .forever][name]
+        [
+            "once": .once, "oneMinute": .duration(60), "tenMinutes": .duration(600), "twoHours": .duration(7200), "oneDay": .duration(86_400),
+            "sevenDays": .duration(604_800),
+            "thirtyDays": .duration(2_592_000), "untilQuit": .untilQuit, "untilLogout": .untilLogout, "untilRestart": .untilRestart, "forever": .forever
+        ][name]
     }
 }
 public enum AlertScopeKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case host, domain, subnet, anyServer, port, localNetwork
     public var id: String { rawValue }
-    var title: String { switch self { case .host: tr("Host"); case .domain: tr("Domain"); case .subnet: tr("Subnet"); case .anyServer: tr("Any server"); case .port: tr("Port only"); case .localNetwork: tr("Local network") } }
+    var title: String {
+        switch self {
+        case .host: tr("Host")
+        case .domain: tr("Domain")
+        case .subnet: tr("Subnet")
+        case .anyServer: tr("Any server")
+        case .port: tr("Port only")
+        case .localNetwork: tr("Local network")
+        }
+    }
 }
 public enum PortDetail: String, Codable, CaseIterable, Identifiable, Sendable {
     case anyPortAndProtocol, specificPortAnyProtocol, specificPortAndProtocol
     public var id: String { rawValue }
-    var title: String { switch self { case .anyPortAndProtocol: tr("Any port and protocol"); case .specificPortAnyProtocol: tr("Specific port, any protocol"); case .specificPortAndProtocol: tr("Specific port and protocol") } }
+    var title: String {
+        switch self {
+        case .anyPortAndProtocol: tr("Any port and protocol")
+        case .specificPortAnyProtocol: tr("Specific port, any protocol")
+        case .specificPortAndProtocol: tr("Specific port and protocol")
+        }
+    }
 }
-public enum UnknownNetworkAction: String, Codable, CaseIterable, Identifiable, Sendable { case ask, deactivate, nothing, activate; public var id: String { rawValue } }
+public enum UnknownNetworkAction: String, Codable, CaseIterable, Identifiable, Sendable {
+    case ask, deactivate, nothing, activate
+    public var id: String { rawValue }
+}
 public enum DNSProtocolChoice: String, Codable, CaseIterable, Identifiable, Sendable {
     case https, tls, quic, udp, tcp
     public var id: String { rawValue }
-    var title: String { switch self { case .https: tr("DNS over HTTPS (DoH)"); case .tls: tr("DNS over TLS (DoT)"); case .quic: tr("DNS over QUIC (DoQ)"); case .udp: tr("DNS over UDP (Do53)"); case .tcp: tr("DNS over TCP (Do53)") } }
-    var short: String { switch self { case .https: tr("HTTPS"); case .tls: tr("TLS"); case .quic: tr("QUIC"); case .udp: tr("UDP"); case .tcp: tr("TCP") } }
+    var title: String {
+        switch self {
+        case .https: tr("DNS over HTTPS (DoH)")
+        case .tls: tr("DNS over TLS (DoT)")
+        case .quic: tr("DNS over QUIC (DoQ)")
+        case .udp: tr("DNS over UDP (Do53)")
+        case .tcp: tr("DNS over TCP (Do53)")
+        }
+    }
+    var short: String {
+        switch self {
+        case .https: tr("HTTPS")
+        case .tls: tr("TLS")
+        case .quic: tr("QUIC")
+        case .udp: tr("UDP")
+        case .tcp: tr("TCP")
+        }
+    }
     var isEncrypted: Bool { self != .udp && self != .tcp }
-    var defaultPort: UInt16 { switch self { case .https: 443; case .tls, .quic: 853; case .udp, .tcp: 53 } }
+    var defaultPort: UInt16 {
+        switch self {
+        case .https: 443
+        case .tls, .quic: 853
+        case .udp, .tcp: 53
+        }
+    }
 }
-public enum UpdateChannel: String, Codable, CaseIterable, Identifiable, Sendable { case release, beta; public var id: String { rawValue } }
+public enum UpdateChannel: String, Codable, CaseIterable, Identifiable, Sendable {
+    case release, beta
+    public var id: String { rawValue }
+}
 public enum MonitorHierarchy: String, Codable, CaseIterable, Identifiable, Sendable {
     case process, domain, host
     public var id: String { rawValue }
-    var title: String { switch self { case .process: tr("By application"); case .domain: tr("By registrable domain"); case .host: tr("By host") } }
+    var title: String {
+        switch self {
+        case .process: tr("By application")
+        case .domain: tr("By registrable domain")
+        case .host: tr("By host")
+        }
+    }
 }
 public enum MonitorSort: String, Codable, CaseIterable, Identifiable, Sendable {
     case traffic, name, lastActivity, connections, denied
     public var id: String { rawValue }
-    var title: String { switch self { case .traffic: tr("Traffic volume"); case .name: tr("Name"); case .lastActivity: tr("Last activity"); case .connections: tr("Number of connections"); case .denied: tr("Denied connections") } }
+    var title: String {
+        switch self {
+        case .traffic: tr("Traffic volume")
+        case .name: tr("Name")
+        case .lastActivity: tr("Last activity")
+        case .connections: tr("Number of connections")
+        case .denied: tr("Denied connections")
+        }
+    }
 }
 public enum MonitorUserScope: String, Codable, CaseIterable, Identifiable, Sendable {
     case own, all
@@ -69,8 +155,22 @@ public enum MonitorUserScope: String, Codable, CaseIterable, Identifiable, Senda
 public enum MonitorRange: String, Codable, CaseIterable, Identifiable, Sendable {
     case fiveMinutes, hour, day, all
     public var id: String { rawValue }
-    var title: String { switch self { case .fiveMinutes: tr("Last 5 minutes"); case .hour: tr("Last hour"); case .day: tr("Last 24 hours"); case .all: tr("All retained") } }
-    var seconds: TimeInterval? { switch self { case .fiveMinutes: 300; case .hour: 3600; case .day: 86_400; case .all: nil } }
+    var title: String {
+        switch self {
+        case .fiveMinutes: tr("Last 5 minutes")
+        case .hour: tr("Last hour")
+        case .day: tr("Last 24 hours")
+        case .all: tr("All retained")
+        }
+    }
+    var seconds: TimeInterval? {
+        switch self {
+        case .fiveMinutes: 300
+        case .hour: 3600
+        case .day: 86_400
+        case .all: nil
+        }
+    }
 }
 
 /// All panes' state. Each pane is its own value so views bind to one slice.
@@ -130,7 +230,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
             widgets = try c.decodeIfPresent([DashboardWidget].self, forKey: .widgets) ?? DashboardWidget.defaultArrangement
             menuBarStyle = try c.decodeIfPresent(MenuBarStyle.self, forKey: .menuBarStyle) ?? .rates
         }
-        enum Keys: String, CodingKey { case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, ratesAboveChart, rateUnit, meterStyle, recentlyDeniedExpanded, widgets, menuBarStyle }
+        enum Keys: String, CodingKey {
+            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, ratesAboveChart, rateUnit, meterStyle, recentlyDeniedExpanded, widgets,
+                menuBarStyle
+        }
     }
     public struct Alert: Codable, Equatable, Sendable {
         public var confirmWithReturnAndEscape = true
@@ -152,8 +255,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
             timeoutEnabled = try c.decodeIfPresent(Bool.self, forKey: .timeoutEnabled) ?? false
             timeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .timeoutSeconds) ?? 30
             timeoutAction = try c.decodeIfPresent(TimeoutAction.self, forKey: .timeoutAction) ?? .deny
-            if let tag = try c.decodeIfPresent(Int.self, forKey: .defaultLifetimeTag), let o = LifetimeOption(menuTag: tag) { defaultLifetime = o }
-            else if let name = try c.decodeIfPresent(String.self, forKey: .defaultLifetime), let o = LifetimeOption.legacy(name) { defaultLifetime = o }
+            if let tag = try c.decodeIfPresent(Int.self, forKey: .defaultLifetimeTag), let o = LifetimeOption(menuTag: tag) {
+                defaultLifetime = o
+            } else if let name = try c.decodeIfPresent(String.self, forKey: .defaultLifetime), let o = LifetimeOption.legacy(name) {
+                defaultLifetime = o
+            }
             defaultScope = try c.decodeIfPresent(AlertScopeKind.self, forKey: .defaultScope) ?? .host
             portDetail = try c.decodeIfPresent(PortDetail.self, forKey: .portDetail) ?? .anyPortAndProtocol
             alwaysShowPortDetails = try c.decodeIfPresent(Bool.self, forKey: .alwaysShowPortDetails) ?? false
@@ -163,14 +269,22 @@ public struct AppSettings: Codable, Equatable, Sendable {
         }
         public func encode(to e: Encoder) throws {
             var c = e.container(keyedBy: Keys.self)
-            try c.encode(confirmWithReturnAndEscape, forKey: .confirmWithReturnAndEscape); try c.encode(timeoutEnabled, forKey: .timeoutEnabled)
-            try c.encode(timeoutSeconds, forKey: .timeoutSeconds); try c.encode(timeoutAction, forKey: .timeoutAction)
-            try c.encode(defaultLifetime.menuTag, forKey: .defaultLifetimeTag)   // the vendor's own menu tag
-            try c.encode(defaultScope, forKey: .defaultScope); try c.encode(portDetail, forKey: .portDetail)
-            try c.encode(alwaysShowPortDetails, forKey: .alwaysShowPortDetails); try c.encode(restrictToActiveProfile, forKey: .restrictToActiveProfile)
-            try c.encode(warnOnDeny, forKey: .warnOnDeny); try c.encode(preferPathBasedRules, forKey: .preferPathBasedRules)
+            try c.encode(confirmWithReturnAndEscape, forKey: .confirmWithReturnAndEscape)
+            try c.encode(timeoutEnabled, forKey: .timeoutEnabled)
+            try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+            try c.encode(timeoutAction, forKey: .timeoutAction)
+            try c.encode(defaultLifetime.menuTag, forKey: .defaultLifetimeTag)  // the vendor's own menu tag
+            try c.encode(defaultScope, forKey: .defaultScope)
+            try c.encode(portDetail, forKey: .portDetail)
+            try c.encode(alwaysShowPortDetails, forKey: .alwaysShowPortDetails)
+            try c.encode(restrictToActiveProfile, forKey: .restrictToActiveProfile)
+            try c.encode(warnOnDeny, forKey: .warnOnDeny)
+            try c.encode(preferPathBasedRules, forKey: .preferPathBasedRules)
         }
-        enum Keys: String, CodingKey { case confirmWithReturnAndEscape, timeoutEnabled, timeoutSeconds, timeoutAction, defaultLifetime, defaultLifetimeTag, defaultScope, portDetail, alwaysShowPortDetails, restrictToActiveProfile, warnOnDeny, preferPathBasedRules }
+        enum Keys: String, CodingKey {
+            case confirmWithReturnAndEscape, timeoutEnabled, timeoutSeconds, timeoutAction, defaultLifetime, defaultLifetimeTag, defaultScope, portDetail,
+                alwaysShowPortDetails, restrictToActiveProfile, warnOnDeny, preferPathBasedRules
+        }
     }
     public struct Monitor: Codable, Equatable, Sendable {
         public var includeLocalNetwork = true
@@ -203,13 +317,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
             recordDestinations = try c.decodeIfPresent(Bool.self, forKey: .recordDestinations) ?? true
             myLocation = try c.decodeIfPresent(ManualLocation.self, forKey: .myLocation).flatMap { $0.isValid ? $0 : nil }
         }
-        enum Keys: String, CodingKey { case includeLocalNetwork, includeExtensionTraffic, hierarchy, range, additionalLocalRanges, floatOnTop, refreshSeconds, sort, showLog, userScope, recordDestinations, myLocation }
+        enum Keys: String, CodingKey {
+            case includeLocalNetwork, includeExtensionTraffic, hierarchy, range, additionalLocalRanges, floatOnTop, refreshSeconds, sort, showLog, userScope,
+                recordDestinations, myLocation
+        }
     }
     public struct ManualLocation: Codable, Equatable, Sendable {
         public var latitude: Double
         public var longitude: Double
         public var name: String
-        public init(latitude: Double, longitude: Double, name: String) { self.latitude = latitude; self.longitude = longitude; self.name = name }
+        public init(latitude: Double, longitude: Double, name: String) {
+            self.latitude = latitude
+            self.longitude = longitude
+            self.name = name
+        }
         public var isValid: Bool { (-90...90).contains(latitude) && (-180...180).contains(longitude) && latitude.isFinite && longitude.isFinite }
     }
     public struct Profiles: Codable, Equatable, Sendable {
@@ -285,10 +406,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Keys.self)
         func get<T: Decodable>(_ key: Keys, _ fallback: T) throws -> T { try c.decodeIfPresent(T.self, forKey: key) ?? fallback }
-        general = try get(.general, General()); controlCenter = try get(.controlCenter, ControlCenter()); alert = try get(.alert, Alert())
-        monitor = try get(.monitor, Monitor()); profiles = try get(.profiles, Profiles()); security = try get(.security, Security())
-        dns = try get(.dns, DNSSettings()); notifications = try get(.notifications, Notifications()); update = try get(.update, Update())
-        advanced = try get(.advanced, Advanced()); hotKeys = try get(.hotKeys, HotKeys())
+        general = try get(.general, General())
+        controlCenter = try get(.controlCenter, ControlCenter())
+        alert = try get(.alert, Alert())
+        monitor = try get(.monitor, Monitor())
+        profiles = try get(.profiles, Profiles())
+        security = try get(.security, Security())
+        dns = try get(.dns, DNSSettings())
+        notifications = try get(.notifications, Notifications())
+        update = try get(.update, Update())
+        advanced = try get(.advanced, Advanced())
+        hotKeys = try get(.hotKeys, HotKeys())
         dnsProxy = try c.decodeIfPresent(String.self, forKey: .dnsProxy)
     }
     enum Keys: String, CodingKey { case general, controlCenter, alert, monitor, profiles, security, dns, notifications, update, advanced, hotKeys, dnsProxy }
@@ -304,7 +432,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return isIP(t, maxPrefix: 0)
     }
     private static func isIP(_ s: String, maxPrefix: Int) -> Bool {
-        var v4 = in_addr(), v6 = in6_addr()
+        var v4 = in_addr()
+        var v6 = in6_addr()
         if inet_pton(AF_INET, s, &v4) == 1 { return maxPrefix <= 32 }
         if inet_pton(AF_INET6, s, &v6) == 1 { return maxPrefix <= 128 }
         return false
@@ -313,7 +442,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
 // MARK: DNS
 public struct DNSResolverChoice: Codable, Equatable, Sendable {
-    public var preset: String?       // nil means custom
+    public var preset: String?  // nil means custom
     public var dnsProtocol: DNSProtocolChoice = .https
     public var host = ""
     public var port: UInt16?
@@ -321,8 +450,17 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
     public var url = ""
     /// Numeric address used to reach a resolver configured by name, so the first lookup does not need DNS. Optional.
     public var bootstrapAddress: String?
-    public init(preset: String? = nil, dnsProtocol: DNSProtocolChoice = .https, host: String = "", port: UInt16? = nil, spkiBase64: String = "", url: String = "", bootstrapAddress: String? = nil) {
-        self.preset = preset; self.dnsProtocol = dnsProtocol; self.host = host; self.port = port; self.spkiBase64 = spkiBase64; self.url = url; self.bootstrapAddress = bootstrapAddress
+    public init(
+        preset: String? = nil, dnsProtocol: DNSProtocolChoice = .https, host: String = "", port: UInt16? = nil, spkiBase64: String = "", url: String = "",
+        bootstrapAddress: String? = nil
+    ) {
+        self.preset = preset
+        self.dnsProtocol = dnsProtocol
+        self.host = host
+        self.port = port
+        self.spkiBase64 = spkiBase64
+        self.url = url
+        self.bootstrapAddress = bootstrapAddress
     }
     /// The server name that encrypted transports authenticate: the configured host when it is a name, nil for numeric hosts.
     public var serverName: String? {
@@ -342,52 +480,83 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
             return out
         }
         let h = host.trimmingCharacters(in: .whitespaces)
-        if h.isEmpty { out.append("Enter the server host.") }
-        else if h.contains("/") || h.contains(" ") { out.append("Host must be a name or address only.") }
+        if h.isEmpty { out.append("Enter the server host.") } else if h.contains("/") || h.contains(" ") { out.append("Host must be a name or address only.") }
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty {
-            if !IPAddressText.isIP(b) { out.append("The bootstrap address must be a numeric IP address.") }
-            else if IPAddressText.isIP(h) { out.append("A bootstrap address is only for resolvers given by name.") }
+            if !IPAddressText.isIP(b) {
+                out.append("The bootstrap address must be a numeric IP address.")
+            } else if IPAddressText.isIP(h) {
+                out.append("A bootstrap address is only for resolvers given by name.")
+            }
         }
         if let port, port == 0 { out.append("Port must be 1-65535.") }
         let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
         if !pin.isEmpty {
-            if let data = Data(base64Encoded: pin) { if data.count != 32 { out.append("SPKI pin must be a base64 SHA-256 hash (32 bytes).") } }
-            else { out.append("SPKI pin is not valid base64.") }
+            if let data = Data(base64Encoded: pin) {
+                if data.count != 32 { out.append("SPKI pin must be a base64 SHA-256 hash (32 bytes).") }
+            } else {
+                out.append("SPKI pin is not valid base64.")
+            }
             if !dnsProtocol.isEncrypted { out.append("A pin only applies to encrypted protocols.") }
         }
         if dnsProtocol == .https {
             let u = url.trimmingCharacters(in: .whitespaces)
-            if u.isEmpty { out.append("Enter the DoH URL.") }
-            else if (try? BlocklistParser.validateSubscriptionURL(u)) == nil { out.append("The DoH URL must use HTTPS and carry no credentials or fragment.") }
+            if u.isEmpty {
+                out.append("Enter the DoH URL.")
+            } else if (try? BlocklistParser.validateSubscriptionURL(u)) == nil {
+                out.append("The DoH URL must use HTTPS and carry no credentials or fragment.")
+            }
         }
         return out
     }
     public var displayName: String { preset ?? (host.isEmpty ? "Custom" : host) }
 }
-public struct DNSPreset: Sendable { public let name: String; public let jurisdiction: String; public let host: String; public let dohURL: String; public let protocols: [DNSProtocolChoice]; public let bootstrap: String? }
+public struct DNSPreset: Sendable {
+    public let name: String
+    public let jurisdiction: String
+    public let host: String
+    public let dohURL: String
+    public let protocols: [DNSProtocolChoice]
+    public let bootstrap: String?
+}
 public enum DNSPresets {
     /// Public resolvers by their published endpoints. Users should check each provider's own documentation.
     public static let all: [DNSPreset] = [
-        DNSPreset(name: "Cloudflare", jurisdiction: "Global", host: "one.one.one.one", dohURL: "https://cloudflare-dns.com/dns-query", protocols: [.https, .tls, .quic], bootstrap: "1.1.1.1"),
-        DNSPreset(name: "Quad9", jurisdiction: "Switzerland", host: "dns.quad9.net", dohURL: "https://dns.quad9.net/dns-query", protocols: [.https, .tls, .quic], bootstrap: "9.9.9.9"),
-        DNSPreset(name: "Google", jurisdiction: "Global", host: "dns.google", dohURL: "https://dns.google/dns-query", protocols: [.https, .tls], bootstrap: "8.8.8.8"),
-        DNSPreset(name: "AdGuard", jurisdiction: "Cyprus", host: "dns.adguard-dns.com", dohURL: "https://dns.adguard-dns.com/dns-query", protocols: [.https, .tls, .quic], bootstrap: "94.140.14.14"),
-        DNSPreset(name: "Mullvad", jurisdiction: "Sweden", host: "dns.mullvad.net", dohURL: "https://dns.mullvad.net/dns-query", protocols: [.https, .tls], bootstrap: "194.242.2.2")
+        DNSPreset(
+            name: "Cloudflare", jurisdiction: "Global", host: "one.one.one.one", dohURL: "https://cloudflare-dns.com/dns-query",
+            protocols: [.https, .tls, .quic], bootstrap: "1.1.1.1"),
+        DNSPreset(
+            name: "Quad9", jurisdiction: "Switzerland", host: "dns.quad9.net", dohURL: "https://dns.quad9.net/dns-query", protocols: [.https, .tls, .quic],
+            bootstrap: "9.9.9.9"),
+        DNSPreset(
+            name: "Google", jurisdiction: "Global", host: "dns.google", dohURL: "https://dns.google/dns-query", protocols: [.https, .tls], bootstrap: "8.8.8.8"),
+        DNSPreset(
+            name: "AdGuard", jurisdiction: "Cyprus", host: "dns.adguard-dns.com", dohURL: "https://dns.adguard-dns.com/dns-query",
+            protocols: [.https, .tls, .quic], bootstrap: "94.140.14.14"),
+        DNSPreset(
+            name: "Mullvad", jurisdiction: "Sweden", host: "dns.mullvad.net", dohURL: "https://dns.mullvad.net/dns-query", protocols: [.https, .tls],
+            bootstrap: "194.242.2.2")
     ]
 }
 /// One domain that skips encrypted DNS. `profileID == nil` is "Effective in All Profiles".
 public struct DNSException: Codable, Equatable, Identifiable, Sendable {
     public var id = UUID().uuidString
     public var domain: String
-    public var plainServer: String   // optional unencrypted server IP; empty = system DNS
+    public var plainServer: String  // optional unencrypted server IP; empty = system DNS
     public var profileID: String?
-    public init(domain: String, plainServer: String = "", profileID: String? = nil) { self.domain = domain; self.plainServer = plainServer; self.profileID = profileID }
+    public init(domain: String, plainServer: String = "", profileID: String? = nil) {
+        self.domain = domain
+        self.plainServer = plainServer
+        self.profileID = profileID
+    }
 }
 /// A profile's own resolvers, used while that profile is active.
 public struct DNSProfileResolver: Codable, Equatable, Sendable {
     public var primary: DNSResolverChoice
     public var secondary: DNSResolverChoice?
-    public init(primary: DNSResolverChoice, secondary: DNSResolverChoice? = nil) { self.primary = primary; self.secondary = secondary }
+    public init(primary: DNSResolverChoice, secondary: DNSResolverChoice? = nil) {
+        self.primary = primary
+        self.secondary = secondary
+    }
 }
 /// What a profile does to DNS. At most one applies per profile.
 public enum DNSProfileMode: String, Equatable, Sendable { case base, encryptionOff, ownResolver }
@@ -420,12 +589,15 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         testDomainIsCustom = try c.decodeIfPresent(Bool.self, forKey: .testDomainIsCustom) ?? false
         testDomain = try c.decodeIfPresent(String.self, forKey: .testDomain) ?? ""
     }
-    enum Keys: String, CodingKey { case enabled, primary, secondary, exceptions, disabledInProfiles, profileResolvers, testDomainIsCustom, testDomain, dnsBlocking }
+    enum Keys: String, CodingKey {
+        case enabled, primary, secondary, exceptions, disabledInProfiles, profileResolvers, testDomainIsCustom, testDomain, dnsBlocking
+    }
 
     public static let maximumExceptions = 1024
     public static let maximumProfiles = 256
 
-    public enum ExceptionError: Error, Equatable, CustomStringConvertible { case invalidDomain, invalidServer, invalidProfile, duplicate, tooMany
+    public enum ExceptionError: Error, Equatable, CustomStringConvertible {
+        case invalidDomain, invalidServer, invalidProfile, duplicate, tooMany
         public var description: String {
             switch self {
             case .invalidDomain: "Enter a valid domain name: letters, digits, hyphens and underscores, in ASCII (punycode for international names)."
@@ -445,11 +617,14 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false).map { String($0).lowercased() }
         for part in parts {
             guard !part.isEmpty, part.utf8.count <= 63, part.first != "-", part.last != "-",
-                  part.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
+                part.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 })
+            else { return nil }
         }
         return parts.joined(separator: ".")
     }
-    public static func validProfileID(_ id: String) -> Bool { !id.isEmpty && id.utf8.count <= 128 && id.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7f } }
+    public static func validProfileID(_ id: String) -> Bool {
+        !id.isEmpty && id.utf8.count <= 128 && id.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7f }
+    }
     public static func validServer(_ text: String) -> Bool {
         let s = text.trimmingCharacters(in: .whitespaces)
         return s.isEmpty || IPAddressText.isIP(s)
@@ -469,7 +644,8 @@ public struct DNSSettings: Codable, Equatable, Sendable {
     }
     /// Sets what a profile does to DNS. The three states exclude each other.
     public mutating func setMode(_ mode: DNSProfileMode, forProfile id: String) {
-        disabledInProfiles.removeAll { $0 == id }; profileResolvers.removeValue(forKey: id)
+        disabledInProfiles.removeAll { $0 == id }
+        profileResolvers.removeValue(forKey: id)
         switch mode {
         case .base: break
         case .encryptionOff: disabledInProfiles.append(id)
@@ -479,15 +655,24 @@ public struct DNSSettings: Codable, Equatable, Sendable {
     /// Everything the DNS proxy would refuse, in plain words. Empty means the settings convert cleanly.
     public func problems(knownProfileIDs: Set<String>? = nil) -> [String] {
         var out: [String] = []
-        if enabled { out += primary.validate().map { "Primary resolver: \($0)" }; out += (secondary?.validate() ?? []).map { "Secondary resolver: \($0)" } }
+        if enabled {
+            out += primary.validate().map { "Primary resolver: \($0)" }
+            out += (secondary?.validate() ?? []).map { "Secondary resolver: \($0)" }
+        }
         if exceptions.count > Self.maximumExceptions { out.append("At most 1024 exceptions are supported.") }
         var seen = Set<String>()
         for e in exceptions {
-            guard let d = Self.normalizedDomain(e.domain) else { out.append("Exception \(e.domain): not a valid domain."); continue }
+            guard let d = Self.normalizedDomain(e.domain) else {
+                out.append("Exception \(e.domain): not a valid domain.")
+                continue
+            }
             if !Self.validServer(e.plainServer) { out.append("Exception \(d): the unencrypted server must be an IP address.") }
             if let p = e.profileID {
-                if !Self.validProfileID(p) { out.append("Exception \(d): invalid profile.") }
-                else if let known = knownProfileIDs, !known.contains(p) { out.append("Exception \(d): its profile no longer exists.") }
+                if !Self.validProfileID(p) {
+                    out.append("Exception \(d): invalid profile.")
+                } else if let known = knownProfileIDs, !known.contains(p) {
+                    out.append("Exception \(d): its profile no longer exists.")
+                }
             }
             if !seen.insert(d + "|" + (e.profileID ?? "")).inserted { out.append("Exception \(d): listed twice for the same scope.") }
         }

@@ -15,7 +15,9 @@ enum Theme {
     static let rowSpacing: CGFloat = 6
     /// "0 B" rather than "Zero KB", otherwise the system's file-size style.
     static func bytes(_ count: UInt64) -> String {
-        let f = ByteCountFormatter(); f.countStyle = .file; f.allowsNonnumericFormatting = false
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        f.allowsNonnumericFormatting = false
         return f.string(fromByteCount: Int64(clamping: count))
     }
 }
@@ -52,7 +54,11 @@ struct InfoPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Label { Text(verbatim: tr(title)).font(.title2.weight(.semibold)) } icon: { Image(systemName: symbol).font(.system(size: 26, weight: .light)) }
+                Label {
+                    Text(verbatim: tr(title)).font(.title2.weight(.semibold))
+                } icon: {
+                    Image(systemName: symbol).font(.system(size: 26, weight: .light))
+                }
                 Text(verbatim: tr(text)).foregroundStyle(.secondary)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -68,7 +74,7 @@ struct PillBadge: View {
         Text(verbatim: text).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(tint)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .overlay(Capsule().strokeBorder(tint.opacity(0.6)))
-            .fixedSize().layoutPriority(1)   // the rule text next to it truncates first
+            .fixedSize().layoutPriority(1)  // the rule text next to it truncates first
     }
 }
 
@@ -144,7 +150,9 @@ struct SectionBar: View {
     let title: String
     @Binding var expanded: Bool
     var body: some View {
-        Button { withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() } } label: {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+        } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).font(.caption.weight(.semibold))
                 Text(verbatim: tr(title)).font(.callout.weight(.medium))
@@ -170,4 +178,3 @@ extension View {
         }
     }
 }
-

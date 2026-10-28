@@ -12,7 +12,9 @@ import PolicyCore
     }
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
     private func keptCopies() throws -> [URL] {
-        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("configuration.json.unreadable-") }
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {
+            $0.lastPathComponent.hasPrefix("configuration.json.unreadable-")
+        }
     }
 
     func testAnUnreadableFileIsMovedAsideAndNeverOverwritten() throws {
@@ -41,23 +43,35 @@ import PolicyCore
     }
     func testAMissingFileIsAFirstRunWithNoErrorAndNothingKept() throws {
         let store = makeStore(persistence: JSONFilePersistence(url: file))
-        XCTAssertNil(store.lastError); XCTAssertTrue(store.rules.isEmpty)
+        XCTAssertNil(store.lastError)
+        XCTAssertTrue(store.rules.isEmpty)
         XCTAssertEqual(try keptCopies().count, 0)
         try store.add(domainRule(id: "a"))
         XCTAssertEqual(try JSONFilePersistence(url: file).load()?.configuration.policy.rules.map(\.id), ["a"])
     }
     func testAReadableFileLoadsAsBefore() throws {
-        let first = makeStore(persistence: JSONFilePersistence(url: file)); try first.add(domainRule(id: "a"))
+        let first = makeStore(persistence: JSONFilePersistence(url: file))
+        try first.add(domainRule(id: "a"))
         let second = makeStore(persistence: JSONFilePersistence(url: file))
-        XCTAssertEqual(second.rules.map(\.id), ["a"]); XCTAssertNil(second.lastError)
+        XCTAssertEqual(second.rules.map(\.id), ["a"])
+        XCTAssertNil(second.lastError)
         XCTAssertEqual(try keptCopies().count, 0)
     }
 }
 
 private final class Counter: @unchecked Sendable {
-    private let lock = NSLock(); private var count = 0
-    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
-    func increment() { lock.lock(); count += 1; lock.unlock() }
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
 }
 /// A storage whose load fails and which cannot move the file (the default: no `setAsideUnreadable`).
 private struct UnreadableThatCannotMove: ConfigurationPersisting {

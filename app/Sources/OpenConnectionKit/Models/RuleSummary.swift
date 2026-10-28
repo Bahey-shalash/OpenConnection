@@ -50,7 +50,8 @@ public enum RuleSummary {
         case .untilDate:
             guard let deadline = lifetime.deadline else { return "Until date" }
             if deadline <= now { return "Expired" }
-            let f = RelativeDateTimeFormatter(); f.unitsStyle = .short
+            let f = RelativeDateTimeFormatter()
+            f.unitsStyle = .short
             return "Expires " + f.localizedString(for: deadline, relativeTo: now)
         case .untilProcessExit: return "Until quit"
         case .untilLogout: return "Until logout"

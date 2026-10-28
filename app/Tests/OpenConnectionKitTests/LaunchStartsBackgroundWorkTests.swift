@@ -8,10 +8,13 @@ import PolicyCore
     private final class Registrar: HotKeyRegistering {
         var registered: [HotKeyAction: HotKeyCombo] = [:]
         var onTrigger: ((HotKeyAction) -> Void)?
-        func register(_ action: HotKeyAction, combo: HotKeyCombo) -> Bool { registered[action] = combo; return true }
+        func register(_ action: HotKeyAction, combo: HotKeyCombo) -> Bool {
+            registered[action] = combo
+            return true
+        }
         func unregister(_ action: HotKeyAction) { registered.removeValue(forKey: action) }
     }
-    private let cmdOpt = UInt32(0x100 | 0x800)   // cmdKey | optionKey
+    private let cmdOpt = UInt32(0x100 | 0x800)  // cmdKey | optionKey
 
     private func makeModel(_ registrar: Registrar = Registrar()) -> AppModel {
         AppModel(notifier: RecordingNotifier(), hotKeyRegistrar: registrar)
@@ -24,7 +27,8 @@ import PolicyCore
 
     func testStartRunsTheTickerSoAlertCountdownsAdvanceWithNoWindowOpen() async {
         let model = makeModel()
-        model.store.settings.alert.timeoutEnabled = true; model.store.settings.alert.timeoutSeconds = 30
+        model.store.settings.alert.timeoutEnabled = true
+        model.store.settings.alert.timeoutSeconds = 30
         model.alerts.enqueue(sampleRequest())
         XCTAssertEqual(model.alerts.remainingSeconds, 30)
         XCTAssertFalse(model.backgroundTasksRunning, "nothing runs before launch")
@@ -35,7 +39,8 @@ import PolicyCore
     }
 
     func testStartRegistersSavedShortcutsWithNoWindowOrMenuBarItem() {
-        let registrar = Registrar(); let model = makeModel(registrar)
+        let registrar = Registrar()
+        let model = makeModel(registrar)
         model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: cmdOpt)
         model.start()
         XCTAssertEqual(registrar.registered[.monitor]?.keyCode, 46)
@@ -46,7 +51,8 @@ import PolicyCore
     }
 
     func testStartingTwiceStartsOnce() {
-        let registrar = Registrar(); let model = makeModel(registrar)
+        let registrar = Registrar()
+        let model = makeModel(registrar)
         XCTAssertTrue(model.start())
         model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: cmdOpt)
         XCTAssertFalse(model.start(), "a second start does nothing")
@@ -55,7 +61,9 @@ import PolicyCore
     }
 
     func testAlertWindowOpensAndClosesAsAlertsComeAndGoWithoutTheMenuBarLabel() async {
-        let model = makeModel(); var opened: [String] = [], dismissed: [String] = []
+        let model = makeModel()
+        var opened: [String] = []
+        var dismissed: [String] = []
         model.attachWindows(open: { opened.append($0) }, dismiss: { dismissed.append($0) })
         XCTAssertEqual(opened, [], "no alert, no window")
         let general = GeneralAlert(title: "Subscription", message: "Updated")
@@ -65,13 +73,15 @@ import PolicyCore
         model.alerts.enqueue(sampleRequest())
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(opened, ["alert"], "a second alert behind the first does not reopen the window")
-        model.alerts.dismissGeneral(general.id); model.alerts.dismissCurrent()
+        model.alerts.dismissGeneral(general.id)
+        model.alerts.dismissCurrent()
         await waitUntil { !dismissed.isEmpty }
         XCTAssertEqual(dismissed, ["alert"], "the window closes when no alert is left")
     }
 
     func testAnAlertAlreadyWaitingOpensItsWindowWhenTheWindowActionsAttach() {
-        let model = makeModel(); var opened: [String] = []
+        let model = makeModel()
+        var opened: [String] = []
         model.alerts.enqueue(sampleRequest())
         model.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
         XCTAssertEqual(opened, ["alert"])

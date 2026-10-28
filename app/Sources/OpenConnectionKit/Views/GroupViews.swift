@@ -34,13 +34,25 @@ struct GroupInspector: View {
         Form {
             Section {
                 GroupInspectorTitle(title: store.groupName(groupID), symbol: "folder", tint: .teal)
-                if let d = store.groupMetadata[groupID]?.details, !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                else { Text("Rules in this group switch on and off together.").foregroundStyle(.secondary) }
+                if let d = store.groupMetadata[groupID]?.details, !d.isEmpty {
+                    Text(verbatim: d).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Rules in this group switch on and off together.").foregroundStyle(.secondary)
+                }
             }
             Section("Group") {
                 TextField("Group name", text: $name).onSubmit(commit)
                 TextField("Description", text: $details, axis: .vertical).lineLimit(2...5).onSubmit(commit)
-                Toggle("Active", isOn: Binding(get: { enabled }, set: { on in do { try store.setGroupEnabled(on, groupID: groupID); model.simulation.refresh() } catch { self.error = String(describing: error) } }))
+                Toggle(
+                    "Active",
+                    isOn: Binding(
+                        get: { enabled },
+                        set: { on in
+                            do {
+                                try store.setGroupEnabled(on, groupID: groupID)
+                                model.simulation.refresh()
+                            } catch { self.error = String(describing: error) }
+                        }))
                 if name != store.groupName(groupID) || details != (store.groupMetadata[groupID]?.details ?? "") {
                     Button("Save Changes", action: commit).buttonStyle(.borderedProminent).disabled(store.editingLocked)
                 }
@@ -60,28 +72,49 @@ struct GroupInspector: View {
         .formStyle(.grouped)
         .onAppear(perform: load).onChange(of: groupID) { load() }
         .fileImporter(isPresented: Binding(get: { importStrategy != nil }, set: { if !$0 { importStrategy = nil } }), allowedContentTypes: [.json]) { result in
-            guard let strategy = importStrategy else { return }; importStrategy = nil
+            guard let strategy = importStrategy else { return }
+            importStrategy = nil
             do {
                 guard case .success(let url) = result else { return }
-                let accessed = url.startAccessingSecurityScopedResource(); defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
                 let rules = try decoder.decode([Rule].self, from: Data(contentsOf: url))
-                try store.importRules(rules, intoGroup: groupID, strategy: strategy); model.simulation.refresh()
+                try store.importRules(rules, intoGroup: groupID, strategy: strategy)
+                model.simulation.refresh()
             } catch { self.error = "Import failed: \(error)" }
         }
         .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
             Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Kept rules leave the group, are disabled and wait in Unapproved.") }
+        } message: {
+            Text("Kept rules leave the group, are disabled and wait in Unapproved.")
+        }
     }
-    private func load() { name = store.groupName(groupID); details = store.groupMetadata[groupID]?.details ?? "" }
-    private func commit() { do { try store.renameGroup(groupID, name: name, details: details) } catch { self.error = String(describing: error); load() } }
-    private func remove(deleteRules: Bool) { do { try store.deleteGroup(groupID, deleteRules: deleteRules); model.simulation.refresh() } catch { self.error = String(describing: error) } }
+    private func load() {
+        name = store.groupName(groupID)
+        details = store.groupMetadata[groupID]?.details ?? ""
+    }
+    private func commit() {
+        do { try store.renameGroup(groupID, name: name, details: details) } catch {
+            self.error = String(describing: error)
+            load()
+        }
+    }
+    private func remove(deleteRules: Bool) {
+        do {
+            try store.deleteGroup(groupID, deleteRules: deleteRules)
+            model.simulation.refresh()
+        } catch { self.error = String(describing: error) }
+    }
     private func export() {
         do {
             let data = try store.exportRules(inGroup: groupID)
-            let panel = NSSavePanel(); panel.nameFieldStringValue = "\(name).json"; panel.allowedContentTypes = [.json]
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "\(name).json"
+            panel.allowedContentTypes = [.json]
             if panel.runModal() == .OK, let url = panel.url { try data.write(to: url, options: .atomic) }
         } catch { self.error = String(describing: error) }
     }
@@ -98,15 +131,24 @@ private struct ProfileApplicability: View {
     var body: some View {
         Section("Applies in profiles") {
             if store.profiles.isEmpty {
-                Text("There are no profiles yet, so this applies everywhere. Create a profile to let it through in one situation only.").font(.callout).foregroundStyle(.secondary)
+                Text("There are no profiles yet, so this applies everywhere. Create a profile to let it through in one situation only.").font(.callout)
+                    .foregroundStyle(.secondary)
             } else {
                 ForEach(store.profiles, id: \.id) { p in
                     let off = group?.disabledInProfiles?.contains(p.id) ?? false
-                    Toggle(isOn: Binding(get: { !off }, set: { on in
-                        do { try store.setGroup(groupID, disabled: !on, inProfile: p.id); model.simulation.refresh() } catch { self.error = String(describing: error) }
-                    })) {
+                    Toggle(
+                        isOn: Binding(
+                            get: { !off },
+                            set: { on in
+                                do {
+                                    try store.setGroup(groupID, disabled: !on, inProfile: p.id)
+                                    model.simulation.refresh()
+                                } catch { self.error = String(describing: error) }
+                            })
+                    ) {
                         HStack(spacing: 6) {
-                            Image(systemName: store.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(.indigo).accessibilityHidden(true)
+                            Image(systemName: store.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(.indigo)
+                                .accessibilityHidden(true)
                             Text(verbatim: p.name)
                             if store.activeProfileID == p.id { PillBadge(text: tr("active now"), tint: .indigo) }
                             Spacer(minLength: 0)
@@ -114,7 +156,11 @@ private struct ProfileApplicability: View {
                         }
                     }.toggleStyle(.switch).disabled(store.editingLocked || group?.enabled != true)
                 }
-                Text(group?.enabled == true ? "Switch a profile off to let this through while that profile is active. It keeps applying in every other profile." : "Switched off everywhere. Turn it on above to choose per profile.").font(.caption).foregroundStyle(.secondary)
+                Text(
+                    group?.enabled == true
+                        ? "Switch a profile off to let this through while that profile is active. It keeps applying in every other profile."
+                        : "Switched off everywhere. Turn it on above to choose per profile."
+                ).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -145,16 +191,34 @@ struct BlocklistInspector: View {
         let entries = store.rules(inGroup: groupID)
         Form {
             Section {
-                GroupInspectorTitle(title: builtIn.map { tr($0.name) } ?? store.groupName(groupID), symbol: builtIn != nil ? "eye.slash" : "hand.raised", tint: .red)
-                Label { Text(verbatim: kindText).textSelection(.enabled) } icon: { Image(systemName: builtIn != nil ? "shippingbox" : meta?.subscriptionURL != nil ? "arrow.down.circle" : "doc.text") }.font(.callout).foregroundStyle(.secondary)
+                GroupInspectorTitle(
+                    title: builtIn.map { tr($0.name) } ?? store.groupName(groupID), symbol: builtIn != nil ? "eye.slash" : "hand.raised", tint: .red)
+                Label {
+                    Text(verbatim: kindText).textSelection(.enabled)
+                } icon: {
+                    Image(systemName: builtIn != nil ? "shippingbox" : meta?.subscriptionURL != nil ? "arrow.down.circle" : "doc.text")
+                }.font(.callout).foregroundStyle(.secondary)
                 if let d = meta?.details, !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary) }
                 Text("Blocklist entries only deny. Override one with a higher-priority allow rule.").font(.callout).foregroundStyle(.secondary)
             }
             Section("Blocking") {
-                Toggle(isOn: Binding(get: { enabled }, set: { on in do { try store.setGroupEnabled(on, groupID: groupID); model.simulation.refresh() } catch { self.error = String(describing: error) } })) {
+                Toggle(
+                    isOn: Binding(
+                        get: { enabled },
+                        set: { on in
+                            do {
+                                try store.setGroupEnabled(on, groupID: groupID)
+                                model.simulation.refresh()
+                            } catch { self.error = String(describing: error) }
+                        })
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(enabled ? "On: these servers are denied" : "Off: this list is ignored").font(.headline)
-                        Text(enabled ? "\(entries.count.formatted()) entries are denied in every profile, except those below that switch it off." : "No entry of this list is checked.").font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            enabled
+                                ? "\(entries.count.formatted()) entries are denied in every profile, except those below that switch it off."
+                                : "No entry of this list is checked."
+                        ).font(.caption).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).disabled(store.editingLocked)
             }
@@ -166,7 +230,11 @@ struct BlocklistInspector: View {
             }
             Section("Actions") {
                 if let item = builtIn {
-                    Button { reload(item) } label: { Label("Reload from File", systemImage: "arrow.clockwise") }.disabled(store.editingLocked)
+                    Button {
+                        reload(item)
+                    } label: {
+                        Label("Reload from File", systemImage: "arrow.clockwise")
+                    }.disabled(store.editingLocked)
                     Text("Reads blocklists/\(item.id).txt again. Your on/off choices stay.").font(.caption).foregroundStyle(.secondary)
                 }
                 if meta?.subscriptionURL != nil || store.subscription(forGroup: groupID) != nil {
@@ -178,45 +246,73 @@ struct BlocklistInspector: View {
         }
         .formStyle(.grouped)
         .confirmationDialog("Remove \(store.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Remove Blocklist", role: .destructive) { do { try store.deleteGroup(groupID, deleteRules: true); model.simulation.refresh() } catch { self.error = String(describing: error) } }
+            Button("Remove Blocklist", role: .destructive) {
+                do {
+                    try store.deleteGroup(groupID, deleteRules: true)
+                    model.simulation.refresh()
+                } catch { self.error = String(describing: error) }
+            }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("This removes its \(store.rules(inGroup: groupID).count) entries.") }
+        } message: {
+            Text("This removes its \(store.rules(inGroup: groupID).count) entries.")
+        }
     }
 
     private func reload(_ item: BuiltInBlocklist) {
-        do { try store.installBuiltIn(item); model.simulation.refresh() } catch { self.error = String(describing: error) }
+        do {
+            try store.installBuiltIn(item)
+            model.simulation.refresh()
+        } catch { self.error = String(describing: error) }
     }
 
     private func facts(_ entries: [Rule]) -> [(String, String)] {
         var out: [(String, String)] = []
         if let url = meta?.subscriptionURL { out.append((tr("URL"), url)) }
         if let b = builtIn { out.append((tr("File"), "blocklists/" + b.id + ".txt")) }
-        out.append((tr("Total"), store.partialBlocklists[groupID].map { "\(entries.count + $0) " + tr("entries") + " (" + tr("not loaded: the service reply was too large") + ")" } ?? "\(entries.count.formatted()) " + tr("entries")))
+        out.append(
+            (
+                tr("Total"),
+                store.partialBlocklists[groupID].map {
+                    "\(entries.count + $0) " + tr("entries") + " (" + tr("not loaded: the service reply was too large") + ")"
+                } ?? "\(entries.count.formatted()) " + tr("entries")
+            ))
         out.append((tr("Disabled"), "\(entries.filter { $0.enabled == false }.count.formatted()) " + tr("entries")))
         out.append((tr("Unapproved"), "\(entries.filter { !store.metadata(for: $0.id).approved }.count.formatted()) " + tr("entries")))
         out.append((tr("Checked"), meta?.lastChecked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
         let used = entries.reduce(0) { $0 + store.metadata(for: $1.id).useCount }
         out.append((tr("Used"), "\(used.formatted())×"))
-        if let last = entries.compactMap({ store.metadata(for: $0.id).lastUsedAt }).max() { out.append((tr("Last"), last.formatted(date: .abbreviated, time: .shortened))) }
+        if let last = entries.compactMap({ store.metadata(for: $0.id).lastUsedAt }).max() {
+            out.append((tr("Last"), last.formatted(date: .abbreviated, time: .shortened)))
+        }
         return out
     }
 
     private func update() async {
         if store.isRemote, let info = store.subscription(forGroup: groupID) {
-            updating = true; defer { updating = false }
-            do { let r = try await store.updateSubscription(info, force: false); store.updateGroupMetadata(groupID) { $0.lastChecked = store.now; $0.lastError = r.outcome == "failed" ? SubscriptionText.outcome(r) : nil } }
-            catch { self.error = String(describing: error) }
+            updating = true
+            defer { updating = false }
+            do {
+                let r = try await store.updateSubscription(info, force: false)
+                store.updateGroupMetadata(groupID) {
+                    $0.lastChecked = store.now
+                    $0.lastError = r.outcome == "failed" ? SubscriptionText.outcome(r) : nil
+                }
+            } catch { self.error = String(describing: error) }
             return
         }
         guard let text = meta?.subscriptionURL else { return }
-        updating = true; defer { updating = false }
+        updating = true
+        defer { updating = false }
         do {
             let url = try BlocklistParser.validateSubscriptionURL(text)
             let data = try await model.fetcher.fetch(url: url)
             _ = try store.importBlocklist(data, name: store.groupName(groupID), into: groupID, subscriptionURL: text)
             model.simulation.refresh()
         } catch {
-            store.updateGroupMetadata(groupID) { $0.lastChecked = store.now; $0.lastError = String(describing: error) }
+            store.updateGroupMetadata(groupID) {
+                $0.lastChecked = store.now
+                $0.lastError = String(describing: error)
+            }
         }
     }
 }
@@ -251,28 +347,58 @@ struct ProfileInspector: View {
                     ForEach(Array(profile.networks.enumerated()), id: \.offset) { i, n in
                         HStack {
                             Image(systemName: n.vpnRemoteHostname != nil ? "lock.shield" : "wifi").foregroundStyle(.secondary).accessibilityHidden(true)
-                            Text([n.wifiSSID.map { "Wi-Fi \($0)" }, n.vpnRemoteHostname.map { "VPN \($0)" }, n.interfaceName.map { "Interface \($0)" }, n.networkFingerprint.map { "Network \($0.prefix(8))…" }].compactMap { $0 }.joined(separator: ", ")).lineLimit(2)
+                            Text(
+                                [
+                                    n.wifiSSID.map { "Wi-Fi \($0)" }, n.vpnRemoteHostname.map { "VPN \($0)" }, n.interfaceName.map { "Interface \($0)" },
+                                    n.networkFingerprint.map { "Network \($0.prefix(8))…" }
+                                ].compactMap { $0 }.joined(separator: ", ")
+                            ).lineLimit(2)
                             Spacer()
-                            Button { run { try model.profiles.removeNetwork(at: i, from: profileID) } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Remove network")
+                            Button {
+                                run { try model.profiles.removeNetwork(at: i, from: profileID) }
+                            } label: {
+                                Image(systemName: "minus.circle")
+                            }.buttonStyle(.borderless).accessibilityLabel("Remove network")
                         }
                     }
                     HStack {
                         TextField("Wi-Fi name", text: $newSSID)
-                        Button("Add Wi-Fi") { run { try model.profiles.addNetwork(NetworkMatch(wifiSSID: newSSID.trimmingCharacters(in: .whitespaces)), to: profileID); newSSID = "" } }.disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Add Wi-Fi") {
+                            run {
+                                try model.profiles.addNetwork(NetworkMatch(wifiSSID: newSSID.trimmingCharacters(in: .whitespaces)), to: profileID)
+                                newSSID = ""
+                            }
+                        }.disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     HStack {
                         TextField("VPN server", text: $newVPN)
-                        Button("Add VPN") { run { try model.profiles.addNetwork(NetworkMatch(vpnRemoteHostname: newVPN.trimmingCharacters(in: .whitespaces)), to: profileID); newVPN = "" } }.disabled(newVPN.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Add VPN") {
+                            run {
+                                try model.profiles.addNetwork(NetworkMatch(vpnRemoteHostname: newVPN.trimmingCharacters(in: .whitespaces)), to: profileID)
+                                newVPN = ""
+                            }
+                        }.disabled(newVPN.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption).foregroundStyle(.secondary)
+                    Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Section { Button("Delete Profile…", role: .destructive) { confirmDelete = true }.disabled(store.editingLocked) }
             }
             .formStyle(.grouped)
             .onAppear { name = profile.name }.onChange(of: profileID) { name = store.profiles.first { $0.id == profileID }?.name ?? "" }
             .confirmationDialog("Delete \(profile.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete Profile and Its Rules", role: .destructive) { run { try store.deleteProfile(profileID, deleteRules: true); model.simulation.refresh() } }
-                Button("Delete Profile, Keep Rules Disabled") { run { try store.deleteProfile(profileID, deleteRules: false); model.simulation.refresh() } }
+                Button("Delete Profile and Its Rules", role: .destructive) {
+                    run {
+                        try store.deleteProfile(profileID, deleteRules: true)
+                        model.simulation.refresh()
+                    }
+                }
+                Button("Delete Profile, Keep Rules Disabled") {
+                    run {
+                        try store.deleteProfile(profileID, deleteRules: false)
+                        model.simulation.refresh()
+                    }
+                }
                 Button("Cancel", role: .cancel) {}
             }
         }
@@ -309,7 +435,8 @@ struct NewGroupSheet: View {
             }
             Text("Description").font(.headline)
             TextEditor(text: $details).font(.body).frame(height: 90).padding(4)
-                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 6)).overlay(
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()
             HStack {
@@ -324,7 +451,8 @@ struct NewGroupSheet: View {
         do {
             let group = try model.store.addGroup(name: name, details: details)
             if !active { try? model.store.setGroupEnabled(false, groupID: group.id) }
-            onCreated(group); dismiss()
+            onCreated(group)
+            dismiss()
         } catch { self.error = String(describing: error) }
     }
 }
@@ -339,8 +467,10 @@ struct NewBlocklistSheet: View {
     var onCreated: (RuleGroup) -> Void
     /// `name` and `url` prefill the form, for a suggested public list.
     init(model: AppModel, name: String = "", url: String = "", onCreated: @escaping (RuleGroup) -> Void) {
-        self.model = model; self.onCreated = onCreated
-        _name = State(initialValue: name); _url = State(initialValue: url)
+        self.model = model
+        self.onCreated = onCreated
+        _name = State(initialValue: name)
+        _url = State(initialValue: url)
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -349,10 +479,17 @@ struct NewBlocklistSheet: View {
                 Text("New Blocklist").font(.title3.weight(.semibold))
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
-                GridRow { Text("Name:").gridColumnAlignment(.trailing); TextField("Name", text: $name).labelsHidden() }
-                GridRow { Text("Address:"); TextField("List address (https)", text: $url).labelsHidden() }
+                GridRow {
+                    Text("Name:").gridColumnAlignment(.trailing)
+                    TextField("Name", text: $name).labelsHidden()
+                }
+                GridRow {
+                    Text("Address:")
+                    TextField("List address (https)", text: $url).labelsHidden()
+                }
             }
-            Text("The list is fetched by the networking helper. If it is not connected, the list is created empty and can be filled from a downloaded file.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("The list is fetched by the networking helper. If it is not connected, the list is created empty and can be filled from a downloaded file.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("The contents of a blocklist come from its publisher and are updated in the background.").font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()
@@ -360,16 +497,20 @@ struct NewBlocklistSheet: View {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty)
+                Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+                    busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty)
             }
         }.padding(20).frame(width: 460)
     }
     private func add() async {
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         if model.store.isRemote {
             do {
                 _ = try await model.store.addSubscription(url: url, name: name, kind: .blocklist)
-                if let g = model.store.blocklists.first(where: { model.store.groupName($0.id) == name.trimmingCharacters(in: .whitespacesAndNewlines) }) { onCreated(g) }
+                if let g = model.store.blocklists.first(where: { model.store.groupName($0.id) == name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+                    onCreated(g)
+                }
                 dismiss()
             } catch { self.error = String(describing: error) }
             return
@@ -377,9 +518,17 @@ struct NewBlocklistSheet: View {
         do {
             let valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces))
             let group = try model.store.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
-            do { let data = try await model.fetcher.fetch(url: valid); _ = try model.store.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString) }
-            catch { model.store.updateGroupMetadata(group.id) { $0.lastChecked = model.store.now; $0.lastError = String(describing: error) } }
-            onCreated(group); dismiss()
+            do {
+                let data = try await model.fetcher.fetch(url: valid)
+                _ = try model.store.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
+            } catch {
+                model.store.updateGroupMetadata(group.id) {
+                    $0.lastChecked = model.store.now
+                    $0.lastError = String(describing: error)
+                }
+            }
+            onCreated(group)
+            dismiss()
         } catch { self.error = String(describing: error) }
     }
 }
@@ -405,8 +554,12 @@ struct NewProfileSheet: View {
             VStack(spacing: 0) {
                 if networks.isEmpty {
                     VStack(spacing: 8) {
-                        Text("No networks assigned. Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout)
-                        Button("Open Settings") { model.settingsPane = .profiles; model.settingsOpener?() }
+                        Text("No networks assigned. Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.")
+                            .multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout)
+                        Button("Open Settings") {
+                            model.settingsPane = .profiles
+                            model.settingsOpener?()
+                        }
                     }.padding(12).frame(maxWidth: .infinity, minHeight: 96)
                 } else {
                     ForEach(Array(networks.enumerated()), id: \.offset) { i, ssid in
@@ -414,7 +567,11 @@ struct NewProfileSheet: View {
                             Image(systemName: "wifi").foregroundStyle(.secondary).accessibilityHidden(true)
                             Text(verbatim: ssid).lineLimit(1)
                             Spacer()
-                            Button { networks.remove(at: i) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Remove network")
+                            Button {
+                                networks.remove(at: i)
+                            } label: {
+                                Image(systemName: "minus.circle")
+                            }.buttonStyle(.borderless).accessibilityLabel("Remove network")
                         }.padding(.horizontal, 10).padding(.vertical, 5)
                     }
                 }
@@ -425,7 +582,9 @@ struct NewProfileSheet: View {
                 }.padding(8)
             }
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 8))
-            Picker("Operation mode when active", selection: $mode) { ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text($0.title).tag($0) } }
+            Picker("Operation mode when active", selection: $mode) {
+                ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text($0.title).tag($0) }
+            }
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()
             HStack {
@@ -446,7 +605,8 @@ struct NewProfileSheet: View {
         do {
             let profile = try model.profiles.create(name: name, mode: mode, networks: networks.map { NetworkMatch(wifiSSID: $0) })
             if active { model.activateProfile(profile.id) }
-            onCreated(profile); dismiss()
+            onCreated(profile)
+            dismiss()
         } catch { self.error = String(describing: error) }
     }
 }

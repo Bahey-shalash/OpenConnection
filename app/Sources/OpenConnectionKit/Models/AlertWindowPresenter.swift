@@ -21,7 +21,8 @@ import Observation
     /// waiting. Later calls only replace the actions, so a window that attaches again does not reopen a closed alert window.
     public func attach(open: @escaping (String) -> Void, dismiss: @escaping (String) -> Void) {
         let first = self.open == nil
-        self.open = open; self.dismiss = dismiss
+        self.open = open
+        self.dismiss = dismiss
         if first, kind() != nil { open(Self.windowID) }
         observe()
     }
@@ -29,7 +30,9 @@ import Observation
     private func observe() {
         guard !observing else { return }
         observing = true
-        last = withObservationTracking { kind() } onChange: { [weak self] in
+        last = withObservationTracking {
+            kind()
+        } onChange: { [weak self] in
             Task { @MainActor in self?.kindChanged() }
         }
     }

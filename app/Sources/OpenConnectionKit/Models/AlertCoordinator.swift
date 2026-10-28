@@ -14,7 +14,10 @@ public struct AlertChoice: Equatable, Sendable {
     public var notes = ""
     public init() {}
     public init(defaults: AppSettings.Alert) {
-        scope = defaults.defaultScope; lifetime = defaults.defaultLifetime; portDetail = defaults.portDetail; onlyInActiveProfile = defaults.restrictToActiveProfile
+        scope = defaults.defaultScope
+        lifetime = defaults.defaultLifetime
+        portDetail = defaults.portDetail
+        onlyInActiveProfile = defaults.restrictToActiveProfile
     }
 }
 
@@ -41,7 +44,8 @@ public enum AlertRuleBuilder {
     }
     /// The subnet a bare address is widened to: /24 for IPv4 and /64 for IPv6. Nil for a name or an unparsable address.
     public static func subnet(of address: String) -> String? {
-        var v4 = in_addr(), v6 = in6_addr()
+        var v4 = in_addr()
+        var v6 = in6_addr()
         if inet_pton(AF_INET, address, &v4) == 1 {
             let b = withUnsafeBytes(of: v4) { Array($0) }
             return "\(b[0]).\(b[1]).\(b[2]).0/24"
@@ -49,7 +53,8 @@ public enum AlertRuleBuilder {
         if inet_pton(AF_INET6, address, &v6) == 1 {
             var b = withUnsafeBytes(of: v6) { Array($0) }
             for i in 8..<16 { b[i] = 0 }
-            var out = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN)); var copy = in6_addr()
+            var out = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+            var copy = in6_addr()
             withUnsafeMutableBytes(of: &copy) { $0.copyBytes(from: b) }
             guard inet_ntop(AF_INET6, &copy, &out, socklen_t(out.count)) != nil else { return nil }
             return String(decoding: out.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) + "/64"
@@ -67,12 +72,21 @@ public enum AlertRuleBuilder {
         let hasHost = request.bestName != nil || IPAddressText.isIP(request.remoteAddress)
         func destination(_ label: String, _ scope: AlertScopeKind, advancedWithPort: Bool = false) {
             out.append(AlertToken(scope: scope, detail: .anyPortAndProtocol, title: from + label, advanced: false))
-            if let phrase { out.append(AlertToken(scope: scope, detail: .specificPortAndProtocol, title: "\(from)\(label) and \(phrase)", advanced: advancedWithPort)) }
+            if let phrase {
+                out.append(AlertToken(scope: scope, detail: .specificPortAndProtocol, title: "\(from)\(label) and \(phrase)", advanced: advancedWithPort))
+            }
         }
         if hasHost { destination(request.displayHost, .host) }
-        if let name = request.bestName, let domain = registrableDomain(name), domain != name.lowercased() { destination("domain \(domain)", .domain, advancedWithPort: true) }
+        if let name = request.bestName, let domain = registrableDomain(name), domain != name.lowercased() {
+            destination("domain \(domain)", .domain, advancedWithPort: true)
+        }
         if request.bestName == nil, let net = subnet(of: request.remoteAddress) { destination("subnet \(net)", .subnet, advancedWithPort: true) }
-        if request.isLocalNetwork { out.append(AlertToken(scope: .localNetwork, detail: .anyPortAndProtocol, title: request.direction == .incoming ? "Only from local network" : "Only local network", advanced: false)) }
+        if request.isLocalNetwork {
+            out.append(
+                AlertToken(
+                    scope: .localNetwork, detail: .anyPortAndProtocol, title: request.direction == .incoming ? "Only from local network" : "Only local network",
+                    advanced: false))
+        }
         if let phrase { out.append(AlertToken(scope: .port, detail: .specificPortAndProtocol, title: "Only \(phrase)", advanced: false)) }
         out.append(AlertToken(scope: .anyServer, detail: .anyPortAndProtocol, title: "Any connection", advanced: false))
         return out
@@ -90,7 +104,8 @@ public enum AlertRuleBuilder {
         case .localNetwork: if let t = find(.localNetwork, .anyPortAndProtocol) { return t }
         default: break
         }
-        let order: [AlertScopeKind] = choice.scope == .domain ? [.domain, .host, .subnet] : choice.scope == .subnet ? [.subnet, .host, .domain] : [.host, .domain, .subnet]
+        let order: [AlertScopeKind] =
+            choice.scope == .domain ? [.domain, .host, .subnet] : choice.scope == .subnet ? [.subnet, .host, .domain] : [.host, .domain, .subnet]
         for scope in order {
             if specific, let t = find(scope, .specificPortAndProtocol) { return t }
             if let t = find(scope, .anyPortAndProtocol) { return t }
@@ -127,7 +142,9 @@ public enum AlertRuleBuilder {
         switch option {
         case .forever:
             if !rulesEditable { return tr("Rule editing is turned off in Security settings.") }
-            if let me = sessionUserID, request.userID != me, request.userID >= 500 || request.userID == 201 { return tr("This program belongs to another user.") }
+            if let me = sessionUserID, request.userID != me, request.userID >= 500 || request.userID == 201 {
+                return tr("This program belongs to another user.")
+            }
             return nil
         case .untilQuit: return request.processEnded == true ? tr("The process has ended.") : nil
         default: return nil
@@ -160,7 +177,9 @@ public enum AlertRuleBuilder {
         switch option {
         case .once, .forever: return nil
         case .untilQuit:
-            guard request.serviceFillsTokens || request.processInstanceID != nil else { throw StoreError.invalid("The process instance is unknown, so Until quit cannot be used.") }
+            guard request.serviceFillsTokens || request.processInstanceID != nil else {
+                throw StoreError.invalid("The process instance is unknown, so Until quit cannot be used.")
+            }
             return Lifetime(.untilProcessExit, token: request.serviceFillsTokens ? nil : request.processInstanceID)
         case .untilLogout:
             guard request.serviceFillsTokens || request.loginSessionID != nil else { throw StoreError.invalid("The login session is unknown.") }
@@ -178,18 +197,27 @@ public enum AlertRuleBuilder {
     /// and protocol together (a port is stored only for TCP and UDP, the protocol whenever the rules can name it); the
     /// profile is the active one or none; `ownerUserID` is the connecting process's user when it is the signed-in user, so
     /// a standard user's rule is not a global one; `pathOnly` follows the "prefer path-based rules" setting.
-    public static func rule(for request: AlertRequest, action: Action, choice: AlertChoice, activeProfileID: String?, now: Date, priority: Int = 0, pathOnly: Bool = false, automatic: Bool = false, ownerUserID: UInt32? = nil) throws -> Rule? {
+    public static func rule(
+        for request: AlertRequest, action: Action, choice: AlertChoice, activeProfileID: String?, now: Date, priority: Int = 0, pathOnly: Bool = false,
+        automatic: Bool = false, ownerUserID: UInt32? = nil
+    ) throws -> Rule? {
         guard action == .allow || action == .deny else { throw StoreError.invalid("Only Allow and Deny can be saved from an alert.") }
         if choice.lifetime == .once { return nil }
         var rule = Rule(id: UUID().uuidString, action: action, priority: priority)
-        if let code = request.processCodeID, !pathOnly { rule.process = IdentityPattern(codeIdentifier: code, teamIdentifier: request.processTeam, requireTrustedSignature: request.processTeam == nil ? nil : true) }
-        else { rule.process = IdentityPattern(path: request.processPath) }
+        if let code = request.processCodeID, !pathOnly {
+            rule.process = IdentityPattern(
+                codeIdentifier: code, teamIdentifier: request.processTeam, requireTrustedSignature: request.processTeam == nil ? nil : true)
+        } else {
+            rule.process = IdentityPattern(path: request.processPath)
+        }
         if let ownerUserID, request.userID == ownerUserID { rule.userID = ownerUserID }
         rule.direction = request.direction
         switch choice.scope {
         case .host: rule.destination = request.bestName.map { Destination(.host, $0) } ?? Destination(.ip, request.remoteAddress)
         case .domain:
-            guard let domain = request.bestName.flatMap(registrableDomain) else { throw StoreError.invalid("This connection has no verified hostname to build a domain from.") }
+            guard let domain = request.bestName.flatMap(registrableDomain) else {
+                throw StoreError.invalid("This connection has no verified hostname to build a domain from.")
+            }
             rule.destination = Destination(.domain, domain)
         case .subnet:
             guard let net = subnet(of: request.remoteAddress) else { throw StoreError.invalid("This connection has no address to build a subnet from.") }
@@ -204,9 +232,13 @@ public enum AlertRuleBuilder {
         }
         rule.lifetime = try lifetime(choice.lifetime, for: request, now: now)
         if choice.onlyInActiveProfile { rule.profileID = activeProfileID }
-        let df = DateFormatter(); df.dateStyle = .medium; df.timeStyle = .short
+        let df = DateFormatter()
+        df.dateStyle = .medium
+        df.timeStyle = .short
         let extra = choice.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        rule.notes = "Created from a connection alert on \(df.string(from: now)): \(request.processName) to \(request.displayHost)." + (extra.isEmpty ? "" : " " + extra) + (automatic ? " " + RuleStore.alertTimeoutMarker : "")
+        rule.notes =
+            "Created from a connection alert on \(df.string(from: now)): \(request.processName) to \(request.displayHost)." + (extra.isEmpty ? "" : " " + extra)
+            + (automatic ? " " + RuleStore.alertTimeoutMarker : "")
         return rule
     }
     /// Approval of a rule made in an alert: approved when the user clicked, except a Forever rule while "mark new rules as
@@ -218,7 +250,11 @@ public enum AlertRuleBuilder {
 }
 
 enum IPAddressText {
-    static func isIP(_ s: String) -> Bool { var a = in_addr(), b = in6_addr(); return inet_pton(AF_INET, s, &a) == 1 || inet_pton(AF_INET6, s, &b) == 1 }
+    static func isIP(_ s: String) -> Bool {
+        var a = in_addr()
+        var b = in6_addr()
+        return inet_pton(AF_INET, s, &a) == 1 || inet_pton(AF_INET6, s, &b) == 1
+    }
 }
 
 /// Alerts that are not about a single connection (configuration problems, service errors, and similar).
@@ -226,7 +262,11 @@ public struct GeneralAlert: Identifiable, Equatable, Sendable {
     public let id: UUID
     public var title: String
     public var message: String
-    public init(id: UUID = UUID(), title: String, message: String) { self.id = id; self.title = title; self.message = message }
+    public init(id: UUID = UUID(), title: String, message: String) {
+        self.id = id
+        self.title = title
+        self.message = message
+    }
 }
 /// Which alert the window shows next. Connection alerts always come first, then general alerts, then the new-network question.
 public enum AlertKind: Equatable, Sendable { case connection, general, newNetwork }
@@ -294,7 +334,9 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     }
     public func enqueue(_ request: AlertRequest) {
         guard !pending.contains(where: { $0.id == request.id }) else { return }
-        pending.append(request); announce(request); syncCurrent()
+        pending.append(request)
+        announce(request)
+        syncCurrent()
     }
     private func announce(_ r: AlertRequest) {
         guard !appIsActive(), notificationsEnabled(.connectionAlert) else { return }
@@ -306,27 +348,44 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     private func syncCurrent() {
         guard lastCurrent != current?.id else { return }
         lastCurrent = current?.id
-        guard let current else { remainingSeconds = nil; totalSeconds = nil; shownAt = nil; if !keepMinimized { isMinimized = false }; return }
+        guard let current else {
+            remainingSeconds = nil
+            totalSeconds = nil
+            shownAt = nil
+            if !keepMinimized { isMinimized = false }
+            return
+        }
         if !keepMinimized { isMinimized = false }
         shownAt = clock()
         let s = settings()
         var next = AlertChoice(defaults: s)
         let lifetimes = AlertRuleBuilder.lifetimes(for: current)
         let token = AlertRuleBuilder.defaultToken(for: current, choice: next)
-        next.scope = token.scope; next.portDetail = token.detail
+        next.scope = token.scope
+        next.portDetail = token.detail
         if !lifetimes.contains(next.lifetime) { next.lifetime = .once }
         choice = next
         if s.timeoutEnabled || current.signatureIssue != nil {
             // An identity problem is always answered by the timer with a denial, whatever the setting says.
-            totalSeconds = max(1, s.timeoutSeconds); remainingSeconds = totalSeconds
-        } else { remainingSeconds = nil; totalSeconds = nil }
+            totalSeconds = max(1, s.timeoutSeconds)
+            remainingSeconds = totalSeconds
+        } else {
+            remainingSeconds = nil
+            totalSeconds = nil
+        }
     }
-    public func select(_ token: AlertToken) { choice.scope = token.scope; choice.portDetail = token.detail }
+    public func select(_ token: AlertToken) {
+        choice.scope = token.scope
+        choice.portDetail = token.detail
+    }
     public var selectedTokenID: String { "\(choice.scope.rawValue)/\(choice.portDetail.rawValue)" }
 
     // MARK: minimize
 
-    public func minimize() { guard current != nil else { return }; isMinimized = true }
+    public func minimize() {
+        guard current != nil else { return }
+        isMinimized = true
+    }
     public func restore() { isMinimized = false }
 
     // MARK: answering
@@ -343,19 +402,32 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     private var automaticAnswer = false
     private func submit(_ action: Action, priority: Int) async {
         guard let request = current, !busy, action == .allow || action == .deny else { return }
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         var rule: Rule?
         let pathOnly = identityCheckDisabled.contains(request.id) || settings().preferPathBasedRules
-        do { rule = try AlertRuleBuilder.rule(for: request, action: action, choice: choice, activeProfileID: activeProfileID(), now: clock(), priority: priority, pathOnly: pathOnly, automatic: automaticAnswer, ownerUserID: sessionUserID()) }
-        catch { status = "\(error). Choose a different scope or lifetime."; return }
+        do {
+            rule = try AlertRuleBuilder.rule(
+                for: request, action: action, choice: choice, activeProfileID: activeProfileID(), now: clock(), priority: priority, pathOnly: pathOnly,
+                automatic: automaticAnswer, ownerUserID: sessionUserID())
+        } catch {
+            status = "\(error). Choose a different scope or lifetime."
+            return
+        }
         let serviceStores = await source?.storesRules(for: request) ?? false
         var outcome = PromptOutcome()
         do {
-            if let source { outcome = try await source.respond(to: request, action: action, rule: serviceStores ? rule : nil, rememberIdentity: serviceStores && rule != nil ? true : nil) }
+            if let source {
+                outcome = try await source.respond(
+                    to: request, action: action, rule: serviceStores ? rule : nil, rememberIdentity: serviceStores && rule != nil ? true : nil)
+            }
         } catch {
             if case AgentClientError.service(.stalePrompt) = error {
-                pending.removeAll { $0.id == request.id }; lastCurrent = nil; syncCurrent()
-                status = "That connection was already answered or has expired."; return
+                pending.removeAll { $0.id == request.id }
+                lastCurrent = nil
+                syncCurrent()
+                status = "That connection was already answered or has expired."
+                return
             }
             status = Self.describe(error, serviceStores: serviceStores && rule != nil)
             return
@@ -364,23 +436,35 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         var message = "\(action == .allow ? "Allowed" : "Denied") \(request.processName) to \(request.displayHost)."
         if let rule {
             if serviceStores {
-                message += outcome.ruleStored ? " Rule saved by the service." : " The service answered but did not store the rule: \(outcome.ruleError ?? "unknown reason")."
-                if outcome.ruleStored, let id = outcome.ruleID, !AlertRuleBuilder.approval(for: choice, automatic: automaticAnswer, markNewRulesUnapproved: markNewRulesUnapproved()) { authoring?.markUnapprovedWhenSeen(id) }
+                message +=
+                    outcome.ruleStored
+                    ? " Rule saved by the service." : " The service answered but did not store the rule: \(outcome.ruleError ?? "unknown reason")."
+                if outcome.ruleStored, let id = outcome.ruleID,
+                    !AlertRuleBuilder.approval(for: choice, automatic: automaticAnswer, markNewRulesUnapproved: markNewRulesUnapproved())
+                {
+                    authoring?.markUnapprovedWhenSeen(id)
+                }
                 if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " The program's signature was remembered." }
             } else {
                 let approved = AlertRuleBuilder.approval(for: choice, automatic: automaticAnswer, markNewRulesUnapproved: markNewRulesUnapproved())
-                do { _ = try authoring?.add(rule, approved: approved); message += approved ? " Rule saved." : " Rule saved for your review under Unapproved." }
-                catch { message += " The verdict was sent, but the rule was not saved: \(error)" }
+                do {
+                    _ = try authoring?.add(rule, approved: approved)
+                    message += approved ? " Rule saved." : " Rule saved for your review under Unapproved."
+                } catch { message += " The verdict was sent, but the rule was not saved: \(error)" }
             }
         }
-        status = message; lastCurrent = nil; syncCurrent()
+        status = message
+        lastCurrent = nil
+        syncCurrent()
         onAnswered?(request, action, rule)
     }
     /// A readable message for a failed answer. A rejected rule leaves the prompt pending, so say so.
     static func describe(_ error: any Error, serviceStores: Bool) -> String {
         if case AgentClientError.service(let reply) = error {
             switch reply {
-            case .invalid(let why): return "The service rejected the \(serviceStores ? "rule" : "answer"): \(why). The connection is still waiting. Change the scope or lifetime, or answer with Once."
+            case .invalid(let why):
+                return
+                    "The service rejected the \(serviceStores ? "rule" : "answer"): \(why). The connection is still waiting. Change the scope or lifetime, or answer with Once."
             case .unauthorized: return "The service refused this change: this user may not write rules. The connection is still waiting."
             case .storageFailure: return "The service could not save the answer. The connection is still waiting."
             case .stopped, .unavailable: return "The service is not available. The connection is still waiting."
@@ -393,8 +477,10 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Closes the alert locally without an answer. The service applies its own expiry.
     public func dismissCurrent() {
         guard let request = current else { return }
-        pending.removeAll { $0.id == request.id }; status = "Dismissed \(request.processName) without an answer. The service decides when it expires."
-        lastCurrent = nil; syncCurrent()
+        pending.removeAll { $0.id == request.id }
+        status = "Dismissed \(request.processName) without an answer. The service decides when it expires."
+        lastCurrent = nil
+        syncCurrent()
     }
 
     // MARK: terminated processes
@@ -415,19 +501,24 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         let drop = Set([request.id] + others)
         pending.removeAll { drop.contains($0.id) }
         status = drop.count > 1 ? "Cancelled \(drop.count) connection attempts by \(request.processName)." : "Cancelled the attempt by \(request.processName)."
-        lastCurrent = nil; syncCurrent()
+        lastCurrent = nil
+        syncCurrent()
     }
 
     /// Cancels through the service when it offers that (it checks itself that the process ended), else locally.
     public func cancel(all: Bool) async {
         guard let request = current else { return }
-        guard let source, await source.cancelsViaService(request) else { cancelCurrent(all: all); return }
+        guard let source, await source.cancelsViaService(request) else {
+            cancelCurrent(all: all)
+            return
+        }
         do {
             let tokens = Set(try await source.cancel(request, includeOthers: all))
             let name = request.processName
             pending.removeAll { tokens.contains($0.id) }
             status = tokens.count > 1 ? "Cancelled \(tokens.count) connection attempts by \(name)." : "Cancelled the attempt by \(name)."
-            lastCurrent = nil; syncCurrent()
+            lastCurrent = nil
+            syncCurrent()
         } catch { status = Self.describeCancel(error) }
     }
     /// Cancels every attempt whose process has ended.
@@ -435,19 +526,24 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         if let source, let request = current, await source.cancelsViaService(request) {
             do {
                 let tokens = Set(try await source.cancelAllEnded())
-                pending.removeAll { tokens.contains($0.id) }; status = "Cancelled \(tokens.count) attempt(s) of ended processes."
-                lastCurrent = nil; syncCurrent()
+                pending.removeAll { tokens.contains($0.id) }
+                status = "Cancelled \(tokens.count) attempt(s) of ended processes."
+                lastCurrent = nil
+                syncCurrent()
             } catch { status = Self.describeCancel(error) }
         } else {
             let ended = pending.filter { isTerminated($0) }.map(\.id)
-            pending.removeAll { ended.contains($0.id) }; status = "Cancelled \(ended.count) attempt(s) of ended processes."
-            lastCurrent = nil; syncCurrent()
+            pending.removeAll { ended.contains($0.id) }
+            status = "Cancelled \(ended.count) attempt(s) of ended processes."
+            lastCurrent = nil
+            syncCurrent()
         }
     }
     static func describeCancel(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error {
             switch reply {
-            case .invalid(let why) where why.contains("process-running"): return "The service says this process is still running, so its attempt cannot be cancelled."
+            case .invalid(let why) where why.contains("process-running"):
+                return "The service says this process is still running, so its attempt cannot be cancelled."
             case .unauthorized: return "The service refused to cancel this attempt."
             default: return "The service did not cancel the attempt (\(reply.wire))."
             }
@@ -463,24 +559,38 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// queue. When the normal policy still asks, the same prompt comes back without the identity change and shows its usual buttons.
     public func resolveIdentity(_ action: IdentityChangeAction) async {
         guard let request = current, let source, !busy, request.identityChange != nil else { return }
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         do {
             let r = try await source.resolveIdentityChange(request, action: action)
             if let ruleError = r.ruleError { status = "The flow was denied, but the deny rule was not stored: \(ruleError)." }
             if r.answered {
                 pending.removeAll { $0.id == request.id }
                 let verdict = r.answeredAs.map { $0 == .allow ? "Allowed" : $0 == .deny ? "Denied" : "Answered" } ?? "Answered"
-                status = "\(verdict) \(request.processName). " + (action == .denyAnyConnection ? "A deny rule for every connection of this program was made." : action == .acceptModification ? "The new signature was accepted." : "Its identity is no longer checked.")
-                lastCurrent = nil; syncCurrent(); onAnswered?(request, r.answeredAs ?? .deny, nil)
+                status =
+                    "\(verdict) \(request.processName). "
+                    + (action == .denyAnyConnection
+                        ? "A deny rule for every connection of this program was made."
+                        : action == .acceptModification ? "The new signature was accepted." : "Its identity is no longer checked.")
+                lastCurrent = nil
+                syncCurrent()
+                onAnswered?(request, r.answeredAs ?? .deny, nil)
             } else if let next = r.next, let i = pending.firstIndex(where: { $0.id == request.id }) {
-                pending[i] = next; lastCurrent = nil; syncCurrent()
-                status = action == .acceptModification ? "The new signature was accepted. The connection still needs your answer." : "Identity checking is off for \(request.processName). The connection still needs your answer."
+                pending[i] = next
+                lastCurrent = nil
+                syncCurrent()
+                status =
+                    action == .acceptModification
+                    ? "The new signature was accepted. The connection still needs your answer."
+                    : "Identity checking is off for \(request.processName). The connection still needs your answer."
             }
         } catch { status = Self.describeIdentity(error) }
     }
     static func describeIdentity(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error {
-            if case .invalid(let why) = reply, why.contains("identity-change-pending") { return tr("This connection is waiting for a decision about the changed program. Use the signature panel first.") }
+            if case .invalid(let why) = reply, why.contains("identity-change-pending") {
+                return tr("This connection is waiting for a decision about the changed program. Use the signature panel first.")
+            }
             return ServiceText.describe(reply)
         }
         return "The service did not answer: \(error)"
@@ -491,7 +601,9 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Extra-high priority deny rule for every connection of this process, then the verdict.
     public func denyAnyConnection() async {
         guard current != nil else { return }
-        choice.scope = .anyServer; choice.portDetail = .anyPortAndProtocol; choice.lifetime = .forever
+        choice.scope = .anyServer
+        choice.portDetail = .anyPortAndProtocol
+        choice.lifetime = .forever
         await submit(.deny, priority: 2)
     }
     /// Stops validating this process: rules made in this alert match by path only.
@@ -507,23 +619,31 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Advances the countdown by one second. Call once per second from a timer.
     public func tick() async {
         guard let remaining = remainingSeconds, let request = current else { return }
-        if remaining > 1 { remainingSeconds = remaining - 1; return }
+        if remaining > 1 {
+            remainingSeconds = remaining - 1
+            return
+        }
         remainingSeconds = nil
         let action: TimeoutAction = request.signatureIssue != nil ? .deny : settings().timeoutAction
         // The automatic answer saves an Until Quit rule when it can, as the timer's own origin.
         var automatic = AlertChoice(defaults: settings())
         let token = AlertRuleBuilder.defaultToken(for: request, choice: automatic)
-        automatic.scope = token.scope; automatic.portDetail = token.detail
+        automatic.scope = token.scope
+        automatic.portDetail = token.detail
         automatic.lifetime = AlertRuleBuilder.lifetimes(for: request).contains(.untilQuit) ? .untilQuit : .once
         choice = automatic
         switch action {
         case .allow, .deny:
             let verdict: Action = action == .allow ? .allow : .deny
-            automaticAnswer = true; await submit(verdict); automaticAnswer = false
+            automaticAnswer = true
+            await submit(verdict)
+            automaticAnswer = false
             if !pending.contains(where: { $0.id == request.id }) {
                 autoDecisions.append((request, verdict))
                 if notificationsEnabled(.alertTimeout) {
-                    notifier?.post(kind: .alertTimeout, title: verdict == .allow ? "Connection allowed automatically" : "Connection denied automatically", body: "\(request.processName) → \(request.displayHost)")
+                    notifier?.post(
+                        kind: .alertTimeout, title: verdict == .allow ? "Connection allowed automatically" : "Connection denied automatically",
+                        body: "\(request.processName) → \(request.displayHost)")
                 }
             }
         case .cancel: dismissCurrent()

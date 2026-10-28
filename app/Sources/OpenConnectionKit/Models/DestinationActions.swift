@@ -15,10 +15,18 @@ public struct DestinationStatus: Equatable, Sendable {
     /// One line for a tooltip or the detail panel, already localised.
     public var detail: String
     public static let unknown = DestinationStatus(kind: .unknown, blocklistName: nil, ruleID: nil, detail: tr("No rule decides this yet"))
-    public var title: String { switch kind { case .blocked: tr("Blocked"); case .allowed: tr("Allowed"); case .unknown: tr("Never decided") } }
+    public var title: String {
+        switch kind {
+        case .blocked: tr("Blocked")
+        case .allowed: tr("Allowed")
+        case .unknown: tr("Never decided")
+        }
+    }
 
     /// One policy engine for all records. Safe off the main actor: it only reads the values passed in.
-    nonisolated public static func evaluate(_ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String]) -> [String: DestinationStatus] {
+    nonisolated public static func evaluate(_ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String])
+        -> [String: DestinationStatus]
+    {
         let unknowns = Dictionary(records.map { ($0.key, DestinationStatus.unknown) }, uniquingKeysWith: { a, _ in a })
         guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return unknowns }
         let rules = Dictionary(policy.rules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -26,18 +34,24 @@ public struct DestinationStatus: Equatable, Sendable {
         for record in records {
             let address = record.addresses.first ?? (IPAddressText.isIP(record.destination) ? record.destination : "0.0.0.0")
             let named = !IPAddressText.isIP(record.destination)
-            let flow = Flow(id: "destination-" + record.key, process: ProcessIdentity(path: record.processPath), userID: getuid(), direction: .outgoing, transport: .tcp,
-                            remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID)
+            let flow = Flow(
+                id: "destination-" + record.key, process: ProcessIdentity(path: record.processPath), userID: getuid(), direction: .outgoing, transport: .tcp,
+                remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID)
             let d = engine.evaluate(flow)
             let decided = d.selectionStatus != .operationMode && d.selectionStatus != .filterDisabled && d.selectionStatus != .unresolved
-            guard decided, d.action != .ask else { result[record.key] = .unknown; continue }
+            guard decided, d.action != .ask else {
+                result[record.key] = .unknown
+                continue
+            }
             var status = DestinationStatus(kind: d.action == .deny ? .blocked : .allowed, blocklistName: nil, ruleID: d.ruleID, detail: "")
             if let hit = d.blocklistHit, d.action == .deny {
                 status.blocklistName = hit.groupID.flatMap { groupNames[$0] }
                 status.detail = tr("Blocklist") + ": " + (status.blocklistName ?? hit.entry ?? "")
             } else if let id = d.ruleID, let rule = rules[id] {
                 status.detail = tr("Rule") + ": " + RuleSummary.describe(rule)
-            } else { status.detail = tr("Rule") }
+            } else {
+                status.detail = tr("Rule")
+            }
             result[record.key] = status
         }
         return result
@@ -81,8 +95,11 @@ extension RuleStore {
 
     /// The "My Blocklist" group, made on first use. An existing group of that name that is not a blocklist is an error (names are unique).
     @discardableResult public func myBlocklist() throws -> RuleGroup {
-        if let g = groups.first(where: { $0.isBlocklist && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }) { return g }
-        return try addGroup(name: Self.myBlocklistName, details: tr("Servers you blocked for every program, from the Destinations list."), kind: .local, isBlocklist: true)
+        if let g = groups.first(where: { $0.isBlocklist && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }) {
+            return g
+        }
+        return try addGroup(
+            name: Self.myBlocklistName, details: tr("Servers you blocked for every program, from the Destinations list."), kind: .local, isBlocklist: true)
     }
 
     /// Blocks a server for every program in every profile: a deny entry for its registrable domain (or the host, or the IP address) in
@@ -107,11 +124,19 @@ extension RuleStore {
     @discardableResult public func blockForProgram(_ record: DestinationRecord) throws -> Rule {
         try guardEditing()
         let target = Self.exactDestination(record.destination)
-        let pair = { (r: Rule) in r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && Self.same(r.destination, target) && r.ports == nil && r.helper == nil }
+        let pair = { (r: Rule) in
+            r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && Self.same(r.destination, target) && r.ports == nil
+                && r.helper == nil
+        }
         let opposing = rules.filter { $0.action == .allow && pair($0) }.map(\.id)
         if let existing = rules.first(where: { $0.action == .deny && $0.profileID == nil && pair($0) }) {
             if !opposing.isEmpty { try delete(ruleIDs: opposing) }
-            if existing.enabled == false { var on = existing; on.enabled = nil; try update(on); return on }
+            if existing.enabled == false {
+                var on = existing
+                on.enabled = nil
+                try update(on)
+                return on
+            }
             return existing
         }
         var rule = Rule(id: UUID().uuidString, action: .deny, priority: 0, destination: target)
@@ -128,13 +153,23 @@ extension RuleStore {
         try guardEditing()
         if let profileID, !profiles.contains(where: { $0.id == profileID }) { throw StoreError.notFound }
         let target = Self.exactDestination(record.destination)
-        let pair = { (r: Rule) in r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && Self.same(r.destination, target) && r.ports == nil && r.helper == nil }
+        let pair = { (r: Rule) in
+            r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && Self.same(r.destination, target) && r.ports == nil
+                && r.helper == nil
+        }
         if profileID == nil {
             let opposing = rules.filter { $0.action == .deny && $0.profileID == nil && pair($0) }.map(\.id)
             if !opposing.isEmpty { try delete(ruleIDs: opposing) }
         }
-        if let existing = rules.first(where: { $0.action == .allow && $0.profileID == profileID && pair($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority }) {
-            if existing.enabled == false { var on = existing; on.enabled = nil; try update(on); return on }
+        if let existing = rules.first(where: {
+            $0.action == .allow && $0.profileID == profileID && pair($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
+        }) {
+            if existing.enabled == false {
+                var on = existing
+                on.enabled = nil
+                try update(on)
+                return on
+            }
             return existing
         }
         var rule = Rule(id: UUID().uuidString, action: .allow, priority: Self.destinationAllowPriority, destination: target)
@@ -159,17 +194,24 @@ extension DestinationLog {
     @discardableResult public func showInFinder() -> Bool {
         saveIfNeeded()
         guard let fileURL else { return false }
-        if fileExists { NSWorkspace.shared.activateFileViewerSelecting([fileURL]); return true }
+        if fileExists {
+            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+            return true
+        }
         let folder = fileURL.deletingLastPathComponent()
         guard FileManager.default.fileExists(atPath: folder.path) else { return false }
-        NSWorkspace.shared.open(folder); return true
+        NSWorkspace.shared.open(folder)
+        return true
     }
     /// Opens the CSV in Numbers when installed, else in the default app. Returns false when there is no file yet.
     @discardableResult public func openInSpreadsheet() -> Bool {
         saveIfNeeded()
         guard let fileURL, fileExists else { return false }
-        if let numbers = Self.spreadsheetURL { NSWorkspace.shared.open([fileURL], withApplicationAt: numbers, configuration: NSWorkspace.OpenConfiguration()) }
-        else { NSWorkspace.shared.open(fileURL) }
+        if let numbers = Self.spreadsheetURL {
+            NSWorkspace.shared.open([fileURL], withApplicationAt: numbers, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(fileURL)
+        }
         return true
     }
     /// Saves a copy of these rows (all of them by default) as a CSV file anywhere. The log's own file is untouched.
@@ -177,5 +219,8 @@ extension DestinationLog {
         try Data(Self.csv(rows ?? records).utf8).write(to: url, options: .atomic)
     }
     /// Forgets every row and writes the empty file at once, so the CSV on disk matches.
-    public func clearAndSave() { clear(); saveIfNeeded() }
+    public func clearAndSave() {
+        clear()
+        saveIfNeeded()
+    }
 }

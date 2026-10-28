@@ -5,11 +5,17 @@ import PolicyCore
 public enum VerdictDuration: String, CaseIterable, Identifiable, Sendable {
     case fiveMinutes, untilLogout, permanent
     public var id: String { rawValue }
-    public var title: String { switch self { case .fiveMinutes: tr("for 5 Minutes"); case .untilLogout: tr("Until Logout"); case .permanent: tr("Permanently") } }
+    public var title: String {
+        switch self {
+        case .fiveMinutes: tr("for 5 Minutes")
+        case .untilLogout: tr("Until Logout")
+        case .permanent: tr("Permanently")
+        }
+    }
 }
 
 public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
-    public let id: String            // rule ID
+    public let id: String  // rule ID
     public let action: Action
     public let title: String
     public let deadline: Date
@@ -48,11 +54,16 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
 
     /// Builds the rule for a monitor row or a Control Center entry. `connections` are the connections the row stands for.
     /// `via` names the helper of an "App via helper" row (and the rows under it): the rule then covers only that helper.
-    public func rule(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) throws -> Rule {
+    public func rule(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) throws
+        -> Rule
+    {
         var rule = Rule(id: Self.originPrefix + UUID().uuidString, action: action, priority: duration == .permanent ? 0 : 1)
         let paths = Set(connections.map(\.processPath))
-        if level == .process { rule.process = IdentityPattern(path: connections.first?.processPath ?? "") }
-        else if paths.count == 1, let p = paths.first { rule.process = IdentityPattern(path: p) }
+        if level == .process {
+            rule.process = IdentityPattern(path: connections.first?.processPath ?? "")
+        } else if paths.count == 1, let p = paths.first {
+            rule.process = IdentityPattern(path: p)
+        }
         if let via, rule.process != nil { rule.helper = IdentityPattern(path: via) }
         switch level {
         case .process: break
@@ -67,7 +78,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         case .untilLogout:
             guard let session = loginSessionID() else { throw StoreError.invalid("The login session is not known, so Until Logout is not available.") }
             rule.lifetime = Lifetime(.untilLogout, token: session)
-        case .permanent: rule.id = UUID().uuidString   // permanent verdicts are ordinary rules, not timers
+        case .permanent: rule.id = UUID().uuidString  // permanent verdicts are ordinary rules, not timers
         }
         return rule
     }
@@ -86,13 +97,23 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         let c = MonitorConnection(id: "process", processPath: processPath, remoteAddress: "", firstSeen: store.now)
         return apply(action: .deny, connections: [c], level: .process, title: (processPath as NSString).lastPathComponent, duration: duration)
     }
-    private func apply(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) -> Bool {
+    private func apply(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration)
+        -> Bool
+    {
         do {
             let r = try rule(action: action, connections: connections, level: level, title: title, via: via, duration: duration)
-            _ = try store.add(r, approved: true); lastError = nil; return true
-        } catch { lastError = String(describing: error); return false }
+            _ = try store.add(r, approved: true)
+            lastError = nil
+            return true
+        } catch {
+            lastError = String(describing: error)
+            return false
+        }
     }
     public func cancel(_ id: String) {
-        do { try store.delete(ruleIDs: [id]); lastError = nil } catch { lastError = String(describing: error) }
+        do {
+            try store.delete(ruleIDs: [id])
+            lastError = nil
+        } catch { lastError = String(describing: error) }
     }
 }

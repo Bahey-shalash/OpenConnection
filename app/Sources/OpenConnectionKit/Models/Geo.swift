@@ -50,8 +50,10 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
 
     public var markers: [GeoMarker] {
         (summary?.groups ?? []).map { g in
-            GeoMarker(id: g.key, location: g.location, title: Self.title(for: g.location), connections: g.connections, active: g.activeConnections, allowed: g.allowed, denied: g.denied,
-                      bytesIn: g.bytesIn, bytesOut: g.bytesOut, lastSeen: Date(timeIntervalSince1970: TimeInterval(g.lastSeen)))
+            GeoMarker(
+                id: g.key, location: g.location, title: Self.title(for: g.location), connections: g.connections, active: g.activeConnections,
+                allowed: g.allowed, denied: g.denied,
+                bytesIn: g.bytesIn, bytesOut: g.bytesOut, lastSeen: Date(timeIntervalSince1970: TimeInterval(g.lastSeen)))
         }.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.title < $1.title }
     }
     /// Places with coordinates, drawn on the map.
@@ -66,8 +68,12 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     }
     public var hasSelection: Bool { !selection.isEmpty }
     public func toggle(_ id: String, extend: Bool = false) {
-        if selection.contains(id) { selection.remove(id) }
-        else { if !extend { selection = [] }; selection.insert(id) }
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            if !extend { selection = [] }
+            selection.insert(id)
+        }
     }
     public func clearSelection() { selection = [] }
 
@@ -88,7 +94,8 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     /// "Berlin, Germany" for a connection row, or nil when the service sent no location.
     public static func caption(for location: TrafficLocation?) -> String? {
         guard let location else { return nil }
-        let t = title(for: location); return t.isEmpty ? tr("Unknown Location") : t
+        let t = title(for: location)
+        return t.isEmpty ? tr("Unknown Location") : t
     }
 
     /// Window in seconds for the monitor's time range. "All" is the service's limit of 30 days.
@@ -96,7 +103,8 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
 
     public func refresh(range: MonitorRange, userScope: MonitorUserScope) async {
         guard let source, !busy else { return }
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         var query = TrafficGeoSummaryQuery(windowSeconds: Self.windowSeconds(for: range), groupBy: .location, limit: 500)
         if userScope == .all { query.includeOtherUsers = true }
         do {
@@ -117,5 +125,7 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
 }
 
 extension TrafficSource {
-    public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { throw StoreError.invalid("The service does not offer a location summary.") }
+    public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
+        throw StoreError.invalid("The service does not offer a location summary.")
+    }
 }

@@ -4,16 +4,23 @@ import PolicyCore
 
 @MainActor final class RuleQueryTests: XCTestCase {
     func testSidebarViews() throws {
-        let clock = ManualClock(); let store = makeStore(clock)
+        let clock = ManualClock()
+        let store = makeStore(clock)
         try store.add(domainRule(.allow, id: "old"))
         clock.advance(10 * 86_400)
         try store.add(domainRule(.deny, id: "new"))
-        var temp = domainRule(.allow, id: "temp"); temp.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(500)); try store.add(temp)
+        var temp = domainRule(.allow, id: "temp")
+        temp.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(500))
+        try store.add(temp)
         try store.add(domainRule(.allow, id: "review"), approved: false)
         clock.advance(60)
-        var changed = store.rule("old")!; changed.notes = "x"; try store.update(changed)
+        var changed = store.rule("old")!
+        changed.notes = "x"
+        try store.update(changed)
         store.recordUse(ruleID: "new")
-        func ids(_ item: RuleSidebarItem, search: String = "", kind: RecentChangeKind = .all) -> [String] { RuleQuery.rules(in: store, item: item, search: search, changeKind: kind).map(\.id).sorted() }
+        func ids(_ item: RuleSidebarItem, search: String = "", kind: RecentChangeKind = .all) -> [String] {
+            RuleQuery.rules(in: store, item: item, search: search, changeKind: kind).map(\.id).sorted()
+        }
         XCTAssertEqual(ids(.all), ["new", "old", "review", "temp"])
         XCTAssertEqual(ids(.denied), ["new"])
         XCTAssertEqual(ids(.temporary), ["temp"])
@@ -23,15 +30,20 @@ import PolicyCore
         XCTAssertEqual(ids(.recentChanges, kind: .modified), ["old"])
         XCTAssertEqual(ids(.recentChanges, kind: .added), ["new", "review", "temp"])
         clock.advance(8 * 86_400)
-        XCTAssertEqual(ids(.recentlyUsed), []); XCTAssertEqual(ids(.recentChanges), [])
+        XCTAssertEqual(ids(.recentlyUsed), [])
+        XCTAssertEqual(ids(.recentChanges), [])
     }
     func testGroupBlocklistProfileAndSearch() throws {
         let store = makeStore()
         let g = try store.addGroup(name: "Services")
-        var r = domainRule(.allow, "icloud.com", id: "g1"); r.groupID = g.id; try store.add(r)
+        var r = domainRule(.allow, "icloud.com", id: "g1")
+        r.groupID = g.id
+        try store.add(r)
         try store.importBlocklist(Data("ads.example.net\n".utf8), name: "Ads")
         try store.addProfile(Profile(id: "p", name: "Work"))
-        var pr = domainRule(.allow, "work.example.com", process: "/Applications/Slack.app/Contents/MacOS/Slack", id: "p1"); pr.profileID = "p"; try store.add(pr)
+        var pr = domainRule(.allow, "work.example.com", process: "/Applications/Slack.app/Contents/MacOS/Slack", id: "p1")
+        pr.profileID = "p"
+        try store.add(pr)
         XCTAssertEqual(RuleQuery.rules(in: store, item: .all).map(\.id).sorted(), ["g1", "p1"], "blocklist entries stay out of ordinary lists")
         XCTAssertEqual(RuleQuery.rules(in: store, item: .group(g.id)).map(\.id), ["g1"])
         XCTAssertEqual(RuleQuery.rules(in: store, item: .blocklist(store.blocklists[0].id)).count, 1)

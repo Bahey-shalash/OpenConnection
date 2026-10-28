@@ -19,7 +19,13 @@ public enum IdentificationMode: String, CaseIterable, Identifiable, Sendable {
 public enum PriorityLevel: Int, CaseIterable, Identifiable, Sendable {
     case normal = 0, high = 1, extraHigh = 2
     public var id: Int { rawValue }
-    var title: String { switch self { case .normal: tr("Normal"); case .high: tr("High"); case .extraHigh: tr("Extra high") } }
+    var title: String {
+        switch self {
+        case .normal: tr("Normal")
+        case .high: tr("High")
+        case .extraHigh: tr("Extra high")
+        }
+    }
 }
 
 public struct ValidationIssue: Equatable, Identifiable, Sendable {
@@ -40,19 +46,30 @@ public struct RuleDraft: Equatable, Sendable {
         public init() {}
         init(_ pattern: IdentityPattern?) {
             guard let pattern else { return }
-            path = pattern.path ?? ""; codeIdentifier = pattern.codeIdentifier ?? ""; teamIdentifier = pattern.teamIdentifier ?? ""
-            if pattern.requireTrustedSignature == true && pattern.path == nil && pattern.codeIdentifier == nil && pattern.teamIdentifier == nil { mode = .trustedSignature }
-            else if pattern.teamIdentifier != nil { mode = .teamAndCodeID }
-            else if pattern.codeIdentifier != nil { mode = .codeID }
-            else if pattern.path != nil { mode = .path }
+            path = pattern.path ?? ""
+            codeIdentifier = pattern.codeIdentifier ?? ""
+            teamIdentifier = pattern.teamIdentifier ?? ""
+            if pattern.requireTrustedSignature == true && pattern.path == nil && pattern.codeIdentifier == nil && pattern.teamIdentifier == nil {
+                mode = .trustedSignature
+            } else if pattern.teamIdentifier != nil {
+                mode = .teamAndCodeID
+            } else if pattern.codeIdentifier != nil {
+                mode = .codeID
+            } else if pattern.path != nil {
+                mode = .path
+            }
         }
         func pattern() -> IdentityPattern? {
-            func trimmed(_ s: String) -> String? { let t = s.trimmingCharacters(in: .whitespacesAndNewlines); return t.isEmpty ? nil : t }
+            func trimmed(_ s: String) -> String? {
+                let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                return t.isEmpty ? nil : t
+            }
             switch mode {
             case .any: return nil
             case .path: return IdentityPattern(path: trimmed(path))
             case .codeID: return IdentityPattern(codeIdentifier: trimmed(codeIdentifier))
-            case .teamAndCodeID: return IdentityPattern(codeIdentifier: trimmed(codeIdentifier), teamIdentifier: trimmed(teamIdentifier), requireTrustedSignature: true)
+            case .teamAndCodeID:
+                return IdentityPattern(codeIdentifier: trimmed(codeIdentifier), teamIdentifier: trimmed(teamIdentifier), requireTrustedSignature: true)
             case .trustedSignature: return IdentityPattern(requireTrustedSignature: true)
             }
         }
@@ -66,7 +83,9 @@ public struct RuleDraft: Equatable, Sendable {
             case .codeID:
                 if empty(codeIdentifier) { return [.init(field: label, message: "Enter a code identifier.", severity: .error)] }
             case .teamAndCodeID:
-                if empty(codeIdentifier) || empty(teamIdentifier) { return [.init(field: label, message: "Enter both a developer team and a code identifier.", severity: .error)] }
+                if empty(codeIdentifier) || empty(teamIdentifier) {
+                    return [.init(field: label, message: "Enter both a developer team and a code identifier.", severity: .error)]
+                }
             }
             return []
         }
@@ -100,20 +119,36 @@ public struct RuleDraft: Equatable, Sendable {
     public init(id: String = UUID().uuidString) { self.id = id }
 
     public init(rule: Rule) {
-        id = rule.id; action = rule.action; enabled = rule.enabled != false; priority = rule.priority ?? 0
-        groupID = rule.groupID; profileID = rule.profileID
-        process = IdentityDraft(rule.process); via = IdentityDraft(rule.helper)
-        if let user = rule.userID { restrictToUser = true; userID = user }
-        direction = rule.direction; transport = rule.transport
+        id = rule.id
+        action = rule.action
+        enabled = rule.enabled != false
+        priority = rule.priority ?? 0
+        groupID = rule.groupID
+        profileID = rule.profileID
+        process = IdentityDraft(rule.process)
+        via = IdentityDraft(rule.helper)
+        if let user = rule.userID {
+            restrictToUser = true
+            userID = user
+        }
+        direction = rule.direction
+        transport = rule.transport
         customProtocolNumber = rule.protocolNumber.map(String.init) ?? ""
-        notes = rule.notes ?? ""; requiresLocalIdentityBaseline = rule.requiresLocalIdentityBaseline == true
+        notes = rule.notes ?? ""
+        requiresLocalIdentityBaseline = rule.requiresLocalIdentityBaseline == true
         ports = Self.formatPorts(rule.ports)
         if let destination = rule.destination {
             destinationKind = destination.kind
             destinationText = (destination.values ?? destination.value.map { [$0] } ?? []).joined(separator: ", ")
         }
-        if let lifetime = rule.lifetime { lifetimeKind = lifetime.kind; deadline = lifetime.deadline ?? deadline; lifetimeToken = lifetime.token ?? "" }
-        hideFromMonitor = rule.hideFromMonitor == true; notify = rule.notify == true; playSound = rule.playSound == true
+        if let lifetime = rule.lifetime {
+            lifetimeKind = lifetime.kind
+            deadline = lifetime.deadline ?? deadline
+            lifetimeToken = lifetime.token ?? ""
+        }
+        hideFromMonitor = rule.hideFromMonitor == true
+        notify = rule.notify == true
+        playSound = rule.playSound == true
     }
 
     public var priorityLevel: PriorityLevel {
@@ -121,7 +156,9 @@ public struct RuleDraft: Equatable, Sendable {
         set { priority = newValue.rawValue }
     }
     public var destinationValues: [String] {
-        destinationText.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        destinationText.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
+            !$0.isEmpty
+        }
     }
     public var needsDestinationText: Bool { [.host, .domain, .ip, .cidr].contains(destinationKind) }
 
@@ -131,12 +168,16 @@ public struct RuleDraft: Equatable, Sendable {
         var result: [PortRange] = []
         for part in parts {
             let pieces = part.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard pieces.count == 1 || pieces.count == 2, let low = UInt16(pieces[0]) else { throw PolicyError.invalid("Port '\(part)' must be 0-65535 or a range such as 8000-8100.") }
+            guard pieces.count == 1 || pieces.count == 2, let low = UInt16(pieces[0]) else {
+                throw PolicyError.invalid("Port '\(part)' must be 0-65535 or a range such as 8000-8100.")
+            }
             if pieces.count == 2 {
                 guard let high = UInt16(pieces[1]) else { throw PolicyError.invalid("Port '\(part)' must be 0-65535 or a range such as 8000-8100.") }
                 guard high >= low else { throw PolicyError.invalid("The end of range '\(part)' is below its start.") }
                 result.append(PortRange(low, high))
-            } else { result.append(PortRange(low)) }
+            } else {
+                result.append(PortRange(low))
+            }
         }
         return result
     }
@@ -160,28 +201,53 @@ public struct RuleDraft: Equatable, Sendable {
             if values.isEmpty { issues.append(.init(field: "Remote", message: "Enter at least one \(destinationKind.rawValue).", severity: .error)) }
             for value in values {
                 let single = Rule(id: "check", action: .allow, destination: Destination(destinationKind, value))
-                if (try? PolicyEngine(policy: Policy(rules: [single]))) == nil { issues.append(.init(field: "Remote", message: "'\(value)' is not a valid \(destinationKind.rawValue).", severity: .error)) }
+                if (try? PolicyEngine(policy: Policy(rules: [single]))) == nil {
+                    issues.append(.init(field: "Remote", message: "'\(value)' is not a valid \(destinationKind.rawValue).", severity: .error))
+                }
             }
             if values.count > 1 {
-                if destinationKind == .cidr { issues.append(.init(field: "Remote", message: "An IP range takes a single value. Use an address list or separate rules for several ranges.", severity: .error)) }
-                else {
-                    var list = Destination(destinationKind); list.values = values
-                    var probe = Rule(id: "check", action: .allow); probe.destination = list
-                    if (try? PolicyEngine(policy: Policy(rules: [probe]))) == nil { issues.append(.init(field: "Remote", message: "The list is not valid as one endpoint.", severity: .error)) }
+                if destinationKind == .cidr {
+                    issues.append(
+                        .init(
+                            field: "Remote", message: "An IP range takes a single value. Use an address list or separate rules for several ranges.",
+                            severity: .error))
+                } else {
+                    var list = Destination(destinationKind)
+                    list.values = values
+                    var probe = Rule(id: "check", action: .allow)
+                    probe.destination = list
+                    if (try? PolicyEngine(policy: Policy(rules: [probe]))) == nil {
+                        issues.append(.init(field: "Remote", message: "The list is not valid as one endpoint.", severity: .error))
+                    }
                 }
             }
         }
         if destinationKind != .any && !needsDestinationText && !destinationText.isEmpty {
             issues.append(.init(field: "Remote", message: "This destination type takes no value; the text is ignored.", severity: .warning))
         }
-        if transport == .other { issues.append(.init(field: "Protocol", message: "Other protocols need a raw protocol number, which PolicyCore rejects today. Choose TCP, UDP or ICMP.", severity: .error)) }
+        if transport == .other {
+            issues.append(
+                .init(
+                    field: "Protocol", message: "Other protocols need a raw protocol number, which PolicyCore rejects today. Choose TCP, UDP or ICMP.",
+                    severity: .error))
+        }
         if !customProtocolNumber.isEmpty {
-            if UInt32(customProtocolNumber).map({ $0 <= 255 }) != true { issues.append(.init(field: "Protocol", message: "Protocol number must be 0-255.", severity: .error)) }
+            if UInt32(customProtocolNumber).map({ $0 <= 255 }) != true {
+                issues.append(.init(field: "Protocol", message: "Protocol number must be 0-255.", severity: .error))
+            }
         }
         switch lifetimeKind {
-        case .untilDate: if deadline <= Date() { issues.append(.init(field: "Lifetime", message: "The expiry is in the past, so the rule would never apply.", severity: .warning)) }
+        case .untilDate:
+            if deadline <= Date() {
+                issues.append(.init(field: "Lifetime", message: "The expiry is in the past, so the rule would never apply.", severity: .warning))
+            }
         case .untilProcessExit, .untilLogout, .untilRestart, .untilLogin:
-            if lifetimeToken.trimmingCharacters(in: .whitespaces).isEmpty { issues.append(.init(field: "Lifetime", message: "This lifetime needs the identifier of the process instance, login session or boot it belongs to.", severity: .error)) }
+            if lifetimeToken.trimmingCharacters(in: .whitespaces).isEmpty {
+                issues.append(
+                    .init(
+                        field: "Lifetime", message: "This lifetime needs the identifier of the process instance, login session or boot it belongs to.",
+                        severity: .error))
+            }
         default: break
         }
         if restrictToUser && userID > 100_000 { issues.append(.init(field: "User", message: "Unusual user ID.", severity: .warning)) }
@@ -194,10 +260,13 @@ public struct RuleDraft: Equatable, Sendable {
         if let first = validate().first(where: { $0.severity == .error }) { throw PolicyError.invalid("\(first.field): \(first.message)") }
         var rule = Rule(id: id, action: action, priority: priority)
         rule.enabled = enabled ? nil : false
-        rule.groupID = groupID; rule.profileID = profileID
-        rule.process = process.pattern(); rule.helper = via.pattern()
+        rule.groupID = groupID
+        rule.profileID = profileID
+        rule.process = process.pattern()
+        rule.helper = via.pattern()
         rule.userID = restrictToUser ? userID : nil
-        rule.direction = direction; rule.transport = transport
+        rule.direction = direction
+        rule.transport = transport
         rule.protocolNumber = customProtocolNumber.isEmpty ? nil : UInt32(customProtocolNumber)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
@@ -211,7 +280,9 @@ public struct RuleDraft: Equatable, Sendable {
                 var destination = Destination(destinationKind, values.count == 1 ? values[0] : nil)
                 if values.count > 1 { destination.values = values }
                 rule.destination = destination
-            } else { rule.destination = Destination(destinationKind) }
+            } else {
+                rule.destination = Destination(destinationKind)
+            }
         }
         if lifetimeKind != .forever {
             let token = lifetimeToken.trimmingCharacters(in: .whitespaces)

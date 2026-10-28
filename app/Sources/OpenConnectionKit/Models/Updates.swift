@@ -12,7 +12,9 @@ public struct UpdateEndpoint: Equatable, Sendable {
     /// Hosts allowed for the feed, downloads and redirects. Empty means any HTTPS host.
     public var allowedHosts: [String]
     public init(feedURL: String = "", publicKeyBase64: String = "", allowedHosts: [String] = []) {
-        self.feedURL = feedURL; self.publicKeyBase64 = publicKeyBase64; self.allowedHosts = allowedHosts
+        self.feedURL = feedURL
+        self.publicKeyBase64 = publicKeyBase64
+        self.allowedHosts = allowedHosts
     }
     /// The values built into this app.
     public static let builtIn = UpdateEndpoint(feedURL: "", publicKeyBase64: "", allowedHosts: [])
@@ -21,8 +23,12 @@ public struct UpdateEndpoint: Equatable, Sendable {
     /// Why the endpoint cannot be used, or nil.
     public var problem: String? {
         if feedURL.trimmingCharacters(in: .whitespaces).isEmpty { return tr("No update feed is configured for this build.") }
-        guard let url = URL(string: feedURL), url.scheme?.lowercased() == "https", url.host != nil else { return tr("The update feed address must be an HTTPS address.") }
-        if publicKeyBase64.trimmingCharacters(in: .whitespaces).isEmpty { return tr("No update signing key is pinned in this build, so no feed can be trusted.") }
+        guard let url = URL(string: feedURL), url.scheme?.lowercased() == "https", url.host != nil else {
+            return tr("The update feed address must be an HTTPS address.")
+        }
+        if publicKeyBase64.trimmingCharacters(in: .whitespaces).isEmpty {
+            return tr("No update signing key is pinned in this build, so no feed can be trusted.")
+        }
         if (try? PinnedKey(base64: publicKeyBase64)) == nil { return tr("The pinned update signing key is not valid.") }
         return nil
     }
@@ -33,7 +39,11 @@ public struct UpdateOffer: Equatable, Sendable, Identifiable {
     public var releaseNotesURL: URL?, sizeBytes: Int64
     public var id: String { "\(version)-\(build)" }
     public init(version: String, build: Int, channel: String = "stable", releaseNotesURL: URL? = nil, sizeBytes: Int64 = 0) {
-        self.version = version; self.build = build; self.channel = channel; self.releaseNotesURL = releaseNotesURL; self.sizeBytes = sizeBytes
+        self.version = version
+        self.build = build
+        self.channel = channel
+        self.releaseNotesURL = releaseNotesURL
+        self.sizeBytes = sizeBytes
     }
 }
 public enum UpdateCheckOutcome: Equatable, Sendable { case notDue, upToDate, available(UpdateOffer) }
@@ -41,7 +51,13 @@ public enum UpdateCheckOutcome: Equatable, Sendable { case notDue, upToDate, ava
 public enum UpdateInterval: Double, CaseIterable, Identifiable, Sendable {
     case hourly = 3600, daily = 86400, weekly = 604800
     public var id: Double { rawValue }
-    public var title: String { switch self { case .hourly: tr("Every hour"); case .daily: tr("Every day"); case .weekly: tr("Every week") } }
+    public var title: String {
+        switch self {
+        case .hourly: tr("Every hour")
+        case .daily: tr("Every day")
+        case .weekly: tr("Every week")
+        }
+    }
 }
 
 /// What the Update pane needs from an updater. The real one wraps `OpenConnectionUpdater`; tests use fakes.
@@ -81,16 +97,23 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
     private let lock = NSLock()
     private var staged: StagedUpdate?
 
-    public init(controller: UpdateController, store: any PreferencesStore) { self.controller = controller; self.store = store }
+    public init(controller: UpdateController, store: any PreferencesStore) {
+        self.controller = controller
+        self.store = store
+    }
 
     /// Builds the updater for the running app, or an `UnconfiguredUpdater` when the endpoint is empty or unusable.
     public static func make(endpoint: UpdateEndpoint = .builtIn, appURL: URL = Bundle.main.bundleURL, supportDirectory: URL? = nil) -> any SoftwareUpdating {
         if let problem = endpoint.problem { return UnconfiguredUpdater(reason: problem) }
         guard let url = URL(string: endpoint.feedURL), let key = try? PinnedKey(base64: endpoint.publicKeyBase64) else { return UnconfiguredUpdater() }
-        let support = supportDirectory ?? (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory).appendingPathComponent("OpenConnection")
+        let support =
+            supportDirectory
+            ?? (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("OpenConnection")
         do {
-            let configuration = try UpdaterConfiguration.forRunningApp(appURL, feedURL: url, publicKey: key, allowedHosts: Set(endpoint.allowedHosts),
-                                                                       stagingRoot: support.appendingPathComponent("Updates/staging"), backupDirectory: support.appendingPathComponent("Updates/previous"))
+            let configuration = try UpdaterConfiguration.forRunningApp(
+                appURL, feedURL: url, publicKey: key, allowedHosts: Set(endpoint.allowedHosts),
+                stagingRoot: support.appendingPathComponent("Updates/staging"), backupDirectory: support.appendingPathComponent("Updates/previous"))
             let store = FilePreferencesStore(url: support.appendingPathComponent("Updates/updates.json"))
             return PackageUpdater(controller: UpdateController(configuration: configuration, store: store), store: store)
         } catch { return UnconfiguredUpdater(reason: tr("This copy of the app cannot be updated:") + " \(error)") }
@@ -99,7 +122,9 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
     public var configurationProblem: String? { nil }
     public func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) {
         var p = store.load()
-        p.channel = channel == .beta ? .beta : .stable; p.automaticChecks = automatic; p.checkInterval = interval
+        p.channel = channel == .beta ? .beta : .stable
+        p.automaticChecks = automatic
+        p.checkInterval = interval
         store.save(p)
     }
     public func check(force: Bool) async throws -> UpdateCheckOutcome {
@@ -107,15 +132,23 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
         case .notDue: return .notDue
         case .upToDate: return .upToDate
         case .available(let item):
-            return .available(UpdateOffer(version: item.version.description, build: item.build, channel: item.channel.rawValue, releaseNotesURL: item.releaseNotesURL, sizeBytes: item.size))
+            return .available(
+                UpdateOffer(
+                    version: item.version.description, build: item.build, channel: item.channel.rawValue, releaseNotesURL: item.releaseNotesURL,
+                    sizeBytes: item.size))
         }
     }
     public func skip(version: String) { if let v = Version(version) { controller.skip(v) } }
     public func skippedVersions() -> [String] { store.load().skippedVersions.map(\.description) }
-    public func clearSkipped() { var p = store.load(); p.skippedVersions = []; store.save(p) }
+    public func clearSkipped() {
+        var p = store.load()
+        p.skippedVersions = []
+        store.save(p)
+    }
     public func install(_ offer: UpdateOffer) async throws -> String {
         // The offer is looked up again so a stale button cannot install something the signed feed no longer lists.
-        guard case .available(let item) = try await controller.checkForUpdate(force: true), item.version.description == offer.version, item.build == offer.build else {
+        guard case .available(let item) = try await controller.checkForUpdate(force: true), item.version.description == offer.version, item.build == offer.build
+        else {
             throw UpdateError.malformedFeed("the feed no longer offers version \(offer.version)")
         }
         let stagedUpdate = try await controller.stage(item)
@@ -144,7 +177,9 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
     private var running = false
 
     public init(store: RuleStore, updater: any SoftwareUpdating) {
-        self.store = store; self.updater = updater; skipped = updater.skippedVersions()
+        self.store = store
+        self.updater = updater
+        skipped = updater.skippedVersions()
     }
     public var isConfigured: Bool { updater.configurationProblem == nil }
     public var configurationProblem: String? { updater.configurationProblem }
@@ -168,21 +203,37 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
         let s = store.settings.update
         updater.apply(channel: s.channel, automatic: s.automaticChecks, interval: s.interval)
     }
-    private func record(_ message: String?) { store.settings.update.lastChecked = store.now; store.settings.update.lastResult = message }
+    private func record(_ message: String?) {
+        store.settings.update.lastChecked = store.now
+        store.settings.update.lastResult = message
+    }
 
     /// Check Now (`force`) ignores the interval and the skipped list; a scheduled check obeys both.
     public func check(force: Bool = true) async {
-        if let problem = configurationProblem { state = .idle; if force { record(problem) }; return }
+        if let problem = configurationProblem {
+            state = .idle
+            if force { record(problem) }
+            return
+        }
         guard !running else { return }
-        running = true; defer { running = false }
-        state = .checking; push()
+        running = true
+        defer { running = false }
+        state = .checking
+        push()
         do {
             switch try await updater.check(force: force) {
             case .notDue: state = .notDue
-            case .upToDate: state = .upToDate; record(statusText)
-            case .available(let o): state = .available(o); record(statusText)
+            case .upToDate:
+                state = .upToDate
+                record(statusText)
+            case .available(let o):
+                state = .available(o)
+                record(statusText)
             }
-        } catch { state = .failed(Self.describe(error)); record(statusText) }
+        } catch {
+            state = .failed(Self.describe(error))
+            record(statusText)
+        }
         skipped = updater.skippedVersions()
     }
     /// Called at launch and then periodically: runs only when automatic checks are on and the interval has passed.
@@ -190,18 +241,33 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
 
     public func skipOffered() {
         guard let o = offer else { return }
-        updater.skip(version: o.version); skipped = updater.skippedVersions(); state = .idle
+        updater.skip(version: o.version)
+        skipped = updater.skippedVersions()
+        state = .idle
         store.settings.update.lastResult = tr("Version") + " \(o.version) " + tr("will be skipped.")
     }
-    public func clearSkipped() { updater.clearSkipped(); skipped = updater.skippedVersions() }
+    public func clearSkipped() {
+        updater.clearSkipped()
+        skipped = updater.skippedVersions()
+    }
     public func installOffered() async {
         guard let o = offer, !running else { return }
-        running = true; defer { running = false }
+        running = true
+        defer { running = false }
         state = .installing(tr("Downloading and checking version") + " \(o.version)…")
-        do { state = .installed(try await updater.install(o)); record(statusText) } catch { state = .failed(Self.describe(error)); record(statusText) }
+        do {
+            state = .installed(try await updater.install(o))
+            record(statusText)
+        } catch {
+            state = .failed(Self.describe(error))
+            record(statusText)
+        }
     }
     public func rollback() {
-        do { state = .installed(try updater.rollback()); record(statusText) } catch { state = .failed(Self.describe(error)) }
+        do {
+            state = .installed(try updater.rollback())
+            record(statusText)
+        } catch { state = .failed(Self.describe(error)) }
     }
     static func describe(_ error: Error) -> String {
         if let e = error as? StoreError, case .invalid(let m) = e { return m }

@@ -26,7 +26,10 @@ public struct MonitorWindowView: View {
 
     /// Shown as the main window's Activity section rather than in its own window.
     var embedded = false
-    public init(model: AppModel, embedded: Bool = false) { self.model = model; self.embedded = embedded }
+    public init(model: AppModel, embedded: Bool = false) {
+        self.model = model
+        self.embedded = embedded
+    }
 
     /// Ids from the top level down to the first row titled `title`.
     static func path(to title: String, in rows: [MonitorRow]) -> [String]? {
@@ -39,7 +42,10 @@ public struct MonitorWindowView: View {
 
     private func find(_ id: String?, in rows: [MonitorRow]) -> MonitorRow? {
         guard let id else { return nil }
-        for r in rows { if r.id == id { return r }; if let c = r.children, let f = find(id, in: c) { return f } }
+        for r in rows {
+            if r.id == id { return r }
+            if let c = r.children, let f = find(id, in: c) { return f }
+        }
         return nil
     }
 
@@ -68,29 +74,63 @@ public struct MonitorWindowView: View {
         .navigationTitle(embedded ? tr("Activity") : tr("Network Monitor"))
         .toolbar { toolbarContent }
         .errorAlert(Binding(get: { model.verdicts.lastError }, set: { if $0 == nil { model.verdicts.lastError = nil } }))
-        .confirmationDialog("Remove identifying details?", isPresented: Binding(get: { monitor.pendingHide != nil }, set: { if !$0 { monitor.pendingHide = nil } }), titleVisibility: .visible) {
-            Button("Hide \(monitor.pendingHide?.flowIDs.count ?? 0) connection(s)", role: .destructive) { if let r = monitor.pendingHide { Task { await monitor.hide(r) } } }
+        .confirmationDialog(
+            "Remove identifying details?", isPresented: Binding(get: { monitor.pendingHide != nil }, set: { if !$0 { monitor.pendingHide = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Hide \(monitor.pendingHide?.flowIDs.count ?? 0) connection(s)", role: .destructive) {
+                if let r = monitor.pendingHide { Task { await monitor.hide(r) } }
+            }
             Button("Cancel", role: .cancel) { monitor.pendingHide = nil }
-        } message: { Text("Current history keeps aggregated traffic but loses the application, destination and per-connection details. Older backups may still contain them.") }
-        .onChange(of: rows.first?.id, initial: true) { _, first in if !seeded, let first { expanded.insert(first); seeded = true } }
-        .onChange(of: monitor.range) { _, _ in zoom = 0; pageBack = 0; Task { await monitor.refresh() } }
+        } message: {
+            Text(
+                "Current history keeps aggregated traffic but loses the application, destination and per-connection details. Older backups may still contain them."
+            )
+        }
+        .onChange(of: rows.first?.id, initial: true) { _, first in
+            if !seeded, let first {
+                expanded.insert(first)
+                seeded = true
+            }
+        }
+        .onChange(of: monitor.range) { _, _ in
+            zoom = 0
+            pageBack = 0
+            Task { await monitor.refresh() }
+        }
         // A click on a pin shows that place in the inspector, so the row selection gives way to it, and the (now filtered) list
         // opens down to the servers at that place.
         .onChange(of: monitor.geo.selection) { _, places in
             guard !places.isEmpty else { return }
             selection = nil
-            func open(_ rs: [MonitorRow], depth: Int) { for r in rs where depth < 3 { if let c = r.children { expanded.insert(r.id); open(c, depth: depth + 1) } } }
+            func open(_ rs: [MonitorRow], depth: Int) {
+                for r in rs where depth < 3 {
+                    if let c = r.children {
+                        expanded.insert(r.id)
+                        open(c, depth: depth + 1)
+                    }
+                }
+            }
             if rows.count <= 40 { open(rows, depth: 0) }
         }
         .task {
-            if !FirstOpen.done { FirstOpen.done = true; monitor.showLog = false; monitor.geo.visible = true }
-            if ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_MAP"] == "1" { monitor.showLog = false; monitor.geo.visible = true }
+            if !FirstOpen.done {
+                FirstOpen.done = true
+                monitor.showLog = false
+                monitor.geo.visible = true
+            }
+            if ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_MAP"] == "1" {
+                monitor.showLog = false
+                monitor.geo.visible = true
+            }
             await monitor.refresh()
         }
         // Screenshots and checks: start with the row of this name selected, its parents open, once the rows have arrived.
         .onChange(of: rows.count, initial: true) { _, _ in
             guard let name = pendingSelect, let path = Self.path(to: name, in: rows) else { return }
-            pendingSelect = nil; expanded.formUnion(path.dropLast()); selection = path.last
+            pendingSelect = nil
+            expanded.formUnion(path.dropLast())
+            selection = path.last
         }
         .frame(minWidth: 900, idealWidth: 1300, minHeight: 560, idealHeight: 800)
         .onAppear { monitor.watch() }.onDisappear { monitor.unwatch() }
@@ -101,25 +141,66 @@ public struct MonitorWindowView: View {
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup {
             Menu {
-                Picker("Group By", selection: Binding(get: { monitor.hierarchy }, set: { monitor.hierarchy = $0 })) { ForEach(MonitorHierarchy.allCases) { Text($0.title).tag($0) } }
-                Picker("Sort By", selection: Binding(get: { monitor.sort }, set: { monitor.sort = $0 })) { ForEach(MonitorSort.allCases) { Text($0.title).tag($0) } }
-                Picker("Show", selection: Binding(get: { monitor.filter }, set: { monitor.filter = $0 })) { ForEach(MonitorFilter.allCases) { Text($0.title).tag($0) } }
-                Divider()
-                Toggle(isOn: Binding(get: { monitor.includeLocalNetwork }, set: { monitor.includeLocalNetwork = $0 })) { Label("Local network", systemImage: "house") }
-                if model.store.isRemote {
-                    Picker("Whose connections", selection: Binding(get: { monitor.userScope }, set: { monitor.userScope = $0; Task { await monitor.refresh() } })) { ForEach(MonitorUserScope.allCases) { Text($0.title).tag($0) } }
-                        .help("The all-users view needs an administrator and “Hide my connections from other users” turned off.")
+                Picker("Group By", selection: Binding(get: { monitor.hierarchy }, set: { monitor.hierarchy = $0 })) {
+                    ForEach(MonitorHierarchy.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Sort By", selection: Binding(get: { monitor.sort }, set: { monitor.sort = $0 })) {
+                    ForEach(MonitorSort.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Show", selection: Binding(get: { monitor.filter }, set: { monitor.filter = $0 })) {
+                    ForEach(MonitorFilter.allCases) { Text($0.title).tag($0) }
                 }
                 Divider()
-                Button { Task { await monitor.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }.disabled(!monitor.hasSource || monitor.busy)
-            } label: { Label("Filter options", systemImage: "slider.horizontal.3") }
-                .help("Group, sort and filter the connection list").accessibilityLabel("Filter options")
+                Toggle(isOn: Binding(get: { monitor.includeLocalNetwork }, set: { monitor.includeLocalNetwork = $0 })) {
+                    Label("Local network", systemImage: "house")
+                }
+                if model.store.isRemote {
+                    Picker(
+                        "Whose connections",
+                        selection: Binding(
+                            get: { monitor.userScope },
+                            set: {
+                                monitor.userScope = $0
+                                Task { await monitor.refresh() }
+                            })
+                    ) { ForEach(MonitorUserScope.allCases) { Text($0.title).tag($0) } }
+                    .help("The all-users view needs an administrator and “Hide my connections from other users” turned off.")
+                }
+                Divider()
+                Button {
+                    Task { await monitor.refresh() }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }.disabled(!monitor.hasSource || monitor.busy)
+            } label: {
+                Label("Filter options", systemImage: "slider.horizontal.3")
+            }
+            .help("Group, sort and filter the connection list").accessibilityLabel("Filter options")
             Toggle(isOn: $showChart) { Label("Traffic chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut("t", modifiers: .command)
                 .help("Show or hide the traffic chart under the list").accessibilityLabel("Traffic chart")
-            Toggle(isOn: Binding(get: { centre == .log }, set: { on in monitor.showLog = on; if on { monitor.geo.visible = false } })) { Label("Connection log", systemImage: "list.bullet.rectangle") }
-                .toggleStyle(.button).keyboardShortcut("g", modifiers: .command).help("Show the connection log instead of the map").accessibilityLabel("Connection log")
-            Toggle(isOn: Binding(get: { centre == .map }, set: { on in monitor.geo.visible = on; if on { monitor.showLog = false; Task { await monitor.refresh() } } })) { Label("Map", systemImage: "map") }
-                .toggleStyle(.button).keyboardShortcut("l", modifiers: .command).help("Show where connections went instead of the log").accessibilityLabel("World map")
+            Toggle(
+                isOn: Binding(
+                    get: { centre == .log },
+                    set: { on in
+                        monitor.showLog = on
+                        if on { monitor.geo.visible = false }
+                    })
+            ) { Label("Connection log", systemImage: "list.bullet.rectangle") }
+            .toggleStyle(.button).keyboardShortcut("g", modifiers: .command).help("Show the connection log instead of the map").accessibilityLabel(
+                "Connection log")
+            Toggle(
+                isOn: Binding(
+                    get: { centre == .map },
+                    set: { on in
+                        monitor.geo.visible = on
+                        if on {
+                            monitor.showLog = false
+                            Task { await monitor.refresh() }
+                        }
+                    })
+            ) { Label("Map", systemImage: "map") }
+            .toggleStyle(.button).keyboardShortcut("l", modifiers: .command).help("Show where connections went instead of the log").accessibilityLabel(
+                "World map")
             Toggle(isOn: $showInspector) { Label("Inspector", systemImage: "info.circle") }.toggleStyle(.button).keyboardShortcut("i", modifiers: .command)
                 .help("Show or hide the inspector").accessibilityLabel("Inspector")
         }
@@ -132,7 +213,11 @@ public struct MonitorWindowView: View {
         case more(parent: String, count: Int, depth: Int)
         case hidden
         var id: String {
-            switch self { case .row(let r, _): r.id; case .more(let p, _, _): "more:" + p; case .hidden: "hidden-connections" }
+            switch self {
+            case .row(let r, _): r.id
+            case .more(let p, _, _): "more:" + p
+            case .hidden: "hidden-connections"
+            }
         }
     }
 
@@ -161,8 +246,11 @@ public struct MonitorWindowView: View {
             if !monitor.hasData {
                 ContentUnavailableView {
                     Label("No service history", systemImage: "clock")
-                } description: { Text(monitor.status + " Connect the policy service in the main window, or load demonstration history below.") }
-                actions: { Button("Show Demonstration History") { Task { await DemoHistory.install(in: model) } } }
+                } description: {
+                    Text(monitor.status + " Connect the policy service in the main window, or load demonstration history below.")
+                } actions: {
+                    Button("Show Demonstration History") { Task { await DemoHistory.install(in: model) } }
+                }
             } else {
                 connectionList(rows, selected: selected)
             }
@@ -171,7 +259,10 @@ public struct MonitorWindowView: View {
                 Text(monitor.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12).padding(.vertical, 5).lineLimit(1).truncationMode(.tail).help(monitor.status).textSelection(.enabled)
             }
-            if showChart { Divider(); chartPanel }
+            if showChart {
+                Divider()
+                chartPanel
+            }
         }
     }
 
@@ -203,31 +294,51 @@ public struct MonitorWindowView: View {
         return List(items(rows), selection: $selection) { item in
             switch item {
             case .row(let r, let depth):
-                ConnectionListRow(row: r, depth: depth, expanded: expanded.contains(r.id), peak: peak, bits: bits,
-                                  onMap: centre == .map && selected?.id == r.id,
-                                  toggle: { if expanded.contains(r.id) { expanded.remove(r.id) } else { expanded.insert(r.id) } },
-                                  verdict: { apply($0 ? .allow : .deny, r, .permanent) })
-                    .contextMenu { rowMenu(r) }
+                ConnectionListRow(
+                    row: r, depth: depth, expanded: expanded.contains(r.id), peak: peak, bits: bits,
+                    onMap: centre == .map && selected?.id == r.id,
+                    toggle: { if expanded.contains(r.id) { expanded.remove(r.id) } else { expanded.insert(r.id) } },
+                    verdict: { apply($0 ? .allow : .deny, r, .permanent) }
+                )
+                .contextMenu { rowMenu(r) }
             case .more(let parent, let count, let depth):
-                Button { showAll.insert(parent) } label: { Text("\(count) more…").font(.callout).foregroundStyle(.secondary) }
-                    .buttonStyle(.plain).padding(.leading, CGFloat(depth) * ConnectionListRow.indent + 36).padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
-                    .selectionDisabled()
+                Button {
+                    showAll.insert(parent)
+                } label: {
+                    Text("\(count) more…").font(.callout).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).padding(.leading, CGFloat(depth) * ConnectionListRow.indent + 36).padding(.vertical, 2).frame(
+                    maxWidth: .infinity, alignment: .leading
+                )
+                .selectionDisabled()
             case .hidden:
-                HiddenRow(connections: monitor.hiddenConnections, sent: monitor.hiddenTraffic.sent, received: monitor.hiddenTraffic.received, bits: bits).selectionDisabled()
+                HiddenRow(connections: monitor.hiddenConnections, sent: monitor.hiddenTraffic.sent, received: monitor.hiddenTraffic.received, bits: bits)
+                    .selectionDisabled()
             }
         }
         .listStyle(.plain)
         // Rows keep their identity and height, and nothing animates while the list changes: animated rows were drawn on top of each other.
         .transaction { $0.animation = nil }
-        .overlay { if rows.isEmpty { ContentUnavailableView("No matching connections", systemImage: "line.3.horizontal.decrease.circle", description: Text("Change the time range or filters.")) } }
+        .overlay {
+            if rows.isEmpty {
+                ContentUnavailableView(
+                    "No matching connections", systemImage: "line.3.horizontal.decrease.circle", description: Text("Change the time range or filters."))
+            }
+        }
     }
 
     @ViewBuilder private func rowMenu(_ row: MonitorRow) -> some View {
         Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.allow, row, d) } } }
         Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.deny, row, d) } } }
         Divider()
-        Button("Show Rules") { NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title); openWindow(id: "main") }
-        Button("Copy Name") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(row.title, forType: .string) }
+        Button("Show Rules") {
+            NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)
+            openWindow(id: "main")
+        }
+        Button("Copy Name") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(row.title, forType: .string)
+        }
         Divider()
         Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }
     }
@@ -250,7 +361,8 @@ public struct MonitorWindowView: View {
     private var chartPanel: some View {
         let all = monitor.chart
         let pts = visibleChart(all)
-        let sent = pts.reduce(UInt64(0)) { $0 + $1.sent }, received = pts.reduce(UInt64(0)) { $0 + $1.received }
+        let sent = pts.reduce(UInt64(0)) { $0 + $1.sent }
+        let received = pts.reduce(UInt64(0)) { $0 + $1.received }
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
                 TrafficCapsule(direction: .sent, bytes: sent, label: "sent")
@@ -270,8 +382,12 @@ public struct MonitorWindowView: View {
         return HStack(spacing: 6) {
             HStack(spacing: 2) {
                 chartButton("minus.magnifyingglass", "Zoom out", disabled: zoom == 0 && longer == nil) {
-                    if zoom > 0 { zoom -= 1; pageBack = min(pageBack, max(0, all.count - min(all.count, max(Self.minWindow, all.count >> zoom)))) }
-                    else if let longer { monitor.range = longer }
+                    if zoom > 0 {
+                        zoom -= 1
+                        pageBack = min(pageBack, max(0, all.count - min(all.count, max(Self.minWindow, all.count >> zoom))))
+                    } else if let longer {
+                        monitor.range = longer
+                    }
                 }
                 chartButton("plus.magnifyingglass", "Zoom in", disabled: !canZoomIn) { zoom += 1 }
             }.padding(.horizontal, 4).background(Theme.panelBackground, in: Capsule())
@@ -282,21 +398,28 @@ public struct MonitorWindowView: View {
             }.padding(.horizontal, 4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("arrow.right.to.line", "Newest", disabled: pageBack == 0) { pageBack = 0 }
-                chartButton("binoculars", "Show the whole range", disabled: zoom == 0 && pageBack == 0) { zoom = 0; pageBack = 0 }
+                chartButton("binoculars", "Show the whole range", disabled: zoom == 0 && pageBack == 0) {
+                    zoom = 0
+                    pageBack = 0
+                }
             }.padding(.horizontal, 4).background(Theme.panelBackground, in: Capsule())
         }
     }
 
     private func chartButton(_ symbol: String, _ label: LocalizedStringKey, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 22, height: 24).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(disabled ? Color.secondary.opacity(0.5) : .primary).disabled(disabled).help(label).accessibilityLabel(Text(label))
+            .buttonStyle(.plain).foregroundStyle(disabled ? Color.secondary.opacity(0.5) : .primary).disabled(disabled).help(label).accessibilityLabel(
+                Text(label))
     }
 
     /// "Last 1 hour, 16 minutes": the time the visible bars cover.
     private func spanText(_ pts: [ChartPoint]) -> String {
         guard let first = pts.first, let last = pts.last else { return monitor.range.title }
         let step = TrafficChart.step(pts)
-        let f = DateComponentsFormatter(); f.unitsStyle = .full; f.allowedUnits = [.day, .hour, .minute, .second]; f.maximumUnitCount = 2
+        let f = DateComponentsFormatter()
+        f.unitsStyle = .full
+        f.allowedUnits = [.day, .hour, .minute, .second]
+        f.maximumUnitCount = 2
         guard let text = f.string(from: max(step, last.date.timeIntervalSince(first.date) + step)) else { return monitor.range.title }
         return tr("Last") + " " + text
     }
@@ -310,15 +433,19 @@ public struct MonitorWindowView: View {
     @ViewBuilder private func centrePane(_ selected: MonitorRow?) -> some View {
         if centre == .map {
             let places = selected.map { Set(monitor.records(for: $0).compactMap(\.location)) } ?? []
-            GeoMapView(model: model, highlighted: places, closeUp: selected.map { $0.level != .process } ?? false,
-                       trailingInset: showInspector ? Self.panelWidth + 16 : 0)
-                .overlay(alignment: .topTrailing) {
-                    if showInspector {
-                        inspector(selected).frame(width: Self.panelWidth).frame(maxHeight: .infinity)
-                            .glassPanel(cornerRadius: 14).padding(8).padding(.bottom, 26)
-                    }
+            GeoMapView(
+                model: model, highlighted: places, closeUp: selected.map { $0.level != .process } ?? false,
+                trailingInset: showInspector ? Self.panelWidth + 16 : 0
+            )
+            .overlay(alignment: .topTrailing) {
+                if showInspector {
+                    inspector(selected).frame(width: Self.panelWidth).frame(maxHeight: .infinity)
+                        .glassPanel(cornerRadius: 14).padding(8).padding(.bottom, 26)
                 }
-        } else { connectionLog(selected) }
+            }
+        } else {
+            connectionLog(selected)
+        }
     }
 
     /// Time, process, direction and server for each connection, newest at the top and grouped by day, limited to the selected row.
@@ -327,8 +454,9 @@ public struct MonitorWindowView: View {
         let domains = Set(entries.map { MonitorAggregator.domain(of: $0).key }).count
         let days = Self.byDay(entries)
         return VStack(spacing: 0) {
-            PaneHeader(symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
-                       subtitle: String(format: tr("%d connections to %d domains"), entries.count, domains))
+            PaneHeader(
+                symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
+                subtitle: String(format: tr("%d connections to %d domains"), entries.count, domains))
             Divider()
             ScrollViewReader { proxy in
                 List {
@@ -337,19 +465,33 @@ public struct MonitorWindowView: View {
                             ForEach(group.items) { c in
                                 LogRow(connection: c, showUser: monitor.userScope == .all).id(c.id)
                                     .contextMenu {
-                                        Button("Copy Server") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")", forType: .string) }
-                                        if c.outcome == .denied { Button("Allow for 5 Minutes") { model.verdicts.allowTemporarily(connection: c); model.simulation.refresh() } }
+                                        Button("Copy Server") {
+                                            NSPasteboard.general.clearContents()
+                                            NSPasteboard.general.setString("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")", forType: .string)
+                                        }
+                                        if c.outcome == .denied {
+                                            Button("Allow for 5 Minutes") {
+                                                model.verdicts.allowTemporarily(connection: c)
+                                                model.simulation.refresh()
+                                            }
+                                        }
                                     }
                             }
-                        } header: { Text(Self.dayTitle(group.day)).font(.headline).foregroundStyle(.primary) }
+                        } header: {
+                            Text(Self.dayTitle(group.day)).font(.headline).foregroundStyle(.primary)
+                        }
                     }
                 }
                 .listStyle(.plain)
                 .overlay { if entries.isEmpty { Text("No connections to show.").font(.callout).foregroundStyle(.secondary) } }
                 .overlay(alignment: .bottomTrailing) {
                     if let first = entries.first {
-                        Button { withAnimation { proxy.scrollTo(first.id, anchor: .top) } } label: { Image(systemName: "arrow.up.to.line").padding(7).background(.regularMaterial, in: Circle()) }
-                            .buttonStyle(.plain).help("Scroll to the newest entry").accessibilityLabel("Scroll to the newest entry").padding(10)
+                        Button {
+                            withAnimation { proxy.scrollTo(first.id, anchor: .top) }
+                        } label: {
+                            Image(systemName: "arrow.up.to.line").padding(7).background(.regularMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain).help("Scroll to the newest entry").accessibilityLabel("Scroll to the newest entry").padding(10)
                     }
                 }
             }
@@ -399,12 +541,20 @@ public struct MonitorWindowView: View {
         let incoming = records.filter { $0.direction == .incoming }.count
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                PaneHeader(symbol: "list.bullet", title: tr("Summary"), subtitle: String(format: tr("%d processes, %d domains"), processes, domains), padded: false)
-                HStack(spacing: 8) { TrafficCapsule(direction: .sent, bytes: t.sent); TrafficCapsule(direction: .received, bytes: t.received) }
+                PaneHeader(
+                    symbol: "list.bullet", title: tr("Summary"), subtitle: String(format: tr("%d processes, %d domains"), processes, domains), padded: false)
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: t.sent)
+                    TrafficCapsule(direction: .received, bytes: t.received)
+                }
                 section("Connections") {
-                    statLine("xmark.rectangle", "\(t.denied) " + tr("denied"), active: monitor.filter == .denied) { monitor.filter = monitor.filter == .denied ? .all : .denied }
+                    statLine("xmark.rectangle", "\(t.denied) " + tr("denied"), active: monitor.filter == .denied) {
+                        monitor.filter = monitor.filter == .denied ? .all : .denied
+                    }
                     statLine("questionmark.square", "\(unconfirmed) " + tr("unconfirmed"), active: false, action: nil)
-                    statLine("arrow.down.left.circle", "\(incoming) " + tr("incoming"), active: monitor.filter == .incoming) { monitor.filter = monitor.filter == .incoming ? .all : .incoming }
+                    statLine("arrow.down.left.circle", "\(incoming) " + tr("incoming"), active: monitor.filter == .incoming) {
+                        monitor.filter = monitor.filter == .incoming ? .all : .incoming
+                    }
                     if monitor.hiddenConnections > 0 { statLine("eye.slash", "\(monitor.hiddenConnections) " + tr("hidden"), active: false, action: nil) }
                 }
                 if !monitor.geo.markers.isEmpty {
@@ -432,8 +582,12 @@ public struct MonitorWindowView: View {
             if active { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor) }
         }.contentShape(Rectangle())
         if let action {
-            Button(action: action) { content }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: text)).accessibilityHint(tr("Shows only these connections")).accessibilityAddTraits(active ? .isSelected : [])
-        } else { content.accessibilityElement(children: .combine) }
+            Button(action: action) { content }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: text)).accessibilityHint(
+                tr("Shows only these connections")
+            ).accessibilityAddTraits(active ? .isSelected : [])
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
     }
 
     private func topRow(_ r: MonitorRow) -> some View {
@@ -441,7 +595,9 @@ public struct MonitorWindowView: View {
             EntityIcon(level: r.level, path: r.subtitle, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(r.title).font(.body).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: String(format: tr("%@ down, %@ up"), ByteFormat.string(r.received, bits: bits), ByteFormat.string(r.sent, bits: bits))).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: String(format: tr("%@ down, %@ up"), ByteFormat.string(r.received, bits: bits), ByteFormat.string(r.sent, bits: bits))).font(
+                    .callout
+                ).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }.accessibilityElement(children: .combine)
@@ -451,14 +607,20 @@ public struct MonitorWindowView: View {
     private func placeInspector() -> some View {
         let geo = monitor.geo
         let chosen = geo.markers.filter { geo.selection.contains($0.id) }
-        let sent = chosen.reduce(UInt64(0)) { $0 + $1.bytesOut }, received = chosen.reduce(UInt64(0)) { $0 + $1.bytesIn }
+        let sent = chosen.reduce(UInt64(0)) { $0 + $1.bytesOut }
+        let received = chosen.reduce(UInt64(0)) { $0 + $1.bytesIn }
         let connections = chosen.reduce(0) { $0 + $1.connections }
         let processes = Array(MonitorAggregator.rows(monitor.records, hierarchy: .process).prefix(5))
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                PaneHeader(symbol: chosen.first?.location.kind == .localNetwork ? "house.fill" : "mappin.and.ellipse",
-                           title: chosen.count == 1 ? chosen[0].title : "\(chosen.count) " + tr("places"), subtitle: "\(connections) " + tr("connections"), padded: false)
-                HStack(spacing: 8) { TrafficCapsule(direction: .sent, bytes: sent); TrafficCapsule(direction: .received, bytes: received) }
+                PaneHeader(
+                    symbol: chosen.first?.location.kind == .localNetwork ? "house.fill" : "mappin.and.ellipse",
+                    title: chosen.count == 1 ? chosen[0].title : "\(chosen.count) " + tr("places"), subtitle: "\(connections) " + tr("connections"),
+                    padded: false)
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: sent)
+                    TrafficCapsule(direction: .received, bytes: received)
+                }
                 section("Place") {
                     ForEach(chosen) { m in
                         VStack(alignment: .leading, spacing: 4) {
@@ -484,7 +646,9 @@ public struct MonitorWindowView: View {
     private func rowInspector(_ row: MonitorRow) -> some View {
         let records = monitor.records(for: row)
         let shown = records.prefix(50)
-        let places = Dictionary(grouping: records.compactMap { GeoMapModel.caption(for: $0.location) }, by: { $0 }).map { ($0.key, $0.value.count) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+        let places = Dictionary(grouping: records.compactMap { GeoMapModel.caption(for: $0.location) }, by: { $0 }).map { ($0.key, $0.value.count) }.sorted {
+            $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0
+        }
         // The app, also for an "App via helper" row (whose subtitle is the helper).
         let processPath = Set(records.map(\.processPath)).count == 1 ? records.first?.processPath : (row.level == .process ? row.subtitle : nil)
         let signed = row.via ?? processPath
@@ -498,7 +662,10 @@ public struct MonitorWindowView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                HStack(spacing: 8) { TrafficCapsule(direction: .sent, bytes: row.sent); TrafficCapsule(direction: .received, bytes: row.received) }
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: row.sent)
+                    TrafficCapsule(direction: .received, bytes: row.received)
+                }
                 if row.level == .process, let path = processPath ?? row.subtitle {
                     section("Process") { ProcessFacts(path: path, via: row.via, userIDs: Set(records.compactMap(\.userID))) }
                 } else {
@@ -506,7 +673,11 @@ public struct MonitorWindowView: View {
                         let addresses = Array(Set(records.map(\.remoteAddress))).sorted()
                         let ports = Array(Set(records.compactMap(\.remotePort))).sorted()
                         Fact("Name", row.title)
-                        if !addresses.isEmpty { Fact(addresses.count == 1 ? "Address" : "Addresses", addresses.prefix(6).joined(separator: "\n") + (addresses.count > 6 ? "\n…" : "")) }
+                        if !addresses.isEmpty {
+                            Fact(
+                                addresses.count == 1 ? "Address" : "Addresses", addresses.prefix(6).joined(separator: "\n") + (addresses.count > 6 ? "\n…" : "")
+                            )
+                        }
                         if !ports.isEmpty { Fact(ports.count == 1 ? "Port" : "Ports", ports.prefix(12).map(String.init).joined(separator: ", ")) }
                         if let processPath { Fact("Process", processPath) }
                         if let via = row.via { Fact("Via", via) }
@@ -520,16 +691,24 @@ public struct MonitorWindowView: View {
                     ForEach(Array(shown)) { r in
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                            Text("\([r.transport?.uppercased(), r.direction?.rawValue, r.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")) · \(r.lastSeen.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
+                            Text(
+                                "\([r.transport?.uppercased(), r.direction?.rawValue, r.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")) · \(r.lastSeen.formatted(date: .omitted, time: .shortened))"
+                            ).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
                             if r.host == nil, let a = r.assertedHostname { Text("App claims \(a) (unverified)").font(.caption).foregroundStyle(.orange) }
                         }.padding(.top, 2)
                     }
-                    if records.count > shown.count { Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.secondary) }
+                    if records.count > shown.count {
+                        Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 section("Geographic Information") {
                     if places.isEmpty { Text("No location known for these servers.").font(.caption).foregroundStyle(.secondary) }
                     ForEach(places.prefix(8), id: \.0) { place, count in
-                        HStack { Label(place, systemImage: "mappin").font(.callout).lineLimit(1); Spacer(minLength: 4); Text("\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+                        HStack {
+                            Label(place, systemImage: "mappin").font(.callout).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Divider()
@@ -544,7 +723,10 @@ public struct MonitorWindowView: View {
     /// allow and deny menus.
     @ViewBuilder private func rulesSection(_ row: MonitorRow, records: [MonitorConnection], processPath: String?) -> some View {
         let deciding = Set(records.compactMap(\.ruleID))
-        let rules = model.store.rules.filter { r in deciding.contains(r.id) || (processPath != nil && r.process?.path == processPath && (row.via == nil || r.helper == nil || r.helper?.path == row.via)) }
+        let rules = model.store.rules.filter { r in
+            deciding.contains(r.id)
+                || (processPath != nil && r.process?.path == processPath && (row.via == nil || r.helper == nil || r.helper?.path == row.via))
+        }
         let missing = deciding.subtracting(rules.map(\.id))
         if rules.isEmpty && missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.secondary) }
         ForEach(rules.prefix(12), id: \.id) { r in
@@ -557,7 +739,10 @@ public struct MonitorWindowView: View {
         HStack {
             Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.allow, row, d) } } }
             Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.deny, row, d) } } }
-            Button("Show Rules") { NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title); openWindow(id: "main") }.buttonStyle(.link)
+            Button("Show Rules") {
+                NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)
+                openWindow(id: "main")
+            }.buttonStyle(.link)
         }.fixedSize()
     }
 }
@@ -565,11 +750,15 @@ public struct MonitorWindowView: View {
 /// A label and its value on two columns, as in the reference's inspector ("Path:  /Applications/…").
 struct Fact: View {
     let label: String, value: String
-    init(_ label: String, _ value: String) { self.label = label; self.value = value }
+    init(_ label: String, _ value: String) {
+        self.label = label
+        self.value = value
+    }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: tr(label) + ":").font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 96, alignment: .trailing)
-            Text(verbatim: value).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: value).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(
+                maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -602,9 +791,14 @@ struct CodeSignatureFacts: View {
                 Fact("Signed by", s.signerDescription)
                 if let team = s.teamIdentifier { Fact("Team", team) }
                 if let id = s.identifier { Fact("Identifier", id) }
-            } else if loaded { Text("The program is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.secondary) }
+            } else if loaded {
+                Text("The program is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.secondary)
+            }
         }
-        .task(id: path) { signature = await CodeSignatureInfo.load(path: path); loaded = true }
+        .task(id: path) {
+            signature = await CodeSignatureInfo.load(path: path)
+            loaded = true
+        }
     }
 }
 
@@ -612,7 +806,14 @@ struct CodeSignatureFacts: View {
 
 private extension MonitorRange {
     /// The label of the time-range button ("1h").
-    var short: String { switch self { case .fiveMinutes: "5m"; case .hour: "1h"; case .day: "24h"; case .all: tr("All") } }
+    var short: String {
+        switch self {
+        case .fiveMinutes: "5m"
+        case .hour: "1h"
+        case .day: "24h"
+        case .all: tr("All")
+        }
+    }
 }
 
 /// Search field with the incoming and denied filters and the time-range button, as one rounded bar.
@@ -623,16 +824,28 @@ private struct FilterBar: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Search", text: $monitor.search).textFieldStyle(.plain).accessibilityLabel("Search connections")
             if !monitor.search.isEmpty {
-                Button { monitor.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
+                Button {
+                    monitor.search = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
             }
             Divider().frame(height: 16)
-            toggle("arrow.down.left", "Only show incoming connections", on: monitor.filter == .incoming) { monitor.filter = monitor.filter == .incoming ? .all : .incoming }
-            toggle("xmark.rectangle", "Only show denied connections", on: monitor.filter == .denied) { monitor.filter = monitor.filter == .denied ? .all : .denied }
+            toggle("arrow.down.left", "Only show incoming connections", on: monitor.filter == .incoming) {
+                monitor.filter = monitor.filter == .incoming ? .all : .incoming
+            }
+            toggle("xmark.rectangle", "Only show denied connections", on: monitor.filter == .denied) {
+                monitor.filter = monitor.filter == .denied ? .all : .denied
+            }
             Divider().frame(height: 16)
             Menu {
-                Picker("Time range", selection: Binding(get: { monitor.range }, set: { monitor.range = $0 })) { ForEach(MonitorRange.allCases) { Text($0.title).tag($0) } }.pickerStyle(.inline)
-            } label: { Label(monitor.range.short, systemImage: "clock").labelStyle(.titleAndIcon) }
-                .menuStyle(.borderlessButton).fixedSize().help("Select displayed time range").accessibilityLabel(Text("Time range: \(monitor.range.title)"))
+                Picker("Time range", selection: Binding(get: { monitor.range }, set: { monitor.range = $0 })) {
+                    ForEach(MonitorRange.allCases) { Text($0.title).tag($0) }
+                }.pickerStyle(.inline)
+            } label: {
+                Label(monitor.range.short, systemImage: "clock").labelStyle(.titleAndIcon)
+            }
+            .menuStyle(.borderlessButton).fixedSize().help("Select displayed time range").accessibilityLabel(Text("Time range: \(monitor.range.title)"))
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(.quaternary.opacity(0.6), in: Capsule())
@@ -661,8 +874,22 @@ private struct EntityIcon: View {
                 .frame(width: size, height: size).background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.24))
         }
     }
-    private var symbol: String { switch level { case .process: "terminal"; case .domain: "globe"; case .host: "server.rack"; case .address: "number" } }
-    private var tint: Color { switch level { case .process: .gray; case .domain: .blue; case .host: .indigo; case .address: .teal } }
+    private var symbol: String {
+        switch level {
+        case .process: "terminal"
+        case .domain: "globe"
+        case .host: "server.rack"
+        case .address: "number"
+        }
+    }
+    private var tint: Color {
+        switch level {
+        case .process: .gray
+        case .domain: .blue
+        case .host: .indigo
+        case .address: .teal
+        }
+    }
 }
 
 @MainActor enum IconCache {
@@ -686,12 +913,16 @@ private struct ActivityStrip: View {
     let bits: Bool
     var body: some View {
         Canvas { context, size in
-            let n = max(sent.count, 1), w = size.width / CGFloat(n), mid = size.height / 2
+            let n = max(sent.count, 1)
+            let w = size.width / CGFloat(n)
+            let mid = size.height / 2
             context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)), with: .color(.secondary.opacity(0.10)))
             func h(_ v: UInt64) -> CGFloat { v == 0 || peak == 0 ? 0 : max(1, CGFloat(log1p(Double(v)) / log1p(Double(peak))) * (mid - 0.5)) }
             for i in 0..<sent.count {
-                let x = CGFloat(i) * w + 0.5, bw = max(1, w - 1)
-                let up = h(sent[i]), down = h(i < received.count ? received[i] : 0)
+                let x = CGFloat(i) * w + 0.5
+                let bw = max(1, w - 1)
+                let up = h(sent[i])
+                let down = h(i < received.count ? received[i] : 0)
                 if up > 0 { context.fill(Path(CGRect(x: x, y: mid - up, width: bw, height: up)), with: .color(Theme.sent)) }
                 if down > 0 { context.fill(Path(CGRect(x: x, y: mid, width: bw, height: down)), with: .color(Theme.received)) }
             }
@@ -722,13 +953,18 @@ private struct ConnectionListRow: View {
         HStack(spacing: 6) {
             Color.clear.frame(width: CGFloat(depth) * Self.indent, height: 1)
             Button(action: toggle) {
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12, height: 20).contentShape(Rectangle())
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(
+                    width: 12, height: 20
+                ).contentShape(Rectangle())
             }.buttonStyle(.plain).opacity(expandable ? 1 : 0).disabled(!expandable).accessibilityLabel(expanded ? "Collapse" : "Expand")
             EntityIcon(level: row.level, path: row.subtitle, size: depth == 0 ? 20 : 16)
             HStack(spacing: 4) {
                 Text(row.title).font(.system(size: depth == 0 ? 13.5 : 12.5, weight: depth == 0 ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
                 if row.connections > 1 { Text("(\(row.connections))").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                if onMap { Image(systemName: "binoculars.fill").font(.caption).foregroundStyle(.secondary).help("The map shows where these connections went").accessibilityLabel("Shown on the map") }
+                if onMap {
+                    Image(systemName: "binoculars.fill").font(.caption).foregroundStyle(.secondary).help("The map shows where these connections went")
+                        .accessibilityLabel("Shown on the map")
+                }
             }
             Spacer(minLength: 6)
             ActivityStrip(sent: row.activitySent, received: row.activityReceived, peak: peak, totalSent: row.sent, totalReceived: row.received, bits: bits)
@@ -750,7 +986,8 @@ private struct HiddenRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Color.clear.frame(width: 12, height: 1)
-            Image(systemName: "eye.slash").font(.caption).foregroundStyle(.white).frame(width: 20, height: 20).background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: 5))
+            Image(systemName: "eye.slash").font(.caption).foregroundStyle(.white).frame(width: 20, height: 20).background(
+                Color.gray.gradient, in: RoundedRectangle(cornerRadius: 5))
             Text("Hidden Connections").font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
             if connections > 0 { Text("(\(connections))").font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength: 6)
@@ -787,7 +1024,8 @@ private struct LogRow: View {
         let c = connection
         let tint: Color = c.outcome == .denied ? Theme.deny : c.direction == .incoming ? Theme.received : .primary
         HStack(spacing: 8) {
-            Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(width: 78, alignment: .leading)
+            Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(
+                width: 78, alignment: .leading)
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1).frame(minWidth: 50, idealWidth: 110, maxWidth: 140, alignment: .leading)
             if showUser, let u = c.userID { Text("uid \(u)").font(.caption2).foregroundStyle(.secondary) }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -818,20 +1056,30 @@ private struct TrafficChart: View {
             let top = max(1, Double(points.map { max($0.sent, $0.received) }.max() ?? 1)) * 1.1
             let span = (points.last?.date.timeIntervalSince(points.first?.date ?? .now) ?? 0) + step
             Chart(points) { p in
-                BarMark(xStart: .value("Time", p.date), xEnd: .value("Time", p.date.addingTimeInterval(step * 0.8)), y: .value("Sent", Double(p.sent))).foregroundStyle(Theme.sent)
-                BarMark(xStart: .value("Time", p.date), xEnd: .value("Time", p.date.addingTimeInterval(step * 0.8)), y: .value("Received", -Double(p.received))).foregroundStyle(Theme.received)
+                BarMark(xStart: .value("Time", p.date), xEnd: .value("Time", p.date.addingTimeInterval(step * 0.8)), y: .value("Sent", Double(p.sent)))
+                    .foregroundStyle(Theme.sent)
+                BarMark(xStart: .value("Time", p.date), xEnd: .value("Time", p.date.addingTimeInterval(step * 0.8)), y: .value("Received", -Double(p.received)))
+                    .foregroundStyle(Theme.received)
             }
             .chartYScale(domain: -top...top)
-            .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.secondary.opacity(0.3))
-                AxisValueLabel { if let d = v.as(Double.self) { Text(ByteFormat.string(UInt64(abs(d)), bits: bits)).font(.caption2) } }
-            } }
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Color.secondary.opacity(0.5))
-                AxisValueLabel(format: span > 36 * 3600 ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), anchor: .topLeading).font(.caption2)
-            } }
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.secondary.opacity(0.3))
+                    AxisValueLabel { if let d = v.as(Double.self) { Text(ByteFormat.string(UInt64(abs(d)), bits: bits)).font(.caption2) } }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Color.secondary.opacity(0.5))
+                    AxisValueLabel(format: span > 36 * 3600 ? .dateTime.month().day().hour().minute() : .dateTime.hour().minute(), anchor: .topLeading).font(
+                        .caption2)
+                }
+            }
             .accessibilityLabel("Traffic chart")
-            .accessibilityValue(Text("Sent \(ByteFormat.string(points.reduce(0) { $0 + $1.sent }, bits: bits)), received \(ByteFormat.string(points.reduce(0) { $0 + $1.received }, bits: bits))"))
+            .accessibilityValue(
+                Text(
+                    "Sent \(ByteFormat.string(points.reduce(0) { $0 + $1.sent }, bits: bits)), received \(ByteFormat.string(points.reduce(0) { $0 + $1.received }, bits: bits))"
+                ))
         }
     }
 }
@@ -849,9 +1097,20 @@ private struct TrafficChart: View {
                 for (j, host) in hosts[i].enumerated() {
                     let id = UUID().uuidString
                     let verdict: HistoricalVerdict = host.contains("tracker") || host.contains("ads") ? .denied : .allowed
-                    try await store.open(ConnectionDescriptor(flowID: id, userID: 501, processInstanceID: "demo-\(i)", executablePath: app, remoteAddress: "203.0.113.\(10 + i * 4 + j)", remotePort: 443, verifiedHostnames: [host], startedAt: now.addingTimeInterval(-Double(verdict == .denied ? 90 + j * 40 : 280 + j * 20)), historicalVerdict: verdict), now: now)
+                    try await store.open(
+                        ConnectionDescriptor(
+                            flowID: id, userID: 501, processInstanceID: "demo-\(i)", executablePath: app, remoteAddress: "203.0.113.\(10 + i * 4 + j)",
+                            remotePort: 443, verifiedHostnames: [host],
+                            startedAt: now.addingTimeInterval(-Double(verdict == .denied ? 90 + j * 40 : 280 + j * 20)), historicalVerdict: verdict), now: now)
                     if verdict == .allowed {
-                        for step in 1...4 { try await store.observe(flowID: id, userID: 501, TrafficObservation(sequence: seq, observedAt: now.addingTimeInterval(-Double(270 - step * 60)), sent: UInt64(step * 4_000 * (i + 1)), received: UInt64(step * 90_000 * (j + 1))), now: now); seq += 1 }
+                        for step in 1...4 {
+                            try await store.observe(
+                                flowID: id, userID: 501,
+                                TrafficObservation(
+                                    sequence: seq, observedAt: now.addingTimeInterval(-Double(270 - step * 60)), sent: UInt64(step * 4_000 * (i + 1)),
+                                    received: UInt64(step * 90_000 * (j + 1))), now: now)
+                            seq += 1
+                        }
                     }
                 }
             }

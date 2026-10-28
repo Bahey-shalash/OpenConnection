@@ -20,7 +20,10 @@ import Observation
 
     /// Works the place out again.
     public func refresh() {
-        if let m = manual(), m.isValid { fix = Fix(latitude: m.latitude, longitude: m.longitude, name: m.name, source: .manual); return }
+        if let m = manual(), m.isValid {
+            fix = Fix(latitude: m.latitude, longitude: m.longitude, name: m.name, source: .manual)
+            return
+        }
         let zone = MyLocation.current()
         fix = Fix(latitude: zone.latitude, longitude: zone.longitude, name: zone.city, source: .timeZone)
     }

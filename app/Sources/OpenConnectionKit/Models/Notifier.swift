@@ -26,12 +26,20 @@ public enum NotificationKind: String, Sendable, CaseIterable {
 @MainActor public final class SystemNotifier: UserNotifying {
     private var asked = false
     public init() {}
-    private var available: Bool { ProcessInfo.processInfo.environment["OPENCONNECTION_NO_NOTIFICATIONS"] == nil && Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" && NSClassFromString("XCTestCase") == nil }
+    private var available: Bool {
+        ProcessInfo.processInfo.environment["OPENCONNECTION_NO_NOTIFICATIONS"] == nil && Bundle.main.bundleIdentifier != nil
+            && Bundle.main.bundleURL.pathExtension == "app" && NSClassFromString("XCTestCase") == nil
+    }
     public func post(kind: NotificationKind, title: String, body: String) {
         guard available else { return }
         let center = UNUserNotificationCenter.current()
-        if !asked { asked = true; center.requestAuthorization(options: [.alert]) { _, _ in } }
-        let content = UNMutableNotificationContent(); content.title = title; content.body = body
+        if !asked {
+            asked = true
+            center.requestAuthorization(options: [.alert]) { _, _ in }
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
         center.add(UNNotificationRequest(identifier: "\(kind.rawValue)-\(UUID().uuidString)", content: content, trigger: nil))
     }
     /// Sound names map to system sounds. `Default` is the system alert sound.
@@ -45,7 +53,10 @@ public enum NotificationKind: String, Sendable, CaseIterable {
     private let store: RuleStore
     public var notifier: any UserNotifying
     private var seen = Set<String>()
-    public init(store: RuleStore, notifier: any UserNotifying) { self.store = store; self.notifier = notifier }
+    public init(store: RuleStore, notifier: any UserNotifying) {
+        self.store = store
+        self.notifier = notifier
+    }
 
     /// Call for each connection the first time it is seen with the rule that decided it.
     public func connectionSeen(id: String, ruleID: String?, process: String, host: String, outcome: String) {

@@ -47,8 +47,15 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private var loadProblem: String?
     private let clock: () -> Date
 
-    struct Counted: Codable, Equatable { var key: String; var sent: UInt64; var received: UInt64 }
-    private struct State: Codable { var counted: [String: Counted]; var order: [String] }
+    struct Counted: Codable, Equatable {
+        var key: String
+        var sent: UInt64
+        var received: UInt64
+    }
+    private struct State: Codable {
+        var counted: [String: Counted]
+        var order: [String]
+    }
 
     /// Default location: `~/Library/Application Support/OpenConnection/destinations.csv` (not synced, readable by you only).
     public static var defaultURL: URL {
@@ -58,7 +65,8 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private var stateURL: URL? { fileURL?.deletingPathExtension().appendingPathExtension("state.json") }
 
     public init(fileURL: URL?, clock: @escaping () -> Date = { Date() }) {
-        self.fileURL = fileURL; self.clock = clock
+        self.fileURL = fileURL
+        self.clock = clock
         load()
     }
 
@@ -71,10 +79,12 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             guard !server.isEmpty, server != "unknown" else { continue }
             let key = DestinationRecord.key(process: c.processPath, destination: server)
             let index: Int
-            if let i = byKey[key] { index = i }
-            else {
+            if let i = byKey[key] {
+                index = i
+            } else {
                 records.append(DestinationRecord(key: key, processPath: c.processPath, destination: server, firstSeen: c.firstSeen, lastSeen: c.lastSeen))
-                index = records.count - 1; byKey[key] = index
+                index = records.count - 1
+                byKey[key] = index
             }
             var r = records[index]
             let before = counted[c.id]
@@ -82,24 +92,42 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                 r.connections += 1
                 if c.outcome == .denied { r.denied += 1 }
                 track(c.id, Counted(key: key, sent: c.sent, received: c.received))
-                r.bytesSent += c.sent; r.bytesReceived += c.received
+                r.bytesSent += c.sent
+                r.bytesReceived += c.received
             } else if let before {
                 // Byte counters only grow; a smaller value (a reset) adds nothing.
                 r.bytesSent += c.sent > before.sent ? c.sent - before.sent : 0
                 r.bytesReceived += c.received > before.received ? c.received - before.received : 0
                 counted[c.id] = Counted(key: key, sent: max(c.sent, before.sent), received: max(c.received, before.received))
             }
-            if c.remoteAddress != server, !c.remoteAddress.isEmpty, !r.addresses.contains(c.remoteAddress), r.addresses.count < 16 { r.addresses.append(c.remoteAddress) }
-            if let port = c.remotePort, !r.ports.contains(port), r.ports.count < 16 { r.ports.append(port); r.ports.sort() }
+            if c.remoteAddress != server, !c.remoteAddress.isEmpty, !r.addresses.contains(c.remoteAddress), r.addresses.count < 16 {
+                r.addresses.append(c.remoteAddress)
+            }
+            if let port = c.remotePort, !r.ports.contains(port), r.ports.count < 16 {
+                r.ports.append(port)
+                r.ports.sort()
+            }
             r.firstSeen = min(r.firstSeen, c.firstSeen)
-            if c.lastSeen >= r.lastSeen { r.lastSeen = c.lastSeen; r.lastOutcome = c.outcome; if c.ruleID != nil { r.lastRuleID = c.ruleID } }
-            if let place = c.location, place.kind == .located { r.country = place.countryCode ?? r.country; r.city = place.city ?? r.city }
-            else if c.location?.kind == .localNetwork { r.country = "local" }
-            if r != records[index] { records[index] = r; dirty = true }
+            if c.lastSeen >= r.lastSeen {
+                r.lastSeen = c.lastSeen
+                r.lastOutcome = c.outcome
+                if c.ruleID != nil { r.lastRuleID = c.ruleID }
+            }
+            if let place = c.location, place.kind == .located {
+                r.country = place.countryCode ?? r.country
+                r.city = place.city ?? r.city
+            } else if c.location?.kind == .localNetwork {
+                r.country = "local"
+            }
+            if r != records[index] {
+                records[index] = r
+                dirty = true
+            }
         }
     }
     private func track(_ id: String, _ value: Counted) {
-        counted[id] = value; countedOrder.append(id)
+        counted[id] = value
+        countedOrder.append(id)
         if countedOrder.count > maximumTracked {
             let drop = countedOrder.prefix(maximumTracked / 2)
             for old in drop { counted.removeValue(forKey: old) }
@@ -111,30 +139,45 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     public func saveIfNeeded() {
         guard dirty, !savingBlocked, let fileURL, let stateURL else { return }
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try Data(Self.csv(records).utf8).write(to: fileURL, options: .atomic)
             try JSONEncoder().encode(State(counted: counted, order: countedOrder)).write(to: stateURL, options: .atomic)
             for url in [fileURL, stateURL] { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
-            dirty = false; lastSaved = clock(); lastError = loadProblem
+            dirty = false
+            lastSaved = clock()
+            lastError = loadProblem
         } catch { lastError = "Could not write \(fileURL.lastPathComponent): \(error.localizedDescription)" }
     }
     /// Forgets every row and deletes nothing else. The next save writes an empty file.
     public func clear() {
-        records = []; byKey = [:]; counted = [:]; countedOrder = []; dirty = true
+        records = []
+        byKey = [:]
+        counted = [:]
+        countedOrder = []
+        dirty = true
     }
 
     // MARK: file format
 
-    public static let header = ["process", "process_path", "destination", "addresses", "ports", "first_seen", "last_seen",
-                                "connections", "denied", "bytes_sent", "bytes_received", "last_verdict", "country", "city", "rule_id"]
-    private static let dates: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f }()
+    public static let header = [
+        "process", "process_path", "destination", "addresses", "ports", "first_seen", "last_seen",
+        "connections", "denied", "bytes_sent", "bytes_received", "last_verdict", "country", "city", "rule_id"
+    ]
+    private static let dates: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
 
     public static func csv(_ records: [DestinationRecord]) -> String {
         var lines = [header.joined(separator: ",")]
         for r in records.sorted(by: { ($0.processName.lowercased(), $0.destination) < ($1.processName.lowercased(), $1.destination) }) {
-            let fields = [r.processName, r.processPath, r.destination, r.addresses.joined(separator: " "), r.ports.map(String.init).joined(separator: " "),
-                          dates.string(from: r.firstSeen), dates.string(from: r.lastSeen), String(r.connections), String(r.denied),
-                          String(r.bytesSent), String(r.bytesReceived), r.lastOutcome.rawValue, r.country ?? "", r.city ?? "", r.lastRuleID ?? ""]
+            let fields = [
+                r.processName, r.processPath, r.destination, r.addresses.joined(separator: " "), r.ports.map(String.init).joined(separator: " "),
+                dates.string(from: r.firstSeen), dates.string(from: r.lastSeen), String(r.connections), String(r.denied),
+                String(r.bytesSent), String(r.bytesReceived), r.lastOutcome.rawValue, r.country ?? "", r.city ?? "", r.lastRuleID ?? ""
+            ]
             lines.append(fields.map(quote).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
@@ -154,31 +197,74 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
         guard let first = rows.first, first == header else { return nil }
         return rows.dropFirst().compactMap { f in
             guard f.count == header.count, let firstSeen = dates.date(from: f[5]), let lastSeen = dates.date(from: f[6]) else { return nil }
-            let path = f[1], server = f[2]
-            var r = DestinationRecord(key: DestinationRecord.key(process: path, destination: server), processPath: path, destination: server, firstSeen: firstSeen, lastSeen: lastSeen)
-            r.addresses = f[3].split(separator: " ").map(String.init); r.ports = f[4].split(separator: " ").compactMap { UInt16($0) }
-            r.connections = Int(f[7]) ?? 0; r.denied = Int(f[8]) ?? 0; r.bytesSent = UInt64(f[9]) ?? 0; r.bytesReceived = UInt64(f[10]) ?? 0
+            let path = f[1]
+            let server = f[2]
+            var r = DestinationRecord(
+                key: DestinationRecord.key(process: path, destination: server), processPath: path, destination: server, firstSeen: firstSeen, lastSeen: lastSeen
+            )
+            r.addresses = f[3].split(separator: " ").map(String.init)
+            r.ports = f[4].split(separator: " ").compactMap { UInt16($0) }
+            r.connections = Int(f[7]) ?? 0
+            r.denied = Int(f[8]) ?? 0
+            r.bytesSent = UInt64(f[9]) ?? 0
+            r.bytesReceived = UInt64(f[10]) ?? 0
             r.lastOutcome = MonitorOutcome(rawValue: f[11]) ?? .unknown
-            r.country = f[12].isEmpty ? nil : f[12]; r.city = f[13].isEmpty ? nil : f[13]; r.lastRuleID = f[14].isEmpty ? nil : f[14]
+            r.country = f[12].isEmpty ? nil : f[12]
+            r.city = f[13].isEmpty ? nil : f[13]
+            r.lastRuleID = f[14].isEmpty ? nil : f[14]
             return r
         }
     }
     private static func splitRows(_ text: String) -> [[String]] {
-        var rows: [[String]] = [], row: [String] = [], field = "", quoted = false
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var quoted = false
         var chars = Array(text).makeIterator()
         while let ch = chars.next() {
             if quoted {
                 if ch == "\"" {
                     if let next = chars.next() {
-                        if next == "\"" { field.append("\"") } else { quoted = false; if next == "," { row.append(field); field = "" } else if next == "\n" { row.append(field); rows.append(row); row = []; field = "" } else if next != "\r" { field.append(next) } }
-                    } else { quoted = false }
-                } else { field.append(ch) }
-            } else if ch == "\"" && field.isEmpty { quoted = true }
-            else if ch == "," { row.append(field); field = "" }
-            else if ch == "\n" { row.append(field); rows.append(row); row = []; field = "" }
-            else if ch != "\r" { field.append(ch) }
+                        if next == "\"" {
+                            field.append("\"")
+                        } else {
+                            quoted = false
+                            if next == "," {
+                                row.append(field)
+                                field = ""
+                            } else if next == "\n" {
+                                row.append(field)
+                                rows.append(row)
+                                row = []
+                                field = ""
+                            } else if next != "\r" {
+                                field.append(next)
+                            }
+                        }
+                    } else {
+                        quoted = false
+                    }
+                } else {
+                    field.append(ch)
+                }
+            } else if ch == "\"" && field.isEmpty {
+                quoted = true
+            } else if ch == "," {
+                row.append(field)
+                field = ""
+            } else if ch == "\n" {
+                row.append(field)
+                rows.append(row)
+                row = []
+                field = ""
+            } else if ch != "\r" {
+                field.append(ch)
+            }
         }
-        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
+        if !field.isEmpty || !row.isEmpty {
+            row.append(field)
+            rows.append(row)
+        }
         // Undo the formula guard added by `quote`.
         return rows.map { $0.map { $0.hasPrefix("'") && $0.dropFirst().first.map { "=+-@".contains($0) } == true ? String($0.dropFirst()) : $0 } }
     }
@@ -198,18 +284,21 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             } catch { keepUnreadable(fileURL, error) }
         }
         if let data = try? Data(contentsOf: stateURL), let state = try? JSONDecoder().decode(State.self, from: data) {
-            counted = state.counted; countedOrder = state.order.filter { state.counted[$0] != nil }
+            counted = state.counted
+            countedOrder = state.order.filter { state.counted[$0] != nil }
         }
     }
     private func keepUnreadable(_ url: URL, _ error: any Error) {
         let name = url.lastPathComponent
         do {
             let kept = try UnreadableFile.setAside(url, at: clock())
-            loadProblem = "\(name) could not be read (\(error.localizedDescription)). "
+            loadProblem =
+                "\(name) could not be read (\(error.localizedDescription)). "
                 + "It was kept as \(kept.lastPathComponent), and the destination history starts empty."
         } catch {
             savingBlocked = true
-            loadProblem = "\(name) could not be read and could not be moved aside (\(error.localizedDescription)). "
+            loadProblem =
+                "\(name) could not be read and could not be moved aside (\(error.localizedDescription)). "
                 + "Destinations are not saved, so the file is not overwritten."
         }
         lastError = loadProblem

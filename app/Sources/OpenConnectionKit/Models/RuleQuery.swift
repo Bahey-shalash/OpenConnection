@@ -7,26 +7,50 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
     case maintenance(MaintenanceKind), suggestion(SuggestionKind)
     public var id: String {
         switch self {
-        case .all: "all"; case .active: "active"; case .recentlyUsed: "recentlyUsed"; case .recentChanges: "recentChanges"
-        case .unapproved: "unapproved"; case .temporary: "temporary"; case .denied: "denied"
-        case .group(let g): "group:\(g)"; case .blocklist(let b): "blocklist:\(b)"; case .profile(let p): "profile:\(p ?? "none")"
-        case .maintenance(let m): "maintenance:\(m.rawValue)"; case .suggestion(let k): "suggestion:\(k.rawValue)"
+        case .all: "all"
+        case .active: "active"
+        case .recentlyUsed: "recentlyUsed"
+        case .recentChanges: "recentChanges"
+        case .unapproved: "unapproved"
+        case .temporary: "temporary"
+        case .denied: "denied"
+        case .group(let g): "group:\(g)"
+        case .blocklist(let b): "blocklist:\(b)"
+        case .profile(let p): "profile:\(p ?? "none")"
+        case .maintenance(let m): "maintenance:\(m.rawValue)"
+        case .suggestion(let k): "suggestion:\(k.rawValue)"
         }
     }
     public var title: String {
         switch self {
-        case .all: tr("All Rules"); case .active: tr("Active"); case .recentlyUsed: tr("Recently Used"); case .recentChanges: tr("Recent Changes")
-        case .unapproved: tr("Unapproved"); case .temporary: tr("Temporary"); case .denied: tr("Denied")
-        case .group: tr("Rule Group"); case .blocklist: tr("Blocklist"); case .profile: tr("Profile")
-        case .maintenance(let m): m.title; case .suggestion(let k): k.title
+        case .all: tr("All Rules")
+        case .active: tr("Active")
+        case .recentlyUsed: tr("Recently Used")
+        case .recentChanges: tr("Recent Changes")
+        case .unapproved: tr("Unapproved")
+        case .temporary: tr("Temporary")
+        case .denied: tr("Denied")
+        case .group: tr("Rule Group")
+        case .blocklist: tr("Blocklist")
+        case .profile: tr("Profile")
+        case .maintenance(let m): m.title
+        case .suggestion(let k): k.title
         }
     }
     public var symbol: String {
         switch self {
-        case .all: "list.bullet"; case .active: "checkmark.square"; case .recentlyUsed: "clock.badge.checkmark"; case .recentChanges: "clock.arrow.circlepath"
-        case .unapproved: "circle.dotted"; case .temporary: "hourglass"; case .denied: "xmark.square"
-        case .group: "folder"; case .blocklist: "hand.raised"; case .profile: "person.crop.square"
-        case .maintenance(let m): m.symbol; case .suggestion(let k): k.symbol
+        case .all: "list.bullet"
+        case .active: "checkmark.square"
+        case .recentlyUsed: "clock.badge.checkmark"
+        case .recentChanges: "clock.arrow.circlepath"
+        case .unapproved: "circle.dotted"
+        case .temporary: "hourglass"
+        case .denied: "xmark.square"
+        case .group: "folder"
+        case .blocklist: "hand.raised"
+        case .profile: "person.crop.square"
+        case .maintenance(let m): m.symbol
+        case .suggestion(let k): k.symbol
         }
     }
     public var explanation: String {
@@ -41,7 +65,8 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .group: tr("Rules in this group.")
         case .blocklist: tr("Entries of this blocklist. All entries deny.")
         case .profile: tr("Rules that apply only while this profile is active.")
-        case .maintenance(let m): m.explanation; case .suggestion(let k): k.explanation
+        case .maintenance(let m): m.explanation
+        case .suggestion(let k): k.explanation
         }
     }
 }
@@ -49,8 +74,22 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
 public enum MaintenanceKind: String, CaseIterable, Identifiable, Sendable {
     case invalid, noIdentityCheck, redundant, unused
     public var id: String { rawValue }
-    public var title: String { switch self { case .invalid: tr("Invalid Rules"); case .noIdentityCheck: tr("No Identity Check"); case .redundant: tr("Redundant Rules"); case .unused: tr("Unused Rules") } }
-    public var symbol: String { switch self { case .invalid: "exclamationmark.triangle"; case .noIdentityCheck: "person.fill.questionmark"; case .redundant: "square.on.square"; case .unused: "moon.zzz" } }
+    public var title: String {
+        switch self {
+        case .invalid: tr("Invalid Rules")
+        case .noIdentityCheck: tr("No Identity Check")
+        case .redundant: tr("Redundant Rules")
+        case .unused: tr("Unused Rules")
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .invalid: "exclamationmark.triangle"
+        case .noIdentityCheck: "person.fill.questionmark"
+        case .redundant: "square.on.square"
+        case .unused: "moon.zzz"
+        }
+    }
     public var explanation: String {
         switch self {
         case .invalid: tr("Rules for a program that no longer exists at the stored path.")
@@ -66,8 +105,9 @@ public enum SuggestionKind: String, CaseIterable, Identifiable, Sendable {
     public var title: String { self == .alertTimeout ? tr("Alert Timeout") : tr("Expired Temporary Rules") }
     public var symbol: String { self == .alertTimeout ? "timer" : "hourglass.bottomhalf.filled" }
     public var explanation: String {
-        self == .alertTimeout ? tr("Rules made when an alert answered itself after its countdown. Keep them or remove them.")
-              : tr("Temporary rules that ran out. Make one permanent if you still want it.")
+        self == .alertTimeout
+            ? tr("Rules made when an alert answered itself after its countdown. Keep them or remove them.")
+            : tr("Temporary rules that ran out. Make one permanent if you still want it.")
     }
 }
 
@@ -75,15 +115,30 @@ public enum SuggestionKind: String, CaseIterable, Identifiable, Sendable {
 public enum UnusedPeriod: Double, CaseIterable, Identifiable, Sendable {
     case week = 604_800, threeWeeks = 1_814_400, month = 2_592_000, threeMonths = 7_776_000, sixMonths = 15_552_000, year = 31_536_000
     public var id: Double { rawValue }
-    public var title: String { switch self { case .week: tr("1 week"); case .threeWeeks: tr("3 weeks"); case .month: tr("1 month"); case .threeMonths: tr("3 months"); case .sixMonths: tr("6 months"); case .year: tr("1 year") } }
+    public var title: String {
+        switch self {
+        case .week: tr("1 week")
+        case .threeWeeks: tr("3 weeks")
+        case .month: tr("1 month")
+        case .threeMonths: tr("3 months")
+        case .sixMonths: tr("6 months")
+        case .year: tr("1 year")
+        }
+    }
 }
 
-public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable { case all, added, modified; public var id: String { rawValue } }
+public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
+    case all, added, modified
+    public var id: String { rawValue }
+}
 
 @MainActor public enum RuleQuery {
     public static let recentWindow: TimeInterval = 7 * 86_400
 
-    public static func rules(in store: RuleStore, item: RuleSidebarItem, search: String = "", changeKind: RecentChangeKind = .all, unusedPeriod: UnusedPeriod = .week, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> [Rule] {
+    public static func rules(
+        in store: RuleStore, item: RuleSidebarItem, search: String = "", changeKind: RecentChangeKind = .all, unusedPeriod: UnusedPeriod = .week,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> [Rule] {
         let blockGroups = Set(store.blocklists.map(\.id))
         let ordinary = store.rules.filter { !($0.groupID.map(blockGroups.contains) ?? false) }
         let now = store.now
@@ -99,7 +154,11 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable { cas
                 let m = store.metadata(for: r.id)
                 guard now.timeIntervalSince(m.modifiedAt) <= recentWindow else { return false }
                 let added = m.createdAt == m.modifiedAt
-                switch changeKind { case .all: return true; case .added: return added; case .modified: return !added }
+                switch changeKind {
+                case .all: return true
+                case .added: return added
+                case .modified: return !added
+                }
             }.sorted { store.metadata(for: $0.id).modifiedAt > store.metadata(for: $1.id).modifiedAt }
         case .unapproved: result = ordinary.filter { !store.metadata(for: $0.id).approved }
         case .temporary: result = ordinary.filter { ($0.lifetime?.kind ?? .forever) != .forever }
@@ -107,18 +166,25 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable { cas
         case .group(let id), .blocklist(let id): result = store.rules.filter { $0.groupID == id }
         case .profile(let id): result = ordinary.filter { $0.profileID == id }
         case .maintenance(let kind): result = maintenance(kind, ordinary: ordinary, store: store, unusedPeriod: unusedPeriod, fileExists: fileExists)
-        case .suggestion(let kind): result = kind == .alertTimeout ? ordinary.filter { $0.notes?.contains(RuleStore.alertTimeoutMarker) == true } : store.expiredTemporary
+        case .suggestion(let kind):
+            result = kind == .alertTimeout ? ordinary.filter { $0.notes?.contains(RuleStore.alertTimeoutMarker) == true } : store.expiredTemporary
         }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !query.isEmpty {
             result = result.filter { rule in
-                [RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "", rule.destination?.value ?? "", store.groupName(rule.groupID ?? "")]
-                    .contains { $0.lowercased().contains(query) }
+                [
+                    RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "",
+                    rule.destination?.value ?? "", store.groupName(rule.groupID ?? "")
+                ]
+                .contains { $0.lowercased().contains(query) }
             }
         }
         switch item {
         case .recentlyUsed, .recentChanges: return result
-        default: return result.sorted { RuleSummary.processName($0.process).localizedCaseInsensitiveCompare(RuleSummary.processName($1.process)) == .orderedAscending }
+        default:
+            return result.sorted {
+                RuleSummary.processName($0.process).localizedCaseInsensitiveCompare(RuleSummary.processName($1.process)) == .orderedAscending
+            }
         }
     }
 
@@ -136,7 +202,8 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable { cas
                 return p.codeIdentifier == nil && p.teamIdentifier == nil && p.requireTrustedSignature != true
             }
         case .redundant:
-            var seen: [String: String] = [:]; var out: [Rule] = []
+            var seen: [String: String] = [:]
+            var out: [Rule] = []
             for r in ordinary.sorted(by: { store.metadata(for: $0.id).createdAt < store.metadata(for: $1.id).createdAt }) {
                 let key = equivalenceKey(r)
                 if seen[key] != nil { out.append(r) } else { seen[key] = r.id }
@@ -153,10 +220,18 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable { cas
     }
     /// Canonical form of a rule without its identity, enabled state and group, for finding duplicates.
     static func equivalenceKey(_ rule: Rule) -> String {
-        var r = rule; r.id = ""; r.enabled = nil; r.groupID = nil; r.notes = nil
-        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; e.dateEncodingStrategy = .iso8601
+        var r = rule
+        r.id = ""
+        r.enabled = nil
+        r.groupID = nil
+        r.notes = nil
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys]
+        e.dateEncodingStrategy = .iso8601
         return (try? e.encode(r)).flatMap { String(data: $0, encoding: .utf8) } ?? rule.id
     }
 
-    public static func count(in store: RuleStore, item: RuleSidebarItem, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int { rules(in: store, item: item, fileExists: fileExists).count }
+    public static func count(in store: RuleStore, item: RuleSidebarItem, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
+        rules(in: store, item: item, fileExists: fileExists).count
+    }
 }

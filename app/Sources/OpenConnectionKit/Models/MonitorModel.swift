@@ -48,34 +48,74 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
 
     public init(history record: ConnectionRecord) {
         let d = record.descriptor
-        id = d.flowID; processPath = d.executablePath; host = d.verifiedHostnames.first
+        id = d.flowID
+        processPath = d.executablePath
+        host = d.verifiedHostnames.first
         domain = d.verifiedHostnames.first.flatMap { AlertRuleBuilder.registrableDomain($0) }
-        remoteAddress = d.remoteAddress; remotePort = d.remotePort
+        remoteAddress = d.remoteAddress
+        remotePort = d.remotePort
         outcome = MonitorOutcome(rawValue: d.historicalVerdict.rawValue) ?? .unknown
-        ruleID = d.historicalRuleID; direction = d.direction == .incoming ? .incoming : .outgoing; transport = d.transport.rawValue
-        firstSeen = d.startedAt; lastSeen = record.latest?.observedAt ?? d.startedAt
-        sent = record.latest?.cumulative.sent ?? 0; received = record.latest?.cumulative.received ?? 0
-        closed = record.latest?.closed ?? false; assertedHostname = d.assertedHostname
+        ruleID = d.historicalRuleID
+        direction = d.direction == .incoming ? .incoming : .outgoing
+        transport = d.transport.rawValue
+        firstSeen = d.startedAt
+        lastSeen = record.latest?.observedAt ?? d.startedAt
+        sent = record.latest?.cumulative.sent ?? 0
+        received = record.latest?.cumulative.received ?? 0
+        closed = record.latest?.closed ?? false
+        assertedHostname = d.assertedHostname
     }
     public init(traffic row: TrafficConnectionRow) {
-        id = row.connectionID; processPath = row.process; host = row.host; domain = row.domain
-        remoteAddress = row.remoteAddress ?? row.host ?? "unknown"; remotePort = row.remotePort == 0 ? nil : row.remotePort
-        outcome = MonitorOutcome(rawValue: row.outcome) ?? .unknown; ruleID = row.ruleID; direction = nil; transport = nil
-        firstSeen = Date(timeIntervalSince1970: TimeInterval(row.firstSeen)); lastSeen = Date(timeIntervalSince1970: TimeInterval(row.lastSeen))
-        sent = row.bytesOut; received = row.bytesIn; closed = row.closedAt != nil; assertedHostname = nil; userID = row.userID; location = row.location
+        id = row.connectionID
+        processPath = row.process
+        host = row.host
+        domain = row.domain
+        remoteAddress = row.remoteAddress ?? row.host ?? "unknown"
+        remotePort = row.remotePort == 0 ? nil : row.remotePort
+        outcome = MonitorOutcome(rawValue: row.outcome) ?? .unknown
+        ruleID = row.ruleID
+        direction = nil
+        transport = nil
+        firstSeen = Date(timeIntervalSince1970: TimeInterval(row.firstSeen))
+        lastSeen = Date(timeIntervalSince1970: TimeInterval(row.lastSeen))
+        sent = row.bytesOut
+        received = row.bytesIn
+        closed = row.closedAt != nil
+        assertedHostname = nil
+        userID = row.userID
+        location = row.location
         via = row.via.flatMap { $0 == row.process ? nil : $0 }
     }
-    public init(id: String, processPath: String, host: String? = nil, remoteAddress: String, remotePort: UInt16? = 443, outcome: MonitorOutcome = .allowed, ruleID: String? = nil, direction: Direction? = .outgoing, firstSeen: Date, lastSeen: Date? = nil, sent: UInt64 = 0, received: UInt64 = 0, via: String? = nil) {
-        self.id = id; self.processPath = processPath; self.host = host; domain = host.flatMap { AlertRuleBuilder.registrableDomain($0) }
-        self.remoteAddress = remoteAddress; self.remotePort = remotePort; self.outcome = outcome; self.ruleID = ruleID; self.direction = direction; transport = "tcp"
-        self.firstSeen = firstSeen; self.lastSeen = lastSeen ?? firstSeen; self.sent = sent; self.received = received; closed = false; assertedHostname = nil
+    public init(
+        id: String, processPath: String, host: String? = nil, remoteAddress: String, remotePort: UInt16? = 443, outcome: MonitorOutcome = .allowed,
+        ruleID: String? = nil, direction: Direction? = .outgoing, firstSeen: Date, lastSeen: Date? = nil, sent: UInt64 = 0, received: UInt64 = 0,
+        via: String? = nil
+    ) {
+        self.id = id
+        self.processPath = processPath
+        self.host = host
+        domain = host.flatMap { AlertRuleBuilder.registrableDomain($0) }
+        self.remoteAddress = remoteAddress
+        self.remotePort = remotePort
+        self.outcome = outcome
+        self.ruleID = ruleID
+        self.direction = direction
+        transport = "tcp"
+        self.firstSeen = firstSeen
+        self.lastSeen = lastSeen ?? firstSeen
+        self.sent = sent
+        self.received = received
+        closed = false
+        assertedHostname = nil
         self.via = via
     }
 }
 
 /// iCloud Private Relay's ingress servers. Connections to them carry other traffic, so the map shows them as one docked pill.
 public enum PrivateRelay {
-    static let ingressSuffixes = ["mask.icloud.com", "mask-h2.icloud.com", "mask-api.icloud.com", "mask-canary.icloud.com", "mask.apple-dns.net", "mask-api.fe.apple-dns.net"]
+    static let ingressSuffixes = [
+        "mask.icloud.com", "mask-h2.icloud.com", "mask-api.icloud.com", "mask-canary.icloud.com", "mask.apple-dns.net", "mask-api.fe.apple-dns.net"
+    ]
     public static func isIngress(_ host: String) -> Bool {
         let h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         return ingressSuffixes.contains { h == $0 || h.hasSuffix("." + $0) }
@@ -85,7 +125,11 @@ public enum PrivateRelay {
 /// The time window a row's activity strip covers: `count` buckets of `step` seconds from `start`.
 public struct ActivityWindow: Equatable, Sendable {
     public var start: Date, step: TimeInterval, count: Int
-    public init(start: Date, end: Date, count: Int = 12) { self.start = start; self.count = count; step = max(1, end.timeIntervalSince(start) / Double(count)) }
+    public init(start: Date, end: Date, count: Int = 12) {
+        self.start = start
+        self.count = count
+        step = max(1, end.timeIntervalSince(start) / Double(count))
+    }
 }
 
 public struct MonitorRow: Identifiable, Equatable, Sendable {
@@ -110,9 +154,17 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
 }
 
 public struct ChartPoint: Identifiable, Equatable, Sendable {
-    public let date: Date; public let sent: UInt64; public let received: UInt64; public let denied: Int
+    public let date: Date
+    public let sent: UInt64
+    public let received: UInt64
+    public let denied: Int
     public var id: Date { date }
-    public init(date: Date, sent: UInt64, received: UInt64, denied: Int = 0) { self.date = date; self.sent = sent; self.received = received; self.denied = denied }
+    public init(date: Date, sent: UInt64, received: UInt64, denied: Int = 0) {
+        self.date = date
+        self.sent = sent
+        self.received = received
+        self.denied = denied
+    }
 }
 
 /// Pure aggregation over connections. No state, nothing is re-evaluated against current rules.
@@ -123,7 +175,9 @@ public enum MonitorAggregator {
         return (c.remoteAddress, .address)
     }
 
-    public static func visible(_ all: [MonitorConnection], filter: MonitorFilter, search: String, range: MonitorRange, includeLocal: Bool = true, now: Date) -> [MonitorConnection] {
+    public static func visible(_ all: [MonitorConnection], filter: MonitorFilter, search: String, range: MonitorRange, includeLocal: Bool = true, now: Date)
+        -> [MonitorConnection]
+    {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return all.filter { c in
             if let seconds = range.seconds, now.timeIntervalSince(c.lastSeen) > seconds { return false }
@@ -136,27 +190,41 @@ public enum MonitorAggregator {
             }
             if !includeLocal, ["127.", "::1", "10.", "192.168."].contains(where: { c.remoteAddress.hasPrefix($0) }) { return false }
             if q.isEmpty { return true }
-            return [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""].contains { $0.lowercased().contains(q) }
+            return [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""].contains {
+                $0.lowercased().contains(q)
+            }
         }
     }
 
     private static func accumulate(_ row: inout MonitorRow, _ c: MonitorConnection, window: ActivityWindow? = nil) {
         if let window { spread(c, over: window, into: &row) }
-        row.sent += c.sent; row.received += c.received; row.connections += 1
-        switch c.outcome { case .allowed: row.allowed += 1; case .denied: row.denied += 1; case .unknown: break }
+        row.sent += c.sent
+        row.received += c.received
+        row.connections += 1
+        switch c.outcome {
+        case .allowed: row.allowed += 1
+        case .denied: row.denied += 1
+        case .unknown: break
+        }
         if row.lastActivity.map({ c.lastSeen > $0 }) ?? true { row.lastActivity = c.lastSeen }
         row.flowIDs.append(c.id)
     }
 
     static func spread(_ c: MonitorConnection, over w: ActivityWindow, into row: inout MonitorRow) {
-        if row.activitySent.count != w.count { row.activitySent = Array(repeating: 0, count: w.count); row.activityReceived = Array(repeating: 0, count: w.count) }
-        let from = max(0, c.firstSeen.timeIntervalSince(w.start) / w.step), to = min(Double(w.count), c.lastSeen.timeIntervalSince(w.start) / w.step)
+        if row.activitySent.count != w.count {
+            row.activitySent = Array(repeating: 0, count: w.count)
+            row.activityReceived = Array(repeating: 0, count: w.count)
+        }
+        let from = max(0, c.firstSeen.timeIntervalSince(w.start) / w.step)
+        let to = min(Double(w.count), c.lastSeen.timeIntervalSince(w.start) / w.step)
         guard to >= 0, from < Double(w.count) else { return }
-        let first = min(w.count - 1, Int(from)), last = min(w.count - 1, max(first, Int(to)))
+        let first = min(w.count - 1, Int(from))
+        let last = min(w.count - 1, max(first, Int(to)))
         let span = max(to - from, 1e-9)
         for b in first...last {
             let share = first == last ? 1 : max(0, min(Double(b + 1), to) - max(Double(b), from)) / span
-            row.activitySent[b] += UInt64((Double(c.sent) * share).rounded()); row.activityReceived[b] += UInt64((Double(c.received) * share).rounded())
+            row.activitySent[b] += UInt64((Double(c.sent) * share).rounded())
+            row.activityReceived[b] += UInt64((Double(c.received) * share).rounded())
         }
     }
 
@@ -165,12 +233,18 @@ public enum MonitorAggregator {
             switch sort {
             case .traffic: return a.total != b.total ? a.total > b.total : a.title < b.title
             case .name: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
-            case .lastActivity: return (a.lastActivity ?? .distantPast) != (b.lastActivity ?? .distantPast) ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : a.title < b.title
+            case .lastActivity:
+                return (a.lastActivity ?? .distantPast) != (b.lastActivity ?? .distantPast)
+                    ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : a.title < b.title
             case .connections: return a.connections != b.connections ? a.connections > b.connections : a.title < b.title
             case .denied: return a.denied != b.denied ? a.denied > b.denied : a.title < b.title
             }
         }
-        return rows.sorted(by: less).map { var r = $0; r.children = r.children.map { $0.sorted(by: less) }; return r }
+        return rows.sorted(by: less).map {
+            var r = $0
+            r.children = r.children.map { $0.sorted(by: less) }
+            return r
+        }
     }
     /// One level of the tree: the row a connection belongs to there, or nil to skip the level for it (no helper).
     private struct Level: Sendable {
@@ -181,10 +255,15 @@ public enum MonitorAggregator {
     private static let processLevel = Level { ($0.processName, .process, $0.processPath) }
     /// "VSCodium via ssh", as in the reference.
     /// Subtitle is the app's path (its icon and signature); the helper is in `via`.
-    private static let viaLevel = Level(key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true)
+    private static let viaLevel = Level(
+        key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true)
     /// The app and its helper as one row, for the domain and host groupings.
-    private static let processWithViaLevel = Level(key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true)
-    private static let domainLevel = Level { c in let d = domain(of: c); return (d.key, d.level, nil) }
+    private static let processWithViaLevel = Level(
+        key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true)
+    private static let domainLevel = Level { c in
+        let d = domain(of: c)
+        return (d.key, d.level, nil)
+    }
     private static let hostLevel = Level { c in c.host.map { ($0, .host, nil) } ?? (c.remoteAddress, .address, nil) }
 
     /// Program › helper › domain › host, as in the reference (Domain and Host groupings put the program under the server).
@@ -198,11 +277,18 @@ public enum MonitorAggregator {
             return tree(connections, [host, processWithViaLevel], parent: nil, via: nil, window: window)
         }
     }
-    private static func tree(_ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, window: ActivityWindow?) -> [MonitorRow] {
+    private static func tree(_ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, window: ActivityWindow?)
+        -> [MonitorRow]
+    {
         guard let level = levels.first else { return [] }
-        var order: [String] = [], groups: [String: (row: MonitorRow, members: [MonitorConnection])] = [:], skipped: [MonitorConnection] = []
+        var order: [String] = []
+        var groups: [String: (row: MonitorRow, members: [MonitorConnection])] = [:]
+        var skipped: [MonitorConnection] = []
         for c in connections {
-            guard let k = level.key(c) else { skipped.append(c); continue }
+            guard let k = level.key(c) else {
+                skipped.append(c)
+                continue
+            }
             let local = "\(k.level.rawValue):\(k.title)"
             if groups[local] == nil {
                 order.append(local)
@@ -210,7 +296,8 @@ public enum MonitorAggregator {
                 row.via = level.marksVia ? c.via : via
                 groups[local] = (row, [])
             }
-            accumulate(&groups[local]!.row, c, window: window); groups[local]!.members.append(c)
+            accumulate(&groups[local]!.row, c, window: window)
+            groups[local]!.members.append(c)
         }
         var rows = order.map { local -> MonitorRow in
             let group = groups[local]!
@@ -224,19 +311,35 @@ public enum MonitorAggregator {
     }
 
     public static func chart(_ snapshot: UserHistorySnapshot, range: MonitorRange, now: Date) -> [ChartPoint] {
-        let tier: String = { switch range { case .fiveMinutes: "recent"; case .hour: "hour"; case .day, .all: "day" } }()
+        let tier: String = {
+            switch range {
+            case .fiveMinutes: "recent"
+            case .hour: "hour"
+            case .day, .all: "day"
+            }
+        }()
         var buckets = snapshot.timeline.filter { $0.tierID == tier }
         if buckets.isEmpty, let any = snapshot.timeline.first?.tierID { buckets = snapshot.timeline.filter { $0.tierID == any } }
         if let seconds = range.seconds { buckets = buckets.filter { now.timeIntervalSince($0.start) <= seconds } }
         return buckets.sorted { $0.start < $1.start }.map { ChartPoint(date: $0.start, sent: $0.traffic.sent, received: $0.traffic.received) }
     }
     public static func chart(_ points: [TrafficSeriesPoint]) -> [ChartPoint] {
-        points.sorted { $0.start < $1.start }.map { ChartPoint(date: Date(timeIntervalSince1970: TimeInterval($0.start)), sent: $0.totals.bytesOut, received: $0.totals.bytesIn, denied: Int($0.totals.denied)) }
+        points.sorted { $0.start < $1.start }.map {
+            ChartPoint(
+                date: Date(timeIntervalSince1970: TimeInterval($0.start)), sent: $0.totals.bytesOut, received: $0.totals.bytesIn, denied: Int($0.totals.denied))
+        }
     }
     /// Series window for a range: step sized to give about 30 to 170 points.
     public static func seriesQuery(range: MonitorRange, now: Date) -> TrafficSeriesQuery {
         let to = Int64(now.timeIntervalSince1970)
-        let (span, step): (Int64, Int64) = { switch range { case .fiveMinutes: (300, 10); case .hour: (3600, 60); case .day: (86_400, 600); case .all: (7 * 86_400, 3600) } }()
+        let (span, step): (Int64, Int64) = {
+            switch range {
+            case .fiveMinutes: (300, 10)
+            case .hour: (3600, 60)
+            case .day: (86_400, 600)
+            case .all: (7 * 86_400, 3600)
+            }
+        }()
         return TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
     }
 }
@@ -258,14 +361,39 @@ public enum MonitorAggregator {
     /// Display preferences live in `AppSettings.Monitor` so the Monitor pane in Settings and this window stay one state.
     public var readPreferences: () -> AppSettings.Monitor = { AppSettings.Monitor() }
     public var writePreferences: (AppSettings.Monitor) -> Void = { _ in }
-    private func edit(_ change: (inout AppSettings.Monitor) -> Void) { var p = readPreferences(); change(&p); writePreferences(p) }
-    public var hierarchy: MonitorHierarchy { get { readPreferences().hierarchy } set { edit { $0.hierarchy = newValue } } }
-    public var range: MonitorRange { get { readPreferences().range } set { edit { $0.range = newValue } } }
-    public var userScope: MonitorUserScope { get { readPreferences().userScope } set { edit { $0.userScope = newValue } } }
-    public var sort: MonitorSort { get { readPreferences().sort } set { edit { $0.sort = newValue } } }
-    public var showLog: Bool { get { readPreferences().showLog } set { edit { $0.showLog = newValue } } }
-    public var includeLocalNetwork: Bool { get { readPreferences().includeLocalNetwork } set { edit { $0.includeLocalNetwork = newValue } } }
-    public var myLocation: AppSettings.ManualLocation? { get { readPreferences().myLocation } set { edit { $0.myLocation = newValue } } }
+    private func edit(_ change: (inout AppSettings.Monitor) -> Void) {
+        var p = readPreferences()
+        change(&p)
+        writePreferences(p)
+    }
+    public var hierarchy: MonitorHierarchy {
+        get { readPreferences().hierarchy }
+        set { edit { $0.hierarchy = newValue } }
+    }
+    public var range: MonitorRange {
+        get { readPreferences().range }
+        set { edit { $0.range = newValue } }
+    }
+    public var userScope: MonitorUserScope {
+        get { readPreferences().userScope }
+        set { edit { $0.userScope = newValue } }
+    }
+    public var sort: MonitorSort {
+        get { readPreferences().sort }
+        set { edit { $0.sort = newValue } }
+    }
+    public var showLog: Bool {
+        get { readPreferences().showLog }
+        set { edit { $0.showLog = newValue } }
+    }
+    public var includeLocalNetwork: Bool {
+        get { readPreferences().includeLocalNetwork }
+        set { edit { $0.includeLocalNetwork = newValue } }
+    }
+    public var myLocation: AppSettings.ManualLocation? {
+        get { readPreferences().myLocation }
+        set { edit { $0.myLocation = newValue } }
+    }
     public var filter: MonitorFilter = .all
     /// Only connections through iCloud Private Relay (the map's Private Relay pill).
     public var onlyPrivateRelay = false
@@ -290,9 +418,14 @@ public enum MonitorAggregator {
         return onlyPrivateRelay ? placed.filter(\.throughPrivateRelay) : placed
     }
     /// Connections through iCloud Private Relay in the current range and filters (the count on its pill).
-    public var privateRelayCount: Int { MonitorAggregator.visible(connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork, now: clock()).filter(\.throughPrivateRelay).count }
+    public var privateRelayCount: Int {
+        MonitorAggregator.visible(connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork, now: clock()).filter(
+            \.throughPrivateRelay
+        ).count
+    }
     public var rows: [MonitorRow] {
-        let rs = records, now = clock()
+        let rs = records
+        let now = clock()
         let start = range.seconds.map { now.addingTimeInterval(-$0) } ?? rs.map(\.firstSeen).min() ?? now.addingTimeInterval(-3600)
         return MonitorAggregator.sorted(MonitorAggregator.rows(rs, hierarchy: hierarchy, window: ActivityWindow(start: start, end: now)), by: sort)
     }
@@ -322,7 +455,8 @@ public enum MonitorAggregator {
         return connections.filter { $0.outcome == .denied && ($0.ruleID.map(ids.contains) ?? false) && now.timeIntervalSince($0.lastSeen) <= 86_400 }.count
     }
     public func records(for row: MonitorRow) -> [MonitorConnection] {
-        let ids = Set(row.flowIDs); return records.filter { ids.contains($0.id) }
+        let ids = Set(row.flowIDs)
+        return records.filter { ids.contains($0.id) }
     }
     /// Denied connections seen in the last five minutes, for the Control Center panel.
     public func recentlyDenied(now: Date) -> [MonitorConnection] {
@@ -333,8 +467,7 @@ public enum MonitorAggregator {
     /// `background` is the regular poll: it runs light while no view watches (see `watchers`). Explicit refreshes are full.
     public func refresh(background: Bool = false) async {
         guard !busy else { return }
-        if let trafficSource { await refresh(traffic: trafficSource, light: background && watchers == 0) }
-        else if let source { await refresh(history: source) }
+        if let trafficSource { await refresh(traffic: trafficSource, light: background && watchers == 0) } else if let source { await refresh(history: source) }
         if geo.visible, !(background && watchers == 0) { await geo.refresh(range: range, userScope: userScope) }
     }
     /// Demonstration only: gives history connections a location, since the local history store has none.
@@ -343,13 +476,17 @@ public enum MonitorAggregator {
     /// the app runs light: each poll fetches only the five-minute series the menu bar item draws, and the full connection list
     /// (needed for the destinations log and the denied counts) once every `idleFullRefresh` seconds.
     public private(set) var watchers = 0
-    public func watch() { watchers += 1; lastFull = .distantPast }
+    public func watch() {
+        watchers += 1
+        lastFull = .distantPast
+    }
     public func unwatch() { watchers = max(0, watchers - 1) }
     public var idleFullRefresh: TimeInterval = 30
     private var lastFull = Date.distantPast
 
     private func refresh(traffic: any TrafficSource, light: Bool) async {
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         let now = clock()
         if light, now.timeIntervalSince(lastFull) < idleFullRefresh, hasData {
             if let rs = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) { recent = MonitorAggregator.chart(rs) }
@@ -368,22 +505,32 @@ public enum MonitorAggregator {
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             recent = MonitorAggregator.chart(rs)
             var day = DailySummary()
-            for p in ds { day.sent += p.totals.bytesOut; day.received += p.totals.bytesIn; day.denied += Int(p.totals.denied) }
+            for p in ds {
+                day.sent += p.totals.bytesOut
+                day.received += p.totals.bytesIn
+                day.denied += Int(p.totals.denied)
+            }
             daily = day
-            connections = r.map(MonitorConnection.init(traffic:)); onConnections?(connections)
+            connections = r.map(MonitorConnection.init(traffic:))
+            onConnections?(connections)
             daily.blocked = blockedCount(now: now)
             chart = MonitorAggregator.chart(s)
             hiddenTraffic = TrafficCounter(sent: o.hidden.bytesOut, received: o.hidden.bytesIn)
             hiddenConnections = o.hidden.connections
-            hasData = true; statisticsProblem = nil
-            status = userScope == .all ? "Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules." : "Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules."
+            hasData = true
+            statisticsProblem = nil
+            status =
+                userScope == .all
+                ? "Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules."
+                : "Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules."
         } catch {
             status = "Statistics request failed: \(Self.describe(error))"
             if case AgentClientError.service(.invalid(let why)) = error, why.contains("statistics-") { statisticsProblem = Self.describe(error) }
         }
     }
     private func refresh(history source: any HistorySource) async {
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         do {
             let s = try await source.fetchHistory()
             apply(s)
@@ -394,14 +541,26 @@ public enum MonitorAggregator {
         } catch { status = "History request failed: \(error)" }
     }
     private func apply(_ s: UserHistorySnapshot) {
-        connections = s.connections.map(MonitorConnection.init(history:)).map { var c = $0; c.location = locate?(c.remoteAddress); return c }; onConnections?(connections)
+        connections = s.connections.map(MonitorConnection.init(history:)).map {
+            var c = $0
+            c.location = locate?(c.remoteAddress)
+            return c
+        }
+        onConnections?(connections)
         chart = MonitorAggregator.chart(s, range: range, now: clock())
         recent = MonitorAggregator.chart(s, range: .fiveMinutes, now: clock())
         var day = DailySummary()
-        for p in MonitorAggregator.chart(s, range: .day, now: clock()) { day.sent += p.sent; day.received += p.received; day.denied += p.denied }
+        for p in MonitorAggregator.chart(s, range: .day, now: clock()) {
+            day.sent += p.sent
+            day.received += p.received
+            day.denied += p.denied
+        }
         day.denied = max(day.denied, connections.filter { $0.outcome == .denied && clock().timeIntervalSince($0.lastSeen) <= 86_400 }.count)
-        daily = day; daily.blocked = blockedCount(now: clock())
-        hiddenConnections = s.hiddenConnections; hiddenTraffic = s.hiddenTraffic; hasData = true
+        daily = day
+        daily.blocked = blockedCount(now: clock())
+        hiddenConnections = s.hiddenConnections
+        hiddenTraffic = s.hiddenTraffic
+        hasData = true
     }
     static func describe(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error { return ServiceText.describe(reply) }
@@ -410,17 +569,22 @@ public enum MonitorAggregator {
 
     /// Hide is destructive in current history. The caller confirms first via `pendingHide`.
     public func hide(_ row: MonitorRow) async {
-        busy = true; defer { busy = false }
+        busy = true
+        defer { busy = false }
         do {
             if let trafficSource {
                 let r = try await trafficSource.hide(flowIDs: row.flowIDs)
-                busy = false; await refresh(traffic: trafficSource, light: false); busy = true
+                busy = false
+                await refresh(traffic: trafficSource, light: false)
+                busy = true
                 status = "Identifying details for \(r.hiddenInTraffic) connection(s) were removed from the service's statistics."
             } else if let source {
                 for id in row.flowIDs { try await source.hide(flowID: id) }
                 apply(try await source.fetchHistory())
                 status = "Identifying details for \(row.flowIDs.count) connection(s) were removed from current history and aggregated."
-            } else { status = "Not connected." }
+            } else {
+                status = "Not connected."
+            }
         } catch {
             status = "Hide was not confirmed: \(Self.describe(error)). Refresh before retrying."
             if let source, trafficSource == nil, let s = try? await source.fetchHistory() { apply(s) }
@@ -433,8 +597,12 @@ public enum ByteFormat {
     public static func string(_ bytes: UInt64, bits: Bool = false) -> String {
         let value = bits ? Double(bytes) * 8 : Double(bytes)
         let units = bits ? ["b", "kb", "Mb", "Gb", "Tb"] : ["B", "KB", "MB", "GB", "TB"]
-        var v = value, i = 0
-        while v >= 1000, i < units.count - 1 { v /= 1000; i += 1 }
+        var v = value
+        var i = 0
+        while v >= 1000, i < units.count - 1 {
+            v /= 1000
+            i += 1
+        }
         return i == 0 ? "\(Int(v)) \(units[0])" : String(format: "%.1f %@", v, units[i])
     }
 }

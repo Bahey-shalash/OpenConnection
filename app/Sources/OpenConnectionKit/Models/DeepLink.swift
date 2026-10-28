@@ -6,9 +6,17 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
     /// Names used in links: the vendor-style identifiers map onto our panes.
     static func fromLink(_ text: String) -> SettingsPane? {
         switch text.lowercased() {
-        case "general": .general; case "controlcenter": .controlCenter; case "alert": .alert; case "monitor": .monitor
-        case "profiles", "aps": .profiles; case "security": .security; case "dns", "dnsencryption": .dns; case "notifications": .notifications
-        case "update": .update; case "hotkeys": .hotKeys; case "advanced": .advanced
+        case "general": .general
+        case "controlcenter": .controlCenter
+        case "alert": .alert
+        case "monitor": .monitor
+        case "profiles", "aps": .profiles
+        case "security": .security
+        case "dns", "dnsencryption": .dns
+        case "notifications": .notifications
+        case "update": .update
+        case "hotkeys": .hotKeys
+        case "advanced": .advanced
         default: nil
         }
     }
@@ -38,14 +46,17 @@ public enum DeepLink {
     /// Accepts `openconnection://monitor/showDeniedConnectionsWithinLast24Hours`, `openconnection://configuration/show-rules?filter=denied`
     /// and the opaque form `openconnection:monitor/selectAndZoomChart`.
     public static func parse(_ url: URL) -> DeepLinkAction? {
-        guard url.scheme?.lowercased() == scheme, var rest = url.absoluteString.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) else { return nil }
+        guard url.scheme?.lowercased() == scheme, var rest = url.absoluteString.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) else {
+            return nil
+        }
         if rest.hasPrefix("//") { rest.removeFirst(2) }
         let queryParts = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         let path = String(queryParts[0]).split(separator: "/").map(String.init)
         var query: [String: String] = [:]
         if queryParts.count > 1, let items = URLComponents(string: "x://x?\(queryParts[1])")?.queryItems { for i in items { query[i.name] = i.value ?? "" } }
         guard path.count >= 1 else { return nil }
-        let target = path[0].lowercased(), command = path.count > 1 ? path[1] : ""
+        let target = path[0].lowercased()
+        let command = path.count > 1 ? path[1] : ""
         switch target {
         case "monitor":
             switch command {
@@ -75,7 +86,9 @@ public enum DeepLink {
             case "open-settings": return .settings(query["id"].flatMap(SettingsPane.fromLink))
             case "show-welcomeScreen": return .welcome
             case "subscribe-rules", "add-rules":
-                guard let text = query["url"], let u = URL(string: text), u.scheme?.lowercased() == "https", u.host?.isEmpty == false, u.user == nil, u.password == nil, u.fragment == nil else { return .unsupported("\(command) needs an https address") }
+                guard let text = query["url"], let u = URL(string: text), u.scheme?.lowercased() == "https", u.host?.isEmpty == false, u.user == nil,
+                    u.password == nil, u.fragment == nil
+                else { return .unsupported("\(command) needs an https address") }
                 return command == "subscribe-rules" ? .subscribe(url: u) : .importRules(url: u)
             default: return .unsupported("configuration/\(command)")
             }
@@ -86,7 +99,9 @@ public enum DeepLink {
 
 /// Where the app should go after a link or a hot key. Windows read and clear it.
 public struct NavigationRequest: Equatable, Sendable {
-    public enum Target: Equatable, Sendable { case rules(RuleSidebarItem), profile(String), groupDigest(String), subscribe(URL), welcome, alerts, overview, destinations, blocklists }
+    public enum Target: Equatable, Sendable {
+        case rules(RuleSidebarItem), profile(String), groupDigest(String), subscribe(URL), welcome, alerts, overview, destinations, blocklists
+    }
     public var target: Target
     public var id = UUID()
 }

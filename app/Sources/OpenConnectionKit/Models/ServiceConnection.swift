@@ -39,8 +39,12 @@ import PolicyService
     /// `team`, the team that signed this app. Returns false and changes nothing for a missing or malformed team.
     @discardableResult public func useInstalledService(team: String) -> Bool {
         guard team.utf8.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) else { return false }
-        serviceName = "local.openconnection.policy.agent"; developerTeam = team; serviceBundleIdentifier = "local.openconnection.daemon"
-        useExactDevelopmentHash = false; privilegedService = true; reconnectAutomatically = true
+        serviceName = "local.openconnection.policy.agent"
+        developerTeam = team
+        serviceBundleIdentifier = "local.openconnection.daemon"
+        useExactDevelopmentHash = false
+        privilegedService = true
+        reconnectAutomatically = true
         return true
     }
     /// The signing team the build wrote into Info.plist (`OpenConnectionSigningTeam`); nil for an unsigned build.
@@ -58,10 +62,13 @@ import PolicyService
             while index < hex.endIndex {
                 let next = hex.index(index, offsetBy: 2)
                 guard let byte = UInt8(hex[index..<next], radix: 16) else { throw AgentClientError.invalidConfiguration }
-                bytes.append(byte); index = next
+                bytes.append(byte)
+                index = next
             }
             pin = try .codeDirectoryHash(Data(bytes))
-        } else { pin = try .developer(team: developerTeam, bundleIdentifier: serviceBundleIdentifier) }
+        } else {
+            pin = try .developer(team: developerTeam, bundleIdentifier: serviceBundleIdentifier)
+        }
         return try AgentServiceConfiguration(serviceName: serviceName, peerPin: pin, privileged: privilegedService)
     }
 
@@ -69,8 +76,10 @@ import PolicyService
         disconnect()
         do {
             let next = try AgentClient(configuration: configuration())
-            client = next; let activeGeneration = generation
-            status = "Connecting to configured service…"; busy = true
+            client = next
+            let activeGeneration = generation
+            status = "Connecting to configured service…"
+            busy = true
             polling = Task { [weak self] in
                 var first = true
                 while !Task.isCancelled {
@@ -80,7 +89,8 @@ import PolicyService
                         guard self.generation == activeGeneration else { return }
                         if !self.authenticated {
                             self.authenticated = true
-                            self.sessionID = next.principal.sessionID; self.userID = next.principal.userID
+                            self.sessionID = next.principal.sessionID
+                            self.userID = next.principal.userID
                             self.principalDescription = "UID \(next.principal.userID) · \(next.principal.sessionID)"
                             self.status = "Authenticated user-agent service · \(self.principalDescription!). This does not prove filter activation."
                             self.onClient?(next)
@@ -90,7 +100,8 @@ import PolicyService
                     } catch {
                         guard self.generation == activeGeneration else { return }
                         let was = self.authenticated
-                        self.authenticated = false; self.busy = false
+                        self.authenticated = false
+                        self.busy = false
                         self.onClient?(nil)
                         guard self.reconnectAutomatically else {
                             self.status = "Service request failed: \(error). Reconnect after resolving deployment or identity configuration."
@@ -107,13 +118,23 @@ import PolicyService
                 }
                 _ = first
             }
-        } catch { status = "Configuration rejected: \(error)"; busy = false }
+        } catch {
+            status = "Configuration rejected: \(error)"
+            busy = false
+        }
     }
     public func disconnect() {
-        generation = UUID(); polling?.cancel(); polling = nil
-        client?.disconnect(); client = nil
+        generation = UUID()
+        polling?.cancel()
+        polling = nil
+        client?.disconnect()
+        client = nil
         let was = authenticated
-        authenticated = false; busy = false; principalDescription = nil; sessionID = nil; userID = nil
+        authenticated = false
+        busy = false
+        principalDescription = nil
+        sessionID = nil
+        userID = nil
         status = "Disconnected. Live filtering status is unavailable."
         if was { onClient?(nil) }
     }

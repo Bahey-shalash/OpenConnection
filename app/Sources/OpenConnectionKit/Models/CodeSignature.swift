@@ -25,7 +25,8 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return CodeSignatureInfo() }
         var raw: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &raw) == errSecSuccess, let info = raw as? [String: Any] else { return CodeSignatureInfo() }
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &raw) == errSecSuccess, let info = raw as? [String: Any]
+        else { return CodeSignatureInfo() }
         var result = CodeSignatureInfo()
         result.identifier = info[kSecCodeInfoIdentifier as String] as? String
         result.teamIdentifier = info[kSecCodeInfoTeamIdentifier as String] as? String
@@ -34,7 +35,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
             if SecCertificateCopyCommonName(leaf, &name) == errSecSuccess { result.signer = name as String? }
         }
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
-        result.adHoc = flags & 0x2 != 0   // kSecCodeSignatureAdhoc
+        result.adHoc = flags & 0x2 != 0  // kSecCodeSignatureAdhoc
         result.platformBinary = ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0
         return result
     }

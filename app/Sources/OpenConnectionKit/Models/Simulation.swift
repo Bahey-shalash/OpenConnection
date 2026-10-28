@@ -9,8 +9,16 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
     private var service: (any PromptSource)?
     public let simulated = SimulatedPromptSource()
     public init() {}
-    public func setService(_ s: (any PromptSource)?) { lock.lock(); service = s; lock.unlock() }
-    private func current() -> (any PromptSource)? { lock.lock(); defer { lock.unlock() }; return service }
+    public func setService(_ s: (any PromptSource)?) {
+        lock.lock()
+        service = s
+        lock.unlock()
+    }
+    private func current() -> (any PromptSource)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return service
+    }
     public func fetchRequests() async throws -> [AlertRequest] {
         let local = try await simulated.fetchRequests()
         guard let service = current() else { return local }
@@ -30,12 +38,17 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
         return try await service.resolveIdentityChange(request, action: action)
     }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
-        if (try? await simulated.fetchRequests().contains(where: { $0.id == request.id })) == true { return try await respond(to: request, action: action, rule: rule) }
+        if (try? await simulated.fetchRequests().contains(where: { $0.id == request.id })) == true {
+            return try await respond(to: request, action: action, rule: rule)
+        }
         guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
         return try await service.respond(to: request, action: action, rule: rule, rememberIdentity: rememberIdentity)
     }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?) async throws -> PromptOutcome {
-        if (try? await simulated.fetchRequests().contains(where: { $0.id == request.id })) == true { try await simulated.respond(to: request, action: action); return PromptOutcome() }
+        if (try? await simulated.fetchRequests().contains(where: { $0.id == request.id })) == true {
+            try await simulated.respond(to: request, action: action)
+            return PromptOutcome()
+        }
         guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
         return try await service.respond(to: request, action: action, rule: rule)
     }
@@ -50,7 +63,10 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
     }
     public func cancelAllEnded() async throws -> [UUID] { try await current()?.cancelAllEnded() ?? [] }
     public func respond(to request: AlertRequest, action: Action) async throws {
-        if try await simulated.fetchRequests().contains(where: { $0.id == request.id }) { try await simulated.respond(to: request, action: action); return }
+        if try await simulated.fetchRequests().contains(where: { $0.id == request.id }) {
+            try await simulated.respond(to: request, action: action)
+            return
+        }
         guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
         try await service.respond(to: request, action: action)
     }
@@ -58,7 +74,12 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
 
 /// Synthetic connection workspace. It evaluates made-up flows against the real rule store and never touches the network.
 @MainActor @Observable public final class Simulation {
-    public struct Entry: Identifiable, Sendable { public let flow: Flow; public let decision: Decision; public let answeredAs: Action?; public var id: String { flow.id } }
+    public struct Entry: Identifiable, Sendable {
+        public let flow: Flow
+        public let decision: Decision
+        public let answeredAs: Action?
+        public var id: String { flow.id }
+    }
     public let store: RuleStore
     public var flows: [Flow] = []
     public private(set) var entries: [Entry] = []
@@ -74,21 +95,37 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
     private weak var alerts: AlertCoordinator?
 
     public init(store: RuleStore, router: RoutingPromptSource? = nil, alerts: AlertCoordinator? = nil) {
-        self.store = store; self.router = router; self.alerts = alerts
+        self.store = store
+        self.router = router
+        self.alerts = alerts
     }
     public func addDomainRule() {
         let value = hostname.trimmingCharacters(in: .whitespacesAndNewlines)
         var rule = Rule(id: UUID().uuidString, action: selectedAction, destination: Destination(.domain, value))
         rule.process = IdentityPattern(path: processPath)
-        do { _ = try store.add(rule); refresh() } catch { notice = String(describing: error) }
+        do {
+            _ = try store.add(rule)
+            refresh()
+        } catch { notice = String(describing: error) }
     }
     public func simulate() {
-        guard let remotePort = UInt16(port) else { notice = "Port must be 0-65535."; return }
-        var flow = Flow(id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [hostname], profileID: store.activeProfileID)
-        flow.loginSessionID = "sim-session"; flow.bootID = "sim-boot"
-        flows.insert(flow, at: 0); refresh()
+        guard let remotePort = UInt16(port) else {
+            notice = "Port must be 0-65535."
+            return
+        }
+        var flow = Flow(
+            id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: 501, direction: .outgoing,
+            transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [hostname],
+            profileID: store.activeProfileID)
+        flow.loginSessionID = "sim-session"
+        flow.bootID = "sim-boot"
+        flows.insert(flow, at: 0)
+        refresh()
     }
-    public func recordAnswer(request: AlertRequest, action: Action) { answers[request.flowID] = action; refresh() }
+    public func recordAnswer(request: AlertRequest, action: Action) {
+        answers[request.flowID] = action
+        refresh()
+    }
 
     /// Re-evaluates every synthetic flow. Ask results become pending alerts in simulated mode.
     public func refresh() {
@@ -109,15 +146,22 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
         } catch { notice = String(describing: error) }
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {
-        let request = AlertRequest(flowID: flow.id, processPath: flow.process.path, remoteAddress: flow.remoteAddress, remotePort: flow.remotePort, transport: flow.transport, direction: flow.direction, verifiedHostnames: flow.verifiedHostnames ?? [], userID: flow.userID, processInstanceID: flow.process.instanceID, loginSessionID: flow.loginSessionID, bootID: flow.bootID, evidenceReason: evidence.reason)
+        let request = AlertRequest(
+            flowID: flow.id, processPath: flow.process.path, remoteAddress: flow.remoteAddress, remotePort: flow.remotePort, transport: flow.transport,
+            direction: flow.direction, verifiedHostnames: flow.verifiedHostnames ?? [], userID: flow.userID, processInstanceID: flow.process.instanceID,
+            loginSessionID: flow.loginSessionID, bootID: flow.bootID, evidenceReason: evidence.reason)
         guard let router, let alerts else { return }
-        Task { await router.simulated.enqueue(request); alerts.enqueue(request) }
+        Task {
+            await router.simulated.enqueue(request)
+            alerts.enqueue(request)
+        }
     }
     public func importPolicy(_ url: URL) {
         let accessible = url.startAccessingSecurityScopedResource()
         defer { if accessible { url.stopAccessingSecurityScopedResource() } }
         do {
-            let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
             let policy = try decoder.decode(Policy.self, from: Data(contentsOf: url))
             _ = try PolicyEngine(policy: policy)
             try store.replace(with: policy)
@@ -131,17 +175,40 @@ public enum SampleData {
     /// Synthetic rules for first-run exploration. Hostnames use reserved example domains.
     @MainActor public static func load(into store: RuleStore) throws {
         var rules: [Rule] = []
-        func rule(_ action: Action, process: IdentityPattern? = nil, dest: Destination? = nil, ports: [PortRange]? = nil, dir: Direction? = .outgoing, transport: Transport? = nil, note: String? = nil, group: String? = nil, lifetime: Lifetime? = nil) -> Rule {
-            var r = Rule(id: UUID().uuidString, action: action, destination: dest); r.process = process; r.ports = ports; r.direction = dir; r.transport = transport; r.notes = note; r.groupID = group; r.lifetime = lifetime; return r
+        func rule(
+            _ action: Action, process: IdentityPattern? = nil, dest: Destination? = nil, ports: [PortRange]? = nil, dir: Direction? = .outgoing,
+            transport: Transport? = nil, note: String? = nil, group: String? = nil, lifetime: Lifetime? = nil
+        ) -> Rule {
+            var r = Rule(id: UUID().uuidString, action: action, destination: dest)
+            r.process = process
+            r.ports = ports
+            r.direction = dir
+            r.transport = transport
+            r.notes = note
+            r.groupID = group
+            r.lifetime = lifetime
+            return r
         }
         let services = try store.addGroup(name: "System Services", details: "Example rule group with synthetic entries.")
-        rules.append(rule(.allow, process: IdentityPattern(path: "/usr/libexec/example-daemon"), dest: Destination(.domain, "example.net"), ports: [PortRange(443)], transport: .tcp, group: services.id))
+        rules.append(
+            rule(
+                .allow, process: IdentityPattern(path: "/usr/libexec/example-daemon"), dest: Destination(.domain, "example.net"), ports: [PortRange(443)],
+                transport: .tcp, group: services.id))
         rules.append(rule(.allow, dest: Destination(.localNetwork), group: services.id))
-        rules.append(rule(.allow, process: IdentityPattern(path: "/Applications/Example.app/Contents/MacOS/Example"), dest: Destination(.domain, "example.com"), ports: [PortRange(443)], transport: .tcp, note: "Example application update check."))
-        rules.append(rule(.deny, process: IdentityPattern(path: "/Applications/Example.app/Contents/MacOS/Example"), dest: Destination(.domain, "tracker.example.org"), note: "Example telemetry host."))
+        rules.append(
+            rule(
+                .allow, process: IdentityPattern(path: "/Applications/Example.app/Contents/MacOS/Example"), dest: Destination(.domain, "example.com"),
+                ports: [PortRange(443)], transport: .tcp, note: "Example application update check."))
+        rules.append(
+            rule(
+                .deny, process: IdentityPattern(path: "/Applications/Example.app/Contents/MacOS/Example"), dest: Destination(.domain, "tracker.example.org"),
+                note: "Example telemetry host."))
         rules.append(rule(.deny, dest: Destination(.host, "ads.example.org")))
         rules.append(rule(.ask, process: IdentityPattern(path: "/usr/bin/curl"), dest: nil))
-        rules.append(rule(.allow, process: IdentityPattern(path: "/usr/bin/ssh"), ports: [PortRange(22)], transport: .tcp, note: "Temporary access for a maintenance window.", lifetime: Lifetime(.untilDate, deadline: store.now.addingTimeInterval(7200))))
+        rules.append(
+            rule(
+                .allow, process: IdentityPattern(path: "/usr/bin/ssh"), ports: [PortRange(22)], transport: .tcp,
+                note: "Temporary access for a maintenance window.", lifetime: Lifetime(.untilDate, deadline: store.now.addingTimeInterval(7200))))
         for r in rules { try store.add(r, approved: true) }
         let tracker = try store.importBlocklist(Data("tracker.example.org\nads.example.com\n# example\n".utf8), name: "Example Blocklist")
         _ = tracker

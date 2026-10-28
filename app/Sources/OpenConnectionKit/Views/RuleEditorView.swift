@@ -67,11 +67,22 @@ struct RuleEditorView: View {
     @State private var showOptions: Bool
 
     init(store: RuleStore, rule: Rule?, group: String? = nil, profile: String? = nil, style: RuleEditorStyle = .inspector, onDone: (() -> Void)? = nil) {
-        self.store = store; self.onDone = onDone; self.style = style
+        self.store = store
+        self.onDone = onDone
+        self.style = style
         let start: RuleDraft
-        if let rule { start = RuleDraft(rule: rule); isNew = false }
-        else { var d = RuleDraft(); d.groupID = group; d.profileID = profile; start = d; isNew = true }
-        _draft = State(initialValue: start); _original = State(initialValue: start)
+        if let rule {
+            start = RuleDraft(rule: rule)
+            isNew = false
+        } else {
+            var d = RuleDraft()
+            d.groupID = group
+            d.profileID = profile
+            start = d
+            isNew = true
+        }
+        _draft = State(initialValue: start)
+        _original = State(initialValue: start)
         _showRestrictions = State(initialValue: start.transport != nil || !start.ports.isEmpty || !start.customProtocolNumber.isEmpty)
         _showOptions = State(initialValue: style == .inspector)
     }
@@ -88,13 +99,21 @@ struct RuleEditorView: View {
                 Section("Process") {
                     IdentityEditor(label: "Application", draft: $draft.process, options: [.any, .path, .codeID, .teamAndCodeID, .trustedSignature])
                     IdentityEditor(label: "Via", draft: $draft.via, options: [.any, .path, .codeID, .teamAndCodeID])
-                    Text("Via restricts the rule to connections made through a helper process, such as a shell or runtime that launched the application.").font(.caption).foregroundStyle(.secondary)
+                    Text("Via restricts the rule to connections made through a helper process, such as a shell or runtime that launched the application.").font(
+                        .caption
+                    ).foregroundStyle(.secondary)
                     Toggle("Only for one user", isOn: $draft.restrictToUser)
                     if draft.restrictToUser { Stepper("User ID \(draft.userID)", value: $draft.userID, in: 0...100_000) }
                 }
                 Section("Action") {
-                    Picker("Verdict", selection: $draft.action) { ForEach([Action.allow, .deny, .ask], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) } }.pickerStyle(.segmented)
-                    Picker("Direction", selection: $draft.direction) { Text("Any").tag(Direction?.none); Text("Outgoing").tag(Direction?.some(.outgoing)); Text("Incoming").tag(Direction?.some(.incoming)) }
+                    Picker("Verdict", selection: $draft.action) {
+                        ForEach([Action.allow, .deny, .ask], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    }.pickerStyle(.segmented)
+                    Picker("Direction", selection: $draft.direction) {
+                        Text("Any").tag(Direction?.none)
+                        Text("Outgoing").tag(Direction?.some(.outgoing))
+                        Text("Incoming").tag(Direction?.some(.incoming))
+                    }
                     Picker("Remote", selection: $draft.destinationKind) { ForEach(DestinationKind.editable, id: \.self) { Text($0.title).tag($0) } }
                     if draft.needsDestinationText {
                         TextField("Comma-separated values", text: $draft.destinationText, axis: .vertical).lineLimit(1...4)
@@ -102,7 +121,10 @@ struct RuleEditorView: View {
                     DisclosureGroup("Port and protocol restrictions", isExpanded: $showRestrictions) {
                         TextField("Ports (443, 8000-8100) — empty for any", text: $draft.ports)
                         Picker("Protocol", selection: $draft.transport) {
-                            Text("Any").tag(Transport?.none); Text("TCP").tag(Transport?.some(.tcp)); Text("UDP").tag(Transport?.some(.udp)); Text("ICMP").tag(Transport?.some(.icmp))
+                            Text("Any").tag(Transport?.none)
+                            Text("TCP").tag(Transport?.some(.tcp))
+                            Text("UDP").tag(Transport?.some(.udp))
+                            Text("ICMP").tag(Transport?.some(.icmp))
                         }
                         TextField("IP protocol number (0-255), optional", text: $draft.customProtocolNumber)
                     }
@@ -116,13 +138,19 @@ struct RuleEditorView: View {
                         Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { draft.priorityLevel = $0 })) {
                             ForEach(PriorityLevel.allCases) { Text($0.title).tag($0) }
                         }
-                        Text("Higher priority overrides lower priority regardless of how specific a rule is. Use it to override a blocklist entry.").font(.caption).foregroundStyle(.secondary)
+                        Text("Higher priority overrides lower priority regardless of how specific a rule is. Use it to override a blocklist entry.").font(
+                            .caption
+                        ).foregroundStyle(.secondary)
                         Picker("Lifetime", selection: $draft.lifetimeKind) {
                             ForEach(lifetimeKinds, id: \.self) { Text($0.title).tag($0) }
                         }
                         if draft.lifetimeKind == .untilDate { DatePicker("Expires", selection: $draft.deadline) }
                         if [.untilProcessExit, .untilLogout, .untilRestart, .untilLogin].contains(draft.lifetimeKind) {
-                            TextField(draft.lifetimeKind == .untilProcessExit ? "Process instance identifier" : (draft.lifetimeKind == .untilLogout || draft.lifetimeKind == .untilLogin) ? "Login session identifier" : "Boot identifier", text: $draft.lifetimeToken)
+                            TextField(
+                                draft.lifetimeKind == .untilProcessExit
+                                    ? "Process instance identifier"
+                                    : (draft.lifetimeKind == .untilLogout || draft.lifetimeKind == .untilLogin)
+                                        ? "Login session identifier" : "Boot identifier", text: $draft.lifetimeToken)
                         }
                         Picker("Profile", selection: $draft.profileID) {
                             Text("Effective in all profiles").tag(String?.none)
@@ -137,7 +165,13 @@ struct RuleEditorView: View {
                 }
                 Section("Notes") { TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...6) }
                 if !issues.isEmpty {
-                    Section("Check") { ForEach(issues) { i in Label("\(i.field): \(i.message)", systemImage: i.severity == .error ? "xmark.octagon" : "exclamationmark.triangle").foregroundStyle(i.severity == .error ? .red : .orange).font(.callout) } }
+                    Section("Check") {
+                        ForEach(issues) { i in
+                            Label("\(i.field): \(i.message)", systemImage: i.severity == .error ? "xmark.octagon" : "exclamationmark.triangle").foregroundStyle(
+                                i.severity == .error ? .red : .orange
+                            ).font(.callout)
+                        }
+                    }
                 }
             }.formStyle(.grouped).disabled(locked)
             Divider()
@@ -145,7 +179,8 @@ struct RuleEditorView: View {
                 if let error { Text(error).foregroundStyle(.red).font(.caption).lineLimit(2) }
                 Spacer()
                 Button(isNew ? "Cancel" : "Revert") { revert() }.keyboardShortcut(isNew ? .cancelAction : nil).disabled(!isNew && !changed)
-                Button(isNew ? "Create Rule" : "Save") { save() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(draft.hasErrors || locked || !changed)
+                Button(isNew ? "Create Rule" : "Save") { save() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+                    draft.hasErrors || locked || !changed)
             }.padding(10)
         }
     }
@@ -154,25 +189,35 @@ struct RuleEditorView: View {
     @ViewBuilder private var header: some View {
         let pattern = draft.process.pattern()
         VStack(alignment: .leading, spacing: 10) {
-            if locked { EditorNotice(symbol: "lock.fill", tint: .secondary, title: tr("Locked"), text: tr("Rule editing is turned off in Security settings. Fields are read-only.")) }
+            if locked {
+                EditorNotice(
+                    symbol: "lock.fill", tint: .secondary, title: tr("Locked"),
+                    text: tr("Rule editing is turned off in Security settings. Fields are read-only."))
+            }
             HStack(spacing: 10) {
                 RuleProcessIcon(pattern: pattern, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: RuleSummary.processName(pattern)).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                    Text(verbatim: isNew ? tr("New Rule") : (pattern?.path ?? pattern?.codeIdentifier ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: isNew ? tr("New Rule") : (pattern?.path ?? pattern?.codeIdentifier ?? "")).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
                 if style == .inspector && !isNew && !draft.enabled { PillBadge(text: tr("Disabled")) }
             }
             Text(verbatim: sentence).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 .padding(10).background(draft.action.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 8)).textSelection(.enabled)
-            if !isNew { stateNotices; RuleFactsGrid(facts: facts) }
+            if !isNew {
+                stateNotices
+                RuleFactsGrid(facts: facts)
+            }
         }
     }
     @ViewBuilder private var stateNotices: some View {
         let meta = store.metadata(for: draft.id)
         if !meta.approved {
-            EditorNotice(symbol: "circle.fill", tint: .blue, title: tr("Unapproved"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")) { store.approve(ruleIDs: [draft.id]) }
+            EditorNotice(
+                symbol: "circle.fill", tint: .blue, title: tr("Unapproved"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")
+            ) { store.approve(ruleIDs: [draft.id]) }
         }
         if let rule = store.rule(draft.id), !store.isActive(rule) {
             EditorNotice(symbol: "moon.zzz", tint: .secondary, title: tr("Inactive"), text: inactiveReasons(rule))
@@ -209,13 +254,21 @@ struct RuleEditorView: View {
     }
 
     private func revert() {
-        if isNew { onDone?() } else if let r = store.rule(draft.id) { draft = RuleDraft(rule: r); original = draft; error = nil }
+        if isNew {
+            onDone?()
+        } else if let r = store.rule(draft.id) {
+            draft = RuleDraft(rule: r)
+            original = draft
+            error = nil
+        }
     }
     private func save() {
         do {
             let rule = try draft.makeRule()
             if isNew { try store.add(rule) } else { try store.update(rule) }
-            original = draft; error = nil; onDone?()
+            original = draft
+            error = nil
+            onDone?()
         } catch { self.error = String(describing: error) }
     }
 }

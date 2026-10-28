@@ -49,19 +49,28 @@ public struct OpenConnectionScenes: Scene {
             MainWindowView(model: model, start: start)
         }
         .defaultSize(width: 1180, height: 720)
-        .commands { AboutCommand(); ProtectionCommands(model: model) }
+        .commands {
+            AboutCommand()
+            ProtectionCommands(model: model)
+        }
         Window("About OpenConnection", id: "about") { AboutView() }.windowResizability(.contentSize)
         Window("Network Monitor", id: "monitor") { MonitorWindowView(model: model) }.defaultSize(width: 1300, height: 800)
         Window("DNS Encryption Dashboard", id: "dns-dashboard") { DNSDashboardView(model: model) }.defaultSize(width: 900, height: 700)
         Window("DNS Encryption Log", id: "dns-log") { DNSLogView(model: model) }.defaultSize(width: 1000, height: 520)
         Window("Control Center", id: "controlcenter") { MenuBarContent(model: model, detached: true) }.windowResizability(.contentSize)
         Window("Connection Alert", id: "alert") { AlertWindowView(model: model) }.windowResizability(.contentSize).defaultPosition(.topTrailing)
-        MenuBarExtra(isInserted: Binding(get: { model.store.settings.general.showMenuBarExtra }, set: { newValue in
-            // SwiftUI writes this binding while it updates the menu bar. Writing an unchanged value would re-enter the update.
-            if newValue != model.store.settings.general.showMenuBarExtra { model.store.settings.general.showMenuBarExtra = newValue }
-        })) {
+        MenuBarExtra(
+            isInserted: Binding(
+                get: { model.store.settings.general.showMenuBarExtra },
+                set: { newValue in
+                    // SwiftUI writes this binding while it updates the menu bar. Writing an unchanged value would re-enter the update.
+                    if newValue != model.store.settings.general.showMenuBarExtra { model.store.settings.general.showMenuBarExtra = newValue }
+                })
+        ) {
             MenuBarContent(model: model)
-        } label: { MenuBarLabel(model: model) }
+        } label: {
+            MenuBarLabel(model: model)
+        }
         .menuBarExtraStyle(.window)
         Settings { SettingsView(model: model) }
     }
@@ -72,7 +81,10 @@ struct AboutCommand: Commands {
     @Environment(\.openWindow) private var openWindow
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About OpenConnection") { openWindow(id: "about"); NSApp.activate(ignoringOtherApps: true) }
+            Button("About OpenConnection") {
+                openWindow(id: "about")
+                NSApp.activate(ignoringOtherApps: true)
+            }
         }
     }
 }
@@ -81,11 +93,15 @@ struct AboutCommand: Commands {
 @MainActor enum Demo {
     static func populate(_ model: AppModel) async {
         if model.store.rules.isEmpty { try? SampleData.load(into: model.store) }
-        if model.profiles.profiles.isEmpty { _ = try? model.profiles.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "Example Wi-Fi")]); _ = try? model.profiles.create(name: "Travel", mode: .interactive) }
+        if model.profiles.profiles.isEmpty {
+            _ = try? model.profiles.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "Example Wi-Fi")])
+            _ = try? model.profiles.create(name: "Travel", mode: .interactive)
+        }
         DemoData.installGeoAndDNS(in: model)
         await DemoHistory.install(in: model)
         model.verdicts.denyTemporarily(processPath: "/usr/bin/ssh")
-        model.simulation.processPath = "/usr/bin/curl"; model.simulation.hostname = "files.example.org"
+        model.simulation.processPath = "/usr/bin/curl"
+        model.simulation.hostname = "files.example.org"
         model.simulation.simulate()
     }
 }

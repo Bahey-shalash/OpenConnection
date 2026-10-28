@@ -30,8 +30,15 @@ public struct DNSSample: Identifiable, Equatable, Sendable {
 
 /// A card of the dashboard: summary, primary, secondary or exception resolver.
 public struct DNSResolverCard: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case primary, secondary, exception
-        var title: String { switch self { case .primary: tr("Primary Resolver"); case .secondary: tr("Secondary Resolver"); case .exception: tr("Exception Resolver") } }
+    public enum Kind: String, Sendable {
+        case primary, secondary, exception
+        var title: String {
+            switch self {
+            case .primary: tr("Primary Resolver")
+            case .secondary: tr("Secondary Resolver")
+            case .exception: tr("Exception Resolver")
+            }
+        }
     }
     public var kind: Kind
     public var title: String { kind.title }
@@ -95,16 +102,22 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     }
     func start() async {
         guard let source, !subscribed, !gate else { return }
-        gate = true; defer { gate = false }
+        gate = true
+        defer { gate = false }
         source.setUpdateHandler { [weak self] push in Task { @MainActor in self?.handle(push) } }
         do {
             let other = includeOtherUsers() ? true : nil
             let reply = try await source.subscribe(DNSSubscription(metrics: true, log: true, includeOtherUsers: other))
             subscribed = true
-            apply(reply.metrics); capacity = reply.capacity
-            var filter = DNSLogFilter(); filter.includeOtherUsers = other
+            apply(reply.metrics)
+            capacity = reply.capacity
+            var filter = DNSLogFilter()
+            filter.includeOtherUsers = other
             let initial = try await source.log(filter: filter, limit: 500)
-            merge(initial.entries, replacing: true); lastSequence = max(lastSequence, initial.lastSequence); loggingActive = initial.loggingActive; capacity = initial.capacity
+            merge(initial.entries, replacing: true)
+            lastSequence = max(lastSequence, initial.lastSequence)
+            loggingActive = initial.loggingActive
+            capacity = initial.capacity
             status = tr("Live. The service keeps DNS activity in memory only.")
         } catch {
             status = tr("DNS activity could not be read:") + " " + MonitorModel.describe(error)
@@ -120,11 +133,15 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     // MARK: data
 
     func apply(_ s: DNSMetricsSnapshot) {
-        snapshot = s; loggingActive = s.loggingActive
+        snapshot = s
+        loggingActive = s.loggingActive
         guard let report = s.report else { return }
         let when = s.receivedAt ?? clock()
         if samples.last?.date != when {
-            samples.append(DNSSample(date: when, averageMilliseconds: report.summaryMetrics.averageResponseTime.map { $0 * 1000 }, queries: report.summaryMetrics.queryCount, failures: report.summaryMetrics.failureCount))
+            samples.append(
+                DNSSample(
+                    date: when, averageMilliseconds: report.summaryMetrics.averageResponseTime.map { $0 * 1000 }, queries: report.summaryMetrics.queryCount,
+                    failures: report.summaryMetrics.failureCount))
             if samples.count > Self.sampleLimit { samples.removeFirst(samples.count - Self.sampleLimit) }
         }
     }
@@ -143,13 +160,19 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     /// Reads what happened since the last entry seen, in pages.
     public func catchUp() async {
         guard let source, !gate else { return }
-        gate = true; defer { gate = false }
+        gate = true
+        defer { gate = false }
         do {
             while true {
-                var filter = DNSLogFilter(); filter.afterSequence = lastSequence; filter.includeOtherUsers = includeOtherUsers() ? true : nil
+                var filter = DNSLogFilter()
+                filter.afterSequence = lastSequence
+                filter.includeOtherUsers = includeOtherUsers() ? true : nil
                 let page = try await source.log(filter: filter, limit: 1000)
-                merge(page.entries, replacing: false); missed += page.missed
-                lastSequence = max(lastSequence, page.lastSequence); loggingActive = page.loggingActive; capacity = page.capacity
+                merge(page.entries, replacing: false)
+                missed += page.missed
+                lastSequence = max(lastSequence, page.lastSequence)
+                loggingActive = page.loggingActive
+                capacity = page.capacity
                 if page.entries.count < 1000 { break }
             }
         } catch { status = tr("DNS activity could not be read:") + " " + MonitorModel.describe(error) }
@@ -170,7 +193,10 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
         if !value { await catchUp() }
     }
     /// Empties the list. Entries seen so far stay hidden; new ones appear.
-    public func clear() { clearedThrough = lastSequence; entries = [] }
+    public func clear() {
+        clearedThrough = lastSequence
+        entries = []
+    }
     public func refreshMetrics() async {
         guard let source else { return }
         do { apply(try await source.metrics()) } catch { status = tr("DNS activity could not be read:") + " " + MonitorModel.describe(error) }
@@ -184,14 +210,19 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
             if errorsOnly && !e.outcome.isError { return false }
             if blockedOnly && e.outcome != .blocked { return false }
             if q.isEmpty { return true }
-            return [e.name, e.process ?? "", e.resolver ?? "", e.dnsProtocol ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue].contains { $0.lowercased().contains(q) }
+            return [e.name, e.process ?? "", e.resolver ?? "", e.dnsProtocol ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue].contains {
+                $0.lowercased().contains(q)
+            }
         }
     }
     public var summary: DNSSummaryMetrics? { snapshot?.report?.summaryMetrics }
     /// Names blocked in the log read so far, most often first, with the rule that blocked them (as Pi-hole's top list).
     public var topBlocked: [(name: String, count: Int, ruleID: String?)] {
         var counts: [String: (Int, String?)] = [:]
-        for e in entries where e.outcome == .blocked { let k = e.name.lowercased(); counts[k] = ((counts[k]?.0 ?? 0) + 1, e.ruleID ?? counts[k]?.1) }
+        for e in entries where e.outcome == .blocked {
+            let k = e.name.lowercased()
+            counts[k] = ((counts[k]?.0 ?? 0) + 1, e.ruleID ?? counts[k]?.1)
+        }
         return counts.map { (name: $0.key, count: $0.value.0, ruleID: $0.value.1) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
     }
     public var stale: Bool { snapshot?.stale ?? false }
@@ -199,10 +230,14 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
         guard let r = snapshot?.report else { return [] }
         func card(_ kind: DNSResolverCard.Kind, _ m: DNSResolverMetrics?) -> DNSResolverCard? {
             guard let m else { return nil }
-            return DNSResolverCard(kind: kind, endpoint: m.serverName ?? m.endpoint, dnsProtocol: m.dnsProtocol, completed: m.completionCount, succeeded: m.successCount, failed: m.failureCount, failovers: m.secondaryUsageCount,
-                                   averageMilliseconds: m.averageResponseTime.map { $0 * 1000 }, maximumMilliseconds: m.maximumResponseTime.map { $0 * 1000 }, running: m.runningCount, aborted: m.abortionCount, lastError: m.lastError)
+            return DNSResolverCard(
+                kind: kind, endpoint: m.serverName ?? m.endpoint, dnsProtocol: m.dnsProtocol, completed: m.completionCount, succeeded: m.successCount,
+                failed: m.failureCount, failovers: m.secondaryUsageCount,
+                averageMilliseconds: m.averageResponseTime.map { $0 * 1000 }, maximumMilliseconds: m.maximumResponseTime.map { $0 * 1000 },
+                running: m.runningCount, aborted: m.abortionCount, lastError: m.lastError)
         }
-        return [card(.primary, r.primaryResolverMetrics), card(.secondary, r.secondaryResolverMetrics), card(.exception, r.exceptionResolverMetrics)].compactMap { $0 }
+        return [card(.primary, r.primaryResolverMetrics), card(.secondary, r.secondaryResolverMetrics), card(.exception, r.exceptionResolverMetrics)].compactMap
+        { $0 }
     }
     /// Queries per protocol, largest first.
     public var queriesByProtocol: [(name: String, count: Int)] {
@@ -211,7 +246,9 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     /// Queries by the route they took: an exception, the profile's own resolver, or the base setting.
     public var routes: [(name: String, count: Int)] {
         guard let s = summary else { return [] }
-        return [(tr("Exceptions"), s.exceptionRouteCount), (tr("Profile resolver"), s.profileRouteCount), (tr("Default resolver"), s.baseRouteCount)].filter { $0.1 > 0 }.map { (name: $0.0, count: $0.1) }
+        return [(tr("Exceptions"), s.exceptionRouteCount), (tr("Profile resolver"), s.profileRouteCount), (tr("Default resolver"), s.baseRouteCount)].filter {
+            $0.1 > 0
+        }.map { (name: $0.0, count: $0.1) }
     }
     public var failovers: Int { cards.reduce(0) { $0 + $1.failovers } }
 }

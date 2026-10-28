@@ -7,7 +7,13 @@ import PolicyService
 
 /// Short names for the operation mode, for the toolbar: what happens to a connection that no rule covers.
 extension OperationMode {
-    var shortTitle: String { switch self { case .interactive: tr("Ask"); case .silentAllow: tr("Allow"); case .silentDeny: tr("Block") } }
+    var shortTitle: String {
+        switch self {
+        case .interactive: tr("Ask")
+        case .silentAllow: tr("Allow")
+        case .silentDeny: tr("Block")
+        }
+    }
 }
 
 /// Filter switch, mode, profile and Block All, in the toolbar of every section and as menu bar commands.
@@ -20,7 +26,9 @@ struct GlobalControls: ToolbarContent {
                     Label(model.filterEnabled ? "Protected" : "Not Filtering", systemImage: model.filterEnabled ? "checkmark.shield.fill" : "shield.slash")
                 }
                 .toggleStyle(.switch).controlSize(.small).fixedSize()
-                .help(model.filterEnabled ? "Every connection is checked. Switch off to let everything through." : "Nothing is filtered. Switch on to check every connection.")
+                .help(
+                    model.filterEnabled
+                        ? "Every connection is checked. Switch off to let everything through." : "Nothing is filtered. Switch on to check every connection.")
                 Picker("Connections no rule covers", selection: $model.operationMode) {
                     ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                 }
@@ -31,7 +39,9 @@ struct GlobalControls: ToolbarContent {
                         Text("No Profile").tag(String?.none)
                         ForEach(model.store.profiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
                     }.pickerStyle(.inline)
-                } label: { Label(model.activeProfileName, systemImage: "person.crop.square") }
+                } label: {
+                    Label(model.activeProfileName, systemImage: "person.crop.square")
+                }
                 .fixedSize().disabled(model.store.profiles.isEmpty || !model.store.settings.security.allowProfileSwitching)
                 .help("Active profile")
             }
@@ -39,7 +49,10 @@ struct GlobalControls: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Toggle(isOn: $model.blockAllTraffic) { Label("Block All", systemImage: model.blockAllTraffic ? "xmark.octagon.fill" : "xmark.octagon") }
                 .toggleStyle(.button).tint(.red)
-                .help(model.blockAllTraffic ? "Every connection is blocked. Click to let connections through again." : "Block every connection until you turn this off. Loopback and OpenConnection keep working.")
+                .help(
+                    model.blockAllTraffic
+                        ? "Every connection is blocked. Click to let connections through again."
+                        : "Block every connection until you turn this off. Loopback and OpenConnection keep working.")
         }
     }
 }
@@ -103,7 +116,9 @@ struct RulesSection: View {
                     Section("Suggestions from Alerts") {
                         ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
                     }
-                } label: { Text(Self.primary.contains(scope) ? tr("More") : scope.title) }
+                } label: {
+                    Text(Self.primary.contains(scope) ? tr("More") : scope.title)
+                }
                 .menuStyle(.button).fixedSize().help("Rule groups, recent changes and rules to review")
                 Spacer()
             }
@@ -114,7 +129,9 @@ struct RulesSection: View {
     }
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
         let on = scope == item
-        return Button { scope = item } label: {
+        return Button {
+            scope = item
+        } label: {
             HStack(spacing: 4) {
                 Text(verbatim: item.title)
                 Text(verbatim: RuleQuery.count(in: store, item: item).formatted()).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
@@ -142,7 +159,11 @@ struct BlocklistsPage: View {
                 header
                 HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack { Text("Lists").font(.title3.weight(.semibold)); Spacer(); addMenu }
+                        HStack {
+                            Text("Lists").font(.title3.weight(.semibold))
+                            Spacer()
+                            addMenu
+                        }
                         if store.blocklists.isEmpty { emptyState }
                         ForEach(store.blocklists, id: \.id) { listRow($0) }
                     }
@@ -159,7 +180,8 @@ struct BlocklistsPage: View {
     }
 
     private var header: some View {
-        let lists = store.blocklists, on = lists.filter(\.enabled).count
+        let lists = store.blocklists
+        let on = lists.filter(\.enabled).count
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -169,7 +191,9 @@ struct BlocklistsPage: View {
                 }
                 Spacer(minLength: 12)
                 Toggle("DNS Blocking", isOn: Bindable(store).settings.dns.dnsBlocking).toggleStyle(.switch).labelsHidden()
-                    .help(store.settings.dns.dnsBlocking ? "Blocked names get 0.0.0.0. Switch off to only deny their connections." : "Switch on so blocked names do not resolve at all.")
+                    .help(
+                        store.settings.dns.dnsBlocking
+                            ? "Blocked names get 0.0.0.0. Switch off to only deny their connections." : "Switch on so blocked names do not resolve at all.")
             }
             HStack(spacing: 22) {
                 figure("\(model.monitor.daily.blocked)", tr("connections blocked today"), tint: Theme.deny)
@@ -201,11 +225,15 @@ struct BlocklistsPage: View {
                 ForEach(missing) { item in Button(tr(item.name)) { act { _ = try store.installBuiltIn(item) } } }
                 if missing.isEmpty { Text("All built-in lists are added") }
             }
-            Section("Public Lists from the Web (update automatically)") { ForEach(BuiltInBlocklists.suggestedSubscriptions) { s in Button(s.name) { addList(s.name, s.url) } } }
+            Section("Public Lists from the Web (update automatically)") {
+                ForEach(BuiltInBlocklists.suggestedSubscriptions) { s in Button(s.name) { addList(s.name, s.url) } }
+            }
             Divider()
             Button("List from a Web Address…") { addList("", "") }
             Button("Manage Lists from the Web…") { open(.subscriptions) }
-        } label: { Label("Add List", systemImage: "plus") }
+        } label: {
+            Label("Add List", systemImage: "plus")
+        }
         .fixedSize().disabled(store.editingLocked)
     }
 
@@ -214,20 +242,31 @@ struct BlocklistsPage: View {
         let meta = store.groupMetadata[g.id]
         let off = (g.disabledInProfiles ?? []).compactMap { id in store.profiles.first { $0.id == id }?.name }
         return HStack(spacing: 12) {
-            Image(systemName: meta?.builtInID != nil ? "eye.slash" : "hand.raised").font(.title3).foregroundStyle(g.enabled ? Theme.deny : .secondary).frame(width: 26)
+            Image(systemName: meta?.builtInID != nil ? "eye.slash" : "hand.raised").font(.title3).foregroundStyle(g.enabled ? Theme.deny : .secondary).frame(
+                width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: store.groupName(g.id)).font(.body.weight(.semibold)).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1)
-                Text(verbatim: meta?.details.isEmpty == false ? meta!.details : (meta?.subscriptionURL ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: meta?.details.isEmpty == false ? meta!.details : (meta?.subscriptionURL ?? "")).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1)
                 if let sub = store.subscription(forGroup: g.id) { onlineStatus(sub) }
             }
             Spacer(minLength: 8)
-            Button { open(.rules(.blocklist(g.id))) } label: { Text("\(store.rules(inGroup: g.id).count) entries") }.buttonStyle(.link).font(.callout)
+            Button {
+                open(.rules(.blocklist(g.id)))
+            } label: {
+                Text("\(store.rules(inGroup: g.id).count) entries")
+            }.buttonStyle(.link).font(.callout)
             Menu {
                 ForEach(store.profiles, id: \.id) { p in
-                    Toggle(p.name, isOn: Binding(get: { store.group(g.id, appliesIn: p.id) }, set: { on in act { try store.setGroup(g.id, disabled: !on, inProfile: p.id) } }))
+                    Toggle(
+                        p.name,
+                        isOn: Binding(
+                            get: { store.group(g.id, appliesIn: p.id) }, set: { on in act { try store.setGroup(g.id, disabled: !on, inProfile: p.id) } }))
                 }
                 if store.profiles.isEmpty { Text("Create a profile to switch this list off in it") }
-            } label: { Text(off.isEmpty ? tr("Everywhere") : String(format: tr("Off in %@"), off.joined(separator: ", "))) }
+            } label: {
+                Text(off.isEmpty ? tr("Everywhere") : String(format: tr("Off in %@"), off.joined(separator: ", ")))
+            }
             .fixedSize().help("Profiles in which this list applies")
             Toggle("Active", isOn: Binding(get: { g.enabled }, set: { on in act { try store.setGroupEnabled(on, groupID: g.id) } }))
                 .toggleStyle(.switch).labelsHidden().disabled(store.editingLocked)
@@ -243,7 +282,10 @@ struct BlocklistsPage: View {
             if let problem = sub.lastError {
                 Text(verbatim: tr("Could not update:") + " " + problem).font(.caption).foregroundStyle(Theme.deny).lineLimit(1)
             } else {
-                Text(verbatim: sub.lastSuccess.map { tr("Updates automatically, last") + " " + $0.formatted(.relative(presentation: .named)) } ?? tr("Updates automatically")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(
+                    verbatim: sub.lastSuccess.map { tr("Updates automatically, last") + " " + $0.formatted(.relative(presentation: .named)) }
+                        ?? tr("Updates automatically")
+                ).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Button("Update Now") { Task { do { _ = try await store.updateSubscription(sub, force: false) } catch { problem = String(describing: error) } } }
                 .buttonStyle(.link).font(.caption).disabled(store.editingLocked)
@@ -269,11 +311,15 @@ struct BlocklistsPage: View {
         .padding(14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 12))
     }
     private func allow(_ name: String) {
-        var r = Rule(id: UUID().uuidString, action: .allow, destination: Destination(.host, name)); r.notes = tr("Allowed from the DNS dashboard.")
+        var r = Rule(id: UUID().uuidString, action: .allow, destination: Destination(.host, name))
+        r.notes = tr("Allowed from the DNS dashboard.")
         act { _ = try store.add(r, approved: true) }
     }
     private func act(_ change: () throws -> Void) {
-        do { try change(); model.simulation.refresh() } catch { problem = String(describing: error) }
+        do {
+            try change()
+            model.simulation.refresh()
+        } catch { problem = String(describing: error) }
     }
 }
 
@@ -284,8 +330,11 @@ struct DNSPage: View {
     @State private var tab = 0
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: $tab) { Text("Dashboard").tag(0); Text("Log").tag(1) }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 8)
+            Picker("View", selection: $tab) {
+                Text("Dashboard").tag(0)
+                Text("Log").tag(1)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 8)
             Divider()
             if tab == 0 { DNSDashboardView(model: model) } else { DNSLogView(model: model) }
         }
@@ -309,7 +358,11 @@ struct ProfilesPage: View {
                         Text("A profile adds its own rules and can switch blocklists off while it is active, for example at Work.").foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button { newProfile() } label: { Label("New Profile", systemImage: "plus") }.disabled(store.editingLocked)
+                    Button {
+                        newProfile()
+                    } label: {
+                        Label("New Profile", systemImage: "plus")
+                    }.disabled(store.editingLocked)
                 }
                 profileRow(nil)
                 ForEach(store.profiles, id: \.id) { profileRow($0) }
@@ -321,13 +374,21 @@ struct ProfilesPage: View {
     private func profileRow(_ p: Profile?) -> some View {
         let active = store.activeProfileID == p?.id
         return HStack(spacing: 12) {
-            Image(systemName: p == nil ? "person.2.crop.square.stack" : (active ? "person.crop.square.fill" : "person.crop.square")).font(.title3).foregroundStyle(Color.accentColor).frame(width: 26)
+            Image(systemName: p == nil ? "person.2.crop.square.stack" : (active ? "person.crop.square.fill" : "person.crop.square")).font(.title3)
+                .foregroundStyle(Color.accentColor).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: p?.name ?? tr("All Profiles")).font(.body.weight(.semibold))
-                Text(verbatim: p.map { String(format: tr("%@ when unknown connections arrive"), $0.mode.shortTitle) } ?? tr("Rules that apply whatever profile is active")).font(.caption).foregroundStyle(.secondary)
+                Text(
+                    verbatim: p.map { String(format: tr("%@ when unknown connections arrive"), $0.mode.shortTitle) }
+                        ?? tr("Rules that apply whatever profile is active")
+                ).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { open(.rules(.profile(p?.id))) } label: { Text("\(RuleQuery.count(in: store, item: .profile(p?.id))) rules") }.buttonStyle(.link)
+            Button {
+                open(.rules(.profile(p?.id)))
+            } label: {
+                Text("\(RuleQuery.count(in: store, item: .profile(p?.id))) rules")
+            }.buttonStyle(.link)
             if let p {
                 Toggle("Active", isOn: Binding(get: { active }, set: { on in model.activateProfile(on ? p.id : nil) })).toggleStyle(.switch).labelsHidden()
                     .disabled(!store.settings.security.allowProfileSwitching)
@@ -342,12 +403,17 @@ struct ProfilesPage: View {
 struct StatusPage: View {
     @Bindable var model: AppModel
     @Binding var tab: StatusTab
-    enum StatusTab: String, CaseIterable, Identifiable { case components, service, simulation, alerts; var id: String { rawValue } }
+    enum StatusTab: String, CaseIterable, Identifiable {
+        case components, service, simulation, alerts
+        var id: String { rawValue }
+    }
     var body: some View {
         VStack(spacing: 0) {
             Picker("View", selection: $tab) {
-                Text("Components").tag(StatusTab.components); Text("Policy Service").tag(StatusTab.service)
-                Text("Simulation").tag(StatusTab.simulation); Text("Alert Queue").tag(StatusTab.alerts)
+                Text("Components").tag(StatusTab.components)
+                Text("Policy Service").tag(StatusTab.service)
+                Text("Simulation").tag(StatusTab.simulation)
+                Text("Alert Queue").tag(StatusTab.alerts)
             }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 8)
             Divider()
             switch tab {

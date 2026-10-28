@@ -9,7 +9,11 @@ public struct RuleMetadata: Codable, Equatable, Sendable {
     public var lastUsedAt: Date?
     public var useCount: Int = 0
     public var approved: Bool = true
-    public init(createdAt: Date, approved: Bool = true) { self.createdAt = createdAt; modifiedAt = createdAt; self.approved = approved }
+    public init(createdAt: Date, approved: Bool = true) {
+        self.createdAt = createdAt
+        modifiedAt = createdAt
+        self.approved = approved
+    }
 }
 
 public enum GroupKind: String, Codable, Sendable { case local, subscribed, imported, builtIn }
@@ -25,7 +29,10 @@ public struct GroupMetadata: Codable, Equatable, Sendable {
     /// For `kind == .builtIn`: the shipped list this group was installed from (`BuiltInBlocklists.catalogue` id, file name stem).
     public var builtInID: String?
     public init(name: String, details: String = "", kind: GroupKind = .local, subscriptionURL: String? = nil) {
-        self.name = name; self.details = details; self.kind = kind; self.subscriptionURL = subscriptionURL
+        self.name = name
+        self.details = details
+        self.kind = kind
+        self.subscriptionURL = subscriptionURL
     }
 }
 
@@ -47,8 +54,15 @@ public struct PersistedState: Codable, Sendable {
     public var groupMetadata: [String: GroupMetadata]
     public var activeProfileID: String?
     public var settings: AppSettings
-    public init(configuration: Configuration, ruleMetadata: [String: RuleMetadata], groupMetadata: [String: GroupMetadata], activeProfileID: String?, settings: AppSettings) {
-        self.configuration = configuration; self.ruleMetadata = ruleMetadata; self.groupMetadata = groupMetadata; self.activeProfileID = activeProfileID; self.settings = settings
+    public init(
+        configuration: Configuration, ruleMetadata: [String: RuleMetadata], groupMetadata: [String: GroupMetadata], activeProfileID: String?,
+        settings: AppSettings
+    ) {
+        self.configuration = configuration
+        self.ruleMetadata = ruleMetadata
+        self.groupMetadata = groupMetadata
+        self.activeProfileID = activeProfileID
+        self.settings = settings
     }
 }
 
@@ -68,11 +82,17 @@ extension ConfigurationPersisting {
 enum UnreadableFile {
     static func setAside(_ url: URL, at date: Date) throws -> URL {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "UTC"); formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         let name = url.lastPathComponent + ".unreadable-" + formatter.string(from: date)
         let directory = url.deletingLastPathComponent()
-        var target = directory.appendingPathComponent(name), copy = 2
-        while FileManager.default.fileExists(atPath: target.path) { target = directory.appendingPathComponent("\(name)-\(copy)"); copy += 1 }
+        var target = directory.appendingPathComponent(name)
+        var copy = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = directory.appendingPathComponent("\(name)-\(copy)")
+            copy += 1
+        }
         try FileManager.default.moveItem(at: url, to: target)
         return target
     }
@@ -88,11 +108,14 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     public init(url: URL) { self.url = url }
     public func load() throws -> PersistedState? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(PersistedState.self, from: Data(contentsOf: url))
     }
     public func save(_ state: PersistedState) throws {
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601; encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(state).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -127,7 +150,12 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     public var lastError: String?
     /// Set by settings (Security > Allow rule editing). Mutations throw while this is true.
     public var editingLocked = false
-    public var settings: AppSettings { didSet { editingLocked = !settings.security.allowRuleEditing; persist() } }
+    public var settings: AppSettings {
+        didSet {
+            editingLocked = !settings.security.allowRuleEditing
+            persist()
+        }
+    }
     public var markNewRulesUnapproved: Bool { settings.advanced.markNewRulesUnapproved }
     private let persistence: any ConfigurationPersisting
     /// The saved file could not be read and could not be moved aside, so nothing is written over it.
@@ -178,21 +206,30 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     public internal(set) var partialBlocklists: [String: Int] = [:]
 
     public init(persistence: any ConfigurationPersisting = InMemoryPersistence(), clock: @escaping @Sendable () -> Date = { Date() }) {
-        self.persistence = persistence; self.clock = clock
+        self.persistence = persistence
+        self.clock = clock
         var state: PersistedState?
         var problem: String?
-        do { state = try persistence.load() }
-        catch {
+        do { state = try persistence.load() } catch {
             // A file that exists but cannot be read is not a first run: keep it, and never save over it.
             let notice = Self.unreadableNotice(error, persistence: persistence, at: clock())
-            problem = notice.message; savingBlocked = notice.blocksSaving
+            problem = notice.message
+            savingBlocked = notice.blocksSaving
         }
         if let state {
-            policy = state.configuration.policy; profiles = state.configuration.profiles
-            ruleMetadata = state.ruleMetadata; groupMetadata = state.groupMetadata
-            activeProfileID = state.activeProfileID; settings = state.settings
+            policy = state.configuration.policy
+            profiles = state.configuration.profiles
+            ruleMetadata = state.ruleMetadata
+            groupMetadata = state.groupMetadata
+            activeProfileID = state.activeProfileID
+            settings = state.settings
         } else {
-            policy = Policy(rules: []); profiles = []; ruleMetadata = [:]; groupMetadata = [:]; activeProfileID = nil; settings = AppSettings()
+            policy = Policy(rules: [])
+            profiles = []
+            ruleMetadata = [:]
+            groupMetadata = [:]
+            activeProfileID = nil
+            settings = AppSettings()
         }
         lastError = problem
         editingLocked = !settings.security.allowRuleEditing
@@ -203,12 +240,16 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         let reason = error.localizedDescription
         do {
             if let kept = try persistence.setAsideUnreadable(at: date) {
-                return ("The saved configuration could not be read (\(reason)). "
-                        + "It was kept as \(kept.lastPathComponent), and OpenConnection started with an empty one.", false)
+                return (
+                    "The saved configuration could not be read (\(reason)). "
+                        + "It was kept as \(kept.lastPathComponent), and OpenConnection started with an empty one.", false
+                )
             }
         } catch {
-            return ("The saved configuration could not be read (\(reason)) and could not be moved aside (\(error.localizedDescription)). "
-                    + "Changes are not saved, so the file is not overwritten.", true)
+            return (
+                "The saved configuration could not be read (\(reason)) and could not be moved aside (\(error.localizedDescription)). "
+                    + "Changes are not saved, so the file is not overwritten.", true
+            )
         }
         return ("The saved configuration could not be read (\(reason)). Changes are not saved, so the file is not overwritten.", true)
     }
@@ -224,7 +265,10 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         get { remoteEffectiveMode ?? policy.mode ?? .interactive }
         set {
             policy.mode = newValue
-            if isRemote { remoteEffectiveMode = newValue; emit([.setOperationMode(newValue)]) }
+            if isRemote {
+                remoteEffectiveMode = newValue
+                emit([.setOperationMode(newValue)])
+            }
             persist()
         }
     }
@@ -251,8 +295,7 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     // MARK: guarded mutation
     func guardEditing() throws { if editingLocked { throw StoreError.locked } }
     func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
-        do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() }
-        catch { throw StoreError.invalid(String(describing: error)) }
+        do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(String(describing: error)) }
         policy = candidate
         if let newProfiles { profiles = newProfiles }
         persist()
@@ -261,41 +304,65 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     @discardableResult public func add(_ rule: Rule, approved explicit: Bool? = nil) throws -> Rule {
         let approved = explicit ?? !markNewRulesUnapproved
         try guardEditing()
-        var candidate = policy; candidate.rules.append(rule)
+        var candidate = policy
+        candidate.rules.append(rule)
         try commit(candidate)
         ruleMetadata[rule.id] = RuleMetadata(createdAt: now, approved: approved)
-        emit([.upsertRule(rule)]); persist()
+        emit([.upsertRule(rule)])
+        persist()
         return rule
     }
     public func update(_ rule: Rule) throws {
         try guardEditing()
         guard let index = policy.rules.firstIndex(where: { $0.id == rule.id }) else { throw StoreError.notFound }
-        var candidate = policy; candidate.rules[index] = rule
+        var candidate = policy
+        candidate.rules[index] = rule
         try commit(candidate)
-        var meta = metadata(for: rule.id); meta.modifiedAt = now; ruleMetadata[rule.id] = meta
-        emit([.upsertRule(rule)]); persist()
+        var meta = metadata(for: rule.id)
+        meta.modifiedAt = now
+        ruleMetadata[rule.id] = meta
+        emit([.upsertRule(rule)])
+        persist()
     }
     public func setEnabled(_ enabled: Bool, ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
         for id in ruleIDs { if let i = candidate.rules.firstIndex(where: { $0.id == id }) { candidate.rules[i].enabled = enabled ? nil : false } }
         try commit(candidate)
-        for id in ruleIDs { var m = metadata(for: id); m.modifiedAt = now; ruleMetadata[id] = m }
-        emit(ruleIDs.filter { id in policy.rules.contains { $0.id == id } }.map { .setRuleEnabled(id: $0, enabled: enabled) }); persist()
+        for id in ruleIDs {
+            var m = metadata(for: id)
+            m.modifiedAt = now
+            ruleMetadata[id] = m
+        }
+        emit(ruleIDs.filter { id in policy.rules.contains { $0.id == id } }.map { .setRuleEnabled(id: $0, enabled: enabled) })
+        persist()
     }
     public func delete(ruleIDs: [String]) throws {
         try guardEditing()
         let ids = Set(ruleIDs)
-        var candidate = policy; candidate.rules.removeAll { ids.contains($0.id) }
+        var candidate = policy
+        candidate.rules.removeAll { ids.contains($0.id) }
         try commit(candidate)
         for id in ids { ruleMetadata.removeValue(forKey: id) }
-        emit(ruleIDs.map { .deleteRule(id: $0) }); persist()
+        emit(ruleIDs.map { .deleteRule(id: $0) })
+        persist()
     }
     public func markUnapprovedWhenSeen(_ ruleID: String) {
-        if rule(ruleID) != nil { var m = metadata(for: ruleID); m.approved = false; ruleMetadata[ruleID] = m; persist() } else { unapprovedWhenSeen.insert(ruleID) }
+        if rule(ruleID) != nil {
+            var m = metadata(for: ruleID)
+            m.approved = false
+            ruleMetadata[ruleID] = m
+            persist()
+        } else {
+            unapprovedWhenSeen.insert(ruleID)
+        }
     }
     public func approve(ruleIDs: [String]) {
-        for id in ruleIDs { var m = metadata(for: id); m.approved = true; ruleMetadata[id] = m }
+        for id in ruleIDs {
+            var m = metadata(for: id)
+            m.approved = true
+            ruleMetadata[id] = m
+        }
         persist()
     }
     /// Converts a temporary rule to a permanent one.
@@ -304,13 +371,19 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         var candidate = policy
         for id in ruleIDs { if let i = candidate.rules.firstIndex(where: { $0.id == id }) { candidate.rules[i].lifetime = nil } }
         try commit(candidate)
-        for id in ruleIDs { var m = metadata(for: id); m.modifiedAt = now; ruleMetadata[id] = m }
-        emit(ruleIDs.compactMap { id in rule(id).map { .upsertRule($0) } }); persist()
+        for id in ruleIDs {
+            var m = metadata(for: id)
+            m.modifiedAt = now
+            ruleMetadata[id] = m
+        }
+        emit(ruleIDs.compactMap { id in rule(id).map { .upsertRule($0) } })
+        persist()
     }
     /// Brings an expired temporary rule back as a permanent one.
     @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
         guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
-        rule.lifetime = nil; rule.id = UUID().uuidString
+        rule.lifetime = nil
+        rule.id = UUID().uuidString
         rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
         let added = try add(rule, approved: true)
         expiredTemporary.removeAll { $0.id == ruleID }
@@ -319,7 +392,10 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     public func dismissExpired(_ ruleID: String) { expiredTemporary.removeAll { $0.id == ruleID } }
     public func recordUse(ruleID: String, at date: Date? = nil) {
         guard policy.rules.contains(where: { $0.id == ruleID }) else { return }
-        var m = metadata(for: ruleID); m.lastUsedAt = date ?? now; m.useCount += 1; ruleMetadata[ruleID] = m
+        var m = metadata(for: ruleID)
+        m.lastUsedAt = date ?? now
+        m.useCount += 1
+        ruleMetadata[ruleID] = m
         persist()
     }
     public func removeExpiredRules() throws -> Int {
@@ -333,22 +409,29 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     }
 
     // MARK: groups and blocklists
-    @discardableResult public func addGroup(name: String, details: String = "", kind: GroupKind = .local, isBlocklist: Bool = false, subscriptionURL: String? = nil) throws -> RuleGroup {
+    @discardableResult public func addGroup(
+        name: String, details: String = "", kind: GroupKind = .local, isBlocklist: Bool = false, subscriptionURL: String? = nil
+    ) throws -> RuleGroup {
         try guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the group.") }
-        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else { throw StoreError.invalid("A group named \(trimmed) already exists.") }
+        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            throw StoreError.invalid("A group named \(trimmed) already exists.")
+        }
         let group = RuleGroup(id: UUID().uuidString, enabled: true, isBlocklist: isBlocklist)
-        var candidate = policy; candidate.groups = (candidate.groups ?? []) + [group]
+        var candidate = policy
+        candidate.groups = (candidate.groups ?? []) + [group]
         try commit(candidate)
         groupMetadata[group.id] = GroupMetadata(name: trimmed, details: details, kind: kind, subscriptionURL: subscriptionURL)
-        emit([.upsertGroup(group)]); persist()
+        emit([.upsertGroup(group)])
+        persist()
         return group
     }
     public func setGroupEnabled(_ enabled: Bool, groupID: String) throws {
         try guardEditing()
         guard let i = groups.firstIndex(where: { $0.id == groupID }) else { throw StoreError.notFound }
-        var candidate = policy; candidate.groups?[i].enabled = enabled
+        var candidate = policy
+        candidate.groups?[i].enabled = enabled
         try commit(candidate)
         emit([.upsertGroup(candidate.groups![i])])
     }
@@ -357,36 +440,63 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the group.") }
         guard var meta = groupMetadata[id] else { throw StoreError.notFound }
-        if groupMetadata.contains(where: { $0.key != id && $0.value.name.caseInsensitiveCompare(trimmed) == .orderedSame }) { throw StoreError.invalid("A group named \(trimmed) already exists.") }
-        meta.name = trimmed; meta.details = details; groupMetadata[id] = meta; persist()
+        if groupMetadata.contains(where: { $0.key != id && $0.value.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            throw StoreError.invalid("A group named \(trimmed) already exists.")
+        }
+        meta.name = trimmed
+        meta.details = details
+        groupMetadata[id] = meta
+        persist()
     }
     public func updateGroupMetadata(_ id: String, _ change: (inout GroupMetadata) -> Void) {
         guard var meta = groupMetadata[id] else { return }
-        change(&meta); groupMetadata[id] = meta; persist()
+        change(&meta)
+        groupMetadata[id] = meta
+        persist()
     }
     public func deleteGroup(_ id: String, deleteRules: Bool) throws {
         try guardEditing()
         var candidate = policy
         candidate.groups?.removeAll { $0.id == id }
         let members = candidate.rules.filter { $0.groupID == id }.map(\.id)
-        if deleteRules { candidate.rules.removeAll { $0.groupID == id } }
-        else { for i in candidate.rules.indices where candidate.rules[i].groupID == id { candidate.rules[i].groupID = nil; candidate.rules[i].enabled = false } }
+        if deleteRules {
+            candidate.rules.removeAll { $0.groupID == id }
+        } else {
+            for i in candidate.rules.indices where candidate.rules[i].groupID == id {
+                candidate.rules[i].groupID = nil
+                candidate.rules[i].enabled = false
+            }
+        }
         try commit(candidate)
         groupMetadata.removeValue(forKey: id)
         if deleteRules { for m in members { ruleMetadata.removeValue(forKey: m) } } else { approveNot(members) }
         // Kept rules are rewritten first, because the service refuses to delete a group that rules still reference.
-        emit((deleteRules ? [] : members.compactMap { m in rule(m).map { .upsertRule($0) } }) + [.deleteGroup(id: id, deleteRules: deleteRules)]); persist()
+        emit((deleteRules ? [] : members.compactMap { m in rule(m).map { .upsertRule($0) } }) + [.deleteGroup(id: id, deleteRules: deleteRules)])
+        persist()
     }
-    private func approveNot(_ ids: [String]) { for id in ids { var m = metadata(for: id); m.approved = false; ruleMetadata[id] = m } }
+    private func approveNot(_ ids: [String]) {
+        for id in ids {
+            var m = metadata(for: id)
+            m.approved = false
+            ruleMetadata[id] = m
+        }
+    }
 
     /// Imports a blocklist's domains into a (new or existing) blocklist group. Parsing is `BlocklistParser`; no network.
-    @discardableResult public func importBlocklist(_ data: Data, name: String, into existing: String? = nil, subscriptionURL: String? = nil) throws -> (group: RuleGroup, imported: Int, rejectedLines: [Int]) {
+    @discardableResult public func importBlocklist(_ data: Data, name: String, into existing: String? = nil, subscriptionURL: String? = nil) throws -> (
+        group: RuleGroup, imported: Int, rejectedLines: [Int]
+    ) {
         try guardEditing()
         let parsed = try BlocklistParser.parse(data)
-        if let existing, partialBlocklists[existing] != nil { throw StoreError.invalid("The service sent only part of this blocklist, so it cannot be refreshed from here.") }
+        if let existing, partialBlocklists[existing] != nil {
+            throw StoreError.invalid("The service sent only part of this blocklist, so it cannot be refreshed from here.")
+        }
         let group: RuleGroup
-        if let existing, let g = groups.first(where: { $0.id == existing && $0.isBlocklist }) { group = g }
-        else { group = try addGroup(name: name, kind: subscriptionURL == nil ? .imported : .subscribed, isBlocklist: true, subscriptionURL: subscriptionURL) }
+        if let existing, let g = groups.first(where: { $0.id == existing && $0.isBlocklist }) {
+            group = g
+        } else {
+            group = try addGroup(name: name, kind: subscriptionURL == nil ? .imported : .subscribed, isBlocklist: true, subscriptionURL: subscriptionURL)
+        }
         let incoming = BlocklistParser.rules(from: parsed, groupID: group.id)
         let present = Set(policy.rules.filter { $0.groupID == group.id }.map(\.id))
         var candidate = policy
@@ -400,22 +510,29 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         let unapproved = settings.advanced.markNewBlocklistEntriesUnapproved
         for r in incoming where !present.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !unapproved) }
         for id in present.subtracting(incoming.map(\.id)) { ruleMetadata.removeValue(forKey: id) }
-        updateGroupMetadata(group.id) { $0.lastChecked = now; $0.lastChanged = now; $0.lastError = nil }
+        updateGroupMetadata(group.id) {
+            $0.lastChecked = now
+            $0.lastChanged = now
+            $0.lastError = nil
+        }
         return (group, incoming.count, parsed.rejectedLineNumbers)
     }
     /// Merges a rule file (our JSON policy format) into a group with a chosen strategy.
     public func importRules(_ rules: [Rule], intoGroup id: String, strategy: RuleImportStrategy) throws {
         try guardEditing()
         let before = Set(policy.rules.map(\.id))
-        do { policy = try RuleImporter.merge(rules, into: policy, groupID: id, strategy: strategy) }
-        catch { throw StoreError.invalid(String(describing: error)) }
+        do { policy = try RuleImporter.merge(rules, into: policy, groupID: id, strategy: strategy) } catch {
+            throw StoreError.invalid(String(describing: error))
+        }
         for r in policy.rules where !before.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved) }
         let after = Set(policy.rules.map(\.id))
         emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + policy.rules.filter { !before.contains($0.id) }.map { .upsertRule($0) })
         persist()
     }
     public func exportRules(inGroup id: String) throws -> Data {
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601; encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(rules(inGroup: id))
     }
 
@@ -427,7 +544,8 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     }
     public func updateProfile(_ profile: Profile) throws {
         guard let i = profiles.firstIndex(where: { $0.id == profile.id }) else { throw StoreError.notFound }
-        var next = profiles; next[i] = profile
+        var next = profiles
+        next[i] = profile
         try commit(policy, profiles: next)
         emit([.upsertProfile(profile)])
     }
@@ -435,8 +553,14 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         try guardEditing()
         var candidate = policy
         let members = candidate.rules.filter { $0.profileID == id }.map(\.id)
-        if deleteRules { candidate.rules.removeAll { $0.profileID == id } }
-        else { for i in candidate.rules.indices where candidate.rules[i].profileID == id { candidate.rules[i].profileID = nil; candidate.rules[i].enabled = false } }
+        if deleteRules {
+            candidate.rules.removeAll { $0.profileID == id }
+        } else {
+            for i in candidate.rules.indices where candidate.rules[i].profileID == id {
+                candidate.rules[i].profileID = nil
+                candidate.rules[i].enabled = false
+            }
+        }
         try commit(candidate, profiles: profiles.filter { $0.id != id })
         if deleteRules { for m in members { ruleMetadata.removeValue(forKey: m) } } else { approveNot(members) }
         emit((deleteRules ? members.map { .deleteRule(id: $0) } : members.compactMap { m in rule(m).map { .upsertRule($0) } }) + [.deleteProfile(id: id)])
@@ -451,28 +575,41 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         try commit(policy, profiles: profiles)
         ruleMetadata = Dictionary(uniqueKeysWithValues: policy.rules.map { ($0.id, RuleMetadata(createdAt: now)) })
         for g in policy.groups ?? [] where groupMetadata[g.id] == nil { groupMetadata[g.id] = GroupMetadata(name: groupNames[g.id] ?? g.id) }
-        emit([.replaceConfiguration(configuration)]); persist()
+        emit([.replaceConfiguration(configuration)])
+        persist()
     }
     public func exportBackup() throws -> Data {
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601; encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(snapshot())
     }
     public func importBackup(_ data: Data) throws {
-        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         try guardEditing()
         try requireCompleteForReplacement()
         let state = try decoder.decode(PersistedState.self, from: data)
         do { try state.configuration.validate() } catch { throw StoreError.invalid(String(describing: error)) }
-        policy = state.configuration.policy; profiles = state.configuration.profiles
-        ruleMetadata = state.ruleMetadata; groupMetadata = state.groupMetadata; activeProfileID = state.activeProfileID; settings = state.settings
+        policy = state.configuration.policy
+        profiles = state.configuration.profiles
+        ruleMetadata = state.ruleMetadata
+        groupMetadata = state.groupMetadata
+        activeProfileID = state.activeProfileID
+        settings = state.settings
         editingLocked = !settings.security.allowRuleEditing
-        emit([.replaceConfiguration(configuration)]); persist()
+        emit([.replaceConfiguration(configuration)])
+        persist()
     }
     public func snapshot() -> PersistedState {
-        PersistedState(configuration: configuration, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, activeProfileID: activeProfileID, settings: settings)
+        PersistedState(
+            configuration: configuration, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, activeProfileID: activeProfileID, settings: settings)
     }
     public func persist() {
-        if isRemote { if !applyingRemote { scheduleSettingsPush() }; return }
+        if isRemote {
+            if !applyingRemote { scheduleSettingsPush() }
+            return
+        }
         guard !savingBlocked else { return }
         do { try persistence.save(snapshot()) } catch { lastError = "Could not save configuration: \(error.localizedDescription)" }
     }

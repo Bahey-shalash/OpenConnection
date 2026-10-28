@@ -49,7 +49,12 @@ extension RuleSidebarItem {
         case .group: .teal
         case .blocklist: .red
         case .profile: .indigo
-        case .maintenance(let k): switch k { case .invalid: .orange; case .noIdentityCheck, .redundant: .red; case .unused: .gray }
+        case .maintenance(let k):
+            switch k {
+            case .invalid: .orange
+            case .noIdentityCheck, .redundant: .red
+            case .unused: .gray
+            }
         case .suggestion(let k): k == .alertTimeout ? .blue : .green
         }
     }
@@ -59,8 +64,20 @@ extension RuleSidebarItem {
 
 private enum RuleOwnerKind: CaseIterable, Hashable {
     case me, anyone, system
-    var title: String { switch self { case .me: tr("Me"); case .anyone: tr("Anyone"); case .system: tr("System") } }
-    var symbol: String { switch self { case .me: "person"; case .anyone: "person.2"; case .system: "gearshape" } }
+    var title: String {
+        switch self {
+        case .me: tr("Me")
+        case .anyone: tr("Anyone")
+        case .system: tr("System")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .me: "person"
+        case .anyone: "person.2"
+        case .system: "gearshape"
+        }
+    }
     static func of(_ rule: Rule) -> RuleOwnerKind {
         guard let id = rule.userID else { return .anyone }
         return id == 0 ? .system : (id == getuid() ? .me : .anyone)
@@ -68,8 +85,20 @@ private enum RuleOwnerKind: CaseIterable, Hashable {
 }
 private enum RuleProcessKind: CaseIterable, Hashable {
     case application, background, macOS
-    var title: String { switch self { case .application: tr("Application"); case .background: tr("Background Process"); case .macOS: tr("macOS Process") } }
-    var symbol: String { switch self { case .application: "macwindow"; case .background: "terminal"; case .macOS: "apple.terminal" } }
+    var title: String {
+        switch self {
+        case .application: tr("Application")
+        case .background: tr("Background Process")
+        case .macOS: tr("macOS Process")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .application: "macwindow"
+        case .background: "terminal"
+        case .macOS: "apple.terminal"
+        }
+    }
     static func of(_ rule: Rule) -> RuleProcessKind? {
         guard let path = rule.process?.path else { return nil }
         if ["/System/", "/usr/", "/sbin/", "/bin/"].contains(where: path.hasPrefix) { return .macOS }
@@ -104,7 +133,10 @@ private enum RuleSort: String, CaseIterable, Identifiable {
     func title(dateOrdered: Bool) -> String {
         switch self {
         case .natural: dateOrdered ? tr("Date") : tr("Process Name")
-        case .modified: tr("Modification Date"); case .lastUsed: tr("Last Used Date"); case .usage: tr("Usage"); case .action: tr("Action")
+        case .modified: tr("Modification Date")
+        case .lastUsed: tr("Last Used Date")
+        case .usage: tr("Usage")
+        case .action: tr("Action")
         }
     }
 }
@@ -112,7 +144,14 @@ private enum RuleSort: String, CaseIterable, Identifiable {
 private enum EntryFilter: String, CaseIterable, Identifiable {
     case all, used, disabled, unapproved
     var id: String { rawValue }
-    var title: String { switch self { case .all: tr("All"); case .used: tr("Used"); case .disabled: tr("Disabled"); case .unapproved: tr("Unapproved") } }
+    var title: String {
+        switch self {
+        case .all: tr("All")
+        case .used: tr("Used")
+        case .disabled: tr("Disabled")
+        case .unapproved: tr("Unapproved")
+        }
+    }
 }
 
 private struct RuleEntry: Identifiable {
@@ -146,11 +185,15 @@ struct RulesContentView: View {
     @State private var sort: RuleSort
     @State private var entryFilter: EntryFilter = .all
 
-    enum ImportKind: Identifiable { case blocklist, rules; var id: Int { hashValue } }
+    enum ImportKind: Identifiable {
+        case blocklist, rules
+        var id: Int { hashValue }
+    }
 
     init(model: AppModel, item: RuleSidebarItem, embedded: Bool = false) {
         self.embedded = embedded
-        self.model = model; self.item = item
+        self.model = model
+        self.item = item
         if case .blocklist = item { _sort = State(initialValue: .lastUsed) } else { _sort = State(initialValue: .natural) }
     }
 
@@ -162,7 +205,9 @@ struct RulesContentView: View {
         var rules = RuleQuery.rules(in: store, item: item, search: search, changeKind: changeKind, unusedPeriod: unusedPeriod)
         if !isBlocklist && filter.isActive { rules = rules.filter { filter.matches($0) } }
         var out = rules.map { r in
-            RuleRow(rule: r, meta: store.metadata(for: r.id), active: store.isActive(r), groupName: r.groupID.map(store.groupName), profileName: r.profileID.flatMap { id in store.profiles.first { $0.id == id }?.name })
+            RuleRow(
+                rule: r, meta: store.metadata(for: r.id), active: store.isActive(r), groupName: r.groupID.map(store.groupName),
+                profileName: r.profileID.flatMap { id in store.profiles.first { $0.id == id }?.name })
         }
         if isBlocklist {
             switch entryFilter {
@@ -199,8 +244,13 @@ struct RulesContentView: View {
     }
     private var headerTitle: String {
         switch item {
-        case .all: tr("All Rules"); case .active: tr("Active Rules"); case .denied: tr("Denied Rules"); case .recentlyUsed: tr("Recently Used Rules")
-        case .recentChanges: tr("Recent Changes"); case .unapproved: tr("Unapproved Rules"); case .temporary: tr("Temporary Rules")
+        case .all: tr("All Rules")
+        case .active: tr("Active Rules")
+        case .denied: tr("Denied Rules")
+        case .recentlyUsed: tr("Recently Used Rules")
+        case .recentChanges: tr("Recent Changes")
+        case .unapproved: tr("Unapproved Rules")
+        case .temporary: tr("Temporary Rules")
         default: title
         }
     }
@@ -214,19 +264,25 @@ struct RulesContentView: View {
         // The inspector is a plain column: the system `.inspector` drew its own title-bar glass across the top of this view,
         // which blurred the sort row under the Rules scope bar.
         HStack(spacing: 0) {
-        VStack(spacing: 8) {
-            if embedded {
-                if isBlocklist { HStack { Text(verbatim: headerTitle).font(.title3.weight(.semibold)); Spacer(); headerAction } }
-            } else {
-                CategoryHeader(title: headerTitle, subtitle: subtitle(list.count), symbol: item.symbol, tint: item.rulesTint)
-                    .overlay(alignment: .trailing) { headerAction.padding(.trailing, 14) }
-                explanationLine
+            VStack(spacing: 8) {
+                if embedded {
+                    if isBlocklist {
+                        HStack {
+                            Text(verbatim: headerTitle).font(.title3.weight(.semibold))
+                            Spacer()
+                            headerAction
+                        }
+                    }
+                } else {
+                    CategoryHeader(title: headerTitle, subtitle: subtitle(list.count), symbol: item.symbol, tint: item.rulesTint)
+                        .overlay(alignment: .trailing) { headerAction.padding(.trailing, 14) }
+                    explanationLine
+                }
+                controlBar(list: list)
+                notices
+                if isBlocklist { blocklistTable(list) } else { ruleList(list) }
             }
-            controlBar(list: list)
-            notices
-            if isBlocklist { blocklistTable(list) } else { ruleList(list) }
-        }
-        .padding([.horizontal, .top], 12)
+            .padding([.horizontal, .top], 12)
             if showInspector {
                 Divider()
                 inspector(list).frame(minWidth: 300, idealWidth: 360, maxWidth: 460).background(.background.secondary)
@@ -237,17 +293,36 @@ struct RulesContentView: View {
         .searchable(text: $search, placement: .toolbar, prompt: Text("Search rules"))
         .toolbar { toolbar }
         .sheet(isPresented: $showingNew) {
-            RuleEditorView(store: store, rule: nil, group: { if case .group(let g) = item { g } else { nil } }(), profile: { if case .profile(let p) = item { p } else { nil } }(), style: .sheet, onDone: { showingNew = false; model.simulation.refresh() }).frame(width: 520, height: 640)
+            RuleEditorView(
+                store: store, rule: nil, group: { if case .group(let g) = item { g } else { nil } }(),
+                profile: { if case .profile(let p) = item { p } else { nil } }(), style: .sheet,
+                onDone: {
+                    showingNew = false
+                    model.simulation.refresh()
+                }
+            ).frame(width: 520, height: 640)
         }
         .confirmationDialog("Delete \(selection.count) rule\(selection.count == 1 ? "" : "s")?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { apply { try store.delete(ruleIDs: Array(selection)); selection = []; model.simulation.refresh() } }
+            Button("Delete", role: .destructive) {
+                apply {
+                    try store.delete(ruleIDs: Array(selection))
+                    selection = []
+                    model.simulation.refresh()
+                }
+            }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Deleted rules cannot be restored. Disable a rule to keep it.") }
-        .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }), allowedContentTypes: [.json, .plainText, .text, .data]) { result in
-            let kind = importing; importing = nil
+        } message: {
+            Text("Deleted rules cannot be restored. Disable a rule to keep it.")
+        }
+        .fileImporter(
+            isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }), allowedContentTypes: [.json, .plainText, .text, .data]
+        ) { result in
+            let kind = importing
+            importing = nil
             if case .success(let url) = result, kind == .blocklist, case .blocklist(let id) = item {
                 apply {
-                    let accessed = url.startAccessingSecurityScopedResource(); defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                     let r = try store.importBlocklist(Data(contentsOf: url), name: store.groupName(id), into: id)
                     model.notice = "Imported \(r.imported) entries" + (r.rejectedLines.isEmpty ? "." : "; skipped \(r.rejectedLines.count) invalid lines.")
                 }
@@ -257,9 +332,21 @@ struct RulesContentView: View {
         .onChange(of: item) { selection = [] }
         // The inspector opens with the first selection, so an empty "Information" column does not take a third of the window.
         .onChange(of: selection) { _, new in if !new.isEmpty, !showInspector { showInspector = true } }
-        .onAppear { if let r = model.ruleSearchRequest { search = r; model.ruleSearchRequest = nil } }
-        .onChange(of: model.ruleSearchRequest) { if let r = model.ruleSearchRequest { search = r; model.ruleSearchRequest = nil } }
-        .onChange(of: selection) { if store.settings.advanced.approveRulesAutomatically { store.approve(ruleIDs: selection.filter { !store.metadata(for: $0).approved }) } }
+        .onAppear {
+            if let r = model.ruleSearchRequest {
+                search = r
+                model.ruleSearchRequest = nil
+            }
+        }
+        .onChange(of: model.ruleSearchRequest) {
+            if let r = model.ruleSearchRequest {
+                search = r
+                model.ruleSearchRequest = nil
+            }
+        }
+        .onChange(of: selection) {
+            if store.settings.advanced.approveRulesAutomatically { store.approve(ruleIDs: selection.filter { !store.metadata(for: $0).approved }) }
+        }
     }
 
     // MARK: toolbar
@@ -267,15 +354,40 @@ struct RulesContentView: View {
         ToolbarItemGroup {
             if !isBlocklist {
                 // One labelled control instead of four unlabelled icon toggles; the scope bar already picks the list.
-                Button { showFilters.toggle() } label: { Label(filter.isActive ? tr("Filtered") : tr("Filter"), systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle").labelStyle(.titleAndIcon) }
-                    .help("Show only some rules: allow or deny, incoming, owner, program type, server").popover(isPresented: $showFilters, arrowEdge: .bottom) { filterPopover }
-                Button { showingNew = true } label: { Label("New Rule", systemImage: "plus").labelStyle(.titleAndIcon) }.disabled(store.editingLocked).help("Create a new rule")
+                Button {
+                    showFilters.toggle()
+                } label: {
+                    Label(
+                        filter.isActive ? tr("Filtered") : tr("Filter"),
+                        systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
+                    ).labelStyle(.titleAndIcon)
+                }
+                .help("Show only some rules: allow or deny, incoming, owner, program type, server").popover(isPresented: $showFilters, arrowEdge: .bottom) {
+                    filterPopover
+                }
+                Button {
+                    showingNew = true
+                } label: {
+                    Label("New Rule", systemImage: "plus").labelStyle(.titleAndIcon)
+                }.disabled(store.editingLocked).help("Create a new rule")
             }
             if item == .unapproved || selection.contains(where: { !store.metadata(for: $0).approved }) {
-                Button { store.approve(ruleIDs: Array(selection)) } label: { Label("Approve", systemImage: "checkmark.seal") }.disabled(selection.isEmpty).help("Approve selected rules")
+                Button {
+                    store.approve(ruleIDs: Array(selection))
+                } label: {
+                    Label("Approve", systemImage: "checkmark.seal")
+                }.disabled(selection.isEmpty).help("Approve selected rules")
             }
-            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }.disabled(selection.isEmpty || store.editingLocked).help("Delete selected rules")
-            Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }.help("Show or hide the inspector")
+            Button(role: .destructive) {
+                confirmDelete = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }.disabled(selection.isEmpty || store.editingLocked).help("Delete selected rules")
+            Button {
+                showInspector.toggle()
+            } label: {
+                Label("Inspector", systemImage: "sidebar.right")
+            }.help("Show or hide the inspector")
         }
     }
     private var filterPopover: some View {
@@ -303,9 +415,19 @@ struct RulesContentView: View {
     /// The visible "+ New Rule" (or, in a blocklist, the import button) on the title card.
     @ViewBuilder private var headerAction: some View {
         switch item {
-        case .blocklist: Button { importing = .blocklist } label: { Label("Import List File…", systemImage: "square.and.arrow.down") }.disabled(store.editingLocked).help("Add entries from a text file with one server per line")
+        case .blocklist:
+            Button {
+                importing = .blocklist
+            } label: {
+                Label("Import List File…", systemImage: "square.and.arrow.down")
+            }.disabled(store.editingLocked).help("Add entries from a text file with one server per line")
         case .maintenance, .suggestion: EmptyView()
-        default: Button { showingNew = true } label: { Label("New Rule", systemImage: "plus") }.buttonStyle(.borderedProminent).disabled(store.editingLocked).help("Create a new rule")
+        default:
+            Button {
+                showingNew = true
+            } label: {
+                Label("New Rule", systemImage: "plus")
+            }.buttonStyle(.borderedProminent).disabled(store.editingLocked).help("Create a new rule")
         }
     }
     /// What the selected list shows, in one line under the title.
@@ -331,10 +453,15 @@ struct RulesContentView: View {
         if hasControls(count) {
             HStack(spacing: 8) {
                 if item == .recentChanges {
-                    Picker("Show", selection: $changeKind) { Text("All").tag(RecentChangeKind.all); Text("Added").tag(RecentChangeKind.added); Text("Modified").tag(RecentChangeKind.modified) }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
+                    Picker("Show", selection: $changeKind) {
+                        Text("All").tag(RecentChangeKind.all)
+                        Text("Added").tag(RecentChangeKind.added)
+                        Text("Modified").tag(RecentChangeKind.modified)
+                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
                 }
                 if isBlocklist {
-                    Picker("Entries", selection: $entryFilter) { ForEach(EntryFilter.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
+                    Picker("Entries", selection: $entryFilter) { ForEach(EntryFilter.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+                        .labelsHidden().frame(maxWidth: 360)
                 }
                 if item == .unapproved && count > 0 {
                     Button("Approve and Select Next") { approveAndNext() }.disabled(selection.isEmpty)
@@ -342,7 +469,9 @@ struct RulesContentView: View {
                 }
                 if case .maintenance(let kind) = item { maintenanceBar(kind, list: list) }
                 if case .suggestion(let kind) = item { suggestionBar(kind, list: list) }
-                if item == .temporary && count > 0 { Button("Make Permanent") { apply { try store.makePermanent(ruleIDs: selection.isEmpty ? list.map(\.id) : Array(selection)) } } }
+                if item == .temporary && count > 0 {
+                    Button("Make Permanent") { apply { try store.makePermanent(ruleIDs: selection.isEmpty ? list.map(\.id) : Array(selection)) } }
+                }
                 Spacer(minLength: 0)
             }.controlSize(.small)
         }
@@ -362,23 +491,50 @@ struct RulesContentView: View {
     @ViewBuilder private func maintenanceBar(_ kind: MaintenanceKind, list: [RuleRow]) -> some View {
         if kind == .unused { Picker("Unused for", selection: $unusedPeriod) { ForEach(UnusedPeriod.allCases) { Text($0.title).tag($0) } }.frame(width: 190) }
         if !list.isEmpty && kind != .noIdentityCheck {
-            Button(kind == .redundant ? "Delete All Redundant Rules" : kind == .unused ? "Delete All Unused Rules" : "Delete All Invalid Rules", role: .destructive) { apply { try store.delete(ruleIDs: list.map(\.id)); model.simulation.refresh() } }.disabled(store.editingLocked)
+            Button(
+                kind == .redundant ? "Delete All Redundant Rules" : kind == .unused ? "Delete All Unused Rules" : "Delete All Invalid Rules", role: .destructive
+            ) {
+                apply {
+                    try store.delete(ruleIDs: list.map(\.id))
+                    model.simulation.refresh()
+                }
+            }.disabled(store.editingLocked)
         }
     }
     @ViewBuilder private func suggestionBar(_ kind: SuggestionKind, list: [RuleRow]) -> some View {
         let ids = selection.isEmpty ? list.map(\.id) : Array(selection)
         if kind == .expiredTemporary {
-            Button("Make Permanent") { apply { for id in ids { try store.makeExpiredPermanent(id) }; model.simulation.refresh() } }.disabled(store.editingLocked)
+            Button("Make Permanent") {
+                apply {
+                    for id in ids { try store.makeExpiredPermanent(id) }
+                    model.simulation.refresh()
+                }
+            }.disabled(store.editingLocked)
             Button("Dismiss") { for id in ids { store.dismissExpired(id) } }
         } else {
-            Button("Make Permanent") { apply { try store.makePermanent(ruleIDs: ids); model.simulation.refresh() } }.disabled(store.editingLocked)
-            Button("Delete", role: .destructive) { apply { try store.delete(ruleIDs: ids); model.simulation.refresh() } }.disabled(store.editingLocked)
+            Button("Make Permanent") {
+                apply {
+                    try store.makePermanent(ruleIDs: ids)
+                    model.simulation.refresh()
+                }
+            }.disabled(store.editingLocked)
+            Button("Delete", role: .destructive) {
+                apply {
+                    try store.delete(ruleIDs: ids)
+                    model.simulation.refresh()
+                }
+            }.disabled(store.editingLocked)
         }
     }
 
     // MARK: the list
     private func toggleHandler(_ id: String) -> (Bool) -> Void {
-        { on in apply { try store.setEnabled(on, ruleIDs: [id]); model.simulation.refresh() } }
+        { on in
+            apply {
+                try store.setEnabled(on, ruleIDs: [id])
+                model.simulation.refresh()
+            }
+        }
     }
     private func dateText(_ row: RuleRow) -> String? {
         let date: Date? = item == .recentlyUsed ? row.meta.lastUsedAt : item == .recentChanges ? row.meta.modifiedAt : nil
@@ -390,16 +546,31 @@ struct RulesContentView: View {
         Button("Disable") { apply { try store.setEnabled(false, ruleIDs: Array(ids)) } }
         Button("Make Permanent") { apply { try store.makePermanent(ruleIDs: Array(ids)) } }
         Divider()
-        Button("Delete", role: .destructive) { selection = ids; confirmDelete = true }
+        Button("Delete", role: .destructive) {
+            selection = ids
+            confirmDelete = true
+        }
     }
 
     private func ruleList(_ list: [RuleRow]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Menu {
-                    ForEach(RuleSort.allCases) { s in Button { sort = s } label: { if sort == s { Label(s.title(dateOrdered: dateOrdered), systemImage: "checkmark") } else { Text(verbatim: s.title(dateOrdered: dateOrdered)) } } }
-                } label: { Text(verbatim: tr("Process") + " · " + sort.title(dateOrdered: dateOrdered)).lineLimit(1) }
-                    .menuStyle(.borderlessButton).fixedSize().frame(width: 150, alignment: .leading).help("Sort rules")
+                    ForEach(RuleSort.allCases) { s in
+                        Button {
+                            sort = s
+                        } label: {
+                            if sort == s {
+                                Label(s.title(dateOrdered: dateOrdered), systemImage: "checkmark")
+                            } else {
+                                Text(verbatim: s.title(dateOrdered: dateOrdered))
+                            }
+                        }
+                    }
+                } label: {
+                    Text(verbatim: tr("Process") + " · " + sort.title(dateOrdered: dateOrdered)).lineLimit(1)
+                }
+                .menuStyle(.borderlessButton).fixedSize().frame(width: 150, alignment: .leading).help("Sort rules")
                 Image(systemName: "person").frame(width: 20).help("Process owner").accessibilityLabel("Process owner")
                 Image(systemName: "circle.dotted").frame(width: 18).help("Status").accessibilityLabel("Status")
                 Image(systemName: "checkmark").frame(width: 20).help("Enabled").accessibilityLabel("Enabled")
@@ -414,7 +585,11 @@ struct RulesContentView: View {
                 }
             }
             .listStyle(.plain)
-            .contextMenu(forSelectionType: String.self) { ids in rowMenu(ids) } primaryAction: { _ in showInspector = true }
+            .contextMenu(forSelectionType: String.self) { ids in
+                rowMenu(ids)
+            } primaryAction: { _ in
+                showInspector = true
+            }
             .onDeleteCommand { if !selection.isEmpty && !store.editingLocked { confirmDelete = true } }
             .overlay { if list.isEmpty { empty } }
         }
@@ -425,7 +600,9 @@ struct RulesContentView: View {
             TableColumn("") { row in
                 HStack(spacing: 4) {
                     Circle().fill(row.meta.approved ? .clear : .blue).frame(width: 7, height: 7).help("Unapproved")
-                    Toggle("Enabled", isOn: Binding(get: { row.rule.enabled != false }, set: { toggleHandler(row.id)($0) })).labelsHidden().toggleStyle(.checkbox).disabled(store.editingLocked)
+                    Toggle("Enabled", isOn: Binding(get: { row.rule.enabled != false }, set: { toggleHandler(row.id)($0) })).labelsHidden().toggleStyle(
+                        .checkbox
+                    ).disabled(store.editingLocked)
                 }
             }.width(44)
             TableColumn("Endpoint") { row in
@@ -435,13 +612,19 @@ struct RulesContentView: View {
                 }.opacity(row.active ? 1 : 0.5)
             }
             TableColumn("Last used") { row in
-                Text(verbatim: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")).font(.callout).foregroundStyle(.secondary)
+                Text(verbatim: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")).font(.callout).foregroundStyle(
+                    .secondary)
             }.width(min: 100, ideal: 140)
             TableColumn("Use count") { row in
-                Text(verbatim: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never")).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(verbatim: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never")).font(.callout.monospacedDigit()).foregroundStyle(
+                    .secondary)
             }.width(min: 60, ideal: 80)
         }
-        .contextMenu(forSelectionType: String.self) { ids in rowMenu(ids) } primaryAction: { _ in showInspector = true }
+        .contextMenu(forSelectionType: String.self) { ids in
+            rowMenu(ids)
+        } primaryAction: { _ in
+            showInspector = true
+        }
         .onDeleteCommand { if !selection.isEmpty && !store.editingLocked { confirmDelete = true } }
         .overlay { if list.isEmpty { empty } }
     }
@@ -450,28 +633,47 @@ struct RulesContentView: View {
         if store.rules.isEmpty && !isBlocklist {
             ContentUnavailableView {
                 Label("No rules yet", systemImage: "list.bullet.rectangle")
-            } description: { Text("Rules decide which programs may connect to which servers. Create one, answer a connection alert, or load a small synthetic example set to explore the interface.") }
-            actions: {
+            } description: {
+                Text(
+                    "Rules decide which programs may connect to which servers. Create one, answer a connection alert, or load a small synthetic example set to explore the interface."
+                )
+            } actions: {
                 Button("New Rule") { showingNew = true }.buttonStyle(.borderedProminent).disabled(store.editingLocked)
-                Button("Load Example Rules") { apply { try SampleData.load(into: store); model.simulation.refresh() } }.disabled(store.editingLocked)
+                Button("Load Example Rules") {
+                    apply {
+                        try SampleData.load(into: store)
+                        model.simulation.refresh()
+                    }
+                }.disabled(store.editingLocked)
             }
         } else if !search.isEmpty {
             ContentUnavailableView.search(text: search)
         } else if filter.isActive {
             ContentUnavailableView {
                 Label("No rule matches the filters", systemImage: "line.3.horizontal.decrease.circle")
-            } description: { Text("Filters in the toolbar hide rules. Reset them to see every rule in this list.") }
-            actions: { Button("Reset Filters") { filter = RuleFilter() } }
+            } description: {
+                Text("Filters in the toolbar hide rules. Reset them to see every rule in this list.")
+            } actions: {
+                Button("Reset Filters") { filter = RuleFilter() }
+            }
         } else if isBlocklist, entryFilter != .all {
             ContentUnavailableView {
                 Label("No entry matches", systemImage: item.symbol)
-            } description: { Text("Choose All above to see every entry of this blocklist.") }
-            actions: { Button("Show All Entries") { entryFilter = .all } }
+            } description: {
+                Text("Choose All above to see every entry of this blocklist.")
+            } actions: {
+                Button("Show All Entries") { entryFilter = .all }
+            }
         } else {
             ContentUnavailableView {
-                Label { Text(verbatim: emptyTitle) } icon: { Image(systemName: item.symbol) }
-            } description: { Text(verbatim: item.explanation + " " + emptyHint) }
-            actions: {
+                Label {
+                    Text(verbatim: emptyTitle)
+                } icon: {
+                    Image(systemName: item.symbol)
+                }
+            } description: {
+                Text(verbatim: item.explanation + " " + emptyHint)
+            } actions: {
                 switch item {
                 case .blocklist: Button("Import List File…") { importing = .blocklist }.disabled(store.editingLocked)
                 case .maintenance, .suggestion, .recentChanges, .recentlyUsed: EmptyView()
@@ -506,23 +708,56 @@ struct RulesContentView: View {
 
     // MARK: inspector
     @ViewBuilder private func inspector(_ list: [RuleRow]) -> some View {
-        if case .suggestion(.expiredTemporary) = item, selection.count == 1, let id = selection.first, let rule = store.expiredTemporary.first(where: { $0.id == id }) {
+        if case .suggestion(.expiredTemporary) = item, selection.count == 1, let id = selection.first,
+            let rule = store.expiredTemporary.first(where: { $0.id == id })
+        {
             VStack(alignment: .leading, spacing: 10) {
-                Label { Text("Expired").font(.title3.weight(.semibold)) } icon: { Image(systemName: "hourglass.bottomhalf.filled").foregroundStyle(.green) }
+                Label {
+                    Text("Expired").font(.title3.weight(.semibold))
+                } icon: {
+                    Image(systemName: "hourglass.bottomhalf.filled").foregroundStyle(.green)
+                }
                 Text(verbatim: RuleSummary.processName(rule.process) + ": " + RuleSummary.describe(rule)).textSelection(.enabled)
-                if let d = rule.lifetime?.deadline { Text("Ran out \(d.formatted(date: .abbreviated, time: .shortened)).").font(.caption).foregroundStyle(.secondary) }
+                if let d = rule.lifetime?.deadline {
+                    Text("Ran out \(d.formatted(date: .abbreviated, time: .shortened)).").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
         } else if selection.count == 1, let id = selection.first, let rule = store.rule(id) {
-            RuleEditorView(store: store, rule: rule, style: .inspector, onDone: { model.simulation.refresh() }).id(rule.id + "\(store.metadata(for: rule.id).modifiedAt.timeIntervalSince1970)")
+            RuleEditorView(store: store, rule: rule, style: .inspector, onDone: { model.simulation.refresh() }).id(
+                rule.id + "\(store.metadata(for: rule.id).modifiedAt.timeIntervalSince1970)")
         } else if selection.count > 1 {
             VStack(alignment: .leading, spacing: 12) {
-                Label { Text("\(selection.count) rules selected").font(.title3.weight(.semibold)) } icon: { Image(systemName: "checklist") }
-                Button { apply { try store.setEnabled(true, ruleIDs: Array(selection)) } } label: { Label("Enable", systemImage: "checkmark.square") }
-                Button { apply { try store.setEnabled(false, ruleIDs: Array(selection)) } } label: { Label("Disable", systemImage: "square") }
-                Button { store.approve(ruleIDs: Array(selection)) } label: { Label("Approve", systemImage: "checkmark.seal") }
-                Button { apply { try store.makePermanent(ruleIDs: Array(selection)) } } label: { Label("Make Permanent", systemImage: "infinity") }
-                Button(role: .destructive) { confirmDelete = true } label: { Label("Delete…", systemImage: "trash") }.disabled(store.editingLocked)
+                Label {
+                    Text("\(selection.count) rules selected").font(.title3.weight(.semibold))
+                } icon: {
+                    Image(systemName: "checklist")
+                }
+                Button {
+                    apply { try store.setEnabled(true, ruleIDs: Array(selection)) }
+                } label: {
+                    Label("Enable", systemImage: "checkmark.square")
+                }
+                Button {
+                    apply { try store.setEnabled(false, ruleIDs: Array(selection)) }
+                } label: {
+                    Label("Disable", systemImage: "square")
+                }
+                Button {
+                    store.approve(ruleIDs: Array(selection))
+                } label: {
+                    Label("Approve", systemImage: "checkmark.seal")
+                }
+                Button {
+                    apply { try store.makePermanent(ruleIDs: Array(selection)) }
+                } label: {
+                    Label("Make Permanent", systemImage: "infinity")
+                }
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    Label("Delete…", systemImage: "trash")
+                }.disabled(store.editingLocked)
                 Spacer()
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -530,7 +765,10 @@ struct RulesContentView: View {
             case .group(let id): GroupInspector(model: model, groupID: id, error: $error)
             case .blocklist(let id): BlocklistInspector(model: model, groupID: id, error: $error, importing: { importing = .blocklist })
             case .profile(let id?): ProfileInspector(model: model, profileID: id, error: $error)
-            default: InfoPanel(text: item.explanation + " " + tr("Select a rule to edit it. A rule is active when it is enabled, its group and profile are active, and the network filter is on."))
+            default:
+                InfoPanel(
+                    text: item.explanation + " "
+                        + tr("Select a rule to edit it. A rule is active when it is enabled, its group and profile are active, and the network filter is on."))
             }
         }
     }
@@ -576,20 +814,29 @@ private struct RuleLine: View {
                 RuleProcessIcon(pattern: row.rule.process, size: 22)
                 Text(verbatim: row.processName).font(.headline).lineLimit(1).truncationMode(.tail)
             }.help(row.rule.process?.path ?? row.processName)
-        } else { Color.clear.frame(height: 1) }
+        } else {
+            Color.clear.frame(height: 1)
+        }
     }
     private var directionSymbol: String {
-        switch row.rule.direction { case .some(.incoming): "arrow.down.left"; case .some(.outgoing): "arrow.up.right"; case .none: "arrow.up.arrow.down" }
+        switch row.rule.direction {
+        case .some(.incoming): "arrow.down.left"
+        case .some(.outgoing): "arrow.up.right"
+        case .none: "arrow.up.arrow.down"
+        }
     }
     @ViewBuilder private var statusIcon: some View {
         if !row.meta.approved {
             Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.blue).help("Unapproved").accessibilityLabel("Unapproved")
         } else if let kind = row.rule.lifetime?.kind, kind != .forever {
-            Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: Date()) ?? "Temporary").accessibilityLabel("Temporary")
+            Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: Date()) ?? "Temporary")
+                .accessibilityLabel("Temporary")
         } else if (row.rule.priority ?? 0) > 0 {
             Image(systemName: "arrow.up.circle").foregroundStyle(.orange).help("Raised priority").accessibilityLabel("Raised priority")
         } else if locked {
             Image(systemName: "lock").foregroundStyle(.secondary).help("Rule editing is turned off in Security settings.").accessibilityLabel("Locked")
-        } else { Color.clear }
+        } else {
+            Color.clear
+        }
     }
 }

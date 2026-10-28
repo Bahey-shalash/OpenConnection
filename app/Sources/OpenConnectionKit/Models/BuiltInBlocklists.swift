@@ -20,33 +20,45 @@ public struct SuggestedSubscription: Identifiable, Equatable, Sendable {
 
 public enum BuiltInBlocklists {
     public static let catalogue: [BuiltInBlocklist] = [
-        BuiltInBlocklist(id: "analytics", name: "Analytics SDKs", summary: "Product analytics and attribution services used by apps and websites.", onByDefault: true),
-        BuiltInBlocklist(id: "crash-reporting", name: "Crash Reporting", summary: "Crash and error reporting services that send stack traces and device details.", onByDefault: true),
+        BuiltInBlocklist(
+            id: "analytics", name: "Analytics SDKs", summary: "Product analytics and attribution services used by apps and websites.", onByDefault: true),
+        BuiltInBlocklist(
+            id: "crash-reporting", name: "Crash Reporting", summary: "Crash and error reporting services that send stack traces and device details.",
+            onByDefault: true),
         BuiltInBlocklist(id: "microsoft", name: "Microsoft Telemetry", summary: "Office, Teams, Edge and Visual Studio Code telemetry.", onByDefault: true),
         BuiltInBlocklist(id: "google", name: "Google Telemetry", summary: "Google Analytics, Firebase logging and Crashlytics.", onByDefault: true),
         BuiltInBlocklist(id: "adobe", name: "Adobe Telemetry", summary: "Adobe analytics and Creative Cloud usage reporting.", onByDefault: true),
         BuiltInBlocklist(id: "apps", name: "Other App Telemetry", summary: "Mozilla, Unity and Slack telemetry endpoints.", onByDefault: true),
-        BuiltInBlocklist(id: "apple", name: "Apple Analytics", summary: "Apple analytics and ad attribution. Off at first: some Apple features may expect these.", onByDefault: false),
+        BuiltInBlocklist(
+            id: "apple", name: "Apple Analytics", summary: "Apple analytics and ad attribution. Off at first: some Apple features may expect these.",
+            onByDefault: false)
     ]
     public static let suggestedSubscriptions: [SuggestedSubscription] = [
-        SuggestedSubscription(id: "hagezi-apple", name: "HaGeZi Apple Native Tracker", summary: "Apple device telemetry, maintained by HaGeZi.",
-                              url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.apple.txt"),
-        SuggestedSubscription(id: "hagezi-microsoft", name: "HaGeZi Windows/Office Native Tracker", summary: "Microsoft telemetry, maintained by HaGeZi.",
-                              url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.winoffice.txt"),
-        SuggestedSubscription(id: "hagezi-amazon", name: "HaGeZi Amazon Native Tracker", summary: "Amazon device and app telemetry, maintained by HaGeZi.",
-                              url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.amazon.txt"),
-        SuggestedSubscription(id: "peter-lowe", name: "Peter Lowe's Ad and Tracking List", summary: "A long-running list of ad and tracking servers.",
-                              url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext"),
+        SuggestedSubscription(
+            id: "hagezi-apple", name: "HaGeZi Apple Native Tracker", summary: "Apple device telemetry, maintained by HaGeZi.",
+            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.apple.txt"),
+        SuggestedSubscription(
+            id: "hagezi-microsoft", name: "HaGeZi Windows/Office Native Tracker", summary: "Microsoft telemetry, maintained by HaGeZi.",
+            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.winoffice.txt"),
+        SuggestedSubscription(
+            id: "hagezi-amazon", name: "HaGeZi Amazon Native Tracker", summary: "Amazon device and app telemetry, maintained by HaGeZi.",
+            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.amazon.txt"),
+        SuggestedSubscription(
+            id: "peter-lowe", name: "Peter Lowe's Ad and Tracking List", summary: "A long-running list of ad and tracking servers.",
+            url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext")
     ]
     /// Where the shipped files live: the app bundle's `blocklists` folder, or `OPENCONNECTION_BLOCKLISTS_DIR` (development runs).
     public static var bundledDirectory: URL? {
-        if let override = ProcessInfo.processInfo.environment["OPENCONNECTION_BLOCKLISTS_DIR"], !override.isEmpty { return URL(fileURLWithPath: override, isDirectory: true) }
+        if let override = ProcessInfo.processInfo.environment["OPENCONNECTION_BLOCKLISTS_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
         return Bundle.main.resourceURL?.appendingPathComponent("blocklists", isDirectory: true)
     }
     public static func data(for item: BuiltInBlocklist, in directory: URL?) throws -> Data {
         guard let directory else { throw StoreError.invalid("The built-in blocklists are not part of this build.") }
-        do { return try Data(contentsOf: directory.appendingPathComponent(item.id + ".txt")) }
-        catch { throw StoreError.invalid("Could not read the built-in list \(item.id).txt.") }
+        do { return try Data(contentsOf: directory.appendingPathComponent(item.id + ".txt")) } catch {
+            throw StoreError.invalid("Could not read the built-in list \(item.id).txt.")
+        }
     }
 }
 
@@ -61,7 +73,11 @@ extension RuleStore {
         let data = try BuiltInBlocklists.data(for: item, in: directory)
         let existing = builtInGroup(item.id)
         let result = try importBlocklist(data, name: tr("Telemetry") + " · " + tr(item.name), into: existing?.id)
-        updateGroupMetadata(result.group.id) { $0.kind = .builtIn; $0.builtInID = item.id; if $0.details.isEmpty { $0.details = tr(item.summary) } }
+        updateGroupMetadata(result.group.id) {
+            $0.kind = .builtIn
+            $0.builtInID = item.id
+            if $0.details.isEmpty { $0.details = tr(item.summary) }
+        }
         if existing == nil && !item.onByDefault { try setGroupEnabled(false, groupID: result.group.id) }
         persist()
         return builtInGroup(item.id) ?? result.group
@@ -69,7 +85,10 @@ extension RuleStore {
     /// Installs every shipped list that is not installed yet. Returns how many were added.
     @discardableResult public func installMissingBuiltInBlocklists(from directory: URL? = BuiltInBlocklists.bundledDirectory) throws -> Int {
         var added = 0
-        for item in BuiltInBlocklists.catalogue where builtInGroup(item.id) == nil { try installBuiltIn(item, from: directory); added += 1 }
+        for item in BuiltInBlocklists.catalogue where builtInGroup(item.id) == nil {
+            try installBuiltIn(item, from: directory)
+            added += 1
+        }
         return added
     }
     /// Switches a rule group or blocklist off (or back on) for one profile. It keeps applying in every other profile.
