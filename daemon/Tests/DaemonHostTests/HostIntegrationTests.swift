@@ -335,8 +335,10 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let old = """
-            {"providerTeam":"A1B2C3D4E5","providerBundleIdentifier":"local.openconnection.provider","agentTeam":"A1B2C3D4E5","agentBundleIdentifier":"local.openconnection.agent",
-             "providerMachService":"local.openconnection.provider","agentMachService":"local.openconnection.agent","configurationPath":"\(folder.path)/c.enc","historyPath":"\(folder.path)/h.enc",
+            {"providerTeam":"A1B2C3D4E5","providerBundleIdentifier":"local.openconnection.provider","agentTeam":"A1B2C3D4E5",\
+            "agentBundleIdentifier":"local.openconnection.agent",
+             "providerMachService":"local.openconnection.provider","agentMachService":"local.openconnection.agent",\
+            "configurationPath":"\(folder.path)/c.enc","historyPath":"\(folder.path)/h.enc",
              "keychainAccount":"a","keyIdentifier":"k","historySaveIntervalSeconds":30}
             """
         let decoded = try JSONDecoder().decode(DaemonSettings.self, from: Data(old.utf8))
