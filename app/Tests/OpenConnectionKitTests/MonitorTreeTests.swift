@@ -87,7 +87,8 @@ import PolicyService
             try JSONDecoder().decode(
                 TrafficConnectionRow.self,
                 from: Data(
-                    #"{"connectionID":"x","process":"\#(codium)","remotePort":22,"outcome":"allowed","firstSeen":0,"lastSeen":0,"bytesIn":0,"bytesOut":0,"via":"\#(via)"}"#
+                    (#"{"connectionID":"x","process":"\#(codium)","remotePort":22,"outcome":"allowed","firstSeen":0,"lastSeen":0,"#
+                        + #""bytesIn":0,"bytesOut":0,"via":"\#(via)"}"#)
                         .utf8))
         }
         XCTAssertEqual(MonitorConnection(traffic: try row(via: ssh)).via, ssh)

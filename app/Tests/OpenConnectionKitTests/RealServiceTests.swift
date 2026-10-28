@@ -134,7 +134,9 @@ private struct FixedKeys: ConfigurationKeyProvider {
         let revs = try await h.client.configurationRevisions()
         XCTAssertNotNil(
             store.rule(rule.id),
-            "known=\(store.knownRevision) service=\(revs.revision) ids=\(store.rules.map(\.id)) the pushed hint (or a later poll) shows the rule the service stored; push=\(store.pushActive) seq=\(String(describing: store.lastPushSequence)) pending=\(store.pendingOps.count) flushing=\(store.flushing) msg=\(store.syncMessage ?? "-")"
+            "known=\(store.knownRevision) service=\(revs.revision) ids=\(store.rules.map(\.id)) the pushed hint (or a later poll) "
+                + "shows the rule the service stored; push=\(store.pushActive) seq=\(String(describing: store.lastPushSequence)) "
+                + "pending=\(store.pendingOps.count) flushing=\(store.flushing) msg=\(store.syncMessage ?? "-")"
         )
         // 5. Once stores nothing.
         let flow2 = try TrustedFlowResolver.resolve(

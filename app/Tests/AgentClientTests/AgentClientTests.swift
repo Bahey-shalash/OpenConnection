@@ -536,7 +536,8 @@ final class AgentClientTests: XCTestCase, @unchecked Sendable {
         endpoint.pushDNSToClient(Data("not json".utf8))  // ignored
         await fulfillment(of: [pushed], timeout: 3)
         endpoint.configReply = Data(
-            "{\"windowSeconds\":3600,\"groupBy\":\"location\",\"groups\":[],\"totalConnections\":0,\"truncated\":false,\"databaseAvailable\":true,\"attribution\":\"IP Geolocation by DB-IP\"}"
+            ("{\"windowSeconds\":3600,\"groupBy\":\"location\",\"groups\":[],\"totalConnections\":0,\"truncated\":false,"
+                + "\"databaseAvailable\":true,\"attribution\":\"IP Geolocation by DB-IP\"}")
                 .utf8)
         let geo = try await client.trafficGeoSummary(TrafficGeoSummaryQuery(windowSeconds: 600, groupBy: .location, limit: 20))
         XCTAssertEqual(geo.attribution, "IP Geolocation by DB-IP")
