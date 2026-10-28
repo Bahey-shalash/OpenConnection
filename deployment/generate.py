@@ -36,7 +36,7 @@ tmpl_team=team or 'XXXXXXXXXX'
  'lifecycleTeam':tmpl_team,'lifecycleBundleIdentifier':'local.openconnection.endpointsecurity','lifecycleMachService':'local.openconnection.policy.lifecycle',
  'configurationPath':'/Library/Application Support/OpenConnection/configuration.enc','historyPath':'/Library/Application Support/OpenConnection/history.enc',
  'keychainAccount':'master-v1','keyIdentifier':'configuration-v1','historySaveIntervalSeconds':60,
- 'geoPath':'/Library/Application Support/OpenConnection/geo','geoSeedPath':'/Applications/OpenConnection.app/Contents/Library/LaunchServices/geoip.ocgeo','geoEnabled':True,'geoUpdatesEnabled':True},indent=2,sort_keys=True)+'\n')
+ 'geoPath':'/Library/Application Support/OpenConnection/geo','geoSeedPath':'/Applications/OpenConnection.app/Contents/Library/LaunchServices/geoip.ocgeo','geoEnabled':True,'geoUpdatesEnabled':False},indent=2,sort_keys=True)+'\n')
 # Apple Development profiles grant the plain NetworkExtension values; Developer ID profiles grant the -systemextension forms.
 ne_values=['content-filter-provider','dns-proxy'] if a.signing=='development' else ['content-filter-provider-systemextension','dns-proxy-systemextension']
 # NetworkExtension requires the provider's NEMachServiceName to start with one of its App Groups; the team-prefixed group

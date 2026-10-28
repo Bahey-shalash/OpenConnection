@@ -60,7 +60,8 @@ public struct DaemonSettings: Codable, Sendable {
     /// Added 27 October 2026. Geolocation database for the world map (DB-IP IP to City Lite, CC BY 4.0). `geoPath` is a directory the daemon
     /// owns (default `<configurationPath>.geo`); it holds the current file, the last good one and the update state. `geoSeedPath` is a database
     /// shipped with the product, copied in when the directory has none. `geoEnabled` false turns locations off; `geoUpdatesEnabled` false keeps
-    /// the installed file and never contacts the download host. Default: both on.
+    /// the installed file and never contacts the download host. Default: locations on, updates off, so the daemon never
+    /// reaches a server of its own accord.
     public let geoEnabled: Bool?
     public let geoUpdatesEnabled: Bool?
     public let geoPath: String?

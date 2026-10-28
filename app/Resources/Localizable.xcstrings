@@ -11122,17 +11122,6 @@
         }
       }
     },
-    "Use the Time Zone (Approximate)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeitzone verwenden (ungefähr)"
-          }
-        }
-      }
-    },
     "Search for My Location": {
       "extractionState": "manual",
       "localizations": {
@@ -11221,17 +11210,6 @@
         }
       }
     },
-    "From this network's public address (%@) in the built-in location database.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus der öffentlichen Adresse dieses Netzwerks (%@) in der eingebauten Standortdatenbank."
-          }
-        }
-      }
-    },
     "Filtered": {
       "extractionState": "manual",
       "localizations": {
@@ -11283,28 +11261,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird automatisch aktualisiert"
-          }
-        }
-      }
-    },
-    "Find My Location Automatically": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meinen Standort automatisch ermitteln"
-          }
-        }
-      }
-    },
-    "Location Services when allowed, else this network's public address, else the time zone.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ortungsdienste, wenn erlaubt, sonst die öffentliche Adresse dieses Netzwerks, sonst die Zeitzone."
           }
         }
       }
@@ -11965,6 +11921,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jede App in Programme hat bereits eine Erlaubnisregel."
+          }
+        }
+      }
+    },
+    "Use the Time Zone": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitzone verwenden"
+          }
+        }
+      }
+    },
+    "Places this Mac in the city of its time zone. Nothing is looked up on the network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setzt diesen Mac in die Stadt seiner Zeitzone. Im Netzwerk wird nichts abgefragt."
           }
         }
       }

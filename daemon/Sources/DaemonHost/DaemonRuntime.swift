@@ -200,7 +200,8 @@ public actor DaemonRuntime {
         // DNS dashboard and log: memory only; other users' entries follow the same setting as the connection list.
         let dnsTelemetry = DNSTelemetryHub(clock: environment.clock)
         dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
-        // Geolocation for the world map: a database the daemon owns, updated monthly from the DB-IP download host.
+        // Geolocation for the world map: a database the daemon owns, seeded from the one shipped with the app. It is
+        // updated from the DB-IP download host only when `geoUpdatesEnabled` is set: by default nothing leaves the Mac.
         var geoProvider: GeoDatabaseProvider?, geoStore: GeoDatabaseStore?, geoScheduler: GeoUpdateScheduler?
         if settings.geoEnabled ?? true {
             let geoURL = URL(fileURLWithPath: settings.resolvedGeoPath)
@@ -209,7 +210,7 @@ public actor DaemonRuntime {
             let provider = GeoDatabaseProvider(store: store)
             geoStore = store; geoProvider = provider
             await hub.setGeoProvider(provider.hasDatabase ? provider : nil)
-            if settings.geoUpdatesEnabled ?? true {
+            if settings.geoUpdatesEnabled ?? false {
                 let updater = GeoDatabaseUpdater(store: store, downloader: environment.geoDownloader ?? URLSessionGeoDownloader(), clock: environment.clock, policy: environment.geoPolicy ?? GeoUpdatePolicy())
                 let made = GeoUpdateScheduler(updater: updater, provider: provider, clock: environment.clock, timer: environment.geoTimer, startDelay: environment.geoStartDelay ?? 120, checkInterval: environment.geoCheckInterval ?? 6 * 3600)
                 await made.setInstalledHandler { await hub.setGeoProvider(provider) }

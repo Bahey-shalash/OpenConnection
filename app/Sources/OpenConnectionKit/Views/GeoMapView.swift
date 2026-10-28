@@ -121,7 +121,7 @@ struct GeoMapView: View {
     @State private var size = CGSize(width: 800, height: 600)
     /// The camera is first framed once the real size is known; framing for the placeholder size put places under the inspector.
     @State private var sized = false
-    /// Set by hand in the map menu, else where the network is (see `MyLocationProvider`).
+    /// Set by hand in the map menu, else the time zone (see `MyLocationProvider`).
     private var me: MyLocation {
         let f = model.monitor.here.fix
         return MyLocation(latitude: f.latitude, longitude: f.longitude, city: f.name, approximate: f.source == .timeZone)
@@ -131,11 +131,9 @@ struct GeoMapView: View {
         let f = model.monitor.here.fix
         switch f.source {
         case .manual: return tr("Set by hand in the map menu.")
-        case .network: return String(format: tr("From this network's public address (%@) in the built-in location database."), model.monitor.here.publicAddress ?? "?")
         case .timeZone: return tr("Worked out from the time zone. Set it in the map menu.")
         }
     }
-    @MainActor private enum Located { static var once = false }
     @State private var searchingPlace = false
     static let world = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 25, longitude: 10), span: MKCoordinateSpan(latitudeDelta: 130, longitudeDelta: 300))
     private static let pinBlue = Color(red: 0.20, green: 0.30, blue: 0.44)
@@ -195,8 +193,8 @@ struct GeoMapView: View {
         }
         .onChange(of: trailingInset) { _, _ in fit() }
         .onChange(of: me) { _, _ in fit() }
-        .onChange(of: model.monitor.myLocation) { _, _ in Task { await model.monitor.here.refresh() } }
-        .task { if !Located.once { Located.once = true; model.monitor.here.followNetworkChanges(); await model.monitor.here.refresh() } }
+        .onChange(of: model.monitor.myLocation) { _, _ in model.monitor.here.refresh() }
+        .onAppear { model.monitor.here.refresh() }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { model.monitor.myLocation = $0 } }
     }
 
@@ -212,8 +210,8 @@ struct GeoMapView: View {
             model.monitor.myLocation = AppSettings.ManualLocation(latitude: c.latitude, longitude: c.longitude, name: String(format: "%.2f, %.2f", c.latitude, c.longitude))
         }
         Button("Search for My Location…") { searchingPlace = true }
-        Button("Find My Location Automatically") { model.monitor.myLocation = nil; Task { await model.monitor.here.refresh() } }
-            .help("Where the internet sees this Mac: this network's public address in the built-in location database. A VPN moves it.")
+        Button("Use the Time Zone") { model.monitor.myLocation = nil; model.monitor.here.refresh() }
+            .help("Places this Mac in the city of its time zone. Nothing is looked up on the network.")
     }
 
     /// Places without coordinates (Local Network, Unknown Location) and Private Relay, as pills that select like a pin.
@@ -451,7 +449,7 @@ struct GeoMapView: View {
     }
 
     /// My Location: a round dark-blue pin with a laptop and a light ring, without a caption, as in the reference. Where it
-    /// was found (this network's public address, or the time zone) is in the tooltip; setting it by hand is in the map menu.
+    /// was found (set by hand, or the time zone) is in the tooltip; setting it by hand is in the map menu.
     private var myPin: some View {
         Image(systemName: "laptopcomputer").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
             .frame(width: 36, height: 36).background(Color(red: 0.16, green: 0.25, blue: 0.40), in: Circle())

@@ -255,7 +255,7 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         var json: [String: Any] = ["providerTeam": "A1B2C3D4E5", "providerBundleIdentifier": "local.openconnection.provider", "agentTeam": "A1B2C3D4E5", "agentBundleIdentifier": "local.openconnection.agent",
                                    "providerMachService": "local.openconnection.provider", "agentMachService": "local.openconnection.agent",
                                    "configurationPath": folder.appendingPathComponent("configuration.enc").path, "historyPath": folder.appendingPathComponent("history.enc").path,
-                                   "keychainAccount": "master-v1", "keyIdentifier": "configuration-v1", "historySaveIntervalSeconds": 30]
+                                   "keychainAccount": "master-v1", "keyIdentifier": "configuration-v1", "historySaveIntervalSeconds": 30, "geoUpdatesEnabled": true]
         if let seed { let url = folder.appendingPathComponent("seed.ocgeo"); try seed.write(to: url); json["geoSeedPath"] = url.path }
         extra?(&json)
         let settings = try JSONDecoder().decode(DaemonSettings.self, from: JSONSerialization.data(withJSONObject: json))
@@ -361,6 +361,10 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         let frozen = try await host(seed: try GeoFixture.database(), extra: { $0["geoUpdatesEnabled"] = false })
         defer { Task { try? await frozen.runtime.stop() }; try? FileManager.default.removeItem(at: frozen.folder) }
         XCTAssertNotNil(frozen.runtime.geo); XCTAssertNil(frozen.runtime.geoUpdates, "no scheduler: the download host is never contacted")
+
+        let unset = try await host(seed: try GeoFixture.database(), extra: { $0.removeValue(forKey: "geoUpdatesEnabled") })
+        defer { Task { try? await unset.runtime.stop() }; try? FileManager.default.removeItem(at: unset.folder) }
+        XCTAssertNotNil(unset.runtime.geo); XCTAssertNil(unset.runtime.geoUpdates, "updates are off unless the settings turn them on")
     }
 
     func testDNSTelemetryFlowsFromTheProviderRoleToAgentsThroughTheHost() async throws {

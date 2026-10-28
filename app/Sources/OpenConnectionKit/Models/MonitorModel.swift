@@ -271,7 +271,7 @@ public enum MonitorAggregator {
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
     public let geo = GeoMapModel()
-    /// Where this Mac is, for the map (Location Services, the network's address, or the time zone; a place set by hand wins).
+    /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
     public var search = ""
     public var pendingHide: MonitorRow?
