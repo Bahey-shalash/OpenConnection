@@ -49,9 +49,21 @@ public enum FeedBuilder {
         return k
     }
 
+    /// Creates a new key file (mode 0600). Refuses to replace an existing file: shipped apps pin the old public key.
     public static func writePrivateKey(_ key: Curve25519.Signing.PrivateKey, to url: URL) throws {
-        let ok = FileManager.default.createFile(atPath: url.path, contents: Data((key.rawRepresentation.base64EncodedString() + "\n").utf8),
-                                                attributes: [.posixPermissions: 0o600])
-        guard ok else { throw UpdateError.malformedFeed("cannot create \(url.path) (exists?)") }
+        let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else {
+            let code = errno
+            let reason = code == EEXIST ? "the file already exists; refusing to replace a signing key" : String(cString: strerror(code))
+            throw UpdateError.malformedFeed("cannot create \(url.path): \(reason)")
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: Data((key.rawRepresentation.base64EncodedString() + "\n").utf8))
+            try handle.close()
+        } catch {
+            try? FileManager.default.removeItem(at: url)   // only the file created above
+            throw UpdateError.malformedFeed("cannot write \(url.path): \(error)")
+        }
     }
 }
