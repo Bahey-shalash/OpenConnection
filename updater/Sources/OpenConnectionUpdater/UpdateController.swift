@@ -73,7 +73,8 @@ public final class UpdateController {
 
     /// - Parameter force: a user-initiated check ignores the interval and the skipped list.
     public func checkForUpdate(force: Bool = false) async throws -> CheckResult {
-        var prefs = store.load()
+        // An unreadable state file stops the check: starting from defaults would forget the newest feed date.
+        var prefs = try store.loadOrThrow()
         if !force, !prefs.isCheckDue(now: now()) { return .notDue }
         do {
             let data = try await client.fetchFeed(configuration.feedURL)
@@ -81,7 +82,7 @@ public final class UpdateController {
             if let newest = prefs.newestFeedDate, cast.generatedAt < newest { throw UpdateError.staleFeed }
             prefs.newestFeedDate = cast.generatedAt
             prefs.lastCheck = now(); prefs.lastCheckFailed = false
-            store.save(prefs)
+            try store.saveOrThrow(prefs)   // the newer feed date must be on disk before its offer is used
             if let item = select(from: cast, prefs: prefs, ignoreSkipped: force) { return .available(item) }
             return .upToDate
         } catch {

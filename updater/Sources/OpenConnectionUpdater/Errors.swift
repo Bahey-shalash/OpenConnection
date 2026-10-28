@@ -22,6 +22,8 @@ public enum UpdateError: Error, Equatable, CustomStringConvertible {
     case installFailed(String)
     case rolledBack(String)
     case noPreviousVersion
+    case preferencesUnreadable(String)
+    case preferencesUnwritable(String)
 
     public var description: String {
         switch self {
@@ -45,6 +47,8 @@ public enum UpdateError: Error, Equatable, CustomStringConvertible {
         case .installFailed(let m): return "install failed: \(m)"
         case .rolledBack(let m): return "install failed and was rolled back: \(m)"
         case .noPreviousVersion: return "no previous version is kept"
+        case .preferencesUnreadable(let m): return "update state cannot be read, so older feeds cannot be told apart (\(m))"
+        case .preferencesUnwritable(let m): return "update state cannot be saved (\(m))"
         }
     }
 }
