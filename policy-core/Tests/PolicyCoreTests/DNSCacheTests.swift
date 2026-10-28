@@ -215,4 +215,31 @@ final class DNSCacheTests: XCTestCase {
         let cleared = try await cache.names(for: "203.0.113.1", scope: owner, at: now.addingTimeInterval(1))
         XCTAssertTrue(cleared.isEmpty)
     }
+
+    /// Pins invariants.md N27: the default bounds are a 10 s query lifetime, a positive TTL cap of 86,400 s and 1,024 pending queries.
+    func testDefaultBoundsAreTenSecondsOneDayAndAThousandPendingQueries() async throws {
+        let owner = try scope()
+        let server = try resolver()
+        let capped = try DNSHostnameCache()
+        let response = DNSFixture.response(answers: [.init(owner: "app.example", ttl: 200_000, value: .a([203, 0, 113, 1]))])
+        _ = try await observe(capped, response: response, scope: owner, at: now)
+        let names = try await capped.names(for: "203.0.113.1", scope: owner, at: now)
+        XCTAssertEqual(names.first?.expiresAt, now.addingTimeInterval(86_400))
+
+        let timed = try DNSHostnameCache()
+        let late = try await timed.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now)
+        do {
+            _ = try await timed.observeResponse(DNSFixture.response(), for: late, scope: owner, resolver: server, at: now.addingTimeInterval(10))
+            XCTFail("a response 10 s after the query is too late")
+        } catch DNSCacheError.expiredQuery {}
+        let inTime = try await timed.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now)
+        _ = try await timed.observeResponse(response, for: inTime, scope: owner, resolver: server, at: now.addingTimeInterval(9.9))
+
+        let full = try DNSHostnameCache()
+        for _ in 0..<1024 { _ = try await full.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now) }
+        do {
+            _ = try await full.registerQuery(DNSFixture.query(), scope: owner, resolver: server, at: now)
+            XCTFail("the 1,025th pending query is refused")
+        } catch DNSCacheError.pendingCapacity {}
+    }
 }

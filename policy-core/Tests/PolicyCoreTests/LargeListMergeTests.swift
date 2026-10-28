@@ -54,4 +54,30 @@ final class LargeListMergeTests: XCTestCase {
             }
         }
     }
+
+    /// Pins invariants.md K02 and M16 (BUG-CORE-01, fixed in wave 0): a 100,000-rule list merges into a 100,000-rule group with each
+    /// strategy in linear time, keeping the strategy semantics.
+    func testMergingOneHundredThousandRulesWithEachStrategyStaysLinear() throws {
+        let existing = (0..<100_000).map { domainRule("old-\($0)", "host\($0).example") }
+        let incoming = (50_000..<150_000).map { domainRule("new-\($0)", "host\($0).example") }
+        let base = policy(existing)
+        for strategy in [RuleImportStrategy.retainExisting, .preferImported, .replaceGroup] {
+            let start = Date()
+            let merged = try RuleImporter.merge(incoming, into: base, groupID: "list", strategy: strategy)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 60, "\(strategy)")
+            switch strategy {
+            case .retainExisting:
+                XCTAssertEqual(merged.rules.count, 150_000)
+                XCTAssertEqual(merged.rules[75_000].id, "old-75000")
+                XCTAssertEqual(merged.rules.last?.id, "new-149999")
+            case .preferImported:
+                XCTAssertEqual(merged.rules.count, 150_000)
+                XCTAssertEqual(merged.rules[49_999].id, "old-49999")
+                XCTAssertEqual(merged.rules[50_000].id, "new-50000")
+            case .replaceGroup:
+                XCTAssertEqual(merged.rules.count, 100_000)
+                XCTAssertEqual(merged.rules.first?.id, "new-50000")
+            }
+        }
+    }
 }

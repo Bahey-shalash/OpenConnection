@@ -1,0 +1,98 @@
+{
+  "group" : {
+    "descriptionText" : "A published blocklist in the short form.",
+    "enabled" : true,
+    "id" : "trackers",
+    "isBlocklist" : true,
+    "name" : "Trackers"
+  },
+  "report" : {
+    "findings" : [
+      {
+        "kind" : "duplicate",
+        "message" : "1 repeated entry ignored",
+        "path" : "denied-remote-domains",
+        "ruleSkipped" : false
+      },
+      {
+        "kind" : "extensionSyntax",
+        "message" : "1 CIDR entry accepted although the documentation describes only single addresses and dash ranges; stored as inclusive ranges",
+        "path" : "denied-remote-addresses",
+        "ruleSkipped" : false
+      }
+    ],
+    "importedRuleCount" : 6,
+    "skippedRuleCount" : 0,
+    "sourceRuleCount" : 6
+  },
+  "rules" : [
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "ads.example"
+      },
+      "groupID" : "trackers",
+      "id" : "lsrules-c5812b11334abb6ad7507c6eae611813",
+      "notes" : "Listed by Trackers: ads.example",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "tracker.example"
+      },
+      "groupID" : "trackers",
+      "id" : "lsrules-e2df5b7f00af32bedf5889097d8bdf65",
+      "notes" : "Listed by Trackers: tracker.example",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "host",
+        "value" : "telemetry.vendor.example"
+      },
+      "groupID" : "trackers",
+      "id" : "lsrules-03a29b487e15884e8517c3d4ff917594",
+      "notes" : "Listed by Trackers: telemetry.vendor.example",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "values" : [
+          "198.51.100.0-198.51.100.255"
+        ]
+      },
+      "groupID" : "trackers",
+      "id" : "lsrules-64686658d882ffca29dae01c4fb4318f",
+      "notes" : "Listed by Trackers: 198.51.100.0-198.51.100.255",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "value" : "203.0.113.5"
+      },
+      "groupID" : "trackers",
+      "id" : "lsrules-8f096ce7befa54e505a668c2ccfcb08c",
+      "notes" : "Listed by Trackers: 203.0.113.5",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "value" : "2001:db8:1::5"
+      },
+      "groupID" : "trackers",
+      "id" : "lsrules-153dc782389ba51002574b1066f137af",
+      "notes" : "Listed by Trackers: 2001:db8:1::5",
+      "priority" : 0
+    }
+  ]
+}

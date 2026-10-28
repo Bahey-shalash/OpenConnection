@@ -1,0 +1,384 @@
+{
+  "configuration" : {
+    "policy" : {
+      "groups" : [
+        {
+          "disabledDomains" : [
+            "ok-ads.example"
+          ],
+          "enabled" : true,
+          "id" : "bl",
+          "isBlocklist" : true,
+          "name" : "Ads"
+        },
+        {
+          "descriptionText" : "Hand-made",
+          "enabled" : true,
+          "id" : "g-user",
+          "isBlocklist" : false,
+          "name" : "My rules"
+        }
+      ],
+      "mode" : "interactive",
+      "rules" : [
+        {
+          "action" : "allow",
+          "destination" : {
+            "kind" : "domain",
+            "values" : [
+              "apple.com",
+              "icloud.com"
+            ]
+          },
+          "direction" : "outgoing",
+          "groupID" : "g-user",
+          "id" : "lsbackup-11a3c52f3d89063866c808d0183061b6",
+          "notes" : "browser",
+          "ports" : [
+            {
+              "lower" : 80,
+              "upper" : 80
+            },
+            {
+              "lower" : 443,
+              "upper" : 443
+            }
+          ],
+          "priority" : 0,
+          "process" : {
+            "identifyingProperty" : "/Applications/Safari.app/Contents/MacOS/Safari",
+            "path" : "/Applications/Safari.app/Contents/MacOS/Safari"
+          },
+          "transport" : "tcp"
+        },
+        {
+          "action" : "deny",
+          "destination" : {
+            "kind" : "localNetwork"
+          },
+          "direction" : "incoming",
+          "enabled" : false,
+          "helper" : {
+            "identifyingProperty" : "/usr/bin/helper",
+            "path" : "/usr/bin/helper"
+          },
+          "id" : "lsbackup-85e1f01ad615b6da40d50c155bf3e0f7",
+          "priority" : 1,
+          "process" : {
+            "identifyingProperty" : "identifier.ABCDE12345/org.example.tool"
+          },
+          "userID" : 501
+        },
+        {
+          "action" : "ask",
+          "destination" : {
+            "kind" : "host",
+            "value" : "tracker.example"
+          },
+          "direction" : "outgoing",
+          "id" : "lsbackup-59eb76d8b40b7e2d3e216358411f06fb",
+          "lifetime" : {
+            "deadline" : "2999-01-01T00:00:00Z",
+            "kind" : "untilDate"
+          },
+          "priority" : 0
+        },
+        {
+          "action" : "allow",
+          "destination" : {
+            "kind" : "ip",
+            "values" : [
+              "10.0.0.1-10.0.0.9",
+              "192.0.2.1"
+            ]
+          },
+          "id" : "lsbackup-a5901653213f93bbc25bb113ab5ed458",
+          "isApproved" : false,
+          "priority" : 0,
+          "profileID" : "p-home",
+          "transport" : "udp"
+        },
+        {
+          "action" : "allow",
+          "destination" : {
+            "kind" : "domain",
+            "value" : "example.com"
+          },
+          "direction" : "outgoing",
+          "id" : "lsbackup-f91c69b3aa63fa04be45022ad7d98997",
+          "notificationCondition" : "deniedOnly",
+          "presentation" : "notify",
+          "priority" : 0
+        },
+        {
+          "action" : "allow",
+          "destination" : {
+            "kind" : "any"
+          },
+          "direction" : "outgoing",
+          "id" : "lsbackup-1de76ea44210fc1910cb4e3edb69ffaa",
+          "priority" : 0,
+          "process" : {
+            "requireTrustedSignature" : true
+          }
+        },
+        {
+          "action" : "deny",
+          "destination" : {
+            "kind" : "domain",
+            "values" : [
+              "ads.example",
+              "ok-ads.example"
+            ]
+          },
+          "groupID" : "bl",
+          "id" : "lsbackup-76befc6ee32f81e4b0d6973f0da44741",
+          "priority" : 0
+        },
+        {
+          "action" : "deny",
+          "destination" : {
+            "kind" : "host",
+            "value" : "metrics.example"
+          },
+          "groupID" : "bl",
+          "id" : "lsbackup-17dfbbd714736bb282e95639bbdb0f48",
+          "priority" : 0
+        },
+        {
+          "action" : "deny",
+          "destination" : {
+            "kind" : "host",
+            "value" : "kept-id.example"
+          },
+          "direction" : "outgoing",
+          "id" : "user-chosen-id",
+          "priority" : 0
+        },
+        {
+          "action" : "deny",
+          "destination" : {
+            "kind" : "host",
+            "value" : "repeated-id.example"
+          },
+          "direction" : "outgoing",
+          "id" : "lsbackup-ec3678c050ec3340e8e7a5a8f4e67e86",
+          "priority" : 0
+        }
+      ]
+    },
+    "profiles" : [
+      {
+        "id" : "p-home",
+        "mode" : "interactive",
+        "name" : "Home",
+        "networks" : [
+          {
+            "wifiSSID" : "HomeNet"
+          }
+        ],
+        "priority" : 0
+      }
+    ]
+  },
+  "defaultProfileID" : "p-home",
+  "report" : {
+    "carriedRuleCount" : 10,
+    "findings" : [
+      {
+        "count" : 1,
+        "key" : "loadFromURL",
+        "kind" : "lossy",
+        "message" : "group state \"loadFromURL\" (online list, update or bookkeeping data) has no counterpart in the clone's group and was dropped",
+        "path" : "groups",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "updateInterval",
+        "kind" : "lossy",
+        "message" : "group state \"updateInterval\" (online list, update or bookkeeping data) has no counterpart in the clone's group and was dropped",
+        "path" : "groups",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "ruleGroupsToActivate",
+        "kind" : "lossy",
+        "message" : "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: a clone profile only selects the rules that name it",
+        "path" : "profiles",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "networkTriggers",
+        "kind" : "assumption",
+        "message" : "network trigger fields are not in the spec; read as profile plus interface, fingerprint, SSID and VPN host under several likely names",
+        "path" : "networkTriggers",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 10,
+        "key" : "creationDate",
+        "kind" : "metadata",
+        "message" : "creation and modification dates are not kept",
+        "path" : "rules[0]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 10,
+        "key" : "origin",
+        "kind" : "metadata",
+        "message" : "the rule origin is not kept",
+        "path" : "rules[0]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "lastUsed",
+        "kind" : "metadata",
+        "message" : "rule usage statistics (lastUsed, useCount) are not kept",
+        "path" : "rules[0]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "lifetime",
+        "kind" : "sweptTemporary",
+        "message" : "rule left out: lifetime 4 (untilLogout) is tied to a process, login session or boot that no longer exists; the vendor's start-up sweep removes it too",
+        "path" : "rules[3]",
+        "ruleSkipped" : true
+      },
+      {
+        "count" : 1,
+        "key" : "factoryID",
+        "kind" : "metadata",
+        "message" : "factory markers (factoryID, factoryHelpText) are not kept; factory rules were imported as ordinary rules",
+        "path" : "rules[4]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "protected",
+        "kind" : "metadata",
+        "message" : "the protected flag is not kept",
+        "path" : "rules[4]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "notificationActionCondition",
+        "kind" : "assumption",
+        "message" : "notificationActionCondition 1 and 2 were read as allowed only and denied only (the spec gives no values)",
+        "path" : "rules[5]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "customName",
+        "kind" : "lossy",
+        "message" : "the rule's custom name has no field in the clone and was dropped",
+        "path" : "rules[6]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "logging",
+        "kind" : "lossy",
+        "message" : "the per-rule logging setting (on/off) has no counterpart and was dropped",
+        "path" : "rules[6]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "overrideDueToCodeSignatureIssue",
+        "kind" : "lossy",
+        "message" : "the code-signature-issue override flag has no counterpart and was dropped",
+        "path" : "rules[6]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "hidden",
+        "kind" : "lossy",
+        "message" : "the \"hidden\" flag (rule not shown in the rule list) has no counterpart and was dropped",
+        "path" : "rules[6]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "remote",
+        "kind" : "unsupported",
+        "message" : "rule left out: a BPF target has no destination in the clone model",
+        "path" : "rules[7]",
+        "ruleSkipped" : true
+      },
+      {
+        "count" : 1,
+        "key" : "x-openconnection-id",
+        "kind" : "note",
+        "message" : "a repeated x-openconnection-id was replaced by a content-derived ID",
+        "path" : "rules[11]",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "globalDefaults",
+        "kind" : "note",
+        "message" : "2 global default key(s) are returned unchanged; the clone does not interpret vendor setting names",
+        "path" : "globalDefaults",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "blocklistStatistics",
+        "kind" : "lossy",
+        "message" : "blocklist usage statistics are not kept",
+        "path" : "blocklistStatistics",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "codeRequirements",
+        "kind" : "lossy",
+        "message" : "stored code requirements (application change protection data) have an unknown shape and are not kept",
+        "path" : "codeRequirements",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "lastSeenExecutableByCodeIdentifier",
+        "kind" : "lossy",
+        "message" : "last-seen executables are not kept",
+        "path" : "lastSeenExecutableByCodeIdentifier",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "developerTeamNames",
+        "kind" : "lossy",
+        "message" : "developer team names are not kept",
+        "path" : "developerTeamNames",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "knownNEs",
+        "kind" : "lossy",
+        "message" : "the list of known network extensions is not kept",
+        "path" : "knownNEs",
+        "ruleSkipped" : false
+      },
+      {
+        "count" : 1,
+        "key" : "factoryRuleSetVersion",
+        "kind" : "metadata",
+        "message" : "factory rule set version 42 is not kept (the clone has no factory rules)",
+        "path" : "factoryRuleSetVersion",
+        "ruleSkipped" : false
+      }
+    ],
+    "omittedRuleCount" : 2,
+    "sourceRuleCount" : 12
+  }
+}

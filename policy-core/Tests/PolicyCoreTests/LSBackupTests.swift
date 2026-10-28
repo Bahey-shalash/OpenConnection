@@ -664,4 +664,72 @@ final class LSBackupTests: XCTestCase {
         XCTAssertEqual(imported.configuration.policy.groups?.first?.isBlocklist, true)
         XCTAssertLessThan(Date().timeIntervalSince(start), 60)
     }
+
+    // MARK: Characterization (wave 2)
+
+    /// Pins invariants.md M03: each reason a rule is left out has its own finding, including action None, a protocol outside
+    /// 1...255, a numeric owner scope with no user ID and an address that is not acceptable.
+    func testEachLeftOutReasonHasItsOwnFinding() throws {
+        let text = """
+            {"bundleVersion": 8015, "rules": [
+              {"action": 0, "owner": 1, "remote": "any"},
+              {"action": "deny", "owner": 1, "remote": "any", "protocol": 300},
+              {"action": "deny", "owner": 2, "remote": "any"},
+              {"action": "deny", "owner": 1, "remote-addresses": ["300.1.2.3"]},
+              {"action": "deny", "owner": 1, "remote": "bpf"},
+              {"action": "deny", "owner": 1, "remote-hosts": ["kept.example"]}
+            ]}
+            """
+        let result = try LSBackup.import(data(text), options: LSBackupImportOptions(now: now))
+        XCTAssertEqual(result.configuration.policy.rules.compactMap(\.destination?.value), ["kept.example"])
+        let skipped = result.report.findings.filter(\.ruleSkipped)
+        XCTAssertEqual(skipped.map(\.count).reduce(0, +), 5, "\(skipped)")
+        for fragment in ["action None", "outside 1...255", "owner scope 2", "not an address or range", "BPF"] {
+            XCTAssertTrue(skipped.contains { $0.message.contains(fragment) }, "missing: \(fragment)\n\(skipped)")
+        }
+        XCTAssertTrue(skipped.allSatisfy(\.isLoss), "every left-out rule counts as loss")
+        XCTAssertEqual(result.report.omittedRuleCount, 5)
+    }
+
+    /// Pins invariants.md M04: of the vendor lifetimes 0 to 5 only Forever and a date that has not passed are restored; an expired
+    /// date and every rule bound to a process, login session or boot are reported as swept.
+    func testOnlyLiveLifetimesSurviveTheImport() throws {
+        let text = """
+            {"bundleVersion": 8015, "rules": [
+              {"action": "deny", "owner": 1, "remote-hosts": ["l0.example"], "lifetime": 0},
+              {"action": "deny", "owner": 1, "remote-hosts": ["l1.example"], "lifetime": 1},
+              {"action": "deny", "owner": 1, "remote-hosts": ["l2.example"], "lifetime": 2, "expiryDate": "\(Self.farFuture)"},
+              {"action": "deny", "owner": 1, "remote-hosts": ["l2-expired.example"], "lifetime": 2, "expiryDate": "2001-01-01T00:00:00Z"},
+              {"action": "deny", "owner": 1, "remote-hosts": ["l3.example"], "lifetime": 3},
+              {"action": "deny", "owner": 1, "remote-hosts": ["l4.example"], "lifetime": 4},
+              {"action": "deny", "owner": 1, "remote-hosts": ["l5.example"], "lifetime": 5}
+            ]}
+            """
+        let result = try LSBackup.import(data(text), options: LSBackupImportOptions(now: now))
+        let rules = result.configuration.policy.rules
+        XCTAssertEqual(rules.compactMap(\.destination?.value), ["l0.example", "l2.example"])
+        XCTAssertNil(rules[0].lifetime, "Forever is stored as no lifetime")
+        XCTAssertEqual(rules[1].lifetime?.kind, .untilDate)
+        XCTAssertEqual(rules[1].lifetime?.deadline, ISO8601DateFormatter().date(from: Self.farFuture))
+        let swept = result.report.findings(of: .sweptTemporary)
+        XCTAssertEqual(swept.map(\.count).reduce(0, +), 5, "\(swept)")
+        XCTAssertTrue(swept.allSatisfy(\.ruleSkipped))
+        for value in [1, 3, 4, 5] { XCTAssertTrue(swept.contains { $0.message.contains("lifetime \(value) (") }, "lifetime \(value)") }
+    }
+
+    /// Pins invariants.md K14 (BUG-CORE-04, not fixed): a group switched off for a profile is still off there after a lossless
+    /// export and restore.
+    func testGroupSwitchedOffForAProfileSurvivesALosslessRoundTrip() throws {
+        var entry = Rule(id: "telemetry", action: .deny, destination: Destination(.domain, "telemetry.example"))
+        entry.groupID = "list"
+        var list = RuleGroup(id: "list", isBlocklist: true, name: "Telemetry")
+        list.disabledInProfiles = ["work"]
+        let configuration = Configuration(policy: Policy(rules: [entry], groups: [list]), profiles: [Profile(id: "work", name: "Work")])
+        let exported = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: now, includeCloneExtensions: true))
+        let restored = try LSBackup.import(exported.data, options: LSBackupImportOptions(now: now))
+        XCTAssertEqual(restored.configuration.policy.rules.map(\.id), ["telemetry"])
+        XCTExpectFailure("BUG-CORE-04: disabledInProfiles is neither written nor reported by the exporters") {
+            XCTAssertEqual(restored.configuration.policy.groups?.first?.disabledInProfiles, ["work"])
+        }
+    }
 }

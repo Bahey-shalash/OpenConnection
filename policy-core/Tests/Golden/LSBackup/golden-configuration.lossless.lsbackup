@@ -1,0 +1,223 @@
+{
+  "bundleVersion" : 8015,
+  "codeRequirements" : {
+
+  },
+  "defaultProfile" : "home",
+  "developerTeamNames" : {
+
+  },
+  "disabledDomainsInLists" : [
+    "off.example"
+  ],
+  "disabledHostNamesInLists" : [
+    "off-host.example"
+  ],
+  "disabledIPAddressRangesInLists" : [
+    "203.0.113.0/24"
+  ],
+  "factoryRuleSetVersion" : 0,
+  "globalDefaults" : {
+
+  },
+  "groups" : {
+    "ads" : {
+      "isActive" : false,
+      "isBlocklist" : true,
+      "userProvidedDescription" : "Tracking list",
+      "userProvidedName" : "Ads"
+    },
+    "empty" : {
+      "isActive" : true,
+      "isBlocklist" : false
+    },
+    "mine" : {
+      "isActive" : true,
+      "isBlocklist" : false,
+      "userProvidedDescription" : "Hand made",
+      "userProvidedName" : "Mine"
+    }
+  },
+  "knownNEs" : [
+
+  ],
+  "lastSeenExecutableByCodeIdentifier" : {
+
+  },
+  "networkTriggers" : [
+    {
+      "interfaceName" : "en0",
+      "networkFingerprint" : "fp-1",
+      "profile" : "home",
+      "vpnRemoteHostname" : "vpn.example",
+      "wifiSSID" : "HomeNet"
+    },
+    {
+      "profile" : "home",
+      "wifiSSID" : "HomeNet-5G"
+    }
+  ],
+  "noProfilePseudoProfile" : {
+    "name" : "No Profile",
+    "x-openconnection-mode" : "silentDeny"
+  },
+  "profiles" : {
+    "home" : {
+      "name" : "Home",
+      "x-openconnection-mode" : "silentAllow",
+      "x-openconnection-priority" : 4
+    },
+    "work" : {
+      "name" : "Work",
+      "x-openconnection-mode" : "interactive",
+      "x-openconnection-priority" : 0
+    }
+  },
+  "rules" : [
+    {
+      "action" : "notify",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "notificationActionCondition" : 2,
+      "origin" : 0,
+      "owner" : 1,
+      "remote-hosts" : [
+        "a.example"
+      ],
+      "x-openconnection-id" : "r-notify"
+    },
+    {
+      "action" : "play-sound",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "notificationActionCondition" : 1,
+      "origin" : 0,
+      "owner" : 1,
+      "remote" : "multicast",
+      "x-openconnection-id" : "r-sound"
+    },
+    {
+      "action" : "hide-from-monitor",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "remote" : "bonjour",
+      "x-openconnection-id" : "r-hide"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "incoming",
+      "lifetime" : 1,
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "protocol" : "47",
+      "remote-addresses" : [
+        "192.0.2.1"
+      ],
+      "x-openconnection-id" : "r-quit"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "lifetime" : 4,
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "protocol" : "icmp",
+      "remote" : "local-net",
+      "x-openconnection-id" : "r-logout"
+    },
+    {
+      "action" : "allow",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "lifetime" : 3,
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "remote" : "broadcast",
+      "x-openconnection-id" : "r-login"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "process" : "identifier.ABCDE12345/org.example.tool",
+      "remote" : "any",
+      "x-openconnection-id" : "r-forever"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "group" : "ads",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "remote-domains" : [
+        "ads.example"
+      ],
+      "x-openconnection-id" : "bl-ads"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "group" : "ads",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "remote-hosts" : [
+        "metrics.example"
+      ],
+      "x-openconnection-id" : "bl-host"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "group" : "ads",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "remote-addresses" : [
+        "198.51.100.0-198.51.100.255"
+      ],
+      "x-openconnection-id" : "bl-range"
+    },
+    {
+      "action" : "deny",
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "direction" : "both",
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "origin" : 0,
+      "owner" : 1,
+      "remote" : "any",
+      "x-openconnection-id" : "r-min"
+    }
+  ],
+  "users" : [
+
+  ],
+  "x-openconnection" : {
+    "broadcastAddresses" : [
+      "192.168.1.255"
+    ],
+    "filterEnabled" : true,
+    "format" : 1,
+    "localNetworkAddresses" : [
+      "100.64.0.0/10"
+    ],
+    "mode" : "silentDeny"
+  }
+}

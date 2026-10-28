@@ -1,0 +1,87 @@
+{
+  "carriedRuleCount" : 11,
+  "findings" : [
+    {
+      "count" : 1,
+      "key" : "name",
+      "kind" : "note",
+      "message" : "the group has no name; none is written (the dictionary key is the group ID)",
+      "path" : "group empty",
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 1,
+      "key" : "networkTriggers",
+      "kind" : "assumption",
+      "message" : "the inner fields of a network trigger are not in the spec; written as the profile ID plus the four network conditions (a guess)",
+      "path" : "networkTriggers",
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 1,
+      "key" : "process",
+      "kind" : "omittedRule",
+      "message" : "rule left out: the trusted-signature requirement can only be stated for an allow rule that matches any process",
+      "path" : "rule r-full",
+      "ruleSkipped" : true
+    },
+    {
+      "count" : 1,
+      "key" : "bpfTarget",
+      "kind" : "omittedRule",
+      "message" : "rule left out: the BPF expression has no key in the spec",
+      "path" : "rule r-bpf",
+      "ruleSkipped" : true
+    },
+    {
+      "count" : 4,
+      "key" : "lifetime",
+      "kind" : "lossy",
+      "message" : "a rule tied to a process, login session or boot is written without its token; the vendor's start-up sweep removes such rules, and this codec's import does too",
+      "path" : "rule r-quit",
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 2,
+      "key" : "destination",
+      "kind" : "normalized",
+      "message" : "a CIDR block was written as an inclusive address range",
+      "path" : "rule r-boot",
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 1,
+      "key" : "priority",
+      "kind" : "omittedRule",
+      "message" : "rule left out: priority -1 is outside the vendor range 0...4",
+      "path" : "rule r-boot",
+      "ruleSkipped" : true
+    },
+    {
+      "count" : 1,
+      "key" : "lifetime",
+      "kind" : "omittedRule",
+      "message" : "rule left out: the clone-only \"once\" lifetime has no vendor value (the vendor's Once creates no rule)",
+      "path" : "rule r-once",
+      "ruleSkipped" : true
+    },
+    {
+      "count" : 1,
+      "key" : "creationDate",
+      "kind" : "metadata",
+      "message" : "creation and modification dates are not kept by the clone; every rule was given the export date",
+      "path" : "rules",
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 1,
+      "key" : "owner",
+      "kind" : "assumption",
+      "message" : "owner scope 1 is written for rules that belong to every user (a guess: the spec gives only the write condition)",
+      "path" : "rules",
+      "ruleSkipped" : false
+    }
+  ],
+  "omittedRuleCount" : 4,
+  "sourceRuleCount" : 15
+}

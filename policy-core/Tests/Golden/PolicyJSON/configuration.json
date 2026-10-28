@@ -1,0 +1,280 @@
+{
+  "policy" : {
+    "broadcastAddresses" : [
+      "192.168.1.255"
+    ],
+    "filterEnabled" : true,
+    "groups" : [
+      {
+        "descriptionText" : "Hand made",
+        "disabledInProfiles" : [
+          "work"
+        ],
+        "enabled" : true,
+        "id" : "mine",
+        "isBlocklist" : false,
+        "name" : "Mine"
+      },
+      {
+        "descriptionText" : "Tracking list",
+        "disabledDomains" : [
+          "off.example"
+        ],
+        "disabledHosts" : [
+          "off-host.example"
+        ],
+        "disabledIPRanges" : [
+          "203.0.113.0/24"
+        ],
+        "enabled" : false,
+        "id" : "ads",
+        "isBlocklist" : true,
+        "name" : "Ads"
+      },
+      {
+        "enabled" : true,
+        "id" : "empty",
+        "isBlocklist" : false
+      }
+    ],
+    "localNetworkAddresses" : [
+      "100.64.0.0/10"
+    ],
+    "mode" : "silentDeny",
+    "rules" : [
+      {
+        "action" : "allow",
+        "destination" : {
+          "kind" : "domain",
+          "values" : [
+            "example.com",
+            "example.org"
+          ]
+        },
+        "direction" : "outgoing",
+        "enabled" : true,
+        "groupID" : "mine",
+        "helper" : {
+          "codeIdentifier" : "org.example.helper",
+          "teamIdentifier" : "ABCDE12345"
+        },
+        "hideFromMonitor" : true,
+        "id" : "r-full",
+        "isApproved" : false,
+        "lifetime" : {
+          "deadline" : "2030-03-17T17:46:40Z",
+          "kind" : "untilDate"
+        },
+        "notes" : "Web / API, café",
+        "notify" : false,
+        "playSound" : true,
+        "ports" : [
+          {
+            "lower" : 443,
+            "upper" : 443
+          },
+          {
+            "lower" : 8000,
+            "upper" : 8100
+          }
+        ],
+        "priority" : 1,
+        "process" : {
+          "identifyingProperty" : "/Applications/Example.app/Contents/MacOS/Example",
+          "path" : "/Applications/Example.app/Contents/MacOS/Example",
+          "requireTrustedSignature" : true
+        },
+        "profileID" : "home",
+        "protocolNumber" : 6,
+        "requiresLocalIdentityBaseline" : true,
+        "transport" : "tcp",
+        "userID" : 501
+      },
+      {
+        "action" : "allow",
+        "destination" : {
+          "kind" : "host",
+          "value" : "a.example"
+        },
+        "id" : "r-notify",
+        "notificationCondition" : "deniedOnly",
+        "presentation" : "notify",
+        "priority" : 0
+      },
+      {
+        "action" : "allow",
+        "destination" : {
+          "kind" : "multicast"
+        },
+        "id" : "r-sound",
+        "notificationCondition" : "allowedOnly",
+        "presentation" : "playSound",
+        "priority" : 0
+      },
+      {
+        "action" : "allow",
+        "destination" : {
+          "kind" : "bonjour"
+        },
+        "id" : "r-hide",
+        "presentation" : "hideFromMonitor",
+        "priority" : 0
+      },
+      {
+        "action" : "deny",
+        "bpfTarget" : true,
+        "id" : "r-bpf",
+        "priority" : 0
+      },
+      {
+        "action" : "deny",
+        "destination" : {
+          "kind" : "ip",
+          "value" : "192.0.2.1"
+        },
+        "direction" : "incoming",
+        "id" : "r-quit",
+        "lifetime" : {
+          "kind" : "untilProcessExit",
+          "token" : "audit-token:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="
+        },
+        "priority" : 0,
+        "protocolNumber" : 47,
+        "transport" : "other"
+      },
+      {
+        "action" : "ask",
+        "destination" : {
+          "kind" : "cidr",
+          "value" : "10.0.0.0/8"
+        },
+        "id" : "r-boot",
+        "lifetime" : {
+          "kind" : "untilRestart",
+          "token" : "boot:1790000000.250000"
+        },
+        "priority" : -1,
+        "transport" : "udp"
+      },
+      {
+        "action" : "deny",
+        "destination" : {
+          "kind" : "localNetwork"
+        },
+        "id" : "r-logout",
+        "lifetime" : {
+          "kind" : "untilLogout",
+          "token" : "audit-session:100001"
+        },
+        "priority" : 0,
+        "transport" : "icmp"
+      },
+      {
+        "action" : "allow",
+        "destination" : {
+          "kind" : "broadcast"
+        },
+        "id" : "r-login",
+        "lifetime" : {
+          "kind" : "untilLogin",
+          "token" : "audit-session:100001"
+        },
+        "priority" : 0
+      },
+      {
+        "action" : "allow",
+        "destination" : {
+          "kind" : "ip",
+          "values" : [
+            "192.0.2.10-192.0.2.20",
+            "2001:db8::1"
+          ]
+        },
+        "id" : "r-once",
+        "lifetime" : {
+          "kind" : "once"
+        },
+        "priority" : 0
+      },
+      {
+        "action" : "deny",
+        "destination" : {
+          "kind" : "any"
+        },
+        "id" : "r-forever",
+        "lifetime" : {
+          "kind" : "forever"
+        },
+        "priority" : 0,
+        "process" : {
+          "codeIdentifier" : "org.example.tool",
+          "identifyingProperty" : "identifier.ABCDE12345/org.example.tool",
+          "teamIdentifier" : "ABCDE12345"
+        }
+      },
+      {
+        "action" : "deny",
+        "destination" : {
+          "kind" : "domain",
+          "value" : "ads.example"
+        },
+        "groupID" : "ads",
+        "id" : "bl-ads",
+        "priority" : 0
+      },
+      {
+        "action" : "deny",
+        "destination" : {
+          "kind" : "host",
+          "value" : "metrics.example"
+        },
+        "groupID" : "ads",
+        "id" : "bl-host",
+        "priority" : 0
+      },
+      {
+        "action" : "deny",
+        "destination" : {
+          "kind" : "cidr",
+          "value" : "198.51.100.0/24"
+        },
+        "groupID" : "ads",
+        "id" : "bl-range",
+        "priority" : 0
+      },
+      {
+        "action" : "deny",
+        "id" : "r-min",
+        "priority" : 0
+      }
+    ]
+  },
+  "profiles" : [
+    {
+      "id" : "home",
+      "mode" : "silentAllow",
+      "name" : "Home",
+      "networks" : [
+        {
+          "interfaceName" : "en0",
+          "networkFingerprint" : "fp-1",
+          "vpnRemoteHostname" : "vpn.example",
+          "wifiSSID" : "HomeNet"
+        },
+        {
+          "wifiSSID" : "HomeNet-5G"
+        }
+      ],
+      "priority" : 4
+    },
+    {
+      "id" : "work",
+      "mode" : "interactive",
+      "name" : "Work",
+      "networks" : [
+
+      ],
+      "priority" : 0
+    }
+  ]
+}

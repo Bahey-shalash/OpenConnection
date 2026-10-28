@@ -178,4 +178,26 @@ final class PolicyEngineTests: XCTestCase {
         var engine = try PolicyEngine(policy: decoded)
         XCTAssertEqual(engine.evaluate(flow()).ruleID, "portable")
     }
+
+    /// Pins invariants.md K25 (BUG-CORE-05, not fixed): an IPv4-mapped IPv6 remote address matches IPv4 rules and address sets
+    /// exactly as the dotted address does.
+    func testIPv4MappedIPv6AddressMatchesLikeTheDottedAddress() throws {
+        func action(_ rule: Rule, _ address: String) throws -> Action {
+            var engine = try PolicyEngine(policy: Policy(rules: [rule]))
+            return engine.evaluate(flow(address)).action
+        }
+        let cases: [(Rule, String, Action)] = [
+            (Rule(id: "ip", action: .deny, destination: Destination(.ip, "203.0.113.5")), "203.0.113.5", .deny),
+            (Rule(id: "cidr", action: .deny, destination: Destination(.cidr, "203.0.113.0/24")), "203.0.113.5", .deny),
+            (Rule(id: "local", action: .allow, destination: Destination(.localNetwork)), "192.168.1.5", .allow),
+            (Rule(id: "multicast", action: .deny, destination: Destination(.multicast)), "239.1.2.3", .deny),
+            (Rule(id: "bonjour", action: .allow, destination: Destination(.bonjour)), "169.254.10.1", .allow)
+        ]
+        for (rule, dotted, expected) in cases {
+            XCTAssertEqual(try action(rule, dotted), expected, "\(rule.id) with the dotted address")
+            XCTExpectFailure("BUG-CORE-05: an IPv4-mapped IPv6 address never matches IPv4 rules or address sets") {
+                XCTAssertEqual(try? action(rule, "::ffff:" + dotted), expected, "\(rule.id) with the mapped address")
+            }
+        }
+    }
 }

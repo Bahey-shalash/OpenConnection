@@ -1,0 +1,298 @@
+{
+  "group" : {
+    "descriptionText" : "One of every documented key, in non-canonical spellings.",
+    "enabled" : true,
+    "id" : "everything",
+    "isBlocklist" : false,
+    "name" : "Everything"
+  },
+  "report" : {
+    "findings" : [
+      {
+        "key" : "remote-hosts",
+        "kind" : "normalized",
+        "message" : "names stored lowercase without trailing dot, sorted",
+        "path" : "rules[0].remote-hosts",
+        "ruleSkipped" : false
+      },
+      {
+        "key" : "ports",
+        "kind" : "normalized",
+        "message" : "\"443, 80, 20-30\" stored as \"20-30, 80, 443\" (sorted, overlaps merged)",
+        "path" : "rules[0].ports",
+        "ruleSkipped" : false
+      },
+      {
+        "key" : "remote-addresses",
+        "kind" : "extensionSyntax",
+        "message" : "CIDR notation is not described by the documentation; accepted and stored as an inclusive range",
+        "path" : "rules[2].remote-addresses",
+        "ruleSkipped" : false
+      },
+      {
+        "key" : "remote-addresses",
+        "kind" : "normalized",
+        "message" : "\"10.0.0.0/8, 192.168.0.1-192.168.0.9, 2001:db8::/32\" stored as \"10.0.0.0-10.255.255.255, 192.168.0.1-192.168.0.9, 2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\" (ordered, overlapping and adjacent ranges merged)",
+        "path" : "rules[2].remote-addresses",
+        "ruleSkipped" : false
+      },
+      {
+        "kind" : "extensionSyntax",
+        "message" : "1 CIDR entry accepted although the documentation describes only single addresses and dash ranges; stored as inclusive ranges",
+        "path" : "denied-remote-addresses",
+        "ruleSkipped" : false
+      },
+      {
+        "kind" : "note",
+        "message" : "hostname and domain rules match only outgoing connections, because the remote name of an incoming connection is not known reliably; this incoming rule can never match",
+        "path" : "rules[10]",
+        "ruleSkipped" : false
+      }
+    ],
+    "importedRuleCount" : 17,
+    "skippedRuleCount" : 0,
+    "sourceRuleCount" : 17
+  },
+  "rules" : [
+    {
+      "action" : "allow",
+      "destination" : {
+        "kind" : "host",
+        "values" : [
+          "a.example",
+          "b.example"
+        ]
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "helper" : {
+        "identifyingProperty" : "/sbin/ping",
+        "path" : "/sbin/ping"
+      },
+      "id" : "lsrules-21b2312eaa496134f475d8c4735251a4",
+      "notes" : "first",
+      "ports" : [
+        {
+          "lower" : 20,
+          "upper" : 30
+        },
+        {
+          "lower" : 80,
+          "upper" : 80
+        },
+        {
+          "lower" : 443,
+          "upper" : 443
+        }
+      ],
+      "priority" : 1,
+      "process" : {
+        "identifyingProperty" : "/Applications/Safari.app/Contents/MacOS/Safari",
+        "path" : "/Applications/Safari.app/Contents/MacOS/Safari"
+      },
+      "transport" : "tcp"
+    },
+    {
+      "action" : "allow",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "obdev.at"
+      },
+      "direction" : "outgoing",
+      "enabled" : false,
+      "groupID" : "everything",
+      "id" : "lsrules-e77fe832e271c383f577c9b80318005c",
+      "priority" : 0,
+      "process" : {
+        "identifyingProperty" : "identifier.MLZF7K7B5R/at.obdev.littlesnitch"
+      }
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "values" : [
+          "10.0.0.0-10.255.255.255",
+          "192.168.0.1-192.168.0.9",
+          "2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
+        ]
+      },
+      "direction" : "incoming",
+      "groupID" : "everything",
+      "id" : "lsrules-f27527a94a476c255699a8d561c477ae",
+      "priority" : 0,
+      "protocolNumber" : 47,
+      "transport" : "other"
+    },
+    {
+      "action" : "allow",
+      "destination" : {
+        "kind" : "localNetwork"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-a05a9b77b05ecc021b67eceda25d6c3c",
+      "priority" : 0
+    },
+    {
+      "action" : "ask",
+      "destination" : {
+        "kind" : "multicast"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-8a905081cbf4bcc09f1024cddd4ed911",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "broadcast"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-d4b38307980f40d06be1b8a81a672663",
+      "ports" : [
+        {
+          "lower" : 67,
+          "upper" : 68
+        }
+      ],
+      "priority" : 0,
+      "transport" : "udp"
+    },
+    {
+      "action" : "allow",
+      "destination" : {
+        "kind" : "bonjour"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "helper" : {
+        "identifyingProperty" : "identifier.APPLE/com.apple.curl"
+      },
+      "id" : "lsrules-4f03ff931ff7f790a8125a8194022fc8",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "any"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-529a2e7a85f375350073ccaa64b59997",
+      "notes" : "%REMOTE% stays literal here",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "ads.example"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-5b2add95d7d84ad24f003b4d21b3b657",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "value" : "203.0.113.77"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-946a35c80fa1c156c46381221bf276c8",
+      "priority" : 0,
+      "transport" : "icmp"
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "incoming.example"
+      },
+      "direction" : "incoming",
+      "groupID" : "everything",
+      "id" : "lsrules-373759fb2dce63b3655fb19d61033584",
+      "priority" : 0
+    },
+    {
+      "action" : "allow",
+      "destination" : {
+        "kind" : "host",
+        "value" : "proto.example"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-561002db6c86ad6c27cc480155d62f14",
+      "priority" : 0,
+      "protocolNumber" : 132,
+      "transport" : "other"
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "metrics.example"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-b64662c6d55364e9f47d92a18b3268ec",
+      "notes" : "Blocked by Everything: metrics.example",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "domain",
+        "value" : "tracker.example"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-23153dc6ef041e4207260942f7b91d96",
+      "notes" : "Blocked by Everything: tracker.example",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "host",
+        "value" : "telemetry.vendor.example"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-4f228a256f0164388c342195809a6cad",
+      "notes" : "Blocked by Everything: telemetry.vendor.example",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "values" : [
+          "198.51.100.0-198.51.100.255"
+        ]
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-50af8ed2fb9927bd71739355a7548852",
+      "notes" : "Blocked by Everything: 198.51.100.0-198.51.100.255",
+      "priority" : 0
+    },
+    {
+      "action" : "deny",
+      "destination" : {
+        "kind" : "ip",
+        "value" : "2001:db8:1::5"
+      },
+      "direction" : "outgoing",
+      "groupID" : "everything",
+      "id" : "lsrules-00254bc68cc26ea6e80fff976e44f7fc",
+      "notes" : "Blocked by Everything: 2001:db8:1::5",
+      "priority" : 0
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Trackers",
+  "description": "A published blocklist in the short form.",
+  "denied-remote-domains": ["tracker.example", "Ads.Example", "tracker.example"],
+  "denied-remote-hosts": ["telemetry.vendor.example"],
+  "denied-remote-addresses": ["198.51.100.0/24", "203.0.113.5", "2001:db8:1::5"],
+  "denied-remote-notes": "Listed by Trackers: %REMOTE%"
+}

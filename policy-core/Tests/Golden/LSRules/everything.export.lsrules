@@ -1,0 +1,129 @@
+{
+  "name": "Everything",
+  "description": "One of every documented key, in non-canonical spellings.",
+  "rules": [
+    {
+      "process": "/Applications/Safari.app/Contents/MacOS/Safari",
+      "via": "/sbin/ping",
+      "remote-hosts": [
+        "a.example",
+        "b.example"
+      ],
+      "direction": "outgoing",
+      "action": "allow",
+      "priority": "high",
+      "ports": "20-30, 80, 443",
+      "protocol": "tcp",
+      "notes": "first"
+    },
+    {
+      "process": "identifier.MLZF7K7B5R/at.obdev.littlesnitch",
+      "remote-domains": "obdev.at",
+      "direction": "outgoing",
+      "action": "allow",
+      "disabled": true
+    },
+    {
+      "process": "any",
+      "remote-addresses": "10.0.0.0-10.255.255.255, 192.168.0.1-192.168.0.9, 2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+      "direction": "incoming",
+      "action": "deny",
+      "protocol": "47"
+    },
+    {
+      "process": "any",
+      "remote": "local-net",
+      "direction": "outgoing",
+      "action": "allow"
+    },
+    {
+      "process": "any",
+      "remote": "multicast",
+      "direction": "outgoing",
+      "action": "ask"
+    },
+    {
+      "process": "any",
+      "remote": "broadcast",
+      "direction": "outgoing",
+      "action": "deny",
+      "ports": "67-68",
+      "protocol": "udp"
+    },
+    {
+      "process": "any",
+      "via": "identifier.APPLE/com.apple.curl",
+      "remote": "bonjour",
+      "direction": "outgoing",
+      "action": "allow"
+    },
+    {
+      "process": "any",
+      "remote": "any",
+      "direction": "outgoing",
+      "action": "deny",
+      "notes": "%REMOTE% stays literal here"
+    },
+    {
+      "process": "any",
+      "remote-domains": "ads.example",
+      "direction": "outgoing",
+      "action": "deny"
+    },
+    {
+      "process": "any",
+      "remote-addresses": "203.0.113.77",
+      "direction": "outgoing",
+      "action": "deny",
+      "protocol": "icmp"
+    },
+    {
+      "process": "any",
+      "remote-domains": "incoming.example",
+      "direction": "incoming",
+      "action": "deny"
+    },
+    {
+      "process": "any",
+      "remote-hosts": "proto.example",
+      "direction": "outgoing",
+      "action": "allow",
+      "protocol": "132"
+    },
+    {
+      "process": "any",
+      "remote-domains": "metrics.example",
+      "direction": "outgoing",
+      "action": "deny",
+      "notes": "Blocked by Everything: metrics.example"
+    },
+    {
+      "process": "any",
+      "remote-domains": "tracker.example",
+      "direction": "outgoing",
+      "action": "deny",
+      "notes": "Blocked by Everything: tracker.example"
+    },
+    {
+      "process": "any",
+      "remote-hosts": "telemetry.vendor.example",
+      "direction": "outgoing",
+      "action": "deny",
+      "notes": "Blocked by Everything: telemetry.vendor.example"
+    },
+    {
+      "process": "any",
+      "remote-addresses": "198.51.100.0-198.51.100.255",
+      "direction": "outgoing",
+      "action": "deny",
+      "notes": "Blocked by Everything: 198.51.100.0-198.51.100.255"
+    },
+    {
+      "process": "any",
+      "remote-addresses": "2001:db8:1::5",
+      "direction": "outgoing",
+      "action": "deny",
+      "notes": "Blocked by Everything: 2001:db8:1::5"
+    }
+  ]
+}

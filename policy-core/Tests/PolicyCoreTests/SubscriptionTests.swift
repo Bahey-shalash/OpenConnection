@@ -54,4 +54,15 @@ final class SubscriptionTests: XCTestCase {
         collision.id = "other"
         XCTAssertThrowsError(try RuleImporter.merge([collision], into: policy, groupID: "list", strategy: .preferImported))
     }
+
+    /// Pins invariants.md M18: `!` lines are skipped; IP addresses, names with an underscore, lines over 4,096 bytes and malformed
+    /// lines are rejected by line number; trailing dots go and IDN names become ACE; more than 16 MiB is refused.
+    func testSkippedRejectedAndNormalizedLines() throws {
+        let long = String(repeating: "a", count: 4_090) + ".example"
+        let text = ["! adblock header", "192.0.2.1", "0.0.0.0 192.0.2.2", "my_host.example", long, "B\u{FC}cher.Example.", "ok.example", "ok.example"]
+        let result = try BlocklistParser.parse(Data(text.joined(separator: "\n").utf8))
+        XCTAssertEqual(result.domains, ["ok.example", "xn--bcher-kva.example"])
+        XCTAssertEqual(result.rejectedLineNumbers, [2, 3, 4, 5])
+        XCTAssertThrowsError(try BlocklistParser.parse(Data(repeating: UInt8(ascii: "a"), count: 16 * 1024 * 1024 + 1)))
+    }
 }

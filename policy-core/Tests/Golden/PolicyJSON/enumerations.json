@@ -1,0 +1,60 @@
+{
+  "action" : [
+    "allow",
+    "deny",
+    "ask"
+  ],
+  "destinationKind" : [
+    "any",
+    "host",
+    "domain",
+    "ip",
+    "cidr",
+    "localNetwork",
+    "multicast",
+    "broadcast",
+    "bonjour"
+  ],
+  "direction" : [
+    "incoming",
+    "outgoing"
+  ],
+  "lifetimeKind" : [
+    "forever",
+    "once",
+    "untilDate",
+    "untilProcessExit",
+    "untilLogout",
+    "untilRestart",
+    "untilLogin"
+  ],
+  "notificationCondition" : [
+    "always",
+    "allowedOnly",
+    "deniedOnly"
+  ],
+  "operationMode" : [
+    "interactive",
+    "silentAllow",
+    "silentDeny"
+  ],
+  "presentationKind" : [
+    "hideFromMonitor",
+    "notify",
+    "playSound"
+  ],
+  "transport" : [
+    "tcp",
+    "udp",
+    "icmp",
+    "other"
+  ],
+  "vendorStoredLifetime" : {
+    "forever" : 0,
+    "untilDate" : 2,
+    "untilLogin" : 3,
+    "untilLogout" : 4,
+    "untilProcessExit" : 1,
+    "untilRestart" : 5
+  }
+}

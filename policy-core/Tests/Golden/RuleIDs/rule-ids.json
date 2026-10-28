@@ -1,0 +1,71 @@
+{
+  "lsbackupImport" : [
+    "lsbackup-11a3c52f3d89063866c808d0183061b6",
+    "lsbackup-85e1f01ad615b6da40d50c155bf3e0f7",
+    "lsbackup-59eb76d8b40b7e2d3e216358411f06fb",
+    "lsbackup-a5901653213f93bbc25bb113ab5ed458",
+    "lsbackup-f91c69b3aa63fa04be45022ad7d98997",
+    "lsbackup-1de76ea44210fc1910cb4e3edb69ffaa",
+    "lsbackup-76befc6ee32f81e4b0d6973f0da44741",
+    "lsbackup-17dfbbd714736bb282e95639bbdb0f48",
+    "user-chosen-id",
+    "lsbackup-ec3678c050ec3340e8e7a5a8f4e67e86"
+  ],
+  "lsbackupRecipe" : {
+    "bl-ads" : "lsbackup-360e8ccfaba03ab6c1e96203b7d3756f",
+    "bl-host" : "lsbackup-e5a4e380ed40f516820a473cbb7337fe",
+    "bl-range" : "lsbackup-4aa87e768cfad2cb4e5deae02d697a9d",
+    "r-boot" : "lsbackup-74603a6fa221c88bc259e6e89c3ad184",
+    "r-bpf" : "lsbackup-043a6add79767ec1f4e8b8ad828c8a65",
+    "r-forever" : "lsbackup-cd95158ac62f03f53efee2f5be35a65e",
+    "r-full" : "lsbackup-d549950532f0436c93de3b6a4a3cc7fd",
+    "r-hide" : "lsbackup-ed2090b4bf008dfba60a134c1146d714",
+    "r-login" : "lsbackup-cc9c27038e82999d89962721aa557a2e",
+    "r-logout" : "lsbackup-16bca6e09a8c5ab5b48cc49ba873f9a9",
+    "r-min" : "lsbackup-57cfaa564bfa4d86476ca7b49f7f54f9",
+    "r-notify" : "lsbackup-6c49809178e52cef6d0839a00407440c",
+    "r-once" : "lsbackup-22d5c95942ec92c1135271c46b177b1f",
+    "r-quit" : "lsbackup-58f96c1739717b5badea8f416b5090f8",
+    "r-sound" : "lsbackup-8455a44028e1db070b091f67ab8da8de"
+  },
+  "lsrulesImport" : [
+    "lsrules-21b2312eaa496134f475d8c4735251a4",
+    "lsrules-e77fe832e271c383f577c9b80318005c",
+    "lsrules-f27527a94a476c255699a8d561c477ae",
+    "lsrules-a05a9b77b05ecc021b67eceda25d6c3c",
+    "lsrules-8a905081cbf4bcc09f1024cddd4ed911",
+    "lsrules-d4b38307980f40d06be1b8a81a672663",
+    "lsrules-4f03ff931ff7f790a8125a8194022fc8",
+    "lsrules-529a2e7a85f375350073ccaa64b59997",
+    "lsrules-5b2add95d7d84ad24f003b4d21b3b657",
+    "lsrules-946a35c80fa1c156c46381221bf276c8",
+    "lsrules-373759fb2dce63b3655fb19d61033584",
+    "lsrules-561002db6c86ad6c27cc480155d62f14",
+    "lsrules-b64662c6d55364e9f47d92a18b3268ec",
+    "lsrules-23153dc6ef041e4207260942f7b91d96",
+    "lsrules-4f228a256f0164388c342195809a6cad",
+    "lsrules-50af8ed2fb9927bd71739355a7548852",
+    "lsrules-00254bc68cc26ea6e80fff976e44f7fc"
+  ],
+  "lsrulesRecipe" : {
+    "bl-ads" : "lsrules-cbb5feb252c07becc8a013c58f66d279",
+    "bl-host" : "lsrules-ceb982a31e55fc3685973408dfa6c2c1",
+    "bl-range" : "lsrules-39cac7eddd73e1d96fc488e97723346a",
+    "r-boot" : "lsrules-07483fdde96c149f766ed242bfce0131",
+    "r-bpf" : "lsrules-ddbfe382c5f97ae2b9abeff17ba09f06",
+    "r-forever" : "lsrules-ec06b754e8ea943503b223c38abf4a2f",
+    "r-full" : "lsrules-5c0cd33cb611fc83533cb7f93e9c0851",
+    "r-hide" : "lsrules-9016a07dea8824359e1d54e3a1442ac5",
+    "r-login" : "lsrules-c88e55c84003fa90063349845e82c6a9",
+    "r-logout" : "lsrules-69cbb0a5152c40a1df4a36dd8dc6270c",
+    "r-min" : "lsrules-6c43c2c872a38c902c7270c3a56c26db",
+    "r-notify" : "lsrules-1d03a42bd91b255d36b7c73ceae293d5",
+    "r-once" : "lsrules-9c106c9a2dcfdaaa00b4a72200749cb9",
+    "r-quit" : "lsrules-95761a5e405a0100d0a916c548d6bdf9",
+    "r-sound" : "lsrules-98311f21a8a00dc8666c0a60c4584cb4"
+  },
+  "subscription" : [
+    "subscription-0faa1bc6f3e58317597f6d707c9f96200b68c252cab8470994b1feb0a849dc86",
+    "subscription-5e363f6d1202a5e3361b28876502e74e417e89868fa3be3342125334c4f5fa03"
+  ]
+}
