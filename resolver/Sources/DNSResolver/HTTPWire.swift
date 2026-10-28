@@ -289,7 +289,8 @@ struct HTTP2DoHConnection {
             guard frame.stream != 0, frame.payload.count == 4 else { throw Self.failure("malformed RST_STREAM") }
             let code = UInt32(frame.payload[0]) << 24 | UInt32(frame.payload[1]) << 16 | UInt32(frame.payload[2]) << 8 | UInt32(frame.payload[3])
             if let stream = streams.removeValue(forKey: frame.stream) {
-                progress.completed.append(Outcome(tag: stream.tag, result: .failure(Self.failure("stream reset (code \(code))")), unprocessed: code == 7))  // 7 = REFUSED_STREAM
+                // 7 = REFUSED_STREAM
+                progress.completed.append(Outcome(tag: stream.tag, result: .failure(Self.failure("stream reset (code \(code))")), unprocessed: code == 7))
             }
         case HTTP2Frame.pushPromise:
             throw Self.failure("unexpected PUSH_PROMISE")
@@ -477,7 +478,8 @@ struct HTTP1DoHSession: DoHWireSession {
 
     mutating func begin() throws -> Data {
         let head =
-            "POST \(target.pathAndQuery) HTTP/1.1\r\nHost: \(target.authority)\r\nAccept: application/dns-message\r\nContent-Type: application/dns-message\r\nContent-Length: \(query.count)\r\n\(keepAlive ? "" : "Connection: close\r\n")\r\n"
+            "POST \(target.pathAndQuery) HTTP/1.1\r\nHost: \(target.authority)\r\nAccept: application/dns-message\r\nContent-Type: "
+            + "application/dns-message\r\nContent-Length: \(query.count)\r\n\(keepAlive ? "" : "Connection: close\r\n")\r\n"
         return Data(head.utf8) + query
     }
 

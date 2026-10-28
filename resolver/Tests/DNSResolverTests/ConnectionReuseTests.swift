@@ -439,7 +439,8 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
         } else {
             bytes =
                 Array(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: \(body.count)\r\n\(network.closeAfterAnswer ? "Connection: close\r\n" : "")\r\n"
+                    ("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: "
+                        + "\(body.count)\r\n\(network.closeAfterAnswer ? "Connection: close\r\n" : "")\r\n")
                         .utf8) + Array(body)
         }
         lock.lock()
