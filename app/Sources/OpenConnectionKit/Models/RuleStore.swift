@@ -143,6 +143,8 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     @ObservationIgnored var flushing = false
     @ObservationIgnored var settingsPushTask: Task<Void, Never>?
     @ObservationIgnored var settingsPushInFlight = false
+    /// The service's settings envelope could not be decoded. Local settings are then never pushed over it.
+    @ObservationIgnored var settingsEnvelopeUnreadable = false
     @ObservationIgnored var applyingRemote = false
     @ObservationIgnored var localBackup: PersistedState?
     @ObservationIgnored var pollCounter = 0

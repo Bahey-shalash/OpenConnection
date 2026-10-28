@@ -77,14 +77,16 @@ extension RuleStore {
             syncMessage = nil
             await refreshStatus()
             await startPush()
-            if settings.data == Data("{}".utf8) || (try? Self.decodeEnvelope(settings.data)) == nil { scheduleSettingsPush() }
+            if settingsEnvelopeUnreadable { syncMessage = Self.unreadableSettingsMessage }
+            // Seed the service only when it holds no settings at all. Settings it holds but this build cannot read stay untouched.
+            if Self.isEmptySettings(settings.data) { scheduleSettingsPush() }
         } catch {
             syncMessage = "Could not read the service configuration: \(error). Using the local configuration."
         }
     }
     public func detach() {
         guard isRemote else { return }
-        settingsPushTask?.cancel(); settingsPushTask = nil
+        settingsPushTask?.cancel(); settingsPushTask = nil; settingsEnvelopeUnreadable = false
         let old = backend; Task { _ = try? await old?.unsubscribeFromChanges() }; old?.setChangeHandler(nil)
         backend = nil; isRemote = false; pendingOps = []; remoteEffectiveMode = nil; partialBlocklists = [:]
         pushActive = false; lastPushSequence = nil; activeProfileState = nil; networkStatus = nil; filterVerification = nil; trafficStatus = nil; subscriptions = []
@@ -115,9 +117,20 @@ extension RuleStore {
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         return try d.decode(SettingsEnvelope.self, from: data)
     }
+    static let unreadableSettingsMessage = "The service holds settings this version of OpenConnection cannot read, so they were left as they are. "
+        + "Settings changed here are not sent to the service."
+    /// The service has never stored settings (an empty object, or nothing).
+    static func isEmptySettings(_ data: Data) -> Bool { data.isEmpty || data == Data("{}".utf8) }
     func applySettings(_ snap: SettingsSnapshot) {
         knownSettingsRevision = snap.revision
-        guard let envelope = try? Self.decodeEnvelope(snap.data) else { return }
+        if Self.isEmptySettings(snap.data) { settingsEnvelopeUnreadable = false; return }
+        guard let envelope = try? Self.decodeEnvelope(snap.data) else {
+            // Written by another version. Pushing the local copy would replace it, so settings stay local until detach.
+            settingsEnvelopeUnreadable = true
+            syncMessage = Self.unreadableSettingsMessage
+            return
+        }
+        settingsEnvelopeUnreadable = false
         applyingRemote = true; defer { applyingRemote = false }
         settings = envelope.settings
         for (id, meta) in envelope.groups where groups.contains(where: { $0.id == id }) { groupMetadata[id] = meta }
@@ -263,6 +276,7 @@ extension RuleStore {
     // MARK: settings
 
     func scheduleSettingsPush() {
+        guard !settingsEnvelopeUnreadable else { return }
         settingsPushTask?.cancel()
         settingsPushTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 400_000_000)
@@ -278,7 +292,7 @@ extension RuleStore {
     /// The push itself. It must not cancel `settingsPushTask`: the scheduled push runs inside that task, and cancelling it
     /// made the service call fail with CancellationError ("Settings were not saved").
     private func performSettingsPush() async {
-        guard let backend else { return }
+        guard let backend, !settingsEnvelopeUnreadable else { return }
         while settingsPushInFlight { try? await Task.sleep(nanoseconds: 5_000_000) }
         settingsPushInFlight = true; defer { settingsPushInFlight = false }
         var compact: [String: SettingsEnvelope.CompactRule] = [:]
