@@ -124,10 +124,11 @@ final class ConnectionHistoryTests: XCTestCase, @unchecked Sendable {
             try await store.open(descriptor("closed"), now: date(25))
             XCTFail()
         } catch { XCTAssertEqual(error as? HistoryError, .staleObservation) }
-        do {
-            _ = try await store.snapshot(viewerUID: 501, now: date(24))
-            XCTFail()
-        } catch { XCTAssertEqual(error as? HistoryError, .staleObservation) }
+        // A clock stepped back is no error since BUG-MON-04: the read works on the watermark and the skew is noted.
+        let stepped = try await store.snapshot(viewerUID: 501, now: date(24))
+        XCTAssertEqual(stepped.connections.map(\.descriptor.flowID), ["active"])
+        let skew = await store.clockSkew
+        XCTAssertEqual(skew, 1)
     }
     func testCapacityAndTimelineFailureDoNotPartiallyMutate() async throws {
         let limits = HistoryLimits(

@@ -31,6 +31,9 @@ public final class GeoDatabaseStore: @unchecked Sendable {
     public let directory: URL
     public let seed: URL?
     private let lock = NSLock()
+    /// The state of an install whose record could not be written (BUG-GEO-02): the new database is already in place, so this is what
+    /// `state()` reports until a write succeeds. Not persisted; after a restart `openCurrent` vouches for the file by its own hash.
+    private var unsavedState: GeoState?
     public var currentURL: URL { directory.appendingPathComponent("geoip.ocgeo") }
     public var previousURL: URL { directory.appendingPathComponent("geoip.ocgeo.previous") }
     public var stateURL: URL { directory.appendingPathComponent("geo-state.json") }
@@ -48,6 +51,7 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         return readState()
     }
     private func readState() -> GeoState {
+        if let unsavedState { return unsavedState }
         guard let data = try? Data(contentsOf: stateURL), data.count <= 65_536 else { return GeoState() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -58,15 +62,21 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         defer { lock.unlock() }
         var value = readState()
         change(&value)
+        try writeState(value)
+        unsavedState = nil
+    }
+    private func writeState(_ value: GeoState) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let temporary = directory.appendingPathComponent(".geo-state.\(UUID().uuidString).tmp")
-        try encoder.encode(value).write(to: temporary)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
-        guard rename(temporary.path, stateURL.path) == 0 else {
+        do {
+            try encoder.encode(value).write(to: temporary)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
+            guard rename(temporary.path, stateURL.path) == 0 else { throw GeoError.downloadFailed("state file could not be replaced") }
+        } catch {
             try? FileManager.default.removeItem(at: temporary)
-            throw GeoError.downloadFailed("state file could not be replaced")
+            throw error
         }
     }
 
@@ -130,12 +140,14 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         state.lastSuccessAt = record.installedAt
         state.lastFailure = nil
         state.lastFailureAt = nil
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let temporary = directory.appendingPathComponent(".geo-state.\(UUID().uuidString).tmp")
-        try encoder.encode(state).write(to: temporary)
-        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
-        guard rename(temporary.path, stateURL.path) == 0 else { throw GeoError.downloadFailed("state file could not be replaced") }
+        // The swap above is the commit: the new database is in place whatever happens to the record. A failed write is therefore not
+        // an install failure (the caller would report no update and never reload); the record is kept in memory and written with the
+        // next successful state update.
+        do {
+            try writeState(state)
+            unsavedState = nil
+        } catch {
+            unsavedState = state
+        }
     }
 }

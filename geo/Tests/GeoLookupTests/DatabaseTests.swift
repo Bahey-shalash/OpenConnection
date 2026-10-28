@@ -114,8 +114,18 @@ final class DatabaseTests: GeoTestCase {
         fails("1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n1.0.0.128,1.0.1.255,OC,AU,Q,C,1,2\n")
         fails("1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")
         fails("::,::ff,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")  // IPv4 after IPv6
+        // BUG-GEO-01: the second IPv6 range starts inside the first one (the shared last /64 is the only tolerance).
+        fails(
+            "2001:db8::,2001:db8:0:ff:ffff:ffff:ffff:ffff,EU,DE,Hesse,Frankfurt,1,2\n"
+                + "2001:db8:0:80::,2001:db8:1:ffff:ffff:ffff:ffff:ffff,EU,DE,Hesse,Frankfurt,1,2\n")
         fails("1.0.0.0,::1,OC,AU,Q,C,1,2\n")
         fails(String(repeating: "a", count: 5000) + "\n")
+    }
+    func testIPv6RangesMayShareTheirBoundarySlash64() throws {
+        let csv =
+            "2001:db8::,2001:db8:0:5:7fff:ffff:ffff:ffff,EU,DE,Hesse,Frankfurt,1,2\n"
+            + "2001:db8:0:5:8000::,2001:db8:0:ffff:ffff:ffff:ffff:ffff,EU,DE,Hesse,Bonn,1,2\n"
+        _ = try Fixture.build(csv)
     }
     func testCoordinateParsing() {
         func parse(_ text: String, _ limit: Int32 = 90) -> Int32? { GeoDatabaseBuilder.parseCoordinate(Array(text.utf8)[...], limit: limit) }

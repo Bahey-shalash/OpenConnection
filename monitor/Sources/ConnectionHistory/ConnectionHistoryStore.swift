@@ -65,6 +65,9 @@ public actor ConnectionHistoryStore {
     var state: HistoryState
     /// What the last `saveEncrypted` wrote; see there.
     var lastSave: SaveMark?
+    /// How far (seconds) the newest `now` handed to an operation lay behind the stored watermark: a wall clock that was stepped back.
+    /// Not persisted; 0 until it happens. Maintenance runs on the watermark meanwhile, so recording does not stop.
+    public private(set) var clockSkew: TimeInterval = 0
     public init(limits: HistoryLimits = HistoryLimits()) throws {
         try Self.validate(limits)
         let key = SymmetricKey(size: .bits256)
@@ -94,6 +97,7 @@ public actor ConnectionHistoryStore {
         guard descriptor.startedAt <= now,
             descriptor.startedAt.timeIntervalSince1970 >= next.watermark.timeIntervalSince1970 - Double(next.limits.closedDetailRetentionSeconds)
         else { throw HistoryError.staleObservation }
+        if next.visible.count >= next.limits.maximumVisibleFlows { Self.retireIdleOpenFlows(&next) }
         guard next.visible.count < next.limits.maximumVisibleFlows else { throw HistoryError.capacityExceeded }
         guard next.users[descriptor.userID] != nil || next.users.count < next.limits.maximumUsers else { throw HistoryError.capacityExceeded }
         var user = next.users[descriptor.userID] ?? UserState()
@@ -156,6 +160,7 @@ public actor ConnectionHistoryStore {
             return
         }
         guard let visible = next.visible.removeValue(forKey: key), var user = next.users[userID] else { throw HistoryError.unknownFlow }
+        if next.hidden.count >= next.limits.maximumHiddenBaselines { Self.retireIdleOpenFlows(&next) }
         guard next.hidden.count < next.limits.maximumHiddenBaselines else { throw HistoryError.capacityExceeded }
         user.hidden = try user.hidden.adding(visible.latest?.cumulative ?? TrafficCounter())
         try user.hiddenTimeline.merge(visible.timeline)
@@ -204,7 +209,10 @@ public actor ConnectionHistoryStore {
     }
     private func maintain(_ next: inout HistoryState, at now: Date) throws {
         try Self.validateDate(now)
-        guard now >= next.watermark else { throw HistoryError.staleObservation }
+        // A clock stepped back (a wrong clock corrected, sleep, an NTP step) must not stop recording: maintenance runs on the watermark
+        // until real time passes it again.
+        if now < next.watermark { clockSkew = next.watermark.timeIntervalSince(now) }
+        let now = max(now, next.watermark)
         next.watermark = now
         let cutoff = now.addingTimeInterval(-Double(next.limits.closedDetailRetentionSeconds))
         next.visible = next.visible.filter { _, value in
@@ -220,6 +228,15 @@ public actor ConnectionHistoryStore {
             next.users[uid]?.timeline.prune(at: now, tiers: next.limits.tiers)
             next.users[uid]?.hiddenTimeline.prune(at: now, tiers: next.limits.tiers)
         }
+    }
+    /// A flow that never reported closed (a restarted provider, a lost close report) would hold its place for good. When a table is full,
+    /// the flows and hidden baselines idle for longer than the closed-detail retention give theirs up, as closed ones already do after
+    /// it. Until then an idle flow that may still be open stays listed. Counters are unaffected, and the retired flow cannot be opened
+    /// again: its start lies before the admission cutoff.
+    static func retireIdleOpenFlows(_ next: inout HistoryState) {
+        let cutoff = next.watermark.addingTimeInterval(-Double(next.limits.closedDetailRetentionSeconds))
+        next.visible = next.visible.filter { _, value in (value.latest?.observedAt ?? value.descriptor.startedAt) >= cutoff }
+        next.hidden = next.hidden.filter { _, value in (value.latest?.observedAt ?? value.hiddenAt) >= cutoff }
     }
     static func visibleKey(_ id: String, _ uid: UInt32) -> String { "\(uid)|\(id)" }
     static func hiddenKey(_ id: String, _ uid: UInt32, salt: Data) -> String {

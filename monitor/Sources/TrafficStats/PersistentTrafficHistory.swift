@@ -34,6 +34,9 @@ public actor PersistentTrafficHistory {
     private let compactionThreshold: Int
     private let clock: @Sendable () -> Int64
     private var handle: FileHandle
+    /// Set when the journal can no longer be trusted (a failed append could not be repaired, or the new journal could not be opened after
+    /// compaction). Every later write is refused until the store is reopened, so nothing is acknowledged behind a torn or lost record.
+    private var journalFailed = false
     private var lastSeq: UInt64 = 0
     private var snapshotSeq: UInt64 = 0
     private var logBytes = 8
@@ -234,15 +237,36 @@ public actor PersistentTrafficHistory {
         try Self.writeSnapshot(history, seq: next, to: snapURL, dir: directory, key: key, durable: durable)
         lastSeq = next
         snapshotSeq = next
-        try handle.close()
+        // The new journal is created and opened before the old handle is given up: if either step fails, appends continue on the old
+        // journal (its records are older than the snapshot and are skipped on recovery, the next record continues at `next + 1`).
         try Self.writeLog(header: logURL, dir: directory, durable: durable)
-        handle = try FileHandle(forWritingTo: logURL)
-        try handle.seekToEnd()
+        let fresh: FileHandle
+        do {
+            fresh = try FileHandle(forWritingTo: logURL)
+            try fresh.seekToEnd()
+        } catch {
+            // The old journal was replaced by the rename, so the old handle now points at an unlinked file.
+            journalFailed = true
+            throw TrafficStatsError.io("journal reopen failed")
+        }
+        let old = handle
+        handle = fresh
+        try? old.close()
         logBytes = 8
         try syncCounter()
     }
 
     public var journalBytes: Int { logBytes }
+
+    // MARK: Test seams
+
+    /// Closes the journal handle the way a failed repair leaves it, so tests can provoke a failed append.
+    func closeJournalHandleForTesting() { try? handle.close() }
+    /// Opens a working journal handle again without touching `journalFailed`.
+    func reopenJournalHandleForTesting() throws {
+        handle = try FileHandle(forWritingTo: logURL)
+        try handle.seekToEnd()
+    }
 
     // MARK: Internals
 
@@ -255,6 +279,7 @@ public actor PersistentTrafficHistory {
     private func compactIfNeeded() throws { if logBytes >= compactionThreshold { try compact() } }
 
     private func append(_ ops: [HistoryOperation]) throws {
+        guard !journalFailed else { throw TrafficStatsError.io("journal unusable until the store is reopened") }
         var w = ByteWriter(reserve: ops.count * 48)
         w.uv(UInt64(ops.count))
         for op in ops { op.encode(into: &w) }
@@ -269,8 +294,14 @@ public actor PersistentTrafficHistory {
             try handle.write(contentsOf: rec)
             if durable { try handle.synchronize() }
         } catch {
-            try? handle.truncate(atOffset: UInt64(logBytes))
-            try? handle.seek(toOffset: UInt64(logBytes))
+            // Drop whatever part of the record reached the file. If that repair fails too, a later append would land behind the torn
+            // record and recovery would discard it, so the journal is closed to further writes instead.
+            do {
+                try handle.truncate(atOffset: UInt64(logBytes))
+                try handle.seek(toOffset: UInt64(logBytes))
+            } catch {
+                journalFailed = true
+            }
             throw TrafficStatsError.io("journal append failed")
         }
         lastSeq = seq

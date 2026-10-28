@@ -36,7 +36,8 @@ struct GeoRangeEncoder<Key: FixedWidthInteger & UnsignedInteger> {
                 return
             }
             guard start > held.start else { throw GeoError.unsorted(line: line) }
-            if !truncating, let previousEnd = lastEnd, start <= previousEnd { throw GeoError.overlappingRange(line: line) }
+            // IPv6 keys are the high 64 bits, so a range may start in the /64 where the previous one ended (`start == previousEnd`), no earlier.
+            if let previousEnd = lastEnd, truncating ? start < previousEnd : start <= previousEnd { throw GeoError.overlappingRange(line: line) }
             emit(start: held.start, place: held.place)
         }
         if let previousEnd = lastEnd {

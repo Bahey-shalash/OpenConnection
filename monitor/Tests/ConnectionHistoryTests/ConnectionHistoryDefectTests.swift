@@ -19,7 +19,6 @@ final class ConnectionHistoryDefectTests: XCTestCase, @unchecked Sendable {
         for index in 0..<3 { try await store.open(descriptor("flow-\(index)", started: Double(index)), now: date(Double(index))) }
         var error: Error?
         do { try await store.open(descriptor("flow-new", started: 1000), now: date(1000)) } catch let thrown { error = thrown }
-        XCTExpectFailure("BUG-MON-03: flows that never report closed are never retired, so the table fills up for good")
         XCTAssertNil(error)
     }
 
@@ -29,8 +28,15 @@ final class ConnectionHistoryDefectTests: XCTestCase, @unchecked Sendable {
         try await store.open(descriptor("flow-a", started: 86_400), now: date(86_400))
         var error: Error?
         do { try await store.open(descriptor("flow-b", started: 86_390), now: date(86_390)) } catch let thrown { error = thrown }
-        XCTExpectFailure("BUG-MON-04: every operation throws staleObservation while now is before the watermark")
         XCTAssertNil(error)
+        let skew = await store.clockSkew
+        XCTAssertEqual(skew, 10)
+        // Observing, hiding and reading keep working too.
+        let observation = TrafficObservation(sequence: 1, observedAt: date(86_391), sent: 5, received: 7)
+        try await store.observe(flowID: "flow-b", userID: 501, observation, now: date(86_391))
+        let snapshot = try await store.snapshot(viewerUID: 501, now: date(86_392))
+        XCTAssertEqual(snapshot.connections.count, 2)
+        try await store.hide(flowID: "flow-b", userID: 501, now: date(86_393))
     }
 
     /// Pins invariants.md D42. The correct rule: an archive whose watermark is a day ahead still records after it is restored.
@@ -41,7 +47,16 @@ final class ConnectionHistoryDefectTests: XCTestCase, @unchecked Sendable {
         let restored = try ConnectionHistoryStore.restore(encryptedArchive: try await store.encryptedArchive(using: key), using: key)
         var error: Error?
         do { try await restored.open(descriptor("flow-b", started: 100), now: date(100)) } catch let thrown { error = thrown }
-        XCTExpectFailure("BUG-MON-04: the saved watermark makes the restored store refuse every operation until the clock catches up")
         XCTAssertNil(error)
+    }
+
+    /// BUG-MON-03: a hidden baseline whose flow never reported closed is retired like a visible one.
+    func testHiddenBaselineOfAFlowThatNeverClosedIsRetired() async throws {
+        let store = try ConnectionHistoryStore(limits: HistoryLimits(maximumHiddenBaselines: 1, closedDetailRetentionSeconds: 100))
+        try await store.open(descriptor("flow-a", started: 0), now: date(0))
+        try await store.observe(flowID: "flow-a", userID: 501, TrafficObservation(sequence: 1, observedAt: date(1), sent: 1, received: 1), now: date(1))
+        try await store.hide(flowID: "flow-a", userID: 501, now: date(2))
+        try await store.open(descriptor("flow-b", started: 1000), now: date(1000))
+        try await store.hide(flowID: "flow-b", userID: 501, now: date(1001))
     }
 }

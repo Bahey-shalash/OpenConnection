@@ -125,11 +125,29 @@ extension ConnectionHistoryStore {
     /// watermark moved) is not encoded and written again: the host saves on a timer, and an idle machine would otherwise rebuild and rewrite
     /// the same archive all day.
     public func saveEncrypted(to url: URL, using key: SymmetricKey) throws {
+        try saveEncrypted(to: url, using: key, beforeRename: { _ in })
+    }
+
+    /// `beforeRename` sees the finished temporary file just before it replaces `url` (tests assert its mode there).
+    /// The temporary file is created with mode 0600, so no file with the data is ever wider than that, not even for an instant.
+    func saveEncrypted(to url: URL, using key: SymmetricKey, beforeRename: @Sendable (URL) throws -> Void) throws {
         let mark = SaveMark(revision: state.revision, watermark: state.watermark, path: url.path, key: SHA256.hash(data: key.withUnsafeBytes { Data($0) }))
         if mark == lastSave, FileManager.default.fileExists(atPath: url.path) { return }
         let data = try encryptedArchive(using: key)
-        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        // O_EXCL: a fresh file of ours (never a planted one or a link), mode 0600 from the first instant (the umask can only narrow it).
+        let descriptor = Darwin.open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        close(descriptor)
+        do {
+            // The existing file is rewritten in place (no replacement), so it keeps mode 0600.
+            try data.write(to: temporary, options: [.completeFileProtectionUnlessOpen])
+            try beforeRename(temporary)
+            guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
         lastSave = mark
     }
     public static func loadEncrypted(from url: URL, using key: SymmetricKey) throws -> ConnectionHistoryStore {

@@ -97,6 +97,35 @@ final class StoreAndUpdaterTests: GeoTestCase {
         XCTAssertEqual(store.state().installed?.datasetMonth, "2026-11")
     }
 
+    /// BUG-GEO-02: the swap is the commit. A state file that cannot be written afterwards does not turn the update into a failure.
+    func testStateWriteFailureAfterTheSwapStillReportsInstalled() async throws {
+        let (store, downloader, clock, updater) = try setup()
+        downloader.set("2026-10", .serve(try Fixture.gzip(csv(city: "Alpha"))))
+        _ = await updater.check()
+        // Fault injection: the state file can no longer be replaced (a non-empty directory sits in its place).
+        try FileManager.default.removeItem(at: store.stateURL)
+        try FileManager.default.createDirectory(at: store.stateURL, withIntermediateDirectories: false)
+        try Data("x".utf8).write(to: store.stateURL.appendingPathComponent("blocker"))
+        clock.now = date("2026-11-02T08:00:00Z")
+        downloader.set("2026-11", .serve(try Fixture.gzip(csv(city: "Beta"))))
+        guard case .installed(let month, _, _) = await updater.check() else { return XCTFail("the new database is in place, so this is an install") }
+        XCTAssertEqual(month, "2026-11")
+        XCTAssertEqual(store.openCurrent()?.lookup("8.8.8.8")?.city, "Beta")
+        XCTAssertEqual(try GeoDatabase(contentsOf: store.previousURL).lookup("8.8.8.8")?.city, "Alpha")
+        // The record is kept in memory, so the same month is not downloaded again.
+        XCTAssertEqual(store.state().installed?.datasetMonth, "2026-11")
+        let requests = downloader.requested.count
+        let again = await updater.check()
+        XCTAssertEqual(again, .upToDate(month: "2026-11"))
+        XCTAssertEqual(downloader.requested.count, requests)
+        // Once the state file can be written again, the record reaches the disk with the next update.
+        try FileManager.default.removeItem(at: store.stateURL)
+        try store.updateState { $0.lastAttemptAt = clock.now }
+        XCTAssertEqual(store.state().installed?.datasetMonth, "2026-11")
+        let onDisk = try Data(contentsOf: store.stateURL)
+        XCTAssertTrue(String(decoding: onDisk, as: UTF8.self).contains("2026-11"))
+    }
+
     func testFailuresKeepTheInstalledDatabaseAndBackOff() async throws {
         let (store, downloader, clock, updater) = try setup()
         downloader.set("2026-10", .serve(try Fixture.gzip(csv(city: "Alpha"))))

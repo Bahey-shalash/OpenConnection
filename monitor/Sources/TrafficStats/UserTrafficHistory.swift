@@ -41,6 +41,9 @@ struct UserTrafficHistory: Sendable {
         var totals: Counters
         /// Contribution per time slot, kept so `hide` can subtract exactly what this connection added.
         var ledger: [Int64: Counters]
+        /// Per ledger slot and key, the part of the contribution that went to the kind's "(other)" key because the bucket was full
+        /// (BUG-MON-05). Kept in memory only (empty in practice, not part of the snapshot): after a restore `hide` looks at the key itself.
+        var overflowed: [Int64: [UInt32: Counters]] = [:]
         /// Helper that opened the socket for `codeIdentity`; metadata only, not a counter key.
         var via: String? = nil
     }
@@ -121,7 +124,9 @@ struct UserTrafficHistory: Sendable {
         return nil
     }
 
-    mutating func bump(_ p: (tier: Int, index: Int64), _ key: UInt32, _ c: Counters) {
+    /// Returns the key the amount was credited to: `key`, or the kind's "(other)" key when the bucket is full and `key` is not in it.
+    @discardableResult
+    mutating func bump(_ p: (tier: Int, index: Int64), _ key: UInt32, _ c: Counters) -> UInt32 {
         var key = key
         if tiers[p.tier].buckets[p.index]?.count ?? 0 >= configuration.maxKeysPerBucket,
             tiers[p.tier].buckets[p.index]?[key] == nil, let k = Self.kindOf(key)
@@ -129,15 +134,27 @@ struct UserTrafficHistory: Sendable {
             key = Self.key(k, 0)
         }
         tiers[p.tier].buckets[p.index, default: [:]][key, default: Counters()].add(c)
+        return key
     }
 
-    mutating func unbump(_ p: (tier: Int, index: Int64), _ key: UInt32, _ c: Counters) {
+    /// `spilled`: the part of `c` that was credited to the kind's "(other)" key when it was added, whatever `key` holds now. The rest
+    /// is taken from `key`, or from "(other)" when `key` is not in the bucket (no record of where it went).
+    mutating func unbump(_ p: (tier: Int, index: Int64), _ key: UInt32, _ c: Counters, spilled: Counters = Counters()) {
         guard var bucket = tiers[p.tier].buckets[p.index] else { return }
-        var k = key
-        if bucket[k] == nil, let kind = Self.kindOf(key) { k = Self.key(kind, 0) }
-        guard var cur = bucket[k] else { return }
-        cur.subtract(c)
-        if cur.isZero { bucket.removeValue(forKey: k) } else { bucket[k] = cur }
+        func take(_ amount: Counters, from k: UInt32) {
+            guard !amount.isZero, var cur = bucket[k] else { return }
+            cur.subtract(amount)
+            if cur.isZero { bucket.removeValue(forKey: k) } else { bucket[k] = cur }
+        }
+        if let kind = Self.kindOf(key) {
+            let other = Self.key(kind, 0)
+            var rest = c
+            rest.subtract(spilled)
+            take(spilled, from: other)
+            take(rest, from: bucket[key] == nil ? other : key)
+        } else {
+            take(c, from: key)
+        }
         if bucket.isEmpty { tiers[p.tier].buckets.removeValue(forKey: p.index) } else { tiers[p.tier].buckets[p.index] = bucket }
     }
 
@@ -191,11 +208,15 @@ struct UserTrafficHistory: Sendable {
     mutating func compactLedger(_ id: String) {
         guard let c = connections[id] else { return }
         var out: [Int64: Counters] = [:]
+        var overflowed: [Int64: [UInt32: Counters]] = [:]
         for (t, v) in c.ledger {
             guard let p = place(t) else { continue }
-            out[p.index * configuration.tiers[p.tier].bucketSeconds, default: Counters()].add(v)
+            let slot = p.index * configuration.tiers[p.tier].bucketSeconds
+            out[slot, default: Counters()].add(v)
+            for (k, part) in c.overflowed[t] ?? [:] { overflowed[slot, default: [:]][k, default: Counters()].add(part) }
         }
         connections[id]!.ledger = out
+        connections[id]!.overflowed = overflowed
     }
 
     // MARK: Ingestion
@@ -286,7 +307,8 @@ struct UserTrafficHistory: Sendable {
                 codeIdentity: ident, host: host, domain: domain, address: e.remoteAddress, port: e.remotePort,
                 ruleID: ruleID, outcome: e.outcome, processKey: pk, hostKey: hk, domainKey: dk, ruleKey: rk,
                 firstSeen: e.at, lastSeen: e.at, closedAt: -1, totals: c, ledger: [e.at: c], via: via)
-            credit(c, pk, hk, dk, rk, p)
+            let spilled = credit(c, pk, hk, dk, rk, p)
+            for k in spilled { connections[e.connectionID]!.overflowed[e.at, default: [:]][k, default: Counters()].add(c) }
             if let r = ruleID { _ = touchRule(r, at: e.at) }
             return nil
 
@@ -312,7 +334,8 @@ struct UserTrafficHistory: Sendable {
                 connections.values[ix].totals.add(c)
                 connections.values[ix].ledger[e.at, default: Counters()].add(c)
                 let v = connections.values[ix]
-                credit(c, v.processKey, v.hostKey, v.domainKey, v.ruleKey, p)
+                let spilled = credit(c, v.processKey, v.hostKey, v.domainKey, v.ruleKey, p)
+                for k in spilled { connections.values[ix].overflowed[e.at, default: [:]][k, default: Counters()].add(c) }
             }
             return nil
 
@@ -336,24 +359,28 @@ struct UserTrafficHistory: Sendable {
         hiddenDigests[d] = max(hiddenDigests[d] ?? 0, e.at)
     }
 
+    /// Returns the keys whose share went to the kind's "(other)" key.
     @inline(__always)
-    mutating func credit(_ c: Counters, _ pk: UInt32, _ hk: UInt32, _ dk: UInt32, _ rk: UInt32, _ p: (tier: Int, index: Int64)) {
+    @discardableResult
+    mutating func credit(_ c: Counters, _ pk: UInt32, _ hk: UInt32, _ dk: UInt32, _ rk: UInt32, _ p: (tier: Int, index: Int64)) -> Set<UInt32> {
+        var spilled: Set<UInt32> = []
         totals[Self.allKey, default: Counters()].add(c)
         bump(p, Self.allKey, c)
         totals[pk, default: Counters()].add(c)
-        bump(p, pk, c)
+        if bump(p, pk, c) != pk { spilled.insert(pk) }
         if hk != Self.none {
             totals[hk, default: Counters()].add(c)
-            bump(p, hk, c)
+            if bump(p, hk, c) != hk { spilled.insert(hk) }
         }
         if dk != Self.none {
             totals[dk, default: Counters()].add(c)
-            bump(p, dk, c)
+            if bump(p, dk, c) != dk { spilled.insert(dk) }
         }
         if rk != Self.none {
             totals[rk, default: Counters()].add(c)
-            bump(p, rk, c)
+            if bump(p, rk, c) != rk { spilled.insert(rk) }
         }
+        return spilled
     }
 
     mutating func evictClosedConnections() {
@@ -382,7 +409,7 @@ struct UserTrafficHistory: Sendable {
             let keys = [conn.processKey, conn.hostKey, conn.domainKey, conn.ruleKey].filter { $0 != Self.none }
             for (t, c) in conn.ledger {
                 guard let p = place(t) else { continue }
-                for k in keys { unbump(p, k, c) }
+                for k in keys { unbump(p, k, c, spilled: conn.overflowed[t]?[k] ?? Counters()) }
                 let anon = Counters(bytesIn: c.bytesIn, bytesOut: c.bytesOut, connections: c.connections)
                 if !anon.isZero { bump(p, Self.hiddenKey, anon) }
             }
