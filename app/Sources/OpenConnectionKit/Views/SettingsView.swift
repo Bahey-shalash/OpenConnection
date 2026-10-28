@@ -839,7 +839,7 @@ struct AdvancedPane: View {
                     }
                     HStack {
                         Button("Export App State (JSON)…") { export() }
-                        Button("Import App State (JSON)…") { importBackup() }
+                        Button("Import App State (JSON)…") { importBackup() }.disabled(store.editingLocked)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Button("Restore Default Settings", role: .destructive) { store.settings = AppSettings(); message = "Settings were reset. Rules are unchanged." }

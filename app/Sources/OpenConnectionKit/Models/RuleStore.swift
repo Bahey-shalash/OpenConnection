@@ -407,6 +407,7 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     }
     public func importBackup(_ data: Data) throws {
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        try guardEditing()
         try requireCompleteForReplacement()
         let state = try decoder.decode(PersistedState.self, from: data)
         do { try state.configuration.validate() } catch { throw StoreError.invalid(String(describing: error)) }
