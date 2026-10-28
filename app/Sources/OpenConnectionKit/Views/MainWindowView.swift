@@ -129,31 +129,12 @@ public struct MainWindowView: View {
         .frame(minWidth: 1000, minHeight: 640)
         .sheet(isPresented: $showTour) { WelcomeTourView(model: model) }
         .onChange(of: model.navigation) { _, request in
-            guard let request else { return }
-            switch request.target {
-            case .rules(let item): go(.rules(item))
-            case .profile(let id): go(.rules(.profile(id)))
-            case .groupDigest(let digest):
-                if let g = store.groups.first(where: { store.groupName($0.id) == digest || $0.id == digest }) {
-                    go(.rules(g.isBlocklist ? .blocklist(g.id) : .group(g.id)))
-                }
-            case .subscribe(let url):
-                selection = .subscriptions
-                model.pendingSubscriptionURL = url
-            case .welcome: showTour = true
-            case .alerts: selection = .alerts
-            case .overview: selection = .activity
-            case .destinations: selection = .destinations
-            case .blocklists: selection = .blocklists
-            }
-            model.navigation = nil
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openConnectionShowRules)) { n in
-            model.ruleSearchRequest = n.object as? String
-            go(.rules(.all))
+            if let request { consume(request) }
         }
         .onOpenURL { model.handle($0) }
         .onAppear {
+            // A window opened by the request itself (closed before) never sees `onChange` for the value that was already set.
+            if let pending = model.navigation { consume(pending) }
             model.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) })
             model.settingsOpener = { openSettings() }
             if !store.settings.general.welcomeShown && ProcessInfo.processInfo.environment["OPENCONNECTION_NO_TOUR"] == nil { showTour = true }
@@ -162,6 +143,27 @@ public struct MainWindowView: View {
                 if id == "settings" { openSettings() } else { openWindow(id: String(id)) }
             }
         }
+    }
+
+    /// Goes where a link, alert or menu asked, then clears the request so it is not applied twice.
+    private func consume(_ request: NavigationRequest) {
+        switch request.target {
+        case .rules(let item): go(.rules(item))
+        case .profile(let id): go(.rules(.profile(id)))
+        case .groupDigest(let digest):
+            if let g = store.groups.first(where: { store.groupName($0.id) == digest || $0.id == digest }) {
+                go(.rules(g.isBlocklist ? .blocklist(g.id) : .group(g.id)))
+            }
+        case .subscribe(let url):
+            selection = .subscriptions
+            model.pendingSubscriptionURL = url
+        case .welcome: showTour = true
+        case .alerts: selection = .alerts
+        case .overview: selection = .activity
+        case .destinations: selection = .destinations
+        case .blocklists: selection = .blocklists
+        }
+        model.navigation = nil
     }
 
     @ViewBuilder private var detail: some View {

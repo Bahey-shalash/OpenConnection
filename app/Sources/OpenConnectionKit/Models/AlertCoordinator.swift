@@ -348,6 +348,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     private func syncCurrent() {
         guard lastCurrent != current?.id else { return }
         lastCurrent = current?.id
+        automaticFailures = 0
         guard let current else {
             remainingSeconds = nil
             totalSeconds = nil
@@ -400,6 +401,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         await submit(action, priority: 0)
     }
     private var automaticAnswer = false
+    /// Failed automatic answers in a row for the current alert. From the second one the answer is sent without a rule.
+    private var automaticFailures = 0
     private func submit(_ action: Action, priority: Int) async {
         guard let request = current, !busy, action == .allow || action == .deny else { return }
         busy = true
@@ -407,9 +410,11 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         var rule: Rule?
         let pathOnly = identityCheckDisabled.contains(request.id) || settings().preferPathBasedRules
         do {
-            rule = try AlertRuleBuilder.rule(
-                for: request, action: action, choice: choice, activeProfileID: activeProfileID(), now: clock(), priority: priority, pathOnly: pathOnly,
-                automatic: automaticAnswer, ownerUserID: sessionUserID())
+            if !(automaticAnswer && automaticFailures > 0) {
+                rule = try AlertRuleBuilder.rule(
+                    for: request, action: action, choice: choice, activeProfileID: activeProfileID(), now: clock(), priority: priority, pathOnly: pathOnly,
+                    automatic: automaticAnswer, ownerUserID: sessionUserID())
+            }
         } catch {
             status = "\(error). Choose a different scope or lifetime."
             return
@@ -639,7 +644,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
             automaticAnswer = true
             await submit(verdict)
             automaticAnswer = false
-            if !pending.contains(where: { $0.id == request.id }) {
+            if current?.id == request.id {
+                // The answer did not go through (busy, no rule, rejected or no connection): keep the deadline and try again at the
+                // next tick. `submit` has put the reason in `status`.
+                automaticFailures += 1
+                remainingSeconds = 1
+            } else if !pending.contains(where: { $0.id == request.id }) {
                 autoDecisions.append((request, verdict))
                 if notificationsEnabled(.alertTimeout) {
                     notifier?.post(

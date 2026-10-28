@@ -376,7 +376,6 @@ struct MonitorPane: View {
                     MonitorHotKeyRow(model: model)
                     Divider()
                     CheckRow(title: "Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
-                    CheckRow(title: "Include traffic of network extensions", isOn: $store.settings.monitor.includeExtensionTraffic)
                     CheckRow(title: "Keep the monitor above other windows", isOn: $store.settings.monitor.floatOnTop)
                 }
                 destinationsSection
@@ -853,21 +852,23 @@ struct DNSPane: View {
                 }
                 let problems = dns.problems(knownProfileIDs: Set(store.profiles.map(\.id)))
                 if !problems.isEmpty { CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(.red) } } }
-                CardSection("Test") {
-                    HStack {
-                        Button("Run Test") { Task { await model.runDNSTest() } }
-                        Picker("Domain", selection: $store.settings.dns.testDomainIsCustom) {
-                            Text("Random domain").tag(false)
-                            Text("Custom domain").tag(true)
-                        }.labelsHidden().fixedSize()
-                    }
-                    if store.settings.dns.testDomainIsCustom {
-                        TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
-                    }
-                    if let r = model.dnsTestResult {
-                        Note("\(r.domain): \(r.message)")
-                    } else {
-                        Note("Looks up a domain with the configured resolvers and reports the result.")
+                if model.canRunDNSTest {
+                    CardSection("Test") {
+                        HStack {
+                            Button("Run Test") { Task { await model.runDNSTest() } }
+                            Picker("Domain", selection: $store.settings.dns.testDomainIsCustom) {
+                                Text("Random domain").tag(false)
+                                Text("Custom domain").tag(true)
+                            }.labelsHidden().fixedSize()
+                        }
+                        if store.settings.dns.testDomainIsCustom {
+                            TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
+                        }
+                        if let r = model.dnsTestResult {
+                            Note("\(r.domain): \(r.message)")
+                        } else {
+                            Note("Looks up a domain with the configured resolvers and reports the result.")
+                        }
                     }
                 }
             }
@@ -1398,15 +1399,30 @@ struct InstalledAppsSheet: View {
         loading = false
     }
     private func allow() {
-        do {
-            for app in apps where app.chosen {
+        let outcome = InstalledAppsAllowing.run(apps) { chosen in
+            let rules = chosen.map { app -> Rule in
                 var r = Rule(id: UUID().uuidString, action: .allow)
                 r.process = IdentityPattern(path: app.executable, codeIdentifier: app.signature?.identifier, teamIdentifier: app.signature?.teamIdentifier)
                 r.notes = tr("Allowed as an app installed before OpenConnection.")
-                _ = try model.store.add(r, approved: true)
+                return r
             }
-            model.simulation.refresh()
-            dismiss()
-        } catch { problem = String(describing: error) }
+            _ = try model.store.add(rules, approved: true)
+        }
+        // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
+        apps = outcome.remaining
+        model.simulation.refresh()
+        if let error = outcome.error { problem = String(describing: error) } else { dismiss() }
+    }
+}
+
+/// Adds the allow rules of the ticked apps in one save: all of them or none (BUG-CFG-05). After a failure no app has a rule yet,
+/// so every app stays in the sheet.
+enum InstalledAppsAllowing {
+    static func run(
+        _ apps: [InstalledAppsSheet.Candidate], add: ([InstalledAppsSheet.Candidate]) throws -> Void
+    ) -> (remaining: [InstalledAppsSheet.Candidate], error: Error?) {
+        let chosen = apps.filter(\.chosen)
+        do { try add(chosen) } catch { return (apps, error) }
+        return (apps.filter { !$0.chosen }, nil)
     }
 }

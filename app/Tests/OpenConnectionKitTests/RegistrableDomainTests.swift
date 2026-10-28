@@ -5,9 +5,9 @@ import TrafficStats
 // MARK: registrable domain
 
 final class RegistrableDomainTests: XCTestCase {
-    func testPublicSuffixListWhenLoadedAndTwoLabelFallback() throws {
+    func testPublicSuffixListWhenLoadedAndNoGuessWithout() throws {
         RegistrableDomain.use(nil)
-        XCTAssertEqual(RegistrableDomain.of("www.bbc.co.uk"), "co.uk", "without the list the old rule is wrong for co.uk")
+        XCTAssertNil(RegistrableDomain.of("www.bbc.co.uk"), "without the list nothing is guessed: the last two labels would be co.uk")
         XCTAssertNil(RegistrableDomain.of("203.0.113.5"))
         XCTAssertNil(RegistrableDomain.of("localhost"))
         let list = try XCTUnwrap(PublicSuffixList.bundled, "the pinned list loads in tests")

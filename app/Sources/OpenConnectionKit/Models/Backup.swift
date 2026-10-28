@@ -107,6 +107,41 @@ public enum BackupError: Error, Equatable, CustomStringConvertible, Sendable {
     }
 }
 
+/// A protected switch whose value in the file differs from the one in force. A file never changes these unless the user agrees.
+public struct BackupSettingChange: Identifiable, Equatable, Sendable {
+    public let id: String
+    /// The settings label (a catalog key).
+    public let title: String
+    public let current: Bool
+    public let backup: Bool
+}
+
+extension AppSettings {
+    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs and every `security` switch.
+    static var protectedSwitches: [(id: String, title: String, path: WritableKeyPath<AppSettings, Bool>)] {
+        [
+            ("general.filterEnabled", "Network filter", \.general.filterEnabled),
+            ("general.blockAllTraffic", "Block All Traffic", \.general.blockAllTraffic),
+            ("general.allowApplePrograms", "Allow Apple programs automatically", \.general.allowApplePrograms),
+            ("security.allowRuleEditing", "Allow rule editing", \.security.allowRuleEditing),
+            ("security.allowProfileSwitching", "Allow profile switching", \.security.allowProfileSwitching),
+            ("security.allowSettingsEditing", "Allow settings editing", \.security.allowSettingsEditing),
+            ("security.allowGlobalRuleEditing", "Allow global rule editing", \.security.allowGlobalRuleEditing),
+            ("security.allowTerminalAccess", "Allow access via Terminal", \.security.allowTerminalAccess),
+            ("security.allowGUIScripting", "Allow GUI scripting access", \.security.allowGUIScripting),
+            ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
+            ("security.verifyAssertedNames", "Verify server names asserted by processes", \.security.verifyAssertedNames),
+            ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification)
+        ]
+    }
+    /// These settings with the protected switches taken from `current`.
+    func keepingProtectedSwitches(of current: AppSettings) -> AppSettings {
+        var result = self
+        for item in Self.protectedSwitches { result[keyPath: item.path] = current[keyPath: item.path] }
+        return result
+    }
+}
+
 /// What the finished wizard page shows.
 public struct BackupOutcome: Equatable, Sendable {
     public var success: Bool
@@ -123,6 +158,12 @@ public struct BackupOutcome: Equatable, Sendable {
     public private(set) var busy = false
     public private(set) var outcome: BackupOutcome?
     public private(set) var error: String?
+    /// Protected switches the chosen file would change. Empty when the file carries no settings or they match.
+    public private(set) var settingChanges: [BackupSettingChange] = []
+    /// The file's other settings differ from the current ones. They are restored with the rules.
+    public private(set) var otherSettingsChange = false
+    /// The user agreed to take the protected switches from the file. Off for every new file.
+    public var applyProtectedSettings = false
     public private(set) var lastExport: LSBackupReport?
     public private(set) var lastExportMessage: String?
     private let store: RuleStore
@@ -173,6 +214,24 @@ public struct BackupOutcome: Equatable, Sendable {
         outcome = nil
         error = nil
         busy = false
+        clearSettingChanges()
+    }
+    private func clearSettingChanges() {
+        settingChanges = []
+        otherSettingsChange = false
+        applyProtectedSettings = false
+    }
+    /// Compares the file's settings with the current ones, so the review page can show what a restore would change.
+    private func compareSettings(of result: LSBackupImportResult) {
+        clearSettingChanges()
+        guard let carried = store.carriedSettings(in: result) else { return }
+        let current = store.settings
+        settingChanges = AppSettings.protectedSwitches.compactMap { item in
+            let now = current[keyPath: item.path]
+            let theirs = carried[keyPath: item.path]
+            return now == theirs ? nil : BackupSettingChange(id: item.id, title: item.title, current: now, backup: theirs)
+        }
+        otherSettingsChange = carried.keepingProtectedSwitches(of: current) != current
     }
 
     /// Reads and checks the file. Nothing changes until the user confirms on the review page.
@@ -195,7 +254,9 @@ public struct BackupOutcome: Equatable, Sendable {
             return
         }
         do {
-            preview = try LSBackup.import(data, options: LSBackupImportOptions(now: clock()))
+            let imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock()))
+            preview = imported
+            compareSettings(of: imported)
             fileData = data
             fileName = name
             reviewedRevision = store.knownRevision
@@ -217,6 +278,7 @@ public struct BackupOutcome: Equatable, Sendable {
             preview = nil
             fileData = nil
             error = nil
+            clearSettingChanges()
         }
     }
 
@@ -250,7 +312,7 @@ public struct BackupOutcome: Equatable, Sendable {
             return
         }
         do {
-            try store.restoreBackup(preview)
+            try store.restoreBackup(preview, applyProtectedSettings: applyProtectedSettings)
             await store.flushRemote()
             if store.lastChangeFailed { throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration.")) }
             outcome = BackupOutcome(success: true, message: tr("The configuration was imported successfully."), copyPath: copyPath)
@@ -262,8 +324,15 @@ public struct BackupOutcome: Equatable, Sendable {
 }
 
 extension RuleStore {
+    /// The settings object a backup carries, nil when it has none or it does not decode.
+    func carriedSettings(in result: LSBackupImportResult) -> AppSettings? {
+        guard let object = result.globalDefaults["openconnection-settings"] else { return nil }
+        return try? JSONDecoder().decode(AppSettings.self, from: object.jsonData)
+    }
     /// Replaces rules, groups and profiles with a backup's. Our own settings object travels in `globalDefaults`; vendor keys are not read.
-    public func restoreBackup(_ result: LSBackupImportResult) throws {
+    /// The file's settings are taken except the protected switches (the filter, the kill switch, Apple programs, `security`), which
+    /// stay as they are unless `applyProtectedSettings` says the user agreed on the review page.
+    public func restoreBackup(_ result: LSBackupImportResult, applyProtectedSettings: Bool = false) throws {
         try guardEditing()
         try requireCompleteForReplacement()
         let before = settings
@@ -275,8 +344,8 @@ extension RuleStore {
             names[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)
         }
         groupMetadata = names
-        if let object = result.globalDefaults["openconnection-settings"], let decoded = try? JSONDecoder().decode(AppSettings.self, from: object.jsonData) {
-            settings = decoded
+        if let carried = carriedSettings(in: result) {
+            settings = applyProtectedSettings ? carried : carried.keepingProtectedSwitches(of: before)
         } else {
             settings = before
         }

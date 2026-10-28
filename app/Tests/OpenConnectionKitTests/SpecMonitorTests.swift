@@ -1,7 +1,10 @@
 import XCTest
+import TrafficStats
 @testable import OpenConnectionKit
 
 @MainActor final class SpecMonitorTests: XCTestCase {
+    override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
+    override func tearDown() async throws { RegistrableDomain.use(nil) }
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     func model(_ conns: [MonitorConnection]) async -> MonitorModel {
         let t = FakeTraffic()

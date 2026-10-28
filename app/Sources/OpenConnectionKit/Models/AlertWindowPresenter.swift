@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -9,11 +10,32 @@ import Observation
     private let kind: @MainActor () -> AlertKind?
     private var open: ((String) -> Void)?
     private var dismiss: ((String) -> Void)?
+    private let bringForward: @MainActor () -> Void
     private var last: AlertKind?
     private var observing = false
 
     /// `kind` is what the alert window should show now, `AlertCoordinator.nextKind` in the app.
-    public init(kind: @escaping @MainActor () -> AlertKind?) { self.kind = kind }
+    /// `bringForward` runs after the window was opened. A hidden app (`open -j`, or hidden by the user) otherwise keeps the
+    /// alert window hidden, and nobody sees the alert. The default shows the app and puts the alert window in front.
+    public init(kind: @escaping @MainActor () -> AlertKind?, bringForward: @escaping @MainActor () -> Void = AlertWindowPresenter.showAlertWindow) {
+        self.kind = kind
+        self.bringForward = bringForward
+    }
+
+    /// Unhides and activates the app, then orders the alert window to the front once SwiftUI has created it.
+    public static func showAlertWindow() {
+        guard let app = NSApp else { return }
+        app.unhide(nil)
+        app.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            for window in app.windows where window.identifier?.rawValue.hasPrefix(windowID) == true { window.orderFrontRegardless() }
+        }
+    }
+
+    private func openAlertWindow() {
+        open?(Self.windowID)
+        bringForward()
+    }
 
     public var isAttached: Bool { open != nil }
 
@@ -23,7 +45,7 @@ import Observation
         let first = self.open == nil
         self.open = open
         self.dismiss = dismiss
-        if first, kind() != nil { open(Self.windowID) }
+        if first, kind() != nil { openAlertWindow() }
         observe()
     }
 
@@ -41,6 +63,6 @@ import Observation
         observing = false
         let old = last
         observe()
-        if last != nil, old == nil { open?(Self.windowID) } else if last == nil, old != nil { dismiss?(Self.windowID) }
+        if last != nil, old == nil { openAlertWindow() } else if last == nil, old != nil { dismiss?(Self.windowID) }
     }
 }

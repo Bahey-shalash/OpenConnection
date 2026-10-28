@@ -10,10 +10,15 @@ final class DomainScopeWithoutSuffixListTests: XCTestCase {
         let request = AlertRequest(flowID: "f", processPath: "/bin/x", remoteAddress: "203.0.113.1", remotePort: 443, verifiedHostnames: ["www.bbc.co.uk"])
         let tokens = AlertRuleBuilder.tokens(for: request)
         XCTAssertTrue(tokens.contains { $0.scope == .host }, "the host scope is always there")
-        XCTExpectFailure("BUG-MDL-12: without the list the last two labels are used, so a domain rule for co.uk is offered") {
-            XCTAssertFalse(tokens.contains { $0.scope == .domain }, tokens.map(\.title).joined(separator: ", "))
-            XCTAssertNil(RegistrableDomain.of("www.bbc.co.uk"))
-        }
+        XCTAssertFalse(tokens.contains { $0.scope == .domain }, tokens.map(\.title).joined(separator: ", "))
+        XCTAssertNil(RegistrableDomain.of("www.bbc.co.uk"))
+        XCTAssertThrowsError(try AlertRuleBuilder.rule(for: request, action: .allow, choice: domainChoice(), activeProfileID: nil, now: Date()))
+    }
+    private func domainChoice() -> AlertChoice {
+        var choice = AlertChoice()
+        choice.scope = .domain
+        choice.lifetime = .forever
+        return choice
     }
 
     /// Pins invariants.md U18: a connection without a verified name gets no domain scope, with the list or without it.

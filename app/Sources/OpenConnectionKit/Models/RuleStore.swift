@@ -179,6 +179,8 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     /// Mode in force according to the service (the active profile's mode), nil in local mode.
     var remoteEffectiveMode: OperationMode?
     public internal(set) var isRemote = false
+    /// The service connection dropped and is being re-established: the service's last snapshot stays on screen, read-only.
+    public internal(set) var serviceAway = false
     /// Called after the active profile changed from any source: the menu bar, settings, the service, or a push.
     public var onActiveProfileChange: ((String?) -> Void)?
     /// What the service reports. nil until read, and in local mode.
@@ -293,7 +295,11 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     }
 
     // MARK: guarded mutation
-    func guardEditing() throws { if editingLocked { throw StoreError.locked } }
+    func guardEditing() throws {
+        if editingLocked { throw StoreError.locked }
+        if serviceAway { throw StoreError.invalid(Self.serviceAwayMessage) }
+    }
+    static var serviceAwayMessage: String { tr("The policy service is not reachable, so rules cannot be changed until it reconnects.") }
     func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
         do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(String(describing: error)) }
         policy = candidate
@@ -311,6 +317,20 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         emit([.upsertRule(rule)])
         persist()
         return rule
+    }
+    /// Adds several rules in one save: all of them or none. The whole set is checked together, the lock applies once, and a service
+    /// receives one batch of operations.
+    @discardableResult public func add(_ rules: [Rule], approved explicit: Bool? = nil) throws -> [Rule] {
+        let approved = explicit ?? !markNewRulesUnapproved
+        try guardEditing()
+        guard !rules.isEmpty else { return [] }
+        var candidate = policy
+        candidate.rules.append(contentsOf: rules)
+        try commit(candidate)
+        for rule in rules { ruleMetadata[rule.id] = RuleMetadata(createdAt: now, approved: approved) }
+        emit(rules.map { .upsertRule($0) })
+        persist()
+        return rules
     }
     public func update(_ rule: Rule) throws {
         try guardEditing()
@@ -538,11 +558,12 @@ public struct JSONFilePersistence: ConfigurationPersisting {
 
     // MARK: profiles
     public func addProfile(_ profile: Profile) throws {
-        guard !editingLocked || settings.security.allowProfileSwitching else { throw StoreError.locked }
+        try guardEditing()
         try commit(policy, profiles: profiles + [profile])
         emit([.upsertProfile(profile)])
     }
     public func updateProfile(_ profile: Profile) throws {
+        try guardEditing()
         guard let i = profiles.firstIndex(where: { $0.id == profile.id }) else { throw StoreError.notFound }
         var next = profiles
         next[i] = profile

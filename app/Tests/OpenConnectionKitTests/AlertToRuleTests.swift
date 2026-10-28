@@ -1,4 +1,5 @@
 import XCTest
+import TrafficStats
 import CryptoKit
 import PolicyCore
 import PolicyService
@@ -8,6 +9,8 @@ import ProcessIdentityBoundary
 // MARK: alert to rule
 
 @MainActor final class AlertToRuleTests: XCTestCase {
+    override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
+    override func tearDown() async throws { RegistrableDomain.use(nil) }
     func testScopeChoicesSetEndpointPortsAndProtocol() throws {
         let req = sampleRequest()
         func rule(_ scope: AlertScopeKind, _ detail: PortDetail) throws -> Rule {

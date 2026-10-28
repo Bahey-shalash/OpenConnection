@@ -362,7 +362,7 @@ public struct MenuBarContent: View {
             Button("Deny for 5 Minutes") { if let p = model.monitor.records(for: a).first?.processPath { model.verdicts.denyTemporarily(processPath: p) } }
             Button("Show in Network Monitor") { openWindow(id: "monitor") }
             Button("Show Rules") {
-                NotificationCenter.default.post(name: .openConnectionShowRules, object: a.title)
+                model.showRules(for: a.title)
                 openWindow(id: "main")
             }
         }
@@ -501,7 +501,7 @@ public struct MenuBarContent: View {
                 Button("Copy IP Address") { copy(r.remoteAddress) }
                 Button("Show in Network Monitor") { openWindow(id: "monitor") }
                 Button("Show Rules") {
-                    NotificationCenter.default.post(name: .openConnectionShowRules, object: r.processName)
+                    model.showRules(for: r.processName)
                     openWindow(id: "main")
                 }
             } label: {

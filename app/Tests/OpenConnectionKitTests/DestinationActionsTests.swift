@@ -1,8 +1,11 @@
 import XCTest
+import TrafficStats
 import PolicyCore
 @testable import OpenConnectionKit
 
 @MainActor final class DestinationActionsTests: XCTestCase {
+    override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
+    override func tearDown() async throws { RegistrableDomain.use(nil) }
     private let app = "/Applications/App.app/Contents/MacOS/App"
     private func record(_ path: String? = nil, _ server: String = "api.example.com", ip: String = "203.0.113.4") -> DestinationRecord {
         let log = DestinationLog(fileURL: nil)

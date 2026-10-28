@@ -64,12 +64,22 @@ import PolicyCore
         XCTAssertEqual(store.activeProfileID, "p1")
     }
 
-    /// Pins invariants.md F30: adding a profile while locked is refused only when profile switching is off too (today's check).
-    func testAddingAProfileWhileLockedNeedsProfileSwitchingOff() throws {
+    /// Pins invariants.md F30 (BUG-MDL-15): adding or changing a profile is a rule edit, so it is refused while the lock is on,
+    /// whatever the profile switching switch says.
+    func testProfileEditsAreRefusedWhileLocked() throws {
         let store = try lockedStore()
+        XCTAssertTrue(store.settings.security.allowProfileSwitching)
+        XCTAssertThrowsError(try store.addProfile(Profile(id: "p2", name: "Home"))) { XCTAssertEqual($0 as? StoreError, .locked) }
+        XCTAssertThrowsError(try store.updateProfile(Profile(id: "p1", name: "Work", mode: .silentAllow))) { XCTAssertEqual($0 as? StoreError, .locked) }
+        let controller = ProfileController(store: store)
+        XCTAssertThrowsError(try controller.setMode(.silentAllow, for: "p1")) { XCTAssertEqual($0 as? StoreError, .locked) }
+        XCTAssertThrowsError(try controller.rename("p1", to: "Office")) { XCTAssertEqual($0 as? StoreError, .locked) }
+        XCTAssertEqual(store.profiles.map(\.id), ["p1"])
+        XCTAssertEqual(store.profiles.first?.name, "Work")
+        XCTAssertNotEqual(store.profiles.first?.mode, .silentAllow)
+        store.settings.security.allowRuleEditing = true
         XCTAssertNoThrow(try store.addProfile(Profile(id: "p2", name: "Home")))
-        store.settings.security.allowProfileSwitching = false
-        XCTAssertThrowsError(try store.addProfile(Profile(id: "p3", name: "Café"))) { XCTAssertEqual($0 as? StoreError, .locked) }
+        XCTAssertNoThrow(try store.updateProfile(Profile(id: "p2", name: "Home 2")))
     }
 
     /// Pins invariants.md F30: an alert answered while locked still sends its verdict and reports that the rule was not saved.

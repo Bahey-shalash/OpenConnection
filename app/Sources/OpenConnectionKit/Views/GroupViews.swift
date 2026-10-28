@@ -237,7 +237,7 @@ struct BlocklistInspector: View {
                     }.disabled(store.editingLocked)
                     Text("Reads blocklists/\(item.id).txt again. Your on/off choices stay.").font(.caption).foregroundStyle(.secondary)
                 }
-                if meta?.subscriptionURL != nil || store.subscription(forGroup: groupID) != nil {
+                if (meta?.subscriptionURL != nil && (store.isRemote || model.canDownloadListsLocally)) || store.subscription(forGroup: groupID) != nil {
                     Button(updating ? "Updating…" : "Update Now") { Task { await update() } }.disabled(updating)
                 }
                 Button("Import List File…", action: importing).disabled(store.editingLocked)
@@ -519,8 +519,11 @@ struct NewBlocklistSheet: View {
             let valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces))
             let group = try model.store.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
             do {
-                let data = try await model.fetcher.fetch(url: valid)
-                _ = try model.store.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
+                // Without a downloader the list stays empty, to be filled from a file; no download is tried.
+                if model.canDownloadListsLocally {
+                    let data = try await model.fetcher.fetch(url: valid)
+                    _ = try model.store.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
+                }
             } catch {
                 model.store.updateGroupMetadata(group.id) {
                     $0.lastChecked = model.store.now

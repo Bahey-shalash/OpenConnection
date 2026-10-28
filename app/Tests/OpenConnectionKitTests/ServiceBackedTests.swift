@@ -542,6 +542,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         ]
     }
     var lastQuery: TrafficConnectionsQuery?
+    var connectionCalls = 0
     var geo: TrafficGeoSummary?
     var lastGeoQuery: TrafficGeoSummaryQuery?
     func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
@@ -556,6 +557,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
         let f: (any Error)? = lock.withLock {
             lastQuery = query
+            connectionCalls += 1
             return failure
         }
         if let f { throw f }

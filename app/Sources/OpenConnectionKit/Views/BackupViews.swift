@@ -29,7 +29,7 @@ struct BackupWizardView: View {
             case .finished: finished
             }
         }
-        .padding(22).frame(width: 560, height: 480, alignment: .topLeading)
+        .padding(22).frame(width: 560, height: 560, alignment: .topLeading)
         .onAppear { controller.reset() }
     }
 
@@ -122,6 +122,7 @@ struct BackupWizardView: View {
                     }.listStyle(.inset).frame(minHeight: 120)
                 }
             }
+            if !controller.settingChanges.isEmpty { protectedSettings }
             if let error = controller.error { problem(error) }
             Spacer(minLength: 0)
             HStack {
@@ -130,6 +131,25 @@ struct BackupWizardView: View {
                 if controller.busy { ProgressView().controlSize(.small) }
                 Button("Restore") { Task { await controller.performImport() } }.keyboardShortcut(.defaultAction).disabled(controller.busy)
             }
+        }
+    }
+
+    /// The protected switches the file would change. They are applied only when the user agrees here.
+    private var protectedSettings: some View {
+        @Bindable var controller = model.backup
+        return ToolCard(tint: Theme.ask) {
+            Label("This file would change these protected settings:", systemImage: "lock.trianglebadge.exclamationmark.fill").foregroundStyle(Theme.ask)
+            ForEach(controller.settingChanges) { change in
+                HStack(spacing: 6) {
+                    Text(verbatim: tr(change.title)).font(.callout)
+                    Spacer()
+                    Text(change.current ? "On" : "Off").foregroundStyle(.secondary)
+                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                    Text(change.backup ? "On" : "Off").fontWeight(.semibold)
+                }
+            }
+            Toggle("Apply these settings from the file", isOn: $controller.applyProtectedSettings)
+            ToolNote("Without this they stay as they are now. The rules and the other settings are restored either way.")
         }
     }
 

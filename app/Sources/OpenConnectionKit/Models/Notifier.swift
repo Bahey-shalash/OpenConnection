@@ -53,6 +53,9 @@ public enum NotificationKind: String, Sendable, CaseIterable {
     private let store: RuleStore
     public var notifier: any UserNotifying
     private var seen = Set<String>()
+    private var seenOrder: [String] = []
+    /// Connection IDs remembered. When it is full the oldest half is forgotten, so a long run keeps notifying.
+    var maximumSeen = 50_000
     public init(store: RuleStore, notifier: any UserNotifying) {
         self.store = store
         self.notifier = notifier
@@ -60,7 +63,13 @@ public enum NotificationKind: String, Sendable, CaseIterable {
 
     /// Call for each connection the first time it is seen with the rule that decided it.
     public func connectionSeen(id: String, ruleID: String?, process: String, host: String, outcome: String) {
-        guard let ruleID, let rule = store.rule(ruleID), seen.insert(id).inserted, seen.count < 50_000 else { return }
+        guard let ruleID, let rule = store.rule(ruleID), seen.insert(id).inserted else { return }
+        seenOrder.append(id)
+        if seenOrder.count > maximumSeen {
+            let drop = seenOrder.prefix(max(1, maximumSeen / 2))
+            for old in drop { seen.remove(old) }
+            seenOrder.removeFirst(drop.count)
+        }
         let n = store.settings.notifications
         if rule.notify == true && n.enableShowNotificationRules && store.isActive(rule) {
             notifier.post(kind: .ruleNotification, title: "Rule matched", body: "\(process) → \(host) was \(outcome).")

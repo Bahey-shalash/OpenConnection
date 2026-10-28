@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import Observation
 import ConnectionHistory
 import PolicyService
@@ -167,6 +168,40 @@ public struct ChartPoint: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Whether an address is local for the monitor: what a "Local Network" rule matches (the engine's built-in set, through the
+/// service's `LocalAddress`, which the map labels use too), loopback and the broadcast address, and the user's own ranges.
+enum LocalAddress {
+    private static let thisMachine = ["127.0.0.0/8", "::1/128", "255.255.255.255/32"]
+    static func isLocal(_ address: String, additionalRanges: [String] = []) -> Bool {
+        if PolicyService.LocalAddress.isLocal(address) { return true }
+        guard let bytes = parse(address) else { return false }
+        return (thisMachine + additionalRanges).contains { contains($0, bytes) }
+    }
+    private static func contains(_ range: String, _ address: [UInt8]) -> Bool {
+        let parts = range.trimmingCharacters(in: .whitespaces).split(separator: "/", omittingEmptySubsequences: false)
+        guard let base = parts.first.flatMap({ parse(String($0)) }), base.count == address.count else { return false }
+        let bits = parts.count == 2 ? Int(parts[1]) : base.count * 8
+        guard let bits, (0...base.count * 8).contains(bits) else { return false }
+        for index in 0..<base.count {
+            let remaining = bits - index * 8
+            if remaining <= 0 { break }
+            let mask: UInt8 = remaining >= 8 ? 0xFF : ~(0xFF >> UInt8(remaining))
+            if base[index] & mask != address[index] & mask { return false }
+        }
+        return true
+    }
+    /// The address bytes: 4 for IPv4 (also an IPv4-mapped IPv6 address), 16 for IPv6. nil for anything else.
+    private static func parse(_ text: String) -> [UInt8]? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        var v4 = in_addr()
+        if inet_pton(AF_INET, t, &v4) == 1 { return withUnsafeBytes(of: &v4) { Array($0) } }
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, t, &v6) == 1 else { return nil }
+        let bytes = withUnsafeBytes(of: &v6) { Array($0) }
+        return bytes[0..<10].allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF ? Array(bytes[12...]) : bytes
+    }
+}
+
 /// Pure aggregation over connections. No state, nothing is re-evaluated against current rules.
 public enum MonitorAggregator {
     static func domain(of c: MonitorConnection) -> (key: String, level: MonitorLevel) {
@@ -175,9 +210,10 @@ public enum MonitorAggregator {
         return (c.remoteAddress, .address)
     }
 
-    public static func visible(_ all: [MonitorConnection], filter: MonitorFilter, search: String, range: MonitorRange, includeLocal: Bool = true, now: Date)
-        -> [MonitorConnection]
-    {
+    public static func visible(
+        _ all: [MonitorConnection], filter: MonitorFilter, search: String, range: MonitorRange, includeLocal: Bool = true,
+        additionalLocalRanges: [String] = [], now: Date
+    ) -> [MonitorConnection] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return all.filter { c in
             if let seconds = range.seconds, now.timeIntervalSince(c.lastSeen) > seconds { return false }
@@ -185,10 +221,13 @@ public enum MonitorAggregator {
             case .all: break
             case .allowed: if c.outcome != .allowed { return false }
             case .denied: if c.outcome != .denied { return false }
-            case .incoming: if let d = c.direction, d != .incoming { return false }
-            case .outgoing: if let d = c.direction, d != .outgoing { return false }
+            // A row with no direction (every row of the service) is neither: these filters must not pass what they cannot tell.
+            case .incoming: if c.direction != .incoming { return false }
+            case .outgoing: if c.direction != .outgoing { return false }
             }
-            if !includeLocal, ["127.", "::1", "10.", "192.168."].contains(where: { c.remoteAddress.hasPrefix($0) }) { return false }
+            if !includeLocal, c.location?.kind == .localNetwork || LocalAddress.isLocal(c.remoteAddress, additionalRanges: additionalLocalRanges) {
+                return false
+            }
             if q.isEmpty { return true }
             return [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""].contains {
                 $0.lowercased().contains(q)
@@ -395,6 +434,12 @@ public enum MonitorAggregator {
         set { edit { $0.myLocation = newValue } }
     }
     public var filter: MonitorFilter = .all
+    /// The filters that can work for the connections shown: Incoming and Outgoing need a direction, which only the local history
+    /// has. A view lists these instead of `MonitorFilter.allCases`.
+    public var availableFilters: [MonitorFilter] {
+        let hasDirection = connections.contains { $0.direction != nil }
+        return MonitorFilter.allCases.filter { hasDirection || ($0 != .incoming && $0 != .outgoing) }
+    }
     /// Only connections through iCloud Private Relay (the map's Private Relay pill).
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
@@ -412,16 +457,19 @@ public enum MonitorAggregator {
     public init() { here.manual = { [unowned self] in self.myLocation } }
 
     public var records: [MonitorConnection] {
-        let all = MonitorAggregator.visible(connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork, now: clock())
+        let all = MonitorAggregator.visible(
+            connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
+            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock())
         let places = geo.selectedLocations
         let placed = places.isEmpty ? all : all.filter { $0.location.map(places.contains) ?? false }
         return onlyPrivateRelay ? placed.filter(\.throughPrivateRelay) : placed
     }
     /// Connections through iCloud Private Relay in the current range and filters (the count on its pill).
     public var privateRelayCount: Int {
-        MonitorAggregator.visible(connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork, now: clock()).filter(
-            \.throughPrivateRelay
-        ).count
+        MonitorAggregator.visible(
+            connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
+            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock()
+        ).filter(\.throughPrivateRelay).count
     }
     public var rows: [MonitorRow] {
         let rs = records
@@ -454,6 +502,29 @@ public enum MonitorAggregator {
         let ids = blocklistRuleIDs()
         return connections.filter { $0.outcome == .denied && ($0.ruleID.map(ids.contains) ?? false) && now.timeIntervalSince($0.lastSeen) <= 86_400 }.count
     }
+    /// The 24-hour blocked count of the service: its own list of the day's denials, so the Monitor range and its row limit do
+    /// not shrink it. Falls back to the fetched list when that request fails.
+    private func blockedCount(from traffic: any TrafficSource, now: Date) async -> Int {
+        let ids = blocklistRuleIDs()
+        if ids.isEmpty { return 0 }
+        var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.blockedPageSize)
+        query.outcome = "denied"
+        query.seenSince = Int64(now.timeIntervalSince1970 - 86_400)
+        if userScope == .all { query.includeOtherUsers = true }
+        var seen = Set<String>()
+        var count = 0
+        for page in 0..<Self.blockedMaxPages {
+            query.offset = page * Self.blockedPageSize
+            guard let rows = try? await traffic.connections(query) else { return blockedCount(now: now) }
+            let fresh = rows.filter { seen.insert($0.connectionID).inserted }
+            let since = query.seenSince ?? .min
+            count += fresh.filter { $0.outcome == "denied" && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
+            if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
+        }
+        return count
+    }
+    private static let blockedPageSize = 1000
+    private static let blockedMaxPages = 10
     public func records(for row: MonitorRow) -> [MonitorConnection] {
         let ids = Set(row.flowIDs)
         return records.filter { ids.contains($0.id) }
@@ -513,7 +584,7 @@ public enum MonitorAggregator {
             daily = day
             connections = r.map(MonitorConnection.init(traffic:))
             onConnections?(connections)
-            daily.blocked = blockedCount(now: now)
+            daily.blocked = await blockedCount(from: traffic, now: now)
             chart = MonitorAggregator.chart(s)
             hiddenTraffic = TrafficCounter(sent: o.hidden.bytesOut, received: o.hidden.bytesIn)
             hiddenConnections = o.hidden.connections

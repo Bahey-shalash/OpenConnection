@@ -252,6 +252,7 @@ struct DNSDashboardView: View {
 struct DNSLogView: View {
     @Bindable var model: AppModel
     @State private var selection: UInt64?
+    @State private var scrollToNewest = 0
     private var dns: DNSDashboardModel { model.dns }
     private var showUser: Bool { model.monitor.userScope == .all }
 
@@ -278,7 +279,7 @@ struct DNSLogView: View {
                 .tint(dns.paused ? Theme.ask : nil).help(dns.paused ? "Resume and read what was missed" : "Stop the list from changing")
             }.padding(.horizontal, 12).padding(.vertical, 8)
             Divider()
-            ScrollViewReader { proxy in
+            Group {
                 Table(entries.map(DNSLogRow.init), selection: $selection) {
                     TableColumn("Time") { r in
                         let e = r.entry
@@ -331,10 +332,11 @@ struct DNSLogView: View {
                             description: Text(dns.entries.isEmpty ? dns.status : tr("Change the search or turn off Errors.")))
                     }
                 }
+                .background(TableScrollAnchor(token: scrollToNewest))
                 .toolbar {
                     ToolbarItem {
                         Button {
-                            if let last = entries.last { withAnimation { proxy.scrollTo(last.sequence, anchor: .bottom) } }
+                            scrollToNewest += 1
                         } label: {
                             Label("Now", systemImage: "arrow.down.to.line")
                         }.help("Scroll to the newest request").accessibilityLabel("Scroll to the newest request")

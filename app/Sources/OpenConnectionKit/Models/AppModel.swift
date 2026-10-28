@@ -196,13 +196,14 @@ import AppKit
                     self.simulation.refresh()
                 }
             } else {
-                self.store.detach()
+                // A drop that is being retried keeps the service's snapshot read-only. Anything else returns to the local file.
+                if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
                 self.simulation.refresh()
             }
         }
         service.onPoll = { [weak self] in
             await self?.alerts.refresh()
-            await self?.monitor.refresh(background: true)
+            if let self, self.monitorRefreshIsDue() { await self.monitor.refresh(background: true) }
             await self?.store.poll()
         }
         alerts.onAnswered = { [simulation, store] request, action, _ in
@@ -210,6 +211,18 @@ import AppKit
             if store.isRemote { Task { await store.poll() } }
         }
     }
+
+    /// The poll runs every two seconds; the Monitor refreshes at the interval of Settings > Monitor ("Refresh every N seconds"),
+    /// rounded to the poll. The first call is always due.
+    private func monitorRefreshIsDue() -> Bool {
+        let now = monitor.clock()
+        let interval = TimeInterval(max(1, store.settings.monitor.refreshSeconds))
+        guard now.timeIntervalSince(lastMonitorRefresh) >= interval - Self.pollSeconds / 2 else { return false }
+        lastMonitorRefresh = now
+        return true
+    }
+    private var lastMonitorRefresh = Date.distantPast
+    private static let pollSeconds: TimeInterval = 2
 
     /// Defers creation of the real activator to the user's first install request.
     public func installActivatorFactory(_ factory: @escaping @MainActor () -> any SystemExtensionActivating) {
@@ -311,6 +324,11 @@ import AppKit
         }
     }
 
+    /// False while the DNS test is the placeholder that only says no resolver is connected: Settings should not offer "Run Test".
+    public var canRunDNSTest: Bool { !(dnsTester is UnavailableDNSLookupTester) }
+    /// False while the list fetcher is the placeholder: a local (no service) list cannot be downloaded, only imported from a file.
+    /// With the service connected it downloads the lists itself.
+    public var canDownloadListsLocally: Bool { !(fetcher is UnavailableSubscriptionFetcher) }
     public func runDNSTest() async {
         let dns = store.settings.dns
         let domain = dns.testDomainIsCustom ? dns.testDomain : "random-\(Int.random(in: 100_000...999_999)).example.com"

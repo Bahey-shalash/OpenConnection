@@ -74,8 +74,9 @@ extension RuleStore {
 
     /// Switches to service mode: the service's rules, groups, profiles and settings replace the local ones until `detach()`.
     public func attach(_ backend: any ConfigurationBackend) async {
-        guard !isRemote else { return }
-        let backup = snapshot()
+        guard !isRemote || serviceAway else { return }
+        // After a drop the screen holds the service's copy, so the local copy to return to is the one taken at the first attach.
+        let backup = serviceAway ? (localBackup ?? snapshot()) : snapshot()
         do {
             let snap: ConfigurationSnapshot
             do { snap = try await backend.snapshot(includeBlocklistRules: true) } catch AgentClientError.oversizedReply {
@@ -85,6 +86,7 @@ extension RuleStore {
             localBackup = backup
             self.backend = backend
             isRemote = true
+            serviceAway = false
             applyConfiguration(snap)
             applySettings(settings)
             syncMessage = nil
@@ -94,8 +96,22 @@ extension RuleStore {
             // Seed the service only when it holds no settings at all. Settings it holds but this build cannot read stay untouched.
             if Self.isEmptySettings(settings.data) { scheduleSettingsPush() }
         } catch {
+            if serviceAway { detach() }
             syncMessage = "Could not read the service configuration: \(error). Using the local configuration."
         }
+    }
+    /// The service connection dropped and the app is reconnecting. The service's last snapshot stays on screen and edits are
+    /// refused (`guardEditing`), so nothing made now is lost to the reconnect. `attach` ends this; `detach` leaves it for local mode.
+    public func suspendRemote() {
+        guard isRemote, !serviceAway else { return }
+        serviceAway = true
+        settingsPushTask?.cancel()
+        settingsPushTask = nil
+        backend?.setChangeHandler(nil)
+        pendingOps = []
+        pushActive = false
+        lastPushSequence = nil
+        syncMessage = Self.serviceAwayMessage
     }
     public func detach() {
         guard isRemote else { return }
@@ -107,6 +123,7 @@ extension RuleStore {
         old?.setChangeHandler(nil)
         backend = nil
         isRemote = false
+        serviceAway = false
         pendingOps = []
         remoteEffectiveMode = nil
         partialBlocklists = [:]

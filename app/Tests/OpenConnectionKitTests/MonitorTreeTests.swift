@@ -1,4 +1,5 @@
 import XCTest
+import TrafficStats
 import PolicyCore
 import PolicyService
 @testable import OpenConnectionKit
@@ -6,6 +7,8 @@ import PolicyService
 /// The monitor's list as in the reference: program › "App via helper" › domain › host, rules from via rows naming the helper,
 /// per-row activity over the range, Private Relay connections and a My Location set by hand.
 @MainActor final class MonitorTreeTests: XCTestCase {
+    override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
+    override func tearDown() async throws { RegistrableDomain.use(nil) }
     private let codium = "/Applications/VSCodium.app/Contents/MacOS/Electron", ssh = "/usr/bin/ssh"
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
     private func c(_ id: String, host: String, via: String? = nil, sent: UInt64 = 10, from: TimeInterval = 0, to: TimeInterval = 0) -> MonitorConnection {

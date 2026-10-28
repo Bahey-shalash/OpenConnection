@@ -139,7 +139,10 @@ public enum IdentityText {
         case .unsigned: tr("Not signed")
         case .adHoc: tr("Ad-hoc")
         case .apple: tr("Apple")
-        default: tr("Developer")
+        case .developer: tr("Developer")
+        case .otherAnchor: tr("Other certificate")
+        case .invalid: tr("Invalid signature")
+        case .unknown: tr("Signature could not be checked")
         }
     }
 }

@@ -81,25 +81,52 @@ private struct NoVault: BackupVaulting {
         return try export(origin)
     }
 
-    /// Pins invariants.md D31 and K29 (BUG-MDL-13): the review page should list a settings change such as the filter switch.
-    func testTheReviewPageShouldListTheSettingsARestoreWillChange() throws {
+    /// Pins invariants.md D31 and K29 (BUG-MDL-13): the review page lists the protected switches a restore would change.
+    func testTheReviewPageListsTheSettingsARestoreWillChange() throws {
         let wizard = controller(makeStore())
         wizard.choose(data: try backupWithFilterOff(), name: "off.lsbackup")
         XCTAssertEqual(wizard.page, .review)
-        let text = (wizard.loss + wizard.notes).map { $0.description.lowercased() }.joined(separator: "\n")
-        XCTExpectFailure("BUG-MDL-13: the review lists only rule findings and a generic global-defaults note, not the filter or security settings") {
-            XCTAssertTrue(text.contains("filter"), "the review should name the filter switch: \(text)")
-        }
+        let changes = wizard.settingChanges.map { [$0.id, "\($0.current)", "\($0.backup)"] }
+        XCTAssertEqual(changes, [["general.filterEnabled", "true", "false"], ["security.allowProfileSwitching", "true", "false"]])
+        XCTAssertFalse(wizard.applyProtectedSettings, "nothing is applied until the user agrees")
+        wizard.applyProtectedSettings = true
+        wizard.back()
+        XCTAssertTrue(wizard.settingChanges.isEmpty)
+        XCTAssertFalse(wizard.applyProtectedSettings, "going back forgets the agreement")
+        let same = controller(makeStore())
+        same.choose(data: try export(makeStore()), name: "same.lsbackup")
+        XCTAssertTrue(same.settingChanges.isEmpty, "a file with the same switches lists nothing")
     }
 
-    /// Pins invariants.md D31 and K29 (BUG-MDL-13): a restore should not switch the filter off or import `security` without confirmation.
-    func testARestoreShouldNotImportTheFilterSwitchOrSecurityWithoutConfirmation() throws {
+    /// Pins invariants.md D31 and K29 (BUG-MDL-13): a restore does not switch the filter off or import `security` without confirmation.
+    func testARestoreDoesNotImportTheFilterSwitchOrSecurityWithoutConfirmation() throws {
         let target = makeStore()
         XCTAssertTrue(target.settings.general.filterEnabled)
         try restore(backupWithFilterOff(), into: target)
-        XCTExpectFailure("BUG-MDL-13: today the file's settings replace the current ones, filter and security switches included") {
-            XCTAssertTrue(target.settings.general.filterEnabled)
-            XCTAssertTrue(target.settings.security.allowProfileSwitching)
+        XCTAssertTrue(target.settings.general.filterEnabled)
+        XCTAssertTrue(target.settings.security.allowProfileSwitching)
+    }
+
+    /// BUG-MDL-13: the other settings of the file are restored either way, the protected ones only with the user's agreement.
+    func testTheOtherSettingsAreRestoredAndTheProtectedOnesWaitForConfirmation() async throws {
+        let origin = makeStore()
+        origin.settings.alert.timeoutSeconds = 61
+        origin.settings.general.filterEnabled = false
+        origin.settings.security.allowRuleEditing = false
+        let file = try export(origin)
+        for agreed in [false, true] {
+            let target = makeStore()
+            let wizard = controller(target)
+            wizard.choose(data: file, name: "f.lsbackup")
+            XCTAssertTrue(wizard.otherSettingsChange)
+            XCTAssertEqual(Set(wizard.settingChanges.map(\.id)), ["general.filterEnabled", "security.allowRuleEditing"])
+            wizard.applyProtectedSettings = agreed
+            await wizard.performImport()
+            XCTAssertEqual(wizard.outcome?.success, true)
+            XCTAssertEqual(target.settings.alert.timeoutSeconds, 61)
+            XCTAssertEqual(target.settings.general.filterEnabled, !agreed)
+            XCTAssertEqual(target.settings.security.allowRuleEditing, !agreed)
+            XCTAssertEqual(target.editingLocked, agreed)
         }
     }
 }

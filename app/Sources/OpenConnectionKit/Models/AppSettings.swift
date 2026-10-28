@@ -339,6 +339,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var unknownNetworkProfileID: String?
         public var saveGeolocations = false
         public var distinguishOpenVPNRemotes = false
+        public init() {}
+        public init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: Keys.self)
+            automaticSwitching = try c.decodeIfPresent(Bool.self, forKey: .automaticSwitching) ?? false
+            unknownNetwork = try c.decodeIfPresent(UnknownNetworkAction.self, forKey: .unknownNetwork) ?? .ask
+            unknownNetworkProfileID = try c.decodeIfPresent(String.self, forKey: .unknownNetworkProfileID)
+            saveGeolocations = try c.decodeIfPresent(Bool.self, forKey: .saveGeolocations) ?? false
+            distinguishOpenVPNRemotes = try c.decodeIfPresent(Bool.self, forKey: .distinguishOpenVPNRemotes) ?? false
+        }
+        enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID, saveGeolocations, distinguishOpenVPNRemotes }
     }
     public struct Security: Codable, Equatable, Sendable {
         public var allowTerminalAccess = false
@@ -350,6 +360,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var hideConnectionsFromOtherUsers = true
         public var verifyAssertedNames = true
         public var filterVerification = false
+        public init() {}
+        public init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: Keys.self)
+            allowTerminalAccess = try c.decodeIfPresent(Bool.self, forKey: .allowTerminalAccess) ?? false
+            allowGUIScripting = try c.decodeIfPresent(Bool.self, forKey: .allowGUIScripting) ?? false
+            allowGlobalRuleEditing = try c.decodeIfPresent(Bool.self, forKey: .allowGlobalRuleEditing) ?? false
+            allowProfileSwitching = try c.decodeIfPresent(Bool.self, forKey: .allowProfileSwitching) ?? true
+            allowRuleEditing = try c.decodeIfPresent(Bool.self, forKey: .allowRuleEditing) ?? true
+            allowSettingsEditing = try c.decodeIfPresent(Bool.self, forKey: .allowSettingsEditing) ?? true
+            hideConnectionsFromOtherUsers = try c.decodeIfPresent(Bool.self, forKey: .hideConnectionsFromOtherUsers) ?? true
+            verifyAssertedNames = try c.decodeIfPresent(Bool.self, forKey: .verifyAssertedNames) ?? true
+            filterVerification = try c.decodeIfPresent(Bool.self, forKey: .filterVerification) ?? false
+        }
+        enum Keys: String, CodingKey {
+            case allowTerminalAccess, allowGUIScripting, allowGlobalRuleEditing, allowProfileSwitching, allowRuleEditing, allowSettingsEditing,
+                hideConnectionsFromOtherUsers, verifyAssertedNames, filterVerification
+        }
     }
     public struct Notifications: Codable, Equatable, Sendable {
         public var profileSwitching = true
@@ -362,6 +389,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var enableShowNotificationRules = true
         public var enablePlaySoundRules = true
         public var soundName = "Default"
+        public init() {}
+        public init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: Keys.self)
+            profileSwitching = try c.decodeIfPresent(Bool.self, forKey: .profileSwitching) ?? true
+            alertTimeout = try c.decodeIfPresent(Bool.self, forKey: .alertTimeout) ?? true
+            silentModeConnections = try c.decodeIfPresent(Bool.self, forKey: .silentModeConnections) ?? true
+            deniedDuringUpdate = try c.decodeIfPresent(Bool.self, forKey: .deniedDuringUpdate) ?? true
+            ignoredSimulatedInput = try c.decodeIfPresent(Bool.self, forKey: .ignoredSimulatedInput) ?? true
+            subscriptionUpdates = try c.decodeIfPresent(Bool.self, forKey: .subscriptionUpdates) ?? false
+            subscriptionFailures = try c.decodeIfPresent(Bool.self, forKey: .subscriptionFailures) ?? true
+            enableShowNotificationRules = try c.decodeIfPresent(Bool.self, forKey: .enableShowNotificationRules) ?? true
+            enablePlaySoundRules = try c.decodeIfPresent(Bool.self, forKey: .enablePlaySoundRules) ?? true
+            soundName = try c.decodeIfPresent(String.self, forKey: .soundName) ?? "Default"
+        }
+        enum Keys: String, CodingKey {
+            case profileSwitching, alertTimeout, silentModeConnections, deniedDuringUpdate, ignoredSimulatedInput, subscriptionUpdates,
+                subscriptionFailures, enableShowNotificationRules, enablePlaySoundRules, soundName
+        }
     }
     public struct Update: Codable, Equatable, Sendable {
         public var automaticChecks = true
@@ -387,6 +432,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var markNewBlocklistEntriesUnapproved = false
         public var packetFilterMonitoring = false
         public var keepDiagnosticLog = false
+        public init() {}
+        public init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: Keys.self)
+            approveRulesAutomatically = try c.decodeIfPresent(Bool.self, forKey: .approveRulesAutomatically) ?? false
+            markNewRulesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markNewRulesUnapproved) ?? false
+            markNewBlocklistEntriesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markNewBlocklistEntriesUnapproved) ?? false
+            packetFilterMonitoring = try c.decodeIfPresent(Bool.self, forKey: .packetFilterMonitoring) ?? false
+            keepDiagnosticLog = try c.decodeIfPresent(Bool.self, forKey: .keepDiagnosticLog) ?? false
+        }
+        enum Keys: String, CodingKey {
+            case approveRulesAutomatically, markNewRulesUnapproved, markNewBlocklistEntriesUnapproved, packetFilterMonitoring, keepDiagnosticLog
+        }
     }
     public var general = General()
     public var controlCenter = ControlCenter()
@@ -450,6 +507,17 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
     public var url = ""
     /// Numeric address used to reach a resolver configured by name, so the first lookup does not need DNS. Optional.
     public var bootstrapAddress: String?
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Keys.self)
+        preset = try c.decodeIfPresent(String.self, forKey: .preset)
+        dnsProtocol = try c.decodeIfPresent(DNSProtocolChoice.self, forKey: .dnsProtocol) ?? .https
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        port = try c.decodeIfPresent(UInt16.self, forKey: .port)
+        spkiBase64 = try c.decodeIfPresent(String.self, forKey: .spkiBase64) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        bootstrapAddress = try c.decodeIfPresent(String.self, forKey: .bootstrapAddress)
+    }
+    enum Keys: String, CodingKey { case preset, dnsProtocol, host, port, spkiBase64, url, bootstrapAddress }
     public init(
         preset: String? = nil, dnsProtocol: DNSProtocolChoice = .https, host: String = "", port: UInt16? = nil, spkiBase64: String = "", url: String = "",
         bootstrapAddress: String? = nil
@@ -583,12 +651,25 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         dnsBlocking = try c.decodeIfPresent(Bool.self, forKey: .dnsBlocking) ?? true
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? base.enabled
         primary = try c.decodeIfPresent(DNSResolverChoice.self, forKey: .primary) ?? base.primary
-        secondary = try c.decodeIfPresent(DNSResolverChoice.self, forKey: .secondary)
+        // A missing key takes the default resolver. A null that `encode` wrote for "no secondary" stays none.
+        secondary = c.contains(.secondary) ? try c.decodeIfPresent(DNSResolverChoice.self, forKey: .secondary) : base.secondary
         exceptions = try c.decodeIfPresent([DNSException].self, forKey: .exceptions) ?? []
         disabledInProfiles = try c.decodeIfPresent([String].self, forKey: .disabledInProfiles) ?? []
         profileResolvers = try c.decodeIfPresent([String: DNSProfileResolver].self, forKey: .profileResolvers) ?? [:]
         testDomainIsCustom = try c.decodeIfPresent(Bool.self, forKey: .testDomainIsCustom) ?? false
         testDomain = try c.decodeIfPresent(String.self, forKey: .testDomain) ?? ""
+    }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: Keys.self)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(primary, forKey: .primary)
+        try c.encode(secondary, forKey: .secondary)  // an explicit null: "no secondary", not "key missing"
+        try c.encode(exceptions, forKey: .exceptions)
+        try c.encode(disabledInProfiles, forKey: .disabledInProfiles)
+        try c.encode(profileResolvers, forKey: .profileResolvers)
+        try c.encode(testDomainIsCustom, forKey: .testDomainIsCustom)
+        try c.encode(testDomain, forKey: .testDomain)
+        try c.encode(dnsBlocking, forKey: .dnsBlocking)
     }
     enum Keys: String, CodingKey {
         case enabled, primary, secondary, exceptions, disabledInProfiles, profileResolvers, testDomainIsCustom, testDomain, dnsBlocking

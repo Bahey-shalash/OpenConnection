@@ -1,9 +1,12 @@
 import XCTest
+import TrafficStats
 import PolicyCore
 import PolicyService
 @testable import OpenConnectionKit
 
 @MainActor final class AlertCoordinatorTests: XCTestCase {
+    override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
+    override func tearDown() async throws { RegistrableDomain.use(nil) }
     private func make(_ requests: [AlertRequest], store: RuleStore? = nil) async -> (AlertCoordinator, FakeSource, RuleStore, ManualClock) {
         let clock = ManualClock()
         let store = store ?? makeStore(clock)

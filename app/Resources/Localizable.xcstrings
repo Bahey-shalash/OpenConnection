@@ -3290,17 +3290,6 @@
         }
       }
     },
-    "Encrypted DNS lookups in the last 24 hours": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verschlüsselte DNS-Abfragen in den letzten 24 Stunden"
-          }
-        }
-      }
-    },
     "Encrypted DNS off": {
       "extractionState": "manual",
       "localizations": {
@@ -4126,6 +4115,28 @@
         }
       }
     },
+    "Inactive because %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaktiv, weil %@."
+          }
+        }
+      }
+    },
+    "Inactive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaktiv."
+          }
+        }
+      }
+    },
     "IP address": {
       "extractionState": "manual",
       "localizations": {
@@ -4423,6 +4434,17 @@
         }
       }
     },
+    "it has expired": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sie ist abgelaufen"
+          }
+        }
+      }
+    },
     "It was signed before and is not signed now.": {
       "extractionState": "manual",
       "localizations": {
@@ -4463,6 +4485,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Code ist ein anderer (eine normale Aktualisierung ändert ihn ebenfalls)."
+          }
+        }
+      }
+    },
+    "its group is disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ihre Gruppe ist deaktiviert"
+          }
+        }
+      }
+    },
+    "its group is switched off in the active profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ihre Gruppe ist im aktiven Profil ausgeschaltet"
+          }
+        }
+      }
+    },
+    "its profile is not active": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ihr Profil ist nicht aktiv"
           }
         }
       }
@@ -4925,6 +4980,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protokollierung"
+          }
+        }
+      }
+    },
+    "Lookups in the DNS proxy's latest report.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abfragen im letzten Bericht des DNS-Proxys."
           }
         }
       }
@@ -8768,6 +8834,39 @@
         }
       }
     },
+    "The DNS proxy has not reported lookup counts yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy hat noch keine Abfragezahlen gemeldet."
+          }
+        }
+      }
+    },
+    "the network filter is off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Netzwerkfilter ist aus"
+          }
+        }
+      }
+    },
+    "the rule is disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Regel ist deaktiviert"
+          }
+        }
+      }
+    },
     "TLS": {
       "extractionState": "manual",
       "localizations": {
@@ -11844,6 +11943,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Liste wird beim Hinzufügen von ihrer Adresse geladen und danach nur, wenn Sie „Jetzt aktualisieren“ wählen oder nach dem gewählten Zeitplan. Jeder Download kontaktiert diesen Server."
+          }
+        }
+      }
+    },
+    "Encrypted DNS lookups in the DNS proxy's latest report": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte DNS-Abfragen im letzten Bericht des DNS-Proxys"
+          }
+        }
+      }
+    },
+    "This file would change these protected settings:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei würde folgende geschützte Einstellungen ändern:"
+          }
+        }
+      }
+    },
+    "Apply these settings from the file": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Einstellungen aus der Datei übernehmen"
+          }
+        }
+      }
+    },
+    "Without this they stay as they are now. The rules and the other settings are restored either way.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne diese Auswahl bleiben sie, wie sie jetzt sind. Die Regeln und die übrigen Einstellungen werden in jedem Fall wiederhergestellt."
+          }
+        }
+      }
+    },
+    "The policy service is not reachable, so rules cannot be changed until it reconnects.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Richtliniendienst ist nicht erreichbar. Regeln können erst wieder geändert werden, wenn er sich neu verbunden hat."
+          }
+        }
+      }
+    },
+    "Other certificate": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderes Zertifikat"
+          }
+        }
+      }
+    },
+    "Invalid signature": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungültige Signatur"
+          }
+        }
+      }
+    },
+    "Signature could not be checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signatur konnte nicht geprüft werden"
           }
         }
       }

@@ -1,8 +1,11 @@
 import XCTest
+import TrafficStats
 import ConnectionHistory
 @testable import OpenConnectionKit
 
 @MainActor final class MonitorModelTests: XCTestCase {
+    override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
+    override func tearDown() async throws { RegistrableDomain.use(nil) }
     let uid: UInt32 = 501
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 

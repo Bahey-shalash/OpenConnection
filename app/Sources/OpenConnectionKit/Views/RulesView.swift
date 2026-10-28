@@ -485,8 +485,9 @@ struct RulesContentView: View {
     private func approveAndNext() {
         guard let current = selection.first else { return }
         store.approve(ruleIDs: [current])
-        let remaining = RuleQuery.rules(in: store, item: item, search: search, changeKind: changeKind, unusedPeriod: unusedPeriod).map(\.id)
-        selection = remaining.first.map { [$0] } ?? []
+        // Moves through the rows the user sees: the toolbar filter and the sort apply (BUG-CFG-04).
+        let next = RuleReviewQueue.next(after: current, in: rows.map(\.id)) { !store.metadata(for: $0).approved }
+        selection = next.map { [$0] } ?? []
     }
     @ViewBuilder private func maintenanceBar(_ kind: MaintenanceKind, list: [RuleRow]) -> some View {
         if kind == .unused { Picker("Unused for", selection: $unusedPeriod) { ForEach(UnusedPeriod.allCases) { Text($0.title).tag($0) } }.frame(width: 190) }
@@ -841,5 +842,13 @@ private struct RuleLine: View {
         } else {
             Color.clear
         }
+    }
+}
+
+/// Picks the rule that "Approve and Select Next" moves to.
+enum RuleReviewQueue {
+    /// The first unapproved id of the visible list, `current` excluded. nil when none is left.
+    static func next(after current: String, in visible: [String], isUnapproved: (String) -> Bool) -> String? {
+        visible.first { $0 != current && isUnapproved($0) }
     }
 }

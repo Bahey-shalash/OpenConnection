@@ -2,8 +2,9 @@ import Foundation
 import TrafficStats
 
 /// Registrable domain ("eTLD+1") of a hostname. Uses the monitor package's pinned Public Suffix List when the app can
-/// find it, and the last two labels otherwise (which is wrong for names such as `bbc.co.uk`). Names that are themselves
-/// a public suffix, single labels and IP literals have none.
+/// find it. Without the list there is no answer, because the last two labels are wrong for names such as `bbc.co.uk` and a
+/// domain rule built from them would cover every site under `co.uk`. Names that are themselves a public suffix, single labels
+/// and IP literals have none.
 public enum RegistrableDomain {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var list: PublicSuffixList?
@@ -33,9 +34,6 @@ public enum RegistrableDomain {
         lock.lock()
         let current = list
         lock.unlock()
-        if let current { return current.registrableDomain(of: host) }
-        let labels = host.lowercased().split(separator: ".").map(String.init)
-        guard labels.count >= 2, !host.contains(":"), labels.contains(where: { Int($0) == nil }) else { return nil }
-        return labels.suffix(2).joined(separator: ".")
+        return current?.registrableDomain(of: host)
     }
 }

@@ -243,15 +243,7 @@ struct RuleEditorView: View {
         let text = RuleSummary.describe(rule)
         return text.prefix(1).uppercased() + text.dropFirst()
     }
-    private func inactiveReasons(_ rule: Rule) -> String {
-        var r: [String] = []
-        if !store.settings.general.filterEnabled { r.append("the network filter is off") }
-        if rule.enabled == false { r.append("the rule is disabled") }
-        if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == false { r.append("its group is disabled") }
-        if let p = rule.profileID, p != store.activeProfileID { r.append("its profile is not active") }
-        if rule.lifetime?.kind == .untilDate, let d = rule.lifetime?.deadline, d <= store.now { r.append("it has expired") }
-        return "Inactive because " + r.joined(separator: ", ") + "."
-    }
+    private func inactiveReasons(_ rule: Rule) -> String { InactiveRuleReasons.sentence(for: rule, in: store) }
 
     private func revert() {
         if isNew {
@@ -310,5 +302,28 @@ private struct IdentityEditor: View {
             TextField("Code identifier", text: $draft.codeIdentifier)
         case .any, .trustedSignature: EmptyView()
         }
+    }
+}
+
+/// Why a rule is not active, in the order `RuleStore.isActive` checks (BUG-CFG-03). Every way `isActive` can say no has a reason here.
+@MainActor enum InactiveRuleReasons {
+    static func reasons(for rule: Rule, in store: RuleStore) -> [String] {
+        var r: [String] = []
+        if !store.settings.general.filterEnabled { r.append(tr("the network filter is off")) }
+        if rule.enabled == false { r.append(tr("the rule is disabled")) }
+        if let g = rule.groupID, let group = store.groups.first(where: { $0.id == g }) {
+            if !group.enabled {
+                r.append(tr("its group is disabled"))
+            } else if let p = store.activeProfileID, group.disabledInProfiles?.contains(p) == true {
+                r.append(tr("its group is switched off in the active profile"))
+            }
+        }
+        if let p = rule.profileID, p != store.activeProfileID { r.append(tr("its profile is not active")) }
+        if rule.lifetime?.kind == .untilDate, let d = rule.lifetime?.deadline, d <= store.now { r.append(tr("it has expired")) }
+        return r
+    }
+    static func sentence(for rule: Rule, in store: RuleStore) -> String {
+        let list = reasons(for: rule, in: store)
+        return list.isEmpty ? tr("Inactive.") : String(format: tr("Inactive because %@."), list.joined(separator: ", "))
     }
 }

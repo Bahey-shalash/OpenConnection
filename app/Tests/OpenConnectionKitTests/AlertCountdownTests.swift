@@ -128,8 +128,29 @@ import PolicyCore
         await r.source.setFail(false)
         await r.alerts.tick()
         let answered = await r.source.answers.count
-        XCTExpectFailure("BUG-MDL-03: the countdown is cleared before the answer is sent, so a failed answer is never retried") {
-            XCTAssertTrue(r.alerts.remainingSeconds != nil || answered > 0, "after the next tick a deny is sent or the countdown restarts")
+        XCTAssertTrue(r.alerts.remainingSeconds != nil || answered > 0, "after the next tick a deny is sent or the countdown restarts")
+        XCTAssertEqual(answered, 1, "the retry went through")
+        XCTAssertTrue(r.alerts.pending.isEmpty)
+    }
+
+    /// BUG-MDL-03: the deadline stays through several failures, and from the second one the deny is sent without a rule.
+    func testARepeatedFailureFallsBackToADenyWithoutARule() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 1
+            $0.settings.alert.timeoutAction = .deny
         }
+        await r.source.setFail(true)
+        for _ in 0..<3 {
+            await r.alerts.tick()
+            XCTAssertNotNil(r.alerts.remainingSeconds, "the countdown is still running")
+            XCTAssertEqual(r.alerts.pending.count, 1)
+        }
+        await r.source.setFail(false)
+        await r.alerts.tick()
+        let answers = await r.source.answers.map(\.1)
+        XCTAssertEqual(answers, [.deny])
+        XCTAssertTrue(r.store.rules.isEmpty, "after failed attempts the verdict is sent without a rule")
+        XCTAssertNil(r.alerts.remainingSeconds)
     }
 }

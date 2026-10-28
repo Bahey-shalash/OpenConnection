@@ -23,7 +23,7 @@ public enum WidgetKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .trafficRate: String(localized: "Current upload and download rates")
         case .denied: String(localized: "Connections denied by rules or blocklists in the last 24 hours")
         case .blocked: String(localized: "Connections denied by blocklists in the last 24 hours")
-        case .dnsLookups: String(localized: "Encrypted DNS lookups in the last 24 hours")
+        case .dnsLookups: String(localized: "Encrypted DNS lookups in the DNS proxy's latest report")
         case .dnsEncryption: String(localized: "Whether DNS lookups are encrypted")
         }
     }

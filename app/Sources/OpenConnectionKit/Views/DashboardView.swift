@@ -189,15 +189,41 @@ struct DashboardView: View {
             arrow(false, last?.received ?? 0, suffix: "/s")
         case .denied: value("\(d.denied) ×", d.denied > 0 ? Theme.deny : .primary)
         case .blocked: value("\(d.blocked) ×")
-        case .dnsLookups:
-            Text("Not available").font(.callout).foregroundStyle(.secondary)
-            if w.size == .large {
-                Text("The DNS proxy does not report lookup counts yet.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        case .dnsLookups: DNSLookupsWidgetContent(dns: model.dns, large: w.size == .large)
         case .dnsEncryption:
             let on = model.store.settings.dns.isEncrypting(activeProfileID: model.store.activeProfileID)
             Text(on ? tr("On") : tr("Off")).font(.callout.weight(.bold)).foregroundStyle(on ? Theme.allow : .secondary)
         }
+    }
+}
+
+/// What the DNS Lookups widget shows: the query count of the DNS proxy's latest report (BUG-ACT-07).
+enum DNSLookupsFigure {
+    /// The count to show, or nil while the proxy has not reported one.
+    static func text(queryCount: Int?) -> String? { queryCount.map { $0.formatted() } }
+}
+
+private struct DNSLookupsWidgetContent: View {
+    let dns: DNSDashboardModel
+    let large: Bool
+    var body: some View {
+        // The count comes from the DNS proxy's report, which the model reads only while something shows it.
+        Group {
+            if let text = DNSLookupsFigure.text(queryCount: dns.summary?.queryCount) {
+                Text(verbatim: text).font(.callout.monospacedDigit().weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                if large {
+                    Text("Lookups in the DNS proxy's latest report.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("Not available").font(.callout).foregroundStyle(.secondary)
+                if large {
+                    Text("The DNS proxy has not reported lookup counts yet.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .task { await dns.acquire() }
+        .onDisappear { Task { await dns.release() } }
     }
 }

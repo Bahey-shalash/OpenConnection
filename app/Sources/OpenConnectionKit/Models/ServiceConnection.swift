@@ -21,6 +21,8 @@ import PolicyService
     public private(set) var sessionID: String?
     /// UID of the authenticated principal.
     public private(set) var userID: UInt32?
+    /// A request failed and the connection is being re-established. The app keeps showing the service's last state until it is back.
+    public internal(set) var reconnecting = false
     /// Called with the authenticated client, or nil after disconnect.
     public var onClient: ((AgentClient?) -> Void)?
     public var onPoll: (() async -> Void)?
@@ -57,13 +59,17 @@ import PolicyService
         if useExactDevelopmentHash {
             let hex = developmentHash.trimmingCharacters(in: .whitespacesAndNewlines)
             guard hex.utf8.count == 40 else { throw AgentClientError.invalidConfiguration }
+            // Over the UTF-8 bytes: 40 bytes can be fewer, and an odd number of, characters, which would run past the end.
+            let digits = Array(hex.utf8)
+            guard digits.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) else {
+                throw AgentClientError.invalidConfiguration
+            }
             var bytes: [UInt8] = []
-            var index = hex.startIndex
-            while index < hex.endIndex {
-                let next = hex.index(index, offsetBy: 2)
-                guard let byte = UInt8(hex[index..<next], radix: 16) else { throw AgentClientError.invalidConfiguration }
+            for start in stride(from: 0, to: digits.count, by: 2) {
+                guard let byte = UInt8(String(decoding: digits[start..<start + 2], as: UTF8.self), radix: 16) else {
+                    throw AgentClientError.invalidConfiguration
+                }
                 bytes.append(byte)
-                index = next
             }
             pin = try .codeDirectoryHash(Data(bytes))
         } else {
@@ -74,6 +80,9 @@ import PolicyService
 
     public func connect() {
         disconnect()
+        start()
+    }
+    private func start() {
         do {
             let next = try AgentClient(configuration: configuration())
             client = next
@@ -93,6 +102,7 @@ import PolicyService
                             self.userID = next.principal.userID
                             self.principalDescription = "UID \(next.principal.userID) · \(next.principal.sessionID)"
                             self.status = "Authenticated user-agent service · \(self.principalDescription!). This does not prove filter activation."
+                            self.reconnecting = false
                             self.onClient?(next)
                         }
                         self.busy = false
@@ -102,6 +112,7 @@ import PolicyService
                         let was = self.authenticated
                         self.authenticated = false
                         self.busy = false
+                        self.reconnecting = self.reconnectAutomatically
                         self.onClient?(nil)
                         guard self.reconnectAutomatically else {
                             self.status = "Service request failed: \(error). Reconnect after resolving deployment or identity configuration."
@@ -110,7 +121,8 @@ import PolicyService
                         self.status = was ? "Lost the policy service; reconnecting…" : "Policy service not reachable (\(error)); retrying…"
                         do { try await Task.sleep(for: self.retryDelay) } catch { return }
                         guard self.generation == activeGeneration else { return }
-                        self.connect()
+                        self.tearDown()
+                        self.start()
                         return
                     }
                     first = false
@@ -121,9 +133,21 @@ import PolicyService
         } catch {
             status = "Configuration rejected: \(error)"
             busy = false
+            if reconnecting {
+                reconnecting = false
+                onClient?(nil)
+            }
         }
     }
     public func disconnect() {
+        let wasReconnecting = reconnecting
+        reconnecting = false
+        let was = tearDown()
+        status = "Disconnected. Live filtering status is unavailable."
+        if was || wasReconnecting { onClient?(nil) }
+    }
+    /// Stops the poll and drops the client. Returns whether the connection was authenticated.
+    @discardableResult private func tearDown() -> Bool {
         generation = UUID()
         polling?.cancel()
         polling = nil
@@ -135,7 +159,6 @@ import PolicyService
         principalDescription = nil
         sessionID = nil
         userID = nil
-        status = "Disconnected. Live filtering status is unavailable."
-        if was { onClient?(nil) }
+        return was
     }
 }

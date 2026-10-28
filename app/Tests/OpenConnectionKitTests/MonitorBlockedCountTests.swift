@@ -47,8 +47,40 @@ import PolicyService
     func testTheCountShouldNotDependOnTheMonitorRange() async throws {
         let model = try await refreshed(range: .hour)
         XCTAssertEqual(model.records.count, 1, "the hour range lists only the recent denial")
-        XCTExpectFailure("BUG-MDL-02: the count is made from the range-limited list, so the denial five hours ago is missing") {
-            XCTAssertEqual(model.daily.blocked, 2, "a denial 5 hours ago is still inside the last 24 hours")
+        XCTAssertEqual(model.daily.blocked, 2, "a denial 5 hours ago is still inside the last 24 hours")
+    }
+
+    /// BUG-MDL-02: the count is not cut by the row limit of the list either. 1,500 blocklist denials, a list limited to 1,000.
+    func testTheCountIsNotCutByTheRowLimitOfTheList() async throws {
+        let ts = Int64(now.timeIntervalSince1970)
+        let traffic = PagedTraffic()
+        traffic.rows = try (0..<1_500).map {
+            try FakeTraffic.row(
+                "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: "denied", rule: "bl-1", lastSeen: ts - Int64($0))
         }
+        let model = MonitorModel()
+        model.trafficSource = traffic
+        model.clock = { [now] in now }
+        model.blocklistRuleIDs = { ["bl-1"] }
+        await model.refresh()
+        XCTAssertEqual(model.connections.count, 1_000, "the list is limited")
+        XCTAssertEqual(model.daily.blocked, 1_500)
+    }
+
+    /// A traffic source that honours `limit`, `offset`, `seenSince` and `outcome` like the service.
+    private final class PagedTraffic: TrafficSource, @unchecked Sendable {
+        let base = FakeTraffic()
+        var rows: [TrafficConnectionRow] {
+            get { base.rows }
+            set { base.rows = newValue }
+        }
+        func overview() async throws -> TrafficOverview { try await base.overview() }
+        func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
+            let matching = base.rows.filter { $0.lastSeen >= (query.seenSince ?? .min) && query.outcome.map($0.outcome.elementsEqual) ?? true }
+            return Array(matching.dropFirst(query.offset).prefix(query.limit))
+        }
+        func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] { try await base.series(query) }
+        func hide(flowIDs: [String]) async throws -> HideResult { try await base.hide(flowIDs: flowIDs) }
+        func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await base.geoSummary(query) }
     }
 }

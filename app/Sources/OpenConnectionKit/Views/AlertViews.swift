@@ -67,7 +67,7 @@ struct AlertCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             infoSection
-            if alerts.identityPanelVisible(request) { identityPanel } else { replyPanel }
+            if alerts.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
             countdown
             Text(verbatim: alerts.status).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
         }
@@ -138,7 +138,7 @@ struct AlertCardView: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: request.processPath)]) }
                     Button("Show in Network Monitor") { model.windowOpener?("monitor") }
                     Button("Show Rules") {
-                        NotificationCenter.default.post(name: .openConnectionShowRules, object: request.processName)
+                        model.showRules(for: request.processName)
                         model.windowOpener?("main")
                     }
                 } label: {
@@ -364,14 +364,14 @@ struct AlertCardView: View {
 
     // MARK: signature issue
 
-    @ViewBuilder private var identityPanel: some View {
-        if let change = request.identityChange { servicePanel(change) } else { localPanel }
+    @ViewBuilder private func identityPanel(_ issue: SignatureIssue) -> some View {
+        if let change = request.identityChange { servicePanel(change, issue: issue) } else { localPanel(issue) }
     }
 
     /// Old and new identity of each program the service compared, with the three answers it offers.
-    private func servicePanel(_ change: IdentityChange) -> some View {
+    private func servicePanel(_ change: IdentityChange, issue: SignatureIssue) -> some View {
         ToolCard(tint: change.severity == .suspicious ? Theme.deny : Theme.ask) {
-            Label(request.signatureIssue?.headline ?? "", systemImage: "exclamationmark.shield.fill").font(.headline).foregroundStyle(
+            Label(issue.headline, systemImage: "exclamationmark.shield.fill").font(.headline).foregroundStyle(
                 change.severity == .suspicious ? Theme.deny : Theme.ask)
             ForEach(Array(change.subjects.enumerated()), id: \.offset) { _, subject in
                 VStack(alignment: .leading, spacing: 4) {
@@ -429,9 +429,8 @@ struct AlertCardView: View {
         }
     }
 
-    private var localPanel: some View {
-        let issue = request.signatureIssue!
-        return ToolCard(tint: Theme.deny) {
+    private func localPanel(_ issue: SignatureIssue) -> some View {
+        ToolCard(tint: Theme.deny) {
             Label(issue.headline, systemImage: "exclamationmark.shield.fill").font(.headline).foregroundStyle(Theme.deny)
             Text(verbatim: issue.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
             Text("Until you decide, nothing you click here allows this connection. The alert denies it by itself after the countdown.").font(.caption)
@@ -448,8 +447,6 @@ struct AlertCardView: View {
         }
     }
 }
-
-extension Notification.Name { static let openConnectionShowRules = Notification.Name("openconnection.showRules") }
 
 /// Corner badge shown when the alert is minimized.
 struct MinimizedAlertBadge: View {

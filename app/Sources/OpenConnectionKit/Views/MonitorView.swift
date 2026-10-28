@@ -72,6 +72,9 @@ public struct MonitorWindowView: View {
             }
         }
         .navigationTitle(embedded ? tr("Activity") : tr("Network Monitor"))
+        .background {
+            if !embedded { WindowLevelSetter(floating: model.store.settings.monitor.floatOnTop) }
+        }
         .toolbar { toolbarContent }
         .errorAlert(Binding(get: { model.verdicts.lastError }, set: { if $0 == nil { model.verdicts.lastError = nil } }))
         .confirmationDialog(
@@ -151,7 +154,7 @@ public struct MonitorWindowView: View {
                     ForEach(MonitorSort.allCases) { Text($0.title).tag($0) }
                 }
                 Picker("Show", selection: Binding(get: { monitor.filter }, set: { monitor.filter = $0 })) {
-                    ForEach(MonitorFilter.allCases) { Text($0.title).tag($0) }
+                    ForEach(monitor.availableFilters) { Text($0.title).tag($0) }
                 }
                 Divider()
                 Toggle(isOn: Binding(get: { monitor.includeLocalNetwork }, set: { monitor.includeLocalNetwork = $0 })) {
@@ -335,7 +338,7 @@ public struct MonitorWindowView: View {
         Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.deny, row, d) } } }
         Divider()
         Button("Show Rules") {
-            NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)
+            model.showRules(for: row.title)
             openWindow(id: "main")
         }
         Button("Copy Name") {
@@ -747,7 +750,7 @@ public struct MonitorWindowView: View {
             Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.allow, row, d) } } }
             Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { apply(.deny, row, d) } } }
             Button("Show Rules") {
-                NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)
+                model.showRules(for: row.title)
                 openWindow(id: "main")
             }.buttonStyle(.link)
         }.fixedSize()
