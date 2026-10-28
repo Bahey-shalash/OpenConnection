@@ -1,0 +1,13 @@
+{
+  "automaticChecks" : false,
+  "channel" : "beta",
+  "checkInterval" : 604800,
+  "lastCheck" : "2027-01-15T08:00:00Z",
+  "lastCheckFailed" : true,
+  "newestFeedDate" : "2027-01-15T05:13:20Z",
+  "retryInterval" : 7200,
+  "skippedVersions" : [
+    "1.5",
+    "2-beta.1"
+  ]
+}
