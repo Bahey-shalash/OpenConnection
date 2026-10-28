@@ -252,8 +252,14 @@ final class ServiceExtrasTests: XCTestCase {
         XCTAssertTrue(none.out.contains("No metrics yet"))
     }
 
-    func testClientServiceFallsBackToUnsupportedForCallsTheClientLibraryLacks() async {
-        // The ServiceAPI defaults answer exit status 3 until AgentClient has the DNS calls.
+    /// Pins invariants.md X47: `dns-log` reaches the service's `dnsLog` and `dns-log -m` its `dnsMetrics`. A service that lacks those
+    /// calls (the protocol defaults) answers "not supported" with exit status 3. The `ClientService` forwarding itself is pinned against
+    /// the real service in `RealServiceTests.testDNSAndGeoCallsReachTheRealServiceThroughClientService`.
+    func testDNSCommandsReachTheServiceCallsAndAMinimalServiceAnswersNotSupported() async {
+        let s = seeded()
+        let log = await invoke(["dns-log"], service: s)
+        XCTAssertEqual(log.status, 0, log.err)
+        XCTAssertEqual(s.dnsFilters.count, 1, "dns-log reached the service's dnsLog once")
         struct Minimal: ServiceAPI {
             var principal: AgentPrincipal { AgentPrincipal(userID: 1, sessionID: "s") }
             func revisions() async throws -> ConfigurationRevisions { Wire.revisions(1, 1) }

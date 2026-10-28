@@ -76,6 +76,30 @@ final class CommandTests: XCTestCase {
         XCTAssertFalse(o.privileged)
         _ = await CLI.run(["--timeout", "99", "restrictions"], env: env)
     }
+    /// Pins invariants.md X46: a flag beats its OPENCONNECTION_* variable, the code-hash variable is read, and the installed default is
+    /// not added beside a pin the user named.
+    func testFlagsBeatTheEnvironmentAndAnyPinStopsTheInstalledDefault() async throws {
+        let seenBox = SeenOptions()
+        var env = makeEnvironment(service())
+        env.connect = { o in
+            seenBox.add(o)
+            return FakeService()
+        }
+        env.installedService = .installed(team: "ABCDE12345")
+        env.environment = ["OPENCONNECTION_SERVICE": "env.service", "OPENCONNECTION_TEAM": "ENVTEAM123", "OPENCONNECTION_BUNDLE_ID": "com.example.env"]
+        _ = await CLI.run(["--service", "flag.service", "--team", "FLAGTEAM12", "restrictions"], env: env)
+        let flagged = try XCTUnwrap(seenBox.items.last)
+        XCTAssertEqual(flagged.serviceName, "flag.service")
+        XCTAssertEqual(flagged.team, "FLAGTEAM12")
+        XCTAssertEqual(flagged.bundleIdentifier, "com.example.env")
+        env.environment = ["OPENCONNECTION_CODE_HASH": String(repeating: "ab", count: 20), "OPENCONNECTION_SERVICE": "hash.service"]
+        _ = await CLI.run(["restrictions"], env: env)
+        let hashed = try XCTUnwrap(seenBox.items.last)
+        XCTAssertEqual(hashed.codeHash, String(repeating: "ab", count: 20))
+        XCTAssertEqual(hashed.serviceName, "hash.service")
+        XCTAssertNil(hashed.team, "the installed default is not added beside a named pin")
+        XCTAssertNil(hashed.bundleIdentifier)
+    }
     func testBundledCopyUsesTheInstalledServiceOnlyWhenNothingIsNamed() async throws {
         let seenBox = SeenOptions()
         var env = makeEnvironment(service())

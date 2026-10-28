@@ -225,6 +225,53 @@ final class BackupFormatTests: XCTestCase {
         XCTAssertTrue(again.configuration.policy.rules.isEmpty)
     }
 
+    /// Pins invariants.md M30: the configuration is written before the settings, so a settings failure leaves the configuration
+    /// restored, and the command says so and exits with a failure.
+    func testSettingsFailureAfterTheConfigurationLeavesTheConfigurationRestored() async throws {
+        let (files, _) = await exported()
+        let target = FakeService()
+        target.failNextSettingsUpdateWith = .storageFailure
+        let run = await invoke(["restore-model", "/tmp/b.lsbackup"], service: target, files: files)
+        XCTAssertEqual(run.status, 1)
+        XCTAssertTrue(run.out.contains("Restored 3 rules"), run.out)
+        XCTAssertTrue(run.err.contains("the configuration was restored but the settings were not"), run.err)
+        XCTAssertEqual(target.configuration.policy.rules.count, 3)
+        XCTAssertEqual(target.calls, ["updateConfiguration(7)", "updateSettings(0)"], "the configuration write comes first")
+    }
+
+    /// Pins invariants.md M30: a .lsbackup's default profile is named in a note and is not activated.
+    func testDefaultProfileIsNamedButNotActivated() async throws {
+        let (files, _) = await exported()
+        let text = String(decoding: files["/tmp/b.lsbackup"]!, as: UTF8.self).replacingOccurrences(
+            of: "\"bundleVersion\" : 8015,", with: "\"bundleVersion\" : 8015,\n  \"defaultProfile\" : \"cafe\",")
+        files["/tmp/default.lsbackup"] = Data(text.utf8)
+        let target = FakeService()
+        let run = await invoke(["restore-model", "/tmp/default.lsbackup"], service: target, files: files)
+        XCTAssertEqual(run.status, 0, run.err)
+        XCTAssertTrue(run.err.contains("the backup's default profile (cafe) is not applied"), run.err)
+        XCTAssertNil(target.activeProfileID)
+        XCTAssertEqual(target.configuration.profiles.first { $0.id == "cafe" }?.mode, .interactive, "the profile is restored, its mode unchanged")
+    }
+
+    /// Pins invariants.md M30: the file `--backup-current` writes is owner-only (0600) and an existing file is never replaced without
+    /// `--force`. Uses the live environment's writer, which the command calls.
+    func testBackupCurrentIsWrittenOwnerOnlyAndNeverReplacedWithoutForce() throws {
+        let folder = URL(fileURLWithPath: "/private/tmp/cli-backup-current-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        TestDirectoryCleanup.track(folder)
+        let path = folder.appendingPathComponent("before.json").path
+        let env = CLIEnvironment.live()
+        try env.writeFile(path, Data("{}\n".utf8), false)
+        let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)
+        XCTAssertEqual(mode.uint16Value, 0o600)
+        XCTAssertThrowsError(try env.writeFile(path, Data("[]".utf8), false)) {
+            XCTAssertTrue(($0 as? CLIError)?.message.contains("exists; use --force") == true, "\($0)")
+        }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), Data("{}\n".utf8))
+        try env.writeFile(path, Data("[]".utf8), true)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), Data("[]".utf8))
+    }
+
     func testHelpMentionsTheNewOptions() async {
         let export = await invoke(["export-model", "--help"], service: service())
         XCTAssertTrue(export.out.contains("--format <model|lsbackup>") && export.out.contains("--clone-extensions") && export.out.contains("--strict"))

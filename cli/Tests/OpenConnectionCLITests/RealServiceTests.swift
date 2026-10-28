@@ -22,7 +22,7 @@ final class RealServiceTests: XCTestCase {
         let flow: Flow
         let principal: AgentPrincipal
     }
-    func makeHarness() async throws -> Harness {
+    func makeHarness(dnsTelemetry: DNSTelemetryHub? = nil) async throws -> Harness {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
@@ -41,7 +41,8 @@ final class RealServiceTests: XCTestCase {
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, traffic: hub)
         let history = try ConnectionHistoryStore()
         let server = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub)
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
+            dnsTelemetry: dnsTelemetry)
         server.activate()
         let resolved = try TrustedFlowResolver.resolve(
             AuditFlowInput(
@@ -132,5 +133,25 @@ final class RealServiceTests: XCTestCase {
                 ConfigurationChange(expectedRevision: revisions.revision, operations: [.setOperationMode(.interactive)]))
             XCTFail("stale revision accepted")
         } catch { XCTAssertTrue(Format.describe(error).contains("changed meanwhile"), Format.describe(error)) }
+    }
+
+    /// Pins invariants.md K11 and X47: `dns-log`, `dns-log -m` and the geo summary reach the real service through `ClientService` and
+    /// `AgentClient` (BUG-CLI-01, fixed in wave 0). None of them answers "not supported" when the service has the calls.
+    func testDNSAndGeoCallsReachTheRealServiceThroughClientService() async throws {
+        let h = try await makeHarness(dnsTelemetry: DNSTelemetryHub())
+        defer { teardown(h) }
+        let metrics = await invoke(["dns-log", "-m"], service: h.service)
+        XCTAssertEqual(metrics.status, 0, metrics.err)
+        XCTAssertFalse(metrics.err.contains("not supported"), metrics.err)
+        let metricsJSON = await invoke(["dns-log", "-m", "-j"], service: h.service)
+        XCTAssertEqual(metricsJSON.status, 0, metricsJSON.err)
+        XCTAssertTrue(metricsJSON.out.contains("\"loggingActive\""), "no report yet, and the service still answers: " + metricsJSON.out)
+        let log = await invoke(["dns-log", "-j"], service: h.service)
+        XCTAssertEqual(log.status, 0, log.err)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: Data(log.out.utf8)) as? [Any])?.count, 0, "no entries yet, but the call is answered")
+        let geo = try await h.service.trafficGeoSummary(TrafficGeoSummaryQuery())
+        XCTAssertEqual(geo.groupBy, .location)
+        XCTAssertEqual(geo.totalConnections, 0)
+        XCTAssertFalse(geo.databaseAvailable, "no geolocation database in this harness")
     }
 }

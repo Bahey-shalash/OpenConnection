@@ -96,6 +96,8 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     var subs: [SubscriptionInfo] = []
     var updateOutcomes: [String: String] = [:]
     var failNextUpdateWith: ServiceReplyError?
+    /// Fails the next `updateSettings` only (the configuration write before it still succeeds).
+    var failNextSettingsUpdateWith: ServiceReplyError?
     /// Bumps the revision before the next write, simulating another writer.
     var raceBeforeNextWrite = false
     private(set) var log: [String] = []
@@ -147,6 +149,10 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
         try lock.withLock {
             log.append("updateSettings(\(change.expectedRevision))")
+            if let e = failNextSettingsUpdateWith {
+                failNextSettingsUpdateWith = nil
+                throw AgentClientError.service(e)
+            }
             guard change.expectedRevision == settingsRevision else { throw AgentClientError.service(.revisionConflict(current: settingsRevision)) }
             settingsData = change.data
             settingsRevision += 1
