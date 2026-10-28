@@ -429,7 +429,8 @@ final class SubscriptionUpdaterTests: XCTestCase {
 
     func testLSRulesPolicyCoreParserImportsRealDocument() async throws {
         let body =
-            #"{"name":"Updates","rules":[{"action":"allow","process":"/Applications/LaunchBar.app/Contents/MacOS/LaunchBar","remote-hosts":"sw-update.obdev.at"},{"action":"deny","process":"any","remote-domains":["bad.example.com"]}],"future-key":1}"#
+            #"{"name":"Updates","rules":[{"action":"allow","process":"/Applications/LaunchBar.app/Contents/MacOS/LaunchBar","#
+            + #""remote-hosts":"sw-update.obdev.at"},{"action":"deny","process":"any","remote-domains":["bad.example.com"]}],"future-key":1}"#
         StubProtocol.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8)) }
         let u = try makeUpdater(lsrules: LSRulesParsers.policyCore)
         try await u.add(config(kind: .ruleGroup))

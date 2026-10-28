@@ -178,7 +178,8 @@ public actor SubscriptionUpdater {
             let parsed = try AdblockListParser.parse(data)
             guard !parsed.domains.isEmpty else {
                 throw FetchError.unexpectedContent(
-                    "no blockable domains (\(parsed.unsupportedRuleCount) unsupported, \(parsed.cosmeticRuleCount) cosmetic, \(parsed.invalidLineNumbers.count) invalid)"
+                    "no blockable domains (\(parsed.unsupportedRuleCount) unsupported, \(parsed.cosmeticRuleCount) cosmetic, "
+                        + "\(parsed.invalidLineNumbers.count) invalid)"
                 )
             }
             let rejected = parsed.invalidLineNumbers.count + parsed.unsupportedRuleCount
