@@ -12,9 +12,16 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
     func identity(_ token: Data, _ path: String?) throws -> ResolvedProcessIdentity {
         let s = try AuditProcessIdentity.inspectToken(token)
         var json: [String: Any] = [
-            "subject": ["pid": s.pid, "pidVersion": s.pidVersion, "effectiveUserID": s.effectiveUserID, "realUserID": s.realUserID, "auditUserID": s.auditUserID, "auditSessionID": s.auditSessionID, "instanceID": s.instanceID],
-            "signature": ["validity": "unknown", "validationStatus": 0, "developerTrust": "notEvaluated", "metadataStatus": 0, "metadataValidatedAgainstRunningCode": false],
-            "resolvedAt": 0, "limitations": [String]()]
+            "subject": [
+                "pid": s.pid, "pidVersion": s.pidVersion, "effectiveUserID": s.effectiveUserID, "realUserID": s.realUserID, "auditUserID": s.auditUserID,
+                "auditSessionID": s.auditSessionID, "instanceID": s.instanceID
+            ],
+            "signature": [
+                "validity": "unknown", "validationStatus": 0, "developerTrust": "notEvaluated", "metadataStatus": 0,
+                "metadataValidatedAgainstRunningCode": false
+            ],
+            "resolvedAt": 0, "limitations": [String]()
+        ]
         if let path { json["executablePath"] = path }
         return try JSONDecoder().decode(ResolvedProcessIdentity.self, from: JSONSerialization.data(withJSONObject: json))
     }
@@ -39,7 +46,9 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
         let owner = try AuditProcessIdentity.resolveTrustedAuditToken(real)
         let appToken = token(pid: 4242, version: 3, euid: 0, asid: 7)
         let app = try identity(appToken, safari)
-        let input = AuditFlowInput(id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7", remotePort: 443)
+        let input = AuditFlowInput(
+            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
+            remotePort: 443)
         let result = try TrustedFlowResolver.resolve(input, responsibleLookup: { $0 == real ? app : nil })
         XCTAssertEqual(result.flow.process.path, safari)
         XCTAssertEqual(result.flow.process.instanceID, app.subject.instanceID)
@@ -65,7 +74,8 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
 
     func testNoResponsibleOrRejectedResponsibleKeepsFlowUnchanged() throws {
         let real = try AuditProcessIdentity.currentProcessAuditToken()
-        let input = AuditFlowInput(id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
+        let input = AuditFlowInput(
+            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
         let plain = try TrustedFlowResolver.resolve(input, responsibleLookup: { _ in nil })
         XCTAssertNil(plain.flow.helper)
         XCTAssertNil(plain.helperEvidence)
@@ -80,9 +90,17 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
     func testKernelSuppliedDistinctHelperTokenIsNotTouchedAndSkipsLookup() throws {
         let real = try AuditProcessIdentity.currentProcessAuditToken()
         // A different, resolvable token: the parent process of the test runner via the live lookup, if available; otherwise skip.
-        guard let parent = ResponsibleProcess.Environment.live.responsiblePID(getpid()), let other = ResponsibleProcess.Environment.live.auditToken(parent), other != real else { throw XCTSkip("no distinct resolvable token") }
-        let input = AuditFlowInput(id: "f", sourceAppAuditToken: other, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
-        let result = try TrustedFlowResolver.resolve(input, responsibleLookup: { _ in XCTFail("must not be consulted"); return nil })
+        guard let parent = ResponsibleProcess.Environment.live.responsiblePID(getpid()), let other = ResponsibleProcess.Environment.live.auditToken(parent),
+            other != real
+        else { throw XCTSkip("no distinct resolvable token") }
+        let input = AuditFlowInput(
+            id: "f", sourceAppAuditToken: other, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
+        let result = try TrustedFlowResolver.resolve(
+            input,
+            responsibleLookup: { _ in
+                XCTFail("must not be consulted")
+                return nil
+            })
         XCTAssertEqual(result.flow.process.instanceID, result.primaryEvidence.subject.instanceID)
         XCTAssertEqual(result.primaryEvidence.subject.pid, parent)
         XCTAssertEqual(result.flow.helper?.instanceID, result.helperEvidence?.subject.instanceID)
@@ -92,12 +110,15 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
         ResponsibleAttribution.setLookupForTesting(nil)
         defer { ResponsibleAttribution.setLookupForTesting { _ in nil } }
         let real = try AuditProcessIdentity.currentProcessAuditToken()
-        let input = AuditFlowInput(id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
+        let input = AuditFlowInput(
+            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
         let result = try TrustedFlowResolver.resolve(input)
         XCTAssertEqual(result.flow.userID, getuid())
         if let helper = result.flow.helper {
             XCTAssertNotEqual(helper.path, result.flow.process.path)
             XCTAssertEqual(result.helperEvidence?.subject.pid, getpid())
-        } else { XCTAssertEqual(result.primaryEvidence.subject.pid, getpid()) }
+        } else {
+            XCTAssertEqual(result.primaryEvidence.subject.pid, getpid())
+        }
     }
 }

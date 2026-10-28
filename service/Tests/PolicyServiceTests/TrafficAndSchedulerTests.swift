@@ -6,27 +6,50 @@ import TrafficStats
 @testable import PolicyService
 
 private final class EventRecorder: DecisionObserver, @unchecked Sendable {
-    private let lock = NSLock(); private var stored: [DecisionEvent] = []
-    func decisionMade(_ event: DecisionEvent) { lock.lock(); stored.append(event); lock.unlock() }
-    var events: [DecisionEvent] { lock.lock(); defer { lock.unlock() }; return stored }
+    private let lock = NSLock()
+    private var stored: [DecisionEvent] = []
+    func decisionMade(_ event: DecisionEvent) {
+        lock.lock()
+        stored.append(event)
+        lock.unlock()
+    }
+    var events: [DecisionEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
 }
 
 final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() { super.setUp(); ResponsibleAttribution.setLookupForTesting { _ in nil } }
+    override class func setUp() {
+        super.setUp()
+        ResponsibleAttribution.setLookupForTesting { _ in nil }
+    }
     private func hubFixture(_ clock: MutableClock) throws -> (TrafficStatsHub, URL) {
         let directory = try makeTestDirectory()
-        return (try TrafficStatsHub(directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false, clock: clock.clock), directory)
+        return (
+            try TrafficStatsHub(
+                directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false,
+                clock: clock.clock), directory
+        )
     }
-    private func event(_ clock: MutableClock, id: String, user: UInt32, path: String = "/usr/bin/curl", address: String = "192.0.2.1", action: Action = .allow,
-                       rule: String? = "r1", hide: Bool = false, names: [String]? = nil) -> DecisionEvent {
-        var flow = Flow(id: id, process: ProcessIdentity(path: path), userID: user, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443, verifiedHostnames: names)
+    private func event(
+        _ clock: MutableClock, id: String, user: UInt32, path: String = "/usr/bin/curl", address: String = "192.0.2.1", action: Action = .allow,
+        rule: String? = "r1", hide: Bool = false, names: [String]? = nil
+    ) -> DecisionEvent {
+        var flow = Flow(
+            id: id, process: ProcessIdentity(path: path), userID: user, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443,
+            verifiedHostnames: names)
         flow.loginSessionID = "s"
-        return DecisionEvent(flow: flow, decision: ServiceDecision(flowID: id, action: action, ruleID: rule, reason: "test", hideFromMonitor: hide), source: .policy, at: clock.now)
+        return DecisionEvent(
+            flow: flow, decision: ServiceDecision(flowID: id, action: action, ruleID: rule, reason: "test", hideFromMonitor: hide), source: .policy,
+            at: clock.now)
     }
 
     func testDecisionsAndReportsFeedPerUserStatisticsOnTheServiceClock() async throws {
         let clock = MutableClock()
-        let (hub, directory) = try hubFixture(clock); defer { try? FileManager.default.removeItem(at: directory) }
+        let (hub, directory) = try hubFixture(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
         let start = Int64(clock.now.timeIntervalSince1970)
         hub.decisionMade(event(clock, id: "a", user: 501, names: ["www.example.com"]))
         hub.decisionMade(event(clock, id: "b", user: 502, address: "192.0.2.2", action: .deny, rule: "r1"))
@@ -54,19 +77,34 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         // Time series uses the clock at the moment of each report, not a caller-supplied time.
         let series = try await hub.series(userID: 501, TrafficSeriesQuery(dimension: .all, from: start, to: start + 10, step: 10))
         XCTAssertEqual(series.map(\.start), [start, start + 10])
-        XCTAssertEqual(series[0].totals.bytesIn, 100); XCTAssertEqual(series[1].totals.bytesIn, 10)
+        XCTAssertEqual(series[0].totals.bytesIn, 100)
+        XCTAssertEqual(series[1].totals.bytesIn, 10)
         let rows = try await hub.connections(userID: 501, TrafficConnectionsQuery())
         XCTAssertEqual(rows.count, 1)
-        XCTAssertEqual(rows.first?.connectionID, "a"); XCTAssertEqual(rows.first?.closedAt, start + 10); XCTAssertEqual(rows.first?.ruleID, "r1"); XCTAssertEqual(rows.first?.outcome, "allowed")
-        var denied = TrafficConnectionsQuery(); denied.outcome = "denied"
+        XCTAssertEqual(rows.first?.connectionID, "a")
+        XCTAssertEqual(rows.first?.closedAt, start + 10)
+        XCTAssertEqual(rows.first?.ruleID, "r1")
+        XCTAssertEqual(rows.first?.outcome, "allowed")
+        var denied = TrafficConnectionsQuery()
+        denied.outcome = "denied"
         let deniedRows = try await hub.connections(userID: 501, denied)
         XCTAssertTrue(deniedRows.isEmpty)
         let overview = try await hub.overview(userID: 501)
-        XCTAssertEqual(overview.all.bytesIn, 110); XCTAssertEqual(overview.activeConnections, 0)
+        XCTAssertEqual(overview.all.bytesIn, 110)
+        XCTAssertEqual(overview.activeConnections, 0)
         // Bad queries are refused.
-        do { _ = try await hub.top(userID: 501, TrafficTopQuery(dimension: .all)); XCTFail("`all` is not rankable") } catch {}
-        do { _ = try await hub.series(userID: 501, TrafficSeriesQuery(from: 0, to: 1_000_000_000, step: 1)); XCTFail("Unbounded series") } catch {}
-        do { _ = try await hub.top(userID: 501, TrafficTopQuery(dimension: .process, limit: 0)); XCTFail("Zero limit") } catch {}
+        do {
+            _ = try await hub.top(userID: 501, TrafficTopQuery(dimension: .all))
+            XCTFail("`all` is not rankable")
+        } catch {}
+        do {
+            _ = try await hub.series(userID: 501, TrafficSeriesQuery(from: 0, to: 1_000_000_000, step: 1))
+            XCTFail("Unbounded series")
+        } catch {}
+        do {
+            _ = try await hub.top(userID: 501, TrafficTopQuery(dimension: .process, limit: 0))
+            XCTFail("Zero limit")
+        } catch {}
         // One encrypted store holds both users' partitions; no process name appears in clear.
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("traffic").path).sorted()
         XCTAssertEqual(files, ["traffic.generation", "traffic.log", "traffic.snapshot"])
@@ -76,7 +114,8 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
 
     func testRuleUsageIsMergedForAdministratorsAndPerUserOtherwise() async throws {
         let clock = MutableClock()
-        let (hub, directory) = try hubFixture(clock); defer { try? FileManager.default.removeItem(at: directory) }
+        let (hub, directory) = try hubFixture(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
         hub.decisionMade(event(clock, id: "a", user: 501, rule: "r1"))
         hub.decisionMade(event(clock, id: "b", user: 502, rule: "r1"))
         hub.decisionMade(event(clock, id: "c", user: 502, rule: "r2"))
@@ -91,9 +130,10 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
 
     func testRestoredOlderStatisticsAreReportedNotTrustedAndRecordingPauses() async throws {
         let clock = MutableClock()
-        let directory = try makeTestDirectory(); defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try makeTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
         let key = SymmetricKey(data: Data(repeating: 4, count: 32))
-        let counter = InMemoryGenerationCounter()           // stands in for a counter kept outside the data directory
+        let counter = InMemoryGenerationCounter()  // stands in for a counter kept outside the data directory
         let path = directory.appendingPathComponent("traffic")
         let hub = try TrafficStatsHub(directory: path, key: key, durable: false, clock: clock.clock, generationProtection: .custom(counter))
         hub.decisionMade(event(clock, id: "a", user: 501, rule: "r1"))
@@ -114,8 +154,10 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(status.state, "rollback-detected")
         XCTAssertGreaterThan(status.recordedGeneration ?? 0, status.foundGeneration ?? .max)
         // Queries say why, and new decisions are counted as dropped rather than written into an untrusted store.
-        do { _ = try await restored.top(userID: 501, TrafficTopQuery(dimension: .process)); XCTFail("Rolled-back statistics answered") }
-        catch ServiceError.statisticsUnavailable(let rollback) { XCTAssertTrue(rollback) }
+        do {
+            _ = try await restored.top(userID: 501, TrafficTopQuery(dimension: .process))
+            XCTFail("Rolled-back statistics answered")
+        } catch ServiceError.statisticsUnavailable(let rollback) { XCTAssertTrue(rollback) }
         XCTAssertEqual(ServiceReplyError.wire(for: ServiceError.statisticsUnavailable(rollback: true)), "invalid:statistics-rollback-detected")
         restored.decisionMade(event(clock, id: "c", user: 501, rule: "r1"))
         await restored.drain()
@@ -128,14 +170,16 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         let rows = try await restored.connections(userID: 501, TrafficConnectionsQuery())
         XCTAssertEqual(rows.map(\.connectionID), ["a"])
         // A store that cannot be opened at all (wrong key) is "unavailable", not a crash.
-        let wrong = try TrafficStatsHub(directory: path, key: SymmetricKey(data: Data(repeating: 9, count: 32)), durable: false, clock: clock.clock, generationProtection: .custom(counter))
+        let wrong = try TrafficStatsHub(
+            directory: path, key: SymmetricKey(data: Data(repeating: 9, count: 32)), durable: false, clock: clock.clock, generationProtection: .custom(counter))
         let wrongStatus = await wrong.status()
         XCTAssertEqual(wrongStatus.state, "unavailable")
     }
 
     func testRepeatedDecisionStillCountsTheRuleOnceThroughTheFallback() async throws {
         let clock = MutableClock()
-        let (hub, directory) = try hubFixture(clock); defer { try? FileManager.default.removeItem(at: directory) }
+        let (hub, directory) = try hubFixture(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
         hub.decisionMade(event(clock, id: "a", user: 501))
         await hub.drain()
         // The open for an already known connection is refused; the match must still be counted exactly once more.
@@ -153,7 +197,8 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
 
     func testHideFromMonitorRuleAndExplicitHideAggregateWithoutDetail() async throws {
         let clock = MutableClock()
-        let (hub, directory) = try hubFixture(clock); defer { try? FileManager.default.removeItem(at: directory) }
+        let (hub, directory) = try hubFixture(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
         hub.decisionMade(event(clock, id: "visible", user: 501, address: "192.0.2.3", rule: "r2"))
         hub.decisionMade(event(clock, id: "secret", user: 501, address: "192.0.2.4", rule: "r3", hide: true))
         hub.recordTraffic(userID: 501, flowID: "visible", bytesIn: 7, bytesOut: 3, closed: false)
@@ -162,7 +207,9 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         var rows = try await hub.connections(userID: 501, TrafficConnectionsQuery())
         XCTAssertEqual(rows.map(\.connectionID), ["visible"])
         var overview = try await hub.overview(userID: 501)
-        XCTAssertEqual(overview.hidden.bytesIn, 40); XCTAssertEqual(overview.hidden.bytesOut, 20); XCTAssertEqual(overview.hidden.connections, 1)
+        XCTAssertEqual(overview.hidden.bytesIn, 40)
+        XCTAssertEqual(overview.hidden.bytesOut, 20)
+        XCTAssertEqual(overview.hidden.connections, 1)
         // Later traffic of the hidden connection still lands in the anonymous total.
         hub.recordTraffic(userID: 501, flowID: "secret", bytesIn: 1, bytesOut: 1, closed: false)
         overview = try await hub.overview(userID: 501)
@@ -180,27 +227,39 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
 
     func testStatisticsSurviveRestartAndForgottenRulesDisappear() async throws {
         let clock = MutableClock()
-        let (hub, directory) = try hubFixture(clock); defer { try? FileManager.default.removeItem(at: directory) }
+        let (hub, directory) = try hubFixture(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
         hub.decisionMade(event(clock, id: "a", user: 501, rule: "keep"))
         hub.decisionMade(event(clock, id: "b", user: 501, rule: "gone"))
         hub.recordTraffic(userID: 501, flowID: "a", bytesIn: 9, bytesOut: 1, closed: false)
         hub.forgetRules(["gone"])
         await hub.drain()
-        let reopened = try TrafficStatsHub(directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false, clock: clock.clock)
+        let reopened = try TrafficStatsHub(
+            directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false, clock: clock.clock)
         let usage = try await reopened.ruleUsage()
         XCTAssertEqual(usage.map(\.ruleID), ["keep"])
         let top = try await reopened.top(userID: 501, TrafficTopQuery(dimension: .process, windowSeconds: nil))
         XCTAssertEqual(top.first?.totals.bytesIn, 9)
-        let wrongKey = try TrafficStatsHub(directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 8, count: 32)), durable: false, clock: clock.clock)
-        do { _ = try await wrongKey.top(userID: 501, TrafficTopQuery(dimension: .process)); XCTFail("Wrong key read the statistics") } catch {}
+        let wrongKey = try TrafficStatsHub(
+            directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 8, count: 32)), durable: false, clock: clock.clock)
+        do {
+            _ = try await wrongKey.top(userID: 501, TrafficTopQuery(dimension: .process))
+            XCTFail("Wrong key read the statistics")
+        } catch {}
     }
 
     func testProviderReportsAndDecisionsReachStatisticsOverRealXPC() async throws {
         let h = try await ServiceHarness.make(rules: [
             Rule(id: "allow-seven", action: .allow, destination: Destination(.ip, "192.0.2.7")),
-            { var rule = Rule(id: "deny-nine-hidden", action: .deny, destination: Destination(.ip, "192.0.2.9")); rule.hideFromMonitor = true; return rule }()])
+            {
+                var rule = Rule(id: "deny-nine-hidden", action: .deny, destination: Destination(.ip, "192.0.2.9"))
+                rule.hideFromMonitor = true
+                return rule
+            }()
+        ])
         defer { Task { await h.shutdown() } }
-        let provider = h.connectProvider(), agent = h.connectAgent()
+        let provider = h.connectProvider()
+        let agent = h.connectAgent()
         let allowed = try await h.admit(provider, address: "192.0.2.7")
         XCTAssertEqual(allowed.evaluation.decision?.action, .allow)
         let hidden = try await h.admit(provider, address: "192.0.2.9")
@@ -211,42 +270,55 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(recorded)
         recorded = try await h.report(provider, id: allowed.id, disposition: .allow, sequence: 2, sent: 150, received: 260)
         XCTAssertTrue(recorded)
-        recorded = try await h.report(provider, id: allowed.id, disposition: .allow, sequence: 3, sent: 150, received: 260)   // no new bytes adds nothing
+        recorded = try await h.report(provider, id: allowed.id, disposition: .allow, sequence: 3, sent: 150, received: 260)  // no new bytes adds nothing
         XCTAssertTrue(recorded)
         recorded = try await h.report(provider, id: hidden.id, disposition: .deny, sequence: 1, sent: 0, received: 0)
         XCTAssertTrue(recorded)
 
-        func query<T: Decodable, Q: Encodable>(_ type: T.Type, _ q: Q, _ send: @escaping @Sendable (any AgentRPC, Data, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> T {
+        func query<T: Decodable, Q: Encodable>(
+            _ type: T.Type, _ q: Q, _ send: @escaping @Sendable (any AgentRPC, Data, @escaping @Sendable (Data?, String?) -> Void) -> Void
+        ) async throws -> T {
             let payload = try ConfigurationWire.encoder.encode(q)
             return try await h.agentDecode(type, agent) { send($0, payload, $1) }
         }
         let processes = try await query([TrafficRank].self, TrafficTopQuery(dimension: .process)) { $0.trafficTop(payload: $1, withReply: $2) }
         XCTAssertEqual(processes.count, 1)
         XCTAssertEqual(processes.first?.name, h.executablePath)
-        XCTAssertEqual(processes.first?.totals.bytesIn, 260); XCTAssertEqual(processes.first?.totals.bytesOut, 150)
+        XCTAssertEqual(processes.first?.totals.bytesIn, 260)
+        XCTAssertEqual(processes.first?.totals.bytesOut, 150)
         let domains = try await query([TrafficRank].self, TrafficTopQuery(dimension: .domain)) { $0.trafficTop(payload: $1, withReply: $2) }
         XCTAssertEqual(domains.map(\.name), ["192.0.2.7"], "without a verified DNS name the address stands in; the hidden flow is not listed")
         let now = Int64(Date().timeIntervalSince1970)
-        let series = try await query([TrafficSeriesPoint].self, TrafficSeriesQuery(dimension: .all, from: now - 30, to: now + 1, step: 10)) { $0.trafficSeries(payload: $1, withReply: $2) }
+        let series = try await query([TrafficSeriesPoint].self, TrafficSeriesQuery(dimension: .all, from: now - 30, to: now + 1, step: 10)) {
+            $0.trafficSeries(payload: $1, withReply: $2)
+        }
         XCTAssertEqual(series.reduce(UInt64(0)) { $0 + $1.totals.bytesIn }, 260)
         let rows = try await query([TrafficConnectionRow].self, TrafficConnectionsQuery()) { $0.trafficConnections(payload: $1, withReply: $2) }
         XCTAssertEqual(rows.map(\.connectionID), [allowed.id.uuidString])
-        XCTAssertEqual(rows.first?.ruleID, "allow-seven"); XCTAssertEqual(rows.first?.remoteAddress, "192.0.2.7"); XCTAssertEqual(rows.first?.remotePort, 443)
+        XCTAssertEqual(rows.first?.ruleID, "allow-seven")
+        XCTAssertEqual(rows.first?.remoteAddress, "192.0.2.7")
+        XCTAssertEqual(rows.first?.remotePort, 443)
         let usage = try await h.agentDecode([RuleUsageEntry].self, agent) { $0.ruleUsage(withReply: $1) }
         XCTAssertEqual(usage.map(\.ruleID), ["allow-seven", "deny-nine-hidden"])
         XCTAssertTrue(usage.allSatisfy { $0.matchCount == 1 })
         var overview = try await h.agentDecode(TrafficOverview.self, agent) { $0.trafficOverview(withReply: $1) }
-        XCTAssertEqual(overview.all.connections, 2); XCTAssertEqual(overview.hidden.connections, 1); XCTAssertEqual(overview.activeConnections, 1)
+        XCTAssertEqual(overview.all.connections, 2)
+        XCTAssertEqual(overview.hidden.connections, 1)
+        XCTAssertEqual(overview.activeConnections, 1)
         // Explicit hide through the agent: both stores drop the details, totals move to the anonymous bucket.
         let hideBody = try ConfigurationWire.encoder.encode(HideRequest(flowIDs: [allowed.id.uuidString, UUID().uuidString]))
         let result = try await h.agentDecode(HideResult.self, agent) { $0.hideConnections(payload: hideBody, withReply: $1) }
-        XCTAssertEqual(result.hiddenInTraffic, 1); XCTAssertEqual(result.hiddenInHistory, 1)
+        XCTAssertEqual(result.hiddenInTraffic, 1)
+        XCTAssertEqual(result.hiddenInHistory, 1)
         let after = try await query([TrafficConnectionRow].self, TrafficConnectionsQuery()) { $0.trafficConnections(payload: $1, withReply: $2) }
         XCTAssertTrue(after.isEmpty)
         overview = try await h.agentDecode(TrafficOverview.self, agent) { $0.trafficOverview(withReply: $1) }
         XCTAssertEqual(overview.hidden.bytesIn, 260)
         let bad = try ConfigurationWire.encoder.encode(HideRequest(flowIDs: ["not-a-uuid"]))
-        do { _ = try await h.agentCall(agent) { $0.hideConnections(payload: bad, withReply: $1) }; XCTFail("Non-canonical ID accepted") } catch let error as ServiceReplyError { guard case .invalid = error else { return XCTFail("\(error)") } }
+        do {
+            _ = try await h.agentCall(agent) { $0.hideConnections(payload: bad, withReply: $1) }
+            XCTFail("Non-canonical ID accepted")
+        } catch let error as ServiceReplyError { guard case .invalid = error else { return XCTFail("\(error)") } }
         // The old hide call works through the same stores.
         let another = try await h.admit(provider, address: "192.0.2.7")
         let anotherReport = try await h.report(provider, id: another.id, disposition: .allow, sequence: 1, sent: 5, received: 6)
@@ -262,9 +334,13 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         let clock = MutableClock()
         let recorder = EventRecorder()
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []), askDuration: 30, clock: clock.clock, observer: recorder)
-        var flow = Flow(id: "slow", process: ProcessIdentity(path: "/usr/bin/curl"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1", remotePort: 443, timestamp: clock.now)
+        var flow = Flow(
+            id: "slow", process: ProcessIdentity(path: "/usr/bin/curl"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
+            remotePort: 443, timestamp: clock.now)
         flow.loginSessionID = "s"
-        guard case .pending = try await coordinator.evaluate(flow, principal: AgentPrincipal(userID: 501, sessionID: "s")) else { return XCTFail("Expected a prompt") }
+        guard case .pending = try await coordinator.evaluate(flow, principal: AgentPrincipal(userID: 501, sessionID: "s")) else {
+            return XCTFail("Expected a prompt")
+        }
         let next = await coordinator.nextDeadline()
         XCTAssertEqual(next, clock.now.addingTimeInterval(30))
         let timer = ManualTimer()
@@ -276,12 +352,14 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(pendingCount, 1, "not yet expired")
         let first = await timer.requestedDeadlines.first
         XCTAssertEqual(first, clock.now.addingTimeInterval(1))
-        clock.advance(29); await timer.fire()
+        clock.advance(29)
+        await timer.fire()
         let waited = await waitUntil { await timer.sleeping == 1 }
         XCTAssertTrue(waited)
         pendingCount = await coordinator.pendingCount
         XCTAssertEqual(pendingCount, 1, "deadline is inclusive at 30 s only after the clock reaches it")
-        clock.advance(1.5); await timer.fire()
+        clock.advance(1.5)
+        await timer.fire()
         let expired = await waitUntil { await coordinator.pendingCount == 0 }
         XCTAssertTrue(expired, "the scheduler expired the prompt with no RPC")
         XCTAssertEqual(recorder.events.map(\.source), [.promptExpired])
@@ -303,21 +381,34 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         let long = Task { try await timer.sleep(until: Date().addingTimeInterval(3600)) }
         try await Task.sleep(nanoseconds: 60_000_000)
         long.cancel()
-        do { try await long.value; XCTFail("Cancelled sleep returned normally") } catch is CancellationError {}
-        try await timer.sleep(until: Date().addingTimeInterval(-5))   // past deadline returns at once
+        do {
+            try await long.value
+            XCTFail("Cancelled sleep returned normally")
+        } catch is CancellationError {}
+        try await timer.sleep(until: Date().addingTimeInterval(-5))  // past deadline returns at once
     }
 
     func testReplaceGroupRulesKeepsUserStateAndOtherGroups() async throws {
         let h = try await ServiceHarness.make(rules: [Rule(id: "mine", action: .allow, destination: Destination(.ip, "192.0.2.1"))])
         defer { Task { await h.shutdown() } }
         func deny(_ domain: String) -> Rule { Rule(id: "sub-\(domain)", action: .deny, destination: Destination(.domain, domain)) }
-        do { _ = try await h.configuration.replaceGroupRules(groupID: "feed", rules: [deny("a.example")]); XCTFail("Missing group without a template") } catch {}
-        var revision = try await h.configuration.replaceGroupRules(groupID: "feed", rules: [deny("a.example"), deny("b.example")], creating: RuleGroup(id: "feed", isBlocklist: true))
+        do {
+            _ = try await h.configuration.replaceGroupRules(groupID: "feed", rules: [deny("a.example")])
+            XCTFail("Missing group without a template")
+        } catch {}
+        var revision = try await h.configuration.replaceGroupRules(
+            groupID: "feed", rules: [deny("a.example"), deny("b.example")], creating: RuleGroup(id: "feed", isBlocklist: true))
         XCTAssertEqual(revision, 2)
         // The person disables one entry and turns the whole group off; an update must not undo either.
         let snapshot = await h.configuration.snapshot()
-        _ = try await h.configuration.apply(ConfigurationChange(expectedRevision: snapshot.revision, operations: [.setRuleEnabled(id: "sub-a.example", enabled: false), .upsertGroup(RuleGroup(id: "feed", enabled: false, isBlocklist: true, name: "Feed"))]))
-        revision = try await h.configuration.replaceGroupRules(groupID: "feed", rules: [deny("a.example"), deny("c.example")], creating: RuleGroup(id: "feed", isBlocklist: true))
+        _ = try await h.configuration.apply(
+            ConfigurationChange(
+                expectedRevision: snapshot.revision,
+                operations: [
+                    .setRuleEnabled(id: "sub-a.example", enabled: false), .upsertGroup(RuleGroup(id: "feed", enabled: false, isBlocklist: true, name: "Feed"))
+                ]))
+        revision = try await h.configuration.replaceGroupRules(
+            groupID: "feed", rules: [deny("a.example"), deny("c.example")], creating: RuleGroup(id: "feed", isBlocklist: true))
         XCTAssertEqual(revision, 4)
         let result = await h.configuration.snapshot()
         let feed = result.configuration.policy.rules.filter { $0.groupID == "feed" }

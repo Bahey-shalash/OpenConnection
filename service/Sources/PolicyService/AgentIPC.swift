@@ -15,7 +15,10 @@ public struct PeerCodePin: Sendable {
     public static func developer(team: String, bundleIdentifiers: [String]) throws -> Self {
         let teamBytes = Array(team.utf8)
         guard teamBytes.count == 10, teamBytes.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }), !bundleIdentifiers.isEmpty,
-              bundleIdentifiers.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45,46].contains($0) }) }) else { throw PeerPinError.invalidIdentifier }
+            bundleIdentifiers.allSatisfy({
+                !$0.isEmpty && $0.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) })
+            })
+        else { throw PeerPinError.invalidIdentifier }
         let identifiers = bundleIdentifiers.map { "identifier \"\($0)\"" }
         let clause = identifiers.count == 1 ? identifiers[0] : "(" + identifiers.joined(separator: " or ") + ")"
         return try Self(validating: "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\" and \(clause)")
@@ -41,19 +44,31 @@ final class ListenerOperationGate: @unchecked Sendable {
     private var active = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
     func begin() -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard !closing else { return false }; active += 1; return true
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closing else { return false }
+        active += 1
+        return true
     }
     func end() {
-        lock.lock(); active -= 1
-        let ready = active == 0 ? waiters : []; if active == 0 { waiters.removeAll() }
-        lock.unlock(); for continuation in ready { continuation.resume() }
+        lock.lock()
+        active -= 1
+        let ready = active == 0 ? waiters : []
+        if active == 0 { waiters.removeAll() }
+        lock.unlock()
+        for continuation in ready { continuation.resume() }
     }
     func closeAndWait() async {
         await withCheckedContinuation { continuation in
-            lock.lock(); closing = true
-            if active == 0 { lock.unlock(); continuation.resume() }
-            else { waiters.append(continuation); lock.unlock() }
+            lock.lock()
+            closing = true
+            if active == 0 {
+                lock.unlock()
+                continuation.resume()
+            } else {
+                waiters.append(continuation)
+                lock.unlock()
+            }
         }
     }
 }
@@ -188,22 +203,45 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     private let subscriptionLock = NSLock()
     private var subscriptionID: UUID?
     private var dnsSubscriptionID: UUID?
-    init(coordinator: PolicyCoordinator, principal: AgentPrincipal, history: ConnectionHistoryStore?, configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil,
-         writers: Set<UInt32>? = nil, subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil, dns: DNSTelemetryHub? = nil, origin: ClientOrigin = .direct, connection: NSXPCConnection) {
+    init(
+        coordinator: PolicyCoordinator, principal: AgentPrincipal, history: ConnectionHistoryStore?, configuration: ConfigurationService? = nil,
+        traffic: TrafficStatsHub? = nil,
+        writers: Set<UInt32>? = nil, subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil, dns: DNSTelemetryHub? = nil,
+        origin: ClientOrigin = .direct, connection: NSXPCConnection
+    ) {
         self.dns = dns
-        self.coordinator = coordinator; self.principal = principal; self.historyStore = history
-        self.configurationService = configuration; self.traffic = traffic; self.writers = writers
-        self.subscriptionManager = subscriptions; self.changes = changes; self.origin = origin; self.connectionBox = ConnectionBox(connection)
+        self.coordinator = coordinator
+        self.principal = principal
+        self.historyStore = history
+        self.configurationService = configuration
+        self.traffic = traffic
+        self.writers = writers
+        self.subscriptionManager = subscriptions
+        self.changes = changes
+        self.origin = origin
+        self.connectionBox = ConnectionBox(connection)
     }
     /// An administrator is a listed writer, or any pinned user when the host listed none. Setting-based rules live in
     /// `ConfigurationService`, which receives this actor with every write.
-    private var actor: ConfigurationActor { ConfigurationActor(userID: principal.userID, isAdministrator: writers?.contains(principal.userID) ?? true, origin: origin) }
+    private var actor: ConfigurationActor {
+        ConfigurationActor(userID: principal.userID, isAdministrator: writers?.contains(principal.userID) ?? true, origin: origin)
+    }
     /// Common shape of the new RPCs: connection check, shutdown gate, payload bound, then work. Authorization of
     /// writes happens inside the service, against the saved settings.
-    private func run(_ reply: @escaping @Sendable (Data?, String?) -> Void, payload: Data? = nil,
-                     _ body: @escaping @Sendable () async throws -> Data) {
-        guard messageIsBound(), operations.begin() else { Log.notice(.ipc, "Agent request refused: connection context changed or service stopping"); reply(nil, ServiceReplyError.unauthorized.wire); return }
-        guard (payload?.count ?? 0) <= ConfigurationWire.maximumRequestBytes else { operations.end(); reply(nil, ServiceReplyError.invalid("Payload too large").wire); return }
+    private func run(
+        _ reply: @escaping @Sendable (Data?, String?) -> Void, payload: Data? = nil,
+        _ body: @escaping @Sendable () async throws -> Data
+    ) {
+        guard messageIsBound(), operations.begin() else {
+            Log.notice(.ipc, "Agent request refused: connection context changed or service stopping")
+            reply(nil, ServiceReplyError.unauthorized.wire)
+            return
+        }
+        guard (payload?.count ?? 0) <= ConfigurationWire.maximumRequestBytes else {
+            operations.end()
+            reply(nil, ServiceReplyError.invalid("Payload too large").wire)
+            return
+        }
         Task {
             defer { operations.end() }
             do { reply(try await body(), nil) } catch {
@@ -214,22 +252,33 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func unsubscribe() {
-        let id = subscriptionLock.withLock { () -> UUID? in defer { subscriptionID = nil }; return subscriptionID }
+        let id = subscriptionLock.withLock { () -> UUID? in
+            defer { subscriptionID = nil }
+            return subscriptionID
+        }
         if let id { changes?.unsubscribe(id) }
     }
-    func unsubscribeAll() { unsubscribe(); unsubscribeDNS() }
+    func unsubscribeAll() {
+        unsubscribe()
+        unsubscribeDNS()
+    }
     func unsubscribeDNS() {
-        let id = subscriptionLock.withLock { () -> UUID? in defer { dnsSubscriptionID = nil }; return dnsSubscriptionID }
+        let id = subscriptionLock.withLock { () -> UUID? in
+            defer { dnsSubscriptionID = nil }
+            return dnsSubscriptionID
+        }
         if let id { dns?.unsubscribe(id) }
     }
     private func decode<T: Decodable>(_ type: T.Type, _ payload: Data) throws -> T {
         do { return try ConfigurationWire.decoder.decode(type, from: payload) } catch { throw ServiceReplyError.invalid("Malformed request") }
     }
     private func requireConfiguration() throws -> ConfigurationService {
-        guard let configurationService else { throw ServiceReplyError.unavailable }; return configurationService
+        guard let configurationService else { throw ServiceReplyError.unavailable }
+        return configurationService
     }
     private func requireTraffic() throws -> TrafficStatsHub {
-        guard let traffic else { throw ServiceReplyError.unavailable }; return traffic
+        guard let traffic else { throw ServiceReplyError.unavailable }
+        return traffic
     }
     func respondWithRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         // A reply that stores a rule changes the configuration, so the service authorizes it; a bare answer needs nothing.
@@ -276,7 +325,9 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
             let query = try decode(TrafficConnectionsQuery.self, payload)
             // Other users' connections: an administrator only, and only while "Hide my connections from other users" is off.
             var others = false
-            if query.includeOtherUsers == true, actor.isAdministrator, let configurationService { others = !(await configurationService.enforcedSettings().hideConnectionsFromOtherUsers) }
+            if query.includeOtherUsers == true, actor.isAdministrator, let configurationService {
+                others = !(await configurationService.enforcedSettings().hideConnectionsFromOtherUsers)
+            }
             return try ConfigurationWire.encoder.encode(try await requireTraffic().connections(viewer: principal.userID, includeOtherUsers: others, query))
         }
     }
@@ -284,14 +335,19 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         run(reply) { [self] in try ConfigurationWire.encoder.encode(try await requireTraffic().overview(userID: principal.userID)) }
     }
     func ruleUsage(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try ConfigurationWire.encoder.encode(try await requireTraffic().ruleUsage(userID: actor.isAdministrator ? nil : principal.userID)) }
+        run(reply) { [self] in
+            try ConfigurationWire.encoder.encode(try await requireTraffic().ruleUsage(userID: actor.isAdministrator ? nil : principal.userID))
+        }
     }
     func hideConnections(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(reply, payload: payload) { [self] in
             let request = try decode(HideRequest.self, payload)
-            guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }) else { throw ServiceReplyError.invalid("Flow IDs must be canonical UUIDs") }
+            guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }) else {
+                throw ServiceReplyError.invalid("Flow IDs must be canonical UUIDs")
+            }
             let viewer = principal.userID
-            var inTraffic = 0, inHistory = 0
+            var inTraffic = 0
+            var inHistory = 0
             if let traffic { inTraffic = try await traffic.hide(userID: viewer, flowIDs: request.flowIDs) }
             if let historyStore { for id in request.flowIDs { if (try? await historyStore.hide(flowID: id, userID: viewer)) != nil { inHistory += 1 } } }
             return try ConfigurationWire.encoder.encode(HideResult(hiddenInTraffic: inTraffic, hiddenInHistory: inHistory))
@@ -300,7 +356,8 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func cancelPrompt(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(reply, payload: payload) { [self] in
             let request = try decode(PromptCancelRequest.self, payload)
-            let tokens = try await coordinator.cancelPrompt(token: request.token, principal: principal, includeOtherTerminatedOfSameExecutable: request.includeOtherTerminatedOfSameExecutable)
+            let tokens = try await coordinator.cancelPrompt(
+                token: request.token, principal: principal, includeOtherTerminatedOfSameExecutable: request.includeOtherTerminatedOfSameExecutable)
             return try ConfigurationWire.encoder.encode(PromptCancelResult(cancelled: tokens))
         }
     }
@@ -310,7 +367,8 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     private func requireSubscriptions() throws -> any SubscriptionManaging {
-        guard let subscriptionManager else { throw ServiceReplyError.unavailable }; return subscriptionManager
+        guard let subscriptionManager else { throw ServiceReplyError.unavailable }
+        return subscriptionManager
     }
     func subscriptions(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(reply) { [self] in try ConfigurationWire.encoder.encode(try await requireSubscriptions().list()) }
@@ -326,7 +384,8 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func removeSubscription(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(reply, payload: payload) { [self] in
             let request = try decode(SubscriptionRemoval.self, payload)
-            let manager = try requireSubscriptions(), service = try requireConfiguration()
+            let manager = try requireSubscriptions()
+            let service = try requireConfiguration()
             try await service.authorizeSubscriptionWrite(as: actor)
             try await manager.remove(id: request.id, deleteRules: request.deleteRules)
             return try ConfigurationWire.encoder.encode(await service.revisions())
@@ -377,7 +436,9 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
             unsubscribe()
             let box = connectionBox
             let id = changes.subscribe(principal: principal) { data in
-                guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver else { return }
+                guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver else {
+                    return
+                }
                 receiver.serviceDidChange(payload: data)
             }
             subscriptionLock.withLock { subscriptionID = id }
@@ -432,14 +493,19 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func unsubscribeFromChanges(withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound() else { reply(false); return }
-        unsubscribe(); reply(true)
+        guard messageIsBound() else {
+            reply(false)
+            return
+        }
+        unsubscribe()
+        reply(true)
     }
 
     // MARK: DNS dashboard and log, world map
 
     private func requireDNS() throws -> DNSTelemetryHub {
-        guard let dns else { throw ServiceReplyError.unavailable }; return dns
+        guard let dns else { throw ServiceReplyError.unavailable }
+        return dns
     }
     /// Other users' DNS entries: an administrator only, and only while "Hide my connections from other users" is off. Same rule as the traffic list.
     private func mayShowOthers(_ requested: Bool?) async -> Bool {
@@ -466,16 +532,23 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
             unsubscribeDNS()
             let box = connectionBox
             let id = hub.subscribe(principal: principal, interest: interest, othersAllowed: others) { data in
-                guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver else { return }
+                guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver else {
+                    return
+                }
                 receiver.dnsDidUpdate?(payload: data)
             }
             subscriptionLock.withLock { dnsSubscriptionID = id }
-            return try ConfigurationWire.encoder.encode(DNSSubscriptionReply(metrics: hub.metricsSnapshot(), lastLogSequence: hub.lastLogSequence, capacity: hub.capacity))
+            return try ConfigurationWire.encoder.encode(
+                DNSSubscriptionReply(metrics: hub.metricsSnapshot(), lastLogSequence: hub.lastLogSequence, capacity: hub.capacity))
         }
     }
     func unsubscribeFromDNS(withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound() else { reply(false); return }
-        unsubscribeDNS(); reply(true)
+        guard messageIsBound() else {
+            reply(false)
+            return
+        }
+        unsubscribeDNS()
+        reply(true)
     }
     func trafficGeoSummary(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(reply, payload: payload) { [self] in
@@ -489,11 +562,20 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         return current.effectiveUserIdentifier == principal.userID && "audit-session:\(current.auditSessionIdentifier)" == principal.sessionID
     }
     func history(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound(), let historyStore, operations.begin() else { reply(nil, "History unavailable"); return }
-        Task { defer { operations.end() }; do { reply(try JSONEncoder().encode(await historyStore.snapshot(viewerUID: principal.userID)), nil) } catch { reply(nil, "History read failed") } }
+        guard messageIsBound(), let historyStore, operations.begin() else {
+            reply(nil, "History unavailable")
+            return
+        }
+        Task {
+            defer { operations.end() }
+            do { reply(try JSONEncoder().encode(await historyStore.snapshot(viewerUID: principal.userID)), nil) } catch { reply(nil, "History read failed") }
+        }
     }
     func hide(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), historyStore != nil || traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID, operations.begin() else { reply(false); return }
+        guard messageIsBound(), historyStore != nil || traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID, operations.begin() else {
+            reply(false)
+            return
+        }
         Task {
             defer { operations.end() }
             var hidden = false
@@ -503,7 +585,10 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func prompts(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound(), operations.begin() else { reply(nil, "Unauthorized peer context"); return }
+        guard messageIsBound(), operations.begin() else {
+            reply(nil, "Unauthorized peer context")
+            return
+        }
         Task {
             defer { operations.end() }
             let prompts = await coordinator.outstandingPrompts(for: principal)
@@ -511,8 +596,14 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func respond(token: String, action: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else { reply(nil, "Unauthorized peer context"); return }
-        guard let token = UUID(uuidString: token), let action = Action(rawValue: action), action != .ask, operations.begin() else { reply(nil, "Invalid response"); return }
+        guard messageIsBound() else {
+            reply(nil, "Unauthorized peer context")
+            return
+        }
+        guard let token = UUID(uuidString: token), let action = Action(rawValue: action), action != .ask, operations.begin() else {
+            reply(nil, "Invalid response")
+            return
+        }
         Task {
             defer { operations.end() }
             do {
@@ -546,43 +637,86 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     /// - Parameter subscriptions: the host's subscription manager; without one the subscription calls answer `unavailable`.
     /// - Parameter changes: the hub that feeds `AgentChangeReceiver`; without one `subscribeToChanges` answers `unavailable`.
     /// - Parameter originClassifier: decides once per connection whether the client runs under a terminal or a scripting host.
-    public init(listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
-                configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil, configurationWriters: Set<UInt32>? = nil,
-                subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil, originClassifier: any ClientOriginClassifying = ProcessAncestryClassifier(),
-                dnsTelemetry: DNSTelemetryHub? = nil) {
+    public init(
+        listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
+        configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil, configurationWriters: Set<UInt32>? = nil,
+        subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil,
+        originClassifier: any ClientOriginClassifying = ProcessAncestryClassifier(),
+        dnsTelemetry: DNSTelemetryHub? = nil
+    ) {
         self.dns = dnsTelemetry
-        self.listener = listener; self.pin = pin; self.coordinator = coordinator; self.history = history
-        self.configuration = configuration; self.traffic = traffic; self.writers = configurationWriters
-        self.subscriptions = subscriptions; self.changes = changes; self.classifier = originClassifier
-        super.init(); listener.delegate = self
+        self.listener = listener
+        self.pin = pin
+        self.coordinator = coordinator
+        self.history = history
+        self.configuration = configuration
+        self.traffic = traffic
+        self.writers = configurationWriters
+        self.subscriptions = subscriptions
+        self.changes = changes
+        self.classifier = originClassifier
+        super.init()
+        listener.delegate = self
     }
     public func activate() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard !stopping else { return }
         listener.activate()
     }
     /// Initiates shutdown. Use awaited stop() before a final persistent history checkpoint.
-    public func invalidate() { let entries = beginShutdown(); for entry in entries { let gate = entry.1; Task { await gate.closeAndWait() } } }
-    public func stop() async { let entries = beginShutdown(); for entry in entries { await entry.1.closeAndWait() } }
-    private func beginShutdown() -> [(NSXPCConnection, ListenerOperationGate)] {
-        lock.lock(); stopping = true; let entries = Array(connections.values); lock.unlock()
-        listener.invalidate(); for entry in entries { entry.0.invalidate() }; return entries
+    public func invalidate() {
+        let entries = beginShutdown()
+        for entry in entries {
+            let gate = entry.1
+            Task { await gate.closeAndWait() }
+        }
     }
-    private func remove(_ id: ObjectIdentifier) { lock.lock(); connections.removeValue(forKey: id); lock.unlock() }
+    public func stop() async {
+        let entries = beginShutdown()
+        for entry in entries { await entry.1.closeAndWait() }
+    }
+    private func beginShutdown() -> [(NSXPCConnection, ListenerOperationGate)] {
+        lock.lock()
+        stopping = true
+        let entries = Array(connections.values)
+        lock.unlock()
+        listener.invalidate()
+        for entry in entries { entry.0.invalidate() }
+        return entries
+    }
+    private func remove(_ id: ObjectIdentifier) {
+        lock.lock()
+        connections.removeValue(forKey: id)
+        lock.unlock()
+    }
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let principal = AgentPrincipal(userID: connection.effectiveUserIdentifier, sessionID: "audit-session:\(connection.auditSessionIdentifier)")
-        let endpoint = AgentEndpoint(coordinator: coordinator, principal: principal, history: history, configuration: configuration, traffic: traffic, writers: writers,
-                                     subscriptions: subscriptions, changes: changes, dns: dns, origin: classifier.origin(ofProcess: connection.processIdentifier), connection: connection)
+        let endpoint = AgentEndpoint(
+            coordinator: coordinator, principal: principal, history: history, configuration: configuration, traffic: traffic, writers: writers,
+            subscriptions: subscriptions, changes: changes, dns: dns, origin: classifier.origin(ofProcess: connection.processIdentifier), connection: connection
+        )
         let id = ObjectIdentifier(connection)
         lock.lock()
-        guard !stopping else { lock.unlock(); return false }
+        guard !stopping else {
+            lock.unlock()
+            return false
+        }
         connections[id] = (connection, endpoint.operations)
         connection.setCodeSigningRequirement(pin.requirement)
         connection.exportedInterface = NSXPCInterface(with: AgentRPC.self)
         connection.exportedObject = endpoint
         connection.remoteObjectInterface = NSXPCInterface(with: AgentChangeReceiver.self)
-        connection.invalidationHandler = { [weak self] in endpoint.unsubscribeAll(); Task { await endpoint.operations.closeAndWait(); self?.remove(id) } }
+        connection.invalidationHandler = { [weak self] in
+            endpoint.unsubscribeAll()
+            Task {
+                await endpoint.operations.closeAndWait()
+                self?.remove(id)
+            }
+        }
         connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.resume(); lock.unlock(); return true
+        connection.resume()
+        lock.unlock()
+        return true
     }
 }

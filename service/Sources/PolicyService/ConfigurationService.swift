@@ -8,11 +8,16 @@ import PolicyCore
 public enum ConfigurationProjection {
     /// `additionalLocalNetworkAddresses` are the user's extra local-network ranges (setting `additionalLocalnetAddresses`).
     /// They are added to the policy's own `localNetworkAddresses`, which PolicyCore adds to its built-in set.
-    public static func effectivePolicy(configuration: Configuration, activeProfileID: String?, additionalLocalNetworkAddresses: [String] = []) throws -> Policy {
+    public static func effectivePolicy(configuration: Configuration, activeProfileID: String?, additionalLocalNetworkAddresses: [String] = []) throws -> Policy
+    {
         try configuration.validate()
         var policy = try configuration.policy(forProfile: activeProfileID)
         if !additionalLocalNetworkAddresses.isEmpty { policy.localNetworkAddresses = (policy.localNetworkAddresses ?? []) + additionalLocalNetworkAddresses }
-        policy.rules = policy.rules.filter { $0.profileID == nil || $0.profileID == activeProfileID }.map { rule in var result = rule; result.profileID = nil; return result }
+        policy.rules = policy.rules.filter { $0.profileID == nil || $0.profileID == activeProfileID }.map { rule in
+            var result = rule
+            result.profileID = nil
+            return result
+        }
         _ = try PolicyEngine(policy: policy)
         return policy
     }
@@ -25,7 +30,8 @@ public enum ConfigurationProjection {
 /// Lifetime token source for `untilRestart` rules: the kernel boot time. Changes at every restart.
 public enum BootIdentity {
     public static func current() -> String {
-        var value = timeval(); var size = MemoryLayout<timeval>.size
+        var value = timeval()
+        var size = MemoryLayout<timeval>.size
         var name: [Int32] = [CTL_KERN, KERN_BOOTTIME]
         guard sysctl(&name, 2, &value, &size, nil, 0) == 0 else { return "boot:unknown" }
         return "boot:\(value.tv_sec).\(value.tv_usec)"
@@ -39,7 +45,11 @@ public struct ConfigurationActor: Sendable {
     /// In `configurationWriterUserIDs`, or any pinned user when the host set no list.
     public let isAdministrator: Bool
     public let origin: ClientOrigin
-    public init(userID: UInt32, isAdministrator: Bool, origin: ClientOrigin = .direct) { self.userID = userID; self.isAdministrator = isAdministrator; self.origin = origin }
+    public init(userID: UInt32, isAdministrator: Bool, origin: ClientOrigin = .direct) {
+        self.userID = userID
+        self.isAdministrator = isAdministrator
+        self.origin = origin
+    }
 }
 
 /// Owns the live configuration: the saved rules, groups, profiles and mode (through `EncryptedConfigurationStore`),
@@ -72,30 +82,45 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// `loaded` is the configuration the coordinator was built from.
     /// - Parameter stateStore: encrypted file for the active profile and last network. When it holds a state, that state's
     ///   profile replaces `activeProfileID` (a restart keeps what the person or network discovery chose).
-    public init(store: EncryptedConfigurationStore, settingsStore: EncryptedSettingsStore? = nil, keyIdentifier: String,
-                loaded: StoredConfiguration, activeProfileID: String?, coordinator: PolicyCoordinator, traffic: TrafficStatsHub? = nil,
-                stateStore: EncryptedSettingsStore? = nil, changes: ServiceChangeHub? = nil, filterVerifier: FilterVerifier? = nil) async throws {
-        self.store = store; self.settingsStore = settingsStore; self.keyIdentifier = keyIdentifier
-        self.coordinator = coordinator; self.traffic = traffic; self.stateStore = stateStore; self.changes = changes
+    public init(
+        store: EncryptedConfigurationStore, settingsStore: EncryptedSettingsStore? = nil, keyIdentifier: String,
+        loaded: StoredConfiguration, activeProfileID: String?, coordinator: PolicyCoordinator, traffic: TrafficStatsHub? = nil,
+        stateStore: EncryptedSettingsStore? = nil, changes: ServiceChangeHub? = nil, filterVerifier: FilterVerifier? = nil
+    ) async throws {
+        self.store = store
+        self.settingsStore = settingsStore
+        self.keyIdentifier = keyIdentifier
+        self.coordinator = coordinator
+        self.traffic = traffic
+        self.stateStore = stateStore
+        self.changes = changes
         self.filterVerifier = filterVerifier ?? FilterVerifier(changes: changes)
-        configuration = loaded.configuration; revision = loaded.revision; self.activeProfileID = activeProfileID
+        configuration = loaded.configuration
+        revision = loaded.revision
+        self.activeProfileID = activeProfileID
         state.activeProfileID = activeProfileID
         if let settingsStore, let stored = try await settingsStore.load() {
-            guard (try? JSONSerialization.jsonObject(with: stored.data)) is [String: Any] else { throw ServiceError.invalidConfiguration("Stored settings are not a JSON object") }
-            settingsData = stored.data; settingsRevision = stored.revision
+            guard (try? JSONSerialization.jsonObject(with: stored.data)) is [String: Any] else {
+                throw ServiceError.invalidConfiguration("Stored settings are not a JSON object")
+            }
+            settingsData = stored.data
+            settingsRevision = stored.revision
             let parsed = ServiceSettings(json: stored.data)
             if (try? parsed.validateRanges()) != nil { serviceSettings = parsed }
         }
         self.filterVerifier.setEnabled(serviceSettings.filterVerification)
         await coordinator.setControls(TrafficControls(serviceSettings))
         if let stateStore, let stored = try await stateStore.load() {
-            guard let saved = try? ConfigurationWire.decoder.decode(ServiceState.self, from: stored.data), saved.schema == 1 else { throw ServiceError.invalidConfiguration("Stored service state is not readable") }
+            guard let saved = try? ConfigurationWire.decoder.decode(ServiceState.self, from: stored.data), saved.schema == 1 else {
+                throw ServiceError.invalidConfiguration("Stored service state is not readable")
+            }
             stateRevision = stored.revision
             state = saved
             // A profile deleted since the state was written cannot be restored.
             let restored = saved.activeProfileID.flatMap { id in loaded.configuration.profiles.contains { $0.id == id } ? id : nil }
             self.activeProfileID = restored
-            state.activeProfileID = restored; state.source = restored == saved.activeProfileID ? .restored : .startup
+            state.activeProfileID = restored
+            state.source = restored == saved.activeProfileID ? .restored : .startup
         }
         // The coordinator was built before this service knew the saved profile or the extra ranges.
         if self.activeProfileID != activeProfileID || !serviceSettings.additionalLocalRanges.isEmpty {
@@ -105,7 +130,10 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
 
     /// Where configuration, settings, profile, network and verification changes are announced.
-    public func setChangeHub(_ hub: ServiceChangeHub?) { changes = hub; filterVerifier.setChangeHub(hub) }
+    public func setChangeHub(_ hub: ServiceChangeHub?) {
+        changes = hub
+        filterVerifier.setChangeHub(hub)
+    }
 
     // MARK: serialization
 
@@ -124,16 +152,19 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func currentConfiguration() -> (configuration: Configuration, revision: UInt64) { (configuration, revision) }
 
     public func snapshot(includeBlocklistRules: Bool = true) -> ConfigurationSnapshot {
-        var shown = configuration; var omitted: [String: Int] = [:]
+        var shown = configuration
+        var omitted: [String: Int] = [:]
         if !includeBlocklistRules {
             let blocklists = Set((configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
             shown.policy.rules = configuration.policy.rules.filter { rule in
                 guard let group = rule.groupID, blocklists.contains(group) else { return true }
-                omitted[group, default: 0] += 1; return false
+                omitted[group, default: 0] += 1
+                return false
             }
         }
-        return ConfigurationSnapshot(revision: revision, settingsRevision: settingsRevision, configuration: shown, activeProfileID: activeProfileID,
-                                     effectiveMode: ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: activeProfileID), omittedRuleCounts: omitted)
+        return ConfigurationSnapshot(
+            revision: revision, settingsRevision: settingsRevision, configuration: shown, activeProfileID: activeProfileID,
+            effectiveMode: ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: activeProfileID), omittedRuleCounts: omitted)
     }
     public func settings() -> SettingsSnapshot { SettingsSnapshot(revision: settingsRevision, data: settingsData) }
     /// The enforced part of the settings, as parsed from the saved object.
@@ -198,11 +229,16 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     @discardableResult
     public func apply(_ change: ConfigurationChange, as actor: ConfigurationActor? = nil) async throws -> ConfigurationChangeResult {
-        await acquire(); defer { release() }
+        await acquire()
+        defer { release() }
         guard change.expectedRevision == revision else { throw ServiceError.revisionConflict(current: revision) }
-        guard !change.operations.isEmpty, change.operations.count <= ConfigurationWire.maximumOperations else { throw ServiceError.invalidConfiguration("1 to \(ConfigurationWire.maximumOperations) operations required") }
+        guard !change.operations.isEmpty, change.operations.count <= ConfigurationWire.maximumOperations else {
+            throw ServiceError.invalidConfiguration("1 to \(ConfigurationWire.maximumOperations) operations required")
+        }
         try authorize(change.operations, as: actor)
-        var candidate = configuration, active = activeProfileID, persist = false
+        var candidate = configuration
+        var active = activeProfileID
+        var persist = false
         for operation in change.operations {
             if case .setActiveProfile = operation {} else { persist = true }
             try Self.mutate(&candidate, &active, operation)
@@ -214,7 +250,9 @@ public actor ConfigurationService: ActiveProfileProviding {
         if persist { newRevision = try await save(candidate) }
         // The saved state is authoritative; keep memory in step before the coordinator can fail (stopped).
         let profileChanged = active != activeProfileID
-        configuration = candidate; revision = newRevision; activeProfileID = active
+        configuration = candidate
+        revision = newRevision
+        activeProfileID = active
         if profileChanged { await recordProfile(active, source: .manual) }
         try await coordinator.replacePolicy(effective, pending: .reevaluate)
         if !removed.isEmpty { traffic?.forgetRules(Array(removed.prefix(200))) }
@@ -223,8 +261,9 @@ public actor ConfigurationService: ActiveProfileProviding {
         if profileChanged { kinds.insert(.activeProfile) }
         changes?.publish(kinds)
         Log.notice(.config, "Configuration changed (revision \(revision), \(change.operations.count) operation(s))")
-        return ConfigurationChangeResult(revision: revision, activeProfileID: activeProfileID,
-                                         effectiveMode: ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: activeProfileID), removedRuleIDs: removed)
+        return ConfigurationChangeResult(
+            revision: revision, activeProfileID: activeProfileID,
+            effectiveMode: ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: activeProfileID), removedRuleIDs: removed)
     }
 
     /// Replaces the rules of one group, for subscription updates. Unlike `apply` it works on whatever the latest
@@ -233,7 +272,8 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// stays disabled when the same rule ID comes back.
     @discardableResult
     public func replaceGroupRules(groupID: String, rules: [Rule], creating group: RuleGroup? = nil) async throws -> UInt64 {
-        await acquire(); defer { release() }
+        await acquire()
+        defer { release() }
         var candidate = configuration
         var groups = candidate.policy.groups ?? []
         if !groups.contains(where: { $0.id == groupID }) {
@@ -250,7 +290,8 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         let effective = try project(candidate, activeProfileID)
         let newRevision = try await save(candidate)
-        configuration = candidate; revision = newRevision
+        configuration = candidate
+        revision = newRevision
         try await coordinator.replacePolicy(effective, pending: .reevaluate)
         changes?.publish(.configuration)
         return newRevision
@@ -260,16 +301,22 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     @discardableResult
     public func updateSettings(_ change: SettingsChange, as actor: ConfigurationActor? = nil) async throws -> UInt64 {
-        await acquire(); defer { release() }
+        await acquire()
+        defer { release() }
         guard let settingsStore else { throw ServiceReplyError.unavailable }
-        if let actor { try authorizeOrigin(actor); guard actor.isAdministrator else { throw ServiceError.unauthorized } }
+        if let actor {
+            try authorizeOrigin(actor)
+            guard actor.isAdministrator else { throw ServiceError.unauthorized }
+        }
         guard change.expectedRevision == settingsRevision else { throw ServiceError.revisionConflict(current: settingsRevision) }
         guard change.data.count <= ConfigurationWire.maximumSettingsBytes,
-              (try? JSONSerialization.jsonObject(with: change.data)) is [String: Any] else { throw ServiceError.invalidConfiguration("Settings must be a JSON object up to \(ConfigurationWire.maximumSettingsBytes) bytes") }
+            (try? JSONSerialization.jsonObject(with: change.data)) is [String: Any]
+        else { throw ServiceError.invalidConfiguration("Settings must be a JSON object up to \(ConfigurationWire.maximumSettingsBytes) bytes") }
         let parsed = ServiceSettings(json: change.data)
         try parsed.validateRanges()
-        do { settingsRevision = try await settingsStore.save(change.data, expectedRevision: settingsRevision == 0 ? nil : settingsRevision) }
-        catch let error as ConfigurationStoreError {
+        do { settingsRevision = try await settingsStore.save(change.data, expectedRevision: settingsRevision == 0 ? nil : settingsRevision) } catch let error
+            as ConfigurationStoreError
+        {
             if case .revisionConflict(_, let actual) = error { throw ServiceError.revisionConflict(current: actual ?? 0) }
             throw ServiceError.storageFailure
         } catch { throw ServiceError.storageFailure }
@@ -285,7 +332,10 @@ public actor ConfigurationService: ActiveProfileProviding {
         if parsed.additionalLocalRanges != previous.additionalLocalRanges {
             try await coordinator.replacePolicy(try project(configuration, activeProfileID), pending: .reevaluate)
         }
-        let switchingChanged = parsed.automaticProfileSwitching && (!previous.automaticProfileSwitching || parsed.unknownNetwork != previous.unknownNetwork || parsed.unknownNetworkProfileID != previous.unknownNetworkProfileID)
+        let switchingChanged =
+            parsed.automaticProfileSwitching
+            && (!previous.automaticProfileSwitching || parsed.unknownNetwork != previous.unknownNetwork
+                || parsed.unknownNetworkProfileID != previous.unknownNetworkProfileID)
         if switchingChanged, let last = state.network?.snapshot {
             _ = try? await evaluateNetwork(last)
         }
@@ -298,7 +348,8 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// change may switch again when automatic switching is on.
     @discardableResult
     public func setActiveProfile(_ id: String?, as actor: ConfigurationActor? = nil) async throws -> ActiveProfileState {
-        await acquire(); defer { release() }
+        await acquire()
+        defer { release() }
         if let actor {
             try authorizeOrigin(actor)
             guard actor.isAdministrator || serviceSettings.allowProfileSwitching else { throw ServiceError.unauthorized }
@@ -310,7 +361,9 @@ public actor ConfigurationService: ActiveProfileProviding {
             await recordProfile(id, source: .manual)
             try await coordinator.replacePolicy(effective, pending: .reevaluate)
             changes?.publish(.activeProfile)
-        } else if stateDirty { _ = await persistState() }
+        } else if stateDirty {
+            _ = await persistState()
+        }
         return activeProfileState()
     }
 
@@ -320,26 +373,37 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// unknown-network setting. Everything is saved to the encrypted state and announced.
     @discardableResult
     public func networkChanged(_ snapshot: NetworkSnapshot) async throws -> NetworkStatus {
-        await acquire(); defer { release() }
+        await acquire()
+        defer { release() }
         return try await evaluateNetwork(snapshot)
     }
     private func evaluateNetwork(_ snapshot: NetworkSnapshot) async throws -> NetworkStatus {
         var status = NetworkStatus(snapshot: snapshot, matchedProfileID: nil, outcome: nil, switchedAt: state.network?.switchedAt)
         var target: (id: String, outcome: NetworkSwitchOutcome)?
-        if !snapshot.satisfied { status.outcome = .offline }
-        else if !serviceSettings.automaticProfileSwitching { status.outcome = .disabled }
-        else if let profile = configuration.automaticProfile(for: snapshot.context) {
-            status.matchedProfileID = profile.id; target = (profile.id, .switched)
-        } else if serviceSettings.unknownNetwork == "activate", let id = serviceSettings.unknownNetworkProfileID, configuration.profiles.contains(where: { $0.id == id }) {
-            status.matchedProfileID = id; target = (id, .unknownNetworkProfile)
-        } else { status.outcome = .noMatch }
+        if !snapshot.satisfied {
+            status.outcome = .offline
+        } else if !serviceSettings.automaticProfileSwitching {
+            status.outcome = .disabled
+        } else if let profile = configuration.automaticProfile(for: snapshot.context) {
+            status.matchedProfileID = profile.id
+            target = (profile.id, .switched)
+        } else if serviceSettings.unknownNetwork == "activate", let id = serviceSettings.unknownNetworkProfileID,
+            configuration.profiles.contains(where: { $0.id == id })
+        {
+            status.matchedProfileID = id
+            target = (id, .unknownNetworkProfile)
+        } else {
+            status.outcome = .noMatch
+        }
         var kinds: Set<ChangeKind> = [.network]
         if let target {
-            if target.id == activeProfileID { status.outcome = .unchanged }
-            else {
+            if target.id == activeProfileID {
+                status.outcome = .unchanged
+            } else {
                 let effective = try project(configuration, target.id)
                 activeProfileID = target.id
-                status.outcome = target.outcome; status.switchedAt = coordinator.currentTime
+                status.outcome = target.outcome
+                status.switchedAt = coordinator.currentTime
                 state.network = status
                 await recordProfile(target.id, source: .automatic)
                 try await coordinator.replacePolicy(effective, pending: .reevaluate)
@@ -356,16 +420,25 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     /// Records the new active profile in the state and writes it. Called with the serialization lock held.
     private func recordProfile(_ id: String?, source: ActiveProfileSource) async {
-        state.activeProfileID = id; state.source = source; state.changedAt = coordinator.currentTime
+        state.activeProfileID = id
+        state.source = source
+        state.changedAt = coordinator.currentTime
         _ = await persistState()
     }
     private func persistState() async -> Bool {
-        guard let stateStore else { stateDirty = false; return true }
+        guard let stateStore else {
+            stateDirty = false
+            return true
+        }
         do {
             let data = try ConfigurationWire.encoder.encode(state)
             stateRevision = try await stateStore.save(data, expectedRevision: stateRevision == 0 ? nil : stateRevision)
-            stateDirty = false; return true
-        } catch { stateDirty = true; return false }
+            stateDirty = false
+            return true
+        } catch {
+            stateDirty = true
+            return false
+        }
     }
 
     // MARK: prompt replies
@@ -379,8 +452,12 @@ public actor ConfigurationService: ActiveProfileProviding {
             let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal)
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil)
         }
-        await acquire(); defer { release() }
-        if let actor { try authorizeOrigin(actor); if rule.lifetime?.kind != .once { guard mayEdit(rule, actor) else { throw ServiceError.unauthorized } } }
+        await acquire()
+        defer { release() }
+        if let actor {
+            try authorizeOrigin(actor)
+            if rule.lifetime?.kind != .once { guard mayEdit(rule, actor) else { throw ServiceError.unauthorized } }
+        }
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
         guard rule.action == reply.action else { throw ServiceError.invalidConfiguration("Rule action must match the reply") }
         if rule.id.isEmpty { rule.id = "prompt-\(UUID().uuidString.lowercased())" }
@@ -389,36 +466,47 @@ public actor ConfigurationService: ActiveProfileProviding {
             let expected: String?
             switch lifetime.kind {
             case .forever, .untilDate: expected = lifetime.token
-            case .once: storeIt = false; expected = lifetime.token
+            case .once:
+                storeIt = false
+                expected = lifetime.token
             case .untilProcessExit: expected = prompt.flow.process.instanceID
             case .untilLogout, .untilLogin: expected = prompt.flow.loginSessionID
             case .untilRestart: expected = prompt.flow.bootID
             }
             if [.untilProcessExit, .untilLogout, .untilLogin, .untilRestart].contains(lifetime.kind) {
                 // The token comes from the service's own view of the prompted flow, never from the caller.
-                guard let expected, lifetime.token == nil || lifetime.token == expected else { throw ServiceError.invalidConfiguration("Lifetime token does not belong to this connection") }
+                guard let expected, lifetime.token == nil || lifetime.token == expected else {
+                    throw ServiceError.invalidConfiguration("Lifetime token does not belong to this connection")
+                }
                 rule.lifetime?.token = expected
             }
         }
         var candidate = configuration
         if storeIt {
-            guard !candidate.policy.rules.contains(where: { $0.id == rule.id }) else { throw ServiceError.invalidConfiguration("A rule with this ID already exists") }
+            guard !candidate.policy.rules.contains(where: { $0.id == rule.id }) else {
+                throw ServiceError.invalidConfiguration("A rule with this ID already exists")
+            }
             candidate.policy.rules.append(rule)
         }
         let effective = try project(candidate, activeProfileID)
         // Application change protection: take the requirement while the flow's guard state exists (the provider retires it soon after the answer).
         var remembered: [String]?
         if storeIt, reply.rememberIdentity != false, let guardian = coordinator.identityGuard {
-            do { remembered = try await guardian.remember(flowID: prompt.flow.id).map(\.path) } catch { remembered = []; Log.error(.config, "Could not store a code requirement") }
+            do { remembered = try await guardian.remember(flowID: prompt.flow.id).map(\.path) } catch {
+                remembered = []
+                Log.error(.config, "Could not store a code requirement")
+            }
         }
         let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal, ruleID: storeIt ? rule.id : nil)
         guard storeIt else { return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil) }
         do {
             let newRevision = try await save(candidate)
-            configuration = candidate; revision = newRevision
+            configuration = candidate
+            revision = newRevision
             try await coordinator.replacePolicy(effective, pending: .reevaluate)
             changes?.publish(.configuration)
-            return PromptReplyResult(decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: nil, codeRequirementsStored: remembered)
+            return PromptReplyResult(
+                decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: nil, codeRequirementsStored: remembered)
         } catch {
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: rule.id, revision: nil, ruleError: ServiceReplyError.wire(for: error))
         }
@@ -432,7 +520,9 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// The alert's code-signature issue sub-panel (private research notes section 4.4). The prompt must carry an application
     /// change. Accepting a modification or disabling the check changes machine-wide trust data, so it needs an administrator (or
     /// "Allow Global Rule Editing"); denying only adds a deny rule and follows the ordinary rule authorization.
-    public func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal, as actor: ConfigurationActor? = nil) async throws -> IdentityChangeResult {
+    public func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal, as actor: ConfigurationActor? = nil) async throws
+        -> IdentityChangeResult
+    {
         guard let guardian = coordinator.identityGuard else { throw ServiceReplyError.unavailable }
         if let actor { try authorizeOrigin(actor) }
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
@@ -441,14 +531,25 @@ public actor ConfigurationService: ActiveProfileProviding {
         switch reply.action {
         case .acceptModification, .disableIdentityCheck:
             if let actor { guard mayEditGlobal(actor) else { throw ServiceError.unauthorized } }
-            var records: [CodeRequirementRecord] = [], removed: [String] = []
+            var records: [CodeRequirementRecord] = []
+            var removed: [String] = []
             do {
-                if reply.action == .acceptModification { records = try await guardian.acceptModification(flowID: flowID) } else { removed = try await guardian.disableCheck(flowID: flowID) }
-            } catch let error as CodeRequirementStoreError { throw error == .storageFailure ? ServiceError.storageFailure : ServiceError.invalidConfiguration("Code requirement rejected") }
+                if reply.action == .acceptModification {
+                    records = try await guardian.acceptModification(flowID: flowID)
+                } else {
+                    removed = try await guardian.disableCheck(flowID: flowID)
+                }
+            } catch let error as CodeRequirementStoreError {
+                throw error == .storageFailure ? ServiceError.storageFailure : ServiceError.invalidConfiguration("Code requirement rejected")
+            }
             guard let assessment = await guardian.assessment(forFlow: flowID) else { throw ServiceError.stalePrompt }
             let evaluation = try await coordinator.resolveIdentityPrompt(token: reply.token, principal: principal, assessment: assessment)
-            var result = IdentityChangeResult(action: reply.action, decision: nil, prompt: nil, records: records, removedKeys: removed, ruleID: nil, ruleError: nil)
-            switch evaluation { case .decided(let decision): result.decision = decision; case .pending(let remaining): result.prompt = remaining }
+            var result = IdentityChangeResult(
+                action: reply.action, decision: nil, prompt: nil, records: records, removedKeys: removed, ruleID: nil, ruleError: nil)
+            switch evaluation {
+            case .decided(let decision): result.decision = decision
+            case .pending(let remaining): result.prompt = remaining
+            }
             changes?.publish(.prompts)
             return result
         case .denyAnyConnection:
@@ -458,18 +559,24 @@ public actor ConfigurationService: ActiveProfileProviding {
             let pattern = IdentityPattern(path: subject.path)
             if subject.role == .process { rule.process = pattern } else { rule.helper = pattern }
             if let actor, !actor.isAdministrator { rule.userID = actor.userID }
-            let answered = try await respond(PromptReply(token: reply.token, action: .deny, rule: rule, rememberIdentity: false), principal: principal, as: actor)
-            return IdentityChangeResult(action: reply.action, decision: answered.decision, prompt: nil, records: [], removedKeys: [],
-                                        ruleID: answered.ruleStored ? answered.ruleID : nil, ruleError: answered.ruleError)
+            let answered = try await respond(
+                PromptReply(token: reply.token, action: .deny, rule: rule, rememberIdentity: false), principal: principal, as: actor)
+            return IdentityChangeResult(
+                action: reply.action, decision: answered.decision, prompt: nil, records: [], removedKeys: [],
+                ruleID: answered.ruleStored ? answered.ruleID : nil, ruleError: answered.ruleError)
         }
     }
 
     /// Removes a stored requirement without a prompt (the identity check of that executable is off from now on).
     public func removeCodeRequirement(key: String, as actor: ConfigurationActor? = nil) async throws -> [CodeRequirementRecord] {
         guard let guardian = coordinator.identityGuard else { throw ServiceReplyError.unavailable }
-        if let actor { try authorizeOrigin(actor); guard mayEditGlobal(actor) else { throw ServiceError.unauthorized } }
-        do { guard try await guardian.store.remove(key: key) else { throw ServiceError.invalidConfiguration("Unknown code requirement") } }
-        catch let error as CodeRequirementStoreError { throw error == .storageFailure ? ServiceError.storageFailure : ServiceError.invalidConfiguration("Code requirement rejected") }
+        if let actor {
+            try authorizeOrigin(actor)
+            guard mayEditGlobal(actor) else { throw ServiceError.unauthorized }
+        }
+        do { guard try await guardian.store.remove(key: key) else { throw ServiceError.invalidConfiguration("Unknown code requirement") } } catch let error
+            as CodeRequirementStoreError
+        { throw error == .storageFailure ? ServiceError.storageFailure : ServiceError.invalidConfiguration("Code requirement rejected") }
         Log.notice(.config, "Code requirement removed")
         return await guardian.store.all()
     }
@@ -487,29 +594,58 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// current configuration revision. Each file is replaced atomically; the old key stays usable until its file is written. If a
     /// later store fails, the ones already rewritten are rewritten back under the old key.
     public func recrypt(_ request: RecryptRequest, as actor: ConfigurationActor? = nil) async throws -> RecryptResult {
-        await acquire(); defer { release() }
-        if let actor { try authorizeOrigin(actor); guard actor.isAdministrator else { throw ServiceError.unauthorized } }
+        await acquire()
+        defer { release() }
+        if let actor {
+            try authorizeOrigin(actor)
+            guard actor.isAdministrator else { throw ServiceError.unauthorized }
+        }
         guard request.expectedRevision == revision else { throw ServiceError.revisionConflict(current: revision) }
-        let new = request.newKeyIdentifier, old = keyIdentifier
+        let new = request.newKeyIdentifier
+        let old = keyIdentifier
         guard !new.isEmpty, new.utf8.count <= 128, !new.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }), new != old else {
             throw ServiceError.invalidConfiguration("A different, valid key identifier is required")
         }
         var rewritten: [String] = []
         let guardStore = coordinator.identityGuard?.store
-        let oldSettingsRevision = settingsRevision, oldStateRevision = stateRevision
+        let oldSettingsRevision = settingsRevision
+        let oldStateRevision = stateRevision
         var newRevision = revision
         do {
-            newRevision = try await store.save(configuration, keyIdentifier: new, expectedRevision: revision); rewritten.append("configuration")
-            if let settingsStore { let value = try await settingsStore.rekey(to: new, expectedRevision: settingsRevision == 0 ? nil : settingsRevision); if value > 0 { settingsRevision = value; rewritten.append("settings") } }
-            if let stateStore { let value = try await stateStore.rekey(to: new, expectedRevision: stateRevision == 0 ? nil : stateRevision); if value > 0 { stateRevision = value; rewritten.append("state") } }
+            newRevision = try await store.save(configuration, keyIdentifier: new, expectedRevision: revision)
+            rewritten.append("configuration")
+            if let settingsStore {
+                let value = try await settingsStore.rekey(to: new, expectedRevision: settingsRevision == 0 ? nil : settingsRevision)
+                if value > 0 {
+                    settingsRevision = value
+                    rewritten.append("settings")
+                }
+            }
+            if let stateStore {
+                let value = try await stateStore.rekey(to: new, expectedRevision: stateRevision == 0 ? nil : stateRevision)
+                if value > 0 {
+                    stateRevision = value
+                    rewritten.append("state")
+                }
+            }
             if let guardStore { if try await guardStore.rekey(to: new) { rewritten.append("codeRequirements") } }
             if let keyRotationHandler { try await keyRotationHandler(new) }
         } catch {
             // Back under the old key, newest first. Best effort: a store that cannot be rewritten back still opens with the new key.
             if rewritten.contains("codeRequirements"), let guardStore { await guardStore.rekeyBack(to: old) }
-            if rewritten.contains("state"), let stateStore, let value = try? await stateStore.rekey(to: old, expectedRevision: stateRevision == 0 ? nil : stateRevision) { stateRevision = value > 0 ? value : oldStateRevision }
-            if rewritten.contains("settings"), let settingsStore, let value = try? await settingsStore.rekey(to: old, expectedRevision: settingsRevision == 0 ? nil : settingsRevision) { settingsRevision = value > 0 ? value : oldSettingsRevision }
-            if rewritten.contains("configuration"), let value = try? await store.save(configuration, keyIdentifier: old, expectedRevision: newRevision) { revision = value }
+            if rewritten.contains("state"), let stateStore,
+                let value = try? await stateStore.rekey(to: old, expectedRevision: stateRevision == 0 ? nil : stateRevision)
+            {
+                stateRevision = value > 0 ? value : oldStateRevision
+            }
+            if rewritten.contains("settings"), let settingsStore,
+                let value = try? await settingsStore.rekey(to: old, expectedRevision: settingsRevision == 0 ? nil : settingsRevision)
+            {
+                settingsRevision = value > 0 ? value : oldSettingsRevision
+            }
+            if rewritten.contains("configuration"), let value = try? await store.save(configuration, keyIdentifier: old, expectedRevision: newRevision) {
+                revision = value
+            }
             Log.error(.config, "Re-encryption failed and was rolled back", detail: "\(error)")
             if let reply = error as? ServiceReplyError { throw reply }
             if let known = error as? ConfigurationStoreError {
@@ -518,8 +654,11 @@ public actor ConfigurationService: ActiveProfileProviding {
             }
             throw ServiceError.storageFailure
         }
-        keyIdentifier = new; revision = newRevision
-        await settingsStore?.adoptKeyIdentifier(new); await stateStore?.adoptKeyIdentifier(new); await guardStore?.adopt(new)
+        keyIdentifier = new
+        revision = newRevision
+        await settingsStore?.adoptKeyIdentifier(new)
+        await stateStore?.adoptKeyIdentifier(new)
+        await guardStore?.adopt(new)
         Log.notice(.config, "Configuration re-encrypted under a new key", detail: "\(old) -> \(new)")
         changes?.publish([.configuration, .settings])
         return RecryptResult(keyIdentifier: new, previousKeyIdentifier: old, revision: revision, settingsRevision: settingsRevision, rewritten: rewritten)
@@ -528,17 +667,17 @@ public actor ConfigurationService: ActiveProfileProviding {
     // MARK: internals
 
     private func save(_ candidate: Configuration) async throws -> UInt64 {
-        do { return try await store.save(candidate, keyIdentifier: keyIdentifier, expectedRevision: revision) }
-        catch let error as ConfigurationStoreError {
+        do { return try await store.save(candidate, keyIdentifier: keyIdentifier, expectedRevision: revision) } catch let error as ConfigurationStoreError {
             if case .revisionConflict(_, let actual) = error { throw ServiceError.revisionConflict(current: actual ?? 0) }
             throw ServiceError.storageFailure
-        } catch let error as PolicyError { throw ServiceError.invalidConfiguration(error.description) }
-        catch { throw ServiceError.storageFailure }
+        } catch let error as PolicyError { throw ServiceError.invalidConfiguration(error.description) } catch { throw ServiceError.storageFailure }
     }
 
     private func project(_ candidate: Configuration, _ active: String?) throws -> Policy {
-        do { return try ConfigurationProjection.effectivePolicy(configuration: candidate, activeProfileID: active, additionalLocalNetworkAddresses: serviceSettings.additionalLocalRanges) }
-        catch let error as PolicyError { throw ServiceError.invalidConfiguration(error.description) }
+        do {
+            return try ConfigurationProjection.effectivePolicy(
+                configuration: candidate, activeProfileID: active, additionalLocalNetworkAddresses: serviceSettings.additionalLocalRanges)
+        } catch let error as PolicyError { throw ServiceError.invalidConfiguration(error.description) }
     }
 
     private static func removedRuleIDs(from old: Configuration, to new: Configuration) -> [String] {
@@ -550,8 +689,11 @@ public actor ConfigurationService: ActiveProfileProviding {
         switch operation {
         case .upsertRule(let rule):
             guard !rule.id.isEmpty else { throw ServiceError.invalidConfiguration("Rule ID is empty") }
-            if let index = configuration.policy.rules.firstIndex(where: { $0.id == rule.id }) { configuration.policy.rules[index] = rule }
-            else { configuration.policy.rules.append(rule) }
+            if let index = configuration.policy.rules.firstIndex(where: { $0.id == rule.id }) {
+                configuration.policy.rules[index] = rule
+            } else {
+                configuration.policy.rules.append(rule)
+            }
         case .deleteRule(let id):
             guard configuration.policy.rules.contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown rule") }
             configuration.policy.rules.removeAll { $0.id == id }
@@ -567,8 +709,11 @@ public actor ConfigurationService: ActiveProfileProviding {
             if deleteRules { configuration.policy.rules.removeAll { $0.groupID == id } }
             configuration.policy.groups?.removeAll { $0.id == id }
         case .upsertProfile(let profile):
-            if let index = configuration.profiles.firstIndex(where: { $0.id == profile.id }) { configuration.profiles[index] = profile }
-            else { configuration.profiles.append(profile) }
+            if let index = configuration.profiles.firstIndex(where: { $0.id == profile.id }) {
+                configuration.profiles[index] = profile
+            } else {
+                configuration.profiles.append(profile)
+            }
         case .deleteProfile(let id):
             guard configuration.profiles.contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown profile") }
             configuration.profiles.removeAll { $0.id == id }

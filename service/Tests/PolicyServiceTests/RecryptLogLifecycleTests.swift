@@ -18,9 +18,12 @@ struct TwoKeys: ConfigurationKeyProvider {
 
 final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
     private func expectFailure(_ expected: ServiceReplyError, _ body: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line) async {
-        do { try await body(); XCTFail("Expected \(expected)", file: file, line: line) }
-        catch let error as ServiceReplyError { XCTAssertEqual(error, expected, file: file, line: line) }
-        catch { XCTFail("Unexpected \(error)", file: file, line: line) }
+        do {
+            try await body()
+            XCTFail("Expected \(expected)", file: file, line: line)
+        } catch let error as ServiceReplyError { XCTAssertEqual(error, expected, file: file, line: line) } catch {
+            XCTFail("Unexpected \(error)", file: file, line: line)
+        }
     }
     private func envelopeKey(_ directory: URL, _ name: String) throws -> String? {
         let url = directory.appendingPathComponent(name)
@@ -39,7 +42,8 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let before = await h.configuration.snapshot()
         let payload = try ConfigurationWire.encoder.encode(RecryptRequest(expectedRevision: before.revision, newKeyIdentifier: "k2"))
         let result = try await h.agentDecode(RecryptResult.self, agent) { $0.recryptConfiguration(payload: payload, withReply: $1) }
-        XCTAssertEqual(result.keyIdentifier, "k2"); XCTAssertEqual(result.previousKeyIdentifier, "k1")
+        XCTAssertEqual(result.keyIdentifier, "k2")
+        XCTAssertEqual(result.previousKeyIdentifier, "k1")
         XCTAssertEqual(result.rewritten, ["configuration", "settings", "state"])
         XCTAssertEqual(result.revision, before.revision + 1)
         for name in ["configuration.enc", "settings.enc", "state.enc"] { XCTAssertEqual(try envelopeKey(h.directory, name), "k2", name) }
@@ -47,8 +51,10 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(current, "k2")
         // Content is unchanged and the service still writes (under the new key).
         let after = await h.configuration.snapshot()
-        XCTAssertEqual(after.configuration.policy.rules.map(\.id), ["r1"]); XCTAssertEqual(after.activeProfileID, "work")
-        let change = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: after.revision, operations: [.upsertRule(Rule(id: "r2", action: .deny))]))
+        XCTAssertEqual(after.configuration.policy.rules.map(\.id), ["r1"])
+        XCTAssertEqual(after.activeProfileID, "work")
+        let change = try ConfigurationWire.encoder.encode(
+            ConfigurationChange(expectedRevision: after.revision, operations: [.upsertRule(Rule(id: "r2", action: .deny))]))
         _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) }
         XCTAssertEqual(try envelopeKey(h.directory, "configuration.enc"), "k2")
         await h.shutdown(keepFiles: true)
@@ -67,12 +73,18 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let agent = h.connectAgent()
         let revision = await h.configuration.snapshot().revision
         func send(_ request: RecryptRequest) async throws -> RecryptResult {
-            try await h.agentDecode(RecryptResult.self, agent) { $0.recryptConfiguration(payload: try! ConfigurationWire.encoder.encode(request), withReply: $1) }
+            try await h.agentDecode(RecryptResult.self, agent) {
+                $0.recryptConfiguration(payload: try! ConfigurationWire.encoder.encode(request), withReply: $1)
+            }
         }
         await expectFailure(.invalid("Unknown or unusable key")) { _ = try await send(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "k9")) }
         await expectFailure(.revisionConflict(current: revision)) { _ = try await send(RecryptRequest(expectedRevision: revision + 5, newKeyIdentifier: "k2")) }
-        await expectFailure(.invalid("A different, valid key identifier is required")) { _ = try await send(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "k1")) }
-        await expectFailure(.invalid("A different, valid key identifier is required")) { _ = try await send(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "")) }
+        await expectFailure(.invalid("A different, valid key identifier is required")) {
+            _ = try await send(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "k1"))
+        }
+        await expectFailure(.invalid("A different, valid key identifier is required")) {
+            _ = try await send(RecryptRequest(expectedRevision: revision, newKeyIdentifier: ""))
+        }
         XCTAssertEqual(try envelopeKey(h.directory, "configuration.enc"), "k1", "a refused request writes nothing")
         let standard = try await ServiceHarness.make(writers: [geteuid() &+ 1], keys: TwoKeys())
         defer { Task { await standard.shutdown() } }
@@ -90,8 +102,10 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         struct Refused: Error {}
         await h.configuration.setKeyRotationHandler { _ in throw Refused() }
         let revision = await h.configuration.snapshot().revision
-        do { _ = try await h.configuration.recrypt(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "k2")); XCTFail("must fail") }
-        catch { XCTAssertEqual(error as? ServiceError, .storageFailure) }
+        do {
+            _ = try await h.configuration.recrypt(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "k2"))
+            XCTFail("must fail")
+        } catch { XCTAssertEqual(error as? ServiceError, .storageFailure) }
         for name in ["configuration.enc", "settings.enc", "state.enc"] { XCTAssertEqual(try envelopeKey(h.directory, name), "k1", name) }
         let key = await h.configuration.currentKeyIdentifier()
         XCTAssertEqual(key, "k1")
@@ -121,7 +135,8 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let set = try ConfigurationWire.encoder.encode(LogCategoryChange(name: "dns", level: .debug))
         let changed = try await h.agentDecode([LogCategoryInfo].self, agent) { $0.setLogCategory(payload: set, withReply: $1) }
         XCTAssertEqual(changed.first { $0.name == "dns" }?.level, .debug)
-        XCTAssertEqual(log.level(of: .dns), .debug); XCTAssertEqual(log.level(of: .policy), saved[.policy])
+        XCTAssertEqual(log.level(of: .dns), .debug)
+        XCTAssertEqual(log.level(of: .policy), saved[.policy])
         let all = try ConfigurationWire.encoder.encode(LogCategoryChange(name: "*", level: .off))
         _ = try await h.agentCall(agent) { $0.setLogCategory(payload: all, withReply: $1) }
         XCTAssertTrue(LogCategory.allCases.allSatisfy { log.level(of: $0) == .off })
@@ -138,11 +153,15 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let log = ServiceLog(subsystem: "local.openconnection.test")
         let seen = LockedBox<[(LogCategory, LogLevel, String, String?)]>([])
         log.setSink { c, l, m, d in seen.mutate { $0.append((c, l, m, d)) } }
-        log.debug(.policy, "quiet"); log.info(.policy, "quiet"); log.notice(.policy, "heard"); log.error(.policy, "heard too")
+        log.debug(.policy, "quiet")
+        log.info(.policy, "quiet")
+        log.notice(.policy, "heard")
+        log.error(.policy, "heard too")
         XCTAssertEqual(seen.value.map(\.2), ["heard", "heard too"], "default level is notice")
         log.setLevel(.debug, for: .policy)
         log.debug(.policy, "decision", detail: "/Applications/Secret.app -> 203.0.113.9")
-        XCTAssertEqual(seen.value.last?.2, "decision"); XCTAssertEqual(seen.value.last?.3, "/Applications/Secret.app -> 203.0.113.9")
+        XCTAssertEqual(seen.value.last?.2, "decision")
+        XCTAssertEqual(seen.value.last?.3, "/Applications/Secret.app -> 203.0.113.9")
         log.setLevel(.off, for: .policy)
         let count = seen.value.count
         log.error(.policy, "never")
@@ -153,7 +172,11 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
 
     func testPolicyDecisionsAreLoggedWithTheAddressOnlyInTheDetail() async throws {
         let log = ServiceLog.shared
-        let saved = log.level(of: .policy); defer { log.setLevel(saved, for: .policy); log.setSink(nil) }
+        let saved = log.level(of: .policy)
+        defer {
+            log.setLevel(saved, for: .policy)
+            log.setSink(nil)
+        }
         let seen = LockedBox<[(LogCategory, LogLevel, String, String?)]>([])
         log.setSink { c, l, m, d in seen.mutate { $0.append((c, l, m, d)) } }
         log.setLevel(.debug, for: .policy)
@@ -172,7 +195,8 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
     func testProviderRoleLearnsTheActiveProfileAndNothingElse() async throws {
         let h = try await ServiceHarness.make(profiles: [work, Profile(id: "home", name: "Home")])
         defer { Task { await h.shutdown() } }
-        let provider = h.connectProvider(), agent = h.connectAgent()
+        let provider = h.connectProvider()
+        let agent = h.connectAgent()
         func fetch() async throws -> ActiveDNSProfileReply {
             try ConfigurationWire.decoder.decode(ActiveDNSProfileReply.self, from: try await h.providerCall(provider) { $0.activeDNSProfile(withReply: $1) })
         }
@@ -181,7 +205,8 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let change = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "work"))
         _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: change, withReply: $1) }
         let second = try await fetch()
-        XCTAssertEqual(second.profileID, "work"); XCTAssertNotNil(second.changedAt)
+        XCTAssertEqual(second.profileID, "work")
+        XCTAssertNotNil(second.changedAt)
         let clear = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: nil))
         _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: clear, withReply: $1) }
         let third = try await fetch()
@@ -198,14 +223,20 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator)
-        listener.activate(); defer { listener.invalidate() }
+        listener.activate()
+        defer { listener.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: listener.listener.endpoint)
         connection.setCodeSigningRequirement(pin.requirement)
-        connection.remoteObjectInterface = NSXPCInterface(with: ProviderRPC.self); connection.resume(); defer { connection.invalidate() }
+        connection.remoteObjectInterface = NSXPCInterface(with: ProviderRPC.self)
+        connection.resume()
+        defer { connection.invalidate() }
         let answer: (Data?, String?) = await withCheckedContinuation { continuation in
-            (connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: (nil, "transport")) } as! ProviderRPC).activeDNSProfile { continuation.resume(returning: ($0, $1)) }
+            (connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: (nil, "transport")) } as! ProviderRPC).activeDNSProfile {
+                continuation.resume(returning: ($0, $1))
+            }
         }
-        XCTAssertNil(answer.0); XCTAssertEqual(answer.1, ServiceReplyError.unavailable.wire)
+        XCTAssertNil(answer.0)
+        XCTAssertEqual(answer.1, ServiceReplyError.unavailable.wire)
     }
 
     // MARK: lifecycle
@@ -216,8 +247,11 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let actual = try AuditProcessIdentity.inspectToken(base)
         guard version != actual.pidVersion else { return base }
         for index in base.indices {
-            var modified = base; modified[index] ^= 0x01
-            if let parsed = try? AuditProcessIdentity.inspectToken(modified), parsed.pid == actual.pid, parsed.pidVersion != actual.pidVersion { return modified }
+            var modified = base
+            modified[index] ^= 0x01
+            if let parsed = try? AuditProcessIdentity.inspectToken(modified), parsed.pid == actual.pid, parsed.pidVersion != actual.pidVersion {
+                return modified
+            }
         }
         throw XCTSkip("could not derive a second pid version")
     }
@@ -227,23 +261,32 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let mine = try AuditProcessIdentity.currentProcessAuditToken()
         let reused = try token(pid: 0, version: 1)
         XCTAssertNotEqual(ProcessInstanceKey(token: mine), ProcessInstanceKey(token: reused))
-        let myID = "audit-token:" + mine.base64EncodedString(), reusedID = "audit-token:" + reused.base64EncodedString()
+        let myID = "audit-token:" + mine.base64EncodedString()
+        let reusedID = "audit-token:" + reused.base64EncodedString()
         XCTAssertNil(tracker.hasEnded(instanceID: myID), "unknown is not alive and not ended")
-        let exec = ProcessLifecycleEvent(kind: .exec, auditToken: mine, path: "/usr/bin/true", signingID: "com.apple.true", teamID: nil, cdHash: Data(repeating: 7, count: 20), isPlatformBinary: true, sequence: 1)
+        let exec = ProcessLifecycleEvent(
+            kind: .exec, auditToken: mine, path: "/usr/bin/true", signingID: "com.apple.true", teamID: nil, cdHash: Data(repeating: 7, count: 20),
+            isPlatformBinary: true, sequence: 1)
         XCTAssertEqual(tracker.ingest(ProcessLifecycleBatch(events: [exec])), 1)
         XCTAssertNil(tracker.hasEnded(instanceID: myID), "an exec does not end anything")
         let key = try XCTUnwrap(ProcessInstanceKey(token: mine))
-        XCTAssertEqual(tracker.image(for: key)?.signingID, "com.apple.true"); XCTAssertEqual(tracker.image(for: key)?.isPlatformBinary, true)
+        XCTAssertEqual(tracker.image(for: key)?.signingID, "com.apple.true")
+        XCTAssertEqual(tracker.image(for: key)?.isPlatformBinary, true)
         _ = tracker.ingest(ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: mine, exitStatus: 0, sequence: 1)]))
         XCTAssertEqual(tracker.hasEnded(instanceID: myID), true)
         XCTAssertNil(tracker.hasEnded(instanceID: reusedID), "same pid, other pid version: another process instance, not ended")
         // Malformed events are counted, not applied.
         let before = tracker.statistics.rejected
-        _ = tracker.ingest(ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: Data(count: 3)),
-                                                          ProcessLifecycleEvent(kind: .exec, auditToken: reused, path: "relative/path"),
-                                                          ProcessLifecycleEvent(kind: .exec, auditToken: reused, path: "/bin/x", cdHash: Data(count: 5))], droppedEvents: 4))
+        _ = tracker.ingest(
+            ProcessLifecycleBatch(
+                events: [
+                    ProcessLifecycleEvent(kind: .exit, auditToken: Data(count: 3)),
+                    ProcessLifecycleEvent(kind: .exec, auditToken: reused, path: "relative/path"),
+                    ProcessLifecycleEvent(kind: .exec, auditToken: reused, path: "/bin/x", cdHash: Data(count: 5))
+                ], droppedEvents: 4))
         let stats = tracker.statistics
-        XCTAssertEqual(stats.rejected, before + 3); XCTAssertEqual(stats.droppedByExtension, 4)
+        XCTAssertEqual(stats.rejected, before + 3)
+        XCTAssertEqual(stats.droppedByExtension, 4)
         XCTAssertNil(tracker.hasEnded(instanceID: reusedID))
     }
 
@@ -253,11 +296,25 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         // Distinct instances by walking the pid bytes found through libbsm.
         let actual = try AuditProcessIdentity.inspectToken(base)
         var pidIndex: Int?
-        for index in base.indices { var m = base; m[index] ^= 0x01; if let p = try? AuditProcessIdentity.inspectToken(m), p.pid != actual.pid, p.pidVersion == actual.pidVersion, p.effectiveUserID == actual.effectiveUserID { pidIndex = index; break } }
+        for index in base.indices {
+            var m = base
+            m[index] ^= 0x01
+            if let p = try? AuditProcessIdentity.inspectToken(m), p.pid != actual.pid, p.pidVersion == actual.pidVersion,
+                p.effectiveUserID == actual.effectiveUserID
+            {
+                pidIndex = index
+                break
+            }
+        }
         let index = try XCTUnwrap(pidIndex)
         var events: [ProcessLifecycleEvent] = []
-        for n in 1...60 { base[index] = UInt8(n); events.append(ProcessLifecycleEvent(kind: n % 2 == 0 ? .exit : .exec, auditToken: base, path: "/bin/p\(n)")) }
-        for chunk in stride(from: 0, to: events.count, by: 20) { tracker.ingest(ProcessLifecycleBatch(events: Array(events[chunk..<min(chunk + 20, events.count)]))) }
+        for n in 1...60 {
+            base[index] = UInt8(n)
+            events.append(ProcessLifecycleEvent(kind: n % 2 == 0 ? .exit : .exec, auditToken: base, path: "/bin/p\(n)"))
+        }
+        for chunk in stride(from: 0, to: events.count, by: 20) {
+            tracker.ingest(ProcessLifecycleBatch(events: Array(events[chunk..<min(chunk + 20, events.count)])))
+        }
         XCTAssertLessThanOrEqual(tracker.statistics.tracked, 32)
         XCTAssertGreaterThan(tracker.statistics.evicted, 0)
     }
@@ -270,10 +327,13 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let instance = "audit-token:" + h.token.base64EncodedString()
         alive.set(instance, alive: true)
         let listener = AuthenticatedLifecycleListener(listener: .anonymous(), pin: h.pin, tracker: tracker)
-        listener.activate(); defer { listener.invalidate() }
+        listener.activate()
+        defer { listener.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: listener.listener.endpoint)
         connection.setCodeSigningRequirement(h.pin.requirement)
-        connection.remoteObjectInterface = NSXPCInterface(with: LifecycleRPC.self); connection.resume(); defer { connection.invalidate() }
+        connection.remoteObjectInterface = NSXPCInterface(with: LifecycleRPC.self)
+        connection.resume()
+        defer { connection.invalidate() }
         func call<T: Sendable>(_ body: @escaping (any LifecycleRPC, @escaping @Sendable (T) -> Void) -> Void, fallback: T) async -> T {
             await withCheckedContinuation { continuation in
                 let proxy = connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: fallback) } as! LifecycleRPC
@@ -287,14 +347,20 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         await h.coordinator.refreshProcessLiveness()
         let waiting = await h.coordinator.outstandingPrompts(for: h.principal)
         XCTAssertEqual(waiting.first?.processEnded, false)
-        do { _ = try await h.coordinator.cancelPrompt(token: prompt.token, principal: h.principal); XCTFail("running process") } catch { XCTAssertEqual(error as? ServiceError, .processStillRunning) }
-        let payload = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: h.token, exitStatus: 0, sequence: 1)]))
+        do {
+            _ = try await h.coordinator.cancelPrompt(token: prompt.token, principal: h.principal)
+            XCTFail("running process")
+        } catch { XCTAssertEqual(error as? ServiceError, .processStillRunning) }
+        let payload = try ConfigurationWire.encoder.encode(
+            ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: h.token, exitStatus: 0, sequence: 1)]))
         let accepted = await call({ $0.report(payload: payload, withReply: $1) }, fallback: false)
         XCTAssertTrue(accepted)
         let cancelled = try await h.coordinator.cancelPrompt(token: prompt.token, principal: h.principal)
         XCTAssertEqual(cancelled, [prompt.token])
         // Oversized and malformed reports are refused.
-        let big = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: ProcessLifecycleEvent(kind: .exit, auditToken: h.token), count: ProcessLifecycleBatch.maximumEvents + 1)))
+        let big = try ConfigurationWire.encoder.encode(
+            ProcessLifecycleBatch(
+                events: Array(repeating: ProcessLifecycleEvent(kind: .exit, auditToken: h.token), count: ProcessLifecycleBatch.maximumEvents + 1)))
         let refusedBig = await call({ $0.report(payload: big, withReply: $1) }, fallback: false)
         XCTAssertFalse(refusedBig)
         let refusedJunk = await call({ $0.report(payload: Data("{".utf8), withReply: $1) }, fallback: false)
@@ -305,15 +371,20 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let tracker = ProcessLifecycleTracker()
         let wrong = try PeerCodePin.codeDirectoryHash(Data(repeating: 0x42, count: 20))
         let listener = AuthenticatedLifecycleListener(listener: .anonymous(), pin: wrong, tracker: tracker)
-        listener.activate(); defer { listener.invalidate() }
+        listener.activate()
+        defer { listener.invalidate() }
         let mine = try AuditProcessIdentity.currentProcessAuditToken()
         let own = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(mine).codeDirectoryHash))
         let connection = NSXPCConnection(listenerEndpoint: listener.listener.endpoint)
         connection.setCodeSigningRequirement(own.requirement)
-        connection.remoteObjectInterface = NSXPCInterface(with: LifecycleRPC.self); connection.resume(); defer { connection.invalidate() }
+        connection.remoteObjectInterface = NSXPCInterface(with: LifecycleRPC.self)
+        connection.resume()
+        defer { connection.invalidate() }
         let payload = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: mine)]))
         let accepted: Bool = await withCheckedContinuation { continuation in
-            (connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: false) } as! LifecycleRPC).report(payload: payload) { continuation.resume(returning: $0) }
+            (connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: false) } as! LifecycleRPC).report(payload: payload) {
+                continuation.resume(returning: $0)
+            }
         }
         XCTAssertFalse(accepted)
         XCTAssertEqual(tracker.statistics.exits, 0)
@@ -321,9 +392,22 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
 }
 
 final class LockedBox<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock(); private var stored: Value
+    private let lock = NSLock()
+    private var stored: Value
     init(_ value: Value) { stored = value }
-    var value: Value { lock.lock(); defer { lock.unlock() }; return stored }
-    func set(_ value: Value) { lock.lock(); stored = value; lock.unlock() }
-    func mutate(_ body: (inout Value) -> Void) { lock.lock(); body(&stored); lock.unlock() }
+    var value: Value {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+    func set(_ value: Value) {
+        lock.lock()
+        stored = value
+        lock.unlock()
+    }
+    func mutate(_ body: (inout Value) -> Void) {
+        lock.lock()
+        body(&stored)
+        lock.unlock()
+    }
 }

@@ -23,7 +23,10 @@ public struct ChangeState: Codable, Equatable, Sendable {
     public var pendingPromptCount: Int
     public var filterMismatchCount: UInt64
     public init(revisions: ConfigurationRevisions, activeProfileID: String?, pendingPromptCount: Int, filterMismatchCount: UInt64 = 0) {
-        self.revisions = revisions; self.activeProfileID = activeProfileID; self.pendingPromptCount = pendingPromptCount; self.filterMismatchCount = filterMismatchCount
+        self.revisions = revisions
+        self.activeProfileID = activeProfileID
+        self.pendingPromptCount = pendingPromptCount
+        self.filterMismatchCount = filterMismatchCount
     }
 }
 
@@ -49,7 +52,10 @@ public final class ServiceChangeHub: @unchecked Sendable {
     public typealias Deliver = @Sendable (Data) -> Void
     /// Builds the per-user summary at delivery time. Set once by the host. `nil` sends notifications without state.
     public typealias StateProvider = @Sendable (AgentPrincipal) async -> ChangeState
-    private struct Subscriber { let principal: AgentPrincipal; let deliver: Deliver }
+    private struct Subscriber {
+        let principal: AgentPrincipal
+        let deliver: Deliver
+    }
     private let lock = NSLock()
     private var subscribers: [UUID: Subscriber] = [:]
     private var pending = Set<ChangeKind>()
@@ -59,16 +65,36 @@ public final class ServiceChangeHub: @unchecked Sendable {
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     public init() {}
 
-    public func setStateProvider(_ provider: StateProvider?) { lock.lock(); stateProvider = provider; lock.unlock() }
-    public var subscriberCount: Int { lock.lock(); defer { lock.unlock() }; return subscribers.count }
+    public func setStateProvider(_ provider: StateProvider?) {
+        lock.lock()
+        stateProvider = provider
+        lock.unlock()
+    }
+    public var subscriberCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return subscribers.count
+    }
     /// Notifications sent so far (the last `sequence`).
-    public var lastSequence: UInt64 { lock.lock(); defer { lock.unlock() }; return sequence }
+    public var lastSequence: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return sequence
+    }
 
     @discardableResult
     public func subscribe(principal: AgentPrincipal, deliver: @escaping Deliver) -> UUID {
-        let id = UUID(); lock.lock(); subscribers[id] = Subscriber(principal: principal, deliver: deliver); lock.unlock(); return id
+        let id = UUID()
+        lock.lock()
+        subscribers[id] = Subscriber(principal: principal, deliver: deliver)
+        lock.unlock()
+        return id
     }
-    public func unsubscribe(_ id: UUID) { lock.lock(); subscribers.removeValue(forKey: id); lock.unlock() }
+    public func unsubscribe(_ id: UUID) {
+        lock.lock()
+        subscribers.removeValue(forKey: id)
+        lock.unlock()
+    }
 
     /// The current state for a user, as the reply to a subscription request (sequence 0 = nothing missed).
     public func snapshot(for principal: AgentPrincipal) async -> ChangeNotification {
@@ -100,19 +126,29 @@ public final class ServiceChangeHub: @unchecked Sendable {
     private func waitForIdle(_ continuation: CheckedContinuation<Void, Never>) {
         let resumeNow = lock.withLock { () -> Bool in
             if !delivering && (pending.isEmpty || subscribers.isEmpty) { return true }
-            idleWaiters.append(continuation); return false
+            idleWaiters.append(continuation)
+            return false
         }
         if resumeNow { continuation.resume() }
     }
-    private struct Batch { var kinds: [ChangeKind]; var sequence: UInt64; var targets: [Subscriber]; var provider: StateProvider? }
+    private struct Batch {
+        var kinds: [ChangeKind]
+        var sequence: UInt64
+        var targets: [Subscriber]
+        var provider: StateProvider?
+    }
     /// The next batch to deliver, or nil (and the delivering flag cleared, waiters released) when there is none.
     private func nextBatch() -> Batch? {
         let (batch, waiters) = lock.withLock { () -> (Batch?, [CheckedContinuation<Void, Never>]) in
             guard !pending.isEmpty, !subscribers.isEmpty else {
-                pending.removeAll(); delivering = false
-                let ready = idleWaiters; idleWaiters.removeAll(); return (nil, ready)
+                pending.removeAll()
+                delivering = false
+                let ready = idleWaiters
+                idleWaiters.removeAll()
+                return (nil, ready)
             }
-            let kinds = pending.sorted(); pending.removeAll()
+            let kinds = pending.sorted()
+            pending.removeAll()
             sequence += 1
             return (Batch(kinds: kinds, sequence: sequence, targets: subscribers.values.map { $0 }, provider: stateProvider), [])
         }
@@ -126,12 +162,17 @@ public final class ServiceChangeHub: @unchecked Sendable {
             for target in batch.targets {
                 if summaries[target.principal] == nil { summaries[target.principal] = .some(await batch.provider?(target.principal)) }
                 let state = summaries[target.principal] ?? nil
-                if let data = try? ConfigurationWire.encoder.encode(ChangeNotification(sequence: batch.sequence, kinds: batch.kinds, state: state)) { target.deliver(data) }
+                if let data = try? ConfigurationWire.encoder.encode(ChangeNotification(sequence: batch.sequence, kinds: batch.kinds, state: state)) {
+                    target.deliver(data)
+                }
             }
         }
     }
 }
 
 extension AgentPrincipal: Hashable {
-    public func hash(into hasher: inout Hasher) { hasher.combine(userID); hasher.combine(sessionID) }
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(userID)
+        hasher.combine(sessionID)
+    }
 }

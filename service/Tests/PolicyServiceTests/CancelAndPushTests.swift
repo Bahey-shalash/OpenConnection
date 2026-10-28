@@ -7,9 +7,12 @@ import ProcessIdentityBoundary
 /// Cancel for prompts of ended processes, and the change push, over real code-pinned anonymous XPC.
 final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
     private func expectFailure(_ expected: ServiceReplyError, _ body: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line) async {
-        do { try await body(); XCTFail("Expected \(expected)", file: file, line: line) }
-        catch let error as ServiceReplyError { XCTAssertEqual(error, expected, file: file, line: line) }
-        catch { XCTFail("Unexpected \(error)", file: file, line: line) }
+        do {
+            try await body()
+            XCTFail("Expected \(expected)", file: file, line: line)
+        } catch let error as ServiceReplyError { XCTAssertEqual(error, expected, file: file, line: line) } catch {
+            XCTFail("Unexpected \(error)", file: file, line: line)
+        }
     }
     private func cancel(_ h: ServiceHarness, _ agent: NSXPCConnection, _ token: UUID, others: Bool = false) async throws -> PromptCancelResult {
         let payload = try ConfigurationWire.encoder.encode(PromptCancelRequest(token: token, includeOtherTerminatedOfSameExecutable: others))
@@ -23,19 +26,24 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         let agent = h.connectAgent()
         // Four prompts of three executables. /bin/a: instances pA and pA2 ended; /bin/b: pB still runs; /bin/c: pC ended.
         for (id, path, instance) in [("a1", "/bin/a", "pA"), ("a2", "/bin/a", "pA"), ("a3", "/bin/a", "pA2"), ("b1", "/bin/b", "pB"), ("c1", "/bin/c", "pC")] {
-            guard case .pending = try await h.coordinator.evaluate(h.manualFlow(id, path: path, instance: instance), principal: h.principal) else { return XCTFail("Expected prompt") }
+            guard case .pending = try await h.coordinator.evaluate(h.manualFlow(id, path: path, instance: instance), principal: h.principal) else {
+                return XCTFail("Expected prompt")
+            }
         }
         let prompts = try await h.prompts(agent)
         func token(_ id: String) throws -> UUID { try XCTUnwrap(prompts.first { $0.flow.id == id }).token }
         // The service reports which processes have ended; the client never says so.
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: prompts.map { ($0.flow.id, $0.processEnded) }), ["a1": true, "a2": true, "a3": true, "b1": false, "c1": true])
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: prompts.map { ($0.flow.id, $0.processEnded) }), ["a1": true, "a2": true, "a3": true, "b1": false, "c1": true])
         // A running process cannot be cancelled.
         await expectFailure(.invalid("process-running")) { _ = try await self.cancel(h, agent, try token("b1")) }
         // One prompt: only that one goes.
         let single = try await cancel(h, agent, try token("a1"))
         XCTAssertEqual(single.cancelled, [try token("a1")])
         let decided = await h.coordinator.decision(for: "a1")
-        XCTAssertEqual(decided?.action, .deny); XCTAssertEqual(decided?.reason, "Cancelled: the process ended"); XCTAssertNil(decided?.ruleID)
+        XCTAssertEqual(decided?.action, .deny)
+        XCTAssertEqual(decided?.reason, "Cancelled: the process ended")
+        XCTAssertNil(decided?.ruleID)
         // A second cancel of the same prompt is stale.
         await expectFailure(.stalePrompt) { _ = try await self.cancel(h, agent, try token("a1")) }
         // "Cancel all" of a2: the other ended attempts of /bin/a (a3, from another dead instance), not b1 (running) and not c1 (other executable).
@@ -64,10 +72,18 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         let live = ScriptedLiveness(["p1": false])
         let h = try await ServiceHarness.make(liveness: live)
         defer { Task { await h.shutdown() } }
-        guard case .pending(let prompt) = try await h.coordinator.evaluate(h.manualFlow("f1", path: "/bin/a", instance: "p1"), principal: h.principal) else { return XCTFail("Expected prompt") }
+        guard case .pending(let prompt) = try await h.coordinator.evaluate(h.manualFlow("f1", path: "/bin/a", instance: "p1"), principal: h.principal) else {
+            return XCTFail("Expected prompt")
+        }
         let stranger = AgentPrincipal(userID: geteuid() &+ 1, sessionID: "audit-session:9")
-        do { _ = try await h.coordinator.cancelPrompt(token: prompt.token, principal: stranger); XCTFail("Cancelled another user's prompt") } catch ServiceError.unauthorized {}
-        do { let none = try await h.coordinator.cancelTerminatedPrompts(principal: stranger); XCTAssertTrue(none.isEmpty) }
+        do {
+            _ = try await h.coordinator.cancelPrompt(token: prompt.token, principal: stranger)
+            XCTFail("Cancelled another user's prompt")
+        } catch ServiceError.unauthorized {}
+        do {
+            let none = try await h.coordinator.cancelTerminatedPrompts(principal: stranger)
+            XCTAssertTrue(none.isEmpty)
+        }
         // Without any RPC a sweep (the ticker's job) finds the ended process and announces a prompt change.
         let recorder = ChangeRecorder()
         let connection = h.connectAgent(receiver: recorder)
@@ -86,11 +102,14 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         let own = try AuditProcessIdentity.currentProcessAuditToken()
         XCTAssertEqual(checker.isAlive(instanceID: "audit-token:" + own.base64EncodedString()), true)
         // A child that has exited: same token layout, its pid and pid version. The kernel no longer resolves it.
-        let child = Process(); child.executableURL = URL(fileURLWithPath: "/usr/bin/true")
-        try child.run(); child.waitUntilExit()
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try child.run()
+        child.waitUntilExit()
         var words = [UInt32](repeating: 0, count: 8)
         _ = words.withUnsafeMutableBytes { own.copyBytes(to: $0) }
-        words[5] = UInt32(child.processIdentifier); words[7] = 1
+        words[5] = UInt32(child.processIdentifier)
+        words[7] = 1
         let ended = Data(bytes: words, count: 32)
         XCTAssertEqual(checker.isAlive(instanceID: "audit-token:" + ended.base64EncodedString()), false)
         // The same pid with this process's pid version is not alive either: no pid-only matching.
@@ -110,16 +129,19 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         defer { Task { await h.shutdown() } }
         let recorder = ChangeRecorder()
         let agent = h.connectAgent(receiver: recorder)
-        let plain = h.connectAgent()   // a client that never subscribed
+        let plain = h.connectAgent()  // a client that never subscribed
         // Nothing is pushed before subscribing.
         _ = try await h.agentCall(agent) { $0.configurationRevisions(withReply: $1) }
         XCTAssertTrue(recorder.received.isEmpty)
         let initial = try await h.agentDecode(ChangeNotification.self, agent) { $0.subscribeToChanges(withReply: $1) }
-        XCTAssertEqual(initial.sequence, 0); XCTAssertEqual(initial.state?.revisions, ConfigurationRevisions(revision: 1, settingsRevision: 0)); XCTAssertEqual(initial.state?.pendingPromptCount, 0)
+        XCTAssertEqual(initial.sequence, 0)
+        XCTAssertEqual(initial.state?.revisions, ConfigurationRevisions(revision: 1, settingsRevision: 0))
+        XCTAssertEqual(initial.state?.pendingPromptCount, 0)
         XCTAssertEqual(h.changes.subscriberCount, 1)
 
         // Configuration.
-        var change = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.upsertRule(Rule(id: "r1", action: .allow, destination: Destination(.ip, "192.0.2.7")))]))
+        var change = try ConfigurationWire.encoder.encode(
+            ConfigurationChange(expectedRevision: 1, operations: [.upsertRule(Rule(id: "r1", action: .allow, destination: Destination(.ip, "192.0.2.7")))]))
         _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) }
         var seen = await waitUntil { recorder.contains(.configuration) }
         XCTAssertTrue(seen)
@@ -134,13 +156,14 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         // Active profile.
         recorder.clear()
         let switchProfile = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "work"))
-        _ = try await h.agentCall(plain) { $0.setActiveProfile(payload: switchProfile, withReply: $1) }   // done by another connection
+        _ = try await h.agentCall(plain) { $0.setActiveProfile(payload: switchProfile, withReply: $1) }  // done by another connection
         seen = await waitUntil { recorder.contains(.activeProfile) }
         XCTAssertTrue(seen)
         XCTAssertEqual(recorder.received.last?.state?.activeProfileID, "work")
         // A prompt appears and is answered: the count in the pushed state follows.
         recorder.clear()
-        change = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: 2, operations: [.setOperationMode(.interactive), .setActiveProfile(nil)]))
+        change = try ConfigurationWire.encoder.encode(
+            ConfigurationChange(expectedRevision: 2, operations: [.setOperationMode(.interactive), .setActiveProfile(nil)]))
         _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) }
         let provider = h.connectProvider()
         let flow = try await h.admit(provider, address: "198.51.100.77")
@@ -154,7 +177,8 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(seen)
         // Sequence numbers only go up.
         let numbers = recorder.received.map(\.sequence)
-        XCTAssertEqual(numbers, numbers.sorted()); XCTAssertFalse(numbers.contains(0))
+        XCTAssertEqual(numbers, numbers.sorted())
+        XCTAssertFalse(numbers.contains(0))
 
         // Coalescing: many changes in a row do not produce one notification each.
         recorder.clear()
@@ -168,7 +192,8 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(removed, Data([1]))
         XCTAssertEqual(h.changes.subscriberCount, 0)
         recorder.clear()
-        h.changes.publish(.settings); await h.changes.flush()
+        h.changes.publish(.settings)
+        await h.changes.flush()
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertTrue(recorder.received.isEmpty)
         // A dropped connection is forgotten.
@@ -185,13 +210,20 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []))
         let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
-        server.activate(); defer { server.invalidate() }
+        server.activate()
+        defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)
         connection.setCodeSigningRequirement(pin.requirement)
-        connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self); connection.resume(); defer { connection.invalidate() }
+        connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self)
+        connection.resume()
+        defer { connection.invalidate() }
         let answered = expectation(description: "unavailable")
         let proxy = try XCTUnwrap(connection.remoteObjectProxyWithErrorHandler { _ in answered.fulfill() } as? AgentRPC)
-        proxy.subscribeToChanges { data, error in XCTAssertNil(data); XCTAssertEqual(error.map(ServiceReplyError.init(wire:)), .unavailable); answered.fulfill() }
+        proxy.subscribeToChanges { data, error in
+            XCTAssertNil(data)
+            XCTAssertEqual(error.map(ServiceReplyError.init(wire:)), .unavailable)
+            answered.fulfill()
+        }
         await fulfillment(of: [answered], timeout: 5)
     }
 }

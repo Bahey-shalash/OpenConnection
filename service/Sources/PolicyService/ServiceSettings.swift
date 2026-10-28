@@ -87,8 +87,9 @@ public struct ServiceSettings: Equatable, Sendable {
     public func validateRanges() throws {
         guard additionalLocalRanges.count <= 1000 else { throw ServiceError.invalidConfiguration("Too many additional local network ranges") }
         guard !additionalLocalRanges.isEmpty else { return }
-        do { _ = try PolicyEngine(policy: Policy(rules: [], localNetworkAddresses: additionalLocalRanges)) }
-        catch { throw ServiceError.invalidConfiguration("Invalid additional local network range") }
+        do { _ = try PolicyEngine(policy: Policy(rules: [], localNetworkAddresses: additionalLocalRanges)) } catch {
+            throw ServiceError.invalidConfiguration("Invalid additional local network range")
+        }
     }
 }
 
@@ -118,20 +119,37 @@ public struct FixedClientOrigin: ClientOriginClassifying {
 /// a shell inside a terminal window. Limits: a parent that exited before the connection was made is replaced by launchd
 /// and hides the origin; the check is by well-known application location, not by code signature.
 public struct ProcessAncestryClassifier: ClientOriginClassifying {
-    public struct Entry: Sendable { public var path: String?; public var parent: Int32
-        public init(path: String?, parent: Int32) { self.path = path; self.parent = parent } }
+    public struct Entry: Sendable {
+        public var path: String?
+        public var parent: Int32
+        public init(path: String?, parent: Int32) {
+            self.path = path
+            self.parent = parent
+        }
+    }
     private let lookup: @Sendable (Int32) -> Entry?
     private let terminals: [String]
     private let scripting: [String]
-    public static let terminalApplications = ["/Terminal.app/", "/iTerm.app/", "/iTerm2.app/", "/Ghostty.app/", "/WezTerm.app/", "/Alacritty.app/", "/kitty.app/", "/Warp.app/", "/Hyper.app/", "/Tabby.app/"]
-    public static let scriptingHosts = ["/Script Editor.app/", "/Automator.app/", "/System Events.app/", "/Script Debugger.app/", "/Keyboard Maestro Engine.app/", "/usr/bin/osascript", "/usr/bin/osacompile"]
+    public static let terminalApplications = [
+        "/Terminal.app/", "/iTerm.app/", "/iTerm2.app/", "/Ghostty.app/", "/WezTerm.app/", "/Alacritty.app/", "/kitty.app/", "/Warp.app/", "/Hyper.app/",
+        "/Tabby.app/"
+    ]
+    public static let scriptingHosts = [
+        "/Script Editor.app/", "/Automator.app/", "/System Events.app/", "/Script Debugger.app/", "/Keyboard Maestro Engine.app/", "/usr/bin/osascript",
+        "/usr/bin/osacompile"
+    ]
 
-    public init(lookup: @escaping @Sendable (Int32) -> Entry? = ProcessAncestryClassifier.systemLookup,
-                terminalApplications: [String] = ProcessAncestryClassifier.terminalApplications, scriptingHosts: [String] = ProcessAncestryClassifier.scriptingHosts) {
-        self.lookup = lookup; terminals = terminalApplications; scripting = scriptingHosts
+    public init(
+        lookup: @escaping @Sendable (Int32) -> Entry? = ProcessAncestryClassifier.systemLookup,
+        terminalApplications: [String] = ProcessAncestryClassifier.terminalApplications, scriptingHosts: [String] = ProcessAncestryClassifier.scriptingHosts
+    ) {
+        self.lookup = lookup
+        terminals = terminalApplications
+        scripting = scriptingHosts
     }
     public func origin(ofProcess pid: Int32) -> ClientOrigin {
-        var current = pid, seen = Set<Int32>()
+        var current = pid
+        var seen = Set<Int32>()
         for _ in 0..<8 {
             guard current > 1, seen.insert(current).inserted, let entry = lookup(current) else { break }
             if let path = entry.path {

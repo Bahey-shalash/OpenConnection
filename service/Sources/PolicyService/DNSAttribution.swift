@@ -23,10 +23,16 @@ public struct DNSObservationEnvelope: Codable, Sendable {
     public var resolverPort: UInt16
     /// `DNSObservedTransport` raw value: udp, tcp, tls, https or quic.
     public var resolverTransport: String
-    public init(appAuditToken: Data, query: Data, response: Data, resolverHost: String, resolverAddress: String? = nil, resolverPort: UInt16, resolverTransport: String) {
-        self.appAuditToken = appAuditToken; self.query = query; self.response = response
-        self.resolverHost = resolverHost; self.resolverAddress = resolverAddress
-        self.resolverPort = resolverPort; self.resolverTransport = resolverTransport
+    public init(
+        appAuditToken: Data, query: Data, response: Data, resolverHost: String, resolverAddress: String? = nil, resolverPort: UInt16, resolverTransport: String
+    ) {
+        self.appAuditToken = appAuditToken
+        self.query = query
+        self.response = response
+        self.resolverHost = resolverHost
+        self.resolverAddress = resolverAddress
+        self.resolverPort = resolverPort
+        self.resolverTransport = resolverTransport
     }
 }
 
@@ -55,7 +61,9 @@ public actor DNSAttributionService {
     /// `networkID` is a single configured label until OS network discovery exists. Every observation
     /// and every lookup therefore shares one network scope; no per-network separation is claimed.
     public init(cache: DNSHostnameCache, networkID: String = "default-network", selection: DNSNameSelection = .queriedName) {
-        self.cache = cache; self.networkID = networkID; self.selection = selection
+        self.cache = cache
+        self.networkID = networkID
+        self.selection = selection
     }
     public static func makeDefault() -> DNSAttributionService? {
         guard let cache = try? DNSHostnameCache() else { return nil }
@@ -65,14 +73,18 @@ public actor DNSAttributionService {
     @discardableResult
     public func record(_ envelope: DNSObservationEnvelope, now: Date = Date()) async throws -> DNSObservationOutcome {
         guard envelope.query.count >= 12, envelope.query.count <= DNSObservationEnvelope.maximumMessageBytes,
-              envelope.response.count >= 12, envelope.response.count <= DNSObservationEnvelope.maximumMessageBytes,
-              envelope.resolverHost.utf8.count <= 253, envelope.resolverPort > 0 else { throw DNSAttributionError.invalidEnvelope }
+            envelope.response.count >= 12, envelope.response.count <= DNSObservationEnvelope.maximumMessageBytes,
+            envelope.resolverHost.utf8.count <= 253, envelope.resolverPort > 0
+        else { throw DNSAttributionError.invalidEnvelope }
         guard let transport = DNSObservedTransport(rawValue: envelope.resolverTransport) else { throw DNSAttributionError.unknownTransport }
         Log.debug(.dns, "DNS observation received", detail: envelope.resolverHost)
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(envelope.appAuditToken)
         let scope = try DNSObservationScope(processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID, networkID: networkID)
         // A name-configured resolver keeps its server name (and bootstrap address, if any) instead of 0.0.0.0.
-        let resolver = try (try? DNSResolverEndpoint(hostOrAddress: envelope.resolverHost, bootstrapAddress: envelope.resolverAddress, port: envelope.resolverPort, transport: transport))
+        let resolver =
+            try
+            (try? DNSResolverEndpoint(
+                hostOrAddress: envelope.resolverHost, bootstrapAddress: envelope.resolverAddress, port: envelope.resolverPort, transport: transport))
             ?? DNSResolverEndpoint(address: envelope.resolverAddress ?? Self.unspecifiedResolverAddress, port: envelope.resolverPort, transport: transport)
         let token = try await cache.registerQuery(envelope.query, scope: scope, resolver: resolver, at: now)
         return try await cache.observeResponse(envelope.response, for: token, scope: scope, resolver: resolver, at: now)
@@ -81,7 +93,8 @@ public actor DNSAttributionService {
     /// Names for `address` observed by this exact process instance and user. nil when none.
     public func verifiedHostnames(forAddress address: String, processInstanceID: String, userID: UInt32, now: Date = Date()) async -> [String]? {
         guard let scope = try? DNSObservationScope(processInstanceID: processInstanceID, userID: userID, networkID: networkID),
-              let entries = try? await cache.names(for: address, scope: scope, at: now) else { return nil }
+            let entries = try? await cache.names(for: address, scope: scope, at: now)
+        else { return nil }
         var names: [String] = []
         for entry in entries {
             let candidates: [String]

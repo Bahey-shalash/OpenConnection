@@ -18,7 +18,8 @@ public struct AuditTokenLiveness: ProcessLivenessChecking {
     public func isAlive(instanceID: String) -> Bool? {
         let prefix = "audit-token:"
         guard instanceID.hasPrefix(prefix), let token = Data(base64Encoded: String(instanceID.dropFirst(prefix.count))),
-              token.count == AuditProcessIdentity.auditTokenByteCount, (try? AuditProcessIdentity.inspectToken(token)) != nil else { return nil }
+            token.count == AuditProcessIdentity.auditTokenByteCount, (try? AuditProcessIdentity.inspectToken(token)) != nil
+        else { return nil }
         var code: SecCode?
         let status = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit as String: token] as CFDictionary, SecCSFlags(), &code)
         if status == errSecSuccess { return code != nil ? true : nil }

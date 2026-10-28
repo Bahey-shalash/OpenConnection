@@ -13,7 +13,10 @@ import ProcessIdentityBoundary
 public struct TrafficControls: Equatable, Sendable {
     public var allowApplePrograms = true
     public var blockAllTraffic = false
-    public init(allowApplePrograms: Bool = true, blockAllTraffic: Bool = false) { self.allowApplePrograms = allowApplePrograms; self.blockAllTraffic = blockAllTraffic }
+    public init(allowApplePrograms: Bool = true, blockAllTraffic: Bool = false) {
+        self.allowApplePrograms = allowApplePrograms
+        self.blockAllTraffic = blockAllTraffic
+    }
     public init(_ settings: ServiceSettings) { self.init(allowApplePrograms: settings.allowApplePrograms, blockAllTraffic: settings.blockAllTraffic) }
     /// Decision texts the monitor shows.
     public static let appleAllowedReason = "Apple program allowed by setting"
@@ -39,18 +42,30 @@ public final class AuditTokenAppleVerifier: ApplePlatformVerifying, @unchecked S
     private let clock: @Sendable () -> Date
     private let lock = NSLock()
     private var answers: [String: (value: Bool, at: Date)] = [:]
-    public init(checker: CodeSignatureChecker = CodeSignatureChecker(), timeToLive: TimeInterval = 60, capacity: Int = 2048, clock: @escaping @Sendable () -> Date = { Date() }) {
-        self.checker = checker; self.timeToLive = timeToLive; self.capacity = max(1, capacity); self.clock = clock
+    public init(
+        checker: CodeSignatureChecker = CodeSignatureChecker(), timeToLive: TimeInterval = 60, capacity: Int = 2048,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.checker = checker
+        self.timeToLive = timeToLive
+        self.capacity = max(1, capacity)
+        self.clock = clock
     }
     public func isAppleProgram(instanceID: String) -> Bool {
         guard let token = InstanceToken.data(instanceID) else { return false }
         let now = clock()
         lock.lock()
-        if let hit = answers[instanceID], now.timeIntervalSince(hit.at) < timeToLive { lock.unlock(); return hit.value }
+        if let hit = answers[instanceID], now.timeIntervalSince(hit.at) < timeToLive {
+            lock.unlock()
+            return hit.value
+        }
         lock.unlock()
         let value = checker.isAppleProgram(auditToken: token)
         lock.lock()
-        if answers.count >= capacity { answers = answers.filter { now.timeIntervalSince($0.value.at) < timeToLive }; if answers.count >= capacity { answers.removeAll() } }
+        if answers.count >= capacity {
+            answers = answers.filter { now.timeIntervalSince($0.value.at) < timeToLive }
+            if answers.count >= capacity { answers.removeAll() }
+        }
         answers[instanceID] = (value, now)
         lock.unlock()
         return value
@@ -62,7 +77,8 @@ enum InstanceToken {
     static let prefix = "audit-token:"
     static func data(_ instanceID: String) -> Data? {
         guard instanceID.hasPrefix(prefix), let token = Data(base64Encoded: String(instanceID.dropFirst(prefix.count))),
-              token.count == AuditProcessIdentity.auditTokenByteCount else { return nil }
+            token.count == AuditProcessIdentity.auditTokenByteCount
+        else { return nil }
         return token
     }
     static func subject(_ instanceID: String) -> AuditSubject? { data(instanceID).flatMap { try? AuditProcessIdentity.inspectToken($0) } }
@@ -80,23 +96,40 @@ public struct BlockAllExemptions: Equatable, Sendable {
     public struct Identity: Equatable, Sendable {
         public var team: String
         public var codeIdentifiers: Set<String>
-        public init(team: String, codeIdentifiers: Set<String>) { self.team = team; self.codeIdentifiers = codeIdentifiers }
+        public init(team: String, codeIdentifiers: Set<String>) {
+            self.team = team
+            self.codeIdentifiers = codeIdentifiers
+        }
     }
     public struct ProcessKey: Equatable, Sendable {
         public var pid: Int32, pidVersion: UInt32
-        public init(pid: Int32, pidVersion: UInt32) { self.pid = pid; self.pidVersion = pidVersion }
+        public init(pid: Int32, pidVersion: UInt32) {
+            self.pid = pid
+            self.pidVersion = pidVersion
+        }
     }
     public var identities: [Identity]
     /// The service process itself (pid and pid version, so a reused pid is not mistaken for it).
     public var service: ProcessKey?
-    public init(identities: [Identity] = [], service: ProcessKey? = nil) { self.identities = identities; self.service = service }
+    public init(identities: [Identity] = [], service: ProcessKey? = nil) {
+        self.identities = identities
+        self.service = service
+    }
 
     /// The product's identities: the app and command line tool (agent pin), the filter extension (which also hosts the DNS proxy), and this
     /// process, which is the daemon.
-    public static func openConnection(agentTeam: String, agentBundleIdentifiers: [String], providerTeam: String, providerBundleIdentifier: String) -> BlockAllExemptions {
+    public static func openConnection(agentTeam: String, agentBundleIdentifiers: [String], providerTeam: String, providerBundleIdentifier: String)
+        -> BlockAllExemptions
+    {
         var current: ProcessKey?
-        if let token = try? AuditProcessIdentity.currentProcessAuditToken(), let subject = try? AuditProcessIdentity.inspectToken(token) { current = ProcessKey(pid: subject.pid, pidVersion: subject.pidVersion) }
-        return BlockAllExemptions(identities: [Identity(team: agentTeam, codeIdentifiers: Set(agentBundleIdentifiers)), Identity(team: providerTeam, codeIdentifiers: [providerBundleIdentifier])], service: current)
+        if let token = try? AuditProcessIdentity.currentProcessAuditToken(), let subject = try? AuditProcessIdentity.inspectToken(token) {
+            current = ProcessKey(pid: subject.pid, pidVersion: subject.pidVersion)
+        }
+        return BlockAllExemptions(
+            identities: [
+                Identity(team: agentTeam, codeIdentifiers: Set(agentBundleIdentifiers)),
+                Identity(team: providerTeam, codeIdentifiers: [providerBundleIdentifier])
+            ], service: current)
     }
 
     public func exempts(_ flow: Flow) -> Bool {
@@ -104,13 +137,18 @@ public struct BlockAllExemptions: Equatable, Sendable {
         return ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy(exempts)
     }
     func exempts(_ process: ProcessIdentity) -> Bool {
-        if let service, let id = process.instanceID, let subject = InstanceToken.subject(id), subject.pid == service.pid, subject.pidVersion == service.pidVersion { return true }
+        if let service, let id = process.instanceID, let subject = InstanceToken.subject(id), subject.pid == service.pid,
+            subject.pidVersion == service.pidVersion
+        {
+            return true
+        }
         guard let team = process.teamIdentifier, let code = process.codeIdentifier else { return false }
         return identities.contains { $0.team == team && $0.codeIdentifiers.contains(code) }
     }
     /// 127.0.0.0/8, ::1 and the IPv4-mapped form of 127.0.0.0/8, as the flow's canonical address text.
     static func isLoopback(_ address: String) -> Bool {
-        var v4 = in_addr(), v6 = in6_addr()
+        var v4 = in_addr()
+        var v6 = in6_addr()
         if address.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 { return UInt32(bigEndian: v4.s_addr) >> 24 == 127 }
         guard address.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 else { return false }
         let bytes = withUnsafeBytes(of: &v6) { Array($0) }
@@ -126,7 +164,10 @@ public struct ProcessAncestor: Codable, Equatable, Sendable {
     public var pid: Int32
     /// Executable path from the kernel (`proc_pidpath`); nil when the kernel would not say.
     public var path: String?
-    public init(pid: Int32, path: String?) { self.pid = pid; self.path = path }
+    public init(pid: Int32, path: String?) {
+        self.pid = pid
+        self.path = path
+    }
 }
 
 public protocol ProcessAncestryProviding: Sendable {
@@ -141,13 +182,17 @@ public struct KernelProcessAncestry: ProcessAncestryProviding {
     public static let maximumLevels = 8
     private let lookup: @Sendable (Int32) -> ProcessAncestryClassifier.Entry?
     private let isCurrent: @Sendable (String) -> Bool
-    public init(lookup: @escaping @Sendable (Int32) -> ProcessAncestryClassifier.Entry? = ProcessAncestryClassifier.systemLookup,
-                isCurrent: @escaping @Sendable (String) -> Bool = { AuditTokenLiveness().isAlive(instanceID: $0) != false }) {
-        self.lookup = lookup; self.isCurrent = isCurrent
+    public init(
+        lookup: @escaping @Sendable (Int32) -> ProcessAncestryClassifier.Entry? = ProcessAncestryClassifier.systemLookup,
+        isCurrent: @escaping @Sendable (String) -> Bool = { AuditTokenLiveness().isAlive(instanceID: $0) != false }
+    ) {
+        self.lookup = lookup
+        self.isCurrent = isCurrent
     }
     public func ancestors(ofInstanceID instanceID: String) -> [ProcessAncestor]? {
         guard let subject = InstanceToken.subject(instanceID), isCurrent(instanceID), let start = lookup(subject.pid) else { return nil }
-        var chain: [ProcessAncestor] = [], seen: Set<Int32> = [subject.pid]
+        var chain: [ProcessAncestor] = []
+        var seen: Set<Int32> = [subject.pid]
         var parent = start.parent
         while chain.count < Self.maximumLevels, parent > 0, seen.insert(parent).inserted {
             let entry = lookup(parent)

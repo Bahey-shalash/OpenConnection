@@ -2,10 +2,18 @@ import Foundation
 
 /// Minimal DNS packet builder for tests; independent of the parser under test.
 enum DNSPacketFixture {
-    struct Record { var owner: String; var type: UInt16; var ttl: UInt32; var data: [UInt8] }
+    struct Record {
+        var owner: String
+        var type: UInt16
+        var ttl: UInt32
+        var data: [UInt8]
+    }
     static func name(_ value: String) -> [UInt8] {
         var out: [UInt8] = []
-        for label in value.split(separator: ".") { out.append(UInt8(label.utf8.count)); out += Array(label.utf8) }
+        for label in value.split(separator: ".") {
+            out.append(UInt8(label.utf8.count))
+            out += Array(label.utf8)
+        }
         return out + [0]
     }
     static func a(_ owner: String, _ address: [UInt8], ttl: UInt32 = 60) -> Record { Record(owner: owner, type: 1, ttl: ttl, data: address) }

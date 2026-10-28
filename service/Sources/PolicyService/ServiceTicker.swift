@@ -11,7 +11,10 @@ public protocol ServiceTimer: Sendable {
 public struct SystemServiceTimer: ServiceTimer {
     private let clock: ServiceClock
     private let chunk: TimeInterval
-    public init(clock: @escaping ServiceClock = { Date() }, chunk: TimeInterval = 30) { self.clock = clock; self.chunk = max(chunk, 0.01) }
+    public init(clock: @escaping ServiceClock = { Date() }, chunk: TimeInterval = 30) {
+        self.clock = clock
+        self.chunk = max(chunk, 0.01)
+    }
     public func sleep(until deadline: Date) async throws {
         while true {
             try Task.checkCancellation()
@@ -32,14 +35,21 @@ public actor ServiceTicker {
     private var task: Task<Void, Never>?
     public private(set) var tickCount = 0
 
-    public init(interval: TimeInterval = 1, clock: @escaping ServiceClock = { Date() }, timer: (any ServiceTimer)? = nil, work: @escaping @Sendable (Date) async -> Void) {
+    public init(
+        interval: TimeInterval = 1, clock: @escaping ServiceClock = { Date() }, timer: (any ServiceTimer)? = nil, work: @escaping @Sendable (Date) async -> Void
+    ) {
         precondition(interval > 0 && interval.isFinite)
-        self.interval = interval; self.clock = clock; self.timer = timer ?? SystemServiceTimer(clock: clock); self.work = work
+        self.interval = interval
+        self.clock = clock
+        self.timer = timer ?? SystemServiceTimer(clock: clock)
+        self.work = work
     }
 
     /// Expires prompt deadlines every `interval` seconds, plus any extra periodic work.
-    public static func expiry(of coordinator: PolicyCoordinator, interval: TimeInterval = 1, clock: @escaping ServiceClock = { Date() },
-                              timer: (any ServiceTimer)? = nil, also extra: (@Sendable (Date) async -> Void)? = nil) -> ServiceTicker {
+    public static func expiry(
+        of coordinator: PolicyCoordinator, interval: TimeInterval = 1, clock: @escaping ServiceClock = { Date() },
+        timer: (any ServiceTimer)? = nil, also extra: (@Sendable (Date) async -> Void)? = nil
+    ) -> ServiceTicker {
         ServiceTicker(interval: interval, clock: clock, timer: timer) { now in
             await coordinator.expire(at: now)
             if let extra { await extra(now) }
@@ -49,7 +59,10 @@ public actor ServiceTicker {
     public var isRunning: Bool { task != nil }
     public func start() {
         guard task == nil else { return }
-        let clock = clock, timer = timer, work = work, interval = interval
+        let clock = clock
+        let timer = timer
+        let work = work
+        let interval = interval
         task = Task { [weak self] in
             while !Task.isCancelled {
                 let now = clock()
@@ -62,7 +75,9 @@ public actor ServiceTicker {
     private func didTick() { tickCount += 1 }
     /// Cancels the loop and waits for a tick in progress to finish.
     public func stop() async {
-        let running = task; task = nil
-        running?.cancel(); await running?.value
+        let running = task
+        task = nil
+        running?.cancel()
+        await running?.value
     }
 }

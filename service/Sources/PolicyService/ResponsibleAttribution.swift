@@ -7,9 +7,18 @@ enum ResponsibleAttribution {
     typealias Lookup = @Sendable (Data) -> ResolvedProcessIdentity?
     private static let override = LockedLookup()
     private final class LockedLookup: @unchecked Sendable {
-        private let lock = NSLock(); private var value: Lookup?
-        func get() -> Lookup? { lock.lock(); defer { lock.unlock() }; return value }
-        func set(_ new: Lookup?) { lock.lock(); value = new; lock.unlock() }
+        private let lock = NSLock()
+        private var value: Lookup?
+        func get() -> Lookup? {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
+        }
+        func set(_ new: Lookup?) {
+            lock.lock()
+            value = new
+            lock.unlock()
+        }
     }
     /// Production lookup: the kernel's responsibility record. Tests that feed the test runner's own token through the real
     /// resolver disable it, because the runner's responsible process (Xcode, a terminal) would otherwise become primary.
@@ -21,9 +30,10 @@ enum ResponsibleAttribution {
     /// path is dropped rather than failing the flow.
     static func promoted(socketOwner: ResolvedProcessIdentity, responsible: ResolvedProcessIdentity?) -> ResolvedProcessIdentity? {
         guard let responsible, let path = responsible.executablePath, path.hasPrefix("/"),
-              responsible.subject.pid > 1, responsible.subject.pid != socketOwner.subject.pid,
-              responsible.subject.instanceID != socketOwner.subject.instanceID,
-              let ownerPath = socketOwner.executablePath, path != ownerPath else { return nil }
+            responsible.subject.pid > 1, responsible.subject.pid != socketOwner.subject.pid,
+            responsible.subject.instanceID != socketOwner.subject.instanceID,
+            let ownerPath = socketOwner.executablePath, path != ownerPath
+        else { return nil }
         return responsible
     }
 }

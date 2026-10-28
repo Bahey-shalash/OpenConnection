@@ -37,8 +37,14 @@ public actor ApplicationIdentityGuard {
     private var serial: UInt64 = 0
     private let maximumFlows: Int
 
-    public init(store: CodeRequirementStore, checker: CodeSignatureChecker = CodeSignatureChecker(), maximumFlows: Int = 10_000, clock: @escaping @Sendable () -> Date = { Date() }) {
-        self.store = store; self.checker = checker; self.maximumFlows = maximumFlows; self.clock = clock
+    public init(
+        store: CodeRequirementStore, checker: CodeSignatureChecker = CodeSignatureChecker(), maximumFlows: Int = 10_000,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.store = store
+        self.checker = checker
+        self.maximumFlows = maximumFlows
+        self.clock = clock
     }
 
     // MARK: admission
@@ -52,11 +58,17 @@ public actor ApplicationIdentityGuard {
         let checker = self.checker
         let state1 = await check(&process, role: .process, checker: checker)
         var state2: CodeRequirementState?
-        if helper != nil { var copy = helper!; state2 = await check(&copy, role: .helper, checker: checker); helper = copy }
+        if helper != nil {
+            var copy = helper!
+            state2 = await check(&copy, role: .helper, checker: checker)
+            helper = copy
+        }
         var subjects: [IdentitySubject] = []
         if process.unsatisfied, let subject = subject(.process, process) { subjects.append(subject) }
         if let helper, helper.unsatisfied, let subject = subject(.helper, helper) { subjects.append(subject) }
-        let change = subjects.isEmpty ? nil : IdentityChange(severity: subjects.contains { $0.issues.contains(where: Self.suspicious) } ? .suspicious : .modified, subjects: subjects)
+        let change =
+            subjects.isEmpty
+            ? nil : IdentityChange(severity: subjects.contains { $0.issues.contains(where: Self.suspicious) } ? .suspicious : .modified, subjects: subjects)
         let assessment = Assessment(process: state1, helper: state2, change: change)
         serial += 1
         flows[flowID] = FlowState(process: process, helper: helper, assessment: assessment, serial: serial)
@@ -110,13 +122,18 @@ public actor ApplicationIdentityGuard {
             var found = observed.report
             if found == nil { found = await inspect(observed.token, checker) }
             guard let report = found, report.runningValidity == .valid, report.runningMetadataValidated,
-                  var record = makeRecord(path: observed.path, report: report), let old = observed.record else {
+                var record = makeRecord(path: observed.path, report: report), let old = observed.record
+            else {
                 throw ServiceError.invalidConfiguration("The program cannot be checked, so its modification cannot be accepted")
             }
-            record.createdAt = old.createdAt; record.acceptedModifications = old.acceptedModifications + 1
+            record.createdAt = old.createdAt
+            record.acceptedModifications = old.acceptedModifications + 1
             staged.append((role, record))
         }
-        for item in staged { try await store.replace(item.record); updated.append(item.record) }
+        for item in staged {
+            try await store.replace(item.record)
+            updated.append(item.record)
+        }
         resolve(&state, roles: staged.map(\.role), disabled: false)
         flows[flowID] = state
         Log.notice(.config, "Accepted a modified application", detail: updated.map(\.path).joined(separator: ", "))
@@ -128,7 +145,9 @@ public actor ApplicationIdentityGuard {
         guard var state = flows[flowID], state.assessment.change != nil else { throw ServiceError.invalidConfiguration("The flow has no identity change") }
         var removed: [String] = []
         let items = changed(state)
-        for (_, observed) in items { if try await store.remove(key: ExecutableKey.key(forPath: observed.path)) { removed.append(ExecutableKey.key(forPath: observed.path)) } }
+        for (_, observed) in items {
+            if try await store.remove(key: ExecutableKey.key(forPath: observed.path)) { removed.append(ExecutableKey.key(forPath: observed.path)) }
+        }
         resolve(&state, roles: items.map(\.role), disabled: true)
         flows[flowID] = state
         Log.notice(.config, "Identity check disabled for \(removed.count) executable(s)", detail: removed.joined(separator: ", "))
@@ -148,8 +167,14 @@ public actor ApplicationIdentityGuard {
     }
     private func resolve(_ state: inout FlowState, roles: [IdentityRole], disabled: Bool) {
         let result: CodeRequirementState? = disabled ? nil : .satisfied
-        if roles.contains(.process) { state.process.unsatisfied = false; state.assessment.process = result }
-        if roles.contains(.helper) { state.helper?.unsatisfied = false; state.assessment.helper = result }
+        if roles.contains(.process) {
+            state.process.unsatisfied = false
+            state.assessment.process = result
+        }
+        if roles.contains(.helper) {
+            state.helper?.unsatisfied = false
+            state.assessment.helper = result
+        }
         // Both roles are in `roles` when both changed, so nothing unsatisfied is left behind.
         state.assessment.change = nil
     }
@@ -175,13 +200,17 @@ public actor ApplicationIdentityGuard {
 
     private func subject(_ role: IdentityRole, _ observed: Observed) -> IdentitySubject? {
         guard let record = observed.record else { return nil }
-        let stored = StoredIdentity(identifier: record.identifier, teamIdentifier: record.teamIdentifier, cdHash: record.cdHash, signatureKind: record.signatureKind, requirement: record.requirement, storedAt: record.updatedAt)
+        let stored = StoredIdentity(
+            identifier: record.identifier, teamIdentifier: record.teamIdentifier, cdHash: record.cdHash, signatureKind: record.signatureKind,
+            requirement: record.requirement, storedAt: record.updatedAt)
         var issues: [IdentityIssue] = [.requirementNotSatisfied]
         var current: CurrentIdentity?
         var acceptable = false
         if let report = observed.report {
             let now = report.running
-            current = CurrentIdentity(identifier: now.identifier, teamIdentifier: now.teamIdentifier, cdHash: now.cdHash, signatureKind: now.kind, designatedRequirement: now.designatedRequirement, validity: report.runningValidity)
+            current = CurrentIdentity(
+                identifier: now.identifier, teamIdentifier: now.teamIdentifier, cdHash: now.cdHash, signatureKind: now.kind,
+                designatedRequirement: now.designatedRequirement, validity: report.runningValidity)
             if report.runningValidity == .invalid { issues.append(.signatureInvalid) }
             if now.kind == .unsigned { issues.append(.becameUnsigned) }
             if now.kind == .adHoc && record.signatureKind != .adHoc { issues.append(.becameAdHoc) }
@@ -190,8 +219,12 @@ public actor ApplicationIdentityGuard {
             if record.identifier != now.identifier { issues.append(.identifierChanged) }
             if record.cdHash != now.cdHash { issues.append(.codeHashChanged) }
             if report.onDiskMatchesRunning == false { issues.append(.fileChangedSinceLaunch) }
-            acceptable = report.runningValidity == .valid && report.runningMetadataValidated && now.designatedRequirement != nil && now.kind != .unsigned && now.kind != .invalid
-        } else { issues.append(.couldNotBeChecked) }
+            acceptable =
+                report.runningValidity == .valid && report.runningMetadataValidated && now.designatedRequirement != nil && now.kind != .unsigned
+                && now.kind != .invalid
+        } else {
+            issues.append(.couldNotBeChecked)
+        }
         return IdentitySubject(role: role, path: observed.path, stored: stored, current: current, issues: issues, acceptable: acceptable)
     }
     private static func suspicious(_ issue: IdentityIssue) -> Bool {
@@ -203,12 +236,14 @@ public actor ApplicationIdentityGuard {
 
     private func makeRecord(path: String, report: CodeSignatureReport) -> CodeRequirementRecord? {
         guard report.runningValidity == .valid, report.runningMetadataValidated, let requirement = report.running.designatedRequirement,
-              report.running.kind != .unsigned, report.running.kind != .invalid, CodeSignatureChecker.isWellFormedRequirement(requirement) else { return nil }
+            report.running.kind != .unsigned, report.running.kind != .invalid, CodeSignatureChecker.isWellFormedRequirement(requirement)
+        else { return nil }
         let executable = report.executablePath ?? path
         let now = clock()
-        return CodeRequirementRecord(key: ExecutableKey.key(forPath: path), path: executable, requirement: requirement, identifier: report.running.identifier,
-                                     teamIdentifier: report.running.teamIdentifier, cdHash: report.running.cdHash, signatureKind: report.running.kind,
-                                     createdAt: now, updatedAt: now, acceptedModifications: 0)
+        return CodeRequirementRecord(
+            key: ExecutableKey.key(forPath: path), path: executable, requirement: requirement, identifier: report.running.identifier,
+            teamIdentifier: report.running.teamIdentifier, cdHash: report.running.cdHash, signatureKind: report.running.kind,
+            createdAt: now, updatedAt: now, acceptedModifications: 0)
     }
     private func evictIfNeeded() {
         guard flows.count > maximumFlows else { return }

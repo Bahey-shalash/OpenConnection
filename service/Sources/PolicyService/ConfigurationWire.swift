@@ -7,10 +7,15 @@ import PolicyCore
 
 public enum ConfigurationWire {
     public static var encoder: JSONEncoder {
-        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; e.dateEncodingStrategy = .iso8601; return e
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys]
+        e.dateEncodingStrategy = .iso8601
+        return e
     }
     public static var decoder: JSONDecoder {
-        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
     }
     /// Upper bound for one request payload (a change, a reply or a query).
     public static let maximumRequestBytes = 8 * 1024 * 1024
@@ -70,7 +75,8 @@ public enum ServiceReplyError: Error, Equatable, Sendable {
             case .storageFailure: return ServiceReplyError.storageFailure.wire
             case .processStillRunning: return ServiceReplyError.invalid("process-running").wire
             case .identityChangePending: return ServiceReplyError.invalid("identity-change-pending").wire
-            case .statisticsUnavailable(let rollback): return ServiceReplyError.invalid(rollback ? "statistics-rollback-detected" : "statistics-unavailable").wire
+            case .statisticsUnavailable(let rollback):
+                return ServiceReplyError.invalid(rollback ? "statistics-rollback-detected" : "statistics-unavailable").wire
             }
         case let policy as PolicyError: return ServiceReplyError.invalid(policy.description).wire
         case is DecodingError: return ServiceReplyError.invalid("Malformed request").wire
@@ -92,7 +98,12 @@ public struct PromptReply: Codable, Sendable {
     /// Application change protection: remember the designated requirement of the connecting process (and its helper) when a rule
     /// is stored. nil means yes. Ignored when the service has no identity guard or the reply stores no rule.
     public var rememberIdentity: Bool? = nil
-    public init(token: UUID, action: Action, rule: Rule? = nil, rememberIdentity: Bool? = nil) { self.token = token; self.action = action; self.rule = rule; self.rememberIdentity = rememberIdentity }
+    public init(token: UUID, action: Action, rule: Rule? = nil, rememberIdentity: Bool? = nil) {
+        self.token = token
+        self.action = action
+        self.rule = rule
+        self.rememberIdentity = rememberIdentity
+    }
 }
 public struct PromptReplyResult: Codable, Sendable {
     public var decision: ServiceDecision
@@ -147,7 +158,10 @@ public enum ConfigurationOperation: Codable, Sendable {
 public struct ConfigurationChange: Codable, Sendable {
     public var expectedRevision: UInt64
     public var operations: [ConfigurationOperation]
-    public init(expectedRevision: UInt64, operations: [ConfigurationOperation]) { self.expectedRevision = expectedRevision; self.operations = operations }
+    public init(expectedRevision: UInt64, operations: [ConfigurationOperation]) {
+        self.expectedRevision = expectedRevision
+        self.operations = operations
+    }
 }
 public struct ConfigurationChangeResult: Codable, Sendable {
     public var revision: UInt64
@@ -166,7 +180,10 @@ public struct SettingsSnapshot: Codable, Sendable {
 public struct SettingsChange: Codable, Sendable {
     public var expectedRevision: UInt64
     public var data: Data
-    public init(expectedRevision: UInt64, data: Data) { self.expectedRevision = expectedRevision; self.data = data }
+    public init(expectedRevision: UInt64, data: Data) {
+        self.expectedRevision = expectedRevision
+        self.data = data
+    }
 }
 
 // MARK: Monitor queries
@@ -193,7 +210,10 @@ public struct TrafficTopQuery: Codable, Sendable {
     public var metric: TrafficMetric
     public var limit: Int
     public init(dimension: TrafficDimension, windowSeconds: Int64? = 3600, metric: TrafficMetric = .totalBytes, limit: Int = 10) {
-        self.dimension = dimension; self.windowSeconds = windowSeconds; self.metric = metric; self.limit = limit
+        self.dimension = dimension
+        self.windowSeconds = windowSeconds
+        self.metric = metric
+        self.limit = limit
     }
 }
 public struct TrafficSeriesQuery: Codable, Sendable {
@@ -205,7 +225,11 @@ public struct TrafficSeriesQuery: Codable, Sendable {
     public var to: Int64
     public var step: Int64
     public init(dimension: TrafficDimension = .all, name: String = "", from: Int64, to: Int64, step: Int64) {
-        self.dimension = dimension; self.name = name; self.from = from; self.to = to; self.step = step
+        self.dimension = dimension
+        self.name = name
+        self.from = from
+        self.to = to
+        self.step = step
     }
 }
 public struct TrafficSeriesPoint: Codable, Equatable, Sendable {
@@ -218,7 +242,7 @@ public struct TrafficConnectionsQuery: Codable, Sendable {
     public var hostContains: String?
     public var domain: String?
     public var ruleID: String?
-    public var outcome: String?       // "allowed" | "denied"
+    public var outcome: String?  // "allowed" | "denied"
     public var activeOnly: Bool?
     public var seenSince: Int64?
     public var seenUntil: Int64?
@@ -229,7 +253,11 @@ public struct TrafficConnectionsQuery: Codable, Sendable {
     /// "Show connections of other users". Honoured only for an administrator, and only while the setting "Hide my
     /// connections from other users" is off; otherwise the answer holds the caller's own connections. Default false.
     public var includeOtherUsers: Bool? = nil
-    public init(sort: Sort = .lastSeenDescending, limit: Int = 200, offset: Int = 0) { self.sort = sort; self.limit = limit; self.offset = offset }
+    public init(sort: Sort = .lastSeenDescending, limit: Int = 200, offset: Int = 0) {
+        self.sort = sort
+        self.limit = limit
+        self.offset = offset
+    }
 }
 public struct TrafficConnectionRow: Codable, Equatable, Sendable {
     public var connectionID: String
@@ -239,7 +267,7 @@ public struct TrafficConnectionRow: Codable, Equatable, Sendable {
     public var remoteAddress: String?
     public var remotePort: UInt16
     public var ruleID: String?
-    public var outcome: String        // "allowed" | "denied" | "unknown"
+    public var outcome: String  // "allowed" | "denied" | "unknown"
     public var firstSeen: Int64
     public var lastSeen: Int64
     public var closedAt: Int64?
@@ -280,7 +308,10 @@ public struct HideResult: Codable, Equatable, Sendable {
 public struct RecryptRequest: Codable, Sendable {
     public var expectedRevision: UInt64
     public var newKeyIdentifier: String
-    public init(expectedRevision: UInt64, newKeyIdentifier: String) { self.expectedRevision = expectedRevision; self.newKeyIdentifier = newKeyIdentifier }
+    public init(expectedRevision: UInt64, newKeyIdentifier: String) {
+        self.expectedRevision = expectedRevision
+        self.newKeyIdentifier = newKeyIdentifier
+    }
 }
 public struct RecryptResult: Codable, Equatable, Sendable {
     public var keyIdentifier: String

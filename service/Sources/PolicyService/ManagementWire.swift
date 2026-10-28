@@ -12,7 +12,8 @@ public struct PromptCancelRequest: Codable, Sendable {
     /// (the alert's "Cancel All" button). Prompts of processes that still run are never touched.
     public var includeOtherTerminatedOfSameExecutable: Bool
     public init(token: UUID, includeOtherTerminatedOfSameExecutable: Bool = false) {
-        self.token = token; self.includeOtherTerminatedOfSameExecutable = includeOtherTerminatedOfSameExecutable
+        self.token = token
+        self.includeOtherTerminatedOfSameExecutable = includeOtherTerminatedOfSameExecutable
     }
 }
 public struct PromptCancelResult: Codable, Equatable, Sendable {
@@ -37,9 +38,17 @@ public struct SubscriptionDescriptor: Codable, Equatable, Sendable {
     /// New allow rules arrive disabled so a person can review them.
     public var disableNewAllowRules: Bool
     public var active: Bool
-    public init(id: String, url: String, kind: SubscriptionKindWire, groupID: String, updateIntervalSeconds: Double = 0, disableNewAllowRules: Bool = true, active: Bool = true) {
-        self.id = id; self.url = url; self.kind = kind; self.groupID = groupID; self.updateIntervalSeconds = updateIntervalSeconds
-        self.disableNewAllowRules = disableNewAllowRules; self.active = active
+    public init(
+        id: String, url: String, kind: SubscriptionKindWire, groupID: String, updateIntervalSeconds: Double = 0, disableNewAllowRules: Bool = true,
+        active: Bool = true
+    ) {
+        self.id = id
+        self.url = url
+        self.kind = kind
+        self.groupID = groupID
+        self.updateIntervalSeconds = updateIntervalSeconds
+        self.disableNewAllowRules = disableNewAllowRules
+        self.active = active
     }
 }
 /// A subscription and how its last updates went.
@@ -56,34 +65,56 @@ public struct SubscriptionInfo: Codable, Equatable, Sendable {
     /// Format-specific counts of the last good parse (Adblock: cosmetic rules ignored, unsupported rules, exceptions;
     /// address lists: IPv4 and IPv6 entries). nil for plain domain lists and rule groups.
     public var parseCounts: [String: Int]?
-    public init(descriptor: SubscriptionDescriptor, phase: SubscriptionPhaseWire, lastSuccess: Date? = nil, lastError: String? = nil, lastAttempt: Date? = nil,
-                ruleCount: Int = 0, rejectedLineCount: Int = 0, nextDue: Date? = nil, consecutiveFailures: Int = 0, parseCounts: [String: Int]? = nil) {
-        self.descriptor = descriptor; self.phase = phase; self.lastSuccess = lastSuccess; self.lastError = lastError; self.lastAttempt = lastAttempt
-        self.ruleCount = ruleCount; self.rejectedLineCount = rejectedLineCount; self.nextDue = nextDue; self.consecutiveFailures = consecutiveFailures; self.parseCounts = parseCounts
+    public init(
+        descriptor: SubscriptionDescriptor, phase: SubscriptionPhaseWire, lastSuccess: Date? = nil, lastError: String? = nil, lastAttempt: Date? = nil,
+        ruleCount: Int = 0, rejectedLineCount: Int = 0, nextDue: Date? = nil, consecutiveFailures: Int = 0, parseCounts: [String: Int]? = nil
+    ) {
+        self.descriptor = descriptor
+        self.phase = phase
+        self.lastSuccess = lastSuccess
+        self.lastError = lastError
+        self.lastAttempt = lastAttempt
+        self.ruleCount = ruleCount
+        self.rejectedLineCount = rejectedLineCount
+        self.nextDue = nextDue
+        self.consecutiveFailures = consecutiveFailures
+        self.parseCounts = parseCounts
     }
 }
 public struct SubscriptionRemoval: Codable, Sendable {
     public var id: String
     /// Also delete the group and its rules from the configuration. Without it the rules stay as ordinary rules.
     public var deleteRules: Bool
-    public init(id: String, deleteRules: Bool = false) { self.id = id; self.deleteRules = deleteRules }
+    public init(id: String, deleteRules: Bool = false) {
+        self.id = id
+        self.deleteRules = deleteRules
+    }
 }
 public struct SubscriptionActivation: Codable, Sendable {
     public var id: String
     public var active: Bool
-    public init(id: String, active: Bool) { self.id = id; self.active = active }
+    public init(id: String, active: Bool) {
+        self.id = id
+        self.active = active
+    }
 }
 /// A new update schedule for one online list: seconds between automatic updates (at least 3600), or 0 for "only when asked".
 public struct SubscriptionScheduleChange: Codable, Sendable {
     public var id: String
     public var updateIntervalSeconds: Double
-    public init(id: String, updateIntervalSeconds: Double) { self.id = id; self.updateIntervalSeconds = updateIntervalSeconds }
+    public init(id: String, updateIntervalSeconds: Double) {
+        self.id = id
+        self.updateIntervalSeconds = updateIntervalSeconds
+    }
 }
 public struct SubscriptionUpdateRequest: Codable, Sendable {
     public var id: String
     /// Ignore the schedule and send no cache validators ("update without cache"). Without it the update is only run when due.
     public var force: Bool
-    public init(id: String, force: Bool = true) { self.id = id; self.force = force }
+    public init(id: String, force: Bool = true) {
+        self.id = id
+        self.force = force
+    }
 }
 public struct SubscriptionUpdateResult: Codable, Equatable, Sendable {
     public var info: SubscriptionInfo
@@ -95,7 +126,12 @@ public struct SubscriptionUpdateResult: Codable, Equatable, Sendable {
     public var revision: UInt64?
     public var applyError: String?
     public init(info: SubscriptionInfo, outcome: String, detail: String? = nil, applied: Bool, revision: UInt64? = nil, applyError: String? = nil) {
-        self.info = info; self.outcome = outcome; self.detail = detail; self.applied = applied; self.revision = revision; self.applyError = applyError
+        self.info = info
+        self.outcome = outcome
+        self.detail = detail
+        self.applied = applied
+        self.revision = revision
+        self.applyError = applyError
     }
 }
 
@@ -148,27 +184,55 @@ public final class FilterVerifier: @unchecked Sendable {
     /// One flag per flow and kind, so a provider that repeats a report does not inflate the count.
     private var flagged = Set<String>()
     public init(changes: ServiceChangeHub? = nil) { self.changes = changes }
-    public func setChangeHub(_ hub: ServiceChangeHub?) { lock.lock(); changes = hub; lock.unlock() }
-    public func setEnabled(_ value: Bool) { lock.lock(); enabled = value; lock.unlock() }
-    public var isEnabled: Bool { lock.lock(); defer { lock.unlock() }; return enabled }
-    public var mismatchCount: UInt64 { lock.lock(); defer { lock.unlock() }; return mismatches }
+    public func setChangeHub(_ hub: ServiceChangeHub?) {
+        lock.lock()
+        changes = hub
+        lock.unlock()
+    }
+    public func setEnabled(_ value: Bool) {
+        lock.lock()
+        enabled = value
+        lock.unlock()
+    }
+    public var isEnabled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return enabled
+    }
+    public var mismatchCount: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return mismatches
+    }
     public func status() -> FilterVerificationStatus {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return FilterVerificationStatus(enabled: enabled, reportsChecked: checked, mismatchCount: mismatches, recent: recent)
     }
     /// One provider report: what the service had decided (nil while pending or unknown) against what was reported.
     func check(flowID: String, admitted: Bool, decided: Action?, reported: Action, at: Date) {
         lock.lock()
-        guard enabled else { lock.unlock(); return }
+        guard enabled else {
+            lock.unlock()
+            return
+        }
         checked += 1
         let kind: FilterMismatchKind?
-        if !admitted { kind = .unknownFlow }
-        else if reported == .allow, decided != .allow { kind = .allowedWithoutAllowDecision }
-        else if reported == .deny, decided == .allow { kind = .deniedAllowedFlow }
-        else { kind = nil }
+        if !admitted {
+            kind = .unknownFlow
+        } else if reported == .allow, decided != .allow {
+            kind = .allowedWithoutAllowDecision
+        } else if reported == .deny, decided == .allow {
+            kind = .deniedAllowedFlow
+        } else {
+            kind = nil
+        }
         var hub: ServiceChangeHub?
         if let kind, flagged.insert(flowID + "|" + kind.rawValue).inserted {
-            if flagged.count > 20_000 { flagged.removeAll(); flagged.insert(flowID + "|" + kind.rawValue) }
+            if flagged.count > 20_000 {
+                flagged.removeAll()
+                flagged.insert(flowID + "|" + kind.rawValue)
+            }
             mismatches += 1
             recent.append(FilterMismatch(flowID: flowID, kind: kind, decided: decided, reported: reported, at: at))
             if recent.count > 20 { recent.removeFirst(recent.count - 20) }

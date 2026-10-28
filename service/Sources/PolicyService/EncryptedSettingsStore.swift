@@ -23,8 +23,15 @@ public actor EncryptedSettingsStore {
     private var keyIdentifier: String
     private let maximumBytes: Int
     /// - Parameter maximumBytes: size limit of the sealed plaintext. Settings keep the 256 KiB wire limit; other stores raise it.
-    public init(url: URL, keys: any ConfigurationKeyProvider, keyIdentifier: String, format: String = EncryptedSettingsStore.settingsFormat, maximumBytes: Int = ConfigurationWire.maximumSettingsBytes) {
-        self.url = url; self.keys = keys; self.keyIdentifier = keyIdentifier; self.format = format; self.maximumBytes = maximumBytes
+    public init(
+        url: URL, keys: any ConfigurationKeyProvider, keyIdentifier: String, format: String = EncryptedSettingsStore.settingsFormat,
+        maximumBytes: Int = ConfigurationWire.maximumSettingsBytes
+    ) {
+        self.url = url
+        self.keys = keys
+        self.keyIdentifier = keyIdentifier
+        self.format = format
+        self.maximumBytes = maximumBytes
     }
     public var currentKeyIdentifier: String { keyIdentifier }
 
@@ -47,15 +54,20 @@ public actor EncryptedSettingsStore {
     public func save(_ data: Data, expectedRevision: UInt64?) throws -> UInt64 {
         guard data.count <= maximumBytes else { throw ServiceError.invalidConfiguration("Settings are too large") }
         let current = try load()
-        guard current?.revision == expectedRevision else { throw ConfigurationStoreError.revisionConflict(expected: expectedRevision, actual: current?.revision) }
+        guard current?.revision == expectedRevision else {
+            throw ConfigurationStoreError.revisionConflict(expected: expectedRevision, actual: current?.revision)
+        }
         guard current?.revision != UInt64.max else { throw ConfigurationStoreError.malformedEnvelope }
         let revision = (current?.revision ?? 0) + 1
         let key = try keys.key(for: keyIdentifier)
         guard key.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
         var envelope = Envelope(format: format, version: 1, keyIdentifier: keyIdentifier, revision: revision, sealedData: Data())
-        guard let combined = try AES.GCM.seal(data, using: key, authenticating: envelope.authenticatedMetadata).combined else { throw ConfigurationStoreError.malformedEnvelope }
+        guard let combined = try AES.GCM.seal(data, using: key, authenticating: envelope.authenticatedMetadata).combined else {
+            throw ConfigurationStoreError.malformedEnvelope
+        }
         envelope.sealedData = combined
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(envelope).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         return revision
@@ -76,9 +88,12 @@ public actor EncryptedSettingsStore {
         guard newKey.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
         let revision = current.revision + 1
         var envelope = Envelope(format: format, version: 1, keyIdentifier: newIdentifier, revision: revision, sealedData: Data())
-        guard let combined = try AES.GCM.seal(current.data, using: newKey, authenticating: envelope.authenticatedMetadata).combined else { throw ConfigurationStoreError.malformedEnvelope }
+        guard let combined = try AES.GCM.seal(current.data, using: newKey, authenticating: envelope.authenticatedMetadata).combined else {
+            throw ConfigurationStoreError.malformedEnvelope
+        }
         envelope.sealedData = combined
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(envelope).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         keyIdentifier = newIdentifier

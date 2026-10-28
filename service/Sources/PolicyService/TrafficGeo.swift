@@ -24,8 +24,17 @@ public struct TrafficLocation: Codable, Equatable, Hashable, Sendable {
     public var city: String?
     public var latitude: Double?
     public var longitude: Double?
-    public init(kind: Kind, countryCode: String? = nil, continentCode: String? = nil, region: String? = nil, city: String? = nil, latitude: Double? = nil, longitude: Double? = nil) {
-        self.kind = kind; self.countryCode = countryCode; self.continentCode = continentCode; self.region = region; self.city = city; self.latitude = latitude; self.longitude = longitude
+    public init(
+        kind: Kind, countryCode: String? = nil, continentCode: String? = nil, region: String? = nil, city: String? = nil, latitude: Double? = nil,
+        longitude: Double? = nil
+    ) {
+        self.kind = kind
+        self.countryCode = countryCode
+        self.continentCode = continentCode
+        self.region = region
+        self.city = city
+        self.latitude = latitude
+        self.longitude = longitude
     }
     public static let local = TrafficLocation(kind: .localNetwork)
     public static let unknown = TrafficLocation(kind: .unknown)
@@ -47,22 +56,27 @@ public extension GeoLocationProviding {
 /// Addresses that never leave the local network or machine.
 public enum LocalAddress {
     public static func isLocal(_ text: String) -> Bool {
-        var v4 = in_addr(), v6 = in6_addr()
+        var v4 = in_addr()
+        var v6 = in6_addr()
         if text.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 { return isLocal4(UInt32(bigEndian: v4.s_addr)) }
         if text.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 {
             let b = withUnsafeBytes(of: &v6) { Array($0) }
-            if b[0..<10].allSatisfy({ $0 == 0 }), b[10] == 0xff, b[11] == 0xff { return isLocal4(UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15])) }
-            if b[0..<15].allSatisfy({ $0 == 0 }), b[15] <= 1 { return true }          // :: and ::1
-            if b[0] & 0xfe == 0xfc { return true }                                      // fc00::/7 unique local
-            if b[0] == 0xfe, b[1] & 0xc0 == 0x80 { return true }                        // fe80::/10 link local
-            if b[0] == 0xff { return true }                                             // multicast
+            if b[0..<10].allSatisfy({ $0 == 0 }), b[10] == 0xff, b[11] == 0xff {
+                return isLocal4(UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15]))
+            }
+            if b[0..<15].allSatisfy({ $0 == 0 }), b[15] <= 1 { return true }  // :: and ::1
+            if b[0] & 0xfe == 0xfc { return true }  // fc00::/7 unique local
+            if b[0] == 0xfe, b[1] & 0xc0 == 0x80 { return true }  // fe80::/10 link local
+            if b[0] == 0xff { return true }  // multicast
             return false
         }
         return false
     }
     private static func isLocal4(_ a: UInt32) -> Bool {
-        let o1 = a >> 24, o2 = (a >> 16) & 255
-        return o1 == 10 || o1 == 127 || o1 == 0 || (o1 == 172 && (16...31).contains(o2)) || (o1 == 192 && o2 == 168) || (o1 == 169 && o2 == 254) || (o1 == 100 && (64...127).contains(o2)) || o1 >= 224
+        let o1 = a >> 24
+        let o2 = (a >> 16) & 255
+        return o1 == 10 || o1 == 127 || o1 == 0 || (o1 == 172 && (16...31).contains(o2)) || (o1 == 192 && o2 == 168) || (o1 == 169 && o2 == 254)
+            || (o1 == 100 && (64...127).contains(o2)) || o1 >= 224
     }
 }
 
@@ -72,14 +86,18 @@ public struct TrafficGeoSummaryQuery: Codable, Equatable, Sendable {
     public var windowSeconds: Int64? = 3600
     /// `country`: one group per country. `location`: one per place (country, region, city), which is what the map draws.
     public var groupBy: GroupBy = .location
-    public var outcome: String? = nil          // "allowed" | "denied"
+    public var outcome: String? = nil  // "allowed" | "denied"
     public var activeOnly: Bool? = nil
     public var process: String? = nil
     /// 1...2000, default 500. Groups are ordered by total bytes, then connections.
     public var limit: Int = 500
     /// Same rule as `TrafficConnectionsQuery.includeOtherUsers`.
     public var includeOtherUsers: Bool? = nil
-    public init(windowSeconds: Int64? = 3600, groupBy: GroupBy = .location, limit: Int = 500) { self.windowSeconds = windowSeconds; self.groupBy = groupBy; self.limit = limit }
+    public init(windowSeconds: Int64? = 3600, groupBy: GroupBy = .location, limit: Int = 500) {
+        self.windowSeconds = windowSeconds
+        self.groupBy = groupBy
+        self.limit = limit
+    }
 }
 
 public struct TrafficGeoGroup: Codable, Equatable, Sendable {

@@ -17,32 +17,49 @@ private let geoPlaces = ["198.51.100.1": zurich, "198.51.100.2": zurich, "198.51
 final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
     private let me = geteuid()
     private func decision(_ id: String, user: UInt32? = nil, address: String, action: Action = .allow, at: Date) -> DecisionEvent {
-        var flow = Flow(id: id, process: ProcessIdentity(path: "/usr/bin/curl"), userID: user ?? me, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443)
+        var flow = Flow(
+            id: id, process: ProcessIdentity(path: "/usr/bin/curl"), userID: user ?? me, direction: .outgoing, transport: .tcp, remoteAddress: address,
+            remotePort: 443)
         flow.loginSessionID = "s"
-        return DecisionEvent(flow: flow, decision: ServiceDecision(flowID: id, action: action, ruleID: nil, reason: "t", hideFromMonitor: false), source: .policy, at: at)
+        return DecisionEvent(
+            flow: flow, decision: ServiceDecision(flowID: id, action: action, ruleID: nil, reason: "t", hideFromMonitor: false), source: .policy, at: at)
     }
     /// Time is driven by the harness hub's own clock (real time here); connections are recent.
     private func seed(_ h: ServiceHarness) async {
         let now = Date()
-        h.hub.decisionMade(decision("c1", address: "198.51.100.1", at: now)); h.hub.recordTraffic(userID: me, flowID: "c1", bytesIn: 1_000, bytesOut: 100, closed: true)
-        h.hub.decisionMade(decision("c2", address: "198.51.100.2", at: now)); h.hub.recordTraffic(userID: me, flowID: "c2", bytesIn: 500, bytesOut: 50, closed: false)
+        h.hub.decisionMade(decision("c1", address: "198.51.100.1", at: now))
+        h.hub.recordTraffic(userID: me, flowID: "c1", bytesIn: 1_000, bytesOut: 100, closed: true)
+        h.hub.decisionMade(decision("c2", address: "198.51.100.2", at: now))
+        h.hub.recordTraffic(userID: me, flowID: "c2", bytesIn: 500, bytesOut: 50, closed: false)
         h.hub.decisionMade(decision("c3", address: "198.51.100.3", action: .deny, at: now))
-        h.hub.decisionMade(decision("c4", address: "203.0.113.9", at: now)); h.hub.recordTraffic(userID: me, flowID: "c4", bytesIn: 10, bytesOut: 5, closed: false)
-        h.hub.decisionMade(decision("c5", address: "192.168.1.20", at: now)); h.hub.recordTraffic(userID: me, flowID: "c5", bytesIn: 7, bytesOut: 7, closed: false)
-        h.hub.decisionMade(decision("c6", address: "192.0.2.77", at: now))     // not in the database
-        h.hub.decisionMade(decision("x1", user: me &+ 1, address: "203.0.113.9", at: now)); h.hub.recordTraffic(userID: me &+ 1, flowID: "x1", bytesIn: 99_999, bytesOut: 0, closed: false)
+        h.hub.decisionMade(decision("c4", address: "203.0.113.9", at: now))
+        h.hub.recordTraffic(userID: me, flowID: "c4", bytesIn: 10, bytesOut: 5, closed: false)
+        h.hub.decisionMade(decision("c5", address: "192.168.1.20", at: now))
+        h.hub.recordTraffic(userID: me, flowID: "c5", bytesIn: 7, bytesOut: 7, closed: false)
+        h.hub.decisionMade(decision("c6", address: "192.0.2.77", at: now))  // not in the database
+        h.hub.decisionMade(decision("x1", user: me &+ 1, address: "203.0.113.9", at: now))
+        h.hub.recordTraffic(userID: me &+ 1, flowID: "x1", bytesIn: 99_999, bytesOut: 0, closed: false)
         await h.hub.drain()
     }
-    private func summary(_ h: ServiceHarness, _ connection: NSXPCConnection, _ change: (inout TrafficGeoSummaryQuery) -> Void = { _ in }) async throws -> TrafficGeoSummary {
-        var query = TrafficGeoSummaryQuery(); change(&query)
+    private func summary(_ h: ServiceHarness, _ connection: NSXPCConnection, _ change: (inout TrafficGeoSummaryQuery) -> Void = { _ in }) async throws
+        -> TrafficGeoSummary
+    {
+        var query = TrafficGeoSummaryQuery()
+        change(&query)
         let payload = try ConfigurationWire.encoder.encode(query)
         return try await h.agentDecode(TrafficGeoSummary.self, connection) { proxy, done in proxy.trafficGeoSummary?(payload: payload, withReply: done) }
     }
 
     func testLocalAddressClassification() {
-        for local in ["10.1.2.3", "127.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.255", "224.0.0.251", "255.255.255.255", "0.0.0.0",
-                      "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::fb", "::ffff:192.168.1.1", "::ffff:10.0.0.1"] { XCTAssertTrue(LocalAddress.isLocal(local), local) }
-        for remote in ["8.8.8.8", "172.15.0.1", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "198.51.100.1", "2001:db8::1", "2606:4700::1111", "::ffff:8.8.8.8", "fe00::1", "not an address", ""] { XCTAssertFalse(LocalAddress.isLocal(remote), remote) }
+        for local in [
+            "10.1.2.3", "127.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.255", "224.0.0.251",
+            "255.255.255.255", "0.0.0.0",
+            "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::fb", "::ffff:192.168.1.1", "::ffff:10.0.0.1"
+        ] { XCTAssertTrue(LocalAddress.isLocal(local), local) }
+        for remote in [
+            "8.8.8.8", "172.15.0.1", "172.32.0.1", "100.63.255.255", "100.128.0.1", "192.169.0.1", "198.51.100.1", "2001:db8::1", "2606:4700::1111",
+            "::ffff:8.8.8.8", "fe00::1", "not an address", ""
+        ] { XCTAssertFalse(LocalAddress.isLocal(remote), remote) }
     }
 
     func testRowsCarryLocationsAndNothingWithoutADatabaseExceptLocalNetwork() async throws {
@@ -50,7 +67,9 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         defer { Task { await h.shutdown() } }
         await seed(h)
         let agent = h.connectAgent()
-        let rows = try await h.agentDecode([TrafficConnectionRow].self, agent) { $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1) }
+        let rows = try await h.agentDecode([TrafficConnectionRow].self, agent) {
+            $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
+        }
         func location(_ address: String) -> TrafficLocation? { rows.first { $0.remoteAddress == address }?.location }
         XCTAssertEqual(location("198.51.100.1"), zurich)
         XCTAssertEqual(location("203.0.113.9"), tokyo)
@@ -61,7 +80,9 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
 
         let bare = try await ServiceHarness.make()
         await seed(bare)
-        let rows2 = try await bare.agentDecode([TrafficConnectionRow].self, bare.connectAgent()) { $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1) }
+        let rows2 = try await bare.agentDecode([TrafficConnectionRow].self, bare.connectAgent()) {
+            $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
+        }
         XCTAssertEqual(rows2.first { $0.remoteAddress == "192.168.1.20" }?.location, .local)
         XCTAssertNil(rows2.first { $0.remoteAddress == "198.51.100.1" }?.location)
         await bare.shutdown()
@@ -73,15 +94,25 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         await seed(h)
         let agent = h.connectAgent()
         let byPlace = try await summary(h, agent)
-        XCTAssertTrue(byPlace.databaseAvailable); XCTAssertEqual(byPlace.attribution, "IP Geolocation by DB-IP"); XCTAssertEqual(byPlace.attributionURL, "https://db-ip.com")
-        XCTAssertEqual(byPlace.totalConnections, 6); XCTAssertFalse(byPlace.truncated); XCTAssertEqual(byPlace.windowSeconds, 3600)
+        XCTAssertTrue(byPlace.databaseAvailable)
+        XCTAssertEqual(byPlace.attribution, "IP Geolocation by DB-IP")
+        XCTAssertEqual(byPlace.attributionURL, "https://db-ip.com")
+        XCTAssertEqual(byPlace.totalConnections, 6)
+        XCTAssertFalse(byPlace.truncated)
+        XCTAssertEqual(byPlace.windowSeconds, 3600)
         let keys = byPlace.groups.map(\.key)
         XCTAssertEqual(keys, ["CH|Zurich|Zurich", "JP|Tokyo|Tokyo", "local", "CH|Bern|Bern", "unknown"], "ordered by bytes, then connections, then key")
         let zurichGroup = try XCTUnwrap(byPlace.groups.first { $0.key == "CH|Zurich|Zurich" })
-        XCTAssertEqual(zurichGroup.connections, 2); XCTAssertEqual(zurichGroup.activeConnections, 1); XCTAssertEqual(zurichGroup.allowed, 2); XCTAssertEqual(zurichGroup.denied, 0)
-        XCTAssertEqual(zurichGroup.bytesIn, 1_500); XCTAssertEqual(zurichGroup.bytesOut, 150); XCTAssertEqual(zurichGroup.location, zurich)
+        XCTAssertEqual(zurichGroup.connections, 2)
+        XCTAssertEqual(zurichGroup.activeConnections, 1)
+        XCTAssertEqual(zurichGroup.allowed, 2)
+        XCTAssertEqual(zurichGroup.denied, 0)
+        XCTAssertEqual(zurichGroup.bytesIn, 1_500)
+        XCTAssertEqual(zurichGroup.bytesOut, 150)
+        XCTAssertEqual(zurichGroup.location, zurich)
         let bernGroup = try XCTUnwrap(byPlace.groups.first { $0.key == "CH|Bern|Bern" })
-        XCTAssertEqual(bernGroup.denied, 1); XCTAssertEqual(bernGroup.allowed, 0)
+        XCTAssertEqual(bernGroup.denied, 1)
+        XCTAssertEqual(bernGroup.allowed, 0)
         XCTAssertEqual(byPlace.groups.first { $0.key == "JP|Tokyo|Tokyo" }?.bytesIn, 10, "the other user's 99999 bytes are not counted")
         XCTAssertEqual(byPlace.groups.first { $0.key == "local" }?.location, .local)
         XCTAssertEqual(byPlace.groups.first { $0.key == "unknown" }?.connections, 1)
@@ -89,18 +120,28 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         let byCountry = try await summary(h, agent) { $0.groupBy = .country }
         XCTAssertEqual(Set(byCountry.groups.map(\.key)), ["CH", "JP", "local", "unknown"])
         let ch = try XCTUnwrap(byCountry.groups.first { $0.key == "CH" })
-        XCTAssertEqual(ch.connections, 3); XCTAssertEqual(ch.bytesIn, 1_500)
+        XCTAssertEqual(ch.connections, 3)
+        XCTAssertEqual(ch.bytesIn, 1_500)
         XCTAssertEqual(ch.location, TrafficLocation(kind: .located, countryCode: "CH", continentCode: "EU"), "a country group carries no city or coordinates")
 
         // filters and limits
         let denied = try await summary(h, agent) { $0.outcome = "denied" }
         XCTAssertEqual(denied.groups.map(\.key), ["CH|Bern|Bern"])
-        let active = try await summary(h, agent) { $0.activeOnly = true; $0.groupBy = .country }
+        let active = try await summary(h, agent) {
+            $0.activeOnly = true
+            $0.groupBy = .country
+        }
         XCTAssertEqual(active.groups.first { $0.key == "CH" }?.connections, 2)
         let limited = try await summary(h, agent) { $0.limit = 2 }
-        XCTAssertEqual(limited.groups.count, 2); XCTAssertEqual(limited.totalConnections, 6)
-        for bad in [{ (q: inout TrafficGeoSummaryQuery) in q.limit = 0 }, { $0.limit = 2001 }, { $0.windowSeconds = 0 }, { $0.windowSeconds = 3_000_000 }] as [(inout TrafficGeoSummaryQuery) -> Void] {
-            do { _ = try await summary(h, agent, bad); XCTFail() } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Invalid geo summary query"), "\(error)") }
+        XCTAssertEqual(limited.groups.count, 2)
+        XCTAssertEqual(limited.totalConnections, 6)
+        for bad in [{ (q: inout TrafficGeoSummaryQuery) in q.limit = 0 }, { $0.limit = 2001 }, { $0.windowSeconds = 0 }, { $0.windowSeconds = 3_000_000 }]
+            as [(inout TrafficGeoSummaryQuery) -> Void]
+        {
+            do {
+                _ = try await summary(h, agent, bad)
+                XCTFail()
+            } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Invalid geo summary query"), "\(error)") }
         }
         await h.shutdown()
     }
@@ -115,11 +156,20 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         let recent = try await summary(h, agent) { $0.windowSeconds = 60 }
         XCTAssertEqual(recent.totalConnections, 6)
         // other users' traffic: refused by default, shown to an administrator once the setting is off
-        let own = try await summary(h, agent) { $0.includeOtherUsers = true; $0.groupBy = .country }
+        let own = try await summary(h, agent) {
+            $0.includeOtherUsers = true
+            $0.groupBy = .country
+        }
         XCTAssertEqual(own.groups.first { $0.key == "JP" }?.bytesIn, 10)
         let current = await h.configuration.settings()
-        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: current.revision, data: Data(#"{"schema":1,"settings":{"security":{"hideConnectionsFromOtherUsers":false},"monitor":{},"profiles":{}}}"#.utf8)))
-        let all = try await summary(h, agent) { $0.includeOtherUsers = true; $0.groupBy = .country }
+        _ = try await h.configuration.updateSettings(
+            SettingsChange(
+                expectedRevision: current.revision,
+                data: Data(#"{"schema":1,"settings":{"security":{"hideConnectionsFromOtherUsers":false},"monitor":{},"profiles":{}}}"#.utf8)))
+        let all = try await summary(h, agent) {
+            $0.includeOtherUsers = true
+            $0.groupBy = .country
+        }
         XCTAssertEqual(all.groups.first { $0.key == "JP" }?.bytesIn, 10 + 99_999)
         XCTAssertEqual(all.groups.first { $0.key == "JP" }?.connections, 2)
         await h.shutdown()
@@ -127,7 +177,8 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         let bare = try await ServiceHarness.make()
         await seed(bare)
         let none = try await summary(bare, bare.connectAgent())
-        XCTAssertFalse(none.databaseAvailable); XCTAssertNil(none.attribution)
+        XCTAssertFalse(none.databaseAvailable)
+        XCTAssertNil(none.attribution)
         XCTAssertEqual(none.groups.map(\.key), ["local"], "without a database only local-network traffic can be placed")
         await bare.shutdown()
     }

@@ -42,7 +42,10 @@ public enum CodeRequirementStoreError: Error, Equatable { case invalidRequiremen
 /// Stored requirements, in memory and optionally in an encrypted file (same envelope as the settings store). A change
 /// is written first and applied in memory only when the write worked, so the file and the memory never disagree.
 public actor CodeRequirementStore {
-    private struct Document: Codable { var schema: Int; var records: [CodeRequirementRecord] }
+    private struct Document: Codable {
+        var schema: Int
+        var records: [CodeRequirementRecord]
+    }
     public static let format = "OpenConnection.CodeRequirements"
     public static let maximumRecords = 5_000
     /// Size limit to give the `EncryptedSettingsStore` that holds the file.
@@ -61,7 +64,9 @@ public actor CodeRequirementStore {
             // A record whose text no longer parses cannot protect anything; dropping it would silently disable the check,
             // so a damaged file stops the load instead.
             for record in document.records {
-                guard CodeSignatureChecker.isWellFormedRequirement(record.requirement) else { throw ServiceError.invalidConfiguration("Stored code requirement is malformed") }
+                guard CodeSignatureChecker.isWellFormedRequirement(record.requirement) else {
+                    throw ServiceError.invalidConfiguration("Stored code requirement is malformed")
+                }
                 records[record.key] = record
             }
             revision = stored.revision
@@ -113,7 +118,9 @@ public actor CodeRequirementStore {
         return next > 0
     }
     func adopt(_ identifier: String) async { await file?.adoptKeyIdentifier(identifier) }
-    func rekeyBack(to identifier: String) async { if let file, let next = try? await file.rekey(to: identifier, expectedRevision: revision == 0 ? nil : revision) { revision = next } }
+    func rekeyBack(to identifier: String) async {
+        if let file, let next = try? await file.rekey(to: identifier, expectedRevision: revision == 0 ? nil : revision) { revision = next }
+    }
     var fileRevision: UInt64 { revision }
 }
 
@@ -183,7 +190,10 @@ public enum IdentityChangeAction: String, Codable, Sendable {
 public struct IdentityChangeReply: Codable, Sendable {
     public var token: UUID
     public var action: IdentityChangeAction
-    public init(token: UUID, action: IdentityChangeAction) { self.token = token; self.action = action }
+    public init(token: UUID, action: IdentityChangeAction) {
+        self.token = token
+        self.action = action
+    }
 }
 public struct IdentityChangeResult: Codable, Sendable {
     public var action: IdentityChangeAction

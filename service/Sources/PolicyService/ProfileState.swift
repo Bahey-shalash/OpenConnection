@@ -22,7 +22,10 @@ public struct ActiveProfileState: Codable, Equatable, Sendable {
     /// service retries at the next change).
     public var persisted: Bool
     public init(profileID: String?, source: ActiveProfileSource, changedAt: Date? = nil, persisted: Bool = true) {
-        self.profileID = profileID; self.source = source; self.changedAt = changedAt; self.persisted = persisted
+        self.profileID = profileID
+        self.source = source
+        self.changedAt = changedAt
+        self.persisted = persisted
     }
 }
 /// `setActiveProfile(payload:)`: nil clears the profile.
@@ -44,9 +47,17 @@ public struct NetworkSnapshot: Codable, Equatable, Sendable {
     public var ssid: String?
     public var vpnRemoteHostname: String?
     public var observedAt: Date
-    public init(satisfied: Bool, interfaceName: String? = nil, interfaceKind: String? = nil, gateway: String? = nil, ssid: String? = nil, vpnRemoteHostname: String? = nil, observedAt: Date) {
-        self.satisfied = satisfied; self.interfaceName = interfaceName; self.interfaceKind = interfaceKind; self.gateway = gateway
-        self.ssid = ssid; self.vpnRemoteHostname = vpnRemoteHostname; self.observedAt = observedAt
+    public init(
+        satisfied: Bool, interfaceName: String? = nil, interfaceKind: String? = nil, gateway: String? = nil, ssid: String? = nil,
+        vpnRemoteHostname: String? = nil, observedAt: Date
+    ) {
+        self.satisfied = satisfied
+        self.interfaceName = interfaceName
+        self.interfaceKind = interfaceKind
+        self.gateway = gateway
+        self.ssid = ssid
+        self.vpnRemoteHostname = vpnRemoteHostname
+        self.observedAt = observedAt
     }
     /// The matching input for `Configuration.automaticProfile(for:)`. The fingerprint is `gw:<gateway address>`: readable,
     /// and enough to tell two routers of the same SSID apart. Two networks with the same gateway address and no other
@@ -78,7 +89,10 @@ public struct NetworkStatus: Codable, Equatable, Sendable {
     public var outcome: NetworkSwitchOutcome?
     public var switchedAt: Date?
     public init(snapshot: NetworkSnapshot? = nil, matchedProfileID: String? = nil, outcome: NetworkSwitchOutcome? = nil, switchedAt: Date? = nil) {
-        self.snapshot = snapshot; self.matchedProfileID = matchedProfileID; self.outcome = outcome; self.switchedAt = switchedAt
+        self.snapshot = snapshot
+        self.matchedProfileID = matchedProfileID
+        self.outcome = outcome
+        self.switchedAt = switchedAt
     }
 }
 
