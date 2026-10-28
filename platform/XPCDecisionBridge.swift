@@ -252,7 +252,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     static func envelope(_ flow: CapturedFlow) -> ProviderFlowEnvelope? {
         guard let app = flow.sourceAppAuditToken, let process = flow.sourceProcessAuditToken,
               app.count == AuditProcessIdentity.auditTokenByteCount, process.count == AuditProcessIdentity.auditTokenByteCount,
-              let remote = flow.remote, numericAddressFamily(remote.host) == flow.socketFamily,
+              let remote = flow.remote, let address = canonicalAddress(remote.host), address.family == flow.socketFamily,
               flow.assertedHostname.map({ $0.utf8.count <= 253 }) ?? true else { return nil }
         let direction: PolicyCore.Direction
         switch flow.direction { case .incoming: direction = .incoming; case .outgoing: direction = .outgoing; case .unknown: return nil }
@@ -268,16 +268,20 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
         guard flow.socketFamily == AF_INET || flow.socketFamily == AF_INET6 else { return nil }
         return ProviderFlowEnvelope(id: flow.id, sourceAppAuditToken: app, sourceProcessAuditToken: process,
-            direction: direction, transport: transport, remoteAddress: remote.host, remotePort: transport == .tcp || transport == .udp ? remote.port : nil,
+            direction: direction, transport: transport, remoteAddress: address.text, remotePort: transport == .tcp || transport == .udp ? remote.port : nil,
             assertedHostname: flow.assertedHostname, observedAt: flow.observedAt)
     }
-    private static func numericAddressFamily(_ value: String) -> Int32? {
+    /// The family of a numeric remote host and the text the policy matches (BUG-PLAT-03). A link-local scope (`fe80::1%en0`) is
+    /// dropped; an IPv4-mapped address (`::ffff:a.b.c.d`, an IPv4 peer of a dual-stack socket) keeps the IPv6 family of its socket
+    /// but reaches the policy as IPv4, so IPv4 rules match it.
+    private static func canonicalAddress(_ value: String) -> (family: Int32, text: String)? {
+        let unscoped = String(value.prefix { $0 != "%" })
         var ipv4 = in_addr(), ipv6 = in6_addr()
-        return value.withCString {
-            if inet_pton(AF_INET, $0, &ipv4) == 1 { return AF_INET }
-            if inet_pton(AF_INET6, $0, &ipv6) == 1 { return AF_INET6 }
-            return nil
-        }
+        if unscoped.withCString({ inet_pton(AF_INET, $0, &ipv4) }) == 1 { return (AF_INET, unscoped) }
+        guard unscoped.withCString({ inet_pton(AF_INET6, $0, &ipv6) }) == 1 else { return nil }
+        let bytes = withUnsafeBytes(of: ipv6) { Array($0) }
+        guard bytes[..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xff, bytes[11] == 0xff else { return (AF_INET6, unscoped) }
+        return (AF_INET6, bytes[12...].map(String.init).joined(separator: "."))
     }
 }
 

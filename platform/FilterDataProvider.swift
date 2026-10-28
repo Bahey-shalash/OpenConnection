@@ -50,16 +50,19 @@ struct CapturedFlow: Codable, Sendable {
         socketFamily = flow.socketFamily
         socketType = flow.socketType
         socketProtocol = flow.socketProtocol
-        local = Self.endpoint(flow.localFlowEndpoint)
-        remote = Self.endpoint(flow.remoteFlowEndpoint)
+        local = Self.endpoint(flow.localFlowEndpoint, socketFamily: flow.socketFamily)
+        remote = Self.endpoint(flow.remoteFlowEndpoint, socketFamily: flow.socketFamily)
         assertedHostname = flow.remoteHostname
         observedAt = Date()
     }
 
+    /// A dual-stack IPv6 socket holds an IPv4 peer as IPv4-mapped (`::ffff:a.b.c.d`), but Network reports it as IPv4. Restore
+    /// the socket's form so the envelope's family check passes; the envelope hands the policy the IPv4 address (BUG-PLAT-03).
     @available(macOS 15.4, *)
-    private static func endpoint(_ endpoint: Network.NWEndpoint?) -> CapturedEndpoint? {
+    static func endpoint(_ endpoint: Network.NWEndpoint?, socketFamily: Int32) -> CapturedEndpoint? {
         guard let endpoint, case let .hostPort(host, port) = endpoint else { return nil }
-        return CapturedEndpoint(host: String(describing: host), port: port.rawValue)
+        guard socketFamily == AF_INET6, case let .ipv4(address) = host else { return CapturedEndpoint(host: String(describing: host), port: port.rawValue) }
+        return CapturedEndpoint(host: "::ffff:" + String(describing: IPv4Address(address.rawValue) ?? address), port: port.rawValue)
     }
 }
 
