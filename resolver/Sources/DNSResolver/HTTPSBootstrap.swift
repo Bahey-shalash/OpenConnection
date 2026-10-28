@@ -16,7 +16,9 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
     private var receiving = false
 
     init(endpoint: ResolverEndpoint, bootstrapAddress: String, verification: TLSVerificationContext, applicationProtocols: [String]) throws {
-        guard IPv4Address(bootstrapAddress) != nil || IPv6Address(bootstrapAddress) != nil, let nwPort = NWEndpoint.Port(rawValue: endpoint.port) else { throw ResolverError.invalidEndpoint }
+        guard IPv4Address(bootstrapAddress) != nil || IPv6Address(bootstrapAddress) != nil, let nwPort = NWEndpoint.Port(rawValue: endpoint.port) else {
+            throw ResolverError.invalidEndpoint
+        }
         let name = endpoint.host
         let tls = NWProtocolTLS.Options()
         name.withCString { sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, $0) }
@@ -25,10 +27,12 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
         let pin = endpoint.spkiSHA256
         // Always install the verify block: the certificate must be valid for the URL's host name even though the
         // socket goes to an address, and the optional pin is checked on the same chain.
-        sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, complete in
-            let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-            complete(verification.evaluate(secTrust, serverName: name, spkiSHA256: pin))
-        }, DispatchQueue(label: "local.openconnection.doh.bootstrap.trust"))
+        sec_protocol_options_set_verify_block(
+            tls.securityProtocolOptions,
+            { _, trust, complete in
+                let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+                complete(verification.evaluate(secTrust, serverName: name, spkiSHA256: pin))
+            }, DispatchQueue(label: "local.openconnection.doh.bootstrap.trust"))
         let parameters = NWParameters(tls: tls)
         parameters.includePeerToPeer = false
         connection = NWConnection(host: NWEndpoint.Host(bootstrapAddress), port: nwPort, using: parameters)
@@ -58,7 +62,10 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
         guard !closed else { return }
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384 + 9) { [weak self] data, _, complete, error in
             guard let self, !self.closed else { return }
-            if let error { handler(.failed(ResolverError.transport(String(describing: error)))); return }
+            if let error {
+                handler(.failed(ResolverError.transport(String(describing: error))))
+                return
+            }
             handler(.data(data ?? Data(), endOfStream: complete))
             if !complete { self.receive(handler) }
         }

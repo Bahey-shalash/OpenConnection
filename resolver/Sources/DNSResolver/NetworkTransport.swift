@@ -7,29 +7,49 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
     private let verification: TLSVerificationContext
     /// DoH goes through one long-lived transport so its connections are reused across queries.
     private let https: HTTPSDNSTransport
-    public init() { verification = TLSVerificationContext(); https = HTTPSDNSTransport() }
-    init(testTrustAnchors: [Data], testVerifyDate: Date? = nil) { verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate); https = HTTPSDNSTransport(testTrustAnchors: testTrustAnchors, testVerifyDate: testVerifyDate) }
+    public init() {
+        verification = TLSVerificationContext()
+        https = HTTPSDNSTransport()
+    }
+    init(testTrustAnchors: [Data], testVerifyDate: Date? = nil) {
+        verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate)
+        https = HTTPSDNSTransport(testTrustAnchors: testTrustAnchors, testVerifyDate: testVerifyDate)
+    }
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response
     }
     public func exchangeWithEvidence(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> DNSExchangeEvidence {
         let query = Data(query)
-        try endpoint.validate(); try DNSValidation.timeout(timeout); try DNSValidation.query(query); try Task.checkCancellation()
+        try endpoint.validate()
+        try DNSValidation.timeout(timeout)
+        try DNSValidation.query(query)
+        try Task.checkCancellation()
         if endpoint.kind == .https { return try await https.exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout) }
         let started = DispatchTime.now().uptimeNanoseconds
         var wire = query
-        if endpoint.kind == .quic { wire[0] = 0; wire[1] = 0 }
+        if endpoint.kind == .quic {
+            wire[0] = 0
+            wire[1] = 0
+        }
         let operation = try NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, verification: verification)
-        let response = try await withTaskCancellationHandler { try await operation.run() } onCancel: { operation.cancel() }
+        let response = try await withTaskCancellationHandler {
+            try await operation.run()
+        } onCancel: {
+            operation.cancel()
+        }
         let parsed = try DNSValidation.response(response, for: wire, permitTruncated: endpoint.kind == .udp)
         if parsed.isTruncated {
             let tcp = try ResolverEndpoint(kind: .tcp, host: endpoint.host, port: endpoint.port)
             let remaining = timeout - Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
             let fallback = try await exchangeWithEvidence(query, endpoint: tcp, timeout: remaining)
-            return DNSExchangeEvidence(response: fallback.response, attempts: [DNSWireExchange(endpoint: endpoint, query: wire, response: response)] + fallback.attempts)
+            return DNSExchangeEvidence(
+                response: fallback.response, attempts: [DNSWireExchange(endpoint: endpoint, query: wire, response: response)] + fallback.attempts)
         }
         var result = response
-        if endpoint.kind == .quic { result[0] = query[0]; result[1] = query[1] }
+        if endpoint.kind == .quic {
+            result[0] = query[0]
+            result[1] = query[1]
+        }
         return DNSExchangeEvidence(response: result, attempts: [DNSWireExchange(endpoint: endpoint, query: wire, response: response)])
     }
 }
@@ -44,7 +64,9 @@ private final class NetworkExchange: @unchecked Sendable {
     var decoder = DNSFrameDecoder()
     var timer: DispatchWorkItem?
     init(query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval, verification: TLSVerificationContext) throws {
-        self.query = query; self.kind = endpoint.kind; self.timeout = timeout
+        self.query = query
+        self.kind = endpoint.kind
+        self.timeout = timeout
         let parameters: NWParameters
         switch endpoint.kind {
         case .udp: parameters = .udp
@@ -58,7 +80,8 @@ private final class NetworkExchange: @unchecked Sendable {
             }
             parameters = NWParameters(tls: tls)
         case .quic:
-            let options = NWProtocolQUIC.Options(alpn: ["doq"]); options.direction = .bidirectional
+            let options = NWProtocolQUIC.Options(alpn: ["doq"])
+            options.direction = .bidirectional
             options.isDatagram = false
             (endpoint.serverName ?? endpoint.host).withCString { sec_protocol_options_set_tls_server_name(options.securityProtocolOptions, $0) }
             if endpoint.spkiSHA256 != nil || verification.usesTestAnchors {
@@ -71,17 +94,23 @@ private final class NetworkExchange: @unchecked Sendable {
         connection = NWConnection(host: NWEndpoint.Host(endpoint.host), port: NWEndpoint.Port(rawValue: endpoint.port)!, using: parameters)
     }
     static func configureVerification(_ options: sec_protocol_options_t, endpoint: ResolverEndpoint, context: TLSVerificationContext) {
-        sec_protocol_options_set_verify_block(options, { _, trust, complete in
-            let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-            complete(context.evaluate(secTrust, serverName: endpoint.serverName ?? endpoint.host, spkiSHA256: endpoint.spkiSHA256))
-        }, DispatchQueue(label: "local.openconnection.dns.trust"))
+        sec_protocol_options_set_verify_block(
+            options,
+            { _, trust, complete in
+                let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+                complete(context.evaluate(secTrust, serverName: endpoint.serverName ?? endpoint.host, spkiSHA256: endpoint.spkiSHA256))
+            }, DispatchQueue(label: "local.openconnection.dns.trust"))
     }
     func run() async throws -> Data {
         try await withCheckedThrowingContinuation { next in
             queue.async { [self] in
-                if let outcome = self.outcome { next.resume(with: outcome); return }
+                if let outcome = self.outcome {
+                    next.resume(with: outcome)
+                    return
+                }
                 self.continuation = next
-                let timer = DispatchWorkItem { self.finish(.failure(ResolverError.timeout)) }; self.timer = timer
+                let timer = DispatchWorkItem { self.finish(.failure(ResolverError.timeout)) }
+                self.timer = timer
                 self.queue.asyncAfter(deadline: .now() + self.timeout, execute: timer)
                 self.connection.stateUpdateHandler = { [weak self] state in
                     guard let self else { return }
@@ -101,11 +130,17 @@ private final class NetworkExchange: @unchecked Sendable {
         guard outcome == nil else { return }
         do {
             let payload = kind == .udp ? query : try DNSFrameDecoder.encode(query)
-            connection.send(content: payload, contentContext: kind == .quic ? .finalMessage : .defaultMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
-                guard let self else { return }
-                if let error { self.finish(.failure(ResolverError.transport(String(describing: error)))) }
-                else { self.receive(); if self.kind == .udp { self.scheduleRetransmit() } }
-            })
+            connection.send(
+                content: payload, contentContext: kind == .quic ? .finalMessage : .defaultMessage, isComplete: true,
+                completion: .contentProcessed { [weak self] error in
+                    guard let self else { return }
+                    if let error {
+                        self.finish(.failure(ResolverError.transport(String(describing: error))))
+                    } else {
+                        self.receive()
+                        if self.kind == .udp { self.scheduleRetransmit() }
+                    }
+                })
         } catch { finish(.failure(error)) }
     }
     /// Plain UDP has no delivery guarantee: send the same query again every second until an answer arrives or the deadline
@@ -115,10 +150,12 @@ private final class NetworkExchange: @unchecked Sendable {
     private func scheduleRetransmit() {
         queue.asyncAfter(deadline: .now() + Self.udpRetransmitInterval) { [weak self] in
             guard let self, self.outcome == nil else { return }
-            self.connection.send(content: self.query, completion: .contentProcessed { [weak self] error in
-                guard let self, self.outcome == nil else { return }
-                if error == nil { self.scheduleRetransmit() }
-            })
+            self.connection.send(
+                content: self.query,
+                completion: .contentProcessed { [weak self] error in
+                    guard let self, self.outcome == nil else { return }
+                    if error == nil { self.scheduleRetransmit() }
+                })
         }
     }
     func receive() {
@@ -126,26 +163,43 @@ private final class NetworkExchange: @unchecked Sendable {
         if kind == .udp {
             connection.receiveMessage { [weak self] data, _, _, error in
                 guard let self else { return }
-                if let error { self.finish(.failure(ResolverError.transport(String(describing: error)))); return }
-                guard let data, data.count <= 65_535 else { self.finish(.failure(ResolverError.oversizedMessage)); return }
+                if let error {
+                    self.finish(.failure(ResolverError.transport(String(describing: error))))
+                    return
+                }
+                guard let data, data.count <= 65_535 else {
+                    self.finish(.failure(ResolverError.oversizedMessage))
+                    return
+                }
                 self.finish(.success(data))
             }
         } else {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_537) { [weak self] data, _, complete, error in
                 guard let self else { return }
-                if let error { self.finish(.failure(ResolverError.transport(String(describing: error)))); return }
+                if let error {
+                    self.finish(.failure(ResolverError.transport(String(describing: error))))
+                    return
+                }
                 do {
-                    if let message = try self.decoder.append(data ?? Data(), complete: complete, requireFIN: self.kind == .quic) { self.finish(.success(message)) }
-                    else if complete { self.finish(.failure(ResolverError.invalidFrame)) }
-                    else { self.receive() }
+                    if let message = try self.decoder.append(data ?? Data(), complete: complete, requireFIN: self.kind == .quic) {
+                        self.finish(.success(message))
+                    } else if complete {
+                        self.finish(.failure(ResolverError.invalidFrame))
+                    } else {
+                        self.receive()
+                    }
                 } catch { self.finish(.failure(error)) }
             }
         }
     }
     func finish(_ result: Result<Data, Error>) {
         guard outcome == nil else { return }
-        outcome = result; timer?.cancel(); timer = nil
-        connection.stateUpdateHandler = nil; connection.cancel()
-        continuation?.resume(with: result); continuation = nil
+        outcome = result
+        timer?.cancel()
+        timer = nil
+        connection.stateUpdateHandler = nil
+        connection.cancel()
+        continuation?.resume(with: result)
+        continuation = nil
     }
 }

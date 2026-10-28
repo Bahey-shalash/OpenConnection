@@ -16,8 +16,12 @@ enum TestPKI {
     static func leafSPKIHash() throws -> Data { try data("test-leaf-spki", "sha256") }
     static func identity() throws -> SecIdentity {
         var items: CFArray?
-        let status = SecPKCS12Import(try data("test-identity", "p12") as CFData, [kSecImportExportPassphrase as String: "synthetic-test-only", kSecImportToMemoryOnly as String: true] as CFDictionary, &items)
-        guard status == errSecSuccess, let first = (items as? [[String: Any]])?.first, let identity = first[kSecImportItemIdentity as String] else { throw XCTSkip("PKCS12 fixture could not be imported (\(status))") }
+        let status = SecPKCS12Import(
+            try data("test-identity", "p12") as CFData,
+            [kSecImportExportPassphrase as String: "synthetic-test-only", kSecImportToMemoryOnly as String: true] as CFDictionary, &items)
+        guard status == errSecSuccess, let first = (items as? [[String: Any]])?.first, let identity = first[kSecImportItemIdentity as String] else {
+            throw XCTSkip("PKCS12 fixture could not be imported (\(status))")
+        }
         return identity as! SecIdentity
     }
 }
@@ -52,27 +56,38 @@ final class LocalDoHServer: @unchecked Sendable {
     fileprivate let keepAliveHTTP1: Bool
     private(set) var port: UInt16 = 0
 
-    init(identity: SecIdentity, alpn: [String], chunkedHTTP1: Bool = false, keepAliveHTTP1: Bool = false, respond: @escaping @Sendable (ObservedRequest) -> ServerReply) throws {
+    init(
+        identity: SecIdentity, alpn: [String], chunkedHTTP1: Bool = false, keepAliveHTTP1: Bool = false,
+        respond: @escaping @Sendable (ObservedRequest) -> ServerReply
+    ) throws {
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_local_identity(tls.securityProtocolOptions, sec_identity_create(identity)!)
         for proto in alpn { proto.withCString { sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, $0) } }
         let parameters = NWParameters(tls: tls)
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         listener = try NWListener(using: parameters)
-        self.respond = respond; self.chunkedHTTP1 = chunkedHTTP1; self.keepAliveHTTP1 = keepAliveHTTP1
+        self.respond = respond
+        self.chunkedHTTP1 = chunkedHTTP1
+        self.keepAliveHTTP1 = keepAliveHTTP1
     }
     func start() async throws {
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { return }
             let served = ServerConnection(connection, server: self, queue: self.queue)
-            self.lock.lock(); self.connections.append(served); self.lock.unlock()
+            self.lock.lock()
+            self.connections.append(served)
+            self.lock.unlock()
             served.start()
         }
         port = try await withCheckedThrowingContinuation { continuation in
             listener.stateUpdateHandler = { [listener] state in
                 switch state {
-                case .ready: listener.stateUpdateHandler = nil; continuation.resume(returning: listener.port?.rawValue ?? 0)
-                case .failed(let error): listener.stateUpdateHandler = nil; continuation.resume(throwing: error)
+                case .ready:
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(returning: listener.port?.rawValue ?? 0)
+                case .failed(let error):
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(throwing: error)
                 default: break
                 }
             }
@@ -81,13 +96,33 @@ final class LocalDoHServer: @unchecked Sendable {
     }
     func stop() {
         listener.cancel()
-        lock.lock(); let all = connections; connections = []; lock.unlock()
+        lock.lock()
+        let all = connections
+        connections = []
+        lock.unlock()
         all.forEach { $0.cancel() }
     }
-    var requests: [ObservedRequest] { lock.lock(); defer { lock.unlock() }; return seen }
-    var handshakeCount: Int { lock.lock(); defer { lock.unlock() }; return handshakes.count }
-    fileprivate func record(handshake name: String?, proto: String?) { lock.lock(); handshakes.append((name, proto)); lock.unlock() }
-    fileprivate func record(_ request: ObservedRequest) -> ServerReply { lock.lock(); seen.append(request); lock.unlock(); return respond(request) }
+    var requests: [ObservedRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return seen
+    }
+    var handshakeCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return handshakes.count
+    }
+    fileprivate func record(handshake name: String?, proto: String?) {
+        lock.lock()
+        handshakes.append((name, proto))
+        lock.unlock()
+    }
+    fileprivate func record(_ request: ObservedRequest) -> ServerReply {
+        lock.lock()
+        seen.append(request)
+        lock.unlock()
+        return respond(request)
+    }
 
     private final class ServerConnection: @unchecked Sendable {
         let connection: NWConnection
@@ -101,7 +136,11 @@ final class LocalDoHServer: @unchecked Sendable {
         var frames = HTTP2FrameBuffer()
         var decoder = HPACKDecoder()
         var text = [UInt8]()
-        init(_ connection: NWConnection, server: LocalDoHServer, queue: DispatchQueue) { self.connection = connection; self.server = server; self.queue = queue }
+        init(_ connection: NWConnection, server: LocalDoHServer, queue: DispatchQueue) {
+            self.connection = connection
+            self.server = server
+            self.queue = queue
+        }
         func cancel() { connection.cancel() }
 
         func start() {
@@ -111,14 +150,17 @@ final class LocalDoHServer: @unchecked Sendable {
         func ready() {
             let metadata = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata
             request.serverName = metadata.flatMap { sec_protocol_metadata_get_server_name($0.securityProtocolMetadata) }.map { String(cString: $0) }
-            request.applicationProtocol = metadata.flatMap { sec_protocol_metadata_get_negotiated_protocol($0.securityProtocolMetadata) }.map { String(cString: $0) }
+            request.applicationProtocol = metadata.flatMap { sec_protocol_metadata_get_negotiated_protocol($0.securityProtocolMetadata) }.map {
+                String(cString: $0)
+            }
             server.record(handshake: request.serverName, proto: request.applicationProtocol)
             http2 = request.applicationProtocol == "h2"
             if http2 { send(HTTP2Frame(type: HTTP2Frame.settings, flags: 0, stream: 0, payload: []).encoded()) }
             receive()
         }
         func send(_ bytes: [UInt8], final: Bool = false) {
-            connection.send(content: Data(bytes), contentContext: final ? .finalMessage : .defaultMessage, isComplete: final, completion: .contentProcessed { _ in })
+            connection.send(
+                content: Data(bytes), contentContext: final ? .finalMessage : .defaultMessage, isComplete: final, completion: .contentProcessed { _ in })
         }
         func receive() {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, complete, error in
@@ -132,15 +174,26 @@ final class LocalDoHServer: @unchecked Sendable {
         func consumeHTTP2(_ incoming: [UInt8]) {
             var rest = incoming[...]
             if preface.count < 24 {
-                let take = min(24 - preface.count, rest.count); preface += rest.prefix(take); rest = rest.dropFirst(take)
-                if preface.count == 24 { guard preface == HTTP2DoHSession.connectionPreface else { connection.cancel(); return } }
+                let take = min(24 - preface.count, rest.count)
+                preface += rest.prefix(take)
+                rest = rest.dropFirst(take)
+                if preface.count == 24 {
+                    guard preface == HTTP2DoHSession.connectionPreface else {
+                        connection.cancel()
+                        return
+                    }
+                }
             }
             frames.append(Data(rest))
             while let frame = try? frames.next() {
                 switch frame.type {
-                case HTTP2Frame.settings where frame.flags & HTTP2Frame.ack == 0: send(HTTP2Frame(type: HTTP2Frame.settings, flags: HTTP2Frame.ack, stream: 0, payload: []).encoded())
+                case HTTP2Frame.settings where frame.flags & HTTP2Frame.ack == 0:
+                    send(HTTP2Frame(type: HTTP2Frame.settings, flags: HTTP2Frame.ack, stream: 0, payload: []).encoded())
                 case HTTP2Frame.headers:
-                    guard let headers = try? decoder.decode(frame.payload) else { connection.cancel(); return }
+                    guard let headers = try? decoder.decode(frame.payload) else {
+                        connection.cancel()
+                        return
+                    }
                     var assembled = streamRequests[frame.stream] ?? request
                     for header in headers { assembled.headers[header.name] = header.value }
                     streamRequests[frame.stream] = assembled
@@ -156,17 +209,26 @@ final class LocalDoHServer: @unchecked Sendable {
             switch server.record(observed) {
             case .silence: return
             case .dns(let body, let huffman):
-                send(headersFrame(stream: stream, status: "200", contentType: "application/dns-message", length: body.count, huffman: huffman) + HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(body)).encoded())
+                send(
+                    headersFrame(stream: stream, status: "200", contentType: "application/dns-message", length: body.count, huffman: huffman)
+                        + HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(body)).encoded())
             case .http(let status, let contentType, let body):
-                send(headersFrame(stream: stream, status: String(status), contentType: contentType, length: body.count, huffman: false, endStream: body.isEmpty) + (body.isEmpty ? [] : HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(body)).encoded()))
+                send(
+                    headersFrame(stream: stream, status: String(status), contentType: contentType, length: body.count, huffman: false, endStream: body.isEmpty)
+                        + (body.isEmpty ? [] : HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(body)).encoded()))
             }
         }
         func headersFrame(stream: UInt32, status: String, contentType: String?, length: Int, huffman: Bool, endStream: Bool = false) -> [UInt8] {
-            func value(_ text: String) -> [UInt8] { huffman ? HPACKEncoder.integer(HPACKHuffman.encode(Array(text.utf8)).count, prefix: 7, flags: 0x80) + HPACKHuffman.encode(Array(text.utf8)) : HPACKEncoder.string(text) }
+            func value(_ text: String) -> [UInt8] {
+                huffman
+                    ? HPACKEncoder.integer(HPACKHuffman.encode(Array(text.utf8)).count, prefix: 7, flags: 0x80) + HPACKHuffman.encode(Array(text.utf8))
+                    : HPACKEncoder.string(text)
+            }
             var block = HPACKEncoder.integer(8, prefix: 4, flags: 0) + value(status)
             if let contentType { block += HPACKEncoder.integer(31, prefix: 4, flags: 0) + value(contentType) }
             block += HPACKEncoder.integer(28, prefix: 4, flags: 0) + value(String(length))
-            return HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders | (endStream ? HTTP2Frame.endStream : 0), stream: stream, payload: block).encoded()
+            return HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders | (endStream ? HTTP2Frame.endStream : 0), stream: stream, payload: block)
+                .encoded()
         }
 
         // HTTP/1.1 side
@@ -175,13 +237,19 @@ final class LocalDoHServer: @unchecked Sendable {
             while consumeOneHTTP1Request() {}
         }
         func consumeOneHTTP1Request() -> Bool {
-            guard let end = (0..<max(0, text.count - 3)).first(where: { text[$0] == 13 && text[$0 + 1] == 10 && text[$0 + 2] == 13 && text[$0 + 3] == 10 }) else { return false }
+            guard let end = (0..<max(0, text.count - 3)).first(where: { text[$0] == 13 && text[$0 + 1] == 10 && text[$0 + 2] == 13 && text[$0 + 3] == 10 })
+            else { return false }
             let lines = String(decoding: text[0..<end], as: UTF8.self).components(separatedBy: "\r\n")
             var headers: [String: String] = [":request-line": lines[0]]
-            for line in lines.dropFirst() { if let colon = line.firstIndex(of: ":") { headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces) } }
+            for line in lines.dropFirst() {
+                if let colon = line.firstIndex(of: ":") {
+                    headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                }
+            }
             let length = Int(headers["content-length"] ?? "0") ?? 0
             guard text.count >= end + 4 + length else { return false }
-            request.headers = headers; request.body = Data(text[(end + 4)..<(end + 4 + length)])
+            request.headers = headers
+            request.body = Data(text[(end + 4)..<(end + 4 + length)])
             text.removeFirst(end + 4 + length)
             let reply = server.record(request)
             switch reply {
@@ -198,10 +266,20 @@ final class LocalDoHServer: @unchecked Sendable {
             if server.chunkedHTTP1 {
                 head += "Transfer-Encoding: chunked\r\n"
                 let half = body.count / 2
-                payload = Array("\(String(half, radix: 16))\r\n".utf8) + body.prefix(half) + Array("\r\n\(String(body.count - half, radix: 16))\r\n".utf8) + body.dropFirst(half) + Array("\r\n0\r\n\r\n".utf8)
-            } else { head += "Content-Length: \(body.count)\r\n"; payload = Array(body) }
-            if server.keepAliveHTTP1 { head += "\r\n"; send(Array(head.utf8) + payload) }
-            else { head += "Connection: close\r\n\r\n"; send(Array(head.utf8) + payload, final: true) }
+                payload =
+                    Array("\(String(half, radix: 16))\r\n".utf8) + body.prefix(half) + Array("\r\n\(String(body.count - half, radix: 16))\r\n".utf8)
+                    + body.dropFirst(half) + Array("\r\n0\r\n\r\n".utf8)
+            } else {
+                head += "Content-Length: \(body.count)\r\n"
+                payload = Array(body)
+            }
+            if server.keepAliveHTTP1 {
+                head += "\r\n"
+                send(Array(head.utf8) + payload)
+            } else {
+                head += "Connection: close\r\n\r\n"
+                send(Array(head.utf8) + payload, final: true)
+            }
         }
     }
 }
@@ -214,20 +292,26 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
     }
     private func endpoint(port: UInt16, host: String? = nil, bootstrap: String? = "127.0.0.1", pin: Data? = nil) throws -> ResolverEndpoint {
         let host = host ?? dohName
-        return try ResolverEndpoint(kind: .https, host: host, port: port, url: URL(string: "https://\(host):\(port)/dns-query"), spkiSHA256: pin, bootstrapAddress: bootstrap)
+        return try ResolverEndpoint(
+            kind: .https, host: host, port: port, url: URL(string: "https://\(host):\(port)/dns-query"), spkiSHA256: pin, bootstrapAddress: bootstrap)
     }
-    private func server(alpn: [String] = ["h2", "http/1.1"], chunked: Bool = false, _ respond: (@Sendable (ObservedRequest) -> ServerReply)? = nil) async throws -> LocalDoHServer {
+    private func server(alpn: [String] = ["h2", "http/1.1"], chunked: Bool = false, _ respond: (@Sendable (ObservedRequest) -> ServerReply)? = nil) async throws
+        -> LocalDoHServer
+    {
         let fixture = self
         let server = try LocalDoHServer(identity: try TestPKI.identity(), alpn: alpn, chunkedHTTP1: chunked, respond: respond ?? { fixture.answer($0) })
         try await server.start()
         return server
     }
-    private func transport(protocols: [String] = ["h2", "http/1.1"]) throws -> HTTPSDNSTransport { HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, bootstrapProtocols: protocols) }
+    private func transport(protocols: [String] = ["h2", "http/1.1"]) throws -> HTTPSDNSTransport {
+        HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, bootstrapProtocols: protocols)
+    }
 
     // MARK: Name authenticated at a numeric address
 
     func testHTTP2NameIsAuthenticatedWhileConnectingToLoopbackAddress() async throws {
-        let server = try await server(); defer { server.stop() }
+        let server = try await server()
+        defer { server.stop() }
         // `resolver.test` has no DNS record anywhere, so success also proves that no name resolution was needed.
         let endpoint = try endpoint(port: server.port)
         let evidence = try await transport().exchangeWithEvidence(query(), endpoint: endpoint, timeout: 5)
@@ -237,36 +321,46 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(seen.serverName, dohName, "SNI is the URL's host, not the address")
         XCTAssertEqual(seen.applicationProtocol, "h2")
         XCTAssertEqual(seen.headers[":authority"], "\(dohName):\(server.port)")
-        XCTAssertEqual(seen.headers[":method"], "POST"); XCTAssertEqual(seen.headers[":scheme"], "https"); XCTAssertEqual(seen.headers[":path"], "/dns-query")
-        XCTAssertEqual(seen.headers["content-type"], "application/dns-message"); XCTAssertEqual(seen.headers["accept"], "application/dns-message")
+        XCTAssertEqual(seen.headers[":method"], "POST")
+        XCTAssertEqual(seen.headers[":scheme"], "https")
+        XCTAssertEqual(seen.headers[":path"], "/dns-query")
+        XCTAssertEqual(seen.headers["content-type"], "application/dns-message")
+        XCTAssertEqual(seen.headers["accept"], "application/dns-message")
         XCTAssertEqual(seen.headers["content-length"], String(query().count))
-        XCTAssertEqual(seen.body.prefix(2), Data([0, 0])); XCTAssertEqual(seen.body.dropFirst(2), query().dropFirst(2))
+        XCTAssertEqual(seen.body.prefix(2), Data([0, 0]))
+        XCTAssertEqual(seen.body.dropFirst(2), query().dropFirst(2))
     }
 
     func testHuffmanCodedHTTP2ResponseHeadersAreDecoded() async throws {
-        let server = try await server { [self] in answer($0, huffman: true) }; defer { server.stop() }
+        let server = try await server { [self] in answer($0, huffman: true) }
+        defer { server.stop() }
         let response = try await transport().exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5)
         XCTAssertEqual(response, queryPacket(id: 0x5151, response: true))
     }
 
     func testHTTP11IsUsedWhenTheServerOffersNoHTTP2() async throws {
-        let server = try await server(alpn: ["http/1.1"]); defer { server.stop() }
+        let server = try await server(alpn: ["http/1.1"])
+        defer { server.stop() }
         let response = try await transport().exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5)
         XCTAssertEqual(response, queryPacket(id: 0x5151, response: true))
         let seen = try XCTUnwrap(server.requests.first)
-        XCTAssertEqual(seen.applicationProtocol, "http/1.1"); XCTAssertEqual(seen.serverName, dohName)
-        XCTAssertEqual(seen.headers[":request-line"], "POST /dns-query HTTP/1.1"); XCTAssertEqual(seen.headers["host"], "\(dohName):\(server.port)")
+        XCTAssertEqual(seen.applicationProtocol, "http/1.1")
+        XCTAssertEqual(seen.serverName, dohName)
+        XCTAssertEqual(seen.headers[":request-line"], "POST /dns-query HTTP/1.1")
+        XCTAssertEqual(seen.headers["host"], "\(dohName):\(server.port)")
     }
 
     func testHTTP11IsUsedWhenTheServerIgnoresALPNAndAnswersChunked() async throws {
-        let server = try await server(alpn: [], chunked: true); defer { server.stop() }
+        let server = try await server(alpn: [], chunked: true)
+        defer { server.stop() }
         let response = try await transport().exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5)
         XCTAssertEqual(response, queryPacket(id: 0x5151, response: true))
         XCTAssertNil(try XCTUnwrap(server.requests.first).applicationProtocol)
     }
 
     func testClientCanBeRestrictedToHTTP11() async throws {
-        let server = try await server(); defer { server.stop() }
+        let server = try await server()
+        defer { server.stop() }
         _ = try await transport(protocols: ["http/1.1"]).exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5)
         XCTAssertEqual(server.requests.first?.applicationProtocol, "http/1.1")
     }
@@ -275,71 +369,104 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         for alpn in [["h2"], ["http/1.1"]] {
             let label = alpn[0]
             let server = try await server(alpn: alpn) { request in
-                switch request.body.count { default: return .http(status: 503, contentType: "text/plain", body: Data("busy".utf8)) }
+                switch request.body.count {
+                default: return .http(status: 503, contentType: "text/plain", body: Data("busy".utf8))
+                }
             }
             defer { server.stop() }
             let endpoint = try endpoint(port: server.port)
-            do { _ = try await transport().exchange(query(), endpoint: endpoint, timeout: 5); XCTFail("503 accepted over \(label)") }
-            catch { XCTAssertEqual(error as? ResolverError, .httpStatus(503), label) }
+            do {
+                _ = try await transport().exchange(query(), endpoint: endpoint, timeout: 5)
+                XCTFail("503 accepted over \(label)")
+            } catch { XCTAssertEqual(error as? ResolverError, .httpStatus(503), label) }
         }
-        let redirect = try await server { _ in .http(status: 302, contentType: nil, body: Data()) }; defer { redirect.stop() }
-        do { _ = try await transport().exchange(query(), endpoint: try endpoint(port: redirect.port), timeout: 5); XCTFail("redirect followed") }
-        catch { XCTAssertEqual(error as? ResolverError, .redirectDenied) }
-        let wrongType = try await server { _ in .http(status: 200, contentType: "text/html", body: Data("<html>".utf8)) }; defer { wrongType.stop() }
-        do { _ = try await transport().exchange(query(), endpoint: try endpoint(port: wrongType.port), timeout: 5); XCTFail("wrong media type accepted") }
-        catch { XCTAssertEqual(error as? ResolverError, .contentType) }
-        let mismatched = try await server { _ in .dns(queryPacket(id: 0x7777, response: true), huffman: false) }; defer { mismatched.stop() }
-        do { _ = try await transport().exchange(query(), endpoint: try endpoint(port: mismatched.port), timeout: 5); XCTFail("response for another transaction accepted") }
-        catch { XCTAssertEqual(error as? ResolverError, .responseMismatch) }
+        let redirect = try await server { _ in .http(status: 302, contentType: nil, body: Data()) }
+        defer { redirect.stop() }
+        do {
+            _ = try await transport().exchange(query(), endpoint: try endpoint(port: redirect.port), timeout: 5)
+            XCTFail("redirect followed")
+        } catch { XCTAssertEqual(error as? ResolverError, .redirectDenied) }
+        let wrongType = try await server { _ in .http(status: 200, contentType: "text/html", body: Data("<html>".utf8)) }
+        defer { wrongType.stop() }
+        do {
+            _ = try await transport().exchange(query(), endpoint: try endpoint(port: wrongType.port), timeout: 5)
+            XCTFail("wrong media type accepted")
+        } catch { XCTAssertEqual(error as? ResolverError, .contentType) }
+        let mismatched = try await server { _ in .dns(queryPacket(id: 0x7777, response: true), huffman: false) }
+        defer { mismatched.stop() }
+        do {
+            _ = try await transport().exchange(query(), endpoint: try endpoint(port: mismatched.port), timeout: 5)
+            XCTFail("response for another transaction accepted")
+        } catch { XCTAssertEqual(error as? ResolverError, .responseMismatch) }
     }
 
     // MARK: Authentication failures
 
     func testCertificateForAnotherNameIsRejectedEvenAtTheSameAddress() async throws {
-        let server = try await server(); defer { server.stop() }
+        let server = try await server()
+        defer { server.stop() }
         // The fixture certificate covers resolver.test, localhost and loopback IPs, not other.test.
-        do { _ = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, host: "other.test"), timeout: 5); XCTFail("accepted a certificate that does not cover the name") }
-        catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        do {
+            _ = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, host: "other.test"), timeout: 5)
+            XCTFail("accepted a certificate that does not cover the name")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
         XCTAssertTrue(server.requests.isEmpty, "no DNS bytes were sent over the unauthenticated connection")
     }
 
     func testCertificateOutsideTheTrustStoreIsRejected() async throws {
-        let server = try await server(); defer { server.stop() }
-        do { _ = try await HTTPSDNSTransport().exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5); XCTFail("accepted an untrusted root") }
-        catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        let server = try await server()
+        defer { server.stop() }
+        do {
+            _ = try await HTTPSDNSTransport().exchange(query(), endpoint: try endpoint(port: server.port), timeout: 5)
+            XCTFail("accepted an untrusted root")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
         XCTAssertTrue(server.requests.isEmpty)
     }
 
     func testSPKIPinIsEnforcedOnTheBootstrapPath() async throws {
-        let server = try await server(); defer { server.stop() }
+        let server = try await server()
+        defer { server.stop() }
         let good = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, pin: try TestPKI.leafSPKIHash()), timeout: 5)
         XCTAssertEqual(good, queryPacket(id: 0x5151, response: true))
         let before = server.requests.count
-        do { _ = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, pin: Data(repeating: 0x42, count: 32)), timeout: 5); XCTFail("wrong pin accepted") }
-        catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        do {
+            _ = try await transport().exchange(query(), endpoint: try endpoint(port: server.port, pin: Data(repeating: 0x42, count: 32)), timeout: 5)
+            XCTFail("wrong pin accepted")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
         XCTAssertEqual(server.requests.count, before, "a pin mismatch sends nothing")
     }
 
     // MARK: Failure handling
 
     func testSilentServerHitsTheDeadlineAndCancellationIsPrompt() async throws {
-        let server = try await server { _ in .silence }; defer { server.stop() }
+        let server = try await server { _ in .silence }
+        defer { server.stop() }
         let endpoint = try endpoint(port: server.port)
-        do { _ = try await transport().exchange(query(), endpoint: endpoint, timeout: 0.6); XCTFail("answered") }
-        catch { XCTAssertEqual(error as? ResolverError, .timeout) }
+        do {
+            _ = try await transport().exchange(query(), endpoint: endpoint, timeout: 0.6)
+            XCTFail("answered")
+        } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
         let task = Task { try await self.transport().exchange(self.query(), endpoint: endpoint, timeout: 30) }
         try await Task.sleep(nanoseconds: 300_000_000)
-        let start = Date(); task.cancel()
-        do { _ = try await task.value; XCTFail("answered") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        let start = Date()
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("answered")
+        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 
     func testNothingListeningFailsWithoutWaitingForTheDeadline() async throws {
-        let server = try await server(); let port = server.port; server.stop()
+        let server = try await server()
+        let port = server.port
+        server.stop()
         try await Task.sleep(nanoseconds: 200_000_000)
         let start = Date()
-        do { _ = try await transport().exchange(query(), endpoint: try endpoint(port: port), timeout: 10); XCTFail("connected to nothing") }
-        catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        do {
+            _ = try await transport().exchange(query(), endpoint: try endpoint(port: port), timeout: 10)
+            XCTFail("connected to nothing")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 
@@ -351,10 +478,15 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         XCTAssertNoThrow(try ResolverEndpoint(kind: .https, host: dohName, url: url, bootstrapAddress: "2001:db8::7"))
         XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: dohName, url: url, bootstrapAddress: "bootstrap.example"), "a bootstrap must be numeric")
         XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: dohName, url: url, bootstrapAddress: ""))
-        XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: "192.0.2.1", url: URL(string: "https://192.0.2.1/dns-query")!, bootstrapAddress: "192.0.2.7"), "a numeric URL host needs no bootstrap")
-        XCTAssertThrowsError(try ResolverEndpoint(kind: .tls, host: "192.0.2.1", serverName: dohName, bootstrapAddress: "192.0.2.7"), "DoT carries the address as its host instead")
+        XCTAssertThrowsError(
+            try ResolverEndpoint(kind: .https, host: "192.0.2.1", url: URL(string: "https://192.0.2.1/dns-query")!, bootstrapAddress: "192.0.2.7"),
+            "a numeric URL host needs no bootstrap")
+        XCTAssertThrowsError(
+            try ResolverEndpoint(kind: .tls, host: "192.0.2.1", serverName: dohName, bootstrapAddress: "192.0.2.7"),
+            "DoT carries the address as its host instead")
         XCTAssertEqual(try ResolverEndpoint(kind: .https, host: dohName, url: url).bootstrapAddress, nil)
-        let decoded = try JSONDecoder().decode(ResolverEndpoint.self, from: JSONEncoder().encode(try ResolverEndpoint(kind: .https, host: dohName, url: url, bootstrapAddress: "192.0.2.7")))
+        let decoded = try JSONDecoder().decode(
+            ResolverEndpoint.self, from: JSONEncoder().encode(try ResolverEndpoint(kind: .https, host: dohName, url: url, bootstrapAddress: "192.0.2.7")))
         XCTAssertEqual(decoded.bootstrapAddress, "192.0.2.7")
     }
 }
@@ -363,15 +495,24 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
 /// process on loopback. Skipped when `node` is not installed.
 final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
     private func nodeURL() -> URL? {
-        for path in ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"] where FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
+        for path in ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"] where FileManager.default.isExecutableFile(atPath: path) {
+            return URL(fileURLWithPath: path)
+        }
         return nil
     }
     private func startNode() throws -> (Process, UInt16, FileHandle) {
         guard let node = nodeURL() else { throw XCTSkip("node is not installed") }
-        let fixtures = try XCTUnwrap(Bundle.module.url(forResource: "interop-doh-server", withExtension: "js", subdirectory: "Fixtures")).deletingLastPathComponent()
-        let process = Process(); process.executableURL = node
-        process.arguments = [fixtures.appendingPathComponent("interop-doh-server.js").path, fixtures.appendingPathComponent("test-leaf-key.pem").path, fixtures.appendingPathComponent("test-leaf.pem").path]
-        let pipe = Pipe(); process.standardOutput = pipe; process.standardError = FileHandle.nullDevice
+        let fixtures = try XCTUnwrap(Bundle.module.url(forResource: "interop-doh-server", withExtension: "js", subdirectory: "Fixtures"))
+            .deletingLastPathComponent()
+        let process = Process()
+        process.executableURL = node
+        process.arguments = [
+            fixtures.appendingPathComponent("interop-doh-server.js").path, fixtures.appendingPathComponent("test-leaf-key.pem").path,
+            fixtures.appendingPathComponent("test-leaf.pem").path
+        ]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
         try process.run()
         var text = ""
         let deadline = Date().addingTimeInterval(10)
@@ -379,7 +520,10 @@ final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
             let chunk = pipe.fileHandleForReading.availableData
             if chunk.isEmpty { Thread.sleep(forTimeInterval: 0.05) } else { text += String(decoding: chunk, as: UTF8.self) }
         }
-        guard text.hasPrefix("READY "), let port = UInt16(text.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines)) else { process.terminate(); throw XCTSkip("node server did not start: \(text)") }
+        guard text.hasPrefix("READY "), let port = UInt16(text.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            process.terminate()
+            throw XCTSkip("node server did not start: \(text)")
+        }
         return (process, port, pipe.fileHandleForReading)
     }
     private func seenRequests(_ handle: FileHandle) -> [[String: Any]] {
@@ -389,7 +533,8 @@ final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
     }
 
     func testClientInteroperatesWithNodeOverHTTP2AndHTTP11() async throws {
-        let (process, port, output) = try startNode(); defer { process.terminate() }
+        let (process, port, output) = try startNode()
+        defer { process.terminate() }
         let url = URL(string: "https://resolver.test:\(port)/dns-query")!
         let endpoint = try ResolverEndpoint(kind: .https, host: "resolver.test", port: port, url: url, bootstrapAddress: "127.0.0.1")
         let query = queryPacket(id: 0x3141)
@@ -400,12 +545,17 @@ final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
         }
         let seen = seenRequests(output)
         XCTAssertEqual(seen.count, 2)
-        XCTAssertEqual(seen.first?["httpVersion"] as? String, "2.0"); XCTAssertEqual(seen.first?["alpn"] as? String, "h2")
-        XCTAssertEqual(seen.last?["httpVersion"] as? String, "1.1"); XCTAssertEqual(seen.last?["alpn"] as? String, "http/1.1")
+        XCTAssertEqual(seen.first?["httpVersion"] as? String, "2.0")
+        XCTAssertEqual(seen.first?["alpn"] as? String, "h2")
+        XCTAssertEqual(seen.last?["httpVersion"] as? String, "1.1")
+        XCTAssertEqual(seen.last?["alpn"] as? String, "http/1.1")
         for request in seen {
-            XCTAssertEqual(request["sni"] as? String, "resolver.test"); XCTAssertEqual(request["method"] as? String, "POST")
-            XCTAssertEqual(request["authority"] as? String, "resolver.test:\(port)"); XCTAssertEqual(request["path"] as? String, "/dns-query")
-            XCTAssertEqual(request["contentType"] as? String, "application/dns-message"); XCTAssertEqual(request["bodyLength"] as? Int, query.count)
+            XCTAssertEqual(request["sni"] as? String, "resolver.test")
+            XCTAssertEqual(request["method"] as? String, "POST")
+            XCTAssertEqual(request["authority"] as? String, "resolver.test:\(port)")
+            XCTAssertEqual(request["path"] as? String, "/dns-query")
+            XCTAssertEqual(request["contentType"] as? String, "application/dns-message")
+            XCTAssertEqual(request["bodyLength"] as? Int, query.count)
         }
     }
 }

@@ -12,7 +12,9 @@ struct DoHRequestTarget: Equatable, Sendable {
     let pathAndQuery: String
 
     init(url: URL) throws {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https", let host = parts.host, !host.isEmpty else { throw ResolverError.invalidEndpoint }
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https", let host = parts.host, !host.isEmpty else {
+            throw ResolverError.invalidEndpoint
+        }
         let port = parts.port.map { $0 == 443 ? "" : ":\($0)" } ?? ""
         authority = host.lowercased() + port
         var path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
@@ -65,8 +67,10 @@ struct HTTP2Frame: Equatable {
 
     func encoded() -> [UInt8] {
         let length = payload.count
-        return [UInt8(length >> 16 & 0xff), UInt8(length >> 8 & 0xff), UInt8(length & 0xff), type, flags,
-                UInt8(stream >> 24 & 0x7f), UInt8(stream >> 16 & 0xff), UInt8(stream >> 8 & 0xff), UInt8(stream & 0xff)] + payload
+        return [
+            UInt8(length >> 16 & 0xff), UInt8(length >> 8 & 0xff), UInt8(length & 0xff), type, flags,
+            UInt8(stream >> 24 & 0x7f), UInt8(stream >> 16 & 0xff), UInt8(stream >> 8 & 0xff), UInt8(stream & 0xff)
+        ] + payload
     }
 }
 
@@ -157,10 +161,11 @@ struct HTTP2DoHConnection {
     /// Abandons an exchange: an unsent one is dropped, a started one is reset so the server stops working on it.
     mutating func cancel(tag: Int) -> Progress {
         var progress = Progress()
-        if let index = queued.firstIndex(where: { $0.tag == tag }) { queued.remove(at: index) }
-        else if let id = streams.first(where: { $0.value.tag == tag })?.key {
+        if let index = queued.firstIndex(where: { $0.tag == tag }) {
+            queued.remove(at: index)
+        } else if let id = streams.first(where: { $0.value.tag == tag })?.key {
             streams[id] = nil
-            progress.output += Data(HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: id, payload: [0, 0, 0, 8]).encoded())   // CANCEL
+            progress.output += Data(HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: id, payload: [0, 0, 0, 8]).encoded())  // CANCEL
         }
         try? flush(into: &progress)
         return progress
@@ -170,17 +175,20 @@ struct HTTP2DoHConnection {
         while let next = queued.first, !isDraining, streams.count < min(peerMaxConcurrent, Self.concurrencyCap), sendWindow >= next.query.count {
             queued.removeFirst()
             guard next.query.count <= peerStreamWindow else {
-                progress.completed.append(Outcome(tag: next.tag, result: .failure(Self.failure("request exceeds the server's stream window")), unprocessed: false)); continue
+                progress.completed.append(
+                    Outcome(tag: next.tag, result: .failure(Self.failure("request exceeds the server's stream window")), unprocessed: false))
+                continue
             }
-            let id = nextStream; nextStream += 2
+            let id = nextStream
+            nextStream += 2
             var block: [UInt8] = []
-            block += HPACKEncoder.indexed(3)                                                     // :method: POST
-            block += HPACKEncoder.indexed(7)                                                     // :scheme: https
-            block += HPACKEncoder.literal(nameIndex: 1, value: target.authority)                 // :authority
-            block += HPACKEncoder.literal(nameIndex: 4, value: target.pathAndQuery)              // :path
-            block += HPACKEncoder.literal(nameIndex: 19, value: "application/dns-message")       // accept
-            block += HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message")       // content-type
-            block += HPACKEncoder.literal(nameIndex: 28, value: String(next.query.count))        // content-length
+            block += HPACKEncoder.indexed(3)  // :method: POST
+            block += HPACKEncoder.indexed(7)  // :scheme: https
+            block += HPACKEncoder.literal(nameIndex: 1, value: target.authority)  // :authority
+            block += HPACKEncoder.literal(nameIndex: 4, value: target.pathAndQuery)  // :path
+            block += HPACKEncoder.literal(nameIndex: 19, value: "application/dns-message")  // accept
+            block += HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message")  // content-type
+            block += HPACKEncoder.literal(nameIndex: 28, value: String(next.query.count))  // content-length
             guard block.count <= 16_384 else { throw ResolverError.invalidEndpoint }
             progress.output += Data(HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders, stream: id, payload: block).encoded())
             progress.output += Data(HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: id, payload: Array(next.query)).encoded())
@@ -202,9 +210,12 @@ struct HTTP2DoHConnection {
     }
 
     private mutating func failAll(into progress: inout Progress, _ error: Error, unprocessed: Bool) {
-        for (_, stream) in streams.sorted(by: { $0.key < $1.key }) { progress.completed.append(Outcome(tag: stream.tag, result: .failure(error), unprocessed: unprocessed)) }
+        for (_, stream) in streams.sorted(by: { $0.key < $1.key }) {
+            progress.completed.append(Outcome(tag: stream.tag, result: .failure(error), unprocessed: unprocessed))
+        }
         for item in queued { progress.completed.append(Outcome(tag: item.tag, result: .failure(error), unprocessed: true)) }
-        streams.removeAll(); queued.removeAll()
+        streams.removeAll()
+        queued.removeAll()
     }
     /// Ends one exchange with an error and tells the server to forget it.
     private mutating func fail(_ id: UInt32, _ error: Error, into progress: inout Progress, reset: Bool = true) {
@@ -220,18 +231,27 @@ struct HTTP2DoHConnection {
             guard frame.type == HTTP2Frame.settings, frame.flags & HTTP2Frame.ack == 0 else { throw Self.failure("server did not start with SETTINGS") }
         }
         // While a header block is open, only CONTINUATION on the same stream may follow (section 4.3).
-        if let open = openBlock { guard frame.type == HTTP2Frame.continuation, frame.stream == open.stream else { throw Self.failure("header block interrupted") } }
+        if let open = openBlock {
+            guard frame.type == HTTP2Frame.continuation, frame.stream == open.stream else { throw Self.failure("header block interrupted") }
+        }
         switch frame.type {
         case HTTP2Frame.settings:
             guard frame.stream == 0 else { throw Self.failure("SETTINGS on a stream") }
-            if frame.flags & HTTP2Frame.ack != 0 { guard frame.payload.isEmpty else { throw Self.failure("SETTINGS acknowledgement with payload") }; return }
+            if frame.flags & HTTP2Frame.ack != 0 {
+                guard frame.payload.isEmpty else { throw Self.failure("SETTINGS acknowledgement with payload") }
+                return
+            }
             guard frame.payload.count % 6 == 0 else { throw Self.failure("malformed SETTINGS") }
             for offset in stride(from: 0, to: frame.payload.count, by: 6) {
                 let identifier = Int(frame.payload[offset]) << 8 | Int(frame.payload[offset + 1])
-                let value = UInt32(frame.payload[offset + 2]) << 24 | UInt32(frame.payload[offset + 3]) << 16 | UInt32(frame.payload[offset + 4]) << 8 | UInt32(frame.payload[offset + 5])
+                let value =
+                    UInt32(frame.payload[offset + 2]) << 24 | UInt32(frame.payload[offset + 3]) << 16 | UInt32(frame.payload[offset + 4]) << 8
+                    | UInt32(frame.payload[offset + 5])
                 switch identifier {
-                case 3: peerMaxConcurrent = Int(value)                                          // SETTINGS_MAX_CONCURRENT_STREAMS
-                case 4: guard value <= 0x7fff_ffff else { throw Self.failure("invalid initial window size") }; peerStreamWindow = Int(value)
+                case 3: peerMaxConcurrent = Int(value)  // SETTINGS_MAX_CONCURRENT_STREAMS
+                case 4:
+                    guard value <= 0x7fff_ffff else { throw Self.failure("invalid initial window size") }
+                    peerStreamWindow = Int(value)
                 default: break
                 }
             }
@@ -239,7 +259,9 @@ struct HTTP2DoHConnection {
             progress.output += Data(HTTP2Frame(type: HTTP2Frame.settings, flags: HTTP2Frame.ack, stream: 0, payload: []).encoded())
         case HTTP2Frame.ping:
             guard frame.stream == 0, frame.payload.count == 8 else { throw Self.failure("malformed PING") }
-            if frame.flags & HTTP2Frame.ack == 0 { progress.output += Data(HTTP2Frame(type: HTTP2Frame.ping, flags: HTTP2Frame.ack, stream: 0, payload: frame.payload).encoded()) }
+            if frame.flags & HTTP2Frame.ack == 0 {
+                progress.output += Data(HTTP2Frame(type: HTTP2Frame.ping, flags: HTTP2Frame.ack, stream: 0, payload: frame.payload).encoded())
+            }
         case HTTP2Frame.windowUpdate:
             guard frame.payload.count == 4 else { throw Self.failure("malformed WINDOW_UPDATE") }
             let increment = Int(frame.payload[0] & 0x7f) << 24 | Int(frame.payload[1]) << 16 | Int(frame.payload[2]) << 8 | Int(frame.payload[3])
@@ -267,7 +289,7 @@ struct HTTP2DoHConnection {
             guard frame.stream != 0, frame.payload.count == 4 else { throw Self.failure("malformed RST_STREAM") }
             let code = UInt32(frame.payload[0]) << 24 | UInt32(frame.payload[1]) << 16 | UInt32(frame.payload[2]) << 8 | UInt32(frame.payload[3])
             if let stream = streams.removeValue(forKey: frame.stream) {
-                progress.completed.append(Outcome(tag: stream.tag, result: .failure(Self.failure("stream reset (code \(code))")), unprocessed: code == 7))   // 7 = REFUSED_STREAM
+                progress.completed.append(Outcome(tag: stream.tag, result: .failure(Self.failure("stream reset (code \(code))")), unprocessed: code == 7))  // 7 = REFUSED_STREAM
             }
         case HTTP2Frame.pushPromise:
             throw Self.failure("unexpected PUSH_PROMISE")
@@ -275,24 +297,42 @@ struct HTTP2DoHConnection {
             guard opened(frame.stream) else { throw Self.failure("HEADERS on an unexpected stream") }
             var payload = frame.payload[...]
             var padding = 0
-            if frame.flags & HTTP2Frame.padded != 0 { guard let first = payload.first else { throw Self.failure("malformed HEADERS") }; padding = Int(first); payload = payload.dropFirst() }
-            if frame.flags & HTTP2Frame.priorityFlag != 0 { guard payload.count >= 5 else { throw Self.failure("malformed HEADERS") }; payload = payload.dropFirst(5) }
+            if frame.flags & HTTP2Frame.padded != 0 {
+                guard let first = payload.first else { throw Self.failure("malformed HEADERS") }
+                padding = Int(first)
+                payload = payload.dropFirst()
+            }
+            if frame.flags & HTTP2Frame.priorityFlag != 0 {
+                guard payload.count >= 5 else { throw Self.failure("malformed HEADERS") }
+                payload = payload.dropFirst(5)
+            }
             guard padding <= payload.count else { throw Self.failure("padding exceeds HEADERS payload") }
             let fragment = Array(payload.dropLast(padding))
             let endsStream = frame.flags & HTTP2Frame.endStream != 0
-            if frame.flags & HTTP2Frame.endHeaders != 0 { try completeHeaders(fragment, stream: frame.stream, endsStream: endsStream, into: &progress) }
-            else { openBlock = (frame.stream, fragment, endsStream) }
+            if frame.flags & HTTP2Frame.endHeaders != 0 {
+                try completeHeaders(fragment, stream: frame.stream, endsStream: endsStream, into: &progress)
+            } else {
+                openBlock = (frame.stream, fragment, endsStream)
+            }
         case HTTP2Frame.continuation:
             guard var open = openBlock, frame.stream == open.stream else { throw Self.failure("unexpected CONTINUATION") }
             open.fragment += frame.payload
             guard open.fragment.count <= 16_384 else { throw Self.failure("header block too large") }
-            if frame.flags & HTTP2Frame.endHeaders != 0 { openBlock = nil; try completeHeaders(open.fragment, stream: open.stream, endsStream: open.endsStream, into: &progress) }
-            else { openBlock = open }
+            if frame.flags & HTTP2Frame.endHeaders != 0 {
+                openBlock = nil
+                try completeHeaders(open.fragment, stream: open.stream, endsStream: open.endsStream, into: &progress)
+            } else {
+                openBlock = open
+            }
         case HTTP2Frame.data:
             guard opened(frame.stream) else { throw Self.failure("DATA on an unexpected stream") }
             var payload = frame.payload[...]
             var padding = 0
-            if frame.flags & HTTP2Frame.padded != 0 { guard let first = payload.first else { throw Self.failure("malformed DATA") }; padding = Int(first); payload = payload.dropFirst() }
+            if frame.flags & HTTP2Frame.padded != 0 {
+                guard let first = payload.first else { throw Self.failure("malformed DATA") }
+                padding = Int(first)
+                payload = payload.dropFirst()
+            }
             guard padding <= payload.count else { throw Self.failure("padding exceeds DATA payload") }
             let ends = frame.flags & HTTP2Frame.endStream != 0
             // Credit everything received (padding included) back to the server so the connection window never runs dry.
@@ -300,16 +340,24 @@ struct HTTP2DoHConnection {
                 let credit = UInt32(frame.payload.count)
                 let update = [UInt8(credit >> 24 & 0x7f), UInt8(credit >> 16 & 0xff), UInt8(credit >> 8 & 0xff), UInt8(credit & 0xff)]
                 progress.output += Data(HTTP2Frame(type: HTTP2Frame.windowUpdate, flags: 0, stream: 0, payload: update).encoded())
-                if !ends, streams[frame.stream] != nil { progress.output += Data(HTTP2Frame(type: HTTP2Frame.windowUpdate, flags: 0, stream: frame.stream, payload: update).encoded()) }
+                if !ends, streams[frame.stream] != nil {
+                    progress.output += Data(HTTP2Frame(type: HTTP2Frame.windowUpdate, flags: 0, stream: frame.stream, payload: update).encoded())
+                }
             }
-            guard var stream = streams[frame.stream] else { return }   // an exchange we abandoned
-            guard stream.finalHeaders else { fail(frame.stream, Self.failure("DATA before the response headers"), into: &progress); return }
+            guard var stream = streams[frame.stream] else { return }  // an exchange we abandoned
+            guard stream.finalHeaders else {
+                fail(frame.stream, Self.failure("DATA before the response headers"), into: &progress)
+                return
+            }
             stream.body.append(contentsOf: payload.dropLast(padding))
             streams[frame.stream] = stream
-            guard stream.body.count <= DoHResponseValidation.maximumBody else { fail(frame.stream, ResolverError.oversizedMessage, into: &progress); return }
+            guard stream.body.count <= DoHResponseValidation.maximumBody else {
+                fail(frame.stream, ResolverError.oversizedMessage, into: &progress)
+                return
+            }
             if ends { finish(frame.stream, into: &progress) }
         default:
-            break   // unknown frame types are ignored (section 4.1)
+            break  // unknown frame types are ignored (section 4.1)
         }
     }
 
@@ -320,37 +368,57 @@ struct HTTP2DoHConnection {
         guard var stream = streams[id] else { return }
         if stream.finalHeaders {
             // Trailers: decoded to keep the compression state, otherwise ignored.
-            guard endsStream else { fail(id, Self.failure("trailers without END_STREAM"), into: &progress); return }
-            finish(id, into: &progress); return
+            guard endsStream else {
+                fail(id, Self.failure("trailers without END_STREAM"), into: &progress)
+                return
+            }
+            finish(id, into: &progress)
+            return
         }
-        var parsedStatus: Int?, sawRegular = false
-        var type: String?, length: Int?
+        var parsedStatus: Int?
+        var sawRegular = false
+        var type: String?
+        var length: Int?
         for header in headers {
             if header.name.hasPrefix(":") {
-                guard !sawRegular, header.name == ":status", parsedStatus == nil, header.value.utf8.count == 3, let code = Int(header.value) else { fail(id, Self.failure("malformed pseudo-header"), into: &progress); return }
+                guard !sawRegular, header.name == ":status", parsedStatus == nil, header.value.utf8.count == 3, let code = Int(header.value) else {
+                    fail(id, Self.failure("malformed pseudo-header"), into: &progress)
+                    return
+                }
                 parsedStatus = code
             } else {
                 sawRegular = true
                 if header.name == "content-type", type == nil { type = header.value }
                 if header.name == "content-length" {
-                    guard let value = Int(header.value), value >= 0, length == nil || length == value else { fail(id, Self.failure("malformed content-length"), into: &progress); return }
+                    guard let value = Int(header.value), value >= 0, length == nil || length == value else {
+                        fail(id, Self.failure("malformed content-length"), into: &progress)
+                        return
+                    }
                     length = value
                 }
             }
         }
-        guard let code = parsedStatus else { fail(id, Self.failure("response without :status"), into: &progress); return }
+        guard let code = parsedStatus else {
+            fail(id, Self.failure("response without :status"), into: &progress)
+            return
+        }
         if (100...199).contains(code) {
             if endsStream { fail(id, Self.failure("informational response ended the stream"), into: &progress) }
             return
         }
-        stream.status = code; stream.contentType = type; stream.contentLength = length; stream.finalHeaders = true
+        stream.status = code
+        stream.contentType = type
+        stream.contentLength = length
+        stream.finalHeaders = true
         streams[id] = stream
         if endsStream { finish(id, into: &progress) }
     }
 
     private mutating func finish(_ id: UInt32, into progress: inout Progress) {
         guard let stream = streams.removeValue(forKey: id) else { return }
-        let result = Result { try DoHResponseValidation.body(status: stream.status, contentType: stream.contentType, contentLength: stream.contentLength, body: stream.body) }
+        let result = Result {
+            try DoHResponseValidation.body(status: stream.status, contentType: stream.contentType, contentLength: stream.contentLength, body: stream.body)
+        }
         progress.completed.append(Outcome(tag: stream.tag, result: result, unprocessed: false))
     }
 }
@@ -363,7 +431,10 @@ struct HTTP2DoHSession: DoHWireSession {
     private let query: Data
     private var finished = false
 
-    init(target: DoHRequestTarget, query: Data) { connection = HTTP2DoHConnection(target: target); self.query = query }
+    init(target: DoHRequestTarget, query: Data) {
+        connection = HTTP2DoHConnection(target: target)
+        self.query = query
+    }
 
     mutating func begin() throws -> Data { connection.begin() + (try connection.submit(tag: 0, query: query)).output }
 
@@ -372,7 +443,10 @@ struct HTTP2DoHSession: DoHWireSession {
         guard !finished else { return progress }
         let step = try connection.receive(data, endOfStream: endOfStream)
         progress.output = step.output
-        if let outcome = step.completed.first { finished = true; progress.response = try outcome.result.get() }
+        if let outcome = step.completed.first {
+            finished = true
+            progress.response = try outcome.result.get()
+        }
         return progress
     }
 }
@@ -394,11 +468,16 @@ struct HTTP1DoHSession: DoHWireSession {
     private let keepAlive: Bool
     static let maximumHead = 16_384
 
-    init(target: DoHRequestTarget, query: Data, keepAlive: Bool = false) { self.target = target; self.query = query; self.keepAlive = keepAlive }
+    init(target: DoHRequestTarget, query: Data, keepAlive: Bool = false) {
+        self.target = target
+        self.query = query
+        self.keepAlive = keepAlive
+    }
     private static func failure(_ text: String) -> ResolverError { .transport("HTTP/1.1 " + text) }
 
     mutating func begin() throws -> Data {
-        let head = "POST \(target.pathAndQuery) HTTP/1.1\r\nHost: \(target.authority)\r\nAccept: application/dns-message\r\nContent-Type: application/dns-message\r\nContent-Length: \(query.count)\r\n\(keepAlive ? "" : "Connection: close\r\n")\r\n"
+        let head =
+            "POST \(target.pathAndQuery) HTTP/1.1\r\nHost: \(target.authority)\r\nAccept: application/dns-message\r\nContent-Type: application/dns-message\r\nContent-Length: \(query.count)\r\n\(keepAlive ? "" : "Connection: close\r\n")\r\n"
         return Data(head.utf8) + query
     }
 
@@ -415,7 +494,8 @@ struct HTTP1DoHSession: DoHWireSession {
         if endOfStream {
             if case .untilClose = phase {
                 phase = .done
-                progress.response = try DoHResponseValidation.body(status: status, contentType: contentType, contentLength: nil, body: body); return progress
+                progress.response = try DoHResponseValidation.body(status: status, contentType: contentType, contentLength: nil, body: body)
+                return progress
             }
             throw Self.failure("connection closed before the response completed")
         }
@@ -442,36 +522,54 @@ struct HTTP1DoHSession: DoHWireSession {
             return true
         case .fixed(let remaining):
             let take = min(remaining, buffer.count)
-            body.append(contentsOf: buffer.prefix(take)); buffer.removeFirst(take)
-            if take == remaining { phase = .done; return false }
+            body.append(contentsOf: buffer.prefix(take))
+            buffer.removeFirst(take)
+            if take == remaining {
+                phase = .done
+                return false
+            }
             phase = .fixed(remaining - take)
             return false
         case .chunkSize:
-            guard let end = lineEnd() else { guard buffer.count <= 1024 else { throw Self.failure("chunk header too large") }; return false }
+            guard let end = lineEnd() else {
+                guard buffer.count <= 1024 else { throw Self.failure("chunk header too large") }
+                return false
+            }
             let line = String(decoding: buffer[0..<end], as: UTF8.self)
             buffer.removeFirst(end + 2)
             let digits = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
-            guard !digits.isEmpty, digits.count <= 8, digits.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 70) || ($0 >= 97 && $0 <= 102) }), let size = Int(digits, radix: 16) else { throw Self.failure("malformed chunk size") }
+            guard !digits.isEmpty, digits.count <= 8, digits.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 70) || ($0 >= 97 && $0 <= 102) }),
+                let size = Int(digits, radix: 16)
+            else { throw Self.failure("malformed chunk size") }
             guard body.count + size <= DoHResponseValidation.maximumBody else { throw ResolverError.oversizedMessage }
             phase = size == 0 ? .trailers : .chunkData(size)
             return true
         case .chunkData(let remaining):
             let take = min(remaining, buffer.count)
-            body.append(contentsOf: buffer.prefix(take)); buffer.removeFirst(take)
+            body.append(contentsOf: buffer.prefix(take))
+            buffer.removeFirst(take)
             phase = take == remaining ? .chunkDataEnd : .chunkData(remaining - take)
             return take == remaining
         case .chunkDataEnd:
             guard buffer.count >= 2 else { return false }
             guard buffer[0] == 13, buffer[1] == 10 else { throw Self.failure("chunk not terminated") }
-            buffer.removeFirst(2); phase = .chunkSize
+            buffer.removeFirst(2)
+            phase = .chunkSize
             return true
         case .trailers:
-            guard let end = lineEnd() else { guard buffer.count <= Self.maximumHead else { throw Self.failure("trailer too large") }; return false }
+            guard let end = lineEnd() else {
+                guard buffer.count <= Self.maximumHead else { throw Self.failure("trailer too large") }
+                return false
+            }
             buffer.removeFirst(end + 2)
-            if end == 0 { phase = .done; return false }
-            return true   // trailer fields are ignored
+            if end == 0 {
+                phase = .done
+                return false
+            }
+            return true  // trailer fields are ignored
         case .untilClose:
-            body.append(contentsOf: buffer); buffer.removeAll()
+            body.append(contentsOf: buffer)
+            buffer.removeAll()
             guard body.count <= DoHResponseValidation.maximumBody else { throw ResolverError.oversizedMessage }
             return false
         case .done:
@@ -481,7 +579,9 @@ struct HTTP1DoHSession: DoHWireSession {
 
     private func headEnd() -> Int? {
         guard buffer.count >= 4 else { return nil }
-        for index in 0...(buffer.count - 4) where buffer[index] == 13 && buffer[index + 1] == 10 && buffer[index + 2] == 13 && buffer[index + 3] == 10 { return index }
+        for index in 0...(buffer.count - 4) where buffer[index] == 13 && buffer[index + 1] == 10 && buffer[index + 2] == 13 && buffer[index + 3] == 10 {
+            return index
+        }
         return nil
     }
 
@@ -489,36 +589,56 @@ struct HTTP1DoHSession: DoHWireSession {
         let text = String(decoding: head, as: UTF8.self)
         let lines = text.components(separatedBy: "\r\n")
         let statusLine = lines[0].split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
-        guard statusLine.count >= 2, statusLine[0] == "HTTP/1.1" || statusLine[0] == "HTTP/1.0", statusLine[1].utf8.count == 3, let code = Int(statusLine[1]) else { throw Self.failure("malformed status line") }
-        var closing = statusLine[0] == "HTTP/1.0"   // HTTP/1.0 connections close unless the peer says otherwise; we do not rely on that
-        var lengths: [Int] = [], chunked = false, sawTransferEncoding = false, type: String?
+        guard statusLine.count >= 2, statusLine[0] == "HTTP/1.1" || statusLine[0] == "HTTP/1.0", statusLine[1].utf8.count == 3, let code = Int(statusLine[1])
+        else { throw Self.failure("malformed status line") }
+        var closing = statusLine[0] == "HTTP/1.0"  // HTTP/1.0 connections close unless the peer says otherwise; we do not rely on that
+        var lengths: [Int] = []
+        var chunked = false
+        var sawTransferEncoding = false
+        var type: String?
         for line in lines.dropFirst() {
-            guard let colon = line.firstIndex(of: ":"), colon != line.startIndex, !line.hasPrefix(" "), !line.hasPrefix("\t") else { throw Self.failure("malformed header field") }
+            guard let colon = line.firstIndex(of: ":"), colon != line.startIndex, !line.hasPrefix(" "), !line.hasPrefix("\t") else {
+                throw Self.failure("malformed header field")
+            }
             let name = line[..<colon].lowercased()
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             switch name {
             case "content-length":
-                guard !value.isEmpty, value.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), value.count <= 9, let length = Int(value) else { throw Self.failure("malformed content-length") }
+                guard !value.isEmpty, value.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), value.count <= 9, let length = Int(value) else {
+                    throw Self.failure("malformed content-length")
+                }
                 lengths.append(length)
             case "transfer-encoding":
                 sawTransferEncoding = true
                 guard value.lowercased() == "chunked" else { throw Self.failure("unsupported transfer coding") }
                 chunked = true
             case "content-type": if type == nil { type = value }
-            case "connection": if value.lowercased().split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == "close" }) { closing = true }
+            case "connection":
+                if value.lowercased().split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == "close" }) { closing = true }
             default: break
             }
         }
         // 1xx responses precede the final one and carry no body.
-        if (100...199).contains(code) { guard code != 101 else { throw Self.failure("unexpected protocol switch") }; phase = .head; return }
+        if (100...199).contains(code) {
+            guard code != 101 else { throw Self.failure("unexpected protocol switch") }
+            phase = .head
+            return
+        }
         guard Set(lengths).count <= 1 else { throw Self.failure("conflicting content-length") }
         guard !(sawTransferEncoding && !lengths.isEmpty) else { throw Self.failure("both content-length and transfer-encoding") }
-        status = code; contentType = type; contentLength = lengths.first; serverClosing = closing
-        if code == 204 || code == 304 { phase = .done }
-        else if chunked { phase = .chunkSize }
-        else if let length = lengths.first {
+        status = code
+        contentType = type
+        contentLength = lengths.first
+        serverClosing = closing
+        if code == 204 || code == 304 {
+            phase = .done
+        } else if chunked {
+            phase = .chunkSize
+        } else if let length = lengths.first {
             guard length <= DoHResponseValidation.maximumBody else { throw ResolverError.oversizedMessage }
             phase = length == 0 ? .done : .fixed(length)
-        } else { phase = .untilClose }
+        } else {
+            phase = .untilClose
+        }
     }
 }

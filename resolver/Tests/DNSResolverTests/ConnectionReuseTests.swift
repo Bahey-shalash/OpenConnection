@@ -7,7 +7,10 @@ import Network
 // cases over real TLS sockets on loopback (LocalDoHServer in BootstrapDoHTests.swift) that count handshakes.
 
 /// `XCTAssertEqual` whose first operand may be asynchronous.
-private func assertEqual<T: Equatable>(_ expression: @autoclosure () async throws -> T, _ expected: @autoclosure () -> T, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) async rethrows {
+private func assertEqual<T: Equatable>(
+    _ expression: @autoclosure () async throws -> T, _ expected: @autoclosure () -> T, _ message: String = "", file: StaticString = #filePath,
+    line: UInt = #line
+) async rethrows {
     let value = try await expression()
     XCTAssertEqual(value, expected(), message, file: file, line: line)
 }
@@ -18,17 +21,24 @@ final class HTTP2ConnectionTests: XCTestCase {
     private let target = try! DoHRequestTarget(url: URL(string: "https://resolver.test/dns-query")!)
     private let body = queryPacket(id: 0, response: true)
     private func settings(_ entries: [(UInt16, UInt32)] = [], ack: Bool = false) -> [UInt8] {
-        let payload = entries.flatMap { [UInt8($0.0 >> 8), UInt8($0.0 & 255), UInt8($0.1 >> 24), UInt8($0.1 >> 16 & 255), UInt8($0.1 >> 8 & 255), UInt8($0.1 & 255)] }
+        let payload = entries.flatMap {
+            [UInt8($0.0 >> 8), UInt8($0.0 & 255), UInt8($0.1 >> 24), UInt8($0.1 >> 16 & 255), UInt8($0.1 >> 8 & 255), UInt8($0.1 & 255)]
+        }
         return HTTP2Frame(type: HTTP2Frame.settings, flags: ack ? HTTP2Frame.ack : 0, stream: 0, payload: payload).encoded()
     }
     private func response(_ stream: UInt32, block: [UInt8]? = nil, body: Data? = nil) -> [UInt8] {
         let payload = body ?? self.body
-        let headers = block ?? (HPACKEncoder.literal(nameIndex: 8, value: "200") + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message") + HPACKEncoder.literal(nameIndex: 28, value: String(payload.count)))
-        return HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders, stream: stream, payload: headers).encoded() + HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(payload)).encoded()
+        let headers =
+            block
+            ?? (HPACKEncoder.literal(nameIndex: 8, value: "200") + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message")
+                + HPACKEncoder.literal(nameIndex: 28, value: String(payload.count)))
+        return HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders, stream: stream, payload: headers).encoded()
+            + HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(payload)).encoded()
     }
     /// Frames a client wrote, with the preface stripped when `preface` is set.
     private func frames(_ data: Data, preface: Bool = false) -> [HTTP2Frame] {
-        var buffer = HTTP2FrameBuffer(); buffer.append(preface ? data.dropFirst(24) : data)
+        var buffer = HTTP2FrameBuffer()
+        buffer.append(preface ? data.dropFirst(24) : data)
         var result: [HTTP2Frame] = []
         while let frame = try! buffer.next() { result.append(frame) }
         return result
@@ -37,7 +47,8 @@ final class HTTP2ConnectionTests: XCTestCase {
     private func connection() -> HTTP2DoHConnection { HTTP2DoHConnection(target: target) }
 
     func testStreamsAreOddAndIncreasingAndAnswersMayArriveOutOfOrder() throws {
-        var connection = connection(); _ = connection.begin()
+        var connection = connection()
+        _ = connection.begin()
         var out = Data()
         for tag in 0..<3 { out += try connection.submit(tag: tag, query: queryPacket(id: 0)).output }
         XCTAssertEqual(streamsOpened(out), [1, 3, 5], "all three are in flight at once, before the server's SETTINGS")
@@ -50,7 +61,8 @@ final class HTTP2ConnectionTests: XCTestCase {
     }
 
     func testReceivedDataIsCreditedBackToTheServerOnTheConnection() throws {
-        var connection = connection(); _ = connection.begin()
+        var connection = connection()
+        _ = connection.begin()
         _ = try connection.submit(tag: 0, query: queryPacket(id: 0))
         let progress = try connection.receive(Data(settings() + response(1)), endOfStream: false)
         let updates = frames(progress.output).filter { $0.type == HTTP2Frame.windowUpdate }
@@ -59,55 +71,69 @@ final class HTTP2ConnectionTests: XCTestCase {
     }
 
     func testServerConcurrencyLimitQueuesExchangesUntilAStreamFinishes() throws {
-        var connection = connection(); _ = connection.begin()
+        var connection = connection()
+        _ = connection.begin()
         var out = Data()
         _ = try connection.receive(Data(settings([(3, 2)])), endOfStream: false)
         for tag in 0..<5 { out += try connection.submit(tag: tag, query: queryPacket(id: 0)).output }
         XCTAssertEqual(streamsOpened(out), [1, 3], "only two streams may be open")
         XCTAssertEqual(connection.unsentTags, [2, 3, 4])
         let next = try connection.receive(Data(response(1)), endOfStream: false)
-        XCTAssertEqual(next.completed.map(\.tag), [0]); XCTAssertEqual(streamsOpened(next.output), [5], "a finished stream frees a slot at once")
+        XCTAssertEqual(next.completed.map(\.tag), [0])
+        XCTAssertEqual(streamsOpened(next.output), [5], "a finished stream frees a slot at once")
         XCTAssertEqual(connection.unsentTags, [3, 4])
     }
 
     func testConnectionSendWindowBlocksUntilWindowUpdate() throws {
-        var connection = connection(); _ = connection.begin()
-        let big = Data(repeating: 1, count: 16_384)   // the default connection window (65535) fits three of these
+        var connection = connection()
+        _ = connection.begin()
+        let big = Data(repeating: 1, count: 16_384)  // the default connection window (65535) fits three of these
         var out = Data()
         for tag in 0..<5 { out += try connection.submit(tag: tag, query: big).output }
         XCTAssertEqual(streamsOpened(out).count, 3)
         XCTAssertEqual(connection.unsentTags, [3, 4])
-        let update = HTTP2Frame(type: HTTP2Frame.windowUpdate, flags: 0, stream: 0, payload: [0, 0, 0x80, 0]).encoded()   // +32768
+        let update = HTTP2Frame(type: HTTP2Frame.windowUpdate, flags: 0, stream: 0, payload: [0, 0, 0x80, 0]).encoded()  // +32768
         let progress = try connection.receive(Data(settings() + update), endOfStream: false)
         XCTAssertEqual(streamsOpened(progress.output), [7, 9])
         XCTAssertTrue(connection.unsentTags.isEmpty)
     }
 
     func testGoAwayFailsOnlyUnprocessedStreamsAndLetsTheRestFinish() throws {
-        var connection = connection(); _ = connection.begin()
-        for tag in 0..<3 { _ = try connection.submit(tag: tag, query: queryPacket(id: 0)) }   // streams 1, 3, 5
+        var connection = connection()
+        _ = connection.begin()
+        for tag in 0..<3 { _ = try connection.submit(tag: tag, query: queryPacket(id: 0)) }  // streams 1, 3, 5
         let goAway = HTTP2Frame(type: HTTP2Frame.goAway, flags: 0, stream: 0, payload: [0, 0, 0, 3, 0, 0, 0, 0]).encoded()
         var progress = try connection.receive(Data(settings() + goAway), endOfStream: false)
-        XCTAssertEqual(progress.completed.map(\.tag), [2]); XCTAssertTrue(progress.completed[0].unprocessed, "stream 5 is above the last-stream ID")
+        XCTAssertEqual(progress.completed.map(\.tag), [2])
+        XCTAssertTrue(progress.completed[0].unprocessed, "stream 5 is above the last-stream ID")
         XCTAssertTrue(connection.isDraining)
         let late = try connection.submit(tag: 9, query: queryPacket(id: 0))
-        XCTAssertTrue(late.output.isEmpty && late.completed.isEmpty); XCTAssertEqual(connection.unsentTags, [9], "nothing new is started on a draining connection (the pool never offers one)")
+        XCTAssertTrue(late.output.isEmpty && late.completed.isEmpty)
+        XCTAssertEqual(connection.unsentTags, [9], "nothing new is started on a draining connection (the pool never offers one)")
         progress = try connection.receive(Data(response(1) + response(3)), endOfStream: false)
-        XCTAssertEqual(progress.completed.map(\.tag), [0, 1]); XCTAssertEqual(try progress.completed[0].result.get(), body)
+        XCTAssertEqual(progress.completed.map(\.tag), [0, 1])
+        XCTAssertEqual(try progress.completed[0].result.get(), body)
     }
 
     func testGoAwayWithErrorAndRefusedStreamAreMarkedForRetry() throws {
-        var connection = connection(); _ = connection.begin()
+        var connection = connection()
+        _ = connection.begin()
         for tag in 0..<2 { _ = try connection.submit(tag: tag, query: queryPacket(id: 0)) }
-        var progress = try connection.receive(Data(settings() + HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: 3, payload: [0, 0, 0, 7]).encoded()), endOfStream: false)
-        XCTAssertEqual(progress.completed.map(\.tag), [1]); XCTAssertTrue(progress.completed[0].unprocessed, "REFUSED_STREAM was never processed")
-        progress = try connection.receive(Data(HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: 1, payload: [0, 0, 0, 2]).encoded()), endOfStream: false)
+        var progress = try connection.receive(
+            Data(settings() + HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: 3, payload: [0, 0, 0, 7]).encoded()), endOfStream: false)
+        XCTAssertEqual(progress.completed.map(\.tag), [1])
+        XCTAssertTrue(progress.completed[0].unprocessed, "REFUSED_STREAM was never processed")
+        progress = try connection.receive(
+            Data(HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: 1, payload: [0, 0, 0, 2]).encoded()), endOfStream: false)
         XCTAssertFalse(progress.completed[0].unprocessed, "INTERNAL_ERROR may have been processed")
-        guard case .failure(let error) = progress.completed[0].result, case ResolverError.transport = error else { return XCTFail("a reset is a transport failure") }
+        guard case .failure(let error) = progress.completed[0].result, case ResolverError.transport = error else {
+            return XCTFail("a reset is a transport failure")
+        }
     }
 
     func testClosingTheConnectionFailsEverythingOutstanding() throws {
-        var connection = connection(); _ = connection.begin()
+        var connection = connection()
+        _ = connection.begin()
         _ = try connection.receive(Data(settings([(3, 1)])), endOfStream: false)
         for tag in 0..<2 { _ = try connection.submit(tag: tag, query: queryPacket(id: 0)) }
         let progress = try connection.receive(Data(), endOfStream: true)
@@ -117,25 +143,34 @@ final class HTTP2ConnectionTests: XCTestCase {
     }
 
     func testCancelResetsTheStreamAndALateAnswerIsIgnoredButKeepsHeaderCompressionInSync() throws {
-        var connection = connection(); _ = connection.begin()
-        for tag in 0..<2 { _ = try connection.submit(tag: tag, query: queryPacket(id: 0)) }   // streams 1 and 3
+        var connection = connection()
+        _ = connection.begin()
+        for tag in 0..<2 { _ = try connection.submit(tag: tag, query: queryPacket(id: 0)) }  // streams 1 and 3
         let cancel = connection.cancel(tag: 0)
         let reset = try XCTUnwrap(frames(cancel.output).first)
-        XCTAssertEqual(reset.type, HTTP2Frame.resetStream); XCTAssertEqual(reset.stream, 1)
+        XCTAssertEqual(reset.type, HTTP2Frame.resetStream)
+        XCTAssertEqual(reset.stream, 1)
         // The late answer for stream 1 inserts "x-seen: 1" into the HPACK dynamic table (index 62); the answer for stream 3
         // refers to it. If the abandoned block were skipped, decoding stream 3 would fail.
-        let late = response(1, block: HPACKEncoder.literal(nameIndex: 8, value: "200") + [0x40] + HPACKEncoder.string("x-seen") + HPACKEncoder.string("1") + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message"))
-        let live = response(3, block: HPACKEncoder.literal(nameIndex: 8, value: "200") + [0x80 | 62] + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message"))
+        let late = response(
+            1,
+            block: HPACKEncoder.literal(nameIndex: 8, value: "200") + [0x40] + HPACKEncoder.string("x-seen") + HPACKEncoder.string("1")
+                + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message"))
+        let live = response(
+            3, block: HPACKEncoder.literal(nameIndex: 8, value: "200") + [0x80 | 62] + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message"))
         let progress = try connection.receive(Data(settings() + late + live), endOfStream: false)
-        XCTAssertEqual(progress.completed.map(\.tag), [1]); XCTAssertEqual(try progress.completed[0].result.get(), body)
+        XCTAssertEqual(progress.completed.map(\.tag), [1])
+        XCTAssertEqual(try progress.completed[0].result.get(), body)
         XCTAssertFalse(frames(progress.output).contains { $0.type == HTTP2Frame.windowUpdate && $0.stream == 1 }, "no credit for a stream we reset")
     }
 
     func testFramesOnAStreamThatWasNeverOpenedAreProtocolErrors() throws {
-        var connection = connection(); _ = connection.begin()
+        var connection = connection()
+        _ = connection.begin()
         _ = try connection.submit(tag: 0, query: queryPacket(id: 0))
         XCTAssertThrowsError(try connection.receive(Data(settings() + response(5)), endOfStream: false))
-        var other = self.connection(); _ = other.begin()
+        var other = self.connection()
+        _ = other.begin()
         _ = try other.submit(tag: 0, query: queryPacket(id: 0))
         XCTAssertThrowsError(try other.receive(Data(settings() + response(2)), endOfStream: false), "server-initiated stream IDs are even")
     }
@@ -150,7 +185,8 @@ final class HTTP1KeepAliveTests: XCTestCase {
         Data("\(version) 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: \(body.count)\r\n\(extra)\r\n".utf8)
     }
     private func run(_ response: Data, endOfStream: Bool = false) throws -> DoHSessionProgress {
-        var session = HTTP1DoHSession(target: target, query: queryPacket(id: 0), keepAlive: true); _ = try session.begin()
+        var session = HTTP1DoHSession(target: target, query: queryPacket(id: 0), keepAlive: true)
+        _ = try session.begin()
         return try session.receive(response, endOfStream: endOfStream)
     }
 
@@ -168,10 +204,13 @@ final class HTTP1KeepAliveTests: XCTestCase {
         XCTAssertFalse(try run(head(version: "HTTP/1.0") + body).connectionReusable, "HTTP/1.0 is not relied on for persistence")
         XCTAssertFalse(try run(head() + body + Data("extra".utf8)).connectionReusable, "bytes after the response")
         XCTAssertFalse(try run(head() + body, endOfStream: true).connectionReusable, "the server hung up with its answer")
-        let chunked = Data("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nTransfer-Encoding: chunked\r\n\r\n\(String(body.count, radix: 16))\r\n".utf8) + body + Data("\r\n0\r\n\r\n".utf8)
+        let chunked =
+            Data("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nTransfer-Encoding: chunked\r\n\r\n\(String(body.count, radix: 16))\r\n".utf8)
+            + body + Data("\r\n0\r\n\r\n".utf8)
         XCTAssertTrue(try run(chunked).connectionReusable)
         let untilClose = try run(Data("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n\r\n".utf8) + body, endOfStream: true)
-        XCTAssertEqual(untilClose.response, body); XCTAssertFalse(untilClose.connectionReusable)
+        XCTAssertEqual(untilClose.response, body)
+        XCTAssertFalse(untilClose.connectionReusable)
     }
 }
 
@@ -181,7 +220,12 @@ final class HTTP1KeepAliveTests: XCTestCase {
 /// of HTTP/2 (parsed with the production frame buffer and HPACK decoder) or HTTP/1.1 on each of them.
 final class ScriptedNetwork: DoHLinkFactory, @unchecked Sendable {
     enum Reaction: Sendable { case answer, answerAfter(TimeInterval), silence, closeConnection, goAway(lastStream: UInt32), refuseStream }
-    struct Seen: Sendable { let link: Int; let stream: UInt32?; let head: String; let query: Data }
+    struct Seen: Sendable {
+        let link: Int
+        let stream: UInt32?
+        let head: String
+        let query: Data
+    }
     let applicationProtocol: String?
     /// Decides what the server does with request number `n` (counted from 1) on connection `link` (counted from 0).
     var react: @Sendable (_ link: Int, _ n: Int) -> Reaction = { _, _ in .answer }
@@ -195,19 +239,55 @@ final class ScriptedNetwork: DoHLinkFactory, @unchecked Sendable {
 
     func makeLink(endpoint: ResolverEndpoint, bootstrapAddress: String) throws -> any DoHLink {
         if refuseLinks { throw ResolverError.invalidEndpoint }
-        lock.lock(); defer { lock.unlock() }
-        let link = ScriptedLink(network: self, index: all.count); all.append(link)
+        lock.lock()
+        defer { lock.unlock() }
+        let link = ScriptedLink(network: self, index: all.count)
+        all.append(link)
         return link
     }
-    var linkCount: Int { lock.lock(); defer { lock.unlock() }; return all.count }
-    var links: [ScriptedLink] { lock.lock(); defer { lock.unlock() }; return all }
-    var seen: [Seen] { lock.lock(); defer { lock.unlock() }; return seenRequests }
-    var resetStreams: [UInt32] { lock.lock(); defer { lock.unlock() }; return resets }
+    var linkCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return all.count
+    }
+    var links: [ScriptedLink] {
+        lock.lock()
+        defer { lock.unlock() }
+        return all
+    }
+    var seen: [Seen] {
+        lock.lock()
+        defer { lock.unlock() }
+        return seenRequests
+    }
+    var resetStreams: [UInt32] {
+        lock.lock()
+        defer { lock.unlock() }
+        return resets
+    }
     /// Most requests the server had received and not yet answered at one moment.
-    var maximumInFlight: Int { lock.lock(); defer { lock.unlock() }; return openMax }
-    fileprivate func record(_ request: Seen) { lock.lock(); seenRequests.append(request); openNow += 1; openMax = max(openMax, openNow); lock.unlock() }
-    fileprivate func answered() { lock.lock(); openNow -= 1; lock.unlock() }
-    fileprivate func recordReset(_ stream: UInt32) { lock.lock(); resets.append(stream); lock.unlock() }
+    var maximumInFlight: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return openMax
+    }
+    fileprivate func record(_ request: Seen) {
+        lock.lock()
+        seenRequests.append(request)
+        openNow += 1
+        openMax = max(openMax, openNow)
+        lock.unlock()
+    }
+    fileprivate func answered() {
+        lock.lock()
+        openNow -= 1
+        lock.unlock()
+    }
+    fileprivate func recordReset(_ stream: UInt32) {
+        lock.lock()
+        resets.append(stream)
+        lock.unlock()
+    }
 }
 
 final class ScriptedLink: DoHLink, @unchecked Sendable {
@@ -222,33 +302,59 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
     private var pending: [UInt32: (headers: [String: String], body: Data)] = [:]
     private var requestNumber = 0
 
-    init(network: ScriptedNetwork, index: Int) { self.network = network; self.index = index }
-    var closedByClient: Bool { lock.lock(); defer { lock.unlock() }; return closed }
+    init(network: ScriptedNetwork, index: Int) {
+        self.network = network
+        self.index = index
+    }
+    var closedByClient: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed
+    }
 
     func start(queue: DispatchQueue, handler: @escaping @Sendable (DoHLinkEvent) -> Void) {
-        lock.lock(); self.queue = queue; self.handler = handler; lock.unlock()
-        if network.failToConnect { queue.async { handler(.failed(ResolverError.transport("scripted: connection refused"))) }; return }
+        lock.lock()
+        self.queue = queue
+        self.handler = handler
+        lock.unlock()
+        if network.failToConnect {
+            queue.async { handler(.failed(ResolverError.transport("scripted: connection refused"))) }
+            return
+        }
         http2 = network.applicationProtocol == "h2"
         queue.async { handler(.ready(applicationProtocol: self.network.applicationProtocol)) }
         if http2 { deliver(HTTP2Frame(type: HTTP2Frame.settings, flags: 0, stream: 0, payload: []).encoded(), after: 0) }
     }
     func send(_ data: Data, completion: @escaping @Sendable (Error?) -> Void) {
-        lock.lock(); let queue = self.queue; lock.unlock()
+        lock.lock()
+        let queue = self.queue
+        lock.unlock()
         feed(Array(data))
         queue?.async { completion(nil) }
     }
-    func close() { lock.lock(); closed = true; lock.unlock() }
+    func close() {
+        lock.lock()
+        closed = true
+        lock.unlock()
+    }
 
     /// The server closes the connection (as seen by the client: end of stream).
     func serverHangsUp() {
-        lock.lock(); let queue = self.queue, handler = self.handler; lock.unlock()
+        lock.lock()
+        let queue = self.queue
+        let handler = self.handler
+        lock.unlock()
         queue?.async { [self] in
             guard !hungUp, !closedByClient else { return }
-            hungUp = true; handler?(.data(Data(), endOfStream: true))
+            hungUp = true
+            handler?(.data(Data(), endOfStream: true))
         }
     }
     private func deliver(_ bytes: [UInt8], after delay: TimeInterval) {
-        lock.lock(); let queue = self.queue, handler = self.handler; lock.unlock()
+        lock.lock()
+        let queue = self.queue
+        let handler = self.handler
+        lock.unlock()
         queue?.asyncAfter(deadline: .now() + delay) { [self] in
             guard !hungUp, !closedByClient else { return }
             handler?(.data(Data(bytes), endOfStream: false))
@@ -256,9 +362,17 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
     }
 
     private func feed(_ incoming: [UInt8]) {
-        if !http2 { text += incoming; while consumeHTTP1() {}; return }
+        if !http2 {
+            text += incoming
+            while consumeHTTP1() {}
+            return
+        }
         var rest = incoming[...]
-        if preface.count < 24 { let take = min(24 - preface.count, rest.count); preface += rest.prefix(take); rest = rest.dropFirst(take) }
+        if preface.count < 24 {
+            let take = min(24 - preface.count, rest.count)
+            preface += rest.prefix(take)
+            rest = rest.dropFirst(take)
+        }
         frames.append(Data(rest))
         while let frame = try? frames.next() {
             switch frame.type {
@@ -268,18 +382,28 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
                 pending[frame.stream] = (headers, Data())
             case HTTP2Frame.data:
                 pending[frame.stream]?.body.append(contentsOf: frame.payload)
-                if frame.flags & HTTP2Frame.endStream != 0, let request = pending.removeValue(forKey: frame.stream) { handle(stream: frame.stream, head: request.headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n"), query: request.body) }
+                if frame.flags & HTTP2Frame.endStream != 0, let request = pending.removeValue(forKey: frame.stream) {
+                    handle(
+                        stream: frame.stream, head: request.headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n"),
+                        query: request.body)
+                }
             case HTTP2Frame.resetStream: network.recordReset(frame.stream)
             default: break
             }
         }
     }
     private func consumeHTTP1() -> Bool {
-        guard let end = (0..<max(0, text.count - 3)).first(where: { text[$0] == 13 && text[$0 + 1] == 10 && text[$0 + 2] == 13 && text[$0 + 3] == 10 }) else { return false }
+        guard let end = (0..<max(0, text.count - 3)).first(where: { text[$0] == 13 && text[$0 + 1] == 10 && text[$0 + 2] == 13 && text[$0 + 3] == 10 }) else {
+            return false
+        }
         let head = String(decoding: text[0..<end], as: UTF8.self)
-        let length = head.components(separatedBy: "\r\n").compactMap { line -> Int? in line.lowercased().hasPrefix("content-length:") ? Int(line.dropFirst(15).trimmingCharacters(in: .whitespaces)) : nil }.first ?? 0
+        let length =
+            head.components(separatedBy: "\r\n").compactMap { line -> Int? in
+                line.lowercased().hasPrefix("content-length:") ? Int(line.dropFirst(15).trimmingCharacters(in: .whitespaces)) : nil
+            }.first ?? 0
         guard text.count >= end + 4 + length else { return false }
-        let query = Data(text[(end + 4)..<(end + 4 + length)]); text.removeFirst(end + 4 + length)
+        let query = Data(text[(end + 4)..<(end + 4 + length)])
+        text.removeFirst(end + 4 + length)
         handle(stream: nil, head: head, query: query)
         return !text.isEmpty
     }
@@ -292,7 +416,9 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
         case .answer: respond(stream, answerBody, after: 0)
         case .answerAfter(let delay): respond(stream, answerBody, after: delay)
         case .silence: break
-        case .closeConnection: network.answered(); serverHangsUp()
+        case .closeConnection:
+            network.answered()
+            serverHangsUp()
         case .goAway(let last):
             network.answered()
             deliver(HTTP2Frame(type: HTTP2Frame.goAway, flags: 0, stream: 0, payload: [0, 0, 0, UInt8(last), 0, 0, 0, 0]).encoded(), after: 0)
@@ -304,12 +430,21 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
     private func respond(_ stream: UInt32?, _ body: Data, after delay: TimeInterval) {
         let bytes: [UInt8]
         if let stream {
-            let block = HPACKEncoder.literal(nameIndex: 8, value: "200") + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message") + HPACKEncoder.literal(nameIndex: 28, value: String(body.count))
-            bytes = HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders, stream: stream, payload: block).encoded() + HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(body)).encoded()
+            let block =
+                HPACKEncoder.literal(nameIndex: 8, value: "200") + HPACKEncoder.literal(nameIndex: 31, value: "application/dns-message")
+                + HPACKEncoder.literal(nameIndex: 28, value: String(body.count))
+            bytes =
+                HTTP2Frame(type: HTTP2Frame.headers, flags: HTTP2Frame.endHeaders, stream: stream, payload: block).encoded()
+                + HTTP2Frame(type: HTTP2Frame.data, flags: HTTP2Frame.endStream, stream: stream, payload: Array(body)).encoded()
         } else {
-            bytes = Array("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: \(body.count)\r\n\(network.closeAfterAnswer ? "Connection: close\r\n" : "")\r\n".utf8) + Array(body)
+            bytes =
+                Array(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: \(body.count)\r\n\(network.closeAfterAnswer ? "Connection: close\r\n" : "")\r\n"
+                        .utf8) + Array(body)
         }
-        lock.lock(); let queue = self.queue; lock.unlock()
+        lock.lock()
+        let queue = self.queue
+        lock.unlock()
         queue?.asyncAfter(deadline: .now() + delay) { [self] in
             network.answered()
             deliver(bytes, after: 0)
@@ -322,13 +457,21 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     private func endpoint(_ name: String = "resolver.test", pin: Data? = nil) throws -> ResolverEndpoint {
         try ResolverEndpoint(kind: .https, host: name, url: URL(string: "https://\(name)/dns-query"), spkiSHA256: pin, bootstrapAddress: "192.0.2.7")
     }
-    private func transport(_ network: ScriptedNetwork, idle: TimeInterval = 30) -> HTTPSDNSTransport { HTTPSDNSTransport(linkFactory: network, idleTimeout: idle) }
+    private func transport(_ network: ScriptedNetwork, idle: TimeInterval = 30) -> HTTPSDNSTransport {
+        HTTPSDNSTransport(linkFactory: network, idleTimeout: idle)
+    }
     private func ask(_ transport: HTTPSDNSTransport, id: UInt16, endpoint: ResolverEndpoint? = nil, timeout: TimeInterval = 5) async throws -> Data {
         try await transport.exchange(queryPacket(id: id), endpoint: try endpoint ?? self.endpoint(), timeout: timeout)
     }
     private func askAll(_ transport: HTTPSDNSTransport, count: Int, timeout: TimeInterval = 5) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for n in 0..<count { group.addTask { let id = UInt16(0x100 + n); let response = try await self.ask(transport, id: id, timeout: timeout); XCTAssertEqual(response, queryPacket(id: id, response: true)) } }
+            for n in 0..<count {
+                group.addTask {
+                    let id = UInt16(0x100 + n)
+                    let response = try await self.ask(transport, id: id, timeout: timeout)
+                    XCTAssertEqual(response, queryPacket(id: id, response: true))
+                }
+            }
             try await group.waitForAll()
         }
     }
@@ -337,7 +480,9 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     // MARK: HTTP/2
 
     func testSequentialQueriesOverHTTP2UseOneConnection() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "h2"); let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "h2")
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         for n in 0..<6 {
             let response = try await ask(transport, id: UInt16(n))
             XCTAssertEqual(response, queryPacket(id: UInt16(n), response: true), "the app-facing transaction ID is still restored per query")
@@ -350,7 +495,8 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testConcurrentQueriesOverHTTP2AreMultiplexedOnOneConnection() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
         network.react = { _, _ in .answerAfter(0.15) }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         try await askAll(transport, count: 8)
         XCTAssertEqual(network.linkCount, 1)
         XCTAssertEqual(network.maximumInFlight, 8, "all eight were outstanding together")
@@ -363,9 +509,10 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testClosedConnectionTriggersOneReconnectAndTheQuerySucceeds() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
         network.react = { link, n in link == 0 && n == 2 ? .closeConnection : .answer }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
-        let response = try await ask(transport, id: 2)   // reaches a connection the server has dropped
+        let response = try await ask(transport, id: 2)  // reaches a connection the server has dropped
         XCTAssertEqual(response, queryPacket(id: 2, response: true))
         XCTAssertEqual(network.linkCount, 2, "exactly one reconnect")
         XCTAssertEqual(network.seen.map(\.link), [0, 0, 1])
@@ -376,8 +523,9 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
 
     func testGoAwayMovesTheUnprocessedQueryToANewConnection() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
-        network.react = { link, n in link == 0 && n == 2 ? .goAway(lastStream: 1) : .answer }   // stream 3 was not processed
-        let transport = transport(network); defer { transport.closeConnections() }
+        network.react = { link, n in link == 0 && n == 2 ? .goAway(lastStream: 1) : .answer }  // stream 3 was not processed
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         try await assertEqual(try await ask(transport, id: 2), queryPacket(id: 2, response: true))
         XCTAssertEqual(network.linkCount, 2)
@@ -387,7 +535,8 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testRefusedStreamIsRepeatedOnce() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
         network.react = { _, n in n == 1 ? .refuseStream : .answer }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         try await assertEqual(try await ask(transport, id: 4), queryPacket(id: 4, response: true))
         XCTAssertEqual(network.seen.count, 2)
     }
@@ -395,24 +544,35 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testRetryIsLimitedToOneAndAFreshConnectionThatFailsIsNotRetried() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
         network.react = { link, n in link == 0 && n == 1 ? .answer : .closeConnection }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
-        do { _ = try await ask(transport, id: 2); XCTFail("answered") } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
+        do {
+            _ = try await ask(transport, id: 2)
+            XCTFail("answered")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
         XCTAssertEqual(network.linkCount, 2, "one retry, then the error is reported")
         XCTAssertEqual(network.seen.count, 3)
         // A connection that never delivered anything is not retried at all.
-        let broken = ScriptedNetwork(applicationProtocol: "h2"); broken.react = { _, _ in .closeConnection }
-        let second = self.transport(broken); defer { second.closeConnections() }
-        do { _ = try await ask(second, id: 1); XCTFail("answered") } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
+        let broken = ScriptedNetwork(applicationProtocol: "h2")
+        broken.react = { _, _ in .closeConnection }
+        let second = self.transport(broken)
+        defer { second.closeConnections() }
+        do {
+            _ = try await ask(second, id: 1)
+            XCTFail("answered")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
         XCTAssertEqual(broken.linkCount, 1)
     }
 
     func testIdleConnectionIsClosedAfterTheTimeoutAndAnActiveOneIsNot() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "h2"); let transport = transport(network, idle: 0.5); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "h2")
+        let transport = transport(network, idle: 0.5)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         try await settle(0.3)
         XCTAssertFalse(network.links[0].closedByClient, "still inside the idle window")
-        _ = try await ask(transport, id: 2)   // restarts the idle clock
+        _ = try await ask(transport, id: 2)  // restarts the idle clock
         try await settle(0.3)
         XCTAssertFalse(network.links[0].closedByClient, "the second query restarted the clock")
         XCTAssertEqual(network.linkCount, 1)
@@ -423,7 +583,9 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     }
 
     func testServerClosingAnIdleConnectionIsNoticedBeforeTheNextQuery() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "h2"); let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "h2")
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         network.links[0].serverHangsUp()
         try await settle(0.2)
@@ -435,8 +597,12 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testOneQueryTimingOutLeavesTheSharedConnectionInUse() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
         network.react = { _, n in n == 1 ? .silence : .answer }
-        let transport = transport(network); defer { transport.closeConnections() }
-        do { _ = try await ask(transport, id: 1, timeout: 0.4); XCTFail("answered") } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
+        do {
+            _ = try await ask(transport, id: 1, timeout: 0.4)
+            XCTFail("answered")
+        } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
         try await assertEqual(try await ask(transport, id: 2), queryPacket(id: 2, response: true))
         XCTAssertEqual(network.linkCount, 1, "the other streams' connection survives one query's deadline")
         XCTAssertEqual(network.resetStreams, [1], "the server was told to stop working on the abandoned stream")
@@ -445,17 +611,24 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testCancellationResetsOnlyThatStream() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
         network.react = { _, n in n == 1 ? .silence : .answer }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         let task = Task { try await self.ask(transport, id: 1, timeout: 30) }
         try await settle(0.3)
         task.cancel()
-        do { _ = try await task.value; XCTFail("answered") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        do {
+            _ = try await task.value
+            XCTFail("answered")
+        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
         try await assertEqual(try await ask(transport, id: 2), queryPacket(id: 2, response: true))
-        XCTAssertEqual(network.linkCount, 1); XCTAssertEqual(network.resetStreams, [1])
+        XCTAssertEqual(network.linkCount, 1)
+        XCTAssertEqual(network.resetStreams, [1])
     }
 
     func testEndpointsAreNeverSharedAcrossNamesOrPins() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "h2"); let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "h2")
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1, endpoint: try endpoint("one.test"))
         _ = try await ask(transport, id: 2, endpoint: try endpoint("one.test"))
         XCTAssertEqual(network.linkCount, 1)
@@ -468,11 +641,23 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     }
 
     func testFailureToConnectFailsEveryWaitingQueryWithoutReconnecting() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "h2"); network.failToConnect = true
-        let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "h2")
+        network.failToConnect = true
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         var failures = 0
         await withTaskGroup(of: Bool.self) { group in
-            for n in 0..<4 { group.addTask { do { _ = try await self.ask(transport, id: UInt16(n)); return false } catch { if case ResolverError.transport = error { return true }; return false } } }
+            for n in 0..<4 {
+                group.addTask {
+                    do {
+                        _ = try await self.ask(transport, id: UInt16(n))
+                        return false
+                    } catch {
+                        if case ResolverError.transport = error { return true }
+                        return false
+                    }
+                }
+            }
             for await failed in group where failed { failures += 1 }
         }
         XCTAssertEqual(failures, 4, "every waiting query learns the connect error")
@@ -480,15 +665,21 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     }
 
     func testLinkFactoryErrorReachesTheCaller() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "h2"); network.refuseLinks = true
+        let network = ScriptedNetwork(applicationProtocol: "h2")
+        network.refuseLinks = true
         let transport = transport(network)
-        do { _ = try await ask(transport, id: 1); XCTFail("answered") } catch { XCTAssertEqual(error as? ResolverError, .invalidEndpoint) }
+        do {
+            _ = try await ask(transport, id: 1)
+            XCTFail("answered")
+        } catch { XCTAssertEqual(error as? ResolverError, .invalidEndpoint) }
     }
 
     // MARK: HTTP/1.1
 
     func testSequentialQueriesOverHTTP11UseOneKeepAliveConnection() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "http/1.1"); let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "http/1.1")
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         for n in 0..<5 { try await assertEqual(try await ask(transport, id: UInt16(n)), queryPacket(id: UInt16(n), response: true)) }
         XCTAssertEqual(network.linkCount, 1)
         XCTAssertEqual(network.seen.count, 5)
@@ -498,7 +689,8 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testHTTP11OpensASecondConnectionOnlyWhileTheFirstIsBusyAndCapsAtFour() async throws {
         let network = ScriptedNetwork(applicationProtocol: "http/1.1")
         network.react = { _, _ in .answerAfter(0.1) }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         try await askAll(transport, count: 2)
         XCTAssertEqual(network.linkCount, 2, "two overlapping queries need two connections")
         for n in 0..<3 { _ = try await ask(transport, id: UInt16(n)) }
@@ -510,8 +702,10 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     }
 
     func testHTTP11ServerClosingAfterEachAnswerGetsANewConnectionPerQuery() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "http/1.1"); network.closeAfterAnswer = true
-        let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "http/1.1")
+        network.closeAfterAnswer = true
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         for n in 0..<4 { try await assertEqual(try await ask(transport, id: UInt16(n)), queryPacket(id: UInt16(n), response: true)) }
         XCTAssertEqual(network.linkCount, 4, "`Connection: close` is honoured")
         XCTAssertEqual(network.seen.count, 4, "and nothing is repeated")
@@ -520,14 +714,18 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
     func testHTTP11StaleConnectionIsRetriedOnceOnAFreshOne() async throws {
         let network = ScriptedNetwork(applicationProtocol: "http/1.1")
         network.react = { link, n in link == 0 && n == 2 ? .closeConnection : .answer }
-        let transport = transport(network); defer { transport.closeConnections() }
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         try await assertEqual(try await ask(transport, id: 2), queryPacket(id: 2, response: true))
-        XCTAssertEqual(network.linkCount, 2); XCTAssertEqual(network.seen.map(\.link), [0, 0, 1])
+        XCTAssertEqual(network.linkCount, 2)
+        XCTAssertEqual(network.seen.map(\.link), [0, 0, 1])
     }
 
     func testHTTP11IdleTimeoutAndCancellationCloseTheConnection() async throws {
-        let network = ScriptedNetwork(applicationProtocol: "http/1.1"); let transport = transport(network, idle: 0.3); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: "http/1.1")
+        let transport = transport(network, idle: 0.3)
+        defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         try await settle(0.8)
         XCTAssertTrue(network.links[0].closedByClient)
@@ -535,15 +733,21 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         let task = Task { try await self.ask(transport, id: 2, timeout: 30) }
         try await settle(0.3)
         task.cancel()
-        do { _ = try await task.value; XCTFail("answered") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        do {
+            _ = try await task.value
+            XCTFail("answered")
+        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
         try await settle(0.1)
         XCTAssertTrue(network.links[1].closedByClient, "an HTTP/1.1 connection with an abandoned request cannot be reused")
     }
 
     func testNoALPNResultMeansHTTP11() async throws {
-        let network = ScriptedNetwork(applicationProtocol: nil); let transport = transport(network); defer { transport.closeConnections() }
+        let network = ScriptedNetwork(applicationProtocol: nil)
+        let transport = transport(network)
+        defer { transport.closeConnections() }
         for n in 0..<3 { _ = try await ask(transport, id: UInt16(n)) }
-        XCTAssertEqual(network.linkCount, 1); XCTAssertTrue(network.seen.allSatisfy { $0.stream == nil })
+        XCTAssertEqual(network.linkCount, 1)
+        XCTAssertTrue(network.seen.allSatisfy { $0.stream == nil })
     }
 }
 
@@ -557,35 +761,71 @@ private final class CountingURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        Self.lock.lock(); Self.requests += 1; let number = Self.requests; Self.urls.append(request.url?.absoluteString ?? ""); let handler = Self.handler; Self.lock.unlock()
+        Self.lock.lock()
+        Self.requests += 1
+        let number = Self.requests
+        Self.urls.append(request.url?.absoluteString ?? "")
+        let handler = Self.handler
+        Self.lock.unlock()
         do {
             let reply = try handler!(number)
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/dns-message", "Content-Length": String(reply.count)])!
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/dns-message", "Content-Length": String(reply.count)])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: reply)
             client?.urlProtocolDidFinishLoading(self)
         } catch { client?.urlProtocol(self, didFailWithError: error) }
     }
     override func stopLoading() {}
-    static func reset(_ handler: @escaping (Int) throws -> Data) { lock.lock(); self.handler = handler; requests = 0; urls = []; lock.unlock() }
+    static func reset(_ handler: @escaping (Int) throws -> Data) {
+        lock.lock()
+        self.handler = handler
+        requests = 0
+        urls = []
+        lock.unlock()
+    }
 }
 private final class Counter: @unchecked Sendable {
-    private let lock = NSLock(); private var value = 0
-    func next() -> Int { lock.lock(); defer { lock.unlock() }; value += 1; return value }
-    var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        value += 1
+        return value
+    }
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
 }
 
 final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
-    private func endpoint(_ name: String = "resolver.test") throws -> ResolverEndpoint { try ResolverEndpoint(kind: .https, host: name, url: URL(string: "https://\(name)/dns-query")) }
+    private func endpoint(_ name: String = "resolver.test") throws -> ResolverEndpoint {
+        try ResolverEndpoint(kind: .https, host: name, url: URL(string: "https://\(name)/dns-query"))
+    }
     private func transport(sessions: Counter, idle: TimeInterval = 30) -> HTTPSDNSTransport {
-        HTTPSDNSTransport(configurationForTesting: { _ = sessions.next(); let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [CountingURLProtocol.self]; return config }, idleTimeout: idle)
+        HTTPSDNSTransport(
+            configurationForTesting: {
+                _ = sessions.next()
+                let config = URLSessionConfiguration.ephemeral
+                config.protocolClasses = [CountingURLProtocol.self]
+                return config
+            }, idleTimeout: idle)
     }
     private let answer: (Int) throws -> Data = { _ in queryPacket(id: 0, response: true) }
 
     func testSequentialAndConcurrentQueriesShareOneSession() async throws {
         CountingURLProtocol.reset(answer)
-        let sessions = Counter(); let transport = transport(sessions: sessions); defer { transport.closeConnections() }
-        for n in 0..<5 { try await assertEqual(try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: try endpoint(), timeout: 5), queryPacket(id: UInt16(n), response: true)) }
+        let sessions = Counter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
+        for n in 0..<5 {
+            try await assertEqual(
+                try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: try endpoint(), timeout: 5), queryPacket(id: UInt16(n), response: true))
+        }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for n in 0..<6 { group.addTask { _ = try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: try self.endpoint(), timeout: 5) } }
             try await group.waitForAll()
@@ -596,7 +836,9 @@ final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
 
     func testEachResolverEndpointGetsItsOwnSession() async throws {
         CountingURLProtocol.reset(answer)
-        let sessions = Counter(); let transport = transport(sessions: sessions); defer { transport.closeConnections() }
+        let sessions = Counter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint("one.test"), timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint("two.test"), timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint("one.test"), timeout: 5)
@@ -604,29 +846,48 @@ final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
     }
 
     func testLostConnectionOnAReusedSessionIsRepeatedOnceOnANewSession() async throws {
-        CountingURLProtocol.reset { number in if number == 2 { throw URLError(.networkConnectionLost) }; return queryPacket(id: 0, response: true) }
-        let sessions = Counter(); let transport = transport(sessions: sessions); defer { transport.closeConnections() }
+        CountingURLProtocol.reset { number in
+            if number == 2 { throw URLError(.networkConnectionLost) }
+            return queryPacket(id: 0, response: true)
+        }
+        let sessions = Counter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
         _ = try await transport.exchange(queryPacket(id: 1), endpoint: try endpoint(), timeout: 5)
         try await assertEqual(try await transport.exchange(queryPacket(id: 2), endpoint: try endpoint(), timeout: 5), queryPacket(id: 2, response: true))
-        XCTAssertEqual(sessions.count, 2, "the stale session was replaced"); XCTAssertEqual(CountingURLProtocol.requests, 3)
+        XCTAssertEqual(sessions.count, 2, "the stale session was replaced")
+        XCTAssertEqual(CountingURLProtocol.requests, 3)
         _ = try await transport.exchange(queryPacket(id: 3), endpoint: try endpoint(), timeout: 5)
         XCTAssertEqual(sessions.count, 2)
     }
 
     func testRetryIsLimitedToOneAndNeverHappensOnABrandNewSession() async throws {
         CountingURLProtocol.reset { _ in throw URLError(.networkConnectionLost) }
-        let sessions = Counter(); let transport = transport(sessions: sessions); defer { transport.closeConnections() }
-        do { _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5); XCTFail("answered") } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
+        let sessions = Counter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
+        do {
+            _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
+            XCTFail("answered")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
         XCTAssertEqual(CountingURLProtocol.requests, 1, "a new connection that fails is a real failure")
-        CountingURLProtocol.reset { number in if number == 1 { return queryPacket(id: 0, response: true) }; throw URLError(.networkConnectionLost) }
+        CountingURLProtocol.reset { number in
+            if number == 1 { return queryPacket(id: 0, response: true) }
+            throw URLError(.networkConnectionLost)
+        }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint("other.test"), timeout: 5)
-        do { _ = try await transport.exchange(queryPacket(), endpoint: try endpoint("other.test"), timeout: 5); XCTFail("answered") } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
+        do {
+            _ = try await transport.exchange(queryPacket(), endpoint: try endpoint("other.test"), timeout: 5)
+            XCTFail("answered")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("\(error)") } }
         XCTAssertEqual(CountingURLProtocol.requests, 3, "first query, the failed reuse, and exactly one repeat")
     }
 
     func testIdleSessionIsClosedAndReplaced() async throws {
         CountingURLProtocol.reset(answer)
-        let sessions = Counter(); let transport = transport(sessions: sessions, idle: 0.3); defer { transport.closeConnections() }
+        let sessions = Counter()
+        let transport = transport(sessions: sessions, idle: 0.3)
+        defer { transport.closeConnections() }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         XCTAssertEqual(sessions.count, 1)
@@ -636,9 +897,17 @@ final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
     }
 
     func testTimeoutOfOneQueryDoesNotDisturbTheSession() async throws {
-        CountingURLProtocol.reset { number in if number == 1 { Thread.sleep(forTimeInterval: 1.5) }; return queryPacket(id: 0, response: true) }
-        let sessions = Counter(); let transport = transport(sessions: sessions); defer { transport.closeConnections() }
-        do { _ = try await transport.exchange(queryPacket(id: 1), endpoint: try endpoint(), timeout: 0.4); XCTFail("answered") } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
+        CountingURLProtocol.reset { number in
+            if number == 1 { Thread.sleep(forTimeInterval: 1.5) }
+            return queryPacket(id: 0, response: true)
+        }
+        let sessions = Counter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
+        do {
+            _ = try await transport.exchange(queryPacket(id: 1), endpoint: try endpoint(), timeout: 0.4)
+            XCTFail("answered")
+        } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
         try await assertEqual(try await transport.exchange(queryPacket(id: 2), endpoint: try endpoint(), timeout: 5), queryPacket(id: 2, response: true))
         XCTAssertEqual(sessions.count, 1)
     }
@@ -649,7 +918,8 @@ final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
 final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
     private let dohName = "resolver.test"
     private func endpoint(port: UInt16, pin: Data? = nil) throws -> ResolverEndpoint {
-        try ResolverEndpoint(kind: .https, host: dohName, port: port, url: URL(string: "https://\(dohName):\(port)/dns-query"), spkiSHA256: pin, bootstrapAddress: "127.0.0.1")
+        try ResolverEndpoint(
+            kind: .https, host: dohName, port: port, url: URL(string: "https://\(dohName):\(port)/dns-query"), spkiSHA256: pin, bootstrapAddress: "127.0.0.1")
     }
     private func server(alpn: [String] = ["h2", "http/1.1"], keepAlive: Bool = false) async throws -> LocalDoHServer {
         let server = try LocalDoHServer(identity: try TestPKI.identity(), alpn: alpn, keepAliveHTTP1: keepAlive) { request in
@@ -658,19 +928,31 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
         try await server.start()
         return server
     }
-    private func transport(idle: TimeInterval = 30) throws -> HTTPSDNSTransport { HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, idleTimeout: idle) }
+    private func transport(idle: TimeInterval = 30) throws -> HTTPSDNSTransport {
+        HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, idleTimeout: idle)
+    }
     private func burst(_ transport: HTTPSDNSTransport, _ endpoint: ResolverEndpoint, count: Int) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for n in 0..<count { group.addTask { let response = try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5); XCTAssertEqual(response, queryPacket(id: UInt16(n), response: true)) } }
+            for n in 0..<count {
+                group.addTask {
+                    let response = try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5)
+                    XCTAssertEqual(response, queryPacket(id: UInt16(n), response: true))
+                }
+            }
             try await group.waitForAll()
         }
     }
 
     func testSequentialAndConcurrentHTTP2QueriesUseOneTLSHandshake() async throws {
-        let server = try await server(); defer { server.stop() }
-        let transport = try transport(); defer { transport.closeConnections() }
+        let server = try await server()
+        defer { server.stop() }
+        let transport = try transport()
+        defer { transport.closeConnections() }
         let endpoint = try endpoint(port: server.port)
-        for n in 0..<5 { try await assertEqual(try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5), queryPacket(id: UInt16(n), response: true)) }
+        for n in 0..<5 {
+            try await assertEqual(
+                try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5), queryPacket(id: UInt16(n), response: true))
+        }
         try await burst(transport, endpoint, count: 6)
         XCTAssertEqual(server.requests.count, 11)
         XCTAssertEqual(server.handshakeCount, 1, "eleven queries, one connection")
@@ -678,10 +960,15 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
     }
 
     func testHTTP11KeepAliveServerSeesOneHandshakeForSequentialQueries() async throws {
-        let server = try await server(alpn: ["http/1.1"], keepAlive: true); defer { server.stop() }
-        let transport = try transport(); defer { transport.closeConnections() }
+        let server = try await server(alpn: ["http/1.1"], keepAlive: true)
+        defer { server.stop() }
+        let transport = try transport()
+        defer { transport.closeConnections() }
         let endpoint = try endpoint(port: server.port)
-        for n in 0..<5 { try await assertEqual(try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5), queryPacket(id: UInt16(n), response: true)) }
+        for n in 0..<5 {
+            try await assertEqual(
+                try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5), queryPacket(id: UInt16(n), response: true))
+        }
         XCTAssertEqual(server.handshakeCount, 1)
         try await burst(transport, endpoint, count: 8)
         XCTAssertLessThanOrEqual(server.handshakeCount, 4, "the pool never opens more than four")
@@ -691,16 +978,23 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
     }
 
     func testHTTP11ServerThatClosesAfterEachAnswerStillWorks() async throws {
-        let server = try await server(alpn: ["http/1.1"]); defer { server.stop() }
-        let transport = try transport(); defer { transport.closeConnections() }
+        let server = try await server(alpn: ["http/1.1"])
+        defer { server.stop() }
+        let transport = try transport()
+        defer { transport.closeConnections() }
         let endpoint = try endpoint(port: server.port)
-        for n in 0..<3 { try await assertEqual(try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5), queryPacket(id: UInt16(n), response: true)) }
+        for n in 0..<3 {
+            try await assertEqual(
+                try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5), queryPacket(id: UInt16(n), response: true))
+        }
         XCTAssertEqual(server.handshakeCount, 3)
     }
 
     func testIdleTimeoutClosesTheRealConnection() async throws {
-        let server = try await server(); defer { server.stop() }
-        let transport = try transport(idle: 0.4); defer { transport.closeConnections() }
+        let server = try await server()
+        defer { server.stop() }
+        let transport = try transport(idle: 0.4)
+        defer { transport.closeConnections() }
         let endpoint = try endpoint(port: server.port)
         _ = try await transport.exchange(queryPacket(), endpoint: endpoint, timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: endpoint, timeout: 5)
@@ -711,21 +1005,28 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
     }
 
     func testAuthenticationStaysStrictOnEveryNewConnection() async throws {
-        let server = try await server(); defer { server.stop() }
-        let transport = try transport(); defer { transport.closeConnections() }
+        let server = try await server()
+        defer { server.stop() }
+        let transport = try transport()
+        defer { transport.closeConnections() }
         let good = try endpoint(port: server.port, pin: try TestPKI.leafSPKIHash())
         _ = try await transport.exchange(queryPacket(), endpoint: good, timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: good, timeout: 5)
         let before = server.requests.count
         // Same server, same name, but a pin the certificate does not match: the pinned connection above is not reused for it.
         let wrong = try endpoint(port: server.port, pin: Data(repeating: 0x42, count: 32))
-        do { _ = try await transport.exchange(queryPacket(), endpoint: wrong, timeout: 5); XCTFail("wrong pin accepted") }
-        catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        do {
+            _ = try await transport.exchange(queryPacket(), endpoint: wrong, timeout: 5)
+            XCTFail("wrong pin accepted")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
         XCTAssertEqual(server.requests.count, before, "no DNS bytes went over a connection that failed the pin")
         // And a name the certificate does not cover is rejected on its own connection too.
-        let other = try ResolverEndpoint(kind: .https, host: "other.test", port: server.port, url: URL(string: "https://other.test:\(server.port)/dns-query"), bootstrapAddress: "127.0.0.1")
-        do { _ = try await transport.exchange(queryPacket(), endpoint: other, timeout: 5); XCTFail("accepted a certificate for another name") }
-        catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
+        let other = try ResolverEndpoint(
+            kind: .https, host: "other.test", port: server.port, url: URL(string: "https://other.test:\(server.port)/dns-query"), bootstrapAddress: "127.0.0.1")
+        do {
+            _ = try await transport.exchange(queryPacket(), endpoint: other, timeout: 5)
+            XCTFail("accepted a certificate for another name")
+        } catch { guard case ResolverError.transport = error else { return XCTFail("unexpected \(error)") } }
         XCTAssertEqual(server.requests.count, before)
     }
 }

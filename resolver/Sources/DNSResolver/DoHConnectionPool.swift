@@ -29,7 +29,12 @@ protocol DoHLinkFactory: Sendable {
 
 extension ResolverEndpoint {
     /// Everything that decides how a connection is made and authenticated; connections are shared only between equal keys.
-    var connectionKey: String { [kind.rawValue, host, String(port), url?.absoluteString ?? "", bootstrapAddress ?? "", spkiSHA256.map { $0.map { String(format: "%02x", $0) }.joined() } ?? ""].joined(separator: "|") }
+    var connectionKey: String {
+        [
+            kind.rawValue, host, String(port), url?.absoluteString ?? "", bootstrapAddress ?? "",
+            spkiSHA256.map { $0.map { String(format: "%02x", $0) }.joined() } ?? ""
+        ].joined(separator: "|")
+    }
 }
 
 final class DoHConnectionPool: @unchecked Sendable {
@@ -41,7 +46,10 @@ final class DoHConnectionPool: @unchecked Sendable {
     private var endpoints: [String: DoHEndpointState] = [:]
     private var nextTag = 0
 
-    init(factory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout) { self.factory = factory; self.idleTimeout = idleTimeout }
+    init(factory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout) {
+        self.factory = factory
+        self.idleTimeout = idleTimeout
+    }
 
     /// One DoH exchange (`query` has wire ID zero). `timeout` bounds the whole call including a retry.
     func exchange(_ query: Data, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget, timeout: TimeInterval) async throws -> Data {
@@ -50,7 +58,9 @@ final class DoHConnectionPool: @unchecked Sendable {
             try await withCheckedThrowingContinuation { next in
                 queue.async { self.begin(request, next, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target, timeout: timeout) }
             }
-        } onCancel: { queue.async { self.abort(request, CancellationError()) } }
+        } onCancel: {
+            queue.async { self.abort(request, CancellationError()) }
+        }
     }
 
     /// Closes every connection and fails everything waiting. For tests and orderly shutdown.
@@ -58,22 +68,31 @@ final class DoHConnectionPool: @unchecked Sendable {
         queue.sync {
             for state in endpoints.values {
                 for connection in state.connections { connection.close() }
-                let waiting = state.waiters; state.waiters = []
+                let waiting = state.waiters
+                state.waiters = []
                 for request in waiting { request.finish(.failure(CancellationError())) }
             }
             endpoints.removeAll()
         }
     }
 
-    private func begin(_ request: DoHPooledRequest, _ next: CheckedContinuation<Data, Error>, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget, timeout: TimeInterval) {
-        if let outcome = request.outcome { next.resume(with: outcome); return }
+    private func begin(
+        _ request: DoHPooledRequest, _ next: CheckedContinuation<Data, Error>, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget,
+        timeout: TimeInterval
+    ) {
+        if let outcome = request.outcome {
+            next.resume(with: outcome)
+            return
+        }
         request.continuation = next
-        request.tag = nextTag; nextTag += 1
+        request.tag = nextTag
+        nextTag += 1
         let key = endpoint.connectionKey
         let state = endpoints[key] ?? DoHEndpointState(key: key, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target)
         endpoints[key] = state
         request.state = state
-        let expiry = DispatchWorkItem { [weak self] in self?.abort(request, ResolverError.timeout) }; request.timer = expiry
+        let expiry = DispatchWorkItem { [weak self] in self?.abort(request, ResolverError.timeout) }
+        request.timer = expiry
         queue.asyncAfter(deadline: .now() + timeout, execute: expiry)
         state.waiters.append(request)
         pump(state)
@@ -85,8 +104,9 @@ final class DoHConnectionPool: @unchecked Sendable {
         let connection = request.connection
         request.finish(.failure(error))
         guard let state = request.state else { return }
-        if let connection { connection.abandon(request) }
-        else {
+        if let connection {
+            connection.abandon(request)
+        } else {
             state.waiters.removeAll { $0 === request }
             // Nobody waits any more for a connection that is still being made: stop making it.
             if state.waiters.isEmpty { for connection in state.connections where connection.isConnecting { connection.close() } }
@@ -102,11 +122,14 @@ final class DoHConnectionPool: @unchecked Sendable {
         }
         if !state.waiters.isEmpty {
             func live() -> [DoHPooledConnection] { state.connections.filter(\.isUsable) }
-            if live().isEmpty { open(state) }
-            else {
+            if live().isEmpty {
+                open(state)
+            } else {
                 // Only HTTP/1.1 needs more connections; an HTTP/2 connection takes every request. While the protocol of a
                 // connection being made is unknown, wait for its handshake.
-                while !state.growthBlocked, live().contains(where: \.isHTTP1), live().count < Self.maximumHTTP1Connections, live().filter(\.isConnecting).count < state.waiters.count { open(state) }
+                while !state.growthBlocked, live().contains(where: \.isHTTP1), live().count < Self.maximumHTTP1Connections,
+                    live().filter(\.isConnecting).count < state.waiters.count
+                { open(state) }
             }
         }
         if state.connections.isEmpty && state.waiters.isEmpty && endpoints[state.key] === state { endpoints[state.key] = nil }
@@ -119,7 +142,8 @@ final class DoHConnectionPool: @unchecked Sendable {
             state.connections.append(connection)
             link.start(queue: queue) { [weak connection] event in connection?.handle(event) }
         } catch {
-            let waiting = state.waiters; state.waiters = []
+            let waiting = state.waiters
+            state.waiters = []
             for request in waiting { request.finish(.failure(error)) }
         }
     }
@@ -136,7 +160,12 @@ fileprivate final class DoHEndpointState: @unchecked Sendable {
     var waiters: [DoHPooledRequest] = []
     /// An additional HTTP/1.1 connection failed to open: do not keep opening more until one succeeds.
     var growthBlocked = false
-    init(key: String, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget) { self.key = key; self.endpoint = endpoint; self.bootstrapAddress = bootstrapAddress; self.target = target }
+    init(key: String, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget) {
+        self.key = key
+        self.endpoint = endpoint
+        self.bootstrapAddress = bootstrapAddress
+        self.target = target
+    }
 }
 
 fileprivate final class DoHPooledRequest: @unchecked Sendable {
@@ -151,9 +180,12 @@ fileprivate final class DoHPooledRequest: @unchecked Sendable {
     init(query: Data) { self.query = query }
     func finish(_ result: Result<Data, Error>) {
         guard outcome == nil else { return }
-        outcome = result; timer?.cancel(); timer = nil
+        outcome = result
+        timer?.cancel()
+        timer = nil
         connection = nil
-        continuation?.resume(with: result); continuation = nil
+        continuation?.resume(with: result)
+        continuation = nil
     }
 }
 
@@ -171,7 +203,11 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
     private var h1: (request: DoHPooledRequest, session: HTTP1DoHSession)?
     var idleTimer: DispatchWorkItem?
 
-    init(pool: DoHConnectionPool, state: DoHEndpointState, link: any DoHLink) { self.pool = pool; self.state = state; self.link = link }
+    init(pool: DoHConnectionPool, state: DoHEndpointState, link: any DoHLink) {
+        self.pool = pool
+        self.state = state
+        self.link = link
+    }
 
     var isConnecting: Bool { phase == .connecting }
     var isHTTP1: Bool { phase == .http1 }
@@ -195,8 +231,14 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
             guard phase == .connecting else { break }
             state.growthBlocked = false
             // No ALPN result means the server ignored the extension, which leaves HTTP/1.1 (RFC 7301 section 3.1).
-            if applicationProtocol == "h2" { phase = .http2; let connection = HTTP2DoHConnection(target: state.target); h2 = connection; write(connection.begin()) }
-            else { phase = .http1 }
+            if applicationProtocol == "h2" {
+                phase = .http2
+                let connection = HTTP2DoHConnection(target: state.target)
+                h2 = connection
+                write(connection.begin())
+            } else {
+                phase = .http1
+            }
         case .data(let data, let endOfStream):
             switch phase {
             case .http2: receiveHTTP2(data, endOfStream: endOfStream)
@@ -213,7 +255,8 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
         guard !data.isEmpty else { return }
         link.send(data) { [weak self] error in
             guard let self, let error, self.phase != .closed else { return }
-            self.fail(error); self.pool.pump(self.state)
+            self.fail(error)
+            self.pool.pump(self.state)
         }
     }
 
@@ -225,12 +268,17 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
         switch phase {
         case .http2:
             h2Requests[request.tag] = request
-            do { apply(try h2!.submit(tag: request.tag, query: request.query)) }
-            catch { h2Requests[request.tag] = nil; request.finish(.failure(error)) }
+            do { apply(try h2!.submit(tag: request.tag, query: request.query)) } catch {
+                h2Requests[request.tag] = nil
+                request.finish(.failure(error))
+            }
         default:
             var session = HTTP1DoHSession(target: state.target, query: request.query, keepAlive: true)
-            do { let bytes = try session.begin(); h1 = (request, session); write(bytes) }
-            catch { request.finish(.failure(error)) }
+            do {
+                let bytes = try session.begin()
+                h1 = (request, session)
+                write(bytes)
+            } catch { request.finish(.failure(error)) }
         }
     }
 
@@ -242,34 +290,45 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
             apply(h2!.cancel(tag: request.tag))
         case .http1:
             // The response to an abandoned HTTP/1.1 request cannot be told apart from the next one: drop the connection.
-            if h1?.request === request { h1 = nil; close() }
+            if h1?.request === request {
+                h1 = nil
+                close()
+            }
         default: break
         }
         refreshIdle()
     }
 
     private func receiveHTTP2(_ data: Data, endOfStream: Bool) {
-        do { apply(try h2!.receive(data, endOfStream: endOfStream)) } catch { fail(error); return }
-        if endOfStream { close() }
-        else if h2!.isDraining && h2!.isIdle { close() }
+        do { apply(try h2!.receive(data, endOfStream: endOfStream)) } catch {
+            fail(error)
+            return
+        }
+        if endOfStream { close() } else if h2!.isDraining && h2!.isIdle { close() }
     }
     private func apply(_ progress: HTTP2DoHConnection.Progress) {
         write(progress.output)
         for outcome in progress.completed {
             guard let request = h2Requests.removeValue(forKey: outcome.tag) else { continue }
             switch outcome.result {
-            case .success(let body): served += 1; request.finish(.success(body))
+            case .success(let body):
+                served += 1
+                request.finish(.success(body))
             case .failure(let error): failed(request, error, unprocessed: outcome.unprocessed)
             }
         }
     }
     private func receiveHTTP1(_ data: Data, endOfStream: Bool) {
-        guard var current = h1 else { close(); return }   // nothing was asked: unsolicited bytes or the server hung up
+        guard var current = h1 else {
+            close()
+            return
+        }  // nothing was asked: unsolicited bytes or the server hung up
         do {
             let progress = try current.session.receive(data, endOfStream: endOfStream)
             h1 = current
             guard let body = progress.response else { return }
-            h1 = nil; served += 1
+            h1 = nil
+            served += 1
             current.request.finish(.success(body))
             if !progress.connectionReusable { close() }
         } catch { fail(error) }
@@ -280,9 +339,12 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
     /// A response-less end of one request: repeat it once on a fresh connection if this one had gone stale.
     private func failed(_ request: DoHPooledRequest, _ error: Error, unprocessed: Bool) {
         if case ResolverError.transport = error, !request.retried, served > 0 || unprocessed {
-            request.retried = true; request.connection = nil
+            request.retried = true
+            request.connection = nil
             state.waiters.insert(request, at: 0)
-        } else { request.finish(.failure(error)) }
+        } else {
+            request.finish(.failure(error))
+        }
     }
 
     /// The whole connection is unusable.
@@ -291,14 +353,17 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
         let wasConnecting = phase == .connecting
         let unsent = Set(h2?.unsentTags ?? [])
         let affected = h2Requests.values.sorted { $0.tag < $1.tag } + (h1.map { [$0.request] } ?? [])
-        h2Requests.removeAll(); h1 = nil
+        h2Requests.removeAll()
+        h1 = nil
         close()
         for request in affected { failed(request, error, unprocessed: unsent.contains(request.tag)) }
         guard wasConnecting else { return }
-        if state.connections.contains(where: \.isUsable) { state.growthBlocked = true }
-        else {
+        if state.connections.contains(where: \.isUsable) {
+            state.growthBlocked = true
+        } else {
             // Nothing else could serve the waiting requests: they learn why instead of retrying forever.
-            let waiting = state.waiters; state.waiters = []
+            let waiting = state.waiters
+            state.waiters = []
             for request in waiting { request.finish(.failure(error)) }
         }
     }
@@ -313,13 +378,17 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
 
     // MARK: Idle timeout
 
-    private func cancelIdle() { idleTimer?.cancel(); idleTimer = nil }
+    private func cancelIdle() {
+        idleTimer?.cancel()
+        idleTimer = nil
+    }
     private func refreshIdle() {
         if isIdle { if idleTimer == nil { pool.scheduleIdle(self) } } else { cancelIdle() }
     }
     func idleExpired() {
         idleTimer = nil
         guard isIdle else { return }
-        close(); pool.pump(state)
+        close()
+        pool.pump(state)
     }
 }
