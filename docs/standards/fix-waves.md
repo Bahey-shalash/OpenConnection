@@ -129,8 +129,8 @@ with unchanged values, localized SwiftUI texts as multi-line literals so their k
 `app` and `clone` split into one file per test class, with unchanged test counts. `deployment/check.py` runs line length,
 `swift format lint --strict`, the size report and every package's tests. `generate.py` and `verify.py` rewritten with
 byte-identical output. The `service/test-*.txt` captures removed. 144 new size items reviewed. Found along the way:
-`generate.py` writes into the gitignored `deployment/Config/` without creating it, so a fresh clone fails until the folder
-exists.
+`generate.py` wrote into the gitignored `deployment/Config/` without creating it, so a fresh clone failed until the folder
+existed (fixed in wave 2).
 
 ## Wave 2: pin behaviour and formats
 
@@ -148,6 +148,31 @@ expected failures that name their BUG ID.
 - **Identity.** The classification and fail-closed branches of the code-signature checker (TST-IDN-02).
 
 **Exit:** every format in FR-23 has a golden test, and the decision table runs in `check.py`.
+
+**Done 28 October 2026 on branch `wave-2-pin-behaviour`.** Characterization tests only, with no production code change.
+`check.py` passes with 1,506 tests in 14 packages. The 1,173 it printed for wave 1 counted only the largest test
+bundle of each package, and it now adds them up. 215 of the 266 live rows of [invariants.md](invariants.md) name the
+tests that pin them. Nine rows have no test because the code has no seam yet (D03, U01 to U03, U06 to U08, U19, K24),
+and a few cases need the VM or a second user. Rows that are only partly pinned say "Still open".
+
+- **Decision path:** `FilterDataProviderFailModeTests` runs the real provider over every "no decision" case (F01 to
+  F13): all of them allow, and only an open alert nobody answered denies. `DNSBlockMatcherParityTests` compares the
+  matcher with the engine over a 50-case table and 792 generated policies, with the five intended differences named.
+  `PolicyCoordinatorVerdictTests` runs one table through the service's four verdict paths.
+- **Golden files** in each package's `Tests/Golden/`: the configuration, settings, state and code-requirement
+  envelopes (sealed under fixed test keys, never to be re-recorded), `Policy` JSON, rule IDs, `.lsrules` and
+  `.lsbackup` import and export, every XPC payload type, traffic snapshot, journal and generation file, `.ocgeo`,
+  subscription state, update preferences, the app's state and settings envelope, the destination log, daemon settings
+  and the derived history and statistics keys. `OPENCONNECTION_RECORD_GOLDEN=1` records a missing file.
+- **Known defects** still in the code are pinned as expected failures that name their BUG ID, so each test starts
+  failing once its bug is fixed. Two races are pinned non-strictly (see [defects.md](defects.md#found-in-wave-2)).
+- **Identity:** the classification and fail-closed branches that a test can reach. The Developer ID and other-anchor
+  kinds need a certificate-signed binary.
+- **Tooling:** `generate.py --output-directory` (hidden from `--help`) writes `Config/` and `project.json` into a
+  folder, and the deployment tests generate their own copy on every run, so they pass on a fresh clone. `generate.py`
+  now creates `Config/` itself.
+- **New defects:** eight, listed in [defects.md](defects.md#found-in-wave-2). One needs an owner decision: whether
+  profile edits fall under the rule-editing lock (F30).
 
 ## Wave 3: contracts and ports
 

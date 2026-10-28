@@ -71,11 +71,36 @@ Parallels VM check from [Fix first](#fix-first); its unit tests pass but cannot 
 | BUG-ACT-01, BUG-MDL-11, BUG-ACT-02 | `704c8a6` | `LaunchStartsBackgroundWorkTests` | VM: with the menu bar item hidden an alert opened its window and the window closed when the alert went away (passed). Main window closed at launch: SwiftUI reopens the main window on relaunch, so that case cannot arise; launched hidden (`open -j`, no window), the app connected to the service at once (before the fix nothing started until the main window appeared). Gap, not a regression: an alert window opened while the app is hidden stays hidden, because nothing brings the app forward for an alert |
 
 VM checks ran on 28 October 2026 with the branch build (filter `20261028.1855`); the Xcode build of the new app entry
-point compiles. Found while formatting (28 October 2026, needs a VM check): the configuration store, the settings and state stores and the connection history write with `.completeFileProtectionUnlessOpen` (`EncryptedConfigurationStore.swift:87`, `EncryptedSettingsStore.swift:71`, `:97`, `EncryptedHistory.swift:131`). On this Mac, from the evening of 28 October, every test that reads one of these files back fails with "you don't have permission to view" (86 tests in clone, service, daemon, monitor, cli and app), on old and new code alike and with the screen unlocked; a ten-line program that writes a file with this option and reads it back fails the same way, while a plain file reads fine. The same tests passed earlier that day, and a full `check.py` run later the same evening passed all 1,173 tests on the wave 1 code, so the process context, not the code, decides whether the file can be read. If the same data protection applies to the root daemon, it could be unable to read its rules while the Mac is locked or before the first unlock after a restart. Check in the VM by locking the screen, then restarting the daemon. Open from the checks: an alert should bring the app forward when it is hidden (part of the "alert with the app closed" decision). Seen in passing: the connection history and traffic list stop showing new connections from a process
+point compiles. Found while formatting (28 October 2026, needs a VM check): the configuration store, the settings and state stores and the connection history write with `.completeFileProtectionUnlessOpen` (`EncryptedConfigurationStore.swift:87`, `EncryptedSettingsStore.swift:71`, `:97`, `EncryptedHistory.swift:131`). On this Mac, from the evening of 28 October, every test that reads one of these files back fails with "you don't have permission to view" (86 tests in clone, service, daemon, monitor, cli and app), on old and new code alike and with the screen unlocked; a ten-line program that writes a file with this option and reads it back fails the same way, while a plain file reads fine. The same tests passed earlier that day, and a full `check.py` run later the same evening passed every test on the wave 1 code, so the process context, not the code, decides whether the file can be read. If the same data protection applies to the root daemon, it could be unable to read its rules while the Mac is locked or before the first unlock after a restart. Check in the VM by locking the screen, then restarting the daemon. Open from the checks: an alert should bring the app forward when it is hidden (part of the "alert with the app closed" decision). Seen in passing: the connection history and traffic list stop showing new connections from a process
 they already list (`prltoolsd`, even plain IPv4 to a new address), which is unrelated to the fixes and needs its own look.
 
 Not done in wave 0: the AppSettings sections that fail to decode when a field is added (noted under BUG-MDL-01), and
 K09's "count and log an envelope that still cannot be built".
+
+## Found in wave 2
+
+The characterization tests of wave 2 (branch `wave-2-pin-behaviour`, 28 October 2026) turned up eight more defects.
+They are not yet in the register or the area documents and have no BUG ID. Each gets an entry when it is planned into
+a wave. None is fixed. Severity and verdict follow the rules above. "Read" means the defect was found by reading the
+code while writing a test, and no test pins it yet.
+
+| Where | Severity | Verdict | What goes wrong |
+|---|---|---|---|
+| `PolicyCoordinator.ownAllowance` (service) | Medium | Confirmed (read) | An OpenConnection process whose stored code requirement no longer holds is still allowed as own traffic at admission, while the Apple overlay steps aside in the same case. The process must still match the validated team and code identifier, which limits the reach. |
+| `RuleStore.addProfile`, `updateProfile` (app) | Medium | Confirmed | With rule editing locked, adding a profile succeeds when profile switching is on, and `updateProfile` has no lock check at all. This goes against invariants.md F30. Whether profile edits fall under the lock is the owner's call. |
+| `CodeSignatureChecker` and `AuditProcessIdentity.swift:110-117` (identity) | Medium | Plausible | The two status tables disagree: `errSecCSSignatureInvalid`, `errSecCSResourceRulesInvalid` and `errSecCSBadObjectFormat` mean invalid in the first and unknown in the second, so one process can be classified two ways. The second table cannot be reached from a test. |
+| AppSettings `dns` section (app) | Low | Confirmed | A stored `dns` section without `secondary` decodes to no secondary resolver, while the defaults have one. |
+| `DNSBlockMatcher` (policy core) | Low | Confirmed (read) | When several deny rules block a name, the DNS matcher credits the exact host rule and the engine credits the higher-priority rule, so the DNS log and the connection log name different rules for one block. |
+| `ServiceReplyError(wire:)` (service) | Low | Confirmed (read) | `revision-conflict:<not a number>` is read as revision 0 without an error. |
+| CLI geo summary (cli) | Low | Confirmed | `trafficGeoSummary` is declared and forwarded by `ClientService`, but no CLI command calls it. invariants.md K11 says the geo summary works from the CLI. |
+| Generated files (deployment) | Low | Confirmed | The tracked `project.pbxproj` and a local `Config/` carry the owner's team `XXXXXXXXXX`. invariants.md D17 describes the placeholder `XXXXXXXXXX`, which is what `generate.py` writes when no `--team` is given. This is a documentation gap. |
+
+Two expected failures are not strict, because the races they pin do not fire on every run: BUG-SVC-09 (subscriptions
+left after a burst of subscribe and unsubscribe calls) and K20 (about one lookup in 20,000). They will not start
+failing by themselves when the bug is fixed, so whoever fixes the bug removes the `XCTExpectFailure` by hand. The
+platform tests create real `NEFilterDataProvider` objects by swapping `-[NEProvider init]` for the framework's
+`initAllowUnentitled:` inside the test process (`EntitlementBypass`, `platform/Tests`). A later macOS could break all
+of them at once.
 
 ## Fix first
 
