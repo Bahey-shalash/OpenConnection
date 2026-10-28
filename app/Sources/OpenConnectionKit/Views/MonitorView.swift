@@ -166,8 +166,11 @@ public struct MonitorWindowView: View {
             } else {
                 connectionList(rows, selected: selected)
             }
-            Text(monitor.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12).padding(.vertical, 5).lineLimit(1).truncationMode(.tail).help(monitor.status).textSelection(.enabled)
+            // Only when something needs saying: the normal "Statistics from the policy service…" line was noise.
+            if !monitor.status.hasPrefix("Statistics from the policy service") {
+                Text(monitor.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 5).lineLimit(1).truncationMode(.tail).help(monitor.status).textSelection(.enabled)
+            }
             if showChart { Divider(); chartPanel }
         }
     }

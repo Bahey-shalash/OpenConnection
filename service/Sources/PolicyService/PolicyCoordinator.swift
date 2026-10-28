@@ -165,7 +165,7 @@ public actor PolicyCoordinator {
         }
         let decision = engine.evaluate(flow)
         let evaluation: Evaluation
-        if let allowed = appleAllowance(decision, flow: flow, identityChange: identityChange) {
+        if let allowed = ownAllowance(decision, flow: flow) ?? appleAllowance(decision, flow: flow, identityChange: identityChange) {
             evaluation = .decided(allowed)
             observer?.decisionMade(DecisionEvent(flow: flow, decision: allowed, source: .policy, at: now))
             Log.debug(.policy, "Decision allow (Apple program)", detail: "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")")
@@ -239,6 +239,14 @@ public actor PolicyCoordinator {
     private func blockAllDecision(for flow: Flow) -> ServiceDecision? {
         guard controls.blockAllTraffic, !blockAllExemptions.exempts(flow) else { return nil }
         return ServiceDecision(flowID: flow.id, action: .deny, ruleID: nil, reason: TrafficControls.blockedReason, hideFromMonitor: false)
+    }
+    /// OpenConnection's own connections that no rule covers (its location lookup, map tiles fetched by the app, list
+    /// downloads, the DNS proxy's resolvers) are allowed whatever the mode, as the reference treats its own processes. A rule
+    /// written for them still wins, and the processes are recognised only by validated signature facts (`BlockAllExemptions`).
+    private func ownAllowance(_ decision: Decision, flow: Flow) -> ServiceDecision? {
+        guard decision.noRuleMatched == true, decision.action != .allow,
+              ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy(blockAllExemptions.exempts) else { return nil }
+        return ServiceDecision(flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.ownTrafficReason, hideFromMonitor: decision.hideFromMonitor, policyEvidence: decision)
     }
     /// The allow for a flow that no rule matched when "allow Apple programs" is on and the process (and helper) is Apple's. Rules, blocklists, an
     /// identity change and an unsatisfied stored requirement all keep their outcome: the engine says no rule matched only when none did.

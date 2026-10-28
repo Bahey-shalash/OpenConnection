@@ -1,13 +1,13 @@
 import Foundation
-import CoreLocation
+import Network
 import Observation
 import GeoLookup
 
-/// Where this Mac is, for the start of the map's arcs, found the way the reference does it: Location Services (Wi-Fi
-/// positioning) when allowed, else this network's public address looked up in the built-in location database, else the
-/// time zone. A place set by hand wins over all of them. Nothing found here leaves the Mac.
-@MainActor @Observable public final class MyLocationProvider: NSObject {
-    public enum Source: String, Sendable { case manual, locationServices, network, timeZone }
+/// Where this Mac is, for the start of the map's arcs, found as the reference does it: where the internet sees this Mac,
+/// that is this network's public address looked up in the built-in location database (a VPN moves it, as it moves you for
+/// every server). Without an answer the time zone is used. A place set by hand wins. Location Services is never asked.
+@MainActor @Observable public final class MyLocationProvider {
+    public enum Source: String, Sendable { case manual, network, timeZone }
     public struct Fix: Equatable, Sendable {
         public var latitude: Double, longitude: Double
         public var name: String
@@ -22,57 +22,54 @@ import GeoLookup
     public var fetchPublicAddress: @Sendable () async -> String? = MyLocationProvider.cloudflareTrace
     /// Replaced in tests. Production reads the database bundled with the app.
     public var locate: @Sendable (String) async -> GeoLocation? = MyLocationProvider.bundledLookup
-    private var manager: CLLocationManager?
-    private var waiting: CheckedContinuation<CLLocation?, Never>?
+    private var pathMonitor: NWPathMonitor?
+    private var pathChange: Task<Void, Never>?
+    private var sawFirstPath = false
 
-    public override init() {
+    public init() {
         let zone = MyLocation.current()
         fix = Fix(latitude: zone.latitude, longitude: zone.longitude, name: zone.city, source: .timeZone)
-        super.init()
     }
 
-    /// Works the place out again. `askPermission` shows the Location Services prompt when it was never answered.
-    public func refresh(askPermission: Bool = true) async {
+    /// Works the place out again.
+    public func refresh() async {
         if let m = manual(), m.isValid { fix = Fix(latitude: m.latitude, longitude: m.longitude, name: m.name, source: .manual); return }
         guard !busy else { return }
         busy = true; defer { busy = false }
-        if let here = await locationServices(askPermission: askPermission) {
-            let name = await Self.placeName(here) ?? String(format: "%.2f, %.2f", here.coordinate.latitude, here.coordinate.longitude)
-            fix = Fix(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude, name: name, source: .locationServices); return
-        }
         if let address = await fetchPublicAddress(), let place = await locate(address), let lat = place.latitude, let lon = place.longitude {
             publicAddress = address
             fix = Fix(latitude: lat, longitude: lon, name: place.city ?? place.region ?? place.countryCode, source: .network); return
         }
+        // A lookup that fails (offline for a moment, a network change in progress) keeps the last network answer: the time
+        // zone only stands in until the network has answered once.
+        guard fix.source != .network else { return }
+        publicAddress = nil
         let zone = MyLocation.current()
         fix = Fix(latitude: zone.latitude, longitude: zone.longitude, name: zone.city, source: .timeZone)
     }
 
-    // MARK: Location Services
-
-    private func locationServices(askPermission: Bool) async -> CLLocation? {
-        guard CLLocationManager.locationServicesEnabled() else { return nil }
-        let manager = self.manager ?? CLLocationManager()
-        self.manager = manager; manager.delegate = self; manager.desiredAccuracy = kCLLocationAccuracyKilometer
-        switch manager.authorizationStatus {
-        case .denied, .restricted: return nil
-        case .notDetermined:
-            guard askPermission else { return nil }
-            manager.requestWhenInUseAuthorization()
-        default: break
+    /// Looks again whenever the network changes (another Wi-Fi network, a VPN going up or down), a few seconds after it
+    /// settles. Idempotent.
+    public func followNetworkChanges() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                // The first update only reports the network the app started on, which `refresh` already covers.
+                guard self.sawFirstPath else { self.sawFirstPath = true; return }
+                // A newer change replaces one still waiting, never a lookup that has started (cancelling it lost the answer).
+                self.pathChange?.cancel()
+                self.pathChange = Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    guard !Task.isCancelled else { return }
+                    Task { await self.refresh() }
+                }
+            }
         }
-        if let recent = manager.location, recent.timestamp.timeIntervalSinceNow > -3600 { return recent }
-        return await withCheckedContinuation { continuation in
-            waiting = continuation
-            if manager.authorizationStatus != .notDetermined { manager.requestLocation() }
-            Task { try? await Task.sleep(for: .seconds(15)); self.finish(nil) }
-        }
-    }
-    private func finish(_ location: CLLocation?) { waiting?.resume(returning: location); waiting = nil }
-
-    private static func placeName(_ location: CLLocation) async -> String? {
-        let marks = try? await CLGeocoder().reverseGeocodeLocation(location)
-        return marks?.first.flatMap { $0.locality ?? $0.administrativeArea ?? $0.country }
+        monitor.start(queue: DispatchQueue(label: "local.openconnection.mylocation", qos: .utility))
+        pathMonitor = monitor
     }
 
     // MARK: network address
@@ -108,26 +105,6 @@ import GeoLookup
                 opened = .some((try? Data(contentsOf: url, options: .mappedIfSafe)).flatMap { try? GeoDatabase(data: $0, verifyChecksum: false) })
             }
             return opened??.lookup(address)
-        }
-    }
-}
-
-extension MyLocationProvider: CLLocationManagerDelegate {
-    public nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let last = locations.last
-        Task { @MainActor in self.finish(last) }
-    }
-    public nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.finish(nil) }
-    }
-    public nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        Task { @MainActor in
-            switch status {
-            case .denied, .restricted: self.finish(nil)
-            case .notDetermined: break
-            default: if self.waiting != nil { self.manager?.requestLocation() }
-            }
         }
     }
 }

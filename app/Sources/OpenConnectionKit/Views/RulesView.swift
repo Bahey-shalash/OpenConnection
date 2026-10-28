@@ -130,13 +130,15 @@ private func membership<T: Hashable & Sendable>(_ set: Binding<Set<T>>, _ value:
 struct RulesContentView: View {
     @Bindable var model: AppModel
     let item: RuleSidebarItem
+    /// Inside the Rules section, whose scope bar already names the list: no header card or explanation line.
+    var embedded = false
     @State private var search = ""
     @State private var selection = Set<String>()
     @State private var changeKind: RecentChangeKind = .all
     @State private var showingNew = false
     @State private var error: String?
     @State private var confirmDelete = false
-    @State private var showInspector = true
+    @State private var showInspector = false
     @State private var importing: ImportKind?
     @State private var unusedPeriod: UnusedPeriod = .month
     @State private var filter = RuleFilter()
@@ -146,7 +148,8 @@ struct RulesContentView: View {
 
     enum ImportKind: Identifiable { case blocklist, rules; var id: Int { hashValue } }
 
-    init(model: AppModel, item: RuleSidebarItem) {
+    init(model: AppModel, item: RuleSidebarItem, embedded: Bool = false) {
+        self.embedded = embedded
         self.model = model; self.item = item
         if case .blocklist = item { _sort = State(initialValue: .lastUsed) } else { _sort = State(initialValue: .natural) }
     }
@@ -208,20 +211,31 @@ struct RulesContentView: View {
 
     var body: some View {
         let list = rows
+        // The inspector is a plain column: the system `.inspector` drew its own title-bar glass across the top of this view,
+        // which blurred the sort row under the Rules scope bar.
+        HStack(spacing: 0) {
         VStack(spacing: 8) {
-            CategoryHeader(title: headerTitle, subtitle: subtitle(list.count), symbol: item.symbol, tint: item.rulesTint)
-                .overlay(alignment: .trailing) { headerAction.padding(.trailing, 14) }
-            explanationLine
+            if embedded {
+                if isBlocklist { HStack { Text(verbatim: headerTitle).font(.title3.weight(.semibold)); Spacer(); headerAction } }
+            } else {
+                CategoryHeader(title: headerTitle, subtitle: subtitle(list.count), symbol: item.symbol, tint: item.rulesTint)
+                    .overlay(alignment: .trailing) { headerAction.padding(.trailing, 14) }
+                explanationLine
+            }
             controlBar(list: list)
             notices
             if isBlocklist { blocklistTable(list) } else { ruleList(list) }
         }
         .padding([.horizontal, .top], 12)
-        .navigationTitle(title)
+            if showInspector {
+                Divider()
+                inspector(list).frame(minWidth: 300, idealWidth: 360, maxWidth: 460).background(.background.secondary)
+            }
+        }
+        .navigationTitle(embedded && !isBlocklist ? tr("Rules") : title)
         .navigationSubtitle(subtitle(list.count))
         .searchable(text: $search, placement: .toolbar, prompt: Text("Search rules"))
         .toolbar { toolbar }
-        .inspector(isPresented: $showInspector) { inspector(list).inspectorColumnWidth(min: 300, ideal: 360, max: 520) }
         .sheet(isPresented: $showingNew) {
             RuleEditorView(store: store, rule: nil, group: { if case .group(let g) = item { g } else { nil } }(), profile: { if case .profile(let p) = item { p } else { nil } }(), style: .sheet, onDone: { showingNew = false; model.simulation.refresh() }).frame(width: 520, height: 640)
         }
@@ -241,6 +255,8 @@ struct RulesContentView: View {
         }
         .errorAlert($error)
         .onChange(of: item) { selection = [] }
+        // The inspector opens with the first selection, so an empty "Information" column does not take a third of the window.
+        .onChange(of: selection) { _, new in if !new.isEmpty, !showInspector { showInspector = true } }
         .onAppear { if let r = model.ruleSearchRequest { search = r; model.ruleSearchRequest = nil } }
         .onChange(of: model.ruleSearchRequest) { if let r = model.ruleSearchRequest { search = r; model.ruleSearchRequest = nil } }
         .onChange(of: selection) { if store.settings.advanced.approveRulesAutomatically { store.approve(ruleIDs: selection.filter { !store.metadata(for: $0).approved }) } }
@@ -250,20 +266,25 @@ struct RulesContentView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             if !isBlocklist {
-                Toggle(isOn: membership($filter.verdicts, .allow)) { Label("Allowed rules only", systemImage: "checkmark.circle") }.toggleStyle(.button).help("Show only rules that allow")
-                Toggle(isOn: membership($filter.verdicts, .deny)) { Label("Denying rules only", systemImage: "xmark.circle") }.toggleStyle(.button).help("Show only rules that deny")
-                Toggle(isOn: membership($filter.directions, .incoming)) { Label("Incoming rules only", systemImage: "arrow.down.left.circle") }.toggleStyle(.button).help("Show only rules for incoming connections")
-                Button { showFilters.toggle() } label: { Label("More Filters", systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
-                    .help("More filters").popover(isPresented: $showFilters, arrowEdge: .bottom) { filterPopover }
+                // One labelled control instead of four unlabelled icon toggles; the scope bar already picks the list.
+                Button { showFilters.toggle() } label: { Label(filter.isActive ? tr("Filtered") : tr("Filter"), systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle").labelStyle(.titleAndIcon) }
+                    .help("Show only some rules: allow or deny, incoming, owner, program type, server").popover(isPresented: $showFilters, arrowEdge: .bottom) { filterPopover }
+                Button { showingNew = true } label: { Label("New Rule", systemImage: "plus").labelStyle(.titleAndIcon) }.disabled(store.editingLocked).help("Create a new rule")
             }
-            Button { showingNew = true } label: { Label("New Rule", systemImage: "plus") }.disabled(store.editingLocked).help("Create a new rule")
-            Button { store.approve(ruleIDs: Array(selection)) } label: { Label("Approve", systemImage: "checkmark.seal") }.disabled(selection.isEmpty).help("Approve selected rules")
+            if item == .unapproved || selection.contains(where: { !store.metadata(for: $0).approved }) {
+                Button { store.approve(ruleIDs: Array(selection)) } label: { Label("Approve", systemImage: "checkmark.seal") }.disabled(selection.isEmpty).help("Approve selected rules")
+            }
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }.disabled(selection.isEmpty || store.editingLocked).help("Delete selected rules")
             Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }.help("Show or hide the inspector")
         }
     }
     private var filterPopover: some View {
         VStack(alignment: .leading, spacing: 4) {
+            Text("Verdict and Direction").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Toggle(isOn: membership($filter.verdicts, .allow)) { Label("Allowing rules", systemImage: "checkmark.circle") }
+            Toggle(isOn: membership($filter.verdicts, .deny)) { Label("Denying rules", systemImage: "xmark.circle") }
+            Toggle(isOn: membership($filter.directions, .incoming)) { Label("Incoming connections", systemImage: "arrow.down.left.circle") }
+            Divider().padding(.vertical, 2)
             Text("Process Owner").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(RuleOwnerKind.allCases, id: \.self) { k in Toggle(isOn: membership($filter.owners, k)) { Label(k.title, systemImage: k.symbol) } }
             Divider().padding(.vertical, 2)
@@ -330,7 +351,6 @@ struct RulesContentView: View {
         if store.editingLocked { Banner(text: "Rule editing is turned off in Security settings.") }
         if !model.filterEnabled { Banner(text: "The filter is off, so no rule applies.", tint: .red) }
         if let message = store.syncMessage { Banner(text: message) }
-        if store.isRemote { Label("Rules are held by the policy service. Changes are sent as revisions.", systemImage: "externaldrive.connected.to.line.below").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
     }
 
     private func approveAndNext() {

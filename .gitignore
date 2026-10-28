@@ -11,3 +11,5 @@ deployment/project.json
 **/*.log
 # The monthly location database (51 MB, DB-IP Lite, CC BY 4.0). Build it with geo-build, see geo/README.md.
 geo/Data/geoip.ocgeo
+# Written by deployment/generate.py on every run (build number, entitlements).
+deployment/Config/

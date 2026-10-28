@@ -109,7 +109,6 @@ struct DestinationsView: View {
         let all = allRows
         let rows = visible(all)
         VStack(spacing: 8) {
-            CategoryHeader(title: "Destinations", subtitle: subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count), symbol: "list.bullet.rectangle", tint: .teal)
             controlBar(all: all, shown: rows.count)
             if let notice { noticeStrip(notice) }
             if let problem = log.lastError { Banner(text: problem) }
@@ -117,6 +116,8 @@ struct DestinationsView: View {
         }
         .padding([.horizontal, .top], 12)
         .navigationTitle(tr("Destinations"))
+        // The count line once, in the title bar, instead of a second title card under it.
+        .navigationSubtitle(subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
         .onAppear { model.monitor.watch() }.onDisappear { model.monitor.unwatch() }
         .searchable(text: $search, placement: .toolbar, prompt: Text("Search programs, servers and places"))
         .toolbar { toolbar }

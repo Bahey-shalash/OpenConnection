@@ -11,7 +11,7 @@ struct DNSDashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                CategoryHeader(title: "DNS Encryption Dashboard", subtitle: tr("These numbers cover the last 2 minutes."), symbol: "network.badge.shield.half.filled", tint: .teal)
+                Text("Activity of the last 2 minutes.").font(.callout).foregroundStyle(.secondary)
                 if dns.stale { Banner(text: "No report from the DNS proxy for a while") }
                 if dns.snapshot?.report == nil {
                     ContentUnavailableView {
@@ -32,7 +32,7 @@ struct DNSDashboardView: View {
             }.padding(18)
         }
         .frame(minWidth: 640, minHeight: 520)
-        .navigationTitle("DNS Encryption Dashboard")
+        .navigationTitle("DNS")
         .toolbar { ToolbarItem { Button { Task { await dns.refreshMetrics() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }.help("Refresh") } }
         .task { await dns.acquire() }
         .onDisappear { Task { await dns.release() } }
@@ -228,7 +228,7 @@ struct DNSLogView: View {
             }.padding(.horizontal, 12).padding(.vertical, 6).background(.bar)
         }
         .searchable(text: Bindable(dns).filterText, prompt: Text("Filter by name, process or resolver"))
-        .navigationTitle("DNS Encryption Log")
+        .navigationTitle("DNS")
         .frame(minWidth: 780, minHeight: 420)
         .task { await dns.acquire() }
         .onDisappear { Task { await dns.release() } }

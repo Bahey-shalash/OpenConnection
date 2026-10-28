@@ -34,5 +34,5 @@ except subprocess.CalledProcessError as error:
  record.update(status='failed',exit_code=error.returncode);raise
 finally:
  recordfile.write_text(json.dumps(record,indent=2))
- with (root/'WORKLOG.md').open('a') as out:out.write('\n- '+stamp+' · '+record['status']+' · ['+log.name+'](Verification/'+log.name+') · ['+recordfile.name+'](Verification/'+recordfile.name+')\n')
+ with (root/'Verification'/'builds.md').open('a') as out:out.write('\n- '+stamp+' · '+record['status']+' · ['+log.name+'](Verification/'+log.name+') · ['+recordfile.name+'](Verification/'+recordfile.name+')\n')
 print(json.dumps(record,indent=2))

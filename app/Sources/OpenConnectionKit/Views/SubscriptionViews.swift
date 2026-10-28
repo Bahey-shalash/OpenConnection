@@ -12,14 +12,14 @@ struct SubscriptionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CategoryHeader(title: "Subscriptions", subtitle: "\(store.subscriptions.count) " + tr(store.subscriptions.count == 1 ? "subscription" : "subscriptions"), symbol: "arrow.down.circle", tint: .teal)
+            CategoryHeader(title: "Online Lists", subtitle: "\(store.subscriptions.count) " + tr(store.subscriptions.count == 1 ? "list from the web" : "lists from the web"), symbol: "arrow.down.circle", tint: .teal)
             HStack {
                 Text("The policy service downloads each list over HTTPS and keeps its group up to date.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button { Task { await store.refreshSubscriptions() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }.disabled(!store.isRemote)
-                Button { showAdd = true } label: { Label("Add Subscription…", systemImage: "plus") }.buttonStyle(.borderedProminent).disabled(!store.isRemote || store.editingLocked)
+                Button { showAdd = true } label: { Label("Add List from the Web…", systemImage: "plus") }.buttonStyle(.borderedProminent).disabled(!store.isRemote || store.editingLocked)
             }
-            if !store.isRemote { Banner(text: "Connect the policy service to manage subscriptions. Until then blocklist files can still be imported by hand.", tint: .orange) }
+            if !store.isRemote { Banner(text: "Connect the policy service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange) }
             if let m = store.syncMessage { Banner(text: m) }
             if let message { Banner(text: message, tint: .blue) }
             ScrollView {
@@ -29,7 +29,7 @@ struct SubscriptionsView: View {
                 }.frame(maxWidth: .infinity, alignment: .top)
             }
         }
-        .padding(20).navigationTitle("Subscriptions")
+        .padding(20).navigationTitle("Online Lists")
         .sheet(isPresented: $showAdd) { AddSubscriptionSheet(model: model, url: model.pendingSubscriptionURL?.absoluteString ?? "") }
         .onAppear { if model.pendingSubscriptionURL != nil { showAdd = true } }
         .confirmationDialog("Remove \(removing.map { store.groupName($0.descriptor.groupID) } ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -38,13 +38,13 @@ struct SubscriptionsView: View {
                 Button("Remove, Keep Rules as Ordinary Rules") { run { try await store.removeSubscription(info, deleteRules: false) } }
                 Button("Cancel", role: .cancel) {}
             }
-        } message: { Text("The subscription stops updating. You choose whether its rules stay.") }
+        } message: { Text("The list stops updating. You choose whether its entries stay.") }
     }
 
     /// Public lists offered as one-click subscriptions. Nothing is downloaded until Subscribe is pressed.
     private var suggested: some View {
         ToolCard(title: "Suggested Public Lists") {
-            if store.subscriptions.isEmpty { Text("No subscriptions yet. These public lists are a good start; each one is fetched over HTTPS by the policy service.").font(.callout).foregroundStyle(.secondary) }
+            if store.subscriptions.isEmpty { Text("No lists from the web yet. These public lists are a good start; each one is downloaded over HTTPS and kept up to date.").font(.callout).foregroundStyle(.secondary) }
             ForEach(BuiltInBlocklists.suggestedSubscriptions) { item in
                 let subscribed = store.subscriptions.contains { $0.descriptor.url == item.url }
                 HStack(spacing: 10) {
@@ -54,11 +54,11 @@ struct SubscriptionsView: View {
                         Text(verbatim: tr(item.summary)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 8)
-                    if subscribed { Label("Subscribed", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Theme.allow) }
-                    else { Button("Subscribe") { run { _ = try await store.addSubscription(url: item.url, name: item.name, kind: .blocklist) } }.disabled(!store.isRemote || store.editingLocked) }
+                    if subscribed { Label("Added", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Theme.allow) }
+                    else { Button("Add") { run { _ = try await store.addSubscription(url: item.url, name: item.name, kind: .blocklist) } }.disabled(!store.isRemote || store.editingLocked) }
                 }
             }
-            ToolNote("Built-in telemetry lists need no subscription. They live in the Blocklists section of the sidebar.")
+            ToolNote("Built-in telemetry lists are already on this Mac; they live in the Blocklists section of the sidebar.")
         }
     }
 
@@ -129,7 +129,7 @@ struct AddSubscriptionSheet: View {
             if let error { Label { Text(verbatim: error).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(Theme.deny).font(.callout) }
             HStack {
                 Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(busy ? "Subscribing…" : "Subscribe") {
+                Button(busy ? "Adding…" : "Add List") {
                     model.pendingSubscriptionURL = nil
                     busy = true
                     Task {

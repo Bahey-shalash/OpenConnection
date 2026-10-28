@@ -11056,24 +11056,24 @@
         }
       }
     },
-    "Worked out from the time zone. Click to set it.": {
+    "Worked out from the time zone. Set it in the map menu.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus der Zeitzone ermittelt. Klicken Sie, um ihn festzulegen."
+            "value": "Aus der Zeitzone ermittelt. Legen Sie ihn im Kartenmenü fest."
           }
         }
       }
     },
-    "Set by hand. Click to change it.": {
+    "Set by hand in the map menu.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Von Hand festgelegt. Klicken Sie, um ihn zu ändern."
+            "value": "Von Hand im Kartenmenü festgelegt."
           }
         }
       }
@@ -11221,13 +11221,68 @@
         }
       }
     },
-    "From this network's public address (%@) in the built-in location database. Click to change it.": {
+    "From this network's public address (%@) in the built-in location database.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus der öffentlichen Adresse dieses Netzwerks (%@) in der eingebauten Standortdatenbank. Klicken Sie, um ihn zu ändern."
+            "value": "Aus der öffentlichen Adresse dieses Netzwerks (%@) in der eingebauten Standortdatenbank."
+          }
+        }
+      }
+    },
+    "Filtered": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gefiltert"
+          }
+        }
+      }
+    },
+    "Online list, updates automatically": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onlineliste, wird automatisch aktualisiert"
+          }
+        }
+      }
+    },
+    "Could not update:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konnte nicht aktualisiert werden:"
+          }
+        }
+      }
+    },
+    "Updates automatically, last": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird automatisch aktualisiert, zuletzt"
+          }
+        }
+      }
+    },
+    "Updates automatically": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird automatisch aktualisiert"
           }
         }
       }

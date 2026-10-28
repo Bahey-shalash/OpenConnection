@@ -256,6 +256,21 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(stillBlocked?.action, .deny)
     }
 
+    /// OpenConnection's own processes are not asked about and not blocked by the mode when no rule covers them; imposters are.
+    func testOwnConnectionsAreAllowedWhateverTheMode() async throws {
+        let exemptions = BlockAllExemptions(identities: [.init(team: "TEAM123456", codeIdentifiers: ["local.openconnection.app"])])
+        let service = try await coordinator(controls: TrafficControls(allowApplePrograms: false), exemptions: exemptions)
+        func verdict(_ id: String, _ build: (inout Flow) -> Void) async throws -> ServiceDecision? {
+            var value = flow(id, instance: otherID); value.remoteAddress = "1.1.1.1"; build(&value)
+            if case .pending = try await service.evaluate(value, principal: principal, now: now) { return nil }
+            return await service.decision(for: id, now: now)
+        }
+        let own = try await verdict("own") { $0.process.teamIdentifier = "TEAM123456"; $0.process.codeIdentifier = "local.openconnection.app" }
+        XCTAssertEqual(own?.action, .allow); XCTAssertEqual(own?.reason, TrafficControls.ownTrafficReason)
+        let imposter = try await verdict("imposter") { $0.process.path = "/Applications/OpenConnection.app/Contents/MacOS/OpenConnection"; $0.process.codeIdentifier = "local.openconnection.app" }
+        XCTAssertNotEqual(imposter?.reason, TrafficControls.ownTrafficReason)
+    }
+
     func testBlockAllExemptions() async throws {
         let exemptions = BlockAllExemptions(identities: [.init(team: "TEAM123456", codeIdentifiers: ["local.openconnection.app", "local.openconnection.cli"]), .init(team: "TEAM123456", codeIdentifiers: ["local.openconnection.filter"])],
                                             service: .init(pid: 4242, pidVersion: 9))

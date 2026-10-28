@@ -121,7 +121,7 @@ struct WelcomeTourView: View {
         TourPage(symbol: "arrow.down.circle", title: "Lists and rule groups", intro: "Make rules, group them, and add blocklists.", points: [
             ("Blocklists", "Deny known tracking and advertising servers."),
             ("Rule groups", "Bundle rules for a set of programs."),
-            ("Subscriptions", "The policy service downloads lists over HTTPS and keeps them current. Add them under Subscriptions.")
+            ("Online Lists", "Public blocklists from the web, downloaded over HTTPS and kept up to date. Add them with Add List on the Blocklists page.")
         ]) { MockRules() }
     }
 

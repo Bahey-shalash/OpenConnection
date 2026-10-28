@@ -1,5 +1,6 @@
 import SwiftUI
 import PolicyCore
+import PolicyService
 
 // The main window's sections after the redesign (design/DESIGN.md): one window, a sidebar of at most two levels, and the
 // app-wide state (filter, mode, profile, Block All) in the toolbar of every section.
@@ -108,7 +109,7 @@ struct RulesSection: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             Divider()
-            RulesContentView(model: model, item: scope).id(scope)
+            RulesContentView(model: model, item: scope, embedded: true).id(scope)
         }
     }
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
@@ -144,7 +145,6 @@ struct BlocklistsPage: View {
                         HStack { Text("Lists").font(.title3.weight(.semibold)); Spacer(); addMenu }
                         if store.blocklists.isEmpty { emptyState }
                         ForEach(store.blocklists, id: \.id) { listRow($0) }
-                        Button("Subscriptions…") { open(.subscriptions) }.buttonStyle(.link).padding(.top, 4)
                     }
                     .frame(minWidth: 420, maxWidth: .infinity, alignment: .topLeading)
                     topBlocked.frame(width: 340)
@@ -201,9 +201,10 @@ struct BlocklistsPage: View {
                 ForEach(missing) { item in Button(tr(item.name)) { act { _ = try store.installBuiltIn(item) } } }
                 if missing.isEmpty { Text("All built-in lists are added") }
             }
-            Section("Public Lists") { ForEach(BuiltInBlocklists.suggestedSubscriptions) { s in Button(s.name) { addList(s.name, s.url) } } }
+            Section("Public Lists from the Web (update automatically)") { ForEach(BuiltInBlocklists.suggestedSubscriptions) { s in Button(s.name) { addList(s.name, s.url) } } }
             Divider()
-            Button("Your Own List…") { addList("", "") }
+            Button("List from a Web Address…") { addList("", "") }
+            Button("Manage Lists from the Web…") { open(.subscriptions) }
         } label: { Label("Add List", systemImage: "plus") }
         .fixedSize().disabled(store.editingLocked)
     }
@@ -217,6 +218,7 @@ struct BlocklistsPage: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: store.groupName(g.id)).font(.body.weight(.semibold)).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1)
                 Text(verbatim: meta?.details.isEmpty == false ? meta!.details : (meta?.subscriptionURL ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let sub = store.subscription(forGroup: g.id) { onlineStatus(sub) }
             }
             Spacer(minLength: 8)
             Button { open(.rules(.blocklist(g.id))) } label: { Text("\(store.rules(inGroup: g.id).count) entries") }.buttonStyle(.link).font(.callout)
@@ -232,6 +234,20 @@ struct BlocklistsPage: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 9).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .contain)
+    }
+
+    /// For a list from the web: when it last updated, or why it could not, and Update Now.
+    private func onlineStatus(_ sub: SubscriptionInfo) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.2.circlepath").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+            if let problem = sub.lastError {
+                Text(verbatim: tr("Could not update:") + " " + problem).font(.caption).foregroundStyle(Theme.deny).lineLimit(1)
+            } else {
+                Text(verbatim: sub.lastSuccess.map { tr("Updates automatically, last") + " " + $0.formatted(.relative(presentation: .named)) } ?? tr("Updates automatically")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Button("Update Now") { Task { do { _ = try await store.updateSubscription(sub, force: false) } catch { problem = String(describing: error) } } }
+                .buttonStyle(.link).font(.caption).disabled(store.editingLocked)
+        }
     }
 
     private var topBlocked: some View {

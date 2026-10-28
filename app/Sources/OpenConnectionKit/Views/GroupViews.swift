@@ -134,7 +134,7 @@ struct BlocklistInspector: View {
     private var kindText: String {
         if let b = builtIn { return tr("Built-in list") + " · blocklists/" + b.id + ".txt" }
         switch meta?.kind ?? .local {
-        case .subscribed: return tr("Subscribed list")
+        case .subscribed: return tr("Online list, updates automatically")
         case .imported: return tr("Imported list")
         case .builtIn: return tr("Built-in list")
         case .local: return tr("Your own list")
@@ -352,7 +352,7 @@ struct NewBlocklistSheet: View {
                 GridRow { Text("Name:").gridColumnAlignment(.trailing); TextField("Name", text: $name).labelsHidden() }
                 GridRow { Text("Address:"); TextField("List address (https)", text: $url).labelsHidden() }
             }
-            Text("The list is fetched by the networking helper. If it is not connected, the subscription is created empty and can be filled from a downloaded file.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("The list is fetched by the networking helper. If it is not connected, the list is created empty and can be filled from a downloaded file.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("The contents of a blocklist come from its publisher and are updated in the background.").font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()

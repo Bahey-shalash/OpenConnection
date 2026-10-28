@@ -109,25 +109,32 @@ struct GeoMapView: View {
     }
     @State private var look: Look = Look(rawValue: ProcessInfo.processInfo.environment["OPENCONNECTION_MAP_STYLE"] ?? "") ?? .map
     @State private var position: MapCameraPosition = .region(GeoMapView.world)
-    @State private var visibleRegion = GeoMapView.world
+    @State private var camera = Camera()
+    /// Drawn flat while zoomed far out (see `elevation`); changed only when the camera crosses the threshold.
+    @State private var flat = true
+    /// Set by the zoom buttons and cleared by `fit`, so that the camera, once moved by hand, stays where it was put.
+    @State private var zoomedByHand = false
     @State private var size = CGSize(width: 800, height: 600)
     /// The camera is first framed once the real size is known; framing for the placeholder size put places under the inspector.
     @State private var sized = false
-    /// Bumped while the camera moves, so the pills that hang below My Location follow it.
-    @State private var cameraTick = 0
-    /// Set by hand in the caption's menu, else worked out from the time zone.
+    /// The camera as it moves. It is kept out of this view's own state so that following it redraws the hanging pills only,
+    /// not the map and its hundreds of arcs and pins (which made pinching and scrolling stutter).
+    @MainActor @Observable final class Camera {
+        var region = GeoMapView.world
+        var tick = 0
+    }
+    /// Set by hand in the map menu, else where the network is (see `MyLocationProvider`).
     private var me: MyLocation {
         let f = model.monitor.here.fix
         return MyLocation(latitude: f.latitude, longitude: f.longitude, city: f.name, approximate: f.source == .timeZone)
     }
-    /// The second line of the caption and its tooltip: how the place was found.
-    private var source: (line: String, help: String) {
+    /// The pin's tooltip: how the place was found.
+    private var sourceHelp: String {
         let f = model.monitor.here.fix
         switch f.source {
-        case .manual: return (f.name, tr("Set by hand. Click to change it."))
-        case .locationServices: return (f.name, tr("From Location Services. Click to change it."))
-        case .network: return (f.name, String(format: tr("From this network's public address (%@) in the built-in location database. Click to change it."), model.monitor.here.publicAddress ?? "?"))
-        case .timeZone: return (tr("Set Manually"), tr("Worked out from the time zone. Click to set it."))
+        case .manual: return tr("Set by hand in the map menu.")
+        case .network: return String(format: tr("From this network's public address (%@) in the built-in location database."), model.monitor.here.publicAddress ?? "?")
+        case .timeZone: return tr("Worked out from the time zone. Set it in the map menu.")
         }
     }
     @MainActor private enum Located { static var once = false }
@@ -150,7 +157,11 @@ struct GeoMapView: View {
     private var strongTargets: [GeoMarker] { hasFocus ? Array(focus.prefix(40)) : Array(geo.placed.filter { $0.active > 0 }.prefix(3)) }
     /// Pills are drawn for the focus and, with no selection, for the eight busiest places.
     private var labelled: Set<String> { Set((hasFocus ? focus.prefix(12) : geo.placed.prefix(8)).map(\.id)) }
-    private var fitKey: String { (hasFocus ? focus : geo.placed).map(\.id).sorted().joined(separator: ",") + (closeUp ? "|close" : "") }
+    /// Changes with the selection: the camera goes to it.
+    private var focusKey: String { hasFocus ? focus.map(\.id).sorted().joined(separator: ",") + (closeUp ? "|close" : "") : "" }
+    /// Changes as places come and go with the traffic: the camera follows them until it is moved by hand.
+    private var placesKey: String { hasFocus ? "" : geo.placed.map(\.id).sorted().joined(separator: ",") }
+    private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
     /// Places that cannot be drawn (local network, unknown), docked at the left edge of the map.
     private var docked: [GeoMarker] { geo.unplaced }
 
@@ -186,15 +197,15 @@ struct GeoMapView: View {
         }
         .onChange(of: trailingInset) { _, _ in fit() }
         .onChange(of: me) { _, _ in fit() }
-        .onChange(of: model.monitor.myLocation) { _, _ in Task { await model.monitor.here.refresh(askPermission: false) } }
-        .task { if !Located.once { Located.once = true; await model.monitor.here.refresh() } }
+        .onChange(of: model.monitor.myLocation) { _, _ in Task { await model.monitor.here.refresh() } }
+        .task { if !Located.once { Located.once = true; model.monitor.here.followNetworkChanges(); await model.monitor.here.refresh() } }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { model.monitor.myLocation = $0 } }
     }
 
     /// The centre of the part of the map the inspector does not cover.
     private var openCentre: CLLocationCoordinate2D {
-        var c = visibleRegion.center
-        if size.width > 0 { c.longitude -= visibleRegion.span.longitudeDelta * Double(trailingInset / 2 / size.width) }
+        var c = camera.region.center
+        if size.width > 0 { c.longitude -= camera.region.span.longitudeDelta * Double(trailingInset / 2 / size.width) }
         return c
     }
     @ViewBuilder private var locationItems: some View {
@@ -204,10 +215,9 @@ struct GeoMapView: View {
         }
         Button("Search for My Location…") { searchingPlace = true }
         Button("Find My Location Automatically") { model.monitor.myLocation = nil; Task { await model.monitor.here.refresh() } }
-            .help("Location Services when allowed, else this network's public address, else the time zone.")
+            .help("Where the internet sees this Mac: this network's public address in the built-in location database. A VPN moves it.")
     }
 
-    /// Local network and unknown places have no coordinates: they sit as pills on the left edge and select like a pin.
     /// Places without coordinates (Local Network, Unknown Location) and Private Relay, as pills that select like a pin.
     private struct DockItem: Identifiable {
         let id: String, title: String, symbol: String?, count: Int, chosen: Bool, denied: Bool, active: Bool, help: String
@@ -249,36 +259,6 @@ struct GeoMapView: View {
     private var dockedPills: some View {
         VStack(alignment: .leading, spacing: 6) { ForEach(dockItems) { dockPill($0, rounded: false) } }
     }
-    /// As in the reference: the pills hang below My Location, each joined to it by a line, and follow the camera. When My
-    /// Location is off screen they stay at the nearest edge.
-    private func anchoredDock(_ proxy: MapProxy) -> some View {
-        GeometryReader { box in
-            let _ = cameraTick
-            let items = dockItems
-            let open = max(140, box.size.width - trailingInset)
-            let p = proxy.convert(me.coordinate, to: .local) ?? CGPoint(x: 80, y: box.size.height / 3)
-            let x = min(max(p.x, 24), open - 24)
-            let step: CGFloat = 52, needed = step * CGFloat(items.count) + 30
-            let below = box.size.height - 40 - p.y >= needed
-            let top = min(max(p.y, 40), box.size.height - 40)
-            // Each pill stays whole inside the uncovered map by its own width (a pill near the edge was cut in half), and its
-            // line runs from My Location to the pill's near edge.
-            let points = items.enumerated().map { i, item in
-                let half = Self.pillWidth(item) / 2
-                return CGPoint(x: min(max(x, 12 + half), open - 12 - half), y: below ? top + 70 + CGFloat(i) * step : max(30, top - 70 - CGFloat(i) * step))
-            }
-            ZStack {
-                Canvas { context, _ in
-                    for (i, point) in points.enumerated() {
-                        var line = Path(); line.move(to: CGPoint(x: x, y: top)); line.addLine(to: CGPoint(x: point.x, y: point.y + (below ? -13 : 13)))
-                        context.stroke(line, with: .color(items[i].active ? Theme.allow : Color(red: 0.78, green: 0.88, blue: 1).opacity(0.5)), lineWidth: items[i].active ? 3 : 1.4)
-                    }
-                }.allowsHitTesting(false)
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in dockPill(item, rounded: true).position(points[i]) }
-            }
-        }
-    }
-
     private var footer: some View {
         HStack(spacing: 8) {
             Text(geo.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.status)
@@ -318,9 +298,10 @@ struct GeoMapView: View {
     }
 
     private func zoom(_ factor: Double) {
-        var region = visibleRegion
+        var region = camera.region
         region.span.latitudeDelta = max(0.05, min(170, region.span.latitudeDelta * factor))
         region.span.longitudeDelta = max(0.05, min(340, region.span.longitudeDelta * factor))
+        zoomedByHand = true
         withAnimation(.easeInOut(duration: 0.25)) { position = .region(region) }
     }
 
@@ -339,15 +320,20 @@ struct GeoMapView: View {
         return kept
     }
     private func fit() {
+        zoomedByHand = false
         let coordinate = { (m: GeoMarker) in m.latitude.flatMap { lat in m.longitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } } }
         let rect: MKMapRect
         if !highlightedMarkers.isEmpty {
             // A selected row: fly to its servers only, at city scale for a program and street scale for a domain or host.
             let coordinates = highlightedMarkers.compactMap(coordinate)
+            guard let first = coordinates.first else { return }
             let meters: Double = closeUp ? 5_000 : 40_000
-            rect = Self.rect(fitting: coordinates, minimum: meters * MKMapPointsPerMeterAtLatitude(coordinates[0].latitude))
+            rect = Self.rect(fitting: coordinates, minimum: meters * MKMapPointsPerMeterAtLatitude(first.latitude))
         } else {
-            let coordinates = Self.framed(focus, selection: hasFocus).compactMap(coordinate) + [me.coordinate]
+            let places = Self.framed(focus, selection: hasFocus).compactMap(coordinate)
+            // A selection with nothing on the map (Local Network, Unknown Location) leaves the camera where it is, as in the reference.
+            if hasFocus && places.isEmpty { return }
+            let coordinates = places + [me.coordinate]
             guard coordinates.count > 1 else { withAnimation(.easeInOut(duration: 0.35)) { position = .region(Self.world) }; return }
             rect = Self.rect(fitting: coordinates)
         }
@@ -387,7 +373,11 @@ struct GeoMapView: View {
     // MARK: map
 
     private var map: some View {
-        MapReader { proxy in mapContent.overlay { anchoredDock(proxy) } }
+        MapReader { proxy in
+            mapContent.overlay {
+                HangingPills(proxy: proxy, camera: camera, me: me.coordinate, items: dockItems, trailingInset: trailingInset, width: Self.pillWidth) { dockPill($0, rounded: $1) }
+            }
+        }
     }
     private var mapContent: some View {
         Map(position: $position, interactionModes: [.pan, .zoom]) {
@@ -419,43 +409,34 @@ struct GeoMapView: View {
         }
         .mapStyle(look == .satellite ? .hybrid(elevation: elevation, pointsOfInterest: .excludingAll) : .standard(elevation: elevation, emphasis: .automatic, pointsOfInterest: .all))
         .mapControls {}
-        .onMapCameraChange(frequency: .onEnd) { visibleRegion = $0.region }
-        .onMapCameraChange(frequency: .continuous) { _ in cameraTick &+= 1 }
+        .onMapCameraChange(frequency: .continuous) { context in
+            camera.region = context.region; camera.tick &+= 1
+            let far = context.region.span.longitudeDelta > 100
+            if far != flat { flat = far }
+        }
         .onAppear { fit() }
-        .onChange(of: fitKey) { _, _ in fit() }
+        .onChange(of: focusKey) { _, _ in fit() }
+        .onChange(of: placesKey) { _, _ in if !movedByHand { fit() } }
         .overlay { if geo.placed.isEmpty { emptyNote } }
         .accessibilityLabel("World map of connections")
     }
 
     /// The terrain relief is drawn when zoomed in. Zoomed far out, MapKit turns a relief map into a globe, which hides the pins and bends the arcs.
-    private var elevation: MapStyle.Elevation { visibleRegion.span.longitudeDelta > 100 ? .flat : .realistic }
+    private var elevation: MapStyle.Elevation { flat ? .flat : .realistic }
 
     private var emptyNote: some View {
         Text(geo.databaseAvailable ? "No located connections in this range." : "No locations to show.")
             .font(.callout).foregroundStyle(.secondary).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
     }
 
-    /// My Location: a round dark-blue pin with a laptop and a light ring, and beside it, as in the reference, a two-line caption
-    /// saying how the place was found. The caption is left out while a row is selected, when the camera is on its servers.
+    /// My Location: a round dark-blue pin with a laptop and a light ring, without a caption, as in the reference. Where it
+    /// was found (this network's public address, or the time zone) is in the tooltip; setting it by hand is in the map menu.
     private var myPin: some View {
         Image(systemName: "laptopcomputer").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
             .frame(width: 36, height: 36).background(Color(red: 0.16, green: 0.25, blue: 0.40), in: Circle())
             .overlay(Circle().strokeBorder(Color.white.opacity(0.75), lineWidth: 2.5)).shadow(color: .black.opacity(0.4), radius: 3)
-            .overlay(alignment: .leading) {
-                if highlightedMarkers.isEmpty {
-                    Menu { locationItems } label: {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("My Location").font(.caption.weight(.semibold))
-                            Text(verbatim: source.line).font(.caption2).opacity(0.8)
-                        }
-                        .foregroundStyle(.white).lineLimit(1).fixedSize().padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().offset(x: 42)
-                    .help(source.help)
-                }
-            }
-        .help(me.city.isEmpty ? me.title : "\(me.title): \(me.city)").accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title))
+            .help(me.title + (me.city.isEmpty ? "" : ": " + me.city) + "\n" + sourceHelp)
+            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title))
     }
 
     private func pill(_ text: String, tint: Color = Self.pinBlue) -> some View {
@@ -578,5 +559,66 @@ private struct PlaceSearchSheet: View {
         let c = item.placemark.coordinate
         choose(AppSettings.ManualLocation(latitude: c.latitude, longitude: c.longitude, name: item.placemark.locality ?? item.name ?? String(format: "%.2f, %.2f", c.latitude, c.longitude)))
         dismiss()
+    }
+}
+
+extension GeoMapView {
+    /// As in the reference: while My Location is on screen the pills hang below it, each joined to it by a thin line, and follow
+    /// the camera. A selected pill keeps its line and the others lose theirs. When the camera has moved away from My Location
+    /// they dock at the map's left edge without lines. Its own view, reading `Camera.tick`, so that only it redraws as the
+    /// camera moves.
+    private struct HangingPills<Pill: View>: View {
+        let proxy: MapProxy
+        let camera: Camera
+        let me: CLLocationCoordinate2D
+        let items: [DockItem]
+        let trailingInset: CGFloat
+        let width: (DockItem) -> CGFloat
+        @ViewBuilder let pill: (DockItem, _ rounded: Bool) -> Pill
+
+        var body: some View {
+            let _ = camera.tick
+            GeometryReader { box in
+                let open = max(140, box.size.width - trailingInset)
+                if let p = proxy.convert(me, to: .local), p.x >= 20, p.x <= open - 20, p.y >= 20, p.y <= box.size.height - 20 {
+                    hanging(from: p, in: box.size, open: open)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(items) { pill($0, false) } }
+                        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 34)
+                }
+            }
+        }
+
+        private func hanging(from p: CGPoint, in size: CGSize, open: CGFloat) -> some View {
+            // Below the pin (above only when not even one pill fits below), spread out, closer together when room is short.
+            let roomBelow = size.height - 50 - p.y
+            let below = roomBelow >= 70
+            let room = below ? roomBelow : p.y - 40
+            let step = min(130, max(44, room / CGFloat(max(items.count, 1))))
+            // Each pill stays whole inside the uncovered map by its own width.
+            let points = items.enumerated().map { i, item in
+                let half = width(item) / 2
+                return CGPoint(x: min(max(p.x, 12 + half), open - 12 - half), y: below ? p.y + step * CGFloat(i + 1) : max(30, p.y - step * CGFloat(i + 1)))
+            }
+            let anyChosen = items.contains(where: \.chosen)
+            return ZStack {
+                Canvas { context, _ in
+                    // From the edge of the pin (the overlay is drawn above it) to the pill's near edge, bowed slightly like the
+                    // map's arcs; the pills are drawn over the lines, so they seem to run on from pill to pill.
+                    for (i, point) in points.enumerated() where !anyChosen || items[i].chosen {
+                        let end = CGPoint(x: point.x, y: point.y + (below ? -13 : 13))
+                        let dx = end.x - p.x, dy = end.y - p.y, length = max(1, (dx * dx + dy * dy).squareRoot())
+                        guard length > 22 else { continue }
+                        let start = CGPoint(x: p.x + dx / length * 20, y: p.y + dy / length * 20)
+                        let bow = CGFloat(i % 2 == 0 ? -1 : 1) * min(18, length * 0.06)
+                        var line = Path(); line.move(to: start)
+                        line.addQuadCurve(to: end, control: CGPoint(x: (start.x + end.x) / 2 + bow, y: (start.y + end.y) / 2))
+                        let colour = items[i].chosen ? Color.accentColor.opacity(0.9) : Color(red: 0.78, green: 0.88, blue: 1).opacity(0.55)
+                        context.stroke(line, with: .color(colour), style: StrokeStyle(lineWidth: items[i].chosen ? 2 : 1.6, lineCap: .round))
+                    }
+                }.allowsHitTesting(false)
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in pill(item, true).position(points[i]) }
+            }
+        }
     }
 }

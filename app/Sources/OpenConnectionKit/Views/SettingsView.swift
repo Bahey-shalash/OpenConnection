@@ -458,7 +458,7 @@ struct SecurityPane: View {
                     CheckBlock("Allow rule editing", detail: "With this off, rules, groups and blocklists cannot be created, changed or deleted in this app.", isOn: $store.settings.security.allowRuleEditing)
                     CheckBlock("Allow profile switching", detail: "With this off, the menu bar and profile controls cannot change the active profile.", isOn: $store.settings.security.allowProfileSwitching)
                     CheckBlock("Allow settings editing", detail: "With this off, the other settings panes are read-only here.", isOn: $store.settings.security.allowSettingsEditing)
-                    CheckBlock("Allow global rule editing", detail: "Rules that apply to every user, groups, subscriptions and whole-configuration imports need an administrator unless this is on. Without it, a standard user may change only their own rules that belong to no group.", isOn: $store.settings.security.allowGlobalRuleEditing)
+                    CheckBlock("Allow global rule editing", detail: "Rules that apply to every user, groups, online lists and whole-configuration imports need an administrator unless this is on. Without it, a standard user may change only their own rules that belong to no group.", isOn: $store.settings.security.allowGlobalRuleEditing)
                 }
                 CardSection("Automation") {
                     CheckBlock("Allow access via Terminal", detail: "Changes sent from a program started by a terminal are refused unless this is on.", isOn: $store.settings.security.allowTerminalAccess)
