@@ -583,6 +583,29 @@ final class ParityTests: XCTestCase {
         XCTAssertThrowsError(try engine([], groups: [RuleGroup(id: "plain", disabledDomains: ["x.example"])]))
     }
 
+    /// BUG-CORE-09: disabled address ranges are compared as parsed intervals, and a list-valued rule keeps its enabled values.
+    func testDisabledIPRangesMatchByIntervalAndPerValue() throws {
+        func action(_ values: [String], disabled: [String], address: String) throws -> Action {
+            var destination = Destination(.ip)
+            destination.values = values
+            let (rules, groups) = list([("ip", .ip, "")], group: RuleGroup(id: "bl", isBlocklist: true, disabledIPRanges: disabled))
+            var rule = rules[0]
+            rule.destination = destination
+            var e = try engine([rule], groups: groups)
+            return e.evaluate(flow(address)).action
+        }
+        // One of two values switched off: only the other still blocks.
+        XCTAssertEqual(try action(["203.0.113.5", "198.51.100.7"], disabled: ["203.0.113.5"], address: "203.0.113.5"), .ask)
+        XCTAssertEqual(try action(["203.0.113.5", "198.51.100.7"], disabled: ["203.0.113.5"], address: "198.51.100.7"), .deny)
+        // The disabled range is written as a CIDR, the rule value as a dash range: same addresses.
+        XCTAssertEqual(try action(["203.0.113.0-203.0.113.255"], disabled: ["203.0.113.0/24"], address: "203.0.113.9"), .ask)
+        // A disabled block that covers a smaller rule value switches it off; a disabled part of a larger value does not.
+        XCTAssertEqual(try action(["203.0.113.64-203.0.113.127"], disabled: ["203.0.113.0/24"], address: "203.0.113.70"), .ask)
+        XCTAssertEqual(try action(["203.0.113.0-203.0.113.255"], disabled: ["203.0.113.0/26"], address: "203.0.113.200"), .deny)
+        // Nothing disabled that matches: the rule blocks as before.
+        XCTAssertEqual(try action(["203.0.113.5"], disabled: ["192.0.2.0/24"], address: "203.0.113.5"), .deny)
+    }
+
     // MARK: Row 19
 
     func testRow19UntilLoginAndOnceLabelling() throws {

@@ -22,7 +22,7 @@ final class LSRulesAddressSyntaxTests: XCTestCase {
         d = try destination("::1")
         XCTAssertEqual(d.value, "::1")
         d = try destination("::ffff:192.0.2.1")
-        XCTAssertEqual(d.value, "::ffff:192.0.2.1")
+        XCTAssertEqual(d.value, "192.0.2.1", "an IPv4-mapped address is the IPv4 address it carries (BUG-CORE-05)")
         d = try destination(" 10.0.0.1 ")
         XCTAssertEqual(d.value, "10.0.0.1")
     }

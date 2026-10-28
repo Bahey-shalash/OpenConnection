@@ -215,6 +215,11 @@
     ],
     "filterEnabled" : true,
     "format" : 1,
+    "groupsDisabledInProfiles" : {
+      "mine" : [
+        "work"
+      ]
+    },
     "localNetworkAddresses" : [
       "100.64.0.0/10"
     ],

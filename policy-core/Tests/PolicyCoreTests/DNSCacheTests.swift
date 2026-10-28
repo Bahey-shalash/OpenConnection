@@ -167,6 +167,34 @@ final class DNSCacheTests: XCTestCase {
         XCTAssertEqual(names.first?.hostname, "app.example")
         XCTAssertEqual(names.first?.expiresAt, now.addingTimeInterval(5))
     }
+    /// BUG-CORE-07: a hostname with an underscore (a query name, a CNAME target) becomes a verified hostname like any other.
+    func testHostnamesWithAnUnderscoreAreAttributed() async throws {
+        let cache = try DNSHostnameCache()
+        let owner = try scope()
+        let response = DNSFixture.response(
+            "my_service.example.com",
+            answers: [
+                .init(owner: "my_service.example.com", ttl: 60, value: .cname("_edge.example.net")),
+                .init(owner: "_edge.example.net", ttl: 60, value: .a([203, 0, 113, 7]))
+            ])
+        _ = try await observe(cache, query: DNSFixture.query("my_service.example.com"), response: response, scope: owner, at: now)
+        let names = try await cache.names(for: "203.0.113.7", scope: owner, at: now)
+        XCTAssertEqual(names.map(\.hostname), ["_edge.example.net", "my_service.example.com"])
+        XCTAssertEqual(DNSName(labels: [Data("-bad".utf8)]).canonicalHostname, nil, "the hyphen rules stay")
+        XCTAssertEqual(DNSName(labels: [Data("a b".utf8)]).canonicalHostname, nil, "other characters stay refused")
+    }
+    /// BUG-CORE-05: an address the resolver returned in IPv4-mapped form is found by the dotted address and the mapped one alike.
+    func testAMappedAddressInAResponseIsFoundInEitherForm() async throws {
+        let cache = try DNSHostnameCache()
+        let owner = try scope()
+        let mapped = [UInt8](repeating: 0, count: 10) + [0xff, 0xff, 203, 0, 113, 9]
+        let response = DNSFixture.response(type: 28, answers: [.init(owner: "app.example", ttl: 60, value: .aaaa(mapped))])
+        _ = try await observe(cache, query: DNSFixture.query(type: 28), response: response, scope: owner, at: now)
+        for address in ["203.0.113.9", "::ffff:203.0.113.9"] {
+            let names = try await cache.names(for: address, scope: owner, at: now)
+            XCTAssertEqual(names.first?.hostname, "app.example", address)
+        }
+    }
     func testNegativeSupersessionAndAttributionBudget() async throws {
         let owner = try scope()
         let cache = try DNSHostnameCache(maximumOrigins: 1, maximumAttributions: 2)

@@ -717,7 +717,7 @@ final class LSBackupTests: XCTestCase {
         for value in [1, 3, 4, 5] { XCTAssertTrue(swept.contains { $0.message.contains("lifetime \(value) (") }, "lifetime \(value)") }
     }
 
-    /// Pins invariants.md K14 (BUG-CORE-04, not fixed): a group switched off for a profile is still off there after a lossless
+    /// Pins invariants.md K14 (BUG-CORE-04): a group switched off for a profile is still off there after a lossless
     /// export and restore.
     func testGroupSwitchedOffForAProfileSurvivesALosslessRoundTrip() throws {
         var entry = Rule(id: "telemetry", action: .deny, destination: Destination(.domain, "telemetry.example"))
@@ -728,8 +728,29 @@ final class LSBackupTests: XCTestCase {
         let exported = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: now, includeCloneExtensions: true))
         let restored = try LSBackup.import(exported.data, options: LSBackupImportOptions(now: now))
         XCTAssertEqual(restored.configuration.policy.rules.map(\.id), ["telemetry"])
-        XCTExpectFailure("BUG-CORE-04: disabledInProfiles is neither written nor reported by the exporters") {
-            XCTAssertEqual(restored.configuration.policy.groups?.first?.disabledInProfiles, ["work"])
-        }
+        XCTAssertEqual(restored.configuration.policy.groups?.first?.disabledInProfiles, ["work"])
+        XCTAssertTrue(exported.report.findings(of: .lossy).isEmpty, "\(exported.report.findings)")
+        let effective = try restored.configuration.policy(forProfile: "work")
+        XCTAssertEqual(effective.groups?.first?.enabled, false, "the list is still off in Work")
+    }
+
+    /// BUG-CORE-04: a default export has no key for it, so the group's profiles are reported as loss; a profile the backup does not
+    /// have, or a group it does not have, is dropped from the extension with a finding.
+    func testGroupSwitchedOffForAProfileIsReportedWithoutTheExtension() throws {
+        var entry = Rule(id: "telemetry", action: .deny, destination: Destination(.domain, "telemetry.example"))
+        entry.groupID = "list"
+        var list = RuleGroup(id: "list", isBlocklist: true, name: "Telemetry")
+        list.disabledInProfiles = ["work"]
+        let configuration = Configuration(policy: Policy(rules: [entry], groups: [list]), profiles: [Profile(id: "work", name: "Work")])
+        let plain = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: now))
+        XCTAssertTrue(plain.report.findings(of: .lossy).contains { $0.key == "disabledInProfiles" }, "\(plain.report.findings)")
+        XCTAssertFalse(String(decoding: plain.data, as: UTF8.self).contains("groupsDisabledInProfiles"))
+        let hand = """
+            {"bundleVersion": 8015, "groups": {"g": {"userProvidedName": "G", "isActive": true}}, "profiles": {"p": {"name": "P"}},
+             "x-openconnection": {"format": 1, "groupsDisabledInProfiles": {"g": ["p", "gone"], "nope": ["p"]}}}
+            """
+        let imported = try LSBackup.import(data(hand), options: LSBackupImportOptions(now: now))
+        XCTAssertEqual(imported.configuration.policy.groups?.first?.disabledInProfiles, ["p"])
+        XCTAssertEqual(imported.report.findings(of: .lossy).filter { $0.path.contains("groupsDisabledInProfiles") }.count, 2)
     }
 }

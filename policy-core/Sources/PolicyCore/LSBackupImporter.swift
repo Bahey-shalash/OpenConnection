@@ -117,7 +117,7 @@ struct LSBackupImporter {
                         .note, path: path, key: LSBackupKeys.cloneRuleID, scope: "dupid",
                         "a repeated \(LSBackupKeys.cloneRuleID) was replaced by a content-derived ID")
                 }
-                rule.id = Self.derivedID(rule)
+                rule.id = try Self.derivedID(rule)
             }
             if let first = seen[rule.id] {
                 findings.add(.duplicate, path: path, scope: "duplicate", "identical to \(first); the repeat was dropped")
@@ -153,6 +153,22 @@ struct LSBackupImporter {
             findings.add(
                 .lossy, path: "disabledDomainsInLists", key: "disabledDomainsInLists",
                 "disabled blocklist entries were dropped because the backup has no blocklist group to apply them to")
+        }
+
+        for (id, switchedOff) in (document.cloneExtension?.groupsDisabledInProfiles ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let index = groups.firstIndex(where: { $0.id == id }) else {
+                findings.add(
+                    .lossy, path: "\(LSBackupKeys.cloneTopLevel).groupsDisabledInProfiles", key: id,
+                    "the extension switches group \"\(id)\" off in some profiles, but the backup has no such group; dropped")
+                continue
+            }
+            let known = switchedOff.filter { profileIDs.contains($0) }
+            if known.count != switchedOff.count {
+                findings.add(
+                    .lossy, path: "\(LSBackupKeys.cloneTopLevel).groupsDisabledInProfiles", key: id,
+                    "group \"\(id)\" is switched off in profile(s) that are not in the backup; those were dropped")
+            }
+            if !known.isEmpty { groups[index].disabledInProfiles = Array(Set(known)).sorted() }
         }
 
         var policy = Policy(rules: rules, groups: groups, mode: mode ?? .interactive)
@@ -248,15 +264,14 @@ struct LSBackupImporter {
 
     // MARK: One rule
 
-    static func derivedID(_ rule: Rule) -> String {
+    static func derivedID(_ rule: Rule) throws -> String {
         var canonical = rule
         canonical.id = ""
         canonical.enabled = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        let bytes = (try? encoder.encode(canonical)) ?? Data()
-        return "lsbackup-" + SHA256.hash(data: bytes).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return try RuleIdentity.id(prefix: "lsbackup-") { try encoder.encode(canonical) }
     }
 
     private mutating func skip(_ path: String, _ key: String?, _ reason: String) -> Rule? { skip(.omittedRule, path, key, reason) }

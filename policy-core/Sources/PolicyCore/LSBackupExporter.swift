@@ -98,11 +98,23 @@ struct LSBackupExporter {
             }
         }
         let carriesPolicy = policy.filterEnabled == false || policy.localNetworkAddresses?.isEmpty == false || policy.broadcastAddresses?.isEmpty == false
+        var groupsDisabledInProfiles: [String: [String]] = [:]
+        for group in groups {
+            if let profiles = group.disabledInProfiles?.sorted(), !profiles.isEmpty { groupsDisabledInProfiles[group.id] = profiles }
+        }
         if ext {
             document.cloneExtension = LSBackupCloneExtension(
                 mode: policy.mode ?? .interactive, filterEnabled: policy.filterEnabled, localNetworkAddresses: policy.localNetworkAddresses,
-                broadcastAddresses: policy.broadcastAddresses)
-        } else if carriesPolicy {
+                broadcastAddresses: policy.broadcastAddresses, groupsDisabledInProfiles: groupsDisabledInProfiles.isEmpty ? nil : groupsDisabledInProfiles)
+        } else {
+            for id in groupsDisabledInProfiles.keys.sorted() {
+                findings.add(
+                    .lossy, path: "group \(id)", key: "disabledInProfiles",
+                    "the group is switched off in profile(s) \(groupsDisabledInProfiles[id]!.joined(separator: ", ")); the backup has no key for that "
+                        + "(only the OpenConnection extension carries it), so a restore applies the group in every profile")
+            }
+        }
+        if !ext, carriesPolicy {
             if policy.filterEnabled == false {
                 findings.add(.lossy, path: "policy", key: "filterEnabled", "the filter-off switch has no .lsbackup key and was dropped")
             }

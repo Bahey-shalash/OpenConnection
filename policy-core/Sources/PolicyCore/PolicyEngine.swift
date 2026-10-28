@@ -63,6 +63,9 @@ public struct PolicyEngine {
         var ranges: Set<String>
     }
     private let disabledEntries: [String: DisabledEntries]
+    /// Address rules of a blocklist group that has some of their values switched off (row 9, BUG-CORE-09): the remaining values as a set,
+    /// or nil when every value is off. A value is off when its addresses lie inside one disabled range, however either is written.
+    private let enabledAddressValues: [String: IPAddressSet?]
 
     public init(policy: Policy, options: Options = Options()) throws {
         guard Set(policy.rules.map(\.id)).count == policy.rules.count else { throw PolicyError.invalid("Duplicate rule ID") }
@@ -145,6 +148,20 @@ public struct PolicyEngine {
                 hosts: Set((group.disabledHosts ?? []).map { HostnameNormalizer.aceName($0, trailingDot: options.trailingDot) ?? $0.lowercased() }),
                 ranges: Set((group.disabledIPRanges ?? []).map { $0.trimmingCharacters(in: .whitespaces) }))
         }
+        var enabledAddressValues: [String: IPAddressSet?] = [:]
+        for rule in policy.rules {
+            guard let id = rule.groupID, let off = disabled[id], !off.ranges.isEmpty, let destination = rule.destination,
+                destination.kind == .ip || destination.kind == .cidr
+            else { continue }
+            let offSet = try? IPAddressSet(off.ranges.filter { (try? IPAddressSet([$0])) != nil }.sorted())
+            let values = destination.allValues
+            let enabled = values.filter { value in
+                if off.ranges.contains(value.trimmingCharacters(in: .whitespaces)) { return false }
+                guard let offSet, let set = try? IPAddressSet([value]) else { return true }
+                return !offSet.covers(set)
+            }
+            if enabled.count != values.count { enabledAddressValues[rule.id] = enabled.isEmpty ? .some(nil) : .some(try? IPAddressSet(enabled)) }
+        }
         func addressSet(_ specifications: [String]?, _ what: String) throws -> IPAddressSet? {
             guard let specifications, !specifications.isEmpty else { return nil }
             guard let set = try? IPAddressSet(specifications) else { throw PolicyError.invalid("Invalid \(what) address list") }
@@ -157,6 +174,7 @@ public struct PolicyEngine {
         self.addressSets = addressSets
         self.aceValues = aceValues
         self.disabledEntries = disabled
+        self.enabledAddressValues = enabledAddressValues
     }
 
     /// `transport` may be nil, a named transport, or `.other` with an explicit raw IP protocol number.
@@ -605,8 +623,8 @@ public struct PolicyEngine {
         case .any: endpoint = PrecedenceEndpointFields(rawKind: 0)
         case .ip: endpoint = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: addressSets[rule.id]?.cardinality ?? 1)
         case .cidr:
-            guard let value = destination.value, let part = value.split(separator: "/").first, let address = IPAddress(String(part)),
-                let prefix = value.split(separator: "/").last.flatMap({ Int($0) })
+            guard let value = destination.value, let part = value.split(separator: "/").first,
+                let declared = value.split(separator: "/").last.flatMap({ Int($0) }), let (address, prefix) = IPAddress.network(String(part), prefix: declared)
             else { throw PolicyError.invalid("Missing validated CIDR") }
             endpoint = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: pow(2, Double(address.bytes.count * 8 - prefix)))
         case .host: endpoint = PrecedenceEndpointFields(rawKind: 2, dnsNamesCount: UInt64(destination.allValues.count))
@@ -716,7 +734,10 @@ public struct PolicyEngine {
             guard let name else { return false }
             return effectiveNames(rule, groups: nil).contains { name == $0 || name.hasSuffix("." + $0) }
         case .ip, .cidr:
-            if let id = rule.groupID, let disabled = disabledEntries[id], destination.allValues.allSatisfy({ disabled.ranges.contains($0) }) { return false }
+            if let enabled = enabledAddressValues[rule.id] {
+                guard let enabled else { return false }
+                return enabled.contains(flow.remoteAddress)
+            }
             if destination.kind == .cidr { return destination.value.map { IPAddress(flow.remoteAddress)?.belongs(to: $0) == true } ?? false }
             if let set = addressSets[rule.id] { return set.contains(flow.remoteAddress) }
             return destination.value.flatMap(IPAddress.init) == IPAddress(flow.remoteAddress)

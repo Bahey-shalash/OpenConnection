@@ -84,8 +84,28 @@ public actor EncryptedConfigurationStore {
         let output = try encoder.encode(envelope)
         guard output.count <= maximumBytes else { throw ConfigurationStoreError.malformedEnvelope }
         // Only ciphertext is written to a temporary file. The caller owns/creates the directory.
-        try output.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try Self.writePrivately(output, to: url)
         return revision
+    }
+
+    /// Writes `data` to a temporary file in the same directory that is created with mode 0600, then renames it over `url`, so the
+    /// file never exists with a wider mode, not even for an instant (BUG-CORE-08). `beforeRename` runs on the finished temporary file.
+    static func writePrivately(_ data: Data, to url: URL, beforeRename: (URL) throws -> Void = { _ in }) throws {
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: temporary.path]) }
+        close(descriptor)
+        do {
+            // The file exists with mode 0600, and writing to it in place keeps that mode.
+            try data.write(to: temporary, options: [.completeFileProtectionUnlessOpen])
+            try beforeRename(temporary)
+            guard rename(temporary.path, url.path) == 0 else {
+                let cause = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path, NSUnderlyingErrorKey: cause])
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
     }
 }

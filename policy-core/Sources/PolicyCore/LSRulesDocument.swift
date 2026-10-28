@@ -244,12 +244,13 @@ enum LSRulesSyntax {
         }
         if text.contains("/") {
             let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count == 2, let base = IPAddress(String(parts[0])) else {
+            guard parts.count == 2, IPAddress(String(parts[0])) != nil else {
                 throw PolicyError.invalid("\"\(text)\" is not an address with a prefix length")
             }
-            guard !parts[1].isEmpty, parts[1].allSatisfy(\.isASCII), parts[1].allSatisfy(\.isNumber), let prefix = Int(parts[1]), prefix <= base.bytes.count * 8
+            guard !parts[1].isEmpty, parts[1].allSatisfy(\.isASCII), parts[1].allSatisfy(\.isNumber), let declared = Int(parts[1]),
+                let (base, prefix) = IPAddress.network(String(parts[0]), prefix: declared), prefix <= base.bytes.count * 8
             else {
-                throw PolicyError.invalid("prefix length in \"\(text)\" is outside 0...\(base.bytes.count * 8)")
+                throw PolicyError.invalid("prefix length in \"\(text)\" is outside 0...\(IPAddress(String(parts[0]))!.bytes.count * 8)")
             }
         } else if text.contains("-") {
             let parts = text.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }

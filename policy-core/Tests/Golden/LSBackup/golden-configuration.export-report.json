@@ -43,6 +43,14 @@
     },
     {
       "count" : 1,
+      "key" : "disabledInProfiles",
+      "kind" : "lossy",
+      "message" : "the group is switched off in profile(s) work; the backup has no key for that (only the OpenConnection extension carries it), so a restore applies the group in every profile",
+      "path" : "group mine",
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 1,
       "key" : "localNetworkAddresses",
       "kind" : "lossy",
       "message" : "the extra local-network addresses have no .lsbackup key and were dropped",

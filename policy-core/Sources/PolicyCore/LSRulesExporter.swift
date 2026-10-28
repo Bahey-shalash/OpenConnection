@@ -32,6 +32,7 @@ public enum LSRulesExporter {
         var converted: [(rule: LSRulesRule, id: String)] = []
         var omitted = 0
         var anyDirectionBlocklistEntries = 0
+        findings.append(contentsOf: groupStateFindings(group))
         for rule in policy.rules where rule.groupID == groupID {
             if let result = convert(rule, group: group, options: options, findings: &findings, anyDirectionBlocklistEntries: &anyDirectionBlocklistEntries) {
                 converted.append(contentsOf: result.map { ($0, rule.id) })
@@ -83,6 +84,31 @@ public enum LSRulesExporter {
         let report = LSRulesExportReport(findings: findings, exportedRuleCount: converted.count, omittedRuleCount: omitted)
         if options.failOnLoss, report.hasLoss { throw LSRulesError.lossy(report.lossFindings) }
         return LSRulesExportResult(document: document, data: document.serialized(), report: report)
+    }
+
+    /// Group-level state the file has no key for: entries switched off in a blocklist and profiles that switch the group off.
+    /// The entries are still written, so each one is reported.
+    private static func groupStateFindings(_ group: RuleGroup) -> [LSRulesFinding] {
+        let path = "group \(group.id)"
+        var result: [LSRulesFinding] = []
+        let disabled = [("disabledDomains", group.disabledDomains), ("disabledHosts", group.disabledHosts), ("disabledIPRanges", group.disabledIPRanges)]
+        for (key, entries) in disabled {
+            for entry in entries ?? [] {
+                result.append(
+                    LSRulesFinding(
+                        kind: .lossy, path: path, key: key,
+                        message: "\"\(entry)\" is switched off in the group, but .lsrules cannot say that; it was written as an active entry"))
+            }
+        }
+        if let profiles = group.disabledInProfiles, !profiles.isEmpty {
+            result.append(
+                LSRulesFinding(
+                    kind: .lossy, path: path, key: "disabledInProfiles",
+                    message:
+                        "the group is switched off in profile(s) \(profiles.sorted().joined(separator: ", ")), but .lsrules has no profiles; "
+                        + "it applies in every one"))
+        }
+        return result
     }
 
     // MARK: Short form
@@ -145,6 +171,11 @@ public enum LSRulesExporter {
         if rule.profileID != nil { blockers.append(("profileID", ".lsrules has no profile key, so the rule would apply in every profile")) }
         if let lifetime = rule.lifetime, lifetime.kind != .forever { blockers.append(("lifetime", "a temporary rule would become permanent")) }
         if rule.requiresLocalIdentityBaseline == true { blockers.append(("requiresLocalIdentityBaseline", "the stricter identity check has no .lsrules key")) }
+        if let presentation = rule.presentation {
+            blockers.append(
+                ("presentation", "a \(presentation.rawValue) rule has no .lsrules form, and as an ordinary rule it would allow or block the connection"))
+        }
+        if rule.bpfTarget == true { blockers.append(("bpfTarget", "the BPF expression has no .lsrules key")) }
 
         var out = LSRulesRule()
         switch pattern(rule.process) {

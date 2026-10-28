@@ -202,6 +202,15 @@ struct LSBackupReader {
                 ext.broadcastAddresses = strings(
                     members["broadcastAddresses"], path: LSBackupKeys.cloneTopLevel + ".broadcastAddresses", scope: "ext.broadcastAddresses[]")
             }
+            if let table = object(members["groupsDisabledInProfiles"], path: LSBackupKeys.cloneTopLevel + ".groupsDisabledInProfiles", what: "the table") {
+                var result: [String: [String]] = [:]
+                for (group, value) in table {
+                    let path = LSBackupKeys.cloneTopLevel + ".groupsDisabledInProfiles." + group
+                    let profiles = strings(value, path: path, scope: "ext.groupsDisabledInProfiles[]")
+                    if !profiles.isEmpty { result[group] = profiles }
+                }
+                ext.groupsDisabledInProfiles = result.isEmpty ? nil : result
+            }
             document.cloneExtension = ext
         }
         return document

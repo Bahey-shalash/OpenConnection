@@ -179,7 +179,7 @@ final class PolicyEngineTests: XCTestCase {
         XCTAssertEqual(engine.evaluate(flow()).ruleID, "portable")
     }
 
-    /// Pins invariants.md K25 (BUG-CORE-05, not fixed): an IPv4-mapped IPv6 remote address matches IPv4 rules and address sets
+    /// Pins invariants.md K25 (BUG-CORE-05): an IPv4-mapped IPv6 remote address matches IPv4 rules and address sets
     /// exactly as the dotted address does.
     func testIPv4MappedIPv6AddressMatchesLikeTheDottedAddress() throws {
         func action(_ rule: Rule, _ address: String) throws -> Action {
@@ -195,9 +195,27 @@ final class PolicyEngineTests: XCTestCase {
         ]
         for (rule, dotted, expected) in cases {
             XCTAssertEqual(try action(rule, dotted), expected, "\(rule.id) with the dotted address")
-            XCTExpectFailure("BUG-CORE-05: an IPv4-mapped IPv6 address never matches IPv4 rules or address sets") {
-                XCTAssertEqual(try? action(rule, "::ffff:" + dotted), expected, "\(rule.id) with the mapped address")
-            }
+            XCTAssertEqual(try? action(rule, "::ffff:" + dotted), expected, "\(rule.id) with the mapped address")
         }
+    }
+
+    /// BUG-CORE-05: a mapped CIDR keeps its meaning (`::ffff:10.0.0.0/104` is `10.0.0.0/8`), a short mapped prefix stays an IPv6 block,
+    /// and the address list form and the range form see the mapped address as the dotted one.
+    func testMappedAddressesInRulesAndLists() throws {
+        func action(_ destination: Destination, _ address: String) throws -> Action {
+            var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "r", action: .deny, destination: destination)]))
+            return engine.evaluate(flow(address)).action
+        }
+        for address in ["10.1.2.3", "::ffff:10.1.2.3"] {
+            XCTAssertEqual(try action(Destination(.cidr, "::ffff:10.0.0.0/104"), address), .deny, address)
+            XCTAssertEqual(try action(Destination(.cidr, "10.0.0.0/8"), address), .deny, address)
+            XCTAssertEqual(try action(Destination(.ip, "::ffff:10.1.2.3"), address), .deny, address)
+            var list = Destination(.ip)
+            list.values = ["192.0.2.1", "10.1.2.0-10.1.2.9"]
+            XCTAssertEqual(try action(list, address), .deny, address)
+        }
+        XCTAssertEqual(try action(Destination(.cidr, "10.0.0.0/8"), "::ffff:11.0.0.1"), .ask)
+        XCTAssertEqual(try action(Destination(.cidr, "2001:db8::/32"), "2001:db8::1"), .deny)
+        XCTAssertEqual(try action(Destination(.cidr, "2001:db8::/32"), "::ffff:10.1.2.3"), .ask)
     }
 }

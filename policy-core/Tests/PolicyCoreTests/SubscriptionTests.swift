@@ -65,4 +65,15 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(result.rejectedLineNumbers, [2, 3, 4, 5])
         XCTAssertThrowsError(try BlocklistParser.parse(Data(repeating: UInt8(ascii: "a"), count: 16 * 1024 * 1024 + 1)))
     }
+
+    /// BUG-SUB-02: CRLF and CR lists number their lines like LF lists.
+    func testRejectedLineNumbersAreTheSameForCRLFAndCR() throws {
+        let lines = ["ok.example", "bad_name.example", "also.example", "bad_two.example"]
+        for separator in ["\n", "\r\n", "\r"] {
+            let result = try BlocklistParser.parse(Data(lines.joined(separator: separator).utf8))
+            XCTAssertEqual(result.rejectedLineNumbers, [2, 4], "separator \(separator.debugDescription)")
+            XCTAssertEqual(result.domains, ["also.example", "ok.example"])
+        }
+        XCTAssertEqual(BlocklistParser.splitLines("a\r\nb\r\n\r\nc"), ["a", "b", "", "c"])
+    }
 }

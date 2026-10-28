@@ -14,7 +14,7 @@ public enum BlocklistParser {
         }
         var domains = Set<String>()
         var rejected: [Int] = []
-        for (index, original) in text.components(separatedBy: .newlines).enumerated() {
+        for (index, original) in splitLines(text).enumerated() {
             let line = original.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("!") { continue }
             guard line.utf8.count <= 4096 else {
@@ -39,6 +39,31 @@ public enum BlocklistParser {
             domains.formUnion(normalized.filter { $0 != "localhost" })
         }
         return BlocklistParseResult(domains: domains.sorted(), rejectedLineNumbers: rejected)
+    }
+
+    /// Splits on CRLF, LF and CR, one break each (BUG-SUB-02). `components(separatedBy: .newlines)` splits the CR and the LF of a CRLF apart,
+    /// which doubles every later line number.
+    static func splitLines(_ text: String) -> [String] {
+        var lines: [String] = []
+        var current = ""
+        var previousWasCR = false
+        for character in text.unicodeScalars {
+            if character == "\n" && previousWasCR {
+                previousWasCR = false
+                continue
+            }
+            previousWasCR = character == "\r"
+            if character == "\r" || character == "\n" || character == "\u{2028}" || character == "\u{2029}" || character == "\u{0B}"
+                || character == "\u{0C}" || character == "\u{85}"
+            {
+                lines.append(current)
+                current = ""
+            } else {
+                current.unicodeScalars.append(character)
+            }
+        }
+        lines.append(current)
+        return lines
     }
 
     public static func validateSubscriptionURL(_ value: String) throws -> URL {

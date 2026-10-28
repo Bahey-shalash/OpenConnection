@@ -261,4 +261,82 @@ final class DNSBlockMatcherParityTests: XCTestCase {
         }
         XCTAssertEqual(checked, 4 * 11 * 3 * 2 * 3)
     }
+
+    /// Wave 2 finding: when several deny rules block a name, the matcher credits the rule the engine credits, so the DNS log and the
+    /// connection log name the same rule. The first four cases credited another rule before (the exact host rule, or the earliest).
+    func testSeveralDeniesCreditTheRuleTheEngineCredits() throws {
+        let ff = Self.firefox
+        let cases: [(String, [Rule], ProcessIdentity)] = [
+            (
+                "a higher-priority domain deny beats an exact host deny",
+                [Self.deny(.host, id: "host"), Self.deny(.domain, "ads.example", id: "domain") { $0.priority = 1 }], Self.curl
+            ),
+            (
+                "a later higher-priority deny beats an earlier one",
+                [Self.deny(.domain, "ads.example", id: "first"), Self.deny(.domain, "example", id: "second") { $0.priority = 1 }], Self.curl
+            ),
+            (
+                "a process-scoped deny beats an unscoped one of the same priority",
+                [Self.deny(.domain, "example", id: "any"), Self.deny(.domain, "ads.example", id: "scoped") { $0.process = IdentityPattern(path: ff.path) }],
+                ff
+            ),
+            (
+                "a priority-1 ordinary deny beats a blocklist host entry",
+                [Self.rule("bl", .deny, .host, "ads.example", group: "list"), Self.deny(.domain, "example", id: "mine") { $0.priority = 1 }], Self.curl
+            ),
+            (
+                "a blocklist host entry beats a domain entry",
+                [
+                    Self.rule("dom", .deny, .domain, "ads.example", group: "list"), Self.rule("host", .deny, .host, "ads.example", group: "list")
+                ], Self.curl
+            ),
+            (
+                "the longest blocklist domain wins",
+                [Self.rule("short", .deny, .domain, "example", group: "list"), Self.rule("long", .deny, .domain, "ads.example", group: "list")], Self.curl
+            ),
+            (
+                "equal rules credit the first in list order",
+                [Self.deny(.domain, "ads.example", id: "one"), Self.deny(.domain, "ads.example", id: "two")], Self.curl
+            )
+        ]
+        for (label, rules, process) in cases {
+            for name in ["ads.example", "x.ads.example"] {
+                let (blocked, decision) = try run(Case(label: label, rules: rules, name: name, process: process, engine: .deny))
+                XCTAssertEqual(decision.action, .deny, "\(label), \(name)")
+                XCTAssertEqual(blocked, decision.ruleID, "the DNS log and the connection log name the same rule: \(label), \(name)")
+            }
+        }
+    }
+
+    /// The same over generated pairs of deny rules (ordinary and blocklist, host and domain, two priorities, two process scopes).
+    func testGeneratedDenyPairsCreditTheSameRule() throws {
+        let ff = Self.firefox
+        var denies: [Rule] = []
+        for (kind, value) in [(DestinationKind.host, "ads.example"), (.domain, "ads.example"), (.domain, "example")] {
+            for priority in [0, 1] {
+                for scoped in [false, true] {
+                    denies.append(
+                        Self.rule("o-\(kind)-\(value)-\(priority)-\(scoped)", .deny, kind, value, priority: priority, process: scoped ? ff : nil))
+                }
+            }
+            denies.append(Self.rule("b-\(kind)-\(value)", .deny, kind, value, group: "list"))
+        }
+        var checked = 0
+        for first in denies.indices {
+            for second in denies.indices where first != second {
+                for name in ["ads.example", "x.ads.example"] {
+                    for process in [ff, Self.curl] {
+                        let label = "\(denies[first].id) + \(denies[second].id), \(name), \(process.path)"
+                        let testCase = Case(label: label, rules: [denies[first], denies[second]], name: name, process: process, engine: .deny)
+                        let (blocked, decision) = try run(testCase)
+                        if decision.action == .deny, blocked != nil, decision.selectionStatus != .ambiguousAttribution {
+                            XCTAssertEqual(blocked, decision.ruleID, label)
+                            checked += 1
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 500)
+    }
 }

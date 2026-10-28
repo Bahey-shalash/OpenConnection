@@ -87,4 +87,31 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertThrowsError(try Configuration(policy: Policy(rules: [rule]), profiles: [work]).validate())
         XCTAssertThrowsError(try Configuration(policy: Policy(rules: []), profiles: [Profile(id: "x", name: "X", networks: [NetworkMatch()])]).validate())
     }
+
+    /// BUG-CORE-08: the file is created with mode 0600 from the start. With an open umask the temporary file would be world-readable
+    /// if its mode came from the umask, so the mode is read on the finished temporary file just before the rename.
+    func testTheFileNeverExistsWiderThan0600() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("config.encrypted.json")
+        let previous = umask(0)
+        defer { umask(previous) }
+        func mode(_ file: URL) throws -> Int { (try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue ?? -1 }
+        var seen: [Int] = []
+        try EncryptedConfigurationStore.writePrivately(Data("one".utf8), to: url) { seen.append(try mode($0)) }
+        XCTAssertEqual(seen, [0o600], "the temporary file is already 0600 before the rename")
+        XCTAssertEqual(try mode(url), 0o600)
+        // An older file with a wider mode is replaced by a 0600 one.
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        try EncryptedConfigurationStore.writePrivately(Data("two".utf8), to: url) { seen.append(try mode($0)) }
+        XCTAssertEqual(seen, [0o600, 0o600])
+        XCTAssertEqual(try mode(url), 0o600)
+        XCTAssertEqual(try Data(contentsOf: url), Data("two".utf8))
+        // A failure before the rename leaves the old file and no temporary file behind.
+        struct Refused: Error {}
+        XCTAssertThrowsError(try EncryptedConfigurationStore.writePrivately(Data("three".utf8), to: url) { _ in throw Refused() })
+        XCTAssertEqual(try Data(contentsOf: url), Data("two".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["config.encrypted.json"])
+    }
 }

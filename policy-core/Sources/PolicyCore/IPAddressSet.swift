@@ -15,7 +15,8 @@ struct IPAddressSet {
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if value.contains("/") {
                 let parts = value.split(separator: "/", omittingEmptySubsequences: false)
-                guard parts.count == 2, let address = IPAddress(String(parts[0])), let prefix = Int(parts[1]), prefix >= 0, prefix <= address.bytes.count * 8
+                guard parts.count == 2, let declared = Int(parts[1]), let (address, prefix) = IPAddress.network(String(parts[0]), prefix: declared),
+                    prefix >= 0, prefix <= address.bytes.count * 8
                 else { throw PolicyError.invalid("Invalid CIDR address set component") }
                 var low = address.bytes
                 var high = address.bytes
@@ -49,6 +50,14 @@ struct IPAddressSet {
     func contains(_ value: String) -> Bool {
         guard let bytes = IPAddress(value)?.bytes else { return false }
         return intervals.contains { $0.low.count == bytes.count && !bytes.lexicographicallyPrecedes($0.low) && !$0.high.lexicographicallyPrecedes(bytes) }
+    }
+    /// Whether every address of `other` is in this set.
+    func covers(_ other: IPAddressSet) -> Bool {
+        other.intervals.allSatisfy { inner in
+            intervals.contains {
+                $0.low.count == inner.low.count && !inner.low.lexicographicallyPrecedes($0.low) && !$0.high.lexicographicallyPrecedes(inner.high)
+            }
+        }
     }
     var cardinality: Double {
         intervals.reduce(0) { result, interval in

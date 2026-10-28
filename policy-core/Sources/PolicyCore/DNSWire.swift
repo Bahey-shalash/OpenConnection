@@ -9,13 +9,14 @@ public enum DNSWireError: Error, Equatable {
 public struct DNSName: Hashable, Sendable {
     public let labels: [Data]
     init(labels: [Data]) { self.labels = labels }
+    /// Letters, digits, hyphen and underscore, as `HostnameNormalizer` accepts, so a rule on `_dmarc.example.com` can be attributed (BUG-CORE-07).
     public var canonicalHostname: String? {
         guard !labels.isEmpty else { return nil }
         var parts: [String] = []
         for label in labels {
             let bytes = Array(label)
             guard !bytes.isEmpty, bytes.first != 45, bytes.last != 45,
-                bytes.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }),
+                bytes.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }),
                 let part = String(data: label, encoding: .ascii)
             else { return nil }
             parts.append(part)
@@ -102,6 +103,8 @@ public enum DNSWireParser {
     static func addressString(_ bytes: [UInt8]) throws -> String {
         if bytes.count == 4 { return bytes.map(String.init).joined(separator: ".") }
         guard bytes.count == 16 else { throw DNSWireError.invalidRecordLength }
+        // One form for a mapped address, as `IPAddress` reads it (BUG-CORE-05), so lookups find what a response stored.
+        if bytes[..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xff, bytes[11] == 0xff { return bytes[12...].map(String.init).joined(separator: ".") }
         var output = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
         let success = bytes.withUnsafeBytes { source in inet_ntop(AF_INET6, source.baseAddress, &output, socklen_t(output.count)) != nil }
         guard success else { throw DNSWireError.invalidRecordLength }

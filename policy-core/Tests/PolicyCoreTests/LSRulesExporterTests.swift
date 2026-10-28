@@ -162,7 +162,7 @@ final class LSRulesExporterTests: XCTestCase {
         XCTAssertTrue(result.report.findings.contains { $0.kind == .note && $0.key == "direction" })
     }
 
-    /// Pins invariants.md K13 and M15 (BUG-CORE-03, not fixed): a notify, sound, hide or BPF rule is left out of the file with a
+    /// Pins invariants.md K13 and M15 (BUG-CORE-03): a notify, sound, hide or BPF rule is left out of the file with a
     /// finding; it never becomes an ordinary allow rule.
     func testPresentationAndBPFRulesAreNeverWrittenAsAllowRules() throws {
         let process = IdentityPattern(path: "/Applications/Notified.app/Contents/MacOS/Notified")
@@ -176,11 +176,9 @@ final class LSRulesExporterTests: XCTestCase {
             rule("bpf", .allow) { $0.bpfTarget = true }
         ]
         let result = try LSRulesExporter.export(policy(rules), groupID: "g")
-        XCTExpectFailure("BUG-CORE-03: presentation and BPF rules are exported as ordinary allow rules") {
-            XCTAssertTrue(result.document.rules.isEmpty, "no rule of these roles may reach the file: \(result.document.rules)")
-            XCTAssertEqual(result.report.omittedRuleCount, 4)
-            XCTAssertEqual(Set(result.report.findings.filter { $0.kind == .omittedRule }.map(\.path)), ["rule notify", "rule sound", "rule hide", "rule bpf"])
-        }
+        XCTAssertTrue(result.document.rules.isEmpty, "no rule of these roles may reach the file: \(result.document.rules)")
+        XCTAssertEqual(result.report.omittedRuleCount, 4)
+        XCTAssertEqual(Set(result.report.findings.filter { $0.kind == .omittedRule }.map(\.path)), ["rule notify", "rule sound", "rule hide", "rule bpf"])
     }
 
     /// Pins invariants.md K13 through the path the defect report traces: a backup's notify rule exported to `.lsrules`.
@@ -193,21 +191,35 @@ final class LSRulesExporterTests: XCTestCase {
         let imported = try LSBackup.import(Data(backup.utf8))
         XCTAssertEqual(imported.configuration.policy.rules.first?.presentation, .notify)
         let exported = try LSRulesExporter.export(imported.configuration.policy, groupID: "g")
-        XCTExpectFailure("BUG-CORE-03: the notify rule is written as an allow rule for its process") {
-            XCTAssertFalse(exported.document.rules.contains { $0.action == .allow }, "\(exported.document.rules)")
-            XCTAssertTrue(exported.report.findings.contains { $0.kind == .omittedRule })
-        }
+        XCTAssertFalse(exported.document.rules.contains { $0.action == .allow }, "\(exported.document.rules)")
+        XCTAssertTrue(exported.report.findings.contains { $0.kind == .omittedRule })
     }
 
-    /// Pins invariants.md K14 (BUG-CORE-04, not fixed): blocklist entries switched off in the group are reported as loss, one finding
+    /// Pins invariants.md K14 (BUG-CORE-04): blocklist entries switched off in the group are reported as loss, one finding
     /// each, because the short form cannot say that an entry is off.
     func testDisabledBlocklistEntriesAreReportedAsLoss() throws {
         let rules = ["a.example", "b.example", "c.example", "d.example"].map { name in rule(name, .deny, Destination(.domain, name)) { $0.direction = nil } }
         var policy = policy(rules, block: true)
         policy.groups?[0].disabledDomains = ["a.example", "b.example", "c.example"]
         let result = try LSRulesExporter.export(policy, groupID: "g")
-        XCTExpectFailure("BUG-CORE-04: disabled blocklist entries are written as active entries without a finding") {
-            XCTAssertEqual(result.report.lossFindings.count, 3, "\(result.report.findings)")
-        }
+        XCTAssertEqual(result.report.lossFindings.count, 3, "\(result.report.findings)")
+        XCTAssertEqual(Set(result.report.lossFindings.map(\.key)), ["disabledDomains"])
+    }
+
+    /// BUG-CORE-04: disabled hosts and ranges are reported too, and so is a group that is switched off for a profile.
+    func testGroupStateTheFileCannotSayIsReported() throws {
+        let rules = [
+            rule("host", .deny, Destination(.host, "h.example")) { $0.direction = nil },
+            rule("range", .deny, Destination(.ip, "203.0.113.0")) { $0.direction = nil }
+        ]
+        var policy = policy(rules, block: true)
+        policy.groups?[0].disabledHosts = ["h.example"]
+        policy.groups?[0].disabledIPRanges = ["203.0.113.0/24"]
+        policy.groups?[0].disabledInProfiles = ["work", "home"]
+        let result = try LSRulesExporter.export(policy, groupID: "g")
+        XCTAssertEqual(Set(result.report.lossFindings.map(\.key)), ["disabledHosts", "disabledIPRanges", "disabledInProfiles"])
+        XCTAssertEqual(result.report.lossFindings.count, 3)
+        XCTAssertThrowsError(try LSRulesExporter.export(policy, groupID: "g", options: LSRulesExportOptions(failOnLoss: true)))
+        XCTAssertTrue(try LSRulesExporter.export(self.policy(rules, block: true), groupID: "g").report.lossFindings.isEmpty, "no state, no finding")
     }
 }

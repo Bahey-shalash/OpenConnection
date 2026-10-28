@@ -88,7 +88,7 @@ public enum LSRulesImporter {
         var duplicates = 0
         for (path, candidate) in candidates {
             var rule = candidate
-            rule.id = ruleID(for: rule, groupID: options.groupID)
+            rule.id = try ruleID(for: rule, groupID: options.groupID)
             rule.groupID = options.groupID
             if let first = seen[rule.id] {
                 duplicates += 1
@@ -150,18 +150,14 @@ public enum LSRulesImporter {
 
     /// Stable, content-derived ID: the same file content in the same group always yields the same rule IDs.
     /// The enabled state is excluded so toggling `disabled` keeps a rule's identity.
-    static func ruleID(for rule: Rule, groupID: String) -> String {
+    static func ruleID(for rule: Rule, groupID: String) throws -> String {
         var canonical = rule
         canonical.id = ""
         canonical.groupID = nil
         canonical.enabled = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let bytes = (try? encoder.encode(canonical)) ?? Data()
-        var input = Data(groupID.utf8)
-        input.append(0)
-        input.append(bytes)
-        return "lsrules-" + SHA256.hash(data: input).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return try RuleIdentity.id(prefix: "lsrules-", seed: Data(groupID.utf8) + [0]) { try encoder.encode(canonical) }
     }
 
     static func addressDestination(_ intervals: [String]) -> Destination {

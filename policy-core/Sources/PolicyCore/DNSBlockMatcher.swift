@@ -30,6 +30,9 @@ public struct DNSBlockDecision: Equatable, Sendable {
 ///   process or user, a lifetime that has ended); its ports, transport, helper and profile are unknown here, so they do not rule it out.
 ///   Allow and ask rules with an address destination (IP, CIDR, local network, multicast, broadcast, Bonjour) are not consulted:
 ///   they match by the address the answer would give, which the query does not carry (a documented exception to engine parity).
+/// - Credit: when several deny rules block a name, the one credited is the one the engine credits: ordinary denies that no other
+///   ordinary deny outranks for certain win, a blocklist host hit beats domain hits (the longest suffix first), a blocklist hit replaces
+///   an ordinary winner when the gateway says so, and a tie goes to the first rule in list order (`PolicyEngine.evaluateFilter`).
 /// Lookup is by dictionary over the name's label suffixes, so a list of hundreds of thousands of entries costs a few hash probes.
 /// The ranking is computed once per rule when the matcher is built, so a query only checks whether the outranking rules apply.
 public struct DNSBlockMatcher: Sendable {
@@ -42,6 +45,13 @@ public struct DNSBlockMatcher: Sendable {
         let lifetime: Lifetime?
         /// Indices into `overrides` of the rules this entry does not outrank for certain.
         let outrankedBy: [Int]
+        let isBlocklist: Bool
+        let isHost: Bool
+    }
+    /// What the gateway says for an ordinary deny: whether a blocklist hit of each kind replaces it.
+    private struct GatewayReplacement: Sendable {
+        let host: Bool
+        let domain: Bool
     }
     /// An allow or ask rule that can outrank a deny: any destination, or (ask only) a host or domain listed in `askHosts`/`askDomains`.
     private struct Override: Sendable {
@@ -57,6 +67,11 @@ public struct DNSBlockMatcher: Sendable {
     private var denyDomains: [String: [Entry]] = [:]
     private var allowHosts: [String: [Lifetime?]] = [:]
     private var allowDomains: [String: [Lifetime?]] = [:]
+    /// Ordinary deny entries by rule position: the positions of the other ordinary denies each outranks for certain.
+    private var outranks: [Int: Set<Int>] = [:]
+    private var gatewayReplacement: [Int: GatewayReplacement] = [:]
+    /// Ordinary denies whose ranking against another failed; the engine answers Ask for them, so they never block.
+    private var unrankable: Set<Int> = []
     private let trailingDot: HostnameNormalizer.TrailingDot
     /// Number of host and domain names that can block (after disabled entries are dropped).
     public private(set) var blockingNameCount = 0
@@ -105,6 +120,7 @@ public struct DNSBlockMatcher: Sendable {
             if blocklist, let kind = rule.destination?.kind { blocklistOutrankedBy[kind] = result }
             return result
         }
+        var ordinaryDenies: [Int: Rule] = [:]
         for (position, rule) in policy.rules.enumerated() {
             guard live(rule), let destination = rule.destination, destination.kind == .host || destination.kind == .domain else { continue }
             let names = engine.effectiveDestinationNames(rule)
@@ -124,16 +140,45 @@ public struct DNSBlockMatcher: Sendable {
                 guard rule.ports == nil, rule.transport == nil, rule.protocolNumber == nil, rule.helper == nil, rule.profileID == nil,
                     rule.direction == nil || rule.direction == .outgoing
                 else { continue }
+                let blocklist = rule.groupID.flatMap { groups[$0]?.isBlocklist } == true
                 let entry = Entry(
                     id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID,
-                    lifetime: rule.lifetime, outrankedBy: outrankedBy(rule))
+                    lifetime: rule.lifetime, outrankedBy: outrankedBy(rule), isBlocklist: blocklist, isHost: destination.kind == .host)
+                if !blocklist {
+                    guard let host = try? engine.blocklistHitReplaces(rule, entry: Self.standIn(.host)),
+                        let domain = try? engine.blocklistHitReplaces(rule, entry: Self.standIn(.domain))
+                    else { continue }
+                    gatewayReplacement[position] = GatewayReplacement(host: host, domain: domain)
+                    ordinaryDenies[position] = rule
+                }
                 for name in names {
                     if destination.kind == .host { denyHosts[name, default: []].append(entry) } else { denyDomains[name, default: []].append(entry) }
                 }
                 blockingNameCount += names.count
             }
         }
+        // Ordinary denies that can apply to the same query: their names are equal or one is a label suffix of the other.
+        func related(_ name: String) -> [Entry] {
+            Self.suffixes(of: name).flatMap { (denyHosts[$0] ?? []) + (denyDomains[$0] ?? []) }.filter { !$0.isBlocklist }
+        }
+        for (position, rule) in ordinaryDenies {
+            for name in engine.effectiveDestinationNames(rule) {
+                for other in related(name) where other.position != position {
+                    guard let otherRule = ordinaryDenies[other.position] else { continue }
+                    do {
+                        if try engine.outranksForCertain(rule, otherRule) { outranks[position, default: []].insert(other.position) }
+                        if try engine.outranksForCertain(otherRule, rule) { outranks[other.position, default: []].insert(position) }
+                    } catch {
+                        unrankable.insert(position)
+                        unrankable.insert(other.position)
+                    }
+                }
+            }
+        }
     }
+
+    /// A blocklist entry of one kind, for asking the engine's gateway; it reads nothing but the destination kind.
+    private static func standIn(_ kind: DestinationKind) -> Rule { Rule(id: "", action: .deny, destination: Destination(kind)) }
 
     /// The rule that blocks `name` for `process`, or nil when the name must be resolved normally.
     /// - Parameter name: the queried name without trailing dot (a trailing dot is significant, as in the engine).
@@ -159,18 +204,37 @@ public struct DNSBlockMatcher: Sendable {
                 return (override.anyDestination || askForName.contains(index)) && Self.overrideMayApply(override, process, userID, now, bootID, loginSessionID)
             }
         }
-        // Best candidate: exact host rules, then the longest domain suffix, then the earliest rule in list order (the engine's tie credit).
-        var best: (host: Int, length: Int, order: Int, entry: Entry)?
-        func consider(_ entries: [Entry]?, host: Int, length: Int) {
+        // Every deny that applies and is not outranked by an allow or ask rule.
+        var survivors: [Int: (entry: Entry, length: Int)] = [:]
+        func consider(_ entries: [Entry]?, length: Int) {
             for entry in entries ?? [] where Self.denyApplies(entry, process, userID, now, bootID, loginSessionID) && !outranked(entry) {
-                let candidate = (host: host, length: length, order: -entry.position, entry: entry)
-                if let current = best, (current.host, current.length, current.order) >= (candidate.host, candidate.length, candidate.order) { continue }
-                best = candidate
+                if let known = survivors[entry.position], known.length >= length { continue }
+                survivors[entry.position] = (entry, length)
             }
         }
-        consider(denyHosts[normalized], host: 1, length: normalized.count)
-        for suffix in suffixes { consider(denyDomains[suffix], host: 0, length: suffix.count) }
-        return best.map { DNSBlockDecision(ruleID: $0.entry.id, groupID: $0.entry.groupID) }
+        consider(denyHosts[normalized], length: normalized.count)
+        for suffix in suffixes { consider(denyDomains[suffix], length: suffix.count) }
+        guard !survivors.isEmpty else { return nil }
+        // Credit as the engine does (`PolicyEngine.evaluateFilter`): ordinary winners, the strongest blocklist hits, the gateway between
+        // them, then the first rule in list order.
+        let ordinary = survivors.values.filter { !$0.entry.isBlocklist && !unrankable.contains($0.entry.position) }.map(\.entry)
+        let blocklist = survivors.values.filter(\.entry.isBlocklist)
+        let strongest = blocklist.contains { $0.entry.isHost } ? blocklist.filter { $0.entry.isHost } : blocklist
+        let longest = strongest.map(\.length).max() ?? 0
+        let hits = strongest.filter { $0.entry.isHost || $0.length == longest }.map(\.entry)
+        let winners = ordinary.filter { candidate in
+            !ordinary.contains { other in other.position != candidate.position && outranks[other.position]?.contains(candidate.position) == true }
+        }
+        var credited: [Entry] = []
+        if winners.isEmpty {
+            credited = hits
+        } else {
+            for winner in winners {
+                let replacing = hits.filter { hit in gatewayReplacement[winner.position].map { hit.isHost ? $0.host : $0.domain } ?? false }
+                credited += replacing.isEmpty ? [winner] : replacing
+            }
+        }
+        return credited.min { $0.position < $1.position }.map { DNSBlockDecision(ruleID: $0.id, groupID: $0.groupID) }
     }
 
     /// The name and its parents on label boundaries, longest first: "a.b.com" gives "a.b.com", "b.com", "com".
