@@ -13,3 +13,4 @@ deployment/project.json
 geo/Data/geoip.ocgeo
 # Written by deployment/generate.py on every run (build number, entitlements).
 deployment/Config/
+__pycache__/
