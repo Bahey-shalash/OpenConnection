@@ -250,7 +250,8 @@ final class LSRulesDocumentedExampleTests: XCTestCase {
         XCTAssertTrue(unused.report.findings.contains { $0.kind == .note && $0.key == "denied-remote-notes" })
         // Invalid entries are located precisely.
         let issues = LSRulesFixture.issues(
-            #"{"denied-remote-domains": ["ok.example", "bad domain", "1.2.3.4"], "denied-remote-addresses": ["nope", "1.1.1.1-"], "denied-remote-hosts": "x.example"}"#
+            #"{"denied-remote-domains": ["ok.example", "bad domain", "1.2.3.4"], "denied-remote-addresses": ["nope", "1.1.1.1-"], "#
+                + #""denied-remote-hosts": "x.example"}"#
         )
         XCTAssertEqual(
             Set(issues.map(\.path)),

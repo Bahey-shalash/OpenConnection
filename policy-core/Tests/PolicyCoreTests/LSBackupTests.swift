@@ -16,27 +16,33 @@ final class LSBackupTests: XCTestCase {
             { "action": "allow", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-02T10:00:00Z", "origin": 3, "owner": 1,
               "process": "/Applications/Safari.app/Contents/MacOS/Safari", "remote-domains": ["icloud.com", "apple.com"], "ports": "443,80", "protocol": "tcp",
               "notes": "browser", "group": "g-user", "lastUsed": 123, "useCount": 4 },
-            { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 4, "uid": 501, "remote": "local-net",
+            { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 4, "uid": 501, \
+        "remote": "local-net",
               "direction": "incoming", "priority": "high", "disabled": true, "process": "identifier.ABCDE12345/org.example.tool", "via": "/usr/bin/helper" },
             { "action": "ask", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 3, "owner": 1,
               "remote-hosts": ["Tracker.Example"], "lifetime": 2, "expiryDate": "\(farFuture)" },
-            { "action": "allow", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 3, "owner": 1, "remote": "any", "lifetime": 4 },
+            { "action": "allow", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 3, "owner": 1, \
+        "remote": "any", "lifetime": 4 },
             { "action": "allow", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 2, "owner": 1,
               "remote-addresses": ["192.0.2.1", "10.0.0.1-10.0.0.9"], "direction": "both", "approved": false, "protocol": "udp", "profile": "p-home",
               "factoryID": 7, "factoryHelpText": "Factory rule", "protected": true },
             { "action": "notify", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 3, "owner": 1,
               "remote-domains": ["example.com"], "notificationActionCondition": 2 },
             { "action": "allow", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 3, "owner": 1, "remote": "any",
-              "requiresTrustedSignatureForAnyProcess": true, "hidden": true, "customName": "Signed only", "logging": 2, "overrideDueToCodeSignatureIssue": true },
+              "requiresTrustedSignatureForAnyProcess": true, "hidden": true, "customName": "Signed only", "logging": 2, \
+        "overrideDueToCodeSignatureIssue": true },
             { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 3, "owner": 1, "remote": "bpf" },
-            { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 1, "owner": 1, "remote-domains": ["ads.example", "ok-ads.example"], "direction": "both", "group": "bl" },
-            { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 1, "owner": 1, "remote-hosts": ["metrics.example"], "direction": "both", "group": "bl" }
+            { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 1, "owner": 1, \
+        "remote-domains": ["ads.example", "ok-ads.example"], "direction": "both", "group": "bl" },
+            { "action": "deny", "creationDate": "2026-10-01T10:00:00Z", "modificationDate": "2026-10-01T10:00:00Z", "origin": 1, "owner": 1, \
+        "remote-hosts": ["metrics.example"], "direction": "both", "group": "bl" }
           ],
           "profiles" : { "p-home": { "name": "Home", "ruleGroupsToActivate": ["bl"] } },
           "noProfilePseudoProfile" : { "name": "No Profile" },
           "groups" : {
             "g-user": { "userProvidedName": "My rules", "userProvidedDescription": "Hand-made", "isActive": true, "isBlocklist": false },
-            "bl": { "userProvidedName": "Ads", "isActive": true, "isBlocklist": true, "loadFromURL": "https://lists.example/ads.txt", "updateInterval": 86400.0 }
+            "bl": { "userProvidedName": "Ads", "isActive": true, "isBlocklist": true, "loadFromURL": "https://lists.example/ads.txt", \
+        "updateInterval": 86400.0 }
           },
           "networkTriggers" : [ { "profile": "p-home", "wifiSSID": "HomeNet" } ],
           "codeRequirements" : { "org.example.tool": "anchor apple" },
@@ -529,7 +535,8 @@ final class LSBackupTests: XCTestCase {
     func testTolerantEnumsAndDates() throws {
         let text = """
             {"bundleVersion": 8015, "rules": [
-              {"action": 2, "owner": "anyone", "remote-hosts": "h.example", "direction": 0, "priority": 2, "protocol": 17, "creationDate": "2026-10-01T10:00:00.250Z", "modificationDate": 123.5},
+              {"action": 2, "owner": "anyone", "remote-hosts": "h.example", "direction": 0, "priority": 2, "protocol": 17, "creationDate": \
+            "2026-10-01T10:00:00.250Z", "modificationDate": 123.5},
               {"action": "Hide-From-Monitor", "owner": 1, "remote": "any", "priority": "extra-high", "protocol": "icmp"},
               {"action": "PlaySound", "uid": 7, "remote-addresses": "192.0.2.1, 192.0.2.9", "notificationActionCondition": 1, "ports": 53}
             ]}
