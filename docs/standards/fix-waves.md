@@ -1,0 +1,223 @@
+# Proposed order of work
+
+> Part of the [OpenConnection standards audit](README.md). Code snapshot: commit `1464e3b` (branch `main`), audited
+> 28 October 2026. This is a proposal: no code changes until Bahey agrees to a wave.
+
+The work goes in eight waves, numbered 0 to 7. Each wave leaves a firewall that builds, passes every package's tests and behaves the
+same in the Parallels VM, except where a wave fixes a defect on purpose. Within a wave the packages are independent,
+so they can land as separate small commits, or in parallel sessions that each own one package.
+
+Three principles set the order:
+
+- **Protection before structure.** Defects that weaken the firewall or lose the user's data come first, each with a
+  regression test, because the restructuring takes weeks.
+- **Pin before moving.** Before a behaviour moves, a characterization test or golden file holds it. The decision path
+  and the persisted formats are pinned in wave 2, before waves 3 to 6 touch them.
+- **Cohesion over fragmentation.** Code is split where a responsibility ends. A size only asks for a review
+  ([size-review.md](size-review.md)). No wave splits a file to meet a number.
+
+Live checks run only in the Parallels VM (see the project's VM notes). Nothing is installed on the host Mac.
+
+## What the product must be
+
+The owner's goals, stated on 28 October 2026. Every wave is judged against them.
+
+1. **Set up once, then it runs in the background.** The daemon and the system extension do the work. The UI opens
+   when needed and closes again, and nothing may depend on it being open.
+2. **A no-no list, Pi-hole style.** Known advertising and telemetry servers are blocked for every program, both as
+   connections and in DNS. The list comes from public lists plus the addresses the owner adds after looking at the
+   history and the analytics from time to time.
+3. **History worth reading.** Connection history can be switched on or off, with ranges up to all time, so it can be
+   used to grow the no-no list.
+4. **Profiles.** Profile A blocks X, Y and Z, profile B blocks A, B and C, and global blocks apply in every profile.
+5. **The map.** A world map of where the Mac connects is a core feature, not decoration.
+6. **A way to stop everything.** When something breaks, the user can stop the filter, the DNS proxy and the daemon
+   cleanly, and start them again, even if the UI itself is broken.
+7. **Easy to disable or delete, and open about what is installed.** Turning the daemon and the extensions off, or
+   removing every trace of them, is one obvious step. The app shows every piece it installs on the Mac (app,
+   system extensions, launch daemon, data folders, the System keychain key), where it is and whether it is running.
+8. **No servers of its own.** OpenConnection is a monitor of what goes in and out of the Mac and where. It must
+   not itself talk to outside servers, since that defeats its privacy purpose. A server is reached only for
+   something the owner turned on (an online list they added, an update feed, encrypted DNS). Invariant U23.
+   Online lists (owner, 28 October 2026): downloaded once when added, then only when the owner chooses Update Now,
+   unless they pick a weekly or monthly schedule for that list. The schedule can be changed later, in the app and with
+   `openconnection update-rule-groups --schedule`. Done after `1464e3b` (the default was daily).
+
+What the code at `1464e3b` already does and where it falls short of these goals:
+
+| Goal | Today | Gap |
+|---|---|---|
+| 1 Background | The daemon is a launchd job and the filter a system extension. Silent Allow and Silent Deny need no UI. | In Alert mode, a new connection waits for an answer from the app. With the app closed, nobody answers and it is denied after 29 s (TCP) or 7 s (UDP) ([invariants.md](invariants.md) F13). The service does not check whether an app is listening. The app also starts its own background work only when its main window appears (BUG-ACT-02). |
+| 2 No-no list | Built-in telemetry lists, online lists from the web, both applied to connections and to DNS (blocked names answer `0.0.0.0` and `::`). | The DNS block decision disagrees with the rule engine (BUG-CORE-02). A large online list refresh never finishes (BUG-CORE-01). |
+| 3 History | Ranges of 5 minutes, 1 hour, 24 hours and "All retained", plus `destinations.csv` of every place contacted. | No on/off switch. The longest stored tier is three days, so "All retained" means at most three days. Two stores overlap (SRP-MON-07). |
+| 4 Profiles | Rules carry an optional profile (no profile means global), and a group or blocklist can be disabled in chosen profiles. Profiles switch by network. | Per-profile blocking works through groups and per-profile rules, but the UI for it is part of the rebuild. Exporters drop the per-profile group state (BUG-CORE-04). |
+| 5 Map | A world map with arcs, pills and My Location. | Part of the UI rebuild. My Location asks Cloudflare for the public address (decision 5). |
+| 6 Stop everything | Uninstall All (deactivates the extensions and unregisters the daemon) and `deployment/uninstall-local.sh`. | No stop-and-start without uninstalling. Uninstall unregisters the daemon after a fixed 3 s (BUG-DEP-04). No CLI command for it. |
+| 7 Disable, delete, transparency | Uninstall All removes the extensions and the daemon registration. `uninstall-local.sh` (run with sudo) boots out `local.openconnection.policy`, deletes the System keychain key and `/Library/Application Support/OpenConnection`. | Neither removes everything: the app's own `~/Library/Application Support/OpenConnection` and its preferences stay, and Uninstall All leaves the daemon's data and key. Nothing in the app lists what is installed and where. |
+
+## Decisions for the owner
+
+These change the design, so they come before the wave that needs them.
+
+1. **The filter's fail mode** (before wave 0, item 6, and wave 4). Today every missing, late or malformed decision,
+   a full pending table (256 flows) and a dead bridge mean *allow*. The README says *deny*. This was a deliberate
+   choice after a live outage on 27 October 2026. It should become one named policy with a stated reason, and
+   perhaps a setting ([DIP-PLAT-03](areas/platform.md#dip-plat-03-the-no-decision-policy-is-not-a-named-value-and-is-repeated-in-nine-places)).
+2. **Who is an administrator** (before wave 4). With no `configurationWriterUserIDs`, every pinned user may change
+   the configuration, and a `nil` actor skips authorization
+   ([SRP-SVC-07](areas/service.md#srp-svc-07-the-administrator-default-is-fail-open)).
+3. **Two connection-history stores** (before wave 5). `ConnectionHistoryStore` and `TrafficHistory` overlap with
+   different rules ([SRP-MON-07](areas/monitor.md)). Keep one. **Owner's answer (28 October 2026):** history is a
+   feature to keep and grow. It gets an on/off switch, and its views offer ranges up to all time (today the longest
+   tier keeps three days and "All retained" means at most that), because the full record is what a blocklist is built
+   from. The one store that remains must serve those ranges.
+4. **Demo and development switches in release builds** (before wave 5). `Simulation`, `DemoData`, the
+   "Load Example Rules" button, the service-pin editor and 17 `OPENCONNECTION_*` environment switches, one of which
+   activates the system extensions. Move them to a debug-only target or delete them (FR-36). **Owner's answer
+   (28 October 2026):** not a concern yet. The app is far from release and its UI will be rebuilt completely, so the
+   view-layer switches go with the rebuild. Decide again before the first release.
+5. **The map's automatic location lookup** (before wave 5). Opening the map sends one HTTPS request to
+   `https://1.1.1.1/cdn-cgi/trace` unless a location was set by hand
+   ([DIP-MDL-02](areas/app-models.md)). For a project that promises nothing leaves the Mac without permission, this
+   may need a switch or a first-use prompt. The request exists only to learn this network's public address, which
+   the Mac cannot see by itself behind a router. Cloudflare was picked because `1.1.1.1` answers by plain IP address,
+   with no DNS lookup and no account. Any such service learns the address and
+   the time the map was opened. The alternatives are a different echo service, the user's own DNS resolver if it
+   offers one, or no lookup at all: the time-zone guess or a place set by hand. **Owner's answer (28 October 2026):**
+   no external servers. Done after `1464e3b`: the lookup is removed, My Location is a place set by hand or else the
+   time zone, and the daemon no longer downloads the location database each month unless its settings turn that on.
+6. **Folder and package names** (before wave 6). Whether `clone/` becomes `policy-core/` and so on
+   ([CC-ARCH-02](areas/cross-cutting.md#cc-arch-02-folder-package-and-product-names-differ-for-the-same-module)).
+   **Owner's answer (28 October 2026):** yes, rename.
+
+## Wave 0: fix what reaches users now
+
+The twelve defects under [Fix first](defects.md#fix-first), each as the smallest change in its own commit, with a
+regression test named after the behaviour.
+
+| Defect | Package | Check before fixing |
+|---|---|---|
+| BUG-CFG-01 tour switches the mode to Silent Allow | app | none (confirmed) |
+| BUG-UPD-02 rollback skips verification, BUG-UPD-01 keygen overwrites the key, BUG-UPD-03 replay protection resets | updater | none |
+| BUG-CORE-01 quadratic merge | clone | a timing test with 10,000 rules |
+| BUG-MDL-01, BUG-MDL-08, BUG-MDL-14 unreadable data overwritten | app | none |
+| BUG-PLAT-03 address-family mismatch allowed without policy | platform | VM: IPv4 to a dual-stack socket, scoped IPv6 |
+| BUG-ACT-01/MDL-11, BUG-ACT-02 startup tied to windows | app | VM: menu bar item hidden, main window closed at launch |
+| BUG-ACT-03 alert shortcuts while typing | app | VM |
+| BUG-CFG-02 import ignores the editing lock | app | none |
+| BUG-CORE-02 DNS matcher blocks what the engine allows | clone | none |
+| BUG-PLAT-02 bridge never reconnects after an early failure | platform | none |
+| BUG-CLI-01 `dns-log` always fails | cli | none |
+
+**Exit:** the twelve fixed, the Plausible ones confirmed or refuted in the VM and recorded in [defects.md](defects.md).
+
+## Wave 1: make the code reviewable, no behaviour change
+
+| Work | Closes | Notes |
+|---|---|---|
+| A checked-in `swift-format` configuration with a 160-character limit and one statement per line, applied package by package | CC-ARCH-01 and every area's line-width finding | Pure formatting commits, one per package. Rerun the size report afterwards and add rows for what now crosses a threshold. |
+| Test classes moved into files named after their production type | TST-ARCH-01, TST-MDL-01, TST-CORE-03 | Moves only. |
+| One `deployment/check.py` that runs `swift test` in every package (scratch path outside iCloud), the size report and the formatter in lint mode | TST-ARCH-03 | It becomes the review gate for every later wave. |
+| Delete the tracked `service/test-*.txt` captures | CC-SVC-13 | |
+| The same rewrite for `generate.py` and `verify.py`: named functions, readable names, no code golf, `assert` replaced with explicit checks | SRP-DEP-01, SRP-DEP-02, CC-DEP-01, CC-DEP-05 | Output byte-identical, checked by diffing the generated project. |
+
+**Exit:** no line over 160 characters, `check.py` passes, size report passes with updated rows.
+
+## Wave 2: pin behaviour and formats
+
+Characterization tests against today's code, before anything moves: one per row of [invariants.md](invariants.md)
+that the later waves touch. Known defects not fixed in wave 0 are pinned as
+expected failures that name their BUG ID.
+
+- **The decision path.** A table test of the filter's fail mode for every "no decision" case (DIP-PLAT-03). A parity
+  test of `DNSBlockMatcher` against `PolicyEngine` (TST-CORE-01). The service's four verdict assembly paths over the
+  same inputs (SRP-SVC-02).
+- **Persisted formats, as golden files.** Configuration store envelope, `Policy` JSON and generated rule IDs
+  (TST-CORE-02), `.lsrules` and backup export (CC-CORE-06), traffic snapshot, journal framing and generation file
+  (TST-MON-02), `.ocgeo` (TST-GEO-01), subscription state (TST-SUB-02), update preferences, the app's settings envelope
+  and every XPC payload (CC-SVC-06).
+- **Identity.** The classification and fail-closed branches of the code-signature checker (TST-IDN-02).
+
+**Exit:** every format in FR-23 has a golden test, and the decision table runs in `check.py`.
+
+## Wave 3: contracts and ports
+
+Small new targets and protocols, with the old code calling through them. The structure does not change yet.
+
+| Work | Closes |
+|---|---|
+| `PolicyWire` target: message types, schema versions, typed error kinds and states in place of strings, and the service names in one `ServiceNames` declaration. `AgentClient` moves next to it. | DIP-ARCH-01, DIP-ARCH-02, CC-ARCH-03, ISP-SVC-01, DIP-MDL-05, DIP-CLI-01, CC-SVC-06, CC-SVC-07, CC-MDL-05 |
+| One JSON file of bundle identifiers, mach services and team placeholders that `generate.py` reads and `verify.py` checks against | CC-DEP-02, CC-ARCH-03 |
+| `Clock` port in a small target every package may import, a live clock per process, `TestClock` in a shared test-support target | DIP-ARCH-03 and each area's FR-33 finding |
+| `FileSystem` port (atomic replace with fsync, move aside, read that throws) | DIP-MON-01, DIP-GEO-01, DIP-UPD-03, DIP-SUB-02, SRP-MON-06, DIP-DMN-03 |
+| `CodeSigning` port over the Security framework, with a fake | DIP-IDN-01 |
+| `HTTPClient` port with one response policy for subscriptions, the updater and geo downloads | DIP-SUB-01, DIP-UPD-02, DIP-GEO-01 |
+| Contract suites for every port with several implementations, run against the live adapter and the fake | FR-19 findings in every area |
+
+**Exit:** the client packages import `PolicyWire`, not `PolicyService`. No `Date()` outside live clocks. Sleeping tests
+are replaced as each port lands (TST-ARCH-02).
+
+## Wave 4: one owner per security decision
+
+The heart of the work. Each decision moves into one named type with tests, and the other copies call it.
+
+| Decision | Owner | Closes |
+|---|---|---|
+| The connection verdict | One pipeline in the service, called from all four paths | SRP-SVC-02, BUG-SVC-02 |
+| Who may call what | One authorization table for the agent, provider and lifecycle listeners | SRP-SVC-06, SRP-SVC-07 (after decision 2), DIP-SVC-04, SRP-CLI-05 |
+| What happens without a decision | One named `FailMode` in the filter (after decision 1) | DIP-PLAT-03, SRP-PLAT-01 |
+| Who a process is | One inspector shared by the audit-token resolver and the signature checker | SRP-IDN-01, BUG-IDN-01, BUG-IDN-02 |
+| May this bundle replace the app | One `BundleAdmission`, also used by rollback | SRP-UPD-01, DIP-UPD-04, CC-UPD-04 |
+| Rule matching and precedence | `PolicyEngine` split into validator, matcher and ranking, with the DNS block decision derived from the same ranking | SRP-CORE-01 to 03, BUG-CORE-02, ISP-CORE-01 |
+| Policy facts the app copied | The app calls `PolicyCore` for local network, rule activity, DNS validation and lifetimes | SRP-MDL-05, SRP-CFG-06, OCP-CORE-03, BUG-MDL-06 |
+
+**Exit:** the wave 2 decision table and parity tests pass unchanged, and each decision has one implementation.
+
+## Wave 5: restructure the root processes
+
+Package by package, in this order. Each one finishes its strict-concurrency move (Swift 6 mode, the remaining
+`@unchecked Sendable` in one reviewed file).
+
+1. **service:** `ConfigurationService` into its ten collaborators, `AgentEndpoint` into capability handlers,
+   `PolicyCoordinator` keeping flows, prompts and leases (SRP-SVC-01, 03, 04, 05; ISP-SVC-02).
+2. **daemon:** `DaemonRuntime.prepare` into preflight, feature decisions and wiring; optional services registered
+   rather than named (SRP-DMN-01, 02, 04; OCP-DMN-01).
+3. **platform and platform-es:** `FilterDataProvider` into adapter, decision table and connection state; the pure DNS
+   logic into a target without NetworkExtension (SRP-PLAT-01 to 06; DIP-PLAT-01). Swift 6 mode (CC-ARCH-04).
+4. **resolver, subscriptions, updater:** one exchange-with-deadline primitive, HTTP/2 framing by protocol, update
+   preferences split from replay state (SRP-RES-01 to 03; SRP-SUB-01, 03; SRP-UPD-02). Swift 6 mode.
+5. **monitor and geo:** after decision 3, one history store; shared `GeoHeader` (SRP-MON-01 to 07; SRP-GEO-01, 02).
+
+**Exit:** every package in Swift 6 mode, the service and daemon size items closed or recorded as one concept.
+
+## Wave 6: the app
+
+The largest wave. Do it after the wire contract, because most app findings come from reaching through `AppModel` to
+the service.
+
+1. A real composition root (`AppGraph`) built once at launch, outside any `Scene`. Startup, the ticker, the alert
+   window and shortcuts move out of views into an `AppLifecycle` (DIP-MDL-01, SRP-ACT-05, BUG-ACT-01, BUG-ACT-02).
+2. `AppModel` dissolves into the models it holds; `RuleStore` splits into repository, service mirror and settings;
+   `MonitorModel` into aggregator and screen model (SRP-MDL-01 to 04).
+3. Screen models for Monitor, Rules and Destinations, so views read narrow models (SRP-ACT-01, SRP-CFG-05,
+   SRP-ACT-06, ISP-ACT-01, ISP-CFG-01).
+4. Navigation as an enum instead of notifications with string payloads (ISP-ACT-02, SRP-CFG-08).
+5. Settings panes, mode lists and alert shortcuts as tables (OCP-CFG-01, OCP-CFG-03, OCP-ACT-03).
+6. Design tokens for paddings, radii and fonts, with a contrast test (CC-ACT-02, CC-CFG-03).
+7. All user text through the string catalogue, with plurals (CC-CFG-04, CC-MDL-07, CC-CORE-04).
+8. Demo and development switches out of release builds (after decision 4) (DIP-ACT-05, DIP-MDL-06, DIP-CFG-02).
+
+**Exit:** no view takes `AppModel`, and every view-model rule has a test.
+
+## Wave 7: tests and tooling to the standard
+
+- Swift Testing in every package, one suite per production type, behaviour-sentence names, parameterised tables
+  (TST-ARCH-01, FR-49).
+- Unit suites free of real Security, kernel, `swiftc` and `/private/tmp`. Those tests become an integration tag that
+  runs only where they can (TST-SVC-02, TST-IDN-01, TST-MDL-04).
+- A dead-code scan in `check.py` (FR-47).
+- The `DeploymentController` behind ports with tests (DIP-DEP-02).
+- Folder renames and the glossary, after decision 6 (CC-ARCH-02, FR-42).
+
+**Exit:** `check.py` is the full review checklist of [rule-status.md](rule-status.md), and the register is reviewed
+again at the new commit.

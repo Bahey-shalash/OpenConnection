@@ -1,0 +1,168 @@
+# Defects found during the audit
+
+> Part of the [OpenConnection standards audit](README.md). Code snapshot: commit `1464e3b` (branch `main`), audited
+> 28 October 2026. Line numbers refer to that commit.
+
+The audit was about structure, but reading every production line turned up real defects as well. This register lists
+all 87. Each entry is written up in its area document with the trigger, the outcome and a minimal fix. None was fixed:
+the audit changed no source code.
+
+The lead auditor checked these against the code a second time: BUG-CFG-01 (the tour's mode choice always starts at
+Silent Allow and is applied on Finish or Skip from page 2 on, also when the tour is rerun from Settings),
+BUG-CFG-02 (`RuleStore.importBackup` has no `guardEditing()`), BUG-CORE-01 (the merge validates and compares each
+incoming rule against the whole group, and `Updater.apply` calls it on every refresh), BUG-CLI-01 (the CLI's
+`ClientService` inherits the throwing defaults for `dnsLog` and `dnsMetrics`), BUG-UPD-01 (`FileManager.createFile`
+replaces an existing file, so the "exists?" guard never fires), BUG-UPD-02 (`rollbackToPrevious` calls
+`restorePrevious` with no verification) and BUG-ACT-02 (`Scenes.swift:23` is the only caller of
+`startBackgroundTasks` and `connectToInstalledService`).
+
+## How to read the register
+
+**Verdict**
+
+- **Confirmed:** a concrete trigger was traced through the code to the wrong outcome.
+- **Latent:** the code is wrong, but no current caller or input reaches it.
+- **Plausible:** the outcome depends on run-time behaviour the code cannot settle (SwiftUI scene timing, Security or
+  NetworkExtension behaviour, a race). Each of these needs a check in the Parallels VM before it is fixed.
+
+**Severity**
+
+- **High:** wrong or unsafe firewall behaviour in normal use that the user cannot easily see or undo, or a weakened
+  security property (signing, update admission).
+- **Medium:** wrong behaviour the user can recover from, or serious behaviour limited to a fallback path.
+- **Low:** cosmetic, rare, latent, or limited to tools and tests.
+
+| Severity | Confirmed | Plausible | Latent | Total |
+|---|---:|---:|---:|---:|
+| High | 4 | 5 | 0 | 9 |
+| Medium | 14 | 13 | 3 | 30 |
+| Low | 22 | 18 | 8 | 48 |
+| **Total** | **40** | **36** | **11** | **87** |
+
+**Duplicates.** Two auditors found three defects independently. They keep both IDs, so each area document stays
+complete:
+
+- BUG-ACT-01 and BUG-MDL-11 are the same: alerts open a window only from the menu bar label.
+- BUG-UPD-04 and BUG-DEP-02 are the same: a dotted `CFBundleVersion` cannot be read by the updater.
+- BUG-CLI-02's code-hash crash also exists in `ServiceConnection.swift:55-61` in the app.
+
+## Fix first
+
+These reach users or weaken a protection now. Each needs a regression test, and the Plausible ones a VM check first.
+
+1. **BUG-CFG-01, High.** Rerunning the welcome tour can switch the firewall to Silent Allow. Initialise the tour's mode
+   from `model.operationMode` and apply it only when the user picked one.
+2. **BUG-UPD-02, High.** Rollback installs whatever is in the backup folder with no signature or Team ID check. Run the
+   same admission as an update (see SRP-UPD-01).
+3. **BUG-UPD-01, High.** `make-appcast keygen` overwrites the signing key. Refuse when the file exists.
+4. **BUG-CORE-01, High.** A large subscription refresh never finishes in the root daemon. Index the group by
+   equivalence key once.
+5. **BUG-MDL-01, BUG-MDL-08, BUG-MDL-14, Medium to High.** Unreadable configuration, destination CSV or settings
+   envelope is replaced by an empty or local value and then written back. Move unreadable data aside and refuse to
+   save over it.
+6. **BUG-PLAT-03, High (Plausible).** A flow whose remote address family does not match the socket's (IPv4 on a
+   dual-stack socket, scoped IPv6) gets no envelope and is allowed without asking the policy. Check in the VM, then
+   map IPv4-mapped and scoped addresses before comparing.
+7. **BUG-ACT-01/BUG-MDL-11 and BUG-ACT-02, High (Plausible).** Alerts, shortcuts, the ticker and the service
+   connection start from views. Check in the VM with the menu bar item hidden and with the main window closed at
+   launch.
+8. **BUG-ACT-03, High (Plausible).** Single-letter alert shortcuts may answer an alert while the user types a note.
+9. **BUG-CFG-02, Medium.** "Import App State" ignores the rule-editing lock.
+10. **BUG-CORE-02, Medium.** The DNS block matcher blocks names the engine allows. Derive it from the engine's ranking.
+11. **BUG-PLAT-02, Medium.** A bridge that fails before its failure handler is set is never reconnected, and every
+    flow is allowed until restart.
+12. **BUG-UPD-03, Medium.** Update replay protection resets when the preferences file cannot be read or written.
+
+## Register
+
+Sorted by severity, then verdict. Titles link to the full entry.
+
+| Defect | Severity | Verdict | What goes wrong |
+|---|---|---|---|
+| [BUG-CFG-01](areas/app-views-configuration.md#bug-cfg-01-finishing-or-skipping-the-welcome-tour-can-switch-the-operation-mode-to-silent-allow) | High | Confirmed | Finishing or skipping the welcome tour can switch the operation mode to Silent Allow |
+| [BUG-CORE-01](areas/policy-core.md#bug-core-01-ruleimportermerge-is-quadratic-in-list-size) | High | Confirmed | `RuleImporter.merge` is quadratic in list size |
+| [BUG-UPD-01](areas/updater.md#bug-upd-01-make-appcast-keygen-overwrites-an-existing-signing-key) | High | Confirmed | `make-appcast keygen` overwrites an existing signing key |
+| [BUG-UPD-02](areas/updater.md#bug-upd-02-rollback-installs-a-backup-without-any-signature-or-team-id-check) | High | Confirmed | Rollback installs a backup without any signature or Team ID check |
+| [BUG-ACT-01](areas/app-views-activity.md#bug-act-01-with-the-menu-bar-item-hidden-connection-alerts-never-open-a-window-and-shortcuts-are-never-registered) | High | Plausible | With the menu bar item hidden, connection alerts never open a window and shortcuts are never registered |
+| [BUG-ACT-02](areas/app-views-activity.md#bug-act-02-the-service-connection-and-the-one-second-ticker-start-only-when-the-main-window-appears) | High | Plausible | The service connection and the one-second ticker start only when the main window appears |
+| [BUG-ACT-03](areas/app-views-activity.md#bug-act-03-unmodified-letter-shortcuts-on-the-alert-may-fire-while-typing-in-the-notes-field) | High | Plausible | Unmodified letter shortcuts on the alert may fire while typing in the Notes field |
+| [BUG-MDL-01](areas/app-models.md#bug-mdl-01-a-configuration-file-that-fails-to-decode-starts-an-empty-store-and-is-then-overwritten) | High | Plausible | A configuration file that fails to decode starts an empty store and is then overwritten |
+| [BUG-PLAT-03](areas/platform.md#bug-plat-03-a-flow-whose-remote-text-does-not-match-its-socket-family-is-allowed-without-policy) | High | Plausible | A flow whose remote text does not match its socket family is allowed without policy |
+| [BUG-CFG-02](areas/app-views-configuration.md#bug-cfg-02-import-app-state-json-ignores-the-rule-editing-lock) | Medium | Confirmed | "Import App State (JSON)…" ignores the rule-editing lock |
+| [BUG-CLI-01](areas/cli.md#bug-cli-01-dns-log-and-the-geo-summary-always-fail-against-the-real-service) | Medium | Confirmed | `dns-log` and the geo summary always fail against the real service |
+| [BUG-CORE-02](areas/policy-core.md#bug-core-02-dnsblockmatcher-blocks-a-name-the-engine-allows-when-a-higher-priority-allow-any-rule-exists) | Medium | Confirmed | `DNSBlockMatcher` blocks a name the engine allows when a higher-priority allow-any rule exists |
+| [BUG-CORE-03](areas/policy-core.md#bug-core-03-lsrulesexporter-writes-hide-notify-and-sound-rules-as-ordinary-allow-rules) | Medium | Confirmed | `LSRulesExporter` writes hide, notify and sound rules as ordinary allow rules |
+| [BUG-CORE-04](areas/policy-core.md#bug-core-04-group-level-state-is-dropped-by-the-exporters-without-a-finding) | Medium | Confirmed | Group-level state is dropped by the exporters without a finding |
+| [BUG-MDL-02](areas/app-models.md#bug-mdl-02-blocked--24h-depends-on-the-monitor-range-and-the-1000-row-limit) | Medium | Confirmed | "Blocked / 24h" depends on the Monitor range and the 1,000-row limit |
+| [BUG-MDL-03](areas/app-models.md#bug-mdl-03-a-failed-automatic-answer-leaves-the-alert-with-no-countdown) | Medium | Confirmed | A failed automatic answer leaves the alert with no countdown |
+| [BUG-MDL-04](areas/app-models.md#bug-mdl-04-a-service-drop-switches-the-store-to-local-mode-and-discards-edits-made-meanwhile) | Medium | Confirmed | A service drop switches the store to local mode and discards edits made meanwhile |
+| [BUG-MDL-08](areas/app-models.md#bug-mdl-08-destinationlog-overwrites-a-csv-it-cannot-read) | Medium | Confirmed | `DestinationLog` overwrites a CSV it cannot read |
+| [BUG-MON-01](areas/monitor.md#bug-mon-01-a-failed-compact-leaves-the-actor-with-a-closed-journal-handle) | Medium | Confirmed | A failed `compact()` leaves the actor with a closed journal handle |
+| [BUG-PLAT-01](areas/platform.md#bug-plat-01-a-cancelled-timer-in-dnsblockgateverdict-can-report-unavailable-in-place-of-the-real-answer) | Medium | Confirmed | A cancelled timer in `DNSBlockGate.verdict` can report `.unavailable` in place of the real answer |
+| [BUG-PLAT-02](areas/platform.md#bug-plat-02-a-bridge-failure-before-the-failure-handler-is-registered-leaves-a-dead-bridge-and-no-reconnect) | Medium | Confirmed | A bridge failure before the failure handler is registered leaves a dead bridge and no reconnect |
+| [BUG-RES-01](areas/resolver.md#bug-res-01-trust-pin-and-certificate-failures-surface-as-transport-and-never-as-typed-errors) | Medium | Confirmed | Trust, pin and certificate failures surface as `transport` and never as typed errors |
+| [BUG-UPD-03](areas/updater.md#bug-upd-03-replay-protection-is-lost-when-the-preferences-file-is-unreadable-or-cannot-be-written) | Medium | Confirmed | Replay protection is lost when the preferences file is unreadable or cannot be written |
+| [BUG-ACT-04](areas/app-views-activity.md#bug-act-04-show-rules-is-lost-when-the-main-window-is-not-open) | Medium | Plausible | "Show Rules" is lost when the main window is not open |
+| [BUG-CORE-05](areas/policy-core.md#bug-core-05-ipv4-mapped-ipv6-remote-addresses-never-match-ipv4-rules) | Medium | Plausible | IPv4-mapped IPv6 remote addresses never match IPv4 rules |
+| [BUG-DEP-04](areas/deployment.md#bug-dep-04-uninstallall-unregisters-the-daemon-after-a-fixed-3-seconds-whether-or-not-the-extensions-have-stopped) | Medium | Plausible | `uninstallAll` unregisters the daemon after a fixed 3 seconds, whether or not the extensions have stopped |
+| [BUG-IDN-01](areas/identity.md#bug-idn-01-an-unclassified-security-status-is-reported-as-an-unsigned-program) | Medium | Plausible | An unclassified Security status is reported as an unsigned program |
+| [BUG-MDL-11](areas/app-models.md#bug-mdl-11-connection-alerts-open-a-window-only-from-the-menu-bar-label) | Medium | Plausible | Connection alerts open a window only from the menu bar label |
+| [BUG-MDL-13](areas/app-models.md#bug-mdl-13-a-restore-applies-the-backups-settings-including-security-switches-without-showing-them) | Medium | Plausible | A restore applies the backup's settings, including security switches, without showing them |
+| [BUG-MDL-14](areas/app-models.md#bug-mdl-14-an-undecodable-service-settings-envelope-is-overwritten-by-the-local-settings) | Medium | Plausible | An undecodable service settings envelope is overwritten by the local settings |
+| [BUG-MON-03](areas/monitor.md#bug-mon-03-flows-that-never-report-closed-are-never-retired-and-later-exhaust-the-table) | Medium | Plausible | Flows that never report `closed` are never retired and later exhaust the table |
+| [BUG-MON-04](areas/monitor.md#bug-mon-04-the-persisted-watermark-makes-a-backwards-clock-step-stop-recording) | Medium | Plausible | The persisted watermark makes a backwards clock step stop recording |
+| [BUG-PLAT-05](areas/platform.md#bug-plat-05-a-flow-can-be-resumed-before-handlenewflow-returns-pause) | Medium | Plausible | A flow can be resumed before `handleNewFlow` returns `.pause()` |
+| [BUG-SUB-05](areas/subscriptions.md#bug-sub-05-a-restart-between-state-saved-and-rules-applied-leaves-old-rules-with-new-validators) | Medium | Plausible | A restart between "state saved" and "rules applied" leaves old rules with new validators |
+| [BUG-SVC-01](areas/service.md#bug-svc-01-an-invalid-additional-range-in-the-saved-settings-resets-every-enforced-setting-to-its-default) | Medium | Plausible | An invalid additional range in the saved settings resets every enforced setting to its default |
+| [BUG-SVC-03](areas/service.md#bug-svc-03-untildate-rules-are-judged-against-the-filters-timestamp) | Medium | Plausible | `untilDate` rules are judged against the filter's timestamp |
+| [BUG-DEP-02](areas/deployment.md#bug-dep-02-the-build-number-written-by-buildpy-cannot-be-read-by-the-updater) | Medium | Latent | The build number written by `build.py` cannot be read by the updater |
+| [BUG-MDL-12](areas/app-models.md#bug-mdl-12-without-the-public-suffix-list-a-domain-rule-is-built-for-couk) | Medium | Latent | Without the public suffix list a domain rule is built for `co.uk` |
+| [BUG-UPD-04](areas/updater.md#bug-upd-04-a-dotted-or-large-cfbundleversion-makes-the-running-app-unupdatable) | Medium | Latent | A dotted or large `CFBundleVersion` makes the running app unupdatable |
+| [BUG-ACT-07](areas/app-views-activity.md#bug-act-07-the-dns-lookups-widget-never-shows-a-value) | Low | Confirmed | The "DNS Lookups" widget never shows a value |
+| [BUG-CFG-03](areas/app-views-configuration.md#bug-cfg-03-the-editor-can-say-inactive-because-) | Low | Confirmed | The editor can say "Inactive because ." |
+| [BUG-CFG-04](areas/app-views-configuration.md#bug-cfg-04-approve-and-select-next-can-select-a-rule-the-list-does-not-show) | Low | Confirmed | "Approve and Select Next" can select a rule the list does not show |
+| [BUG-CLI-02](areas/cli.md#bug-cli-02-a-non-ascii---code-hash-crashes-the-tool-instead-of-printing-a-usage-error) | Low | Confirmed | A non-ASCII `--code-hash` crashes the tool instead of printing a usage error |
+| [BUG-CLI-03](areas/cli.md#bug-cli-03-log-traffic---stream---begin-date-never-shows-connections-beyond-the-oldest-500) | Low | Confirmed | `log-traffic --stream --begin-date` never shows connections beyond the oldest 500 |
+| [BUG-CLI-04](areas/cli.md#bug-cli-04-log-traffic-totals-and---top-silently-ignore-filters) | Low | Confirmed | `log-traffic` totals and `--top` silently ignore filters |
+| [BUG-CLI-05](areas/cli.md#bug-cli-05-a-valid-global-cluster-with-a-valued-option-such-as--vu-root-is-rejected) | Low | Confirmed | A valid global cluster with a valued option, such as `-vu root`, is rejected |
+| [BUG-CLI-06](areas/cli.md#bug-cli-06---end-date-is-documented-as-last-seen-before-and-filters-on-first-seen) | Low | Confirmed | `--end-date` is documented as "last seen before" and filters on first seen |
+| [BUG-CORE-08](areas/policy-core.md#bug-core-08-encryptedconfigurationstoresave-leaves-the-file-with-default-permissions-until-the-next-call) | Low | Confirmed | `EncryptedConfigurationStore.save` leaves the file with default permissions until the next call |
+| [BUG-DEP-01](areas/deployment.md#bug-dep-01-verifypy-records-that-no-executable-was-launched-but-it-runs-the-built-daemon) | Low | Confirmed | `verify.py` records that no executable was launched, but it runs the built daemon |
+| [BUG-DEP-03](areas/deployment.md#bug-dep-03-the-activator-reports-endpoint-security-as-unavailable-in-every-build-and-nothing-can-activate-it) | Low | Confirmed | The activator reports Endpoint Security as unavailable in every build, and nothing can activate it |
+| [BUG-DMN-02](areas/daemon.md#bug-dmn-02-a-failing-subscription-store-reads-as-no-subscriptions-and-unknown-subscription-inside-the-scheduler) | Low | Confirmed | A failing subscription store reads as "no subscriptions" and "Unknown subscription" inside the scheduler |
+| [BUG-GEO-01](areas/geo.md#bug-geo-01-overlapping-ipv6-ranges-are-accepted) | Low | Confirmed | Overlapping IPv6 ranges are accepted |
+| [BUG-MDL-05](areas/app-models.md#bug-mdl-05-the-incoming-and-outgoing-monitor-filters-do-nothing-for-service-rows) | Low | Confirmed | The Incoming and Outgoing monitor filters do nothing for service rows |
+| [BUG-MDL-06](areas/app-models.md#bug-mdl-06-include-local-network-off-hides-only-four-address-prefixes) | Low | Confirmed | "Include local network" off hides only four address prefixes |
+| [BUG-MDL-07](areas/app-models.md#bug-mdl-07-rule-notifications-and-sounds-stop-after-50000-connections) | Low | Confirmed | Rule notifications and sounds stop after 50,000 connections |
+| [BUG-MDL-09](areas/app-models.md#bug-mdl-09-run-test-and-local-list-download-cannot-work-in-the-shipped-app) | Low | Confirmed | "Run Test" and local list download cannot work in the shipped app |
+| [BUG-MDL-10](areas/app-models.md#bug-mdl-10-three-monitor-settings-are-saved-and-never-read) | Low | Confirmed | Three Monitor settings are saved and never read |
+| [BUG-SUB-02](areas/subscriptions.md#bug-sub-02-lists-with-crlf-line-endings-get-doubled-line-numbers) | Low | Confirmed | Lists with CRLF line endings get doubled line numbers |
+| [BUG-SUB-03](areas/subscriptions.md#bug-sub-03-adblock-rule-ids-differ-from-plain-list-rule-ids-contrary-to-the-comment) | Low | Confirmed | Adblock rule IDs differ from plain-list rule IDs, contrary to the comment |
+| [BUG-SVC-02](areas/service.md#bug-svc-02-re-evaluation-paths-apply-fewer-overlays-than-a-new-admission) | Low | Confirmed | Re-evaluation paths apply fewer overlays than a new admission |
+| [BUG-SVC-04](areas/service.md#bug-svc-04-the-map-labels-addresses-local-network-that-the-rule-engine-does-not-treat-as-local) | Low | Confirmed | The map labels addresses "Local Network" that the rule engine does not treat as local |
+| [BUG-ACT-05](areas/app-views-activity.md#bug-act-05-the-dns-log-now-button-probably-does-nothing) | Low | Plausible | The DNS log "Now" button probably does nothing |
+| [BUG-CFG-05](areas/app-views-configuration.md#bug-cfg-05-a-failed-allow-n-apps-leaves-earlier-rules-in-place-and-the-apps-still-ticked) | Low | Plausible | A failed "Allow N Apps" leaves earlier rules in place and the apps still ticked |
+| [BUG-CFG-06](areas/app-views-configuration.md#bug-cfg-06-a-navigation-request-made-while-the-main-window-is-closed-is-dropped) | Low | Plausible | A navigation request made while the main window is closed is dropped |
+| [BUG-CORE-07](areas/policy-core.md#bug-core-07-hostnames-with-an-underscore-cannot-be-attributed-by-dns) | Low | Plausible | Hostnames with an underscore cannot be attributed by DNS |
+| [BUG-CORE-09](areas/policy-core.md#bug-core-09-disabled-ip-ranges-match-only-by-identical-text-and-only-when-every-value-is-disabled) | Low | Plausible | Disabled IP ranges match only by identical text and only when every value is disabled |
+| [BUG-DEP-05](areas/deployment.md#bug-dep-05-the-daemon-step-is-marked-completed-right-after-register-before-approval) | Low | Plausible | The daemon step is marked completed right after `register()`, before approval |
+| [BUG-DMN-01](areas/daemon.md#bug-dmn-01-subscriptionmanagerremovedeleterules-true-removes-the-subscription-first-and-can-fail-without-announcing-it) | Low | Plausible | `SubscriptionManager.remove(deleteRules: true)` removes the subscription first and can fail without announcing it |
+| [BUG-GEO-02](areas/geo.md#bug-geo-02-a-state-write-failure-after-the-swap-reports-a-failed-update-and-the-new-database-is-not-loaded) | Low | Plausible | A state-write failure after the swap reports a failed update, and the new database is not loaded |
+| [BUG-MDL-15](areas/app-models.md#bug-mdl-15-updateprofile-and-addprofile-ignore-the-edit-lock) | Low | Plausible | `updateProfile` and `addProfile` ignore the edit lock |
+| [BUG-MON-02](areas/monitor.md#bug-mon-02-append-ignores-a-failed-truncate-and-can-bury-later-records-behind-a-torn-one) | Low | Plausible | `append` ignores a failed truncate and can bury later records behind a torn one |
+| [BUG-MON-05](areas/monitor.md#bug-mon-05-bump-and-unbump-disagree-at-the-key-cap-so-hide-can-subtract-from-the-wrong-key) | Low | Plausible | `bump` and `unbump` disagree at the key cap, so `hide` can subtract from the wrong key |
+| [BUG-PLAT-04](areas/platform.md#bug-plat-04-a-stop-during-the-settings-retry-loop-leaves-a-running-proxy-behind) | Low | Plausible | A stop during the settings retry loop leaves a running proxy behind |
+| [BUG-RES-02](areas/resolver.md#bug-res-02-one-unmatched-udp-datagram-fails-the-whole-exchange) | Low | Plausible | One unmatched UDP datagram fails the whole exchange |
+| [BUG-SUB-04](areas/subscriptions.md#bug-sub-04-an-ordinary-exception-removes-a-important-block) | Low | Plausible | An ordinary exception removes a `$important` block |
+| [BUG-SVC-06](areas/service.md#bug-svc-06-a-failed-hide-drops-the-whole-pending-batch) | Low | Plausible | A failed hide drops the whole pending batch |
+| [BUG-SVC-09](areas/service.md#bug-svc-09-two-concurrent-subscribetochanges-calls-leave-a-subscription-that-is-never-removed) | Low | Plausible | Two concurrent `subscribeToChanges` calls leave a subscription that is never removed |
+| [BUG-UPD-05](areas/updater.md#bug-upd-05-ditto-can-block-forever-on-a-full-stderr-pipe-and-the-unpacked-size-is-not-capped) | Low | Plausible | `ditto` can block forever on a full stderr pipe, and the unpacked size is not capped |
+| [BUG-UPD-06](areas/updater.md#bug-upd-06-a-failed-restore-can-delete-the-only-copy-of-the-previous-version) | Low | Plausible | A failed restore can delete the only copy of the previous version |
+| [BUG-ACT-06](areas/app-views-activity.md#bug-act-06-localpanel-force-unwraps-signatureissue) | Low | Latent | `localPanel` force unwraps `signatureIssue` |
+| [BUG-CORE-06](areas/policy-core.md#bug-core-06-a-failed-encode-would-give-every-imported-rule-the-same-id) | Low | Latent | A failed encode would give every imported rule the same ID |
+| [BUG-IDN-02](areas/identity.md#bug-idn-02-the-two-validity-classifications-disagree-for-three-security-statuses) | Low | Latent | The two validity classifications disagree for three Security statuses |
+| [BUG-SUB-01](areas/subscriptions.md#bug-sub-01-a-cancelled-fetch-is-recorded-as-a-transport-failure-and-starts-the-backoff) | Low | Latent | A cancelled fetch is recorded as a transport failure and starts the backoff |
+| [BUG-SUB-06](areas/subscriptions.md#bug-sub-06-updatedue-discards-earlier-results-when-a-later-update-throws) | Low | Latent | `updateDue` discards earlier results when a later update throws |
+| [BUG-SVC-05](areas/service.md#bug-svc-05-rejectedrecords-is-read-without-the-lock) | Low | Latent | `rejectedRecords` is read without the lock |
+| [BUG-SVC-07](areas/service.md#bug-svc-07-a-failed-permission-change-after-a-save-leaves-the-in-memory-settings-revision-stale) | Low | Latent | A failed permission change after a save leaves the in-memory settings revision stale |
+| [BUG-SVC-08](areas/service.md#bug-svc-08-a-stopped-coordinator-turns-a-stored-rule-into-not-stored) | Low | Latent | A stopped coordinator turns a stored rule into "not stored" |
