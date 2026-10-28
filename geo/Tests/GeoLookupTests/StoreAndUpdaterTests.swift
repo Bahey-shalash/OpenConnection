@@ -6,9 +6,16 @@ private final class FakeDownloader: GeoDownloading, @unchecked Sendable {
     private let lock = NSLock()
     private var behaviours: [String: Behaviour] = [:]
     private(set) var requested: [URL] = []
-    func set(_ month: String, _ behaviour: Behaviour) { lock.lock(); behaviours[month] = behaviour; lock.unlock() }
+    func set(_ month: String, _ behaviour: Behaviour) {
+        lock.lock()
+        behaviours[month] = behaviour
+        lock.unlock()
+    }
     func download(_ url: URL, to destination: URL, maximumBytes: Int64) async throws {
-        let behaviour = lock.withLock { () -> Behaviour? in requested.append(url); return behaviours[String(url.lastPathComponent.dropFirst("dbip-city-lite-".count).prefix(7))] }
+        let behaviour = lock.withLock { () -> Behaviour? in
+            requested.append(url)
+            return behaviours[String(url.lastPathComponent.dropFirst("dbip-city-lite-".count).prefix(7))]
+        }
         switch behaviour {
         case .serve(let data): try data.write(to: destination)
         case .missing, nil: throw GeoError.notFound
@@ -19,14 +26,23 @@ private final class FakeDownloader: GeoDownloading, @unchecked Sendable {
 }
 
 final class StoreAndUpdaterTests: GeoTestCase {
-    private func policy() -> GeoUpdatePolicy { var p = GeoUpdatePolicy(); p.minimumIPv4Ranges = 3; p.minimumIPv6Ranges = 3; return p }
+    private func policy() -> GeoUpdatePolicy {
+        var p = GeoUpdatePolicy()
+        p.minimumIPv4Ranges = 3
+        p.minimumIPv6Ranges = 3
+        return p
+    }
     private func date(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
-    private final class Clock: @unchecked Sendable { var now: Date; init(_ now: Date) { self.now = now } }
+    private final class Clock: @unchecked Sendable {
+        var now: Date
+        init(_ now: Date) { self.now = now }
+    }
 
     private func csv(city: String) -> String { Fixture.small.replacingOccurrences(of: "Mountain View", with: city) }
     private func setup(now: String = "2026-10-15T12:00:00Z") throws -> (GeoDatabaseStore, FakeDownloader, Clock, GeoDatabaseUpdater) {
         let store = try GeoDatabaseStore(directory: try Fixture.temporaryDirectory().appendingPathComponent("geo"))
-        let downloader = FakeDownloader(), clock = Clock(date(now))
+        let downloader = FakeDownloader()
+        let clock = Clock(date(now))
         let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: { clock.now }, policy: policy())
         return (store, downloader, clock, updater)
     }
@@ -48,7 +64,8 @@ final class StoreAndUpdaterTests: GeoTestCase {
         XCTAssertEqual(state.installed?.sourceSHA256, sourceHash)
         XCTAssertEqual(state.installed?.fileSHA256, fileHash)
         XCTAssertEqual(state.installed?.sourceURL, "https://download.db-ip.com/free/dbip-city-lite-2026-10.csv.gz")
-        let archive = try Fixture.temporaryDirectory().appendingPathComponent("x.gz"); try gz.write(to: archive)
+        let archive = try Fixture.temporaryDirectory().appendingPathComponent("x.gz")
+        try gz.write(to: archive)
         XCTAssertEqual(sourceHash, try GeoArchive.sha256(of: archive))
         XCTAssertNil(state.previous)
         XCTAssertEqual(store.openCurrent()?.lookup("8.8.8.8")?.city, "Alpha")
@@ -65,10 +82,12 @@ final class StoreAndUpdaterTests: GeoTestCase {
         _ = await updater.check()
         let again = await updater.check()
         XCTAssertEqual(again, .upToDate(month: "2026-10"))
-        let isDueNow = await updater.isDue(); XCTAssertFalse(isDueNow)
+        let isDueNow = await updater.isDue()
+        XCTAssertFalse(isDueNow)
         XCTAssertEqual(downloader.requested.count, 1)
         clock.now = date("2026-11-02T08:00:00Z")
-        let isDueLater = await updater.isDue(); XCTAssertTrue(isDueLater)
+        let isDueLater = await updater.isDue()
+        XCTAssertTrue(isDueLater)
         downloader.set("2026-11", .serve(try Fixture.gzip(csv(city: "Beta"))))
         guard case .installed(let month, _, _) = await updater.check() else { return XCTFail() }
         XCTAssertEqual(month, "2026-11")
@@ -120,7 +139,12 @@ final class StoreAndUpdaterTests: GeoTestCase {
         XCTAssertEqual(store.state().installed?.datasetMonth, "2026-10")
         let outcome = await updater.check()
         // not published: the previous month is already installed, so only a note is recorded
-        XCTAssertTrue([GeoUpdateOutcome.notPublished].contains(outcome) || { if case .notDue = outcome { return true }; return false }(), "\(outcome)")
+        XCTAssertTrue(
+            [GeoUpdateOutcome.notPublished].contains(outcome)
+                || {
+                    if case .notDue = outcome { return true }
+                    return false
+                }(), "\(outcome)")
     }
 
     func testNothingPublishedAtAllReportsNotPublishedAndRetriesDaily() async throws {
@@ -161,8 +185,10 @@ final class StoreAndUpdaterTests: GeoTestCase {
 
     func testShrinkAgainstInstalledIsRefused() async throws {
         let store = try GeoDatabaseStore(directory: try Fixture.temporaryDirectory().appendingPathComponent("geo"))
-        let downloader = FakeDownloader(), clock = Clock(date("2026-10-15T12:00:00Z"))
-        var strict = policy(); strict.minimumFractionOfInstalled = 0.9
+        let downloader = FakeDownloader()
+        let clock = Clock(date("2026-10-15T12:00:00Z"))
+        var strict = policy()
+        strict.minimumFractionOfInstalled = 0.9
         let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: { clock.now }, policy: strict)
         downloader.set("2026-10", .serve(try Fixture.gzip(Fixture.synthetic(count: 40))))
         let outcome = await updater.check()
@@ -185,7 +211,8 @@ final class StoreAndUpdaterTests: GeoTestCase {
 
     func testStoreFallsBackToPreviousWhenCurrentIsDamagedAndToSeed() throws {
         let dir = try Fixture.temporaryDirectory()
-        let seed = dir.appendingPathComponent("seed.ocgeo"); try Fixture.build(csv(city: "Seeded")).0.write(to: seed)
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        try Fixture.build(csv(city: "Seeded")).0.write(to: seed)
         let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed)
         // nothing installed: the seed serves, and a private copy is made
         XCTAssertEqual(store.openCurrent()?.lookup("8.8.8.8")?.city, "Seeded")
@@ -205,9 +232,12 @@ final class StoreAndUpdaterTests: GeoTestCase {
         let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"))
         try Data("{ not json".utf8).write(to: store.stateURL)
         XCTAssertEqual(store.state(), GeoState())
-        func record(_ month: String) -> GeoInstallRecord { GeoInstallRecord(datasetMonth: month, sourceURL: "u", sourceSHA256: "s", fileSHA256: "f", installedAt: Date(), ipv4Ranges: 1, ipv6Ranges: 1) }
+        func record(_ month: String) -> GeoInstallRecord {
+            GeoInstallRecord(datasetMonth: month, sourceURL: "u", sourceSHA256: "s", fileSHA256: "f", installedAt: Date(), ipv4Ranges: 1, ipv6Ranges: 1)
+        }
         for (month, city) in [("2026-08", "A"), ("2026-09", "B"), ("2026-10", "C")] {
-            let staged = store.stagingURL(); try Fixture.build(csv(city: city)).0.write(to: staged)
+            let staged = store.stagingURL()
+            try Fixture.build(csv(city: city)).0.write(to: staged)
             try store.install(staged: staged, record: record(month))
             XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
             XCTAssertEqual(try GeoDatabase(contentsOf: store.currentURL).lookup("8.8.8.8")?.city, city)
@@ -220,20 +250,24 @@ final class StoreAndUpdaterTests: GeoTestCase {
 final class BundledDatabaseTests: XCTestCase {
     /// Runs only when the downloaded database is present (it is not part of source archives).
     func testBundledDatabaseSpotChecks() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Data/geoip.ocgeo")
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(
+            "Data/geoip.ocgeo")
         guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("geo/Data/geoip.ocgeo is not present") }
         let db = try GeoDatabase(contentsOf: url)
         XCTAssertEqual(db.metadata.licence, GeoSource.licence)
         XCTAssertEqual(db.metadata.attribution, GeoSource.attribution)
         XCTAssertTrue(db.metadata.sourceURL.hasPrefix("https://download.db-ip.com/free/dbip-city-lite-"))
-        XCTAssertGreaterThan(db.ipv4Ranges, 3_000_000); XCTAssertGreaterThan(db.ipv6Ranges, 3_000_000)
+        XCTAssertGreaterThan(db.ipv4Ranges, 3_000_000)
+        XCTAssertGreaterThan(db.ipv6Ranges, 3_000_000)
         XCTAssertEqual(db.lookup("8.8.8.8")?.countryCode, "US")
         XCTAssertEqual(db.lookup("1.1.1.1")?.countryCode, "AU")
         XCTAssertNotNil(db.lookup("2606:4700:4700::1111")?.countryCode)
         XCTAssertNil(db.lookup("0.0.0.0"))
         let located = db.lookup("8.8.8.8")
-        XCTAssertNotNil(located?.latitude); XCTAssertNotNil(located?.longitude)
-        let started = Date(); var found = 0
+        XCTAssertNotNil(located?.latitude)
+        XCTAssertNotNil(located?.longitude)
+        let started = Date()
+        var found = 0
         for i in 0..<100_000 { if db.lookup(ipv4: UInt32(truncatingIfNeeded: i &* 42_949) &+ 16_777_216) != nil { found += 1 } }
         XCTAssertGreaterThan(found, 10_000)
         print("bundled lookups: 100000 in \(Date().timeIntervalSince(started)) s")

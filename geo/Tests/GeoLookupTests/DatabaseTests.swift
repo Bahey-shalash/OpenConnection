@@ -4,7 +4,9 @@ import XCTest
 final class DatabaseTests: GeoTestCase {
     func testLookupsAndBoundaries() throws {
         let db = try Fixture.database()
-        XCTAssertEqual(db.lookup("8.8.8.8"), GeoLocation(countryCode: "US", continentCode: "NA", region: "California", city: "Mountain View", latitude: 37.386, longitude: -122.0838))
+        XCTAssertEqual(
+            db.lookup("8.8.8.8"),
+            GeoLocation(countryCode: "US", continentCode: "NA", region: "California", city: "Mountain View", latitude: 37.386, longitude: -122.0838))
         XCTAssertEqual(db.lookup("8.8.8.0")?.city, "Mountain View")
         XCTAssertEqual(db.lookup("8.8.8.255")?.city, "Mountain View")
         XCTAssertNil(db.lookup("8.8.9.0"), "gap between ranges")
@@ -24,7 +26,10 @@ final class DatabaseTests: GeoTestCase {
         XCTAssertEqual(db.lookup("9.0.0.1")?.longitude ?? 0, 7.16595, accuracy: 1e-6)
         let country = db.lookup("10.0.0.7")
         XCTAssertEqual(country?.countryCode, "US")
-        XCTAssertNil(country?.city); XCTAssertNil(country?.region); XCTAssertNil(country?.latitude); XCTAssertNil(country?.longitude)
+        XCTAssertNil(country?.city)
+        XCTAssertNil(country?.region)
+        XCTAssertNil(country?.latitude)
+        XCTAssertNil(country?.longitude)
     }
     func testIPv6AndMappedAddresses() throws {
         let db = try Fixture.database()
@@ -46,7 +51,9 @@ final class DatabaseTests: GeoTestCase {
     }
     func testInvalidAddressesAnswerNil() throws {
         let db = try Fixture.database()
-        for text in ["", "abc", "8.8.8", "8.8.8.256", "1.2.3.4.5", "::g", "[::1]", String(repeating: "1", count: 100), "8.8.8.8 ", "08.8.8.8x"] { XCTAssertNil(db.lookup(text), text) }
+        for text in ["", "abc", "8.8.8", "8.8.8.256", "1.2.3.4.5", "::g", "[::1]", String(repeating: "1", count: 100), "8.8.8.8 ", "08.8.8.8x"] {
+            XCTAssertNil(db.lookup(text), text)
+        }
     }
     func testMetadataRoundTripAndCounts() throws {
         let (data, meta) = try Fixture.build(Fixture.small)
@@ -56,7 +63,7 @@ final class DatabaseTests: GeoTestCase {
         XCTAssertEqual(db.metadata.attribution, "IP Geolocation by DB-IP")
         XCTAssertEqual(db.metadata.datasetMonth, "2026-10")
         XCTAssertEqual(db.metadata.sourceSHA256.count, 64)
-        XCTAssertEqual(db.datasetDate, Date(timeIntervalSince1970: 1_790_812_800))   // 2026-10-01T00:00:00Z
+        XCTAssertEqual(db.datasetDate, Date(timeIntervalSince1970: 1_790_812_800))  // 2026-10-01T00:00:00Z
         XCTAssertEqual(db.ipv4Ranges, meta.ipv4Ranges)
         XCTAssertGreaterThan(db.ipv4Ranges, 0)
         let report = try db.validateDeeply()
@@ -75,7 +82,7 @@ final class DatabaseTests: GeoTestCase {
     func testManyBlocksEveryRangeFound() throws {
         let csv = Fixture.synthetic(count: 1000, places: 7)
         let db = try Fixture.database(csv)
-        XCTAssertGreaterThan(db.ipv4Ranges, 1000)   // ranges plus the gaps between them
+        XCTAssertGreaterThan(db.ipv4Ranges, 1000)  // ranges plus the gaps between them
         for i in stride(from: 0, to: 1000, by: 1) {
             let start = UInt32(16_777_216 + i * 512)
             XCTAssertEqual(db.lookup(ipv4: start)?.city, "City\(i % 7)", "start \(i)")
@@ -106,7 +113,7 @@ final class DatabaseTests: GeoTestCase {
         fails("2.0.0.0,2.0.0.255,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")
         fails("1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n1.0.0.128,1.0.1.255,OC,AU,Q,C,1,2\n")
         fails("1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")
-        fails("::,::ff,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")   // IPv4 after IPv6
+        fails("::,::ff,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")  // IPv4 after IPv6
         fails("1.0.0.0,::1,OC,AU,Q,C,1,2\n")
         fails(String(repeating: "a", count: 5000) + "\n")
     }
@@ -115,15 +122,19 @@ final class DatabaseTests: GeoTestCase {
         XCTAssertEqual(parse("-27.4767"), -27_476_700)
         XCTAssertEqual(parse("7.16595"), 7_165_950)
         XCTAssertEqual(parse("0"), 0)
-        XCTAssertEqual(parse("89.9999999"), 90_000_000)   // rounds up to the limit
+        XCTAssertEqual(parse("89.9999999"), 90_000_000)  // rounds up to the limit
         XCTAssertEqual(parse("12.3456789"), 12_345_679)
         XCTAssertEqual(parse("90"), 90_000_000)
         XCTAssertNil(parse("90.000001"))
-        XCTAssertNil(parse("")); XCTAssertNil(parse("-")); XCTAssertNil(parse("1e5")); XCTAssertNil(parse("1.2.3")); XCTAssertNil(parse("."))
+        XCTAssertNil(parse(""))
+        XCTAssertNil(parse("-"))
+        XCTAssertNil(parse("1e5"))
+        XCTAssertNil(parse("1.2.3"))
+        XCTAssertNil(parse("."))
         XCTAssertEqual(parse("-179.5", 180), -179_500_000)
     }
     func testLongStringsAreTruncatedOnCharacterBoundaries() throws {
-        let city = String(repeating: "é", count: 200)   // 400 bytes
+        let city = String(repeating: "é", count: 200)  // 400 bytes
         let db = try Fixture.database("1.0.0.0,1.0.0.255,EU,FR,,\(city),1,2\n")
         let got = try XCTUnwrap(db.lookup("1.0.0.1")?.city)
         XCTAssertLessThanOrEqual(got.utf8.count, 255)

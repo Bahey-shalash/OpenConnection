@@ -38,31 +38,42 @@ public final class GeoDatabaseStore: @unchecked Sendable {
     /// - Parameter seed: a database shipped with the product, copied in (after validation) when the directory has none.
     public init(directory: URL, seed: URL? = nil) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        self.directory = directory; self.seed = seed
+        self.directory = directory
+        self.seed = seed
     }
 
     public func state() -> GeoState {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         return readState()
     }
     private func readState() -> GeoState {
         guard let data = try? Data(contentsOf: stateURL), data.count <= 65_536 else { return GeoState() }
-        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         return (try? decoder.decode(GeoState.self, from: data)) ?? GeoState()
     }
     public func updateState(_ change: (inout GeoState) -> Void) throws {
-        lock.lock(); defer { lock.unlock() }
-        var value = readState(); change(&value)
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601; encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        lock.lock()
+        defer { lock.unlock() }
+        var value = readState()
+        change(&value)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let temporary = directory.appendingPathComponent(".geo-state.\(UUID().uuidString).tmp")
         try encoder.encode(value).write(to: temporary)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
-        guard rename(temporary.path, stateURL.path) == 0 else { try? FileManager.default.removeItem(at: temporary); throw GeoError.downloadFailed("state file could not be replaced") }
+        guard rename(temporary.path, stateURL.path) == 0 else {
+            try? FileManager.default.removeItem(at: temporary)
+            throw GeoError.downloadFailed("state file could not be replaced")
+        }
     }
 
     /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). nil when none is usable.
     public func openCurrent() -> GeoDatabase? {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         let recorded = readState()
         if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
         if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
@@ -71,10 +82,19 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         let staged = stagingURL()
         if (try? FileManager.default.copyItem(at: seed, to: staged)) != nil, rename(staged.path, currentURL.path) == 0 {
             var state = readState()
-            state.installed = GeoInstallRecord(datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
-                                               fileSHA256: database.contentSHA256, installedAt: Date(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-            if let data = try? { () throws -> Data in let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; return try e.encode(state) }() { try? data.write(to: stateURL) }
-        } else { try? FileManager.default.removeItem(at: staged) }
+            state.installed = GeoInstallRecord(
+                datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
+                fileSHA256: database.contentSHA256, installedAt: Date(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
+            if let data = try? { () throws -> Data in
+                let e = JSONEncoder()
+                e.dateEncodingStrategy = .iso8601
+                return try e.encode(state)
+            }() {
+                try? data.write(to: stateURL)
+            }
+        } else {
+            try? FileManager.default.removeItem(at: staged)
+        }
         return database
     }
 
@@ -91,7 +111,8 @@ public final class GeoDatabaseStore: @unchecked Sendable {
 
     /// Atomically makes `staged` the current database and keeps the one it replaces as the previous one. `staged` must already be validated.
     public func install(staged: URL, record: GeoInstallRecord) throws {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         let fileManager = FileManager.default
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
         var previousRecord: GeoInstallRecord?
@@ -105,8 +126,13 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         }
         var state = readState()
         state.previous = previousRecord ?? state.previous
-        state.installed = record; state.lastSuccessAt = record.installedAt; state.lastFailure = nil; state.lastFailureAt = nil
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601; encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        state.installed = record
+        state.lastSuccessAt = record.installedAt
+        state.lastFailure = nil
+        state.lastFailureAt = nil
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let temporary = directory.appendingPathComponent(".geo-state.\(UUID().uuidString).tmp")
         try encoder.encode(state).write(to: temporary)
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)

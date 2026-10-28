@@ -12,8 +12,12 @@ public struct GeoLocation: Codable, Equatable, Hashable, Sendable {
     public let latitude: Double?
     public let longitude: Double?
     public init(countryCode: String, continentCode: String, region: String? = nil, city: String? = nil, latitude: Double? = nil, longitude: Double? = nil) {
-        self.countryCode = countryCode; self.continentCode = continentCode; self.region = region; self.city = city
-        self.latitude = latitude; self.longitude = longitude
+        self.countryCode = countryCode
+        self.continentCode = continentCode
+        self.region = region
+        self.city = city
+        self.latitude = latitude
+        self.longitude = longitude
     }
 }
 
@@ -35,12 +39,25 @@ public struct GeoMetadata: Codable, Equatable, Sendable {
     public var ipv4Ranges: Int
     public var ipv6Ranges: Int
     public var places: Int
-    public init(databaseName: String = GeoSource.databaseName, sourceURL: String, sourceFileName: String, sourceSHA256: String, datasetMonth: String,
-                licence: String = GeoSource.licence, licenceURL: String = GeoSource.licenceURL, attribution: String = GeoSource.attribution, attributionURL: String = GeoSource.attributionURL,
-                builtAt: Date = Date(), ipv4Ranges: Int = 0, ipv6Ranges: Int = 0, places: Int = 0) {
-        self.databaseName = databaseName; self.sourceURL = sourceURL; self.sourceFileName = sourceFileName; self.sourceSHA256 = sourceSHA256
-        self.datasetMonth = datasetMonth; self.licence = licence; self.licenceURL = licenceURL; self.attribution = attribution; self.attributionURL = attributionURL
-        self.builtAt = builtAt; self.ipv4Ranges = ipv4Ranges; self.ipv6Ranges = ipv6Ranges; self.places = places
+    public init(
+        databaseName: String = GeoSource.databaseName, sourceURL: String, sourceFileName: String, sourceSHA256: String, datasetMonth: String,
+        licence: String = GeoSource.licence, licenceURL: String = GeoSource.licenceURL, attribution: String = GeoSource.attribution,
+        attributionURL: String = GeoSource.attributionURL,
+        builtAt: Date = Date(), ipv4Ranges: Int = 0, ipv6Ranges: Int = 0, places: Int = 0
+    ) {
+        self.databaseName = databaseName
+        self.sourceURL = sourceURL
+        self.sourceFileName = sourceFileName
+        self.sourceSHA256 = sourceSHA256
+        self.datasetMonth = datasetMonth
+        self.licence = licence
+        self.licenceURL = licenceURL
+        self.attribution = attribution
+        self.attributionURL = attributionURL
+        self.builtAt = builtAt
+        self.ipv4Ranges = ipv4Ranges
+        self.ipv6Ranges = ipv6Ranges
+        self.places = places
     }
 }
 
@@ -55,10 +72,14 @@ public enum GeoSource {
     public static let allowedDownloadHost = "download.db-ip.com"
     /// Monthly file for a "YYYY-MM" dataset month.
     public static func downloadURL(month: String) -> URL? {
-        guard month.count == 7, month.dropFirst(4).first == "-", Int(month.prefix(4)) != nil, let m = Int(month.suffix(2)), (1...12).contains(m) else { return nil }
+        guard month.count == 7, month.dropFirst(4).first == "-", Int(month.prefix(4)) != nil, let m = Int(month.suffix(2)), (1...12).contains(m) else {
+            return nil
+        }
         return URL(string: "https://\(allowedDownloadHost)/free/dbip-city-lite-\(month).csv.gz")
     }
     public static func fileName(month: String) -> String { "dbip-city-lite-\(month).csv.gz" }
     /// True only for https URLs on the DB-IP download host.
-    public static func isAllowedDownload(_ url: URL) -> Bool { url.scheme == "https" && url.host?.lowercased() == allowedDownloadHost && url.user == nil && url.port == nil }
+    public static func isAllowedDownload(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host?.lowercased() == allowedDownloadHost && url.user == nil && url.port == nil
+    }
 }

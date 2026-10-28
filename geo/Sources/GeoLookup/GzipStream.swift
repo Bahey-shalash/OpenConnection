@@ -8,7 +8,8 @@ public final class GzipStreamDecoder {
     private enum State { case header, body, trailer, done }
     private var state = State.header
     private var buffer: [UInt8] = []
-    private var stream = compression_stream(dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!, dst_size: 0, src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!, src_size: 0, state: nil)
+    private var stream = compression_stream(
+        dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!, dst_size: 0, src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!, src_size: 0, state: nil)
     private var started = false
     private var crc: UInt32 = 0xFFFF_FFFF
     private var produced: UInt64 = 0
@@ -16,7 +17,10 @@ public final class GzipStreamDecoder {
     private static let outputSize = 1 << 20
 
     public init() { output = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.outputSize) }
-    deinit { if started { compression_stream_destroy(&stream) }; output.deallocate() }
+    deinit {
+        if started { compression_stream_destroy(&stream) }
+        output.deallocate()
+    }
 
     /// Feeds compressed bytes; `emit` receives the decompressed bytes in order.
     public func process(_ chunk: UnsafeRawBufferPointer, emit: (UnsafeRawBufferPointer) throws -> Void) throws {
@@ -29,24 +33,35 @@ public final class GzipStreamDecoder {
             case .header:
                 guard let consumed = try Self.headerLength(buffer) else { return }
                 buffer.removeFirst(consumed)
-                guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else { throw GeoError.invalidArchive("decoder unavailable") }
-                started = true; state = .body; crc = 0xFFFF_FFFF; produced = 0
+                guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+                    throw GeoError.invalidArchive("decoder unavailable")
+                }
+                started = true
+                state = .body
+                crc = 0xFFFF_FFFF
+                produced = 0
             case .body:
                 // The last 8 bytes are held back: they are the trailer, and the system decoder may swallow input past the end of the deflate data.
                 let feedable = buffer.count - 8
                 if feedable <= 0 { return }
                 let result = try buffer.withUnsafeBufferPointer { source -> (done: Bool, consumed: Int) in
-                    stream.src_ptr = source.baseAddress!; stream.src_size = feedable
+                    stream.src_ptr = source.baseAddress!
+                    stream.src_size = feedable
                     var done = false
                     while true {
-                        stream.dst_ptr = output; stream.dst_size = Self.outputSize
+                        stream.dst_ptr = output
+                        stream.dst_size = Self.outputSize
                         let status = compression_stream_process(&stream, 0)
                         let written = Self.outputSize - stream.dst_size
                         if written > 0 {
-                            crc = Self.crc32(update: crc, UnsafeBufferPointer(start: output, count: written)); produced += UInt64(written)
+                            crc = Self.crc32(update: crc, UnsafeBufferPointer(start: output, count: written))
+                            produced += UInt64(written)
                             try emit(UnsafeRawBufferPointer(start: output, count: written))
                         }
-                        if status == COMPRESSION_STATUS_END { done = true; break }
+                        if status == COMPRESSION_STATUS_END {
+                            done = true
+                            break
+                        }
                         if status == COMPRESSION_STATUS_ERROR { throw GeoError.invalidArchive("corrupt deflate data") }
                         // The decoder may hold output back even with room left, so only a call that makes no progress ends the loop.
                         if written == 0 && stream.src_size == 0 { break }
@@ -54,14 +69,21 @@ public final class GzipStreamDecoder {
                     return (done, feedable - stream.src_size)
                 }
                 buffer.removeFirst(result.consumed)
-                if result.done { compression_stream_destroy(&stream); started = false; state = .trailer } else { return }
+                if result.done {
+                    compression_stream_destroy(&stream)
+                    started = false
+                    state = .trailer
+                } else {
+                    return
+                }
             case .trailer:
                 guard buffer.count >= 8 else { return }
                 let expectedCRC = UInt32(buffer[0]) | UInt32(buffer[1]) << 8 | UInt32(buffer[2]) << 16 | UInt32(buffer[3]) << 24
                 let expectedSize = UInt32(buffer[4]) | UInt32(buffer[5]) << 8 | UInt32(buffer[6]) << 16 | UInt32(buffer[7]) << 24
                 guard expectedCRC == ~crc else { throw GeoError.invalidArchive("CRC-32 mismatch") }
                 guard expectedSize == UInt32(truncatingIfNeeded: produced) else { throw GeoError.invalidArchive("size mismatch") }
-                buffer.removeFirst(8); state = .done
+                buffer.removeFirst(8)
+                state = .done
             }
         }
     }
@@ -84,10 +106,16 @@ public final class GzipStreamDecoder {
             guard bytes.count >= position else { return nil }
         }
         for flag in [UInt8(8), 16] where flags & flag != 0 {
-            guard let zero = bytes[position...].firstIndex(of: 0) else { if bytes.count > position + 4096 { throw GeoError.invalidArchive("gzip header too long") }; return nil }
+            guard let zero = bytes[position...].firstIndex(of: 0) else {
+                if bytes.count > position + 4096 { throw GeoError.invalidArchive("gzip header too long") }
+                return nil
+            }
             position = zero + 1
         }
-        if flags & 2 != 0 { position += 2; guard bytes.count >= position else { return nil } }
+        if flags & 2 != 0 {
+            position += 2
+            guard bytes.count >= position else { return nil }
+        }
         return position
     }
 
@@ -108,19 +136,24 @@ public final class GzipStreamDecoder {
 public enum GeoArchive {
     /// SHA-256 (hex) of a file, streamed.
     public static func sha256(of url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
         var hasher = SHA256()
         while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Builds the compact database from a gzip-compressed DB-IP CSV file. The returned metadata has the archive's SHA-256 filled in.
-    public static func buildDatabase(fromGzipCSV url: URL, sourceURL: String, datasetMonth: String, builtAt: Date = Date(), to output: URL) throws -> GeoMetadata {
+    public static func buildDatabase(fromGzipCSV url: URL, sourceURL: String, datasetMonth: String, builtAt: Date = Date(), to output: URL) throws
+        -> GeoMetadata
+    {
         let hash = try sha256(of: url)
-        let metadata = GeoMetadata(sourceURL: sourceURL, sourceFileName: GeoSource.fileName(month: datasetMonth), sourceSHA256: hash, datasetMonth: datasetMonth, builtAt: builtAt)
+        let metadata = GeoMetadata(
+            sourceURL: sourceURL, sourceFileName: GeoSource.fileName(month: datasetMonth), sourceSHA256: hash, datasetMonth: datasetMonth, builtAt: builtAt)
         let builder = GeoDatabaseBuilder(metadata: metadata)
         let decoder = GzipStreamDecoder()
-        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
         while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
             try chunk.withUnsafeBytes { raw in try decoder.process(raw) { text in try builder.append(text) } }
         }

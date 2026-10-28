@@ -6,16 +6,17 @@ final class RobustnessTests: GeoTestCase {
         XCTAssertThrowsError(try GeoDatabase(data: Data()))
         XCTAssertThrowsError(try GeoDatabase(data: Data(repeating: 0, count: 500)))
         var data = try Fixture.build(Fixture.small).0
-        data[8] = 9   // version
+        data[8] = 9  // version
         XCTAssertThrowsError(try GeoDatabase(data: data)) { XCTAssertEqual($0 as? GeoError, .unsupportedVersion(9)) }
         let good = try Fixture.build(Fixture.small).0
-        XCTAssertThrowsError(try GeoDatabase(data: good.prefix(good.count - 1))) 
+        XCTAssertThrowsError(try GeoDatabase(data: good.prefix(good.count - 1)))
         XCTAssertThrowsError(try GeoDatabase(data: good.prefix(300)))
     }
     func testChecksumDetectsAnyFlippedByte() throws {
         let good = try Fixture.build(Fixture.small).0
         for position in stride(from: 0, to: good.count, by: 7) {
-            var copy = good; copy[position] ^= 0x55
+            var copy = good
+            copy[position] ^= 0x55
             XCTAssertThrowsError(try GeoDatabase(data: copy), "byte \(position)")
         }
     }
@@ -38,7 +39,8 @@ final class RobustnessTests: GeoTestCase {
         let good = try Fixture.build(Fixture.synthetic(count: 200)).0
         var caught = 0
         for position in stride(from: GeoFormat.headerSize + 100, to: good.count - 40, by: 997) {
-            var copy = good; copy[position] ^= 0xFF
+            var copy = good
+            copy[position] ^= 0xFF
             if let db = try? GeoDatabase(data: copy, verifyChecksum: false), (try? db.validateDeeply()) == nil { caught += 1 }
         }
         XCTAssertGreaterThan(caught, 0)

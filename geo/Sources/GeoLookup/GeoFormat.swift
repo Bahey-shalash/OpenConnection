@@ -70,7 +70,10 @@ extension Array where Element == UInt8 {
     }
     mutating func geoAppendVarint(_ value: UInt64) {
         var rest = value
-        while rest >= 0x80 { append(UInt8(rest & 0x7f) | 0x80); rest >>= 7 }
+        while rest >= 0x80 {
+            append(UInt8(rest & 0x7f) | 0x80)
+            rest >>= 7
+        }
         append(UInt8(rest))
     }
 }
@@ -81,9 +84,11 @@ struct GeoVarintReader {
     var position: Int
     let end: Int
     mutating func next() -> UInt64? {
-        var result: UInt64 = 0, shift: UInt64 = 0
+        var result: UInt64 = 0
+        var shift: UInt64 = 0
         while position < end, shift <= 63 {
-            let byte = data[data.startIndex + position]; position += 1
+            let byte = data[data.startIndex + position]
+            position += 1
             result |= UInt64(byte & 0x7f) << shift
             if byte & 0x80 == 0 { return result }
             shift += 7
