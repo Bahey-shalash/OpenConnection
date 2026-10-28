@@ -17,9 +17,13 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         var base = try AuditProcessIdentity.currentProcessAuditToken()
         let actual = try AuditProcessIdentity.inspectToken(base)
         for index in base.indices {
-            var probe = base; probe[index] ^= 0x01
-            if let parsed = try? AuditProcessIdentity.inspectToken(probe), parsed.pid != actual.pid, parsed.pidVersion == actual.pidVersion, parsed.effectiveUserID == actual.effectiveUserID {
-                base[index] = UInt8(truncatingIfNeeded: n); return base
+            var probe = base
+            probe[index] ^= 0x01
+            if let parsed = try? AuditProcessIdentity.inspectToken(probe), parsed.pid != actual.pid, parsed.pidVersion == actual.pidVersion,
+                parsed.effectiveUserID == actual.effectiveUserID
+            {
+                base[index] = UInt8(truncatingIfNeeded: n)
+                return base
             }
         }
         throw XCTSkip("could not derive distinct tokens")
@@ -32,10 +36,24 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         withUnsafeMutableBytes(of: &process.pointee.cdhash) { for i in 0..<$0.count { $0[i] = value } }
     }
 
-    private func execMessage(_ token: Data, path: String, signingID: String, team: String?, platform: Bool, hash: UInt8, sequence: UInt64, _ body: (UnsafePointer<es_message_t>) -> Void) {
-        let cPath = strdup(path)!, cSigning = strdup(signingID)!, cTeam = team.map { strdup($0)! }
-        let file = zeroed(es_file_t.self), target = zeroed(es_process_t.self), message = zeroed(es_message_t.self)
-        defer { free(cPath); free(cSigning); if let cTeam { free(cTeam) }; free(file); free(target); free(message) }
+    private func execMessage(
+        _ token: Data, path: String, signingID: String, team: String?, platform: Bool, hash: UInt8, sequence: UInt64,
+        _ body: (UnsafePointer<es_message_t>) -> Void
+    ) {
+        let cPath = strdup(path)!
+        let cSigning = strdup(signingID)!
+        let cTeam = team.map { strdup($0)! }
+        let file = zeroed(es_file_t.self)
+        let target = zeroed(es_process_t.self)
+        let message = zeroed(es_message_t.self)
+        defer {
+            free(cPath)
+            free(cSigning)
+            if let cTeam { free(cTeam) }
+            free(file)
+            free(target)
+            free(message)
+        }
         file.pointee.path = es_string_token_t(length: path.utf8.count, data: UnsafePointer(cPath))
         target.pointee.audit_token = auditToken(token)
         target.pointee.executable = file
@@ -50,8 +68,12 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         body(UnsafePointer(message))
     }
     private func exitMessage(_ token: Data, status: Int32, sequence: UInt64, _ body: (UnsafePointer<es_message_t>) -> Void) {
-        let process = zeroed(es_process_t.self), message = zeroed(es_message_t.self)
-        defer { free(process); free(message) }
+        let process = zeroed(es_process_t.self)
+        let message = zeroed(es_message_t.self)
+        defer {
+            free(process)
+            free(message)
+        }
         process.pointee.audit_token = auditToken(token)
         message.pointee.event_type = ES_EVENT_TYPE_NOTIFY_EXIT
         message.pointee.seq_num = sequence
@@ -65,15 +87,25 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     func testExecMessageBecomesAnEventWithTheKernelsSigningFacts() throws {
         let tokenBytes = try token(41)
         var converted: ProcessLifecycleEvent?
-        execMessage(tokenBytes, path: "/usr/bin/curl", signingID: "com.apple.curl", team: nil, platform: true, hash: 0xAB, sequence: 7) { converted = ESEventConversion.event(from: $0) }
+        execMessage(tokenBytes, path: "/usr/bin/curl", signingID: "com.apple.curl", team: nil, platform: true, hash: 0xAB, sequence: 7) {
+            converted = ESEventConversion.event(from: $0)
+        }
         let event = try XCTUnwrap(converted)
-        XCTAssertEqual(event.kind, .exec); XCTAssertEqual(event.auditToken, tokenBytes)
-        XCTAssertEqual(event.path, "/usr/bin/curl"); XCTAssertEqual(event.signingID, "com.apple.curl")
-        XCTAssertNil(event.teamID, "an empty ES string means not present"); XCTAssertEqual(event.cdHash, Data(repeating: 0xAB, count: 20))
-        XCTAssertEqual(event.isPlatformBinary, true); XCTAssertEqual(event.codeSigningFlags, 0x2000_0001); XCTAssertEqual(event.sequence, 7)
+        XCTAssertEqual(event.kind, .exec)
+        XCTAssertEqual(event.auditToken, tokenBytes)
+        XCTAssertEqual(event.path, "/usr/bin/curl")
+        XCTAssertEqual(event.signingID, "com.apple.curl")
+        XCTAssertNil(event.teamID, "an empty ES string means not present")
+        XCTAssertEqual(event.cdHash, Data(repeating: 0xAB, count: 20))
+        XCTAssertEqual(event.isPlatformBinary, true)
+        XCTAssertEqual(event.codeSigningFlags, 0x2000_0001)
+        XCTAssertEqual(event.sequence, 7)
         var third: ProcessLifecycleEvent?
-        execMessage(tokenBytes, path: "/Applications/X.app/Contents/MacOS/X", signingID: "com.example.x", team: "ABCDE12345", platform: false, hash: 0, sequence: 8) { third = ESEventConversion.event(from: $0) }
-        XCTAssertEqual(third?.teamID, "ABCDE12345"); XCTAssertNil(third?.cdHash, "all zeros means no code directory")
+        execMessage(
+            tokenBytes, path: "/Applications/X.app/Contents/MacOS/X", signingID: "com.example.x", team: "ABCDE12345", platform: false, hash: 0, sequence: 8
+        ) { third = ESEventConversion.event(from: $0) }
+        XCTAssertEqual(third?.teamID, "ABCDE12345")
+        XCTAssertNil(third?.cdHash, "all zeros means no code directory")
     }
 
     func testExitMessageBecomesAnEventForTheExitingProcess() throws {
@@ -84,7 +116,8 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     }
 
     func testOtherEventTypesAreIgnored() {
-        let message = zeroed(es_message_t.self); defer { free(message) }
+        let message = zeroed(es_message_t.self)
+        defer { free(message) }
         message.pointee.event_type = ES_EVENT_TYPE_NOTIFY_FORK
         XCTAssertNil(ESEventConversion.event(from: UnsafePointer(message)))
         XCTAssertEqual(ESProcessLifecycleSource.subscribedEvents, [ES_EVENT_TYPE_NOTIFY_EXEC, ES_EVENT_TYPE_NOTIFY_EXIT])
@@ -106,12 +139,29 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     // MARK: relay
 
     private final class RecordingSender: ProcessLifecycleSender, @unchecked Sendable {
-        private let lock = NSLock(); private var accept = true; private(set) var batches: [ProcessLifecycleBatch] = []
-        func setAccepting(_ value: Bool) { lock.lock(); accept = value; lock.unlock() }
-        func send(_ batch: ProcessLifecycleBatch) async -> Bool { lock.withLock { if accept { batches.append(batch) }; return accept } }
-        var all: [ProcessLifecycleEvent] { lock.lock(); defer { lock.unlock() }; return batches.flatMap(\.events) }
+        private let lock = NSLock()
+        private var accept = true
+        private(set) var batches: [ProcessLifecycleBatch] = []
+        func setAccepting(_ value: Bool) {
+            lock.lock()
+            accept = value
+            lock.unlock()
+        }
+        func send(_ batch: ProcessLifecycleBatch) async -> Bool {
+            lock.withLock {
+                if accept { batches.append(batch) }
+                return accept
+            }
+        }
+        var all: [ProcessLifecycleEvent] {
+            lock.lock()
+            defer { lock.unlock() }
+            return batches.flatMap(\.events)
+        }
     }
-    private func exitEvent(_ n: Int32, sequence: UInt64? = nil) throws -> ProcessLifecycleEvent { ProcessLifecycleEvent(kind: .exit, auditToken: try token(n), exitStatus: 0, sequence: sequence) }
+    private func exitEvent(_ n: Int32, sequence: UInt64? = nil) throws -> ProcessLifecycleEvent {
+        ProcessLifecycleEvent(kind: .exit, auditToken: try token(n), exitStatus: 0, sequence: sequence)
+    }
 
     func testRelayBatchesInOrderAndRespectsTheBatchLimit() async throws {
         let sender = RecordingSender()
@@ -121,7 +171,8 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         XCTAssertTrue(delivered)
         XCTAssertEqual(sender.batches.map(\.events.count), [10, 10, 5])
         XCTAssertEqual(sender.all.map { $0.auditToken }, try (1...25).map { try token(Int32($0)) })
-        XCTAssertEqual(relay.statistics.sent, 25); XCTAssertEqual(relay.statistics.buffered, 0)
+        XCTAssertEqual(relay.statistics.sent, 25)
+        XCTAssertEqual(relay.statistics.buffered, 0)
     }
 
     func testFullBufferDropsTheOldestAndTheNextBatchReportsTheLoss() async throws {
@@ -132,28 +183,36 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         _ = await relay.flush()
         XCTAssertEqual(sender.batches.first?.droppedEvents, 3)
         XCTAssertEqual(sender.all.map { $0.auditToken }, try (4...8).map { try token(Int32($0)) }, "the oldest were dropped, the newest kept")
-        relay.submit(try exitEvent(9)); _ = await relay.flush()
+        relay.submit(try exitEvent(9))
+        _ = await relay.flush()
         XCTAssertEqual(sender.batches.last?.droppedEvents, 0, "a loss is reported once, after an accepted batch")
     }
 
     func testAFailedBatchIsKeptAndRetriedAndSequenceGapsCountAsLoss() async throws {
-        let sender = RecordingSender(); sender.setAccepting(false)
+        let sender = RecordingSender()
+        sender.setAccepting(false)
         let relay = ProcessLifecycleRelay(sender: sender, capacity: 50, batchSize: 10)
-        relay.submit(try exitEvent(1, sequence: 1)); relay.submit(try exitEvent(2, sequence: 2)); relay.submit(try exitEvent(3, sequence: 6))
+        relay.submit(try exitEvent(1, sequence: 1))
+        relay.submit(try exitEvent(2, sequence: 2))
+        relay.submit(try exitEvent(3, sequence: 6))
         XCTAssertEqual(relay.statistics.dropped, 3, "sequence 3, 4 and 5 never arrived")
         let first = await relay.flush()
-        XCTAssertFalse(first); XCTAssertEqual(relay.statistics.buffered, 3); XCTAssertEqual(relay.statistics.failedBatches, 1)
+        XCTAssertFalse(first)
+        XCTAssertEqual(relay.statistics.buffered, 3)
+        XCTAssertEqual(relay.statistics.failedBatches, 1)
         sender.setAccepting(true)
         let second = await relay.flush()
         XCTAssertTrue(second)
-        XCTAssertEqual(sender.all.count, 3); XCTAssertEqual(sender.batches.first?.droppedEvents, 3)
+        XCTAssertEqual(sender.all.count, 3)
+        XCTAssertEqual(sender.batches.first?.droppedEvents, 3)
         XCTAssertEqual(sender.all.compactMap(\.sequence), [1, 2, 6], "order is kept across a retry")
     }
 
     // MARK: runtime
 
     func testRuntimeStartsRelayThenSourceAndStopsBoth() async throws {
-        let source = FakeProcessLifecycleSource(), sender = RecordingSender()
+        let source = FakeProcessLifecycleSource()
+        let sender = RecordingSender()
         let runtime = EndpointSecurityRuntime(source: source, relay: ProcessLifecycleRelay(sender: sender, interval: 0.01))
         try runtime.start()
         XCTAssertTrue(source.isStarted)
@@ -162,7 +221,8 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         for _ in 0..<200 where sender.all.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertEqual(sender.all.count, 1, "the background loop delivers without an explicit flush")
         runtime.stop()
-        XCTAssertFalse(source.isStarted); XCTAssertFalse(source.emit(try exitEvent(6)))
+        XCTAssertFalse(source.isStarted)
+        XCTAssertFalse(source.emit(try exitEvent(6)))
     }
 
     func testRuntimeThatCannotStartTheSourceReportsTheErrorAndLeavesNothingRunning() throws {
@@ -185,16 +245,24 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     }
 
     func testEventsFlowFromTheSourceThroughXPCIntoTheServicesTrackerAndLiveness() async throws {
-        let rig = try rig(); defer { rig.listener.invalidate() }
-        let sender = XPCLifecycleSender(endpoint: rig.listener.listener.endpoint, servicePin: rig.pin); defer { sender.invalidate() }
+        let rig = try rig()
+        defer { rig.listener.invalidate() }
+        let sender = XPCLifecycleSender(endpoint: rig.listener.listener.endpoint, servicePin: rig.pin)
+        defer { sender.invalidate() }
         let source = FakeProcessLifecycleSource()
         let runtime = EndpointSecurityRuntime(source: source, relay: ProcessLifecycleRelay(sender: sender, interval: 0.01))
-        try runtime.start(); defer { runtime.stop() }
-        let running = try token(60), finished = try token(61)
-        source.emit(ProcessLifecycleEvent(kind: .exec, auditToken: finished, path: "/usr/bin/true", signingID: "com.apple.true", cdHash: Data(repeating: 1, count: 20), isPlatformBinary: true, sequence: 1))
+        try runtime.start()
+        defer { runtime.stop() }
+        let running = try token(60)
+        let finished = try token(61)
+        source.emit(
+            ProcessLifecycleEvent(
+                kind: .exec, auditToken: finished, path: "/usr/bin/true", signingID: "com.apple.true", cdHash: Data(repeating: 1, count: 20),
+                isPlatformBinary: true, sequence: 1))
         source.emit(ProcessLifecycleEvent(kind: .exit, auditToken: finished, exitStatus: 0, sequence: 1))
         for _ in 0..<300 where rig.tracker.statistics.exits == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
-        let finishedID = "audit-token:" + finished.base64EncodedString(), runningID = "audit-token:" + running.base64EncodedString()
+        let finishedID = "audit-token:" + finished.base64EncodedString()
+        let runningID = "audit-token:" + running.base64EncodedString()
         XCTAssertEqual(rig.tracker.hasEnded(instanceID: finishedID), true)
         XCTAssertNil(rig.tracker.hasEnded(instanceID: runningID))
         XCTAssertEqual(rig.tracker.image(for: try XCTUnwrap(ProcessInstanceKey(token: finished)))?.signingID, "com.apple.true")
@@ -207,17 +275,20 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     func testSenderRefusesAServiceThatIsNotThePinnedDaemonAndSurvivesADeadService() async throws {
         let rig = try rig()
         let wrong = try PeerCodePin.codeDirectoryHash(Data(repeating: 0x42, count: 20))
-        let impostor = XPCLifecycleSender(endpoint: rig.listener.listener.endpoint, servicePin: wrong, requestTimeout: 1); defer { impostor.invalidate() }
+        let impostor = XPCLifecycleSender(endpoint: rig.listener.listener.endpoint, servicePin: wrong, requestTimeout: 1)
+        defer { impostor.invalidate() }
         let batch = ProcessLifecycleBatch(events: [try exitEvent(70)])
         let refused = await impostor.send(batch)
         XCTAssertFalse(refused)
         XCTAssertEqual(rig.tracker.statistics.exits, 0)
         let endpoint = rig.listener.listener.endpoint
         rig.listener.invalidate()
-        let orphan = XPCLifecycleSender(endpoint: endpoint, servicePin: rig.pin, requestTimeout: 0.3, retryInterval: 30); defer { orphan.invalidate() }
+        let orphan = XPCLifecycleSender(endpoint: endpoint, servicePin: rig.pin, requestTimeout: 0.3, retryInterval: 30)
+        defer { orphan.invalidate() }
         let started = Date()
         let dead = await orphan.send(batch)
-        XCTAssertFalse(dead); XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        XCTAssertFalse(dead)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
         let backedOff = await orphan.send(batch)
         XCTAssertFalse(backedOff)
         XCTAssertThrowsError(try XPCLifecycleSender(serviceName: "bad name!", servicePin: rig.pin))

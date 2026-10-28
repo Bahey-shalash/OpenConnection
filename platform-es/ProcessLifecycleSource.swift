@@ -30,18 +30,32 @@ final class FakeProcessLifecycleSource: ProcessLifecycleSource, @unchecked Senda
     private let startError: ProcessLifecycleSourceError?
     private(set) var startCount = 0, stopCount = 0
     init(startError: ProcessLifecycleSourceError? = nil) { self.startError = startError }
-    var isStarted: Bool { lock.lock(); defer { lock.unlock() }; return handler != nil }
+    var isStarted: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return handler != nil
+    }
     func start(handler: @escaping @Sendable (ProcessLifecycleEvent) -> Void) throws {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         if let startError { throw startError }
         guard self.handler == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
-        startCount += 1; self.handler = handler
+        startCount += 1
+        self.handler = handler
     }
-    func stop() { lock.lock(); handler = nil; stopCount += 1; lock.unlock() }
+    func stop() {
+        lock.lock()
+        handler = nil
+        stopCount += 1
+        lock.unlock()
+    }
     /// Delivers an event as the OS would, if started. Returns whether anyone received it.
     @discardableResult
     func emit(_ event: ProcessLifecycleEvent) -> Bool {
-        lock.lock(); let current = handler; lock.unlock()
-        current?(event); return current != nil
+        lock.lock()
+        let current = handler
+        lock.unlock()
+        current?(event)
+        return current != nil
     }
 }

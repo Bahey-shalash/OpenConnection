@@ -8,12 +8,23 @@ let package = Package(
     products: [.library(name: "EndpointSecurityPlatform", targets: ["EndpointSecurityPlatform"])],
     dependencies: [.package(path: "../service"), .package(path: "../clone"), .package(path: "../identity"), .package(path: "../monitor")],
     targets: [
-        .target(name: "EndpointSecurityPlatform",
-                dependencies: [.product(name: "PolicyService", package: "service"), .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")],
-                path: ".", exclude: ["Tests", "README.md", "WORKLOG.md", "Verification"],
-                sources: ["ProcessLifecycleSource.swift", "ESEventConversion.swift", "EndpointSecurityClient.swift", "ProcessLifecycleRelay.swift", "XPCLifecycleSender.swift", "EndpointSecurityRuntime.swift"],
-                linkerSettings: [.linkedLibrary("EndpointSecurity"), .linkedLibrary("bsm")]),
-        .testTarget(name: "EndpointSecurityPlatformTests",
-                    dependencies: ["EndpointSecurityPlatform", .product(name: "PolicyService", package: "service"), .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")])
+        .target(
+            name: "EndpointSecurityPlatform",
+            dependencies: [
+                .product(name: "PolicyService", package: "service"), .product(name: "PolicyCore", package: "clone"),
+                .product(name: "ProcessIdentityBoundary", package: "identity")
+            ],
+            path: ".", exclude: ["Tests", "README.md", "WORKLOG.md", "Verification"],
+            sources: [
+                "ProcessLifecycleSource.swift", "ESEventConversion.swift", "EndpointSecurityClient.swift", "ProcessLifecycleRelay.swift",
+                "XPCLifecycleSender.swift", "EndpointSecurityRuntime.swift"
+            ],
+            linkerSettings: [.linkedLibrary("EndpointSecurity"), .linkedLibrary("bsm")]),
+        .testTarget(
+            name: "EndpointSecurityPlatformTests",
+            dependencies: [
+                "EndpointSecurityPlatform", .product(name: "PolicyService", package: "service"), .product(name: "PolicyCore", package: "clone"),
+                .product(name: "ProcessIdentityBoundary", package: "identity")
+            ])
     ], swiftLanguageModes: [.v5]
 )

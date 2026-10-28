@@ -26,23 +26,40 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
     private let retryInterval: TimeInterval
 
     init(sender: any ProcessLifecycleSender, capacity: Int = 4096, batchSize: Int = 256, interval: TimeInterval = 0.25, retryInterval: TimeInterval = 2) {
-        self.sender = sender; self.capacity = max(1, capacity); self.batchSize = min(max(1, batchSize), ProcessLifecycleBatch.maximumEvents)
-        self.interval = interval; self.retryInterval = retryInterval
+        self.sender = sender
+        self.capacity = max(1, capacity)
+        self.batchSize = min(max(1, batchSize), ProcessLifecycleBatch.maximumEvents)
+        self.interval = interval
+        self.retryInterval = retryInterval
     }
 
-    var statistics: Statistics { lock.lock(); defer { lock.unlock() }; var copy = counters; copy.buffered = buffer.count; return copy }
+    var statistics: Statistics {
+        lock.lock()
+        defer { lock.unlock() }
+        var copy = counters
+        copy.buffered = buffer.count
+        return copy
+    }
 
     func submit(_ event: ProcessLifecycleEvent) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         counters.submitted += 1
         if let sequence = event.sequence {
             if let last = lastSequence[event.kind], sequence > last + 1 { lose(sequence - last - 1) }
             lastSequence[event.kind] = max(sequence, lastSequence[event.kind] ?? 0)
         }
         buffer.append(event)
-        if buffer.count > capacity { let overflow = buffer.count - capacity; buffer.removeFirst(overflow); lose(UInt64(overflow)) }
+        if buffer.count > capacity {
+            let overflow = buffer.count - capacity
+            buffer.removeFirst(overflow)
+            lose(UInt64(overflow))
+        }
     }
-    private func lose(_ count: UInt64) { droppedPending += count; counters.dropped += count }
+    private func lose(_ count: UInt64) {
+        droppedPending += count
+        counters.dropped += count
+    }
 
     /// Sends buffered events batch by batch until the buffer is empty or a batch fails. A failed batch goes back to the front.
     @discardableResult
@@ -60,23 +77,33 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
     }
     // Synchronous helpers so the lock is never held across an await.
     private func recordSent(_ batch: ProcessLifecycleBatch, lostIncluded: UInt64) {
-        lock.lock(); defer { lock.unlock() }
-        counters.sent += UInt64(batch.events.count); droppedPending -= min(droppedPending, lostIncluded)
+        lock.lock()
+        defer { lock.unlock() }
+        counters.sent += UInt64(batch.events.count)
+        droppedPending -= min(droppedPending, lostIncluded)
     }
     private func requeue(_ batch: ProcessLifecycleBatch) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         counters.failedBatches += 1
         buffer.insert(contentsOf: batch.events, at: 0)
-        if buffer.count > capacity { let overflow = buffer.count - capacity; buffer.removeFirst(overflow); lose(UInt64(overflow)) }
+        if buffer.count > capacity {
+            let overflow = buffer.count - capacity
+            buffer.removeFirst(overflow)
+            lose(UInt64(overflow))
+        }
     }
     private func take() -> (ProcessLifecycleBatch, UInt64) {
-        lock.lock(); defer { lock.unlock() }
-        let events = Array(buffer.prefix(batchSize)); buffer.removeFirst(events.count)
+        lock.lock()
+        defer { lock.unlock() }
+        let events = Array(buffer.prefix(batchSize))
+        buffer.removeFirst(events.count)
         return (ProcessLifecycleBatch(events: events, droppedEvents: droppedPending), droppedPending)
     }
 
     func start() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard task == nil else { return }
         task = Task { [self] in
             while !Task.isCancelled {
@@ -85,5 +112,11 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
             }
         }
     }
-    func stop() { lock.lock(); let running = task; task = nil; lock.unlock(); running?.cancel() }
+    func stop() {
+        lock.lock()
+        let running = task
+        task = nil
+        lock.unlock()
+        running?.cancel()
+    }
 }

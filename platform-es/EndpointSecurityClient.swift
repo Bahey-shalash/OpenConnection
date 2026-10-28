@@ -12,7 +12,8 @@ final class ESProcessLifecycleSource: ProcessLifecycleSource, @unchecked Sendabl
     private var client: OpaquePointer?
 
     func start(handler: @escaping @Sendable (ProcessLifecycleEvent) -> Void) throws {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
         guard client == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
         var created: OpaquePointer?
         let result = es_new_client(&created) { _, message in
@@ -33,7 +34,10 @@ final class ESProcessLifecycleSource: ProcessLifecycleSource, @unchecked Sendabl
     }
 
     func stop() {
-        lock.lock(); let current = client; client = nil; lock.unlock()
+        lock.lock()
+        let current = client
+        client = nil
+        lock.unlock()
         guard let current else { return }
         _ = es_unsubscribe_all(current)
         _ = es_delete_client(current)
