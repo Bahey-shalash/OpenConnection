@@ -45,7 +45,8 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         let app = ServiceSettings(
             json: Data(
                 settings(
-                    #""allowTerminalAccess":true,"allowGUIScripting":true,"allowGlobalRuleEditing":true,"hideConnectionsFromOtherUsers":false,"filterVerification":true"#,
+                    #""allowTerminalAccess":true,"allowGUIScripting":true,"allowGlobalRuleEditing":true,"hideConnectionsFromOtherUsers":false,"#
+                        + #""filterVerification":true"#,
                     monitor: #""additionalLocalRanges":["203.0.113.0/24"," 198.51.100.7 ",""]"#,
                     profiles: #""automaticSwitching":true,"unknownNetwork":"activate","unknownNetworkProfileID":"p""#
                 ).utf8))
@@ -56,7 +57,8 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(app.unknownNetworkProfileID, "p")
         let flat = ServiceSettings(
             json: Data(
-                #"{"allowCommandLineAccess":true,"allowGUIScripting":true,"allowGlobalEditing":true,"respectMyPrivacy":false,"networkFilterVerificationEnabled":true,"additionalLocalnetAddresses":["192.0.2.0/24"],"automaticProfileSwitchingEnabled":true}"#
+                (#"{"allowCommandLineAccess":true,"allowGUIScripting":true,"allowGlobalEditing":true,"respectMyPrivacy":false,"#
+                    + #""networkFilterVerificationEnabled":true,"additionalLocalnetAddresses":["192.0.2.0/24"],"automaticProfileSwitchingEnabled":true}"#)
                     .utf8))
         XCTAssertTrue(
             flat.allowTerminalAccess && flat.allowGUIScripting && flat.allowGlobalRuleEditing && flat.filterVerification && flat.automaticProfileSwitching)

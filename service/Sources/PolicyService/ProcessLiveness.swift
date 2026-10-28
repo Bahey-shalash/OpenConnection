@@ -12,7 +12,8 @@ public protocol ProcessLivenessChecking: Sendable {
 
 /// Production check. `ProcessIdentity.instanceID` is `audit-token:` plus the base64 audit token. The kernel resolves
 /// a dynamic code object from the whole token (pid and pid version), so a process that ended, or whose pid was
-/// reused, no longer resolves (`errSecCSNoSuchCode`, or the UNIX error for a pid that no longer exists). There is no pid fallback. Any other failure reports unknown.
+/// reused, no longer resolves (`errSecCSNoSuchCode`, or the UNIX error for a pid that no longer exists). There is no pid fallback. Any other
+/// failure reports unknown.
 public struct AuditTokenLiveness: ProcessLivenessChecking {
     public init() {}
     public func isAlive(instanceID: String) -> Bool? {

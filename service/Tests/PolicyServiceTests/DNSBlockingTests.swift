@@ -184,7 +184,8 @@ final class DNSBlockingTests: XCTestCase, @unchecked Sendable {
     func testBlockedOutcomeAndNewFieldsDecodeTolerantlyBothWays() throws {
         // A log record from an older proxy has neither field.
         let old =
-            #"{"time":"2026-10-28T10:00:00Z","name":"a.example","queryType":"A","outcome":"answered","resolverRole":"primary","channel":"udp","route":"base","usedSecondary":false}"#
+            #"{"time":"2026-10-28T10:00:00Z","name":"a.example","queryType":"A","outcome":"answered","resolverRole":"primary","channel":"udp","#
+            + #""route":"base","usedSecondary":false}"#
         let record = try ConfigurationWire.decoder.decode(DNSLogRecord.self, from: Data(old.utf8))
         XCTAssertNil(record.ruleID)
         XCTAssertNil(record.groupID)

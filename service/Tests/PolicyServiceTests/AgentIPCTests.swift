@@ -44,7 +44,8 @@ final class AgentIPCTests: XCTestCase, @unchecked Sendable {
             "anchor apple generic and certificate leaf[subject.OU] = \"ABCDEFGHIJ\" and identifier \"local.openconnection.app\"")
         XCTAssertEqual(
             try PeerCodePin.developer(team: "ABCDEFGHIJ", bundleIdentifiers: ["local.openconnection.app", "local.openconnection.cli"]).requirement,
-            "anchor apple generic and certificate leaf[subject.OU] = \"ABCDEFGHIJ\" and (identifier \"local.openconnection.app\" or identifier \"local.openconnection.cli\")"
+            "anchor apple generic and certificate leaf[subject.OU] = \"ABCDEFGHIJ\" and "
+                + "(identifier \"local.openconnection.app\" or identifier \"local.openconnection.cli\")"
         )
         XCTAssertThrowsError(try PeerCodePin.developer(team: "ABCDEFGHIJ", bundleIdentifiers: []))
         XCTAssertThrowsError(try PeerCodePin.developer(team: "ABCDEFGHIJ", bundleIdentifiers: ["local.openconnection.app", ""]))
