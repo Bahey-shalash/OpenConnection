@@ -424,6 +424,11 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   migration is needed. 46 tests added; tests changed only where the date now lives and for the commit protocol. Open:
   SRP-RES-04/05, SRP-SUB-02, OCP-SUB-01, D48 and D49 in invariants.md still describe the old preferences type.
 
+  **VM check, 30 October 2026** (build `29888582`): through the system resolver the proxy answered A and AAAA and the
+  four telemetry names with `0.0.0.0` and `::`. With DoH to Cloudflare over the bootstrap address it answered ten names,
+  blocked ones included, over two TLS connections on port 443, so the pooled HTTP/2 connection was reused. The proxy's
+  earlier settings were restored afterwards.
+
 ## Wave 6: the app
 
 The largest wave. Do it after the wire contract, because most app findings come from reaching through `AppModel` to
