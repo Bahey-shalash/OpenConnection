@@ -155,11 +155,40 @@ interleaved reports in `ProviderIPC.report` could trigger it, and the BUG-MON-04
 - Passed: a start before anyone logs in. After a restart the VM stopped at the login window. The daemon started
   once, never exited, read its stores and served the filter. No read was refused, so the new retry never ran: it
   stays as a safety net for a Mac where data protection does refuse the read.
-- Still to check, they need a logged-in session or a reinstall: uninstall order (BUG-DEP-04, BUG-DEP-05),
-  IPv4-mapped flows (BUG-CORE-05), no flow left hanging while the daemon is stopped (BUG-PLAT-05), a wrong DNS pin
-  shown as an authentication failure (BUG-RES-01), the alert window coming forward while the app is hidden, the
-  restore review (BUG-MDL-13), editing while the service is away (BUG-MDL-04), "Float on top" (BUG-MDL-10) and the K09
-  log lines.
+
+**VM checks after the owner logged in, 29 October 2026** (same build, Interactive and Silent Deny modes):
+
+- Passed: IPv4-mapped flows (BUG-CORE-05, K09). A connection to `::ffff:1.1.1.1` on an IPv6 socket was allowed by an
+  allow rule for `1.1.1.1`, and the history lists it as `1.1.1.1:80` under that rule. The control, `::ffff:1.0.0.1` with
+  no rule, was dropped in Silent Deny.
+- Passed: K09 log lines. No "flow allowed without a policy decision: no envelope" line was logged from the login to the
+  end of the checks.
+- Passed: no flow left hanging while the daemon is away (BUG-PLAT-05). With the daemon killed, six connections were
+  answered within 25 ms (allowed, the current fail mode). With the daemon paused for 8 s, six connections waited and then
+  got its answer (denied). None hung.
+- Passed: a wrong DNS pin (BUG-RES-01). With a DoH resolver pinned to a key that cannot match, every lookup whose
+  connection reached the TLS handshake failed in about 30 ms as "resolver authentication failed". Some lookups timed out
+  after 5 s instead; the network log shows that their TCP connection to `1.1.1.1:443` never got an answer to its SYN,
+  probably the server throttling repeated failed handshakes, so the resolver reported the timeout correctly.
+- Passed: an alert while the app is hidden. With the app launched hidden (`open -j`), a connection that needed an
+  answer brought OpenConnection to the front with the Connection Alert window.
+- Passed: "Float on top" (BUG-MDL-10). The standalone monitor window sits at the floating window level when the setting
+  is on and at the normal level when it is off, and it follows the setting while the app runs. The main window stays at
+  the normal level.
+- Passed: editing while the service is away (BUG-MDL-04). With the daemon killed and its replacement paused, the Rules
+  screen kept the service's rules, showed "The policy service is not reachable, so rules cannot be changed until it
+  reconnects", and refused a rule switch with the same message. After the daemon resumed the banner went away and the
+  rules showed the service's state. A daemon that is only paused does not break the connection, so the app keeps
+  waiting and sends an edit made meanwhile once the daemon answers; that edit is not lost.
+- Passed in part: the restore review (BUG-MDL-13). For a file that flips "Allow Apple programs automatically" and
+  "Verify the filter against the service's decisions", the review page listed both with the current and the file's
+  value, and "Apply these settings from the file" was off. Applying the restore asks for an administrator password.
+- Found: the restore wizard's open panel greyed out every `.lsbackup` file, on the VM and on the owner's Mac. Both have
+  the vendor's backup type registered for the extension (`at.obdev.littlesnitch.backup`, which conforms to XML), so the
+  wizard's type, which had to conform to JSON, fell back to plain JSON. Fixed: the open and save panels take every
+  type the system knows for `.lsbackup` (`BackupFileTypeTests`).
+- Not checked: uninstall order (BUG-DEP-04, BUG-DEP-05). It removes the filter, the DNS proxy and the daemon from the
+  VM, and putting them back needs the owner's approval in System Settings.
 
 ## Fix first
 

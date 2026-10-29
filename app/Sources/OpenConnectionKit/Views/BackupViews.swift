@@ -3,8 +3,12 @@ import UniformTypeIdentifiers
 import PolicyCore
 
 extension UTType {
-    /// `.lsbackup` is a JSON file. It is not registered with the system, so it is declared by extension.
-    static let configurationBackup = UTType(filenameExtension: "lsbackup", conformingTo: .json) ?? .json
+    /// Every type the system knows for the `.lsbackup` extension. A Mac where the vendor's app is or was installed declares
+    /// its own type for it, which conforms to XML and not to JSON, so a type that had to conform to JSON fell back to plain
+    /// JSON and greyed out every `.lsbackup` file in the open panel. With no declaration this is one dynamic type.
+    static var configurationBackupTypes: [UTType] { UTType.types(tag: "lsbackup", tagClass: .filenameExtension, conformingTo: nil) }
+    /// What the restore wizard's open panel accepts: backups, and JSON files holding one.
+    static var restorableBackupTypes: [UTType] { configurationBackupTypes + [.json] }
 }
 
 /// Restore wizard: choose a file, review what the file holds and what would be lost, confirm, see the result.
@@ -83,7 +87,7 @@ struct BackupWizardView: View {
     }
     private func choose() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.configurationBackup, .json]
+        panel.allowedContentTypes = UTType.restorableBackupTypes
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url { controller.choose(url: url) }
     }
@@ -192,7 +196,7 @@ struct BackupExportMenu: View {
             let result = try model.backup.exportBackup(lossless: lossless)
             let panel = NSSavePanel()
             panel.nameFieldStringValue = lossless ? "OpenConnection.lsbackup" : "Standard.lsbackup"
-            panel.allowedContentTypes = [.configurationBackup]
+            panel.allowedContentTypes = UTType.configurationBackupTypes
             if panel.runModal() == .OK, let url = panel.url {
                 try result.data.write(to: url, options: .atomic)
                 report(model.backup.lastExportMessage ?? "Exported.")
