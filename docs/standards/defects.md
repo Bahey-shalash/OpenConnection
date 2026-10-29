@@ -136,7 +136,8 @@ Choices made while fixing, each the safer option for the user:
 - With every resolver failed, a trust, pin or certificate failure is reported over a plain transport failure, the
   primary's first (BUG-RES-01).
 - The map labels and the monitor's "local network" filter follow the engine's Local Network set. The monitor also
-  hides loopback and the broadcast address (BUG-SVC-04, BUG-MDL-06).
+  hides loopback and the broadcast address (BUG-SVC-04, BUG-MDL-06). Both ask `PolicyCore.LocalNetwork`, the type the
+  engine matches with, so the app keeps no copy of the ranges (wave 4).
 - Flows that stay open but idle are retired only when the table is full (BUG-MON-03).
 - The daemon waits and retries, from 2 s up to every 30 s, when a store read is refused before the first unlock after
   a restart, instead of exiting so that launchd restarts it every 10 s (the data-protection risk under

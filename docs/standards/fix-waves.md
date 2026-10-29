@@ -63,9 +63,19 @@ These change the design, so they come before the wave that needs them.
    a full pending table (256 flows) and a dead bridge mean *allow*. The README says *deny*. This was a deliberate
    choice after a live outage on 27 October 2026. It should become one named policy with a stated reason, and
    perhaps a setting ([DIP-PLAT-03](areas/platform.md#dip-plat-03-the-no-decision-policy-is-not-a-named-value-and-is-repeated-in-nine-places)).
+   **Owner's answer (29 October 2026):** make it a setting. The default stays *allow*; a switch in settings chooses
+   *deny*, for every situation without a decision or only for overload (flows already waiting at the limit).
+   Done in wave 4: one `FailMode` in the filter maps each `NoDecision` situation from the setting
+   `settings.general.filterFailMode` (`allow`, `denyOnOverload`, `denyAll`; Settings › General › "Without a decision"). The
+   filter learns it over `ProviderRPC.filterAvailability`, keeps the last mode when the service is gone (`allow` until it
+   learned one), and reports its flows without a decision, overload on its own, to the filter verification status
+   (invariants.md X37, F01 to F09).
 2. **Who is an administrator** (before wave 4). With no `configurationWriterUserIDs`, every pinned user may change
    the configuration, and a `nil` actor skips authorization
    ([SRP-SVC-07](areas/service.md#srp-svc-07-the-administrator-default-is-fail-open)).
+   **Owner's answer (29 October 2026):** the macOS `admin` group. With no writer list, members of `admin` may change the
+   configuration; other users may read it and answer their own alerts. Internal calls carry an explicit internal
+   authority instead of `nil`.
 3. **Two connection-history stores** (before wave 5). `ConnectionHistoryStore` and `TrafficHistory` overlap with
    different rules ([SRP-MON-07](areas/monitor.md)). Keep one. **Owner's answer (28 October 2026):** history is a
    feature to keep and grow. It gets an on/off switch, and its views offer ranges up to all time (today the longest
@@ -270,6 +280,51 @@ The heart of the work. Each decision moves into one named type with tests, and t
 | Policy facts the app copied | The app calls `PolicyCore` for local network, rule activity, DNS validation and lifetimes | SRP-MDL-05, SRP-CFG-06, OCP-CORE-03, BUG-MDL-06 |
 
 **Exit:** the wave 2 decision table and parity tests pass unchanged, and each decision has one implementation.
+
+**Done 29 October 2026 on branch `wave-4-one-owner-per-decision`.** Each decision has one owner, and the wave 2 decision
+table and parity tests (`PolicyCoordinatorVerdictTests`, `ProviderSessionContractTests`, `DNSBlockMatcherParityTests`,
+`FilterDataProviderFailModeTests`, `XPCDecisionBridgeFailOpenTests`, the F rows and every golden) pass with their
+assertions unchanged. `check.py` passes with 1,840 tests in 16 packages, and the Xcode build passes `verify.py`.
+
+- **The connection verdict:** `ConnectionVerdictPipeline` (service) runs Block All, own traffic, Apple programs and the
+  engine for all four paths, and builds how a waiting prompt ends. The coordinator only records results.
+- **Who may call what:** `ServiceAuthorization` (wire) is one table, row per RPC of the agent, provider and lifecycle
+  roles, with sub-tables for configuration operations and identity-change actions. `RequestAuthorizer` answers it,
+  `ConfigurationActor` has an explicit internal authority, and no method defaults to "no checks". The three listeners
+  share one binding check (`PinnedListener.swift`). The CLI's `restrictions` reads the same table. With no writer list
+  the writers are the members of `admin` (owner's decision 2), through the new `GroupMembership` port.
+- **Without a decision:** `FailMode` in the filter decides all 13 no-decision situations from the new setting
+  `settings.general.filterFailMode` (owner's decision 1): allow (default), deny on overload, or deny. The filter learns
+  it over the new provider call `filterAvailability`, keeps the last mode while the service is away, and reports how
+  many flows went without a decision, at overload and denied; the Security pane shows the counts. A restore lists the
+  mode among the protected settings.
+- **Who a process is:** `CodeIdentityInspector` runs every check on a process; the resolver and the signature checker
+  only assemble their results.
+- **May this bundle replace the app:** `BundleAdmission` decides for update, install and rollback, and runs on the
+  exact copy that will be swapped in. The signature check also requires an Apple-issued chain for the team.
+- **Rule matching and precedence:** `PolicyEngine` (763 lines to 135) composes `PolicyValidator`, `RuleMatcher`,
+  `CandidateRanking`, `NameEvaluation`, `Verdict`, `PresentationMatcher` and `LifetimeLedger`. The DNS matcher credits
+  through the same ranking, so BUG-CORE-02 cannot come back as a second implementation.
+- **Policy facts the app copied:** the app asks `PolicyCore` (`LocalNetwork`, `RuleActivity`, `Lifetime.hasExpired`,
+  `tokenBinding`, `PolicyValidator.isValid`, `HostnameNormalizer`, `RulePriority`) instead of its own copies, and so
+  does the service for lifetime tokens.
+
+Behaviour changes, each deliberate:
+
+- With no writer list, only members of `admin` may change the configuration; other users read, answer and cancel
+  their own prompts and edit their own rules. A user the directory cannot resolve is not a writer. Other users' rule
+  usage shows only to a writer while "Hide my connections from other users" is off. The tests that pinned the old
+  defaults (X24, X27) were replaced on purpose.
+- A date rule whose deadline equals the clock is live in the app as in the engine (F27); the app test that pinned the
+  old answer was updated.
+- "Additional local network ranges" accept an address range such as `10.0.0.1 - 10.0.0.9`, as the engine does.
+- Updates verify the copy to be swapped in, and require the Apple-issued chain; nothing refused before is accepted now.
+- Two golden files of the app's settings gain `general.filterFailMode`; new wire goldens cover `filterAvailability`.
+
+Still open after the wave: `ListenerOperationGate` and the drain lists in `ProviderSession` are two primitives
+(DIP-SVC-04), the DNS proxy keeps its own domain-name rule (`DNSDomain`, for the wave 5 platform split), and the
+`admin` default and the deny modes need a check in the VM.
+
 
 ## Wave 5: restructure the root processes
 
