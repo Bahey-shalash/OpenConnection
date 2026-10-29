@@ -20,6 +20,8 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     private var _held: [@Sendable (Data?, String?) -> Void] = []
     private var _observations: [Data] = []
     private var _settings: Answer = .reply(nil, "not scripted")
+    private var _availability: Answer = .reply(nil, "not scripted")
+    private var _availabilityReports: [Data] = []
     /// - Parameter ready: the answer to the handshake; nil never answers.
     init(ready: Bool? = true) {
         _ready = ready
@@ -43,6 +45,13 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         get { lock.withLock { _settings } }
         set { lock.withLock { _settings = newValue } }
     }
+    /// The answer to `filterAvailability`.
+    var availability: Answer {
+        get { lock.withLock { _availability } }
+        set { lock.withLock { _availability = newValue } }
+    }
+    /// The `filterAvailability` payloads received, oldest first.
+    var availabilityReports: [Data] { lock.withLock { _availabilityReports } }
     var observations: [Data] { lock.withLock { _observations } }
     /// How many requests the service holds unanswered (a `.silent` answer).
     var heldCount: Int { lock.withLock { _held.count } }
@@ -101,4 +110,14 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         }
     }
     func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func filterAvailability(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        let answer = lock.withLock { () -> Answer in
+            _availabilityReports.append(payload)
+            return _availability
+        }
+        switch answer {
+        case .reply(let data, let error): reply(data, error)
+        case .silent: lock.withLock { _held.append(reply) }
+        }
+    }
 }

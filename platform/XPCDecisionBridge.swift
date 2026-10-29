@@ -21,10 +21,10 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         /// The service accepted the flow and reported it pending (an alert is open). Only then may a timeout deny it.
         var serviceAnswered = false
     }
-    /// Verdict when the policy service cannot decide: unreachable, failed, malformed reply, or silent until the deadline.
-    /// Failing closed here blocked every connection on the machine when the daemon stopped (27 October 2026 live test),
-    /// so the filter fails open; only an explicit service deny, or an open alert that times out, blocks a flow.
-    static let serviceUnavailableVerdict = BridgeVerdict.allow
+    /// The default mode's verdict when the policy service cannot decide (unreachable, failed, malformed reply, silent until the
+    /// deadline): allow. The bridge itself asks its `FailModeState` per situation; this value is what fakes complete with to stand in
+    /// for the bridge in the default mode.
+    static let serviceUnavailableVerdict = FailMode.allowAlways.verdict(for: .transportError)
     private var failureHandler: ((Error) -> Void)?
     /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
     private var unreportedFailure: Error?
@@ -57,10 +57,18 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     private var pending: [UUID: Pending] = [:]
     private let maximumPending = 256
     private var unbuildableEnvelopes = 0
+    /// The fail mode for every case this bridge ends without a decision; it learns the mode into it and reports its counts.
+    private let failMode: FailModeState
+    /// Least time between two `filterAvailability` requests. They are sent when the bridge starts running and then from `decide`,
+    /// so a bridge with no flows asks nothing and no timer runs.
+    private let availabilityInterval: TimeInterval
+    /// The request in flight: its counts go back into `failMode` when it fails, and a new one waits for it (or for four intervals).
+    private var availabilityRequest: (sentAt: TimeInterval, report: FilterAvailabilityReport)?
+    private var availabilityAskedAt: TimeInterval?
 
     init(
         serviceName: String, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25, udpDuration: TimeInterval = 7,
-        tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock()
+        tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock(), failMode: FailModeState = FailModeState(), availabilityInterval: TimeInterval = 5
     ) throws {
         guard !serviceName.isEmpty,
             serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) })
@@ -72,12 +80,15 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         self.udpDuration = udpDuration
         self.tcpDuration = tcpDuration
         self.clock = clock
+        self.failMode = failMode
+        self.availabilityInterval = availabilityInterval
         try validateDurations()
     }
     /// Anonymous endpoints support a real local transport test without launchd installation.
     init(
         endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25,
-        udpDuration: TimeInterval = 7, tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock()
+        udpDuration: TimeInterval = 7, tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock(), failMode: FailModeState = FailModeState(),
+        availabilityInterval: TimeInterval = 5
     ) throws {
         self.destination = .endpoint(endpoint)
         self.daemonPin = daemonPin
@@ -86,10 +97,14 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         self.udpDuration = udpDuration
         self.tcpDuration = tcpDuration
         self.clock = clock
+        self.failMode = failMode
+        self.availabilityInterval = availabilityInterval
         try validateDurations()
     }
     private func validateDurations() throws {
-        guard [handshakeDuration, pollInterval, udpDuration, tcpDuration].allSatisfy({ $0.isFinite && $0 > 0 }), udpDuration < 8, tcpDuration < 30 else {
+        guard [handshakeDuration, pollInterval, udpDuration, tcpDuration, availabilityInterval].allSatisfy({ $0.isFinite && $0 > 0 }), udpDuration < 8,
+            tcpDuration < 30
+        else {
             throw XPCBridgeError.invalidConfiguration
         }
     }
@@ -129,6 +144,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
                     let callback = self.startup
                     self.startup = nil
                     callback?(nil)
+                    self.askForAvailability()
                 }
             }
         }
@@ -139,15 +155,17 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     /// from a completion or failure handler, which run on that queue.
     func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void) {
         queue.sync { [self] in
-            guard self.phase == .running, self.pending[flow.id] == nil, self.active[flow.id] == nil,
-                self.pending.count < self.maximumPending, self.pending.count + self.active.count < self.maximumTrackedFlows
-            else {
-                completion(Self.serviceUnavailableVerdict)
+            self.askForAvailability()
+            if let situation = self.refusal(flow) {
+                completion(self.failMode.verdict(for: situation))
                 return
             }
-            guard let envelope = Self.envelope(flow), let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 65_536 else {
-                self.countUnbuildableEnvelope(flow)
-                completion(Self.serviceUnavailableVerdict)
+            guard let envelope = Self.envelope(flow) else {
+                self.countUnbuildableEnvelope(flow, verdict: self.failMode.verdict(for: .noEnvelope), completion: completion)
+                return
+            }
+            guard let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 65_536 else {
+                completion(self.failMode.verdict(for: .encodeFailed))
                 return
             }
             let timeout = ClockTimer(after: flow.transport == .tcp ? self.tcpDuration : self.udpDuration, clock: self.clock, queue: self.queue) {
@@ -160,18 +178,63 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
     }
 
-    /// Flows allowed because no envelope could be built for them (K09): counted, and logged at the 1st, 2nd, 4th, 8th, ... so a
-    /// shape macOS reports that the envelope does not accept shows up in the log without flooding it.
-    private func countUnbuildableEnvelope(_ flow: CapturedFlow) {
-        unbuildableEnvelopes += 1
-        guard unbuildableEnvelopes & (unbuildableEnvelopes - 1) == 0 else { return }
-        Log.error(
-            .filter,
-            "flow allowed without a policy decision: no envelope could be built (\(unbuildableEnvelopes) so far; family \(flow.socketFamily), "
-                + "\(flow.transport.rawValue), type \(flow.socketType), protocol \(flow.socketProtocol), \(flow.direction.rawValue))",
-            detail: flow.remote.map { "remote \($0.host)" })
+    /// Why this bridge cannot take the flow to the service, or nil when it can. Runs on the bridge queue.
+    private func refusal(_ flow: CapturedFlow) -> NoDecision? {
+        switch phase {
+        case .running: break
+        case .stopped: return .bridgeFailed
+        case .idle, .starting: return .noBridge
+        }
+        guard pending[flow.id] == nil, active[flow.id] == nil else { return .duplicateFlow }
+        guard pending.count < maximumPending else { return .pendingFull }
+        guard pending.count + active.count < maximumTrackedFlows else { return .trackedFull }
+        return nil
     }
-    /// Number of flows allowed so far because no envelope could be built for them.
+
+    /// Flows ended without a decision because no envelope could be built for them (K09): counted, and logged at the 1st, 2nd, 4th,
+    /// 8th, ... so a shape macOS reports that the envelope does not accept shows up in the log without flooding it.
+    private func countUnbuildableEnvelope(_ flow: CapturedFlow, verdict: BridgeVerdict, completion: (BridgeVerdict) -> Void) {
+        unbuildableEnvelopes += 1
+        if unbuildableEnvelopes & (unbuildableEnvelopes - 1) == 0 {
+            Log.error(
+                .filter,
+                "flow \(verdict == .allow ? "allowed" : "denied") without a policy decision: no envelope could be built (\(unbuildableEnvelopes) so far; "
+                    + "family \(flow.socketFamily), \(flow.transport.rawValue), type \(flow.socketType), protocol \(flow.socketProtocol), "
+                    + "\(flow.direction.rawValue))",
+                detail: flow.remote.map { "remote \($0.host)" })
+        }
+        completion(verdict)
+    }
+
+    /// `ProviderRPC.filterAvailability`: reports the flows without a decision and learns the fail mode. Sent when the bridge starts
+    /// running and then at most every `availabilityInterval`, from `decide`; a request still in flight blocks the next for four intervals.
+    /// A failed request keeps the mode the filter has and puts its counts back. Runs on the bridge queue.
+    private func askForAvailability() {
+        guard phase == .running else { return }
+        let now = clock.uptime()
+        if let asked = availabilityAskedAt, now - asked < (availabilityRequest == nil ? availabilityInterval : availabilityInterval * 4) { return }
+        if let lost = availabilityRequest { failMode.restore(lost.report) }
+        let report = failMode.takeReport()
+        guard let payload = try? WireCoding.encoder.encode(report) else {
+            failMode.restore(report)
+            return
+        }
+        availabilityAskedAt = now
+        availabilityRequest = (now, report)
+        proxy()?.filterAvailability(payload: payload) { [weak self] data, error in
+            self?.queue.async { self?.receiveAvailability(data, error: error, sentAt: now) }
+        }
+    }
+    private func receiveAvailability(_ data: Data?, error: String?, sentAt: TimeInterval) {
+        guard let request = availabilityRequest, request.sentAt == sentAt else { return }
+        availabilityRequest = nil
+        guard error == nil, let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FilterAvailabilityReply.self, from: data) else {
+            failMode.restore(request.report)
+            return
+        }
+        failMode.learn(reply.failMode)
+    }
+    /// Number of flows ended so far without a decision because no envelope could be built for them.
     var unbuildableEnvelopeCount: Int { queue.sync { unbuildableEnvelopes } }
 
     func cancel(flowID: UUID) {
@@ -208,8 +271,12 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
             if active[id] == nil { retire(id) }
             return
         }
-        guard error == nil, let data, data.count <= 65_536, let reply = try? Self.interpret(data, flowID: id) else {
-            finish(id, verdict: Self.serviceUnavailableVerdict)
+        guard error == nil else {
+            finish(id, verdict: failMode.verdict(for: .admissionRejected))
+            return
+        }
+        guard let data, data.count <= 65_536, let reply = try? Self.interpret(data, flowID: id) else {
+            finish(id, verdict: failMode.verdict(for: .malformedReply))
             return
         }
         switch reply {
@@ -223,11 +290,11 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
     }
     /// An alert the service reported as open and that nobody answered is denied, as in the vendor; a flow the service
-    /// never answered is a service failure and fails open.
+    /// never answered is a silent service and gets the fail mode's verdict.
     private func timedOut(_ id: UUID) {
         guard let record = pending[id] else { return }
         guard record.serviceAnswered else {
-            finish(id, verdict: Self.serviceUnavailableVerdict)
+            finish(id, verdict: failMode.verdict(for: .silentService))
             return
         }
         // Record the denial in the connection history as a closed, empty flow; the acknowledgement retires the alert at once.
@@ -338,8 +405,13 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         let old = connection
         connection = nil
         old?.invalidate()
+        if let lost = availabilityRequest {
+            availabilityRequest = nil
+            failMode.restore(lost.report)
+        }
         initial?(error)
-        for record in records.values { record.completion(Self.serviceUnavailableVerdict) }
+        let situation: NoDecision = (error as? XPCBridgeError) == .transportFailure ? .transportError : .bridgeFailed
+        for record in records.values { record.completion(failMode.verdict(for: situation)) }
         // A running bridge that loses its service tells the provider, which drops it and reconnects later.
         // One that fails before the provider set its handler reports when the handler is set, or it is never reconnected.
         if initial == nil {
@@ -429,6 +501,6 @@ final class XPCFilterDataProvider: FilterDataProvider {
             let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyTeamIdentifier") as? String,
             let identifier = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyBundleIdentifier") as? String
         else { throw XPCBridgeError.invalidConfiguration }
-        return try XPCDecisionBridge(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock)
+        return try XPCDecisionBridge(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock, failMode: failMode)
     }
 }
