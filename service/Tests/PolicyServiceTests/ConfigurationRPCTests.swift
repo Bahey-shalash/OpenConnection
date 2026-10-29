@@ -3,13 +3,10 @@ import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 /// Prompt replies with rules, configuration read/write and settings, over real code-pinned anonymous XPC.
 final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
-    }
     private func allowRule(_ id: String, address: String = "192.0.2.7") -> Rule {
         Rule(id: id, action: .allow, destination: Destination(.ip, address))
     }
@@ -36,7 +33,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         var rule = allowRule("")  // empty ID: the service picks one
         rule.process = IdentityPattern(path: h.executablePath)
         rule.notes = "from alert"
-        let payload = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
+        let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
         let result = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         XCTAssertTrue(result.ruleStored)
         let storedID = try XCTUnwrap(result.ruleID)
@@ -46,7 +43,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(result.revision, 2)
         // The other waiting prompt is re-evaluated against the new policy and decided by the stored rule.
         let verdict = try await h.providerCall(provider) { $0.poll(flowID: second.id.uuidString, withReply: $1) }
-        let decided = try JSONDecoder().decode(ProviderEvaluation.self, from: verdict)
+        let decided = try WireCoding.decoder.decode(ProviderEvaluation.self, from: verdict)
         XCTAssertEqual(decided.state, .decided)
         XCTAssertEqual(decided.decision?.action, .allow)
         XCTAssertEqual(decided.decision?.ruleID, storedID)
@@ -71,7 +68,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         let flow = try await h.admit(provider, address: "198.51.100.1")
         let prompt = try await h.prompts(agent).first!
         func send(_ reply: PromptReply) async throws -> PromptReplyResult {
-            let payload = try ConfigurationWire.encoder.encode(reply)
+            let payload = try WireCoding.encoder.encode(reply)
             return try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         }
         // Action mismatch, duplicate ID, invalid destination: all rejected, prompt untouched.
@@ -113,7 +110,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
             return try await h.prompts(agent).first { $0.flow.id == admitted.id.uuidString }!
         }
         func reply(_ prompt: Prompt, _ rule: Rule) async throws -> PromptReplyResult {
-            let payload = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
+            let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
             return try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         }
         var restart = allowRule("until-restart", address: "192.0.2.21")
@@ -156,7 +153,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(snapshot.configuration.policy.rules.map(\.id), ["r1"])
         XCTAssertEqual(snapshot.effectiveMode, .interactive)
         func change(_ ops: [ConfigurationOperation], at revision: UInt64) async throws -> ConfigurationChangeResult {
-            let payload = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: revision, operations: ops))
+            let payload = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: revision, operations: ops))
             return try await h.agentDecode(ConfigurationChangeResult.self, agent) { $0.updateConfiguration(payload: payload, withReply: $1) }
         }
         var domainRule = Rule(id: "r2", action: .deny, destination: Destination(.domain, "ads.example.com"))
@@ -222,7 +219,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         let initial = try await h.agentDecode(SettingsSnapshot.self, agent) { $0.settings(withReply: $1) }
         XCTAssertEqual(initial.revision, 0)
         func update(_ json: String, at revision: UInt64) async throws -> ConfigurationRevisions {
-            let payload = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: revision, data: Data(json.utf8)))
+            let payload = try WireCoding.encoder.encode(SettingsChange(expectedRevision: revision, data: Data(json.utf8)))
             return try await h.agentDecode(ConfigurationRevisions.self, agent) { $0.updateSettings(payload: payload, withReply: $1) }
         }
         let first = try await update(#"{"alertTimeout":45,"secretLookingValue":"plaintext-marker"}"#, at: 0)
@@ -260,15 +257,15 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         let provider = h.connectProvider()
         let read = try await h.agentDecode(ConfigurationSnapshot.self, agent) { $0.configuration(includeBlocklistRules: true, withReply: $1) }
         XCTAssertEqual(read.revision, 1)
-        let change = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
+        let change = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) } }
-        let settings = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
+        let settings = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.updateSettings(payload: settings, withReply: $1) } }
         let flow = try await h.admit(provider, address: "192.0.2.77")
         let prompt = try await h.prompts(agent).first!
-        let withRule = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: allowRule("sneaky", address: "192.0.2.77")))
+        let withRule = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: allowRule("sneaky", address: "192.0.2.77")))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.respondWithRule(payload: withRule, withReply: $1) } }
-        let bare = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow))
+        let bare = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow))
         let answered = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: bare, withReply: $1) }
         XCTAssertEqual(answered.decision.action, .allow)
         XCTAssertFalse(answered.ruleStored)

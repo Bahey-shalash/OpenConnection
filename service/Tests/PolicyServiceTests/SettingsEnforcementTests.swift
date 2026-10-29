@@ -5,6 +5,7 @@ import PolicyCore
 import ProcessIdentityBoundary
 import TrafficStats
 @testable import PolicyService
+import PolicyWire
 
 /// The stored settings that the service now enforces, over real code-pinned anonymous XPC where a connection matters.
 final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
@@ -26,7 +27,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
     }
     private func change(_ h: ServiceHarness, _ agent: NSXPCConnection, _ ops: [ConfigurationOperation]) async throws -> ConfigurationChangeResult {
         let revision = await h.configuration.revisions().revision
-        let payload = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: revision, operations: ops))
+        let payload = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: revision, operations: ops))
         return try await h.agentDecode(ConfigurationChangeResult.self, agent) { $0.updateConfiguration(payload: payload, withReply: $1) }
     }
     private var me: UInt32 { geteuid() }
@@ -53,7 +54,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(app.allowTerminalAccess && app.allowGUIScripting && app.allowGlobalRuleEditing && app.filterVerification && app.automaticProfileSwitching)
         XCTAssertFalse(app.hideConnectionsFromOtherUsers)
         XCTAssertEqual(app.additionalLocalRanges, ["203.0.113.0/24", "198.51.100.7"])
-        XCTAssertEqual(app.unknownNetwork, "activate")
+        XCTAssertEqual(app.unknownNetwork, .activate)
         XCTAssertEqual(app.unknownNetworkProfileID, "p")
         let flat = ServiceSettings(
             json: Data(
@@ -95,7 +96,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(Set(snapshot.configuration.policy.rules.map(\.id)), ["someone-else", "mine"], "refused changes left no trace")
         _ = try await change(h, agent, [.setRuleEnabled(id: "mine", enabled: false), .deleteRule(id: "mine")])
         // Settings are machine wide: a standard user cannot change them.
-        let payload = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 0, data: Data(settings(#""allowGlobalRuleEditing":true"#).utf8)))
+        let payload = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data(settings(#""allowGlobalRuleEditing":true"#).utf8)))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.updateSettings(payload: payload, withReply: $1) } }
         // An administrator turned "Allow Global Rule Editing" on: global rules may be edited by anyone, other users' rules and the rest still may not.
         try await apply(h, settings(#""allowGlobalRuleEditing":true"#))
@@ -117,7 +118,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         let result = try await change(
             h, agent, [.upsertRule(Rule(id: "global", action: .deny, destination: Destination(.ip, "192.0.2.2"))), .setOperationMode(.silentAllow)])
         XCTAssertEqual(result.effectiveMode, .silentAllow)
-        let payload = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 1, data: Data(settings(#""allowGlobalRuleEditing":true"#).utf8)))
+        let payload = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 1, data: Data(settings(#""allowGlobalRuleEditing":true"#).utf8)))
         _ = try await h.agentCall(agent) { $0.updateSettings(payload: payload, withReply: $1) }
         await h.shutdown()
     }
@@ -130,7 +131,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         _ = try await h.admit(provider, address: "192.0.2.41")
         let prompt = try await h.prompts(agent).first!
         func send(_ rule: Rule?) async throws -> PromptReplyResult {
-            let payload = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
+            let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
             return try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         }
         let global = Rule(id: "from-alert", action: .allow, destination: Destination(.ip, "192.0.2.41"))
@@ -153,9 +154,9 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
             let revisions = try await h.agentDecode(ConfigurationRevisions.self, agent) { $0.configurationRevisions(withReply: $1) }
             XCTAssertEqual(revisions.revision, 1)
             await expectFailure(.unauthorized) { _ = try await self.change(h, agent, [.upsertRule(rule)]) }
-            let settingsPayload = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
+            let settingsPayload = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
             await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.updateSettings(payload: settingsPayload, withReply: $1) } }
-            let profilePayload = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: nil))
+            let profilePayload = try WireCoding.encoder.encode(ActiveProfileChange(profileID: nil))
             await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: profilePayload, withReply: $1) } }
             // The other origin's setting does not help.
             let other = allowKey == "allowTerminalAccess" ? "allowGUIScripting" : "allowTerminalAccess"
@@ -175,9 +176,9 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         _ = try await h.admit(provider, address: "192.0.2.50")
         let prompt = try await h.prompts(agent).first!
         let rule = Rule(id: "x", action: .allow, destination: Destination(.ip, "192.0.2.50"))
-        let withRule = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
+        let withRule = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.respondWithRule(payload: withRule, withReply: $1) } }
-        let bare = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .deny))
+        let bare = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .deny))
         let result = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: bare, withReply: $1) }
         XCTAssertEqual(result.decision.action, .deny)
         await h.shutdown()
@@ -215,7 +216,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         func event(_ id: String, user: UInt32, host: String) -> DecisionEvent {
             var flow = Flow(
                 id: id, process: ProcessIdentity(path: "/usr/bin/curl"), userID: user, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
-                remotePort: 443, verifiedHostnames: [host])
+                remotePort: 443, verifiedHostnames: [host], timestamp: Date(timeIntervalSince1970: 1_800_000_000))
             flow.loginSessionID = "s"
             return DecisionEvent(
                 flow: flow, decision: ServiceDecision(flowID: id, action: .allow, ruleID: nil, reason: "t", hideFromMonitor: false), source: .policy, at: Date()
@@ -228,7 +229,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         func hosts(_ others: Bool?) async throws -> [String] {
             var query = TrafficConnectionsQuery()
             query.includeOtherUsers = others
-            let payload = try ConfigurationWire.encoder.encode(query)
+            let payload = try WireCoding.encoder.encode(query)
             let rows = try await h.agentDecode([TrafficConnectionRow].self, agent) { $0.trafficConnections(payload: payload, withReply: $1) }
             XCTAssertTrue(rows.allSatisfy { $0.userID != nil })
             return rows.compactMap(\.host).sorted()
@@ -251,7 +252,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         try await apply(standard, settings(#""hideConnectionsFromOtherUsers":false"#))
         var query = TrafficConnectionsQuery()
         query.includeOtherUsers = true
-        let payload = try ConfigurationWire.encoder.encode(query)
+        let payload = try WireCoding.encoder.encode(query)
         let connection = standard.connectAgent()
         let rows = try await standard.agentDecode([TrafficConnectionRow].self, connection) { $0.trafficConnections(payload: payload, withReply: $1) }
         XCTAssertEqual(rows.compactMap(\.host), ["mine.example.com"])
@@ -309,7 +310,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(kinds.contains(.deniedAllowedFlow), "a deny report for an allowed flow is flagged even though it is refused as a changed disposition")
         XCTAssertEqual(current.mismatchCount, 3)
         XCTAssertEqual(current.recent.first { $0.kind == .allowedWithoutAllowDecision }?.decided, .deny)
-        let pushed = await waitUntil { recorder.contains(.filterVerification) }
+        let pushed = await recorder.waitFor { $0.contains(.filterVerification) }
         XCTAssertTrue(pushed)
         XCTAssertGreaterThanOrEqual(recorder.received.last?.state?.filterMismatchCount ?? 0, 1)
         // Switching it off stops the counting.
@@ -336,7 +337,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         let builtin = try await h.admit(provider, address: "192.168.7.7")
         XCTAssertEqual(builtin.evaluation.decision?.action, .deny)
         // An invalid range is refused when the settings are saved, and nothing changes.
-        let bad = try ConfigurationWire.encoder.encode(
+        let bad = try WireCoding.encoder.encode(
             SettingsChange(expectedRevision: 0, data: Data(settings(monitor: #""additionalLocalRanges":["203.0.113.0/99"]"#).utf8)))
         await expectFailure(.invalid("Invalid additional local network range")) {
             _ = try await h.agentCall(agent) { $0.updateSettings(payload: bad, withReply: $1) }
@@ -344,11 +345,11 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         let nothing = try await h.agentDecode(SettingsSnapshot.self, agent) { $0.settings(withReply: $1) }
         XCTAssertEqual(nothing.revision, 0)
         // Saving the range re-evaluates the waiting prompt with the new local-network set.
-        let good = try ConfigurationWire.encoder.encode(
+        let good = try WireCoding.encoder.encode(
             SettingsChange(expectedRevision: 0, data: Data(settings(monitor: #""additionalLocalRanges":["203.0.113.0/24"]"#).utf8)))
         _ = try await h.agentCall(agent) { $0.updateSettings(payload: good, withReply: $1) }
         let resolved = try await h.providerCall(provider) { $0.poll(flowID: before.id.uuidString, withReply: $1) }
-        let decided = try JSONDecoder().decode(ProviderEvaluation.self, from: resolved)
+        let decided = try WireCoding.decoder.decode(ProviderEvaluation.self, from: resolved)
         XCTAssertEqual(decided.state, .decided)
         XCTAssertEqual(decided.decision?.action, .deny)
         XCTAssertEqual(decided.decision?.ruleID, "deny-local")
@@ -359,7 +360,7 @@ final class SettingsEnforcementTests: XCTestCase, @unchecked Sendable {
         let again = try await h.admit(provider, address: "203.0.113.201")
         XCTAssertEqual(again.evaluation.decision?.ruleID, "deny-local")
         // Removing the range takes it away again.
-        let none = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 1, data: Data(settings().utf8)))
+        let none = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 1, data: Data(settings().utf8)))
         _ = try await h.agentCall(agent) { $0.updateSettings(payload: none, withReply: $1) }
         let removed = try await h.admit(provider, address: "203.0.113.202")
         XCTAssertEqual(removed.evaluation.state, .pending)

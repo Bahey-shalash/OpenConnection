@@ -1,16 +1,14 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 /// The agent role over real code-pinned anonymous XPC: what is delivered where, what a pinned user who is not a writer may read,
 /// the optional calls, canonical identifiers, the origin gate on the RPC wiring, and change subscriptions.
 final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
-    }
     private var me: UInt32 { geteuid() }
 
     /// Sends one call and reports whether its reply block ran (true) or the connection failed first (false).
@@ -73,8 +71,8 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         connection.resume()
         defer { connection.invalidate() }
         let empty = Data("{}".utf8)
-        let geoQuery = try ConfigurationWire.encoder.encode(TrafficGeoSummaryQuery())
-        let schedule = try ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: "x", updateIntervalSeconds: 3600))
+        let geoQuery = try WireCoding.encoder.encode(TrafficGeoSummaryQuery())
+        let schedule = try WireCoding.encoder.encode(SubscriptionScheduleChange(id: "x", updateIntervalSeconds: 3600))
         let calls: [(String, (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void)] = [
             ("dnsMetrics", { $0.dnsMetrics?(withReply: $1) }), ("dnsLog", { $0.dnsLog?(payload: empty, limit: 10, withReply: $1) }),
             ("subscribeToDNS", { $0.subscribeToDNS?(payload: Data(#"{"metrics":true,"log":true}"#.utf8), withReply: $1) }),
@@ -101,16 +99,16 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
 
     /// Pins invariants.md X22: a pinned user who is not a writer may make every read.
     func testEveryReadWorksForAPinnedUserWhoIsNotAWriter() async throws {
-        let guardian = ApplicationIdentityGuard(store: try await CodeRequirementStore())
+        let guardian = ApplicationIdentityGuard(store: try await CodeRequirementStore(), codeSigning: SecurityCodeSigning.shared, clock: SystemClock())
         let h = try await ServiceHarness.make(
             writers: [me &+ 1], subscriptions: FakeSubscriptions(), identityGuard: guardian, dns: DNSTelemetryHub())
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent(receiver: ChangeRecorder())
-        let top = try ConfigurationWire.encoder.encode(TrafficTopQuery(dimension: .process))
-        let series = try ConfigurationWire.encoder.encode(TrafficSeriesQuery(from: 1_800_000_000, to: 1_800_000_600, step: 60))
-        let connections = try ConfigurationWire.encoder.encode(TrafficConnectionsQuery())
-        let geo = try ConfigurationWire.encoder.encode(TrafficGeoSummaryQuery())
-        let filter = try ConfigurationWire.encoder.encode(DNSLogFilter())
+        let top = try WireCoding.encoder.encode(TrafficTopQuery(dimension: .process))
+        let series = try WireCoding.encoder.encode(TrafficSeriesQuery(from: 1_800_000_000, to: 1_800_000_600, step: 60))
+        let connections = try WireCoding.encoder.encode(TrafficConnectionsQuery())
+        let geo = try WireCoding.encoder.encode(TrafficGeoSummaryQuery())
+        let filter = try WireCoding.encoder.encode(DNSLogFilter())
         let reads: [(String, (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void)] = [
             ("configurationRevisions", { $0.configurationRevisions(withReply: $1) }),
             ("configuration", { $0.configuration(includeBlocklistRules: false, withReply: $1) }), ("settings", { $0.settings(withReply: $1) }),
@@ -128,7 +126,7 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
             do { _ = try await h.agentCall(agent, send) } catch { XCTFail("\(name): \(error)") }
         }
         // A write from the same connection is refused, so the reads above did not pass by accident.
-        let write = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
+        let write = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
         do {
             _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: write, withReply: $1) }
             XCTFail("a non-writer changed the mode")
@@ -141,10 +139,10 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         let h = try await ServiceHarness.make(writers: nil)
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent()
-        let change = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
+        let change = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
         let result = try await h.agentDecode(ConfigurationChangeResult.self, agent) { $0.updateConfiguration(payload: change, withReply: $1) }
         XCTAssertEqual(result.effectiveMode, .silentDeny, "an administrator-only operation")
-        let settings = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
+        let settings = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
         _ = try await h.agentCall(agent) { $0.updateSettings(payload: settings, withReply: $1) }
         await h.shutdown()
     }
@@ -167,12 +165,12 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(retireLower, Data([0]))
         let hideLower = try await h.agentCall(agent) { proxy, reply in proxy.hide(flowID: lower) { reply(Data([$0 ? 1 : 0]), nil) } }
         XCTAssertEqual(hideLower, Data([0]))
-        let request = try ConfigurationWire.encoder.encode(HideRequest(flowIDs: [lower]))
+        let request = try WireCoding.encoder.encode(HideRequest(flowIDs: [lower]))
         do {
             _ = try await h.agentCall(agent) { $0.hideConnections(payload: request, withReply: $1) }
             XCTFail("a lower-case flow ID was accepted")
         } catch { XCTAssertEqual(error as? ServiceReplyError, .invalid("Flow IDs must be canonical UUIDs")) }
-        let tooMany = try ConfigurationWire.encoder.encode(HideRequest(flowIDs: Array(repeating: upper, count: 10_001)))
+        let tooMany = try WireCoding.encoder.encode(HideRequest(flowIDs: Array(repeating: upper, count: 10_001)))
         do {
             _ = try await h.agentCall(agent) { $0.hideConnections(payload: tooMany, withReply: $1) }
             XCTFail("more than 10,000 IDs were accepted")
@@ -201,8 +199,8 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         let h = try await ServiceHarness.make(writers: nil, origin: .terminal, subscriptions: FakeSubscriptions())
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent()
-        let level = try ConfigurationWire.encoder.encode(LogCategoryChange(name: "policy", level: .info))
-        let add = try ConfigurationWire.encoder.encode(SubscriptionDescriptor(id: "l", url: "https://lists.example/l.txt", kind: .blocklist, groupID: "l"))
+        let level = try WireCoding.encoder.encode(LogCategoryChange(name: "policy", level: .info))
+        let add = try WireCoding.encoder.encode(SubscriptionDescriptor(id: "l", url: "https://lists.example/l.txt", kind: .blocklist, groupID: "l"))
         for (name, send) in [
             (
                 "setLogCategory",
@@ -268,7 +266,7 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         let h = try await ServiceHarness.make(dns: dns)
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent(receiver: ChangeRecorder())
-        let payload = try ConfigurationWire.encoder.encode(DNSSubscription())
+        let payload = try WireCoding.encoder.encode(DNSSubscription())
         let replies = expectation(description: "every subscribe answered")
         replies.expectedFulfillmentCount = 40
         let proxy = try XCTUnwrap(agent.remoteObjectProxyWithErrorHandler { _ in } as? AgentRPC)

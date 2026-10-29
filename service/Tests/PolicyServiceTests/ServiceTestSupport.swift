@@ -1,11 +1,14 @@
 import XCTest
+import Clocks
 import Foundation
 import CryptoKit
 import PolicyCore
+import PortsTestSupport
 import ProcessIdentityBoundary
 import ConnectionHistory
 import TrafficStats
 @testable import PolicyService
+import PolicyWire
 
 struct StaticKeys: ConfigurationKeyProvider {
     let bytes: Data
@@ -13,75 +16,73 @@ struct StaticKeys: ConfigurationKeyProvider {
     func key(for identifier: String) throws -> SymmetricKey { SymmetricKey(data: bytes) }
 }
 
-final class MutableClock: @unchecked Sendable {
+/// The test's clock: a `ManualClock` that the coordinator, the stores and the ticker share, with the spelling the tests use.
+final class MutableClock: Sendable {
+    let manual: ManualClock
+    init(_ time: Date = Date(timeIntervalSince1970: 1_800_000_000)) { manual = ManualClock(now: time) }
+    var now: Date { manual.now() }
+    /// Moves the time forward and wakes every sleeper whose deadline has passed.
+    func advance(_ seconds: TimeInterval) { manual.advance(by: seconds) }
+    var clock: any WallClock { manual }
+}
+
+/// Lets a test await something a recorder receives (an XPC push) instead of polling for it: the recorder calls `notify()` after every
+/// change, and each waiter's condition is checked then. XCTest's waiter bounds the wait, so a missing event fails instead of hanging.
+final class EventSignal: @unchecked Sendable {
     private let lock = NSLock()
-    private var time: Date
-    init(_ time: Date = Date(timeIntervalSince1970: 1_800_000_000)) { self.time = time }
-    var now: Date {
-        lock.lock()
-        defer { lock.unlock() }
-        return time
-    }
-    func advance(_ seconds: TimeInterval) {
-        lock.lock()
-        time = time.addingTimeInterval(seconds)
-        lock.unlock()
-    }
-    var clock: ServiceClock { { [self] in now } }
-}
+    private var waiters: [(condition: @Sendable () -> Bool, expectation: XCTestExpectation)] = []
 
-/// A timer the test releases by hand. Honors cancellation.
-actor ManualTimer: ServiceTimer {
-    private struct Sleeper {
-        let id: UUID
-        let deadline: Date
-        let continuation: CheckedContinuation<Void, any Error>
-    }
-    private var sleepers: [Sleeper] = []
-    private(set) var requestedDeadlines: [Date] = []
-    func sleep(until deadline: Date) async throws {
-        let id = UUID()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                if Task.isCancelled {
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-                requestedDeadlines.append(deadline)
-                sleepers.append(Sleeper(id: id, deadline: deadline, continuation: continuation))
+    func notify() {
+        let met = lock.withLock { () -> [XCTestExpectation] in
+            var ready: [XCTestExpectation] = []
+            waiters.removeAll { waiter in
+                guard waiter.condition() else { return false }
+                ready.append(waiter.expectation)
+                return true
             }
-        } onCancel: {
-            Task { await self.cancel(id) }
+            return ready
         }
+        for expectation in met { expectation.fulfill() }
     }
-    private func cancel(_ id: UUID) {
-        guard let index = sleepers.firstIndex(where: { $0.id == id }) else { return }
-        sleepers.remove(at: index).continuation.resume(throwing: CancellationError())
-    }
-    var sleeping: Int { sleepers.count }
-    /// Wakes every sleeper, as if its deadline had passed.
-    func fire() {
-        let all = sleepers
-        sleepers.removeAll()
-        for sleeper in all { sleeper.continuation.resume() }
-    }
-    func waitForSleepers(_ count: Int = 1, timeout: TimeInterval = 5) async -> Bool {
-        let end = Date().addingTimeInterval(timeout)
-        while sleepers.count < count {
-            if Date() > end { return false }
-            try? await Task.sleep(nanoseconds: 2_000_000)
+
+    /// True once `condition` holds, false when it did not within `timeout` seconds.
+    func wait(timeout: TimeInterval = 5, until condition: @escaping @Sendable () -> Bool) async -> Bool {
+        let expectation = XCTestExpectation(description: "event")
+        let met = lock.withLock { () -> Bool in
+            if condition() { return true }
+            waiters.append((condition, expectation))
+            return false
         }
-        return true
+        if met { return true }
+        return await XCTWaiter().fulfillment(of: [expectation], timeout: timeout) == .completed
     }
 }
 
-func waitUntil(_ timeout: TimeInterval = 5, _ condition: @escaping () async -> Bool) async -> Bool {
+/// For the few states that change only when the system tears an XPC connection down, which nothing in the test can await. Polls.
+func waitForTeardown(_ timeout: TimeInterval = 5, _ condition: @escaping () async -> Bool) async -> Bool {
     let end = Date().addingTimeInterval(timeout)
     while !(await condition()) {
         if Date() > end { return false }
         try? await Task.sleep(nanoseconds: 2_000_000)
     }
     return true
+}
+
+extension TrustedFlowResolver {
+    /// The live resolver without the responsibility lookup: the test runner's responsible process (Xcode, a terminal) would otherwise
+    /// become the primary program of every flow the tests admit with their own token.
+    static let ownProcess = TrustedFlowResolver(identity: ProcessIdentityResolver.live, responsible: .disabled)
+}
+
+/// A token for a scripted process of this user and session: the test's own token with another pid (and pid version), so the
+/// service derives the same principal for it while `FakeCodeSigning` answers for the process.
+func scriptedToken(pid: Int32, version: UInt32 = 1) throws -> Data {
+    var token = try AuditProcessIdentity.currentProcessAuditToken()
+    token.withUnsafeMutableBytes { raw in
+        raw.storeBytes(of: UInt32(bitPattern: pid), toByteOffset: 20, as: UInt32.self)
+        raw.storeBytes(of: version, toByteOffset: 28, as: UInt32.self)
+    }
+    return token
 }
 
 func makeTestDirectory() throws -> URL {
@@ -134,11 +135,11 @@ final class ServiceHarness: @unchecked Sendable {
 
     static func make(
         rules: [Rule] = [], groups: [RuleGroup] = [], profiles: [Profile] = [], writers: Set<UInt32>? = nil, bootID: String = "boot:test",
-        askDuration: TimeInterval = 30, withSettings: Bool = true, origin: ClientOrigin = .direct, liveness: any ProcessLivenessChecking = AuditTokenLiveness(),
-        subscriptions: (any SubscriptionManaging)? = nil, directory existing: URL? = nil, activeProfileID: String? = nil, clock: ServiceClock? = nil,
+        askDuration: TimeInterval = 30, withSettings: Bool = true, origin: ClientOrigin = .direct, liveness: (any ProcessLivenessChecking)? = nil,
+        subscriptions: (any SubscriptionManaging)? = nil, directory existing: URL? = nil, activeProfileID: String? = nil, clock: (any WallClock)? = nil,
         identityGuard: ApplicationIdentityGuard? = nil, keys keyProvider: (any ConfigurationKeyProvider)? = nil, keyID: String = "k1",
         dns: DNSTelemetryHub? = nil, processResolver: (any DNSProcessResolving)? = nil, geo: (any GeoLocationProviding)? = nil,
-        queryIdentity: (any DNSQueryIdentityResolving)? = nil
+        queryIdentity: (any DNSQueryIdentityResolving)? = nil, codeSigning: (any CodeSigningInspecting)? = nil
     ) async throws -> ServiceHarness {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
@@ -156,9 +157,18 @@ final class ServiceHarness: @unchecked Sendable {
             directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 5, count: 32)), durable: false)
         let changes = ServiceChangeHub()
         await hub.setGeoProvider(geo)
+        // The ports the daemon's root would build: the clock, the code-signing adapter (live unless a test scripts its processes) and the
+        // resolvers on top of them. Responsibility is off, so this process stays the primary program of the flows it admits.
+        let wallClock = clock ?? SystemClock()
+        let signing = codeSigning ?? SecurityCodeSigning.shared
+        let resolver = ProcessIdentityResolver(inspector: signing, clock: wallClock)
+        let flowResolver = TrustedFlowResolver(identity: resolver, responsible: .disabled)
+        let processLiveness = liveness ?? AuditTokenLiveness(codeSigning: signing)
         let coordinator = try PolicyCoordinator(
             policy: ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: activeProfileID), askDuration: askDuration,
-            clock: clock ?? { Date() }, observer: hub, liveness: liveness, changes: changes, identityGuard: identityGuard)
+            clock: wallClock, observer: hub, liveness: processLiveness, changes: changes, identityGuard: identityGuard,
+            appleVerifier: AuditTokenAppleVerifier(checker: CodeSignatureChecker(inspector: signing, clock: wallClock), clock: wallClock),
+            ancestry: KernelProcessAncestry(liveness: processLiveness))
         let settings = withSettings ? EncryptedSettingsStore(url: directory.appendingPathComponent("settings.enc"), keys: keys, keyIdentifier: keyID) : nil
         let state = EncryptedSettingsStore(
             url: directory.appendingPathComponent("state.enc"), keys: keys, keyIdentifier: keyID, format: EncryptedSettingsStore.stateFormat)
@@ -175,10 +185,12 @@ final class ServiceHarness: @unchecked Sendable {
         }
         let history = try ConnectionHistoryStore()
         let provider = AuthenticatedProviderListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, traffic: hub, bootID: bootID,
-            verifier: configuration.filterVerifier,
-            dnsTelemetry: dns, processResolver: processResolver ?? AuditDNSProcessResolver(),
-            dnsBlockingEnabled: { await configuration.enforcedSettings().dnsBlocking }, queryIdentity: queryIdentity ?? TrustedDNSQueryIdentityResolver())
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, flowResolver: flowResolver,
+            dns: DNSAttributionService.makeDefault(identity: resolver, clock: wallClock), traffic: hub, bootID: bootID,
+            verifier: configuration.filterVerifier, dnsTelemetry: dns,
+            processResolver: processResolver ?? AuditDNSProcessResolver(identity: resolver, clock: wallClock),
+            dnsBlockingEnabled: { await configuration.enforcedSettings().dnsBlocking },
+            queryIdentity: queryIdentity ?? TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: wallClock))
         let agent = AuthenticatedAgentListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
             configurationWriters: writers,
@@ -217,6 +229,9 @@ final class ServiceHarness: @unchecked Sendable {
         if !keepFiles { try? FileManager.default.removeItem(at: directory) }
     }
     func connectAgent() -> NSXPCConnection { connect(agentServer.listener.endpoint, AgentRPC.self) }
+    /// One round trip on `connection`. A connection delivers in order, so every push the service sent on it before answering has
+    /// arrived once this returns: a test asserts the absence of a push after it instead of after a sleep.
+    func barrier(_ connection: NSXPCConnection) async throws { _ = try await agentCall(connection) { $0.prompts(withReply: $1) } }
     /// An agent connection that also exports a change receiver, as a client must to get pushes.
     func connectAgent(receiver: any AgentChangeReceiver) -> NSXPCConnection {
         let connection = NSXPCConnection(listenerEndpoint: agentServer.listener.endpoint)
@@ -236,7 +251,7 @@ final class ServiceHarness: @unchecked Sendable {
     func manualFlow(_ id: String, path: String, instance: String, address: String = "198.51.100.5") -> Flow {
         var flow = Flow(
             id: id, process: ProcessIdentity(path: path, instanceID: instance), userID: geteuid(), direction: .outgoing, transport: .tcp,
-            remoteAddress: address, remotePort: 443)
+            remoteAddress: address, remotePort: 443, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.loginSessionID = sessionID
         return flow
     }
@@ -263,11 +278,11 @@ final class ServiceHarness: @unchecked Sendable {
     func agentDecode<T: Decodable>(_ type: T.Type, _ connection: NSXPCConnection, _ send: (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void)
         async throws -> T
     {
-        try ConfigurationWire.decoder.decode(type, from: try await agentCall(connection, send))
+        try WireCoding.decoder.decode(type, from: try await agentCall(connection, send))
     }
     /// Prompts use the plain JSONEncoder of the original agent interface (dates as numbers).
     func prompts(_ connection: NSXPCConnection) async throws -> [Prompt] {
-        try JSONDecoder().decode([Prompt].self, from: try await agentCall(connection) { $0.prompts(withReply: $1) })
+        try WireCoding.decoder.decode([Prompt].self, from: try await agentCall(connection) { $0.prompts(withReply: $1) })
     }
     func providerCall(_ connection: NSXPCConnection, _ send: (any ProviderRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
@@ -284,10 +299,11 @@ final class ServiceHarness: @unchecked Sendable {
         id: UUID, evaluation: ProviderEvaluation
     ) {
         let envelope = ProviderFlowEnvelope(
-            id: id, sourceAppAuditToken: processToken ?? token, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: port)
-        let payload = try JSONEncoder().encode(envelope)
+            id: id, sourceAppAuditToken: processToken ?? token, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: port,
+            observedAt: Date())
+        let payload = try WireCoding.encoder.encode(envelope)
         let data = try await providerCall(provider) { $0.evaluate(payload: payload, withReply: $1) }
-        return (id, try JSONDecoder().decode(ProviderEvaluation.self, from: data))
+        return (id, try WireCoding.decoder.decode(ProviderEvaluation.self, from: data))
     }
     func report(_ provider: NSXPCConnection, id: UUID, disposition: Action, sequence: UInt64, sent: UInt64, received: UInt64, closed: Bool = false) async throws
         -> Bool
@@ -295,7 +311,7 @@ final class ServiceHarness: @unchecked Sendable {
         let report = ProviderReport(
             flowID: id, disposition: disposition,
             observation: TrafficObservation(sequence: sequence, observedAt: Date(), sent: sent, received: received, closed: closed))
-        let payload = try JSONEncoder().encode(report)
+        let payload = try WireCoding.encoder.encode(report)
         let data = try await providerCall(provider) { proxy, reply in proxy.report(payload: payload) { reply(Data([$0 ? 1 : 0]), nil) } }
         return data == Data([1])
     }
@@ -305,11 +321,17 @@ final class ServiceHarness: @unchecked Sendable {
 final class ChangeRecorder: NSObject, AgentChangeReceiver, @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [ChangeNotification] = []
+    private let signal = EventSignal()
     func serviceDidChange(payload: Data) {
-        guard let value = try? ConfigurationWire.decoder.decode(ChangeNotification.self, from: payload) else { return }
+        guard let value = try? WireCoding.decoder.decode(ChangeNotification.self, from: payload) else { return }
         lock.lock()
         stored.append(value)
         lock.unlock()
+        signal.notify()
+    }
+    /// True once the pushes received satisfy `condition` (checked at every push), false after `timeout` seconds without.
+    func waitFor(timeout: TimeInterval = 5, _ condition: @escaping @Sendable (ChangeRecorder) -> Bool) async -> Bool {
+        await signal.wait(timeout: timeout) { [unowned self] in condition(self) }
     }
     var received: [ChangeNotification] {
         lock.lock()
@@ -374,6 +396,6 @@ actor FakeSubscriptions: SubscriptionManaging {
         info.ruleCount = 3
         info.lastSuccess = Date(timeIntervalSince1970: 1_800_000_000)
         items[id] = info
-        return SubscriptionUpdateResult(info: info, outcome: "updated", applied: true, revision: 2)
+        return SubscriptionUpdateResult(info: info, outcome: .updated, applied: true, revision: 2)
     }
 }

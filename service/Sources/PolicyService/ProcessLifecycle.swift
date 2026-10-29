@@ -1,5 +1,7 @@
+import Clocks
 import Foundation
 import ProcessIdentityBoundary
+import PolicyWire
 
 // Process lifecycle events from the Endpoint Security system extension (27 October 2026). Original design.
 //
@@ -12,50 +14,6 @@ import ProcessIdentityBoundary
 //  - identity caching: the kernel-reported signing facts of an executed image (`ProcessLifecycleTracker.identity`).
 // Events are hints that can be lost (ES drops notify events under load, the extension's buffer is bounded). Only an
 // exit is ever trusted, and only to say "ended"; "alive" always falls back to the SecCode check.
-
-public struct ProcessLifecycleEvent: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case exec, exit }
-    public var kind: Kind
-    /// The `audit_token_t` of the process image as Endpoint Security reported it. For an exec, the token of the new image.
-    public var auditToken: Data
-    /// exec: the executable path of the new image.
-    public var path: String?
-    public var signingID: String?
-    public var teamID: String?
-    public var cdHash: Data?
-    public var isPlatformBinary: Bool?
-    public var codeSigningFlags: UInt32?
-    /// exit: the raw wait status.
-    public var exitStatus: Int32?
-    /// Endpoint Security's per-event-type sequence number, to count gaps.
-    public var sequence: UInt64?
-    public init(
-        kind: Kind, auditToken: Data, path: String? = nil, signingID: String? = nil, teamID: String? = nil, cdHash: Data? = nil, isPlatformBinary: Bool? = nil,
-        codeSigningFlags: UInt32? = nil, exitStatus: Int32? = nil, sequence: UInt64? = nil
-    ) {
-        self.kind = kind
-        self.auditToken = auditToken
-        self.path = path
-        self.signingID = signingID
-        self.teamID = teamID
-        self.cdHash = cdHash
-        self.isPlatformBinary = isPlatformBinary
-        self.codeSigningFlags = codeSigningFlags
-        self.exitStatus = exitStatus
-        self.sequence = sequence
-    }
-}
-
-public struct ProcessLifecycleBatch: Codable, Equatable, Sendable {
-    public static let maximumEvents = 512
-    public var events: [ProcessLifecycleEvent]
-    /// Events the extension had to drop since its last successful batch (full buffer, or a gap in ES sequence numbers).
-    public var droppedEvents: UInt64
-    public init(events: [ProcessLifecycleEvent], droppedEvents: UInt64 = 0) {
-        self.events = events
-        self.droppedEvents = droppedEvents
-    }
-}
 
 /// Process image facts the kernel reported at exec.
 public struct ExecutedImage: Equatable, Sendable {
@@ -102,12 +60,13 @@ public final class ProcessLifecycleTracker: @unchecked Sendable {
     }
     private let lock = NSLock()
     private let capacity: Int
-    private let clock: ServiceClock
+    private let clock: any WallClock
     private var entries: [ProcessInstanceKey: Entry] = [:]
     private var serial: UInt64 = 0
     private var counters = LifecycleStatistics()
 
-    public init(capacity: Int = 65_536, clock: @escaping ServiceClock = { Date() }) {
+    /// `clock` defaults to the live one for the client packages' tests; the daemon passes its own.
+    public init(capacity: Int = 65_536, clock: any WallClock = SystemClock()) {
         self.capacity = max(16, capacity)
         self.clock = clock
     }
@@ -124,7 +83,7 @@ public final class ProcessLifecycleTracker: @unchecked Sendable {
     /// skipped; the rest are applied. Time is the service's, never the extension's.
     @discardableResult
     public func ingest(_ batch: ProcessLifecycleBatch) -> Int {
-        let now = clock()
+        let now = clock.now()
         var accepted = 0
         lock.lock()
         defer { lock.unlock() }
@@ -195,7 +154,7 @@ public final class ProcessLifecycleTracker: @unchecked Sendable {
 public struct LifecycleBackedLiveness: ProcessLivenessChecking {
     public let tracker: ProcessLifecycleTracker
     public let fallback: any ProcessLivenessChecking
-    public init(tracker: ProcessLifecycleTracker, fallback: any ProcessLivenessChecking = AuditTokenLiveness()) {
+    public init(tracker: ProcessLifecycleTracker, fallback: any ProcessLivenessChecking) {
         self.tracker = tracker
         self.fallback = fallback
     }
@@ -206,13 +165,6 @@ public struct LifecycleBackedLiveness: ProcessLivenessChecking {
 }
 
 // MARK: IPC
-
-/// Interface of the Endpoint Security extension's own listener role. It can report lifecycle events and nothing else.
-@objc public protocol LifecycleRPC {
-    func ready(withReply reply: @escaping @Sendable (Bool) -> Void)
-    /// `ProcessLifecycleBatch` JSON (`ConfigurationWire` coders). Replies with whether the batch was accepted.
-    func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
-}
 
 private final class LifecycleEndpoint: NSObject, LifecycleRPC, @unchecked Sendable {
     static let maximumPayloadBytes = 1_048_576
@@ -232,7 +184,7 @@ private final class LifecycleEndpoint: NSObject, LifecycleRPC, @unchecked Sendab
     }
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(bound()) }
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard bound(), payload.count <= Self.maximumPayloadBytes, let batch = try? ConfigurationWire.decoder.decode(ProcessLifecycleBatch.self, from: payload),
+        guard bound(), payload.count <= Self.maximumPayloadBytes, let batch = try? WireCoding.decoder.decode(ProcessLifecycleBatch.self, from: payload),
             batch.events.count <= ProcessLifecycleBatch.maximumEvents
         else {
             reply(false)

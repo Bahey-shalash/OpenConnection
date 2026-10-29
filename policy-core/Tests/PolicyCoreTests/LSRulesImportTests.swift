@@ -40,7 +40,7 @@ enum LSRulesFixture {
     ) -> Flow {
         var flow = Flow(
             id: UUID().uuidString, process: process, userID: 501, direction: direction, transport: transport, remoteAddress: address, remotePort: port,
-            verifiedHostnames: names)
+            verifiedHostnames: names, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.protocolNumber = protocolNumber
         return flow
     }

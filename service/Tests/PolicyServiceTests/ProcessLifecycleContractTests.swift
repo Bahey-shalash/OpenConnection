@@ -2,25 +2,10 @@ import XCTest
 import Foundation
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 /// The Endpoint Security extension's role: the batch format and its limits on the real listener.
 final class ProcessLifecycleContractTests: XCTestCase, @unchecked Sendable {
-    private typealias F = WireGoldenFixtures
-
-    /// Pins invariants.md X43 and CC-SVC-06: the lifecycle batch travels in the `ConfigurationWire` coders.
-    func testBatchGolden() throws {
-        let batch = ProcessLifecycleBatch(
-            events: [
-                ProcessLifecycleEvent(
-                    kind: .exec, auditToken: F.auditToken, path: "/usr/bin/curl", signingID: "com.apple.curl", teamID: nil, cdHash: F.cdHash,
-                    isPlatformBinary: true, codeSigningFlags: 0x2600_0001, sequence: 9),
-                ProcessLifecycleEvent(kind: .exit, auditToken: F.auditToken, exitStatus: 256, sequence: 10)
-            ], droppedEvents: 2)
-        try GoldenFile.assertCodable(
-            batch, "LifecycleRPC", "ProcessLifecycleBatch.json", encoder: ConfigurationWire.encoder, decoder: ConfigurationWire.decoder)
-        XCTAssertEqual(ProcessLifecycleBatch.maximumEvents, 512)
-    }
-
     /// Pins invariants.md X43: 513 events or a payload over 1 MiB is refused; 512 events are accepted.
     func testBatchLimitsOnTheListener() async throws {
         let mine = try AuditProcessIdentity.currentProcessAuditToken()
@@ -58,16 +43,16 @@ final class ProcessLifecycleContractTests: XCTestCase, @unchecked Sendable {
             }
         }
         let event = ProcessLifecycleEvent(kind: .exit, auditToken: mine, exitStatus: 0)
-        let tooMany = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: event, count: 513)))
+        let tooMany = try WireCoding.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: event, count: 513)))
         let refusedCount = await send(tooMany)
         XCTAssertFalse(refusedCount)
         let padding = ProcessLifecycleEvent(kind: .exec, auditToken: mine, path: "/" + String(repeating: "a", count: 4000))
-        let large = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: padding, count: 300)))
+        let large = try WireCoding.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: padding, count: 300)))
         XCTAssertGreaterThan(large.count, 1_048_576)
         let refusedSize = await send(large)
         XCTAssertFalse(refusedSize)
         XCTAssertEqual(batches.value, 0)
-        let full = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: event, count: 512)))
+        let full = try WireCoding.encoder.encode(ProcessLifecycleBatch(events: Array(repeating: event, count: 512)))
         let accepted = await send(full)
         XCTAssertTrue(accepted)
         XCTAssertEqual(batches.value, 1, "the daemon is told after each accepted batch")

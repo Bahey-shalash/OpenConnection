@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// What an internal error becomes in the `String?` slot of the new RPC replies, and how a client reads it back.
 final class ServiceReplyErrorTests: XCTestCase {

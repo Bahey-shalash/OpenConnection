@@ -4,6 +4,7 @@ import PolicyCore
 import ProcessIdentityBoundary
 import ConnectionHistory
 @testable import PolicyService
+import PolicyWire
 
 private enum WireFailure: Error { case malformed, remote(String) }
 private final class ReplyOnce: @unchecked Sendable {
@@ -54,7 +55,8 @@ final class ProviderIPCTests: XCTestCase, @unchecked Sendable {
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
         let policy = try PolicyCoordinator(policy: Policy(rules: []))
         let history = try ConnectionHistoryStore()
-        let providerServer = AuthenticatedProviderListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history)
+        let providerServer = AuthenticatedProviderListener(
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history, flowResolver: .ownProcess)
         let agentServer = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history)
         providerServer.activate()
         agentServer.activate()
@@ -79,10 +81,10 @@ final class ProviderIPCTests: XCTestCase, @unchecked Sendable {
         }
         let envelope = ProviderFlowEnvelope(
             id: UUID(), sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7", remotePort: 443,
-            assertedHostname: "not-verified.example")
-        let payload = try JSONEncoder().encode(envelope)
+            assertedHostname: "not-verified.example", observedAt: Date())
+        let payload = try WireCoding.encoder.encode(envelope)
         let firstData = try await provider(first) { $0.evaluate(payload: payload, withReply: $1) }
-        XCTAssertEqual(try JSONDecoder().decode(ProviderEvaluation.self, from: firstData).state, .pending)
+        XCTAssertEqual(try WireCoding.decoder.decode(ProviderEvaluation.self, from: firstData).state, .pending)
         do {
             _ = try await provider(second) { $0.evaluate(payload: payload, withReply: $1) }
             XCTFail("Other connection stole flow lease")
@@ -92,42 +94,42 @@ final class ProviderIPCTests: XCTestCase, @unchecked Sendable {
             XCTFail("Other connection read flow")
         } catch {}
         let promptData = try await agent(user) { $0.prompts(withReply: $1) }
-        let prompts = try JSONDecoder().decode([Prompt].self, from: promptData)
+        let prompts = try WireCoding.decoder.decode([Prompt].self, from: promptData)
         XCTAssertEqual(prompts.count, 1)
         let prompt = try XCTUnwrap(prompts.first)
         XCTAssertNil(prompt.flow.verifiedHostnames)
         XCTAssertEqual(prompt.flow.assertedHostname, "not-verified.example")
         _ = try await agent(user) { $0.respond(token: prompt.token.uuidString, action: "allow", withReply: $1) }
         let verdictData = try await provider(first) { $0.poll(flowID: envelope.id.uuidString, withReply: $1) }
-        let verdict = try JSONDecoder().decode(ProviderEvaluation.self, from: verdictData)
+        let verdict = try WireCoding.decoder.decode(ProviderEvaluation.self, from: verdictData)
         XCTAssertEqual(verdict.state, .decided)
         XCTAssertEqual(verdict.decision?.action, .allow)
         let report = ProviderReport(
             flowID: envelope.id, disposition: .allow,
             observation: TrafficObservation(sequence: 1, observedAt: Date(), sent: 100, received: 200))
-        let reportData = try JSONEncoder().encode(report)
+        let reportData = try WireCoding.encoder.encode(report)
         let recorded = try await provider(first) { proxy, reply in proxy.report(payload: reportData) { reply(Data([$0 ? 1 : 0]), nil) } }
         XCTAssertEqual(recorded, Data([1]))
         let snapshotData = try await agent(user) { $0.history(withReply: $1) }
-        let snapshot = try JSONDecoder().decode(UserHistorySnapshot.self, from: snapshotData)
+        let snapshot = try WireCoding.decoder.decode(UserHistorySnapshot.self, from: snapshotData)
         XCTAssertEqual(snapshot.connections.count, 1)
         XCTAssertEqual(snapshot.connections.first?.descriptor.historicalVerdict, .allowed)
         XCTAssertEqual(snapshot.totalTraffic, TrafficCounter(sent: 100, received: 200))
         XCTAssertEqual(snapshot.connections.first?.descriptor.verifiedHostnames, [])
         let hidden = try await agent(user) { proxy, reply in proxy.hide(flowID: envelope.id.uuidString) { reply(Data([$0 ? 1 : 0]), nil) } }
         XCTAssertEqual(hidden, Data([1]))
-        let nextReport = try JSONEncoder().encode(
+        let nextReport = try WireCoding.encoder.encode(
             ProviderReport(
                 flowID: envelope.id, disposition: .allow,
                 observation: TrafficObservation(sequence: 2, observedAt: Date(), sent: 150, received: 250)))
         let nextRecorded = try await provider(first) { proxy, reply in proxy.report(payload: nextReport) { reply(Data([$0 ? 1 : 0]), nil) } }
         XCTAssertEqual(nextRecorded, Data([1]))
         let hiddenData = try await agent(user) { $0.history(withReply: $1) }
-        let hiddenSnapshot = try JSONDecoder().decode(UserHistorySnapshot.self, from: hiddenData)
+        let hiddenSnapshot = try WireCoding.decoder.decode(UserHistorySnapshot.self, from: hiddenData)
         XCTAssertTrue(hiddenSnapshot.connections.isEmpty)
         XCTAssertEqual(hiddenSnapshot.hiddenTraffic, TrafficCounter(sent: 150, received: 250))
         XCTAssertFalse(String(decoding: hiddenData, as: UTF8.self).contains(envelope.id.uuidString))
-        let changedDisposition = try JSONEncoder().encode(
+        let changedDisposition = try WireCoding.encoder.encode(
             ProviderReport(
                 flowID: envelope.id, disposition: .deny,
                 observation: TrafficObservation(sequence: 3, observedAt: Date(), sent: 150, received: 250)))

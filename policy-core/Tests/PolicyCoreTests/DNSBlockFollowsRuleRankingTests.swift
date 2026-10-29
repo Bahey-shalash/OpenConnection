@@ -22,7 +22,7 @@ final class DNSBlockFollowsRuleRankingTests: XCTestCase {
     }
     func policy(_ rules: [Rule]) -> Policy { Policy(rules: rules, groups: [Self.blocklist]) }
     func blocked(_ rules: [Rule], _ name: String, _ process: ProcessIdentity?) throws -> String? {
-        try DNSBlockMatcher(policy: policy(rules)).decision(name: name, process: process, userID: 501)?.ruleID
+        try DNSBlockMatcher(policy: policy(rules)).decision(name: name, process: process, userID: 501, now: Date())?.ruleID
     }
     /// The engine's verdict for an outgoing connection to `name` at a public address.
     func engineAction(_ rules: [Rule], _ name: String, _ process: ProcessIdentity) throws -> Action {
@@ -30,7 +30,7 @@ final class DNSBlockFollowsRuleRankingTests: XCTestCase {
         return engine.evaluate(
             Flow(
                 id: "f", process: process, userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.9",
-                remotePort: 443, verifiedHostnames: [name])
+                remotePort: 443, verifiedHostnames: [name], timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         ).action
     }
 

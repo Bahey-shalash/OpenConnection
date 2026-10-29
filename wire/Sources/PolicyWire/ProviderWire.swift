@@ -1,0 +1,174 @@
+import Foundation
+import PolicyCore
+import ConnectionHistory
+
+// The provider role (the filter and the DNS proxy): its protocol, flows, reports, DNS observations and DNS blocking. Original design.
+
+/// Wire format accepted exclusively by the separately code-pinned filter-provider endpoint.
+/// Receiving these bytes through the agent interface never grants provider authority.
+public struct ProviderFlowEnvelope: Codable, Sendable {
+    @RequestVersion public var version = WireVersion.provider
+    public var id: UUID
+    public var sourceAppAuditToken: Data
+    public var sourceProcessAuditToken: Data?
+    public var direction: Direction
+    public var transport: Transport
+    public var remoteAddress: String
+    public var remotePort: UInt16?
+    public var assertedHostname: String?
+    public var observedAt: Date
+    public init(
+        id: UUID, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
+        remotePort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date
+    ) {
+        self.id = id
+        self.sourceAppAuditToken = sourceAppAuditToken
+        self.sourceProcessAuditToken = sourceProcessAuditToken
+        self.direction = direction
+        self.transport = transport
+        self.remoteAddress = remoteAddress
+        self.remotePort = remotePort
+        self.assertedHostname = assertedHostname
+        self.observedAt = observedAt
+    }
+}
+public struct ProviderEvaluation: Codable, Sendable {
+    public enum State: String, Codable, Sendable { case pending, decided }
+    public let state: State
+    public let decision: ServiceDecision?
+    public init(state: State, decision: ServiceDecision?) {
+        self.state = state
+        self.decision = decision
+    }
+}
+
+public struct ProviderReport: Codable, Sendable {
+    @RequestVersion public var version = WireVersion.provider
+    public let flowID: UUID
+    public let disposition: Action
+    public let observation: TrafficObservation
+    public init(flowID: UUID, disposition: Action, observation: TrafficObservation) {
+        self.flowID = flowID
+        self.disposition = disposition
+        self.observation = observation
+    }
+}
+
+/// The provider role: the filter and the DNS proxy. Every payload, both ways, is JSON built with `WireCoding`.
+@objc public protocol ProviderRPC {
+    func ready(withReply reply: @escaping @Sendable (Bool) -> Void)
+    func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
+    func evaluate(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void)
+    /// DNS-proxy provider role: one completed exchange, as `DNSObservationEnvelope` JSON.
+    func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
+    /// DNS-proxy provider role (added 27 October 2026): -> `ActiveDNSProfileReply` JSON, so the proxy follows a profile switch
+    /// without a restart. The error string is set (and the data nil) when the service cannot answer; the caller then keeps the
+    /// profile it has instead of treating the failure as "no active profile".
+    func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// DNS-proxy provider role (added 27 October 2026): `DNSMetricsReport` JSON -> `DNSTelemetryAck`. Kept in memory only.
+    func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// DNS-proxy provider role: `DNSLogBatch` JSON -> `DNSTelemetryAck`. The ack says whether anyone is watching the log, so the proxy
+    /// can stop producing entries when nobody is.
+    func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// DNS-proxy provider role (added 28 October 2026): -> the proxy's settings dictionary as JSON, as the app stored it with the
+    /// service settings (`settings.dnsProxy`). macOS does not hand the saved `providerConfiguration` to a DNS proxy system
+    /// extension, and the vendor's extension likewise takes its DNS encryption configuration from its own settings. The error
+    /// string is set when none is stored.
+    func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// DNS-proxy provider role (added 28 October 2026, clone only): `DNSBlockRequest` JSON -> `DNSBlockReply` JSON, one answer per query.
+    /// The proxy answers a blocked name itself instead of resolving it. The proxy fails open (resolves normally) when this errors or is slow.
+    func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+}
+
+/// The only profile fact a provider learns: which profile is active. Rules, mode and profile contents stay behind the agent role.
+public struct ActiveDNSProfileReply: Codable, Equatable, Sendable {
+    /// nil when no profile is active.
+    public var profileID: String?
+    public var changedAt: Date?
+    public init(profileID: String?, changedAt: Date? = nil) {
+        self.profileID = profileID
+        self.changedAt = changedAt
+    }
+}
+
+/// One completed DNS exchange reported by the DNS-proxy provider. Original wire design.
+///
+/// Only the code-pinned provider-role endpoint accepts this. The audit token is an OS fact captured
+/// from the proxied DNS flow; the service resolves it to a process instance and user itself and never
+/// accepts a path, UID or session claim. Times are not carried: the service stamps its own clock, so a
+/// provider cannot back-date or extend an attribution.
+public struct DNSObservationEnvelope: Codable, Sendable {
+    @RequestVersion public var version = WireVersion.provider
+    public static let maximumMessageBytes = 65_535
+    public var appAuditToken: Data
+    /// The DNS message exactly as the client sent it (no TCP length prefix).
+    public var query: Data
+    /// The DNS message exactly as it was delivered to the client.
+    public var response: Data
+    /// Configured resolver host (informational; names are not resolved here).
+    public var resolverHost: String
+    /// Numeric resolver address when the configured host was numeric. Hostname-configured resolvers
+    /// (typical for DoT/DoH/DoQ) have no address available at this boundary and send nil.
+    public var resolverAddress: String?
+    public var resolverPort: UInt16
+    /// udp, tcp, tls, https or quic (the `DNSObservedTransport` the service maps it to).
+    public var resolverTransport: DNSResolverTransport
+    public init(
+        appAuditToken: Data, query: Data, response: Data, resolverHost: String, resolverAddress: String? = nil, resolverPort: UInt16,
+        resolverTransport: DNSResolverTransport
+    ) {
+        self.appAuditToken = appAuditToken
+        self.query = query
+        self.response = response
+        self.resolverHost = resolverHost
+        self.resolverAddress = resolverAddress
+        self.resolverPort = resolverPort
+        self.resolverTransport = resolverTransport
+    }
+}
+
+// DNS blocking (clone only): the proxy asks before it forwards a query upstream and answers a blocked name itself.
+// Wire: `ProviderRPC.dnsBlockDecisions`.
+
+/// One name the proxy is about to resolve, with the audit token of the application that asked.
+public struct DNSBlockQuery: Codable, Equatable, Sendable {
+    public var name: String
+    /// DNS type code (1 = A, 28 = AAAA, 65 = HTTPS, ...). Not used for the decision today; carried so it can be.
+    public var queryType: UInt16
+    /// Audit token of the asking application. The service resolves it to path, signature and user; the proxy sends no path or UID.
+    public var appAuditToken: Data
+    public init(name: String, queryType: UInt16, appAuditToken: Data) {
+        self.name = name
+        self.queryType = queryType
+        self.appAuditToken = appAuditToken
+    }
+}
+public struct DNSBlockRequest: Codable, Equatable, Sendable {
+    @RequestVersion public var version = WireVersion.provider
+    public static let maximumQueries = 64
+    public var queries: [DNSBlockQuery]
+    public init(queries: [DNSBlockQuery]) { self.queries = queries }
+}
+/// The decision for the query at the same index of the request.
+public struct DNSBlockAnswer: Codable, Equatable, Sendable {
+    public var blocked: Bool
+    public var ruleID: String?
+    public var groupID: String?
+    public init(blocked: Bool, ruleID: String? = nil, groupID: String? = nil) {
+        self.blocked = blocked
+        self.ruleID = ruleID
+        self.groupID = groupID
+    }
+    public static let allowed = DNSBlockAnswer(blocked: false)
+}
+public struct DNSBlockReply: Codable, Equatable, Sendable {
+    public var answers: [DNSBlockAnswer]
+    /// False when the `dnsBlocking` setting is off (every answer is then "not blocked").
+    public var blockingEnabled: Bool
+    public init(answers: [DNSBlockAnswer], blockingEnabled: Bool = true) {
+        self.answers = answers
+        self.blockingEnabled = blockingEnabled
+    }
+}

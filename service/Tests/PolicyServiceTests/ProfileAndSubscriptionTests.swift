@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// Persisted active profile, network-driven switching and the subscription RPCs.
 final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
@@ -24,7 +25,7 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
     }
     private func snapshot(_ ssid: String? = nil, gateway: String? = nil, satisfied: Bool = true) -> NetworkSnapshot {
         NetworkSnapshot(
-            satisfied: satisfied, interfaceName: "en0", interfaceKind: "wifi", gateway: gateway, ssid: ssid,
+            satisfied: satisfied, interfaceName: "en0", interfaceKind: .wifi, gateway: gateway, ssid: ssid,
             observedAt: Date(timeIntervalSince1970: 1_800_000_000))
     }
 
@@ -36,13 +37,13 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         let initial = try await first.agentDecode(ActiveProfileState.self, agent) { $0.activeProfile(withReply: $1) }
         XCTAssertNil(initial.profileID)
         XCTAssertEqual(initial.source, .startup)
-        let payload = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "work"))
+        let payload = try WireCoding.encoder.encode(ActiveProfileChange(profileID: "work"))
         let state = try await first.agentDecode(ActiveProfileState.self, agent) { $0.setActiveProfile(payload: payload, withReply: $1) }
         XCTAssertEqual(state.profileID, "work")
         XCTAssertEqual(state.source, .manual)
         XCTAssertTrue(state.persisted)
         XCTAssertNotNil(state.changedAt)
-        let unknown = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "ghost"))
+        let unknown = try WireCoding.encoder.encode(ActiveProfileChange(profileID: "ghost"))
         await expectFailure(.invalid("Unknown profile")) { _ = try await first.agentCall(agent) { $0.setActiveProfile(payload: unknown, withReply: $1) } }
         let raw = try Data(contentsOf: first.directory.appendingPathComponent("state.enc"))
         XCTAssertFalse(String(decoding: raw, as: UTF8.self).contains("work"), "the state file is encrypted")
@@ -130,7 +131,7 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(status.matchedProfileID, "home")
         XCTAssertNotNil(status.switchedAt)
         // A hint from the earlier switch can still be in flight after `clear()`, so wait for one that already carries the new state.
-        let announced = await waitUntil {
+        let announced = await recorder.waitFor { recorder in
             recorder.contains(.network) && recorder.contains(.activeProfile) && recorder.received.last?.state?.activeProfileID == "home"
         }
         XCTAssertTrue(announced)
@@ -196,11 +197,11 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         let h = try await ServiceHarness.make(profiles: [work], writers: [me &+ 1])
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent()
-        let payload = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "work"))
+        let payload = try WireCoding.encoder.encode(ActiveProfileChange(profileID: "work"))
         let state = try await h.agentDecode(ActiveProfileState.self, agent) { $0.setActiveProfile(payload: payload, withReply: $1) }
         XCTAssertEqual(state.profileID, "work", "profile switching is allowed by default")
         try await setSettings(h, Data(#"{"schema":1,"settings":{"security":{"allowProfileSwitching":false}}}"#.utf8))
-        let clear = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: nil))
+        let clear = try WireCoding.encoder.encode(ActiveProfileChange(profileID: nil))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: clear, withReply: $1) } }
         await h.shutdown()
     }
@@ -216,32 +217,32 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(none.isEmpty)
         let descriptor = SubscriptionDescriptor(
             id: "ads", url: "https://lists.example.com/ads.txt", kind: .blocklist, groupID: "ads-group", updateIntervalSeconds: 3600)
-        let add = try ConfigurationWire.encoder.encode(descriptor)
+        let add = try WireCoding.encoder.encode(descriptor)
         let added = try await h.agentDecode(SubscriptionInfo.self, agent) { $0.addSubscription(payload: add, withReply: $1) }
         XCTAssertEqual(added.descriptor, descriptor)
         XCTAssertEqual(added.phase, .neverUpdated)
         await expectFailure(.invalid("Duplicate online list id")) { _ = try await h.agentCall(agent) { $0.addSubscription(payload: add, withReply: $1) } }
-        let insecure = try ConfigurationWire.encoder.encode(SubscriptionDescriptor(id: "x", url: "http://lists.example.com/x", kind: .blocklist, groupID: "g"))
+        let insecure = try WireCoding.encoder.encode(SubscriptionDescriptor(id: "x", url: "http://lists.example.com/x", kind: .blocklist, groupID: "g"))
         await expectFailure(.invalid("Online list addresses must use HTTPS")) {
             _ = try await h.agentCall(agent) { $0.addSubscription(payload: insecure, withReply: $1) }
         }
-        let off = try ConfigurationWire.encoder.encode(SubscriptionActivation(id: "ads", active: false))
+        let off = try WireCoding.encoder.encode(SubscriptionActivation(id: "ads", active: false))
         let disabled = try await h.agentDecode(SubscriptionInfo.self, agent) { $0.setSubscriptionActive(payload: off, withReply: $1) }
         XCTAssertEqual(disabled.phase, .disabled)
         XCTAssertFalse(disabled.descriptor.active)
-        let monthly = try ConfigurationWire.encoder.encode(SubscriptionScheduleChange(id: "ads", updateIntervalSeconds: 2_592_000))
+        let monthly = try WireCoding.encoder.encode(SubscriptionScheduleChange(id: "ads", updateIntervalSeconds: 2_592_000))
         let scheduled = try await h.agentDecode(SubscriptionInfo.self, agent) { $0.setSubscriptionSchedule?(payload: monthly, withReply: $1) }
         XCTAssertEqual(scheduled.descriptor.updateIntervalSeconds, 2_592_000)
-        let update = try ConfigurationWire.encoder.encode(SubscriptionUpdateRequest(id: "ads", force: true))
+        let update = try WireCoding.encoder.encode(SubscriptionUpdateRequest(id: "ads", force: true))
         let updated = try await h.agentDecode(SubscriptionUpdateResult.self, agent) { $0.updateSubscription(payload: update, withReply: $1) }
-        XCTAssertEqual(updated.outcome, "updated")
+        XCTAssertEqual(updated.outcome, .updated)
         XCTAssertTrue(updated.applied)
         XCTAssertEqual(updated.info.ruleCount, 3)
         XCTAssertNotNil(updated.info.lastSuccess)
         let calls = await fake.updates
         XCTAssertEqual(calls.map(\.0), ["ads"])
         XCTAssertEqual(calls.map(\.1), [true])
-        let remove = try ConfigurationWire.encoder.encode(SubscriptionRemoval(id: "ads", deleteRules: true))
+        let remove = try WireCoding.encoder.encode(SubscriptionRemoval(id: "ads", deleteRules: true))
         _ = try await h.agentDecode(ConfigurationRevisions.self, agent) { $0.removeSubscription(payload: remove, withReply: $1) }
         let gone = try await h.agentDecode([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }
         XCTAssertTrue(gone.isEmpty)
@@ -253,7 +254,7 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         let h = try await ServiceHarness.make(writers: [me &+ 1], subscriptions: FakeSubscriptions())
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent()
-        let add = try ConfigurationWire.encoder.encode(
+        let add = try WireCoding.encoder.encode(
             SubscriptionDescriptor(id: "ads", url: "https://lists.example.com/ads.txt", kind: .blocklist, groupID: "g"))
         // Reading is open to the pinned agent; writing is not.
         _ = try await h.agentDecode([SubscriptionInfo].self, agent) { $0.subscriptions(withReply: $1) }

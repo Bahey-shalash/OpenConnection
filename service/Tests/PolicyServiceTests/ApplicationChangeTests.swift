@@ -1,16 +1,54 @@
 import XCTest
+import Clocks
+import CryptoKit
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
+import ProcessIdentityTestSupport
 @testable import PolicyService
+import PolicyWire
+import Security
 
-/// Application change protection end to end over real code-pinned XPC: the user's rule reply stores the program's designated
-/// requirement; a rebuilt program at the same path then raises an "application changed" prompt, and the sub-panel actions work.
-final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
+/// Scripted programs for the application-change tests. A build is a `FakeCode` (ad hoc, as the linker signs a local build) with its
+/// own identifier and CDHash; a launch is a token of this user and session that `FakeCodeSigning` answers for. Nothing is compiled,
+/// signed or started, so the tests also run where no toolchain is installed.
+final class ScriptedPrograms: @unchecked Sendable {
+    let signing = FakeCodeSigning()
+    private let lock = NSLock()
+    private var builds: [String: FakeCode] = [:]
+    private var nextPID: Int32 = 99_000
+
+    /// The program `name` at its fixed path, now built from `variant`. Replaces the earlier build at that path.
+    @discardableResult
+    func build(_ name: String, variant: String) -> String {
+        let path = "/private/tmp/oc-scripted-programs/\(name)"
+        var code = FakeCode.adHoc(identifier: "\(name)-\(variant).bin")
+        code.cdHash = Data(SHA256.hash(data: Data((name + variant).utf8)).prefix(20))
+        code.executablePath = path
+        lock.withLock { builds[path] = code }
+        signing.register(disk: code, atPath: path)
+        return path
     }
+
+    /// Starts the current build at `path` and returns the new process's audit token.
+    func launch(_ path: String) throws -> Data {
+        let (code, pid) = lock.withLock { () -> (FakeCode?, Int32) in
+            defer { nextPID += 1 }
+            return (builds[path], nextPID)
+        }
+        let token = try scriptedToken(pid: pid)
+        signing.register(try XCTUnwrap(code, "no build at \(path)"), auditToken: token)
+        return token
+    }
+
+    /// The process ends: its token no longer names running code.
+    func stop(_ token: Data) { signing.failLookup(auditToken: token, with: errSecCSNoSuchCode) }
+}
+
+/// Application change protection end to end over real code-pinned XPC, with scripted programs behind the flows: the user's rule reply
+/// stores the program's designated requirement; a rebuilt program at the same path then raises an "application changed" prompt, and
+/// the sub-panel actions work.
+final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
     private func expectFailure(_ expected: ServiceReplyError, _ body: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line) async {
         do {
             try await body()
@@ -19,9 +57,11 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
             XCTFail("Unexpected \(error)", file: file, line: line)
         }
     }
-    private func makeGuard() async throws -> ApplicationIdentityGuard { ApplicationIdentityGuard(store: try await CodeRequirementStore()) }
+    private func makeGuard(_ programs: ScriptedPrograms) async throws -> ApplicationIdentityGuard {
+        ApplicationIdentityGuard(store: try await CodeRequirementStore(), codeSigning: programs.signing, clock: SystemClock())
+    }
     private func resolve(_ h: ServiceHarness, _ agent: NSXPCConnection, _ token: UUID, _ action: IdentityChangeAction) async throws -> IdentityChangeResult {
-        let payload = try ConfigurationWire.encoder.encode(IdentityChangeReply(token: token, action: action))
+        let payload = try WireCoding.encoder.encode(IdentityChangeReply(token: token, action: action))
         return try await h.agentDecode(IdentityChangeResult.self, agent) { $0.resolveIdentityChange(payload: payload, withReply: $1) }
     }
     private func allowRule(for path: String) -> Rule {
@@ -31,16 +71,16 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
     }
     private func answerWithRule(_ h: ServiceHarness, _ agent: NSXPCConnection, flow: UUID, path: String) async throws -> PromptReplyResult {
         let prompt = try await h.prompts(agent).first { $0.flow.id == flow.uuidString }!
-        let payload = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: allowRule(for: path)))
+        let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: allowRule(for: path)))
         return try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
     }
 
     func testRuleReplyStoresTheRequirementAndARebuiltProgramRaisesTheChangePrompt() async throws {
-        let programs = try ProgramFixture()
-        let path = try programs.build("changing-app", variant: "v1").path
-        let (first, token1) = try programs.launch(URL(fileURLWithPath: path))
-        let guardian = try await makeGuard()
-        let h = try await ServiceHarness.make(identityGuard: guardian)
+        let programs = ScriptedPrograms()
+        let path = programs.build("changing-app", variant: "v1")
+        let token1 = try programs.launch(path)
+        let guardian = try await makeGuard(programs)
+        let h = try await ServiceHarness.make(identityGuard: guardian, codeSigning: programs.signing)
         defer { Task { await h.shutdown() } }
         let provider = h.connectProvider()
         let agent = h.connectAgent()
@@ -70,15 +110,16 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
 
         // 3. The program is rebuilt at the same path (an update, or malware) and started again. The allow rule still matches
         //    by path, but the stored requirement is not satisfied, so the flow goes to the alert instead of being allowed.
-        programs.stop(first)
-        try programs.build("changing-app", variant: "v2")
-        let (second, token2) = try programs.launch(URL(fileURLWithPath: path))
+        programs.stop(token1)
+        programs.build("changing-app", variant: "v2")
+        let token2 = try programs.launch(path)
         // The provider presents the same envelope each time it re-admits a flow, so keep one.
         let envelope = ProviderFlowEnvelope(
             id: UUID(), sourceAppAuditToken: token2, direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.12", remotePort: 443, observedAt: Date())
-        let envelopePayload = try JSONEncoder().encode(envelope)
+        let envelopePayload = try WireCoding.encoder.encode(envelope)
         func present() async throws -> ProviderEvaluation {
-            try JSONDecoder().decode(ProviderEvaluation.self, from: try await h.providerCall(provider) { $0.evaluate(payload: envelopePayload, withReply: $1) })
+            try WireCoding.decoder.decode(
+                ProviderEvaluation.self, from: try await h.providerCall(provider) { $0.evaluate(payload: envelopePayload, withReply: $1) })
         }
         let changed = (id: envelope.id, evaluation: try await present())
         XCTAssertEqual(changed.evaluation.state, .pending, "an Allow rule is not applied silently to a modified program")
@@ -102,7 +143,7 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(subject.acceptable)
 
         // 4. A plain Allow is refused while the change is unresolved; a plain Deny is fine for others, but we resolve instead.
-        let plain = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow))
+        let plain = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow))
         await expectFailure(.invalid("identity-change-pending")) { _ = try await h.agentCall(agent) { $0.respondWithRule(payload: plain, withReply: $1) } }
         await expectFailure(.other("Response rejected")) {
             _ = try await h.agentCall(agent) { $0.respond(token: prompt.token.uuidString, action: "allow", withReply: $1) }
@@ -116,7 +157,7 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotEqual(accepted.records.first?.cdHash, record.cdHash)
         XCTAssertEqual(accepted.records.first?.createdAt, record.createdAt)
         let polled = try await h.providerCall(provider) { $0.poll(flowID: changed.id.uuidString, withReply: $1) }
-        XCTAssertEqual(try JSONDecoder().decode(ProviderEvaluation.self, from: polled).decision?.action, .allow)
+        XCTAssertEqual(try WireCoding.decoder.decode(ProviderEvaluation.self, from: polled).decision?.action, .allow)
         let next = try await h.admit(provider, address: "198.51.100.13", token: token2)
         XCTAssertEqual(next.evaluation.decision?.action, .allow, "the accepted build is the new baseline")
         // A repeated admission of the already-resolved flow does not trip the immutable-flow check.
@@ -124,9 +165,9 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(repeated.decision?.action, .allow)
 
         // 6. Deny Any Connection on the next change: extra-high-priority deny rule for the program, flow denied, later flows denied.
-        programs.stop(second)
-        try programs.build("changing-app", variant: "v3")
-        let (_, token3) = try programs.launch(URL(fileURLWithPath: path))
+        programs.stop(token2)
+        programs.build("changing-app", variant: "v3")
+        let token3 = try programs.launch(path)
         let third = try await h.admit(provider, address: "198.51.100.14", token: token3)
         let prompt3 = try await h.prompts(agent).first { $0.flow.id == third.id.uuidString }!
         let denied = try await resolve(h, agent, prompt3.token, .denyAnyConnection)
@@ -143,19 +184,19 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
     }
 
     func testDisableIdentityCheckForgetsTheRequirementAndFallsBackToTheOrdinaryPrompt() async throws {
-        let programs = try ProgramFixture()
-        let path = try programs.build("unchecked-app", variant: "v1").path
-        let (first, token1) = try programs.launch(URL(fileURLWithPath: path))
-        let h = try await ServiceHarness.make(identityGuard: try await makeGuard())
+        let programs = ScriptedPrograms()
+        let path = programs.build("unchecked-app", variant: "v1")
+        let token1 = try programs.launch(path)
+        let h = try await ServiceHarness.make(identityGuard: try await makeGuard(programs), codeSigning: programs.signing)
         defer { Task { await h.shutdown() } }
         let provider = h.connectProvider()
         let agent = h.connectAgent()
         // Only an "ask" rule would keep asking; use a deny-less setup: the reply stores an allow rule.
         let admitted = try await h.admit(provider, address: "198.51.100.20", token: token1)
         _ = try await answerWithRule(h, agent, flow: admitted.id, path: path)
-        programs.stop(first)
-        try programs.build("unchecked-app", variant: "v2")
-        let (_, token2) = try programs.launch(URL(fileURLWithPath: path))
+        programs.stop(token1)
+        programs.build("unchecked-app", variant: "v2")
+        let token2 = try programs.launch(path)
         let changed = try await h.admit(provider, address: "198.51.100.21", token: token2)
         let prompt = try await h.prompts(agent).first { $0.flow.id == changed.id.uuidString }!
         XCTAssertNotNil(prompt.identityChange)
@@ -169,22 +210,20 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
     }
 
     func testAcceptedModificationThatStillAsksBecomesAnOrdinaryPrompt() async throws {
-        let programs = try ProgramFixture()
-        let path = try programs.build("asking-app", variant: "v1").path
-        let (_, token1) = try programs.launch(URL(fileURLWithPath: path))
-        let guardian = try await makeGuard()
-        let h = try await ServiceHarness.make(identityGuard: guardian)
+        let programs = ScriptedPrograms()
+        let path = programs.build("asking-app", variant: "v1")
+        let token1 = try programs.launch(path)
+        let guardian = try await makeGuard(programs)
+        let h = try await ServiceHarness.make(identityGuard: guardian, codeSigning: programs.signing)
         defer { Task { await h.shutdown() } }
         let provider = h.connectProvider()
         let agent = h.connectAgent()
         // A requirement stored by hand, without any rule: after acceptance the policy has no rule, so the flow still asks.
-        let report = try CodeSignatureChecker().inspect(auditToken: token1)
         let now = Date()
         try await guardian.store.replace(
             CodeRequirementRecord(
                 key: ExecutableKey.key(forPath: path), path: path, requirement: "identifier \"some.other.program\"", identifier: "some.other.program",
                 teamIdentifier: nil, cdHash: nil, signatureKind: .adHoc, createdAt: now, updatedAt: now, acceptedModifications: 0))
-        _ = report
         let flow = try await h.admit(provider, address: "198.51.100.30", token: token1)
         let prompt = try await h.prompts(agent).first { $0.flow.id == flow.id.uuidString }!
         XCTAssertNotNil(prompt.identityChange)
@@ -200,12 +239,12 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
     }
 
     func testOnlyAnAdministratorMayAcceptOrDisableAndAStandardUserMayStillDeny() async throws {
-        let programs = try ProgramFixture()
-        let path = try programs.build("guarded-app", variant: "v1").path
-        let (_, token) = try programs.launch(URL(fileURLWithPath: path))
-        let guardian = try await makeGuard()
+        let programs = ScriptedPrograms()
+        let path = programs.build("guarded-app", variant: "v1")
+        let token = try programs.launch(path)
+        let guardian = try await makeGuard(programs)
         // The connecting user is not in the writer list, so it is a standard user.
-        let h = try await ServiceHarness.make(writers: [geteuid() &+ 1], identityGuard: guardian)
+        let h = try await ServiceHarness.make(writers: [geteuid() &+ 1], identityGuard: guardian, codeSigning: programs.signing)
         defer { Task { await h.shutdown() } }
         let provider = h.connectProvider()
         let agent = h.connectAgent()
@@ -218,7 +257,7 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         let prompt = try await h.prompts(agent).first { $0.flow.id == flow.id.uuidString }!
         await expectFailure(.unauthorized) { _ = try await self.resolve(h, agent, prompt.token, .acceptModification) }
         await expectFailure(.unauthorized) { _ = try await self.resolve(h, agent, prompt.token, .disableIdentityCheck) }
-        let removal = try ConfigurationWire.encoder.encode(CodeRequirementRemoval(key: ExecutableKey.key(forPath: path)))
+        let removal = try WireCoding.encoder.encode(CodeRequirementRemoval(key: ExecutableKey.key(forPath: path)))
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.removeCodeRequirement(payload: removal, withReply: $1) } }
         let denied = try await resolve(h, agent, prompt.token, .denyAnyConnection)
         XCTAssertEqual(denied.decision?.action, .deny)
@@ -242,7 +281,7 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         await expectFailure(.unavailable) { _ = try await self.resolve(h, agent, prompt.token, .denyAnyConnection) }
         var rule = Rule(id: "", action: .allow)
         rule.process = IdentityPattern(path: h.executablePath)
-        let payload = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
+        let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
         let result = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         XCTAssertNil(result.codeRequirementsStored)
     }
@@ -313,7 +352,7 @@ final class ApplicationChangeTests: XCTestCase, @unchecked Sendable {
         for raw in ["unsigned", "adHoc", "apple", "developer", "otherAnchor", "invalid", "unknown"] {
             let head = #"{"key":"k","path":"/p","requirement":"cdhash H\"00\"","signatureKind":""#
             let json = head + raw + #"","createdAt":"2027-01-15T08:00:00Z","updatedAt":"2027-01-15T08:00:00Z","acceptedModifications":0}"#
-            let record = try ConfigurationWire.decoder.decode(CodeRequirementRecord.self, from: Data(json.utf8))
+            let record = try WireCoding.decoder.decode(CodeRequirementRecord.self, from: Data(json.utf8))
             XCTAssertEqual(record.signatureKind.rawValue, raw)
         }
     }

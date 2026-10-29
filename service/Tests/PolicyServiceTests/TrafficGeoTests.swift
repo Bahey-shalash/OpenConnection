@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 private struct FakeGeo: GeoLocationProviding {
     var places: [String: TrafficLocation]
@@ -19,7 +20,7 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
     private func decision(_ id: String, user: UInt32? = nil, address: String, action: Action = .allow, at: Date) -> DecisionEvent {
         var flow = Flow(
             id: id, process: ProcessIdentity(path: "/usr/bin/curl"), userID: user ?? me, direction: .outgoing, transport: .tcp, remoteAddress: address,
-            remotePort: 443)
+            remotePort: 443, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.loginSessionID = "s"
         return DecisionEvent(
             flow: flow, decision: ServiceDecision(flowID: id, action: action, ruleID: nil, reason: "t", hideFromMonitor: false), source: .policy, at: at)
@@ -46,7 +47,7 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
     {
         var query = TrafficGeoSummaryQuery()
         change(&query)
-        let payload = try ConfigurationWire.encoder.encode(query)
+        let payload = try WireCoding.encoder.encode(query)
         return try await h.agentDecode(TrafficGeoSummary.self, connection) { proxy, done in proxy.trafficGeoSummary?(payload: payload, withReply: done) }
     }
 
@@ -69,7 +70,8 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "lan", action: .deny, destination: Destination(.localNetwork))]))
         for address in local + remote {
             let flow = Flow(
-                id: address, process: ProcessIdentity(path: "/usr/bin/curl"), userID: 501, direction: .outgoing, transport: .udp, remoteAddress: address)
+                id: address, process: ProcessIdentity(path: "/usr/bin/curl"), userID: 501, direction: .outgoing, transport: .udp, remoteAddress: address,
+                timestamp: Date(timeIntervalSince1970: 1_800_000_000))
             XCTAssertEqual(engine.evaluate(flow).ruleID == "lan", LocalAddress.isLocal(address), address)
         }
     }
@@ -80,7 +82,7 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         await seed(h)
         let agent = h.connectAgent()
         let rows = try await h.agentDecode([TrafficConnectionRow].self, agent) {
-            $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
+            $0.trafficConnections(payload: (try? WireCoding.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
         }
         func location(_ address: String) -> TrafficLocation? { rows.first { $0.remoteAddress == address }?.location }
         XCTAssertEqual(location("198.51.100.1"), zurich)
@@ -93,7 +95,7 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         let bare = try await ServiceHarness.make()
         await seed(bare)
         let rows2 = try await bare.agentDecode([TrafficConnectionRow].self, bare.connectAgent()) {
-            $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
+            $0.trafficConnections(payload: (try? WireCoding.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
         }
         XCTAssertEqual(rows2.first { $0.remoteAddress == "192.168.1.20" }?.location, .local)
         XCTAssertNil(rows2.first { $0.remoteAddress == "198.51.100.1" }?.location)
@@ -137,7 +139,7 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(ch.location, TrafficLocation(kind: .located, countryCode: "CH", continentCode: "EU"), "a country group carries no city or coordinates")
 
         // filters and limits
-        let denied = try await summary(h, agent) { $0.outcome = "denied" }
+        let denied = try await summary(h, agent) { $0.outcome = .denied }
         XCTAssertEqual(denied.groups.map(\.key), ["CH|Bern|Bern"])
         let active = try await summary(h, agent) {
             $0.activeOnly = true

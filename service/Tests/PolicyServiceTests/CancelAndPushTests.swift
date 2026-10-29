@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 /// Cancel for prompts of ended processes, and the change push, over real code-pinned anonymous XPC.
 final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
@@ -15,7 +16,7 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         }
     }
     private func cancel(_ h: ServiceHarness, _ agent: NSXPCConnection, _ token: UUID, others: Bool = false) async throws -> PromptCancelResult {
-        let payload = try ConfigurationWire.encoder.encode(PromptCancelRequest(token: token, includeOtherTerminatedOfSameExecutable: others))
+        let payload = try WireCoding.encoder.encode(PromptCancelRequest(token: token, includeOtherTerminatedOfSameExecutable: others))
         return try await h.agentDecode(PromptCancelResult.self, agent) { $0.cancelPrompt(payload: payload, withReply: $1) }
     }
 
@@ -90,15 +91,16 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         _ = try await h.agentCall(connection) { $0.subscribeToChanges(withReply: $1) }
         let found = await h.coordinator.refreshProcessLiveness()
         XCTAssertEqual(found, 1)
-        let announced = await waitUntil { recorder.contains(.prompts) }
+        let announced = await recorder.waitFor { $0.contains(.prompts) }
         XCTAssertTrue(announced)
         let again = await h.coordinator.refreshProcessLiveness()
         XCTAssertEqual(again, 0, "an ended process is reported once")
         await h.shutdown()
     }
 
+    /// End to end on the live code-signing adapter: this process, and a child that has really exited.
     func testAuditTokenLivenessSeesOwnProcessAndAnEndedOne() throws {
-        let checker = AuditTokenLiveness()
+        let checker = AuditTokenLiveness(codeSigning: SecurityCodeSigning.shared)
         let own = try AuditProcessIdentity.currentProcessAuditToken()
         XCTAssertEqual(checker.isAlive(instanceID: "audit-token:" + own.base64EncodedString()), true)
         // A child that has exited: same token layout, its pid and pid version. The kernel no longer resolves it.
@@ -140,40 +142,40 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(h.changes.subscriberCount, 1)
 
         // Configuration.
-        var change = try ConfigurationWire.encoder.encode(
+        var change = try WireCoding.encoder.encode(
             ConfigurationChange(expectedRevision: 1, operations: [.upsertRule(Rule(id: "r1", action: .allow, destination: Destination(.ip, "192.0.2.7")))]))
         _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) }
-        var seen = await waitUntil { recorder.contains(.configuration) }
+        var seen = await recorder.waitFor { $0.contains(.configuration) }
         XCTAssertTrue(seen)
         XCTAssertEqual(recorder.received.last?.state?.revisions.revision, 2)
         // Settings.
         recorder.clear()
-        let settings = try ConfigurationWire.encoder.encode(SettingsChange(expectedRevision: 0, data: Data(#"{"x":1}"#.utf8)))
+        let settings = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data(#"{"x":1}"#.utf8)))
         _ = try await h.agentCall(agent) { $0.updateSettings(payload: settings, withReply: $1) }
-        seen = await waitUntil { recorder.contains(.settings) }
+        seen = await recorder.waitFor { $0.contains(.settings) }
         XCTAssertTrue(seen)
         XCTAssertEqual(recorder.received.last?.state?.revisions.settingsRevision, 1)
         // Active profile.
         recorder.clear()
-        let switchProfile = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "work"))
+        let switchProfile = try WireCoding.encoder.encode(ActiveProfileChange(profileID: "work"))
         _ = try await h.agentCall(plain) { $0.setActiveProfile(payload: switchProfile, withReply: $1) }  // done by another connection
-        seen = await waitUntil { recorder.contains(.activeProfile) }
+        seen = await recorder.waitFor { $0.contains(.activeProfile) }
         XCTAssertTrue(seen)
         XCTAssertEqual(recorder.received.last?.state?.activeProfileID, "work")
         // A prompt appears and is answered: the count in the pushed state follows.
         recorder.clear()
-        change = try ConfigurationWire.encoder.encode(
+        change = try WireCoding.encoder.encode(
             ConfigurationChange(expectedRevision: 2, operations: [.setOperationMode(.interactive), .setActiveProfile(nil)]))
         _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) }
         let provider = h.connectProvider()
         let flow = try await h.admit(provider, address: "198.51.100.77")
         XCTAssertEqual(flow.evaluation.state, .pending)
-        seen = await waitUntil { recorder.received.contains { $0.kinds.contains(.prompts) && $0.state?.pendingPromptCount == 1 } }
+        seen = await recorder.waitFor { $0.received.contains { $0.kinds.contains(.prompts) && $0.state?.pendingPromptCount == 1 } }
         XCTAssertTrue(seen)
         recorder.clear()
         let prompt = try await h.prompts(agent).first!
         _ = try await h.agentCall(agent) { $0.respond(token: prompt.token.uuidString, action: "allow", withReply: $1) }
-        seen = await waitUntil { recorder.received.contains { $0.kinds.contains(.prompts) && $0.state?.pendingPromptCount == 0 } }
+        seen = await recorder.waitFor { $0.received.contains { $0.kinds.contains(.prompts) && $0.state?.pendingPromptCount == 0 } }
         XCTAssertTrue(seen)
         // Sequence numbers only go up.
         let numbers = recorder.received.map(\.sequence)
@@ -184,7 +186,7 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         recorder.clear()
         for _ in 0..<50 { h.changes.publish(.configuration) }
         await h.changes.flush()
-        let burst = await waitUntil { recorder.contains(.configuration) }
+        let burst = await recorder.waitFor { $0.contains(.configuration) }
         XCTAssertTrue(burst)
         XCTAssertLessThan(recorder.received.count, 50)
         // Unsubscribing stops the pushes.
@@ -194,13 +196,13 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         recorder.clear()
         h.changes.publish(.settings)
         await h.changes.flush()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await h.barrier(agent)
         XCTAssertTrue(recorder.received.isEmpty)
         // A dropped connection is forgotten.
         _ = try await h.agentCall(agent) { $0.subscribeToChanges(withReply: $1) }
         XCTAssertEqual(h.changes.subscriberCount, 1)
         agent.invalidate()
-        let gone = await waitUntil { h.changes.subscriberCount == 0 }
+        let gone = await waitForTeardown { h.changes.subscriberCount == 0 }
         XCTAssertTrue(gone)
         await h.shutdown()
     }

@@ -2,6 +2,7 @@ import XCTest
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
     /// Fixture token in audit_token_t word order (auid, euid, egid, ruid, rgid, pid, asid, pidversion).
@@ -24,6 +25,10 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
         ]
         if let path { json["executablePath"] = path }
         return try JSONDecoder().decode(ResolvedProcessIdentity.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+    /// The live identity resolver with a scripted responsibility lookup.
+    func resolve(_ input: AuditFlowInput, lookup: @escaping ResponsibleAttribution.Lookup) throws -> ResolvedFlow {
+        try TrustedFlowResolver(identity: ProcessIdentityResolver.live, responsible: ResponsibleAttribution(lookup: lookup)).resolve(input)
     }
     let webKit = "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
     let safari = "/Applications/Safari.app/Contents/MacOS/Safari"
@@ -48,8 +53,8 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
         let app = try identity(appToken, safari)
         let input = AuditFlowInput(
             id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
-            remotePort: 443)
-        let result = try TrustedFlowResolver.resolve(input, responsibleLookup: { $0 == real ? app : nil })
+            remotePort: 443, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
+        let result = try resolve(input, lookup: { $0 == real ? app : nil })
         XCTAssertEqual(result.flow.process.path, safari)
         XCTAssertEqual(result.flow.process.instanceID, app.subject.instanceID)
         XCTAssertEqual(result.flow.helper?.path, owner.executablePath)
@@ -66,8 +71,10 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
     func testViaRuleSemanticsAfterPromotion() throws {
         let real = try AuditProcessIdentity.currentProcessAuditToken()
         let app = try identity(token(pid: 4242), safari)
-        let input = AuditFlowInput(id: "f", sourceAppAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7", remotePort: 443)
-        let flow = try TrustedFlowResolver.resolve(input, responsibleLookup: { _ in app }).flow
+        let input = AuditFlowInput(
+            id: "f", sourceAppAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7", remotePort: 443,
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
+        let flow = try resolve(input, lookup: { _ in app }).flow
         XCTAssertNotNil(flow.helper)
         XCTAssertNotEqual(flow.process.path, flow.helper?.path)
     }
@@ -75,14 +82,15 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
     func testNoResponsibleOrRejectedResponsibleKeepsFlowUnchanged() throws {
         let real = try AuditProcessIdentity.currentProcessAuditToken()
         let input = AuditFlowInput(
-            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
-        let plain = try TrustedFlowResolver.resolve(input, responsibleLookup: { _ in nil })
+            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
+        let plain = try resolve(input, lookup: { _ in nil })
         XCTAssertNil(plain.flow.helper)
         XCTAssertNil(plain.helperEvidence)
         let samePath = try identity(token(pid: 9), plain.flow.process.path)
-        XCTAssertNil(try TrustedFlowResolver.resolve(input, responsibleLookup: { _ in samePath }).flow.helper)
+        XCTAssertNil(try resolve(input, lookup: { _ in samePath }).flow.helper)
         let noPath = try identity(token(pid: 9), nil)
-        let result = try TrustedFlowResolver.resolve(input, responsibleLookup: { _ in noPath })
+        let result = try resolve(input, lookup: { _ in noPath })
         XCTAssertNil(result.flow.helper)
         XCTAssertEqual(result.flow.process.path, plain.flow.process.path)
     }
@@ -94,10 +102,11 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
             other != real
         else { throw XCTSkip("no distinct resolvable token") }
         let input = AuditFlowInput(
-            id: "f", sourceAppAuditToken: other, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
-        let result = try TrustedFlowResolver.resolve(
+            id: "f", sourceAppAuditToken: other, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
+        let result = try resolve(
             input,
-            responsibleLookup: { _ in
+            lookup: { _ in
                 XCTFail("must not be consulted")
                 return nil
             })
@@ -106,12 +115,12 @@ final class ResponsibleAttributionTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(result.flow.helper?.instanceID, result.helperEvidence?.subject.instanceID)
     }
 
+    /// End to end on the live adapters: the kernel's responsibility record for this test process, whatever runs it.
     func testLiveResolveNeverCrashesAndKeepsInvariants() throws {
-        ResponsibleAttribution.setLookupForTesting(nil)
-        defer { ResponsibleAttribution.setLookupForTesting { _ in nil } }
         let real = try AuditProcessIdentity.currentProcessAuditToken()
         let input = AuditFlowInput(
-            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7")
+            id: "f", sourceAppAuditToken: real, sourceProcessAuditToken: real, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         let result = try TrustedFlowResolver.resolve(input)
         XCTAssertEqual(result.flow.userID, getuid())
         if let helper = result.flow.helper {

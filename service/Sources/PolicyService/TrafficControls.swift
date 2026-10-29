@@ -1,7 +1,9 @@
+import Clocks
 import Foundation
 import Darwin
 import PolicyCore
 import ProcessIdentityBoundary
+import PolicyWire
 
 // LuLu-style switches the coordinator applies around the rule engine (28 October 2026). Original design:
 // - "Allow Apple programs" (`settings.general.allowApplePrograms`, default on) lets a flow no rule matched through when the program is Apple's.
@@ -39,13 +41,10 @@ public final class AuditTokenAppleVerifier: ApplePlatformVerifying, @unchecked S
     private let checker: CodeSignatureChecker
     private let timeToLive: TimeInterval
     private let capacity: Int
-    private let clock: @Sendable () -> Date
+    private let clock: any WallClock
     private let lock = NSLock()
     private var answers: [String: (value: Bool, at: Date)] = [:]
-    public init(
-        checker: CodeSignatureChecker = CodeSignatureChecker(), timeToLive: TimeInterval = 60, capacity: Int = 2048,
-        clock: @escaping @Sendable () -> Date = { Date() }
-    ) {
+    public init(checker: CodeSignatureChecker, timeToLive: TimeInterval = 60, capacity: Int = 2048, clock: any WallClock) {
         self.checker = checker
         self.timeToLive = timeToLive
         self.capacity = max(1, capacity)
@@ -53,7 +52,7 @@ public final class AuditTokenAppleVerifier: ApplePlatformVerifying, @unchecked S
     }
     public func isAppleProgram(instanceID: String) -> Bool {
         guard let token = InstanceToken.data(instanceID) else { return false }
-        let now = clock()
+        let now = clock.now()
         lock.lock()
         if let hit = answers[instanceID], now.timeIntervalSince(hit.at) < timeToLive {
             lock.unlock()
@@ -159,17 +158,6 @@ public struct BlockAllExemptions: Equatable, Sendable {
 
 // MARK: Process ancestry
 
-/// One parent process of a prompt's socket owner.
-public struct ProcessAncestor: Codable, Equatable, Sendable {
-    public var pid: Int32
-    /// Executable path from the kernel (`proc_pidpath`); nil when the kernel would not say.
-    public var path: String?
-    public init(pid: Int32, path: String?) {
-        self.pid = pid
-        self.path = path
-    }
-}
-
 public protocol ProcessAncestryProviding: Sendable {
     /// The parents of the process instance, nearest first, at most `KernelProcessAncestry.maximumLevels`, ending at launchd (pid 1) when it is
     /// reached. nil when the chain cannot be established.
@@ -182,10 +170,11 @@ public struct KernelProcessAncestry: ProcessAncestryProviding {
     public static let maximumLevels = 8
     private let lookup: @Sendable (Int32) -> ProcessAncestryClassifier.Entry?
     private let isCurrent: @Sendable (String) -> Bool
-    public init(
-        lookup: @escaping @Sendable (Int32) -> ProcessAncestryClassifier.Entry? = ProcessAncestryClassifier.systemLookup,
-        isCurrent: @escaping @Sendable (String) -> Bool = { AuditTokenLiveness().isAlive(instanceID: $0) != false }
-    ) {
+    /// The kernel's parent pids, with `liveness` telling whether the starting process is still the instance its token names.
+    public init(liveness: any ProcessLivenessChecking) {
+        self.init(lookup: ProcessAncestryClassifier.systemLookup, isCurrent: { liveness.isAlive(instanceID: $0) != false })
+    }
+    public init(lookup: @escaping @Sendable (Int32) -> ProcessAncestryClassifier.Entry?, isCurrent: @escaping @Sendable (String) -> Bool) {
         self.lookup = lookup
         self.isCurrent = isCurrent
     }

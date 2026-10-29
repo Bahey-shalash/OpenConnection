@@ -4,6 +4,7 @@ import CryptoKit
 import PolicyCore
 import TrafficStats
 @testable import PolicyService
+import PolicyWire
 
 /// "App via helper": the responsible app stays the counter key, the helper that opened the socket rides along as `via`.
 final class TrafficViaTests: XCTestCase, @unchecked Sendable {
@@ -16,7 +17,7 @@ final class TrafficViaTests: XCTestCase, @unchecked Sendable {
     private func event(_ clock: MutableClock, id: String, user: UInt32 = 501, helper: String?) -> DecisionEvent {
         var flow = Flow(
             id: id, process: ProcessIdentity(path: app), userID: user, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1", remotePort: 22,
-            verifiedHostnames: nil)
+            verifiedHostnames: nil, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.loginSessionID = "s"
         flow.helper = helper.map { ProcessIdentity(path: $0) }
         return DecisionEvent(
@@ -63,14 +64,14 @@ final class TrafficViaTests: XCTestCase, @unchecked Sendable {
 
     func testRowWireFormatIsCompatibleInBothDirections() throws {
         var row = TrafficConnectionRow(
-            connectionID: "c", process: app, host: nil, domain: nil, remoteAddress: nil, remotePort: 22, ruleID: nil, outcome: "allowed",
+            connectionID: "c", process: app, host: nil, domain: nil, remoteAddress: nil, remotePort: 22, ruleID: nil, outcome: .allowed,
             firstSeen: 1, lastSeen: 2, closedAt: nil, bytesIn: 0, bytesOut: 0)
         XCTAssertNil(row.via)
-        let direct = try JSONEncoder().encode(row)
+        let direct = try WireCoding.encoder.encode(row)
         XCTAssertFalse(String(decoding: direct, as: UTF8.self).contains("via"), "absent when there is no helper, so old peers see the old shape")
         row.via = ssh
-        XCTAssertEqual(try JSONDecoder().decode(TrafficConnectionRow.self, from: JSONEncoder().encode(row)), row)
+        XCTAssertEqual(try WireCoding.decoder.decode(TrafficConnectionRow.self, from: WireCoding.encoder.encode(row)), row)
         // A row from an older service has no `via` key.
-        XCTAssertNil(try JSONDecoder().decode(TrafficConnectionRow.self, from: direct).via)
+        XCTAssertNil(try WireCoding.decoder.decode(TrafficConnectionRow.self, from: direct).via)
     }
 }

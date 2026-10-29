@@ -184,9 +184,10 @@ public struct DNSBlockMatcher: Sendable {
     /// - Parameter name: the queried name without trailing dot (a trailing dot is significant, as in the engine).
     /// - Parameter process: the process behind the query, resolved by the trusted adapter; nil when unknown, so rules naming a process do not apply.
     /// - Parameter userID: the effective user of the query; nil when unknown, so user-restricted rules do not apply.
-    /// - Parameter now, bootID, loginSessionID: the facts lifetimes are checked against, as for a flow.
+    /// - Parameter now, bootID, loginSessionID: the facts lifetimes are checked against, as for a flow. `now` is the caller's clock (the
+    ///   service's); there is no default, so a lifetime is never judged on a wall clock nobody chose.
     public func decision(
-        name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date = Date(), bootID: String? = nil, loginSessionID: String? = nil
+        name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date, bootID: String? = nil, loginSessionID: String? = nil
     ) -> DNSBlockDecision? {
         guard !isEmpty else { return nil }
         let normalized = HostnameNormalizer.aceName(name, trailingDot: trailingDot) ?? name.lowercased()

@@ -149,7 +149,7 @@ public struct LSBackupExportOptions: Sendable {
     /// Throw `LSBackupError.lossy` instead of returning a report that contains lost information.
     public var failOnLoss: Bool
     public init(
-        exportDate: Date = Date(), includeCloneExtensions: Bool = false, factoryRuleSetVersion: Int = 0, defaultProfileID: String? = nil,
+        exportDate: Date, includeCloneExtensions: Bool = false, factoryRuleSetVersion: Int = 0, defaultProfileID: String? = nil,
         additionalUserIDs: [UInt32] = [], globalDefaults: [String: JSONValue] = [:], failOnLoss: Bool = false
     ) {
         self.exportDate = exportDate
@@ -170,7 +170,7 @@ public struct LSBackupImportOptions: Sendable {
     public var now: Date
     /// Throw `LSBackupError.lossy` instead of returning a report that contains lost information.
     public var failOnLoss: Bool
-    public init(userMapping: [UInt32: UInt32]? = nil, now: Date = Date(), failOnLoss: Bool = false) {
+    public init(userMapping: [UInt32: UInt32]? = nil, now: Date, failOnLoss: Bool = false) {
         self.userMapping = userMapping
         self.now = now
         self.failOnLoss = failOnLoss
@@ -230,12 +230,12 @@ public enum LSBackup {
     }
 
     /// Reads a backup and maps it to the clone's model. The report merges the reader's and the mapper's findings.
-    public static func `import`(_ data: Data, options: LSBackupImportOptions = LSBackupImportOptions()) throws -> LSBackupImportResult {
+    public static func `import`(_ data: Data, options: LSBackupImportOptions) throws -> LSBackupImportResult {
         let (document, readReport) = try decode(data)
         return try map(document, readerReport: readReport, options: options)
     }
 
-    public static func map(_ document: LSBackupDocument, readerReport: LSBackupReport? = nil, options: LSBackupImportOptions = LSBackupImportOptions()) throws
+    public static func map(_ document: LSBackupDocument, readerReport: LSBackupReport? = nil, options: LSBackupImportOptions) throws
         -> LSBackupImportResult
     {
         var importer = LSBackupImporter(document: document, options: options)
@@ -248,7 +248,7 @@ public enum LSBackup {
     }
 
     /// Maps the clone's model to a backup document and serialises it (pretty printed, sorted keys, unescaped slashes, ISO 8601 dates).
-    public static func export(_ configuration: Configuration, options: LSBackupExportOptions = LSBackupExportOptions()) throws -> LSBackupExportResult {
+    public static func export(_ configuration: Configuration, options: LSBackupExportOptions) throws -> LSBackupExportResult {
         var exporter = LSBackupExporter(configuration: configuration, options: options)
         let (document, report) = try exporter.run()
         if options.failOnLoss, report.hasLoss { throw LSBackupError.lossy(report.lossFindings) }

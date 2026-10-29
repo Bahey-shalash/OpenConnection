@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 @testable import PolicyService
+import PolicyWire
 
 /// How a client's origin is decided from its process and its parents.
 final class ProcessAncestryClassifierTests: XCTestCase {

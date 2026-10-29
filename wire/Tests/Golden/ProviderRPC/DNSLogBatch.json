@@ -1,0 +1,1 @@
+{"entries":[{"answerSummary":"::","appAuditToken":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","channel":"tcp","groupID":"group-1","latencyMilliseconds":0.5,"name":"tracker.example","outcome":"blocked","queryType":"AAAA","resolverRole":"none","responseCode":0,"route":"profile","ruleID":"rule-1","time":"2027-01-15T08:00:00Z","usedSecondary":false}],"version":2}

@@ -16,7 +16,7 @@ final class DNSBlockMatcherTests: XCTestCase {
     func allow(_ id: String, _ kind: DestinationKind, _ value: String) -> Rule { Rule(id: id, action: .allow, destination: Destination(kind, value)) }
     func matcher(_ rules: [Rule], groups: [RuleGroup] = []) throws -> DNSBlockMatcher { try DNSBlockMatcher(policy: Policy(rules: rules, groups: groups)) }
     func blocked(_ matcher: DNSBlockMatcher, _ name: String, _ process: ProcessIdentity? = DNSBlockMatcherTests.safari) -> String? {
-        matcher.decision(name: name, process: process)?.ruleID
+        matcher.decision(name: name, process: process, now: Date())?.ruleID
     }
 
     func testDomainRuleMatchesItselfAndSubdomainsOnLabelBoundary() throws {
@@ -60,7 +60,7 @@ final class DNSBlockMatcherTests: XCTestCase {
     }
     func testReportsGroup() throws {
         let m = try matcher([deny("e1", .domain, "telemetry.example", group: "list")], groups: [RuleGroup(id: "list", isBlocklist: true)])
-        XCTAssertEqual(m.decision(name: "a.telemetry.example", process: nil), DNSBlockDecision(ruleID: "e1", groupID: "list"))
+        XCTAssertEqual(m.decision(name: "a.telemetry.example", process: nil, now: Date()), DNSBlockDecision(ruleID: "e1", groupID: "list"))
     }
 
     // MARK: disabled entries and groups
@@ -92,7 +92,7 @@ final class DNSBlockMatcherTests: XCTestCase {
         disabled.enabled = false
         XCTAssertNil(blocked(try matcher([disabled]), "y.test"))
         let policy = Policy(rules: [deny("c", .domain, "z.test")], filterEnabled: false)
-        XCTAssertNil(try DNSBlockMatcher(policy: policy).decision(name: "z.test", process: nil))
+        XCTAssertNil(try DNSBlockMatcher(policy: policy).decision(name: "z.test", process: nil, now: Date()))
     }
     func testGroupDisabledInActiveProfileDoesNotBlock() throws {
         var group = RuleGroup(id: "telemetry", isBlocklist: true)
@@ -100,9 +100,11 @@ final class DNSBlockMatcherTests: XCTestCase {
         let configuration = Configuration(
             policy: Policy(rules: [deny("t", .domain, "telemetry.example", group: "telemetry")], groups: [group]),
             profiles: [Profile(id: "work", name: "Work"), Profile(id: "home", name: "Home")])
-        XCTAssertNil(try DNSBlockMatcher(policy: configuration.policy(forProfile: "work")).decision(name: "telemetry.example", process: nil))
-        XCTAssertEqual(try DNSBlockMatcher(policy: configuration.policy(forProfile: "home")).decision(name: "telemetry.example", process: nil)?.ruleID, "t")
-        XCTAssertEqual(try DNSBlockMatcher(policy: configuration.policy(forProfile: nil)).decision(name: "telemetry.example", process: nil)?.ruleID, "t")
+        XCTAssertNil(try DNSBlockMatcher(policy: configuration.policy(forProfile: "work")).decision(name: "telemetry.example", process: nil, now: Date()))
+        XCTAssertEqual(
+            try DNSBlockMatcher(policy: configuration.policy(forProfile: "home")).decision(name: "telemetry.example", process: nil, now: Date())?.ruleID, "t")
+        XCTAssertEqual(
+            try DNSBlockMatcher(policy: configuration.policy(forProfile: nil)).decision(name: "telemetry.example", process: nil, now: Date())?.ruleID, "t")
     }
     func testInvalidPolicyThrowsLikeTheEngine() {
         XCTAssertThrowsError(try matcher([deny("a", .domain, "x.test"), deny("a", .domain, "y.test")]))
@@ -200,9 +202,9 @@ final class DNSBlockMatcherTests: XCTestCase {
         var rule = deny("u", .domain, "u.test")
         rule.userID = 501
         let m = try matcher([rule])
-        XCTAssertEqual(m.decision(name: "u.test", process: nil, userID: 501)?.ruleID, "u")
-        XCTAssertNil(m.decision(name: "u.test", process: nil, userID: 502))
-        XCTAssertNil(m.decision(name: "u.test", process: nil))
+        XCTAssertEqual(m.decision(name: "u.test", process: nil, userID: 501, now: Date())?.ruleID, "u")
+        XCTAssertNil(m.decision(name: "u.test", process: nil, userID: 502, now: Date()))
+        XCTAssertNil(m.decision(name: "u.test", process: nil, now: Date()))
     }
     func testLifetimes() throws {
         var dated = deny("dated", .domain, "d.test")
@@ -216,13 +218,13 @@ final class DNSBlockMatcherTests: XCTestCase {
         let m = try matcher([dated, once, quit, restart])
         XCTAssertEqual(m.decision(name: "d.test", process: nil, now: Date(timeIntervalSince1970: 100))?.ruleID, "dated")
         XCTAssertNil(m.decision(name: "d.test", process: nil, now: Date(timeIntervalSince1970: 101)))
-        XCTAssertNil(m.decision(name: "o.test", process: nil))
+        XCTAssertNil(m.decision(name: "o.test", process: nil, now: Date()))
         XCTAssertEqual(blocked(m, "q.test", Self.safari), "quit")
         XCTAssertNil(blocked(m, "q.test", Self.curl))
         XCTAssertNil(blocked(m, "q.test", nil))
-        XCTAssertEqual(m.decision(name: "r.test", process: nil, bootID: "boot:1")?.ruleID, "restart")
-        XCTAssertNil(m.decision(name: "r.test", process: nil, bootID: "boot:2"))
-        XCTAssertNil(m.decision(name: "r.test", process: nil))
+        XCTAssertEqual(m.decision(name: "r.test", process: nil, now: Date(), bootID: "boot:1")?.ruleID, "restart")
+        XCTAssertNil(m.decision(name: "r.test", process: nil, now: Date(), bootID: "boot:2"))
+        XCTAssertNil(m.decision(name: "r.test", process: nil, now: Date()))
     }
     func testLargeListLookupAndSuffixHelper() throws {
         let rules = (0..<20_000).map { deny("r\($0)", .domain, "d\($0).example") }

@@ -1,0 +1,1 @@
+{"action":"deny","rememberIdentity":false,"rule":{"action":"deny","destination":{"kind":"domain","value":"tracker.example"},"id":"rule-1","lifetime":{"deadline":"2027-01-15T08:00:00Z","kind":"untilDate"},"notes":"Golden rule","priority":1},"token":"00000000-0000-4000-8000-000000000001","version":2}

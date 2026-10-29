@@ -1,7 +1,10 @@
 import XCTest
+import ProcessIdentityTestSupport
+import PortsTestSupport
 import Foundation
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// The coordinator's four verdict assembly paths (`evaluate`, `setControls`, `replacePolicy(.reevaluate)`, `resolveIdentityPrompt`)
 /// run over the same inputs, with today's answers pinned (SRP-SVC-02), plus the service's own deny reasons and the order of the overlays.
@@ -27,9 +30,9 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
     func coordinator(_ policy: Policy, _ controls: TrafficControls, maximumPending: Int = 256, recorder: DecisionRecorder? = nil) async throws
         -> PolicyCoordinator
     {
-        let guardian = ApplicationIdentityGuard(store: try await CodeRequirementStore())
+        let guardian = ApplicationIdentityGuard(store: try await CodeRequirementStore(), codeSigning: FakeCodeSigning(), clock: ManualClock(now: now))
         let service = try PolicyCoordinator(
-            policy: policy, maximumPending: maximumPending, clock: { [now] in now }, observer: recorder, identityGuard: guardian,
+            policy: policy, maximumPending: maximumPending, clock: ManualClock(now: now), observer: recorder, identityGuard: guardian,
             appleVerifier: ScriptedApple([appleID]), ancestry: ScriptedAncestry(chains: [:]), blockAllExemptions: exemptions)
         await service.setControls(controls)
         return service

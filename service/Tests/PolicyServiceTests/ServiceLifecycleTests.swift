@@ -1,9 +1,11 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
 import ConnectionHistory
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     func testOperationGateWaitsForAdmittedWorkAndRejectsAfterClose() async {
@@ -26,7 +28,10 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     func testProviderCloseDrainsReportsAndIsIdempotent() async throws {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .silentAllow))
         let history = try ConnectionHistoryStore()
-        let session = ProviderSession(coordinator: coordinator, history: history)
+        let session = ProviderSession(
+            coordinator: coordinator, history: history, flowResolver: .ownProcess,
+            processResolver: AuditDNSProcessResolver(identity: ProcessIdentityResolver.live, clock: SystemClock()),
+            queryIdentity: TrustedDNSQueryIdentityResolver(resolver: .ownProcess, clock: SystemClock()))
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let owner = try AuditProcessIdentity.inspectToken(token)
         let id = UUID()
@@ -59,7 +64,7 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     func testListenerStopRejectsLaterDirectAdmissionWithoutActivation() async throws {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []))
         let pin = try PeerCodePin.developer(team: "A1B2C3D4E5", bundleIdentifier: "local.openconnection.provider")
-        let provider = AuthenticatedProviderListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
+        let provider = AuthenticatedProviderListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, flowResolver: .ownProcess)
         let agent = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
         await provider.stop()
         await agent.stop()

@@ -1,7 +1,9 @@
 import XCTest
+import PortsTestSupport
 import Foundation
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// Revisions, serialization and the authorization matrix of `ConfigurationService`, called directly with a `ConfigurationActor`
 /// (what `AgentEndpoint` passes for a pinned connection).
@@ -34,7 +36,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         let stored = try await store.load()
         let loaded = try XCTUnwrap(stored)
         let coordinator = try PolicyCoordinator(
-            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil), clock: { [now] in now },
+            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil), clock: ManualClock(now: now),
             observer: observer, appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
         let service = try await ConfigurationService(
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, stateStore: state)

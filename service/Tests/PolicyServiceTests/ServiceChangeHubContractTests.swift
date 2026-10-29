@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 @testable import PolicyService
+import PolicyWire
 
 /// Coalescing and ordering of change notifications.
 final class ServiceChangeHubContractTests: XCTestCase {
@@ -16,10 +17,10 @@ final class ServiceChangeHubContractTests: XCTestCase {
         let bob = AgentPrincipal(userID: 502, sessionID: "audit-session:2")
         let bobs = LockedBox<[ChangeNotification]>([])
         hub.subscribe(principal: alice) { data in
-            if let value = try? ConfigurationWire.decoder.decode(ChangeNotification.self, from: data) { received.mutate { $0.append(value) } }
+            if let value = try? WireCoding.decoder.decode(ChangeNotification.self, from: data) { received.mutate { $0.append(value) } }
         }
         hub.subscribe(principal: bob) { data in
-            if let value = try? ConfigurationWire.decoder.decode(ChangeNotification.self, from: data) { bobs.mutate { $0.append(value) } }
+            if let value = try? WireCoding.decoder.decode(ChangeNotification.self, from: data) { bobs.mutate { $0.append(value) } }
         }
         let kinds = ChangeKind.allCases
         for index in 0..<200 { hub.publish([kinds[index % kinds.count], kinds[(index * 3) % kinds.count]]) }

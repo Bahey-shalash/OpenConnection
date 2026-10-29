@@ -188,7 +188,7 @@ final class LSRulesExporterTests: XCTestCase {
               {"action": "notify", "owner": 1, "process": "/Applications/Notified.app/Contents/MacOS/Notified", "remote-domains": ["example.com"], "group": "g"}
             ]}
             """
-        let imported = try LSBackup.import(Data(backup.utf8))
+        let imported = try LSBackup.import(Data(backup.utf8), options: LSBackupImportOptions(now: Date()))
         XCTAssertEqual(imported.configuration.policy.rules.first?.presentation, .notify)
         let exported = try LSRulesExporter.export(imported.configuration.policy, groupID: "g")
         XCTAssertFalse(exported.document.rules.contains { $0.action == .allow }, "\(exported.document.rules)")

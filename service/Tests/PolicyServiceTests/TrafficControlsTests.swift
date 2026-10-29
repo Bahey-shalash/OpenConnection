@@ -1,8 +1,10 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 /// Records the final decisions the coordinator makes.
 final class DecisionRecorder: DecisionObserver, @unchecked Sendable {
@@ -52,10 +54,6 @@ func syntheticInstanceID(pid: Int32, version: UInt32 = 7) -> String {
 }
 
 final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
-    }
     let now = Date(timeIntervalSince1970: 1_000)
     var principal: AgentPrincipal { AgentPrincipal(userID: 501, sessionID: "session-A") }
     let appleID = "audit-token:apple", otherID = "audit-token:other", helperID = "audit-token:helper"
@@ -255,7 +253,7 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
     // MARK: the live check
 
     func testRealVerifierAnswersFromTheRunningCode() throws {
-        let verifier = AuditTokenAppleVerifier()
+        let verifier = AuditTokenAppleVerifier(checker: CodeSignatureChecker(), clock: SystemClock())
         XCTAssertFalse(verifier.isAppleProgram(instanceID: "instance-A"))
         XCTAssertFalse(verifier.isAppleProgram(instanceID: "audit-token:not-base64!"))
         XCTAssertFalse(verifier.isAppleProgram(instanceID: syntheticInstanceID(pid: Int32.max)))
@@ -573,17 +571,17 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         let chain = [ProcessAncestor(pid: 300, path: "/bin/zsh"), ProcessAncestor(pid: 1, path: nil)]
         let service = try await coordinator(controls: TrafficControls(allowApplePrograms: false), ancestry: ScriptedAncestry(chains: [otherID: chain]))
         guard case .pending(let prompt) = try await service.evaluate(flow("w", instance: otherID), principal: principal, now: now) else { return XCTFail() }
-        let data = try JSONEncoder().encode(prompt)
+        let data = try WireCoding.encoder.encode(prompt)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let wire = try XCTUnwrap(object["ancestry"] as? [[String: Any]])
         XCTAssertEqual(wire.map { $0["pid"] as? Int }, [300, 1])
         XCTAssertEqual(wire.first?["path"] as? String, "/bin/zsh")
         XCTAssertNil(wire.last?["path"])
-        XCTAssertEqual(try JSONDecoder().decode(Prompt.self, from: data).ancestry, chain)
+        XCTAssertEqual(try WireCoding.decoder.decode(Prompt.self, from: data).ancestry, chain)
         // A prompt from an older service has no such key and still decodes.
         var legacy = object
         legacy.removeValue(forKey: "ancestry")
-        let old = try JSONDecoder().decode(Prompt.self, from: try JSONSerialization.data(withJSONObject: legacy))
+        let old = try WireCoding.decoder.decode(Prompt.self, from: try JSONSerialization.data(withJSONObject: legacy))
         XCTAssertNil(old.ancestry)
         XCTAssertEqual(old.token, prompt.token)
     }
@@ -639,7 +637,8 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
 
     func testKernelAncestryOfThisProcessIsReal() throws {
         let instance = InstanceToken.instanceID(try AuditProcessIdentity.currentProcessAuditToken())
-        let chain = try XCTUnwrap(KernelProcessAncestry().ancestors(ofInstanceID: instance))
+        let chain = try XCTUnwrap(
+            KernelProcessAncestry(liveness: AuditTokenLiveness(codeSigning: SecurityCodeSigning.shared)).ancestors(ofInstanceID: instance))
         XCTAssertEqual(chain.first?.pid, getppid())
         XCTAssertLessThanOrEqual(chain.count, KernelProcessAncestry.maximumLevels)
         XCTAssertTrue(chain.allSatisfy { $0.pid > 0 })

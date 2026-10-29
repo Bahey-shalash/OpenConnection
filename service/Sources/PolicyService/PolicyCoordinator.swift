@@ -1,5 +1,8 @@
+import Clocks
 import Foundation
 import PolicyCore
+import PolicyWire
+import ProcessIdentityBoundary
 
 public enum ServiceError: Error, Equatable {
     case stopped, flowIdentityConflict, promptLimit, unauthorized, invalidResponse, stalePrompt
@@ -16,9 +19,6 @@ public enum ServiceError: Error, Equatable {
     /// A prompt that carries an application change cannot be allowed until the change is resolved (accepted or the check disabled).
     case identityChangePending
 }
-/// The service's trusted wall clock. Production uses `Date()`; tests inject a controllable one.
-public typealias ServiceClock = @Sendable () -> Date
-
 /// Why a flow reached its final decision.
 public enum DecisionSource: String, Codable, Sendable {
     case policy, userResponse, promptExpired, policyChanged, serviceStopped
@@ -49,40 +49,6 @@ public enum PendingPolicyChange: Sendable {
     /// decision; flows that still ask stay pending with their original deadline.
     case reevaluate
 }
-public struct AgentPrincipal: Codable, Equatable, Sendable {
-    public let userID: UInt32
-    public let sessionID: String
-    /// Construct only from an authenticated platform connection, never a decoded caller claim.
-    public init(userID: UInt32, sessionID: String) {
-        self.userID = userID
-        self.sessionID = sessionID
-    }
-}
-public struct Prompt: Codable, Sendable {
-    public let token: UUID
-    public let flow: Flow
-    public let principal: AgentPrincipal
-    public let ruleID: String?
-    public let hideFromMonitor: Bool
-    public var policyEvidence: Decision? = nil
-    /// True once the service has seen the connecting process end (decided from the flow's audit-token identity). Such a
-    /// prompt can be cancelled. nil in prompts from older services.
-    public var processEnded: Bool? = nil
-    /// Set when the flow was sent to the alert because a stored code requirement is not satisfied (spec row 21). The alert
-    /// then shows the code-signature issue sub-panel instead of the reply buttons. An allow reply is refused while it is set.
-    public var identityChange: IdentityChange? = nil
-    /// The socket owner's parent processes, nearest first (pid and kernel path, at most 8, ending at launchd when reached), gathered by the
-    /// service from the kernel when the prompt was raised. nil when unavailable and in prompts from older services.
-    public var ancestry: [ProcessAncestor]? = nil
-}
-public struct ServiceDecision: Codable, Sendable {
-    public let flowID: String
-    public let action: Action
-    public let ruleID: String?
-    public let reason: String
-    public let hideFromMonitor: Bool
-    public var policyEvidence: Decision? = nil
-}
 public enum Evaluation: Sendable { case decided(ServiceDecision), pending(Prompt) }
 
 /// Original service state machine. IPC authentication and OS identity resolution are platform duties.
@@ -103,7 +69,7 @@ public actor PolicyCoordinator {
     private let maximumFlows: Int
     private let maximumPending: Int
     private let askDuration: TimeInterval
-    private let clock: ServiceClock
+    private let clock: any WallClock
     private let observer: (any DecisionObserver)?
     private let liveness: any ProcessLivenessChecking
     private var changes: ServiceChangeHub?
@@ -119,12 +85,18 @@ public actor PolicyCoordinator {
     private let ancestryProvider: any ProcessAncestryProviding
     private let blockAllExemptions: BlockAllExemptions
 
+    /// - Parameters:
+    ///   - clock: the service's trusted time. Prompt deadlines, rule lifetimes and decision times come from here.
+    ///   - liveness, appleVerifier, ancestry: the defaults are the live adapters, for the client packages' tests that build a
+    ///     coordinator in process. The daemon passes every one of them, built on its own clock and code-signing adapter.
     public init(
         policy: Policy, maximumFlows: Int = 10_000, maximumPending: Int = 256, askDuration: TimeInterval = 30,
-        clock: @escaping ServiceClock = { Date() }, observer: (any DecisionObserver)? = nil,
-        liveness: any ProcessLivenessChecking = AuditTokenLiveness(), changes: ServiceChangeHub? = nil,
-        identityGuard: ApplicationIdentityGuard? = nil, appleVerifier: any ApplePlatformVerifying = AuditTokenAppleVerifier(),
-        ancestry: any ProcessAncestryProviding = KernelProcessAncestry(), blockAllExemptions: BlockAllExemptions = BlockAllExemptions()
+        clock: any WallClock = SystemClock(), observer: (any DecisionObserver)? = nil,
+        liveness: any ProcessLivenessChecking = AuditTokenLiveness(codeSigning: SecurityCodeSigning.shared), changes: ServiceChangeHub? = nil,
+        identityGuard: ApplicationIdentityGuard? = nil,
+        appleVerifier: any ApplePlatformVerifying = AuditTokenAppleVerifier(checker: CodeSignatureChecker(), clock: SystemClock()),
+        ancestry: any ProcessAncestryProviding = KernelProcessAncestry(liveness: AuditTokenLiveness(codeSigning: SecurityCodeSigning.shared)),
+        blockAllExemptions: BlockAllExemptions = BlockAllExemptions()
     ) throws {
         guard maximumFlows > 0, maximumPending > 0, maximumPending <= maximumFlows,
             askDuration.isFinite, askDuration > 0
@@ -159,10 +131,10 @@ public actor PolicyCoordinator {
     public func setChangeHub(_ hub: ServiceChangeHub?) { changes = hub }
 
     /// The service's trusted time. Every default `now` below comes from here, not from a caller.
-    public nonisolated var currentTime: Date { clock() }
+    public nonisolated var currentTime: Date { clock.now() }
 
     public func evaluate(_ flow: Flow, principal: AgentPrincipal, now: Date? = nil, identityChange: IdentityChange? = nil) throws -> Evaluation {
-        let now = now ?? clock()
+        let now = now ?? clock.now()
         guard !stopped else { throw ServiceError.stopped }
         guard principal.userID == flow.userID, flow.loginSessionID == principal.sessionID else { throw ServiceError.unauthorized }
         expire(at: now)
@@ -245,7 +217,7 @@ public actor PolicyCoordinator {
 
     /// Whether the DNS proxy may answer `name` itself for this process (see `DNSBlockMatcher`). Uses the policy in force now.
     public func dnsBlockDecision(name: String, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?) -> DNSBlockDecision? {
-        dnsBlocker.decision(name: name, process: process, userID: userID, now: clock(), bootID: bootID, loginSessionID: loginSessionID)
+        dnsBlocker.decision(name: name, process: process, userID: userID, now: clock.now(), bootID: bootID, loginSessionID: loginSessionID)
     }
 
     // MARK: LuLu-style switches
@@ -256,7 +228,7 @@ public actor PolicyCoordinator {
         guard new != controls else { return }
         controls = new
         guard !stopped else { return }
-        let now = clock()
+        let now = clock.now()
         for token in pending.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
             guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { continue }
             if let denied = blockAllDecision(for: prompt.flow) {
@@ -314,7 +286,7 @@ public actor PolicyCoordinator {
     }
 
     public func outstandingPrompts(for principal: AgentPrincipal, now: Date? = nil) -> [Prompt] {
-        expire(at: now ?? clock())
+        expire(at: now ?? clock.now())
         refreshProcessLiveness(for: principal)
         return pending.values.compactMap { id in
             guard case .pending(var prompt) = records[id]?.evaluation, prompt.principal == principal else { return nil }
@@ -356,7 +328,7 @@ public actor PolicyCoordinator {
     /// ended", source `.cancelled`; nothing is stored and the monitor does not count it as a denied connection.
     public func cancelPrompt(token: UUID, principal: AgentPrincipal, includeOtherTerminatedOfSameExecutable: Bool = false, now: Date? = nil) throws -> [UUID] {
         guard !stopped else { throw ServiceError.stopped }
-        let now = now ?? clock()
+        let now = now ?? clock.now()
         expire(at: now)
         guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
         guard prompt.principal == principal else { throw ServiceError.unauthorized }
@@ -376,7 +348,7 @@ public actor PolicyCoordinator {
     /// Cancels every waiting prompt of this user whose process has ended.
     public func cancelTerminatedPrompts(principal: AgentPrincipal, now: Date? = nil) throws -> [UUID] {
         guard !stopped else { throw ServiceError.stopped }
-        let now = now ?? clock()
+        let now = now ?? clock.now()
         expire(at: now)
         refreshProcessLiveness(for: principal)
         let targets = pending.compactMap { token, flowID -> UUID? in
@@ -394,7 +366,7 @@ public actor PolicyCoordinator {
     /// The pending prompt behind `token`, if it is still waiting and belongs to `principal`.
     public func pendingPrompt(token: UUID, principal: AgentPrincipal, now: Date? = nil) throws -> Prompt {
         guard !stopped else { throw ServiceError.stopped }
-        expire(at: now ?? clock())
+        expire(at: now ?? clock.now())
         guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
         guard prompt.principal == principal else { throw ServiceError.unauthorized }
         return prompt
@@ -405,7 +377,7 @@ public actor PolicyCoordinator {
     public func respond(token: UUID, action: Action, principal: AgentPrincipal, ruleID: String? = nil, now: Date? = nil) throws -> ServiceDecision {
         guard !stopped else { throw ServiceError.stopped }
         guard action != .ask else { throw ServiceError.invalidResponse }
-        let now = now ?? clock()
+        let now = now ?? clock.now()
         expire(at: now)
         guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
         guard prompt.principal == principal else { throw ServiceError.unauthorized }
@@ -425,7 +397,7 @@ public actor PolicyCoordinator {
         -> Evaluation
     {
         guard !stopped else { throw ServiceError.stopped }
-        let now = now ?? clock()
+        let now = now ?? clock.now()
         expire(at: now)
         guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
         guard prompt.principal == principal else { throw ServiceError.unauthorized }
@@ -475,7 +447,7 @@ public actor PolicyCoordinator {
     public var pendingCount: Int { pending.count }
 
     public func decision(for flowID: String, now: Date? = nil) -> ServiceDecision? {
-        expire(at: now ?? clock())
+        expire(at: now ?? clock.now())
         guard case .decided(let result) = records[flowID]?.evaluation else { return nil }
         return result
     }
@@ -496,7 +468,7 @@ public actor PolicyCoordinator {
     public func replacePolicy(_ policy: Policy, pending behavior: PendingPolicyChange = .deny) throws {
         guard !stopped else { throw ServiceError.stopped }
         var replacement = try PolicyEngine(policy: policy, options: Self.engineOptions(guarded: identityGuard != nil))
-        let now = clock()
+        let now = clock.now()
         switch behavior {
         case .deny:
             for token in Array(pending.keys) {
@@ -526,7 +498,7 @@ public actor PolicyCoordinator {
 
     public func stop() {
         Log.notice(.policy, "Policy service stopping with \(pending.count) prompt(s) waiting")
-        let now = clock()
+        let now = clock.now()
         for token in Array(pending.keys) { _ = finish(token: token, action: .deny, reason: "Policy service stopped", source: .serviceStopped, now: now) }
         stopped = true
     }

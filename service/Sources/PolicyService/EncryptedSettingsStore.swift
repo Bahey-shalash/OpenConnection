@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import PolicyCore
+import PolicyWire
 
 /// Encrypted, versioned store for the app's opaque settings object. Same design as `EncryptedConfigurationStore`
 /// (AES-256-GCM, authenticated format/version/key ID/revision, atomic replace of a file created 0600, stale revision rejected) but
@@ -14,6 +15,8 @@ public actor EncryptedSettingsStore {
         var sealedData: Data
         var authenticatedMetadata: Data { Data("\(format)\u{0}\(version)\u{0}\(keyIdentifier)\u{0}\(revision)".utf8) }
     }
+    /// The only envelope version this build reads and writes, for every format.
+    static let envelopeVersion = 1
     public static let settingsFormat = "OpenConnection.Settings"
     /// The service state (active profile, last network) uses the same envelope with its own format name.
     public static let stateFormat = "OpenConnection.ServiceState"
@@ -42,7 +45,7 @@ public actor EncryptedSettingsStore {
         guard let length = attributes[.size] as? NSNumber, length.intValue <= maximumBytes + 4096 else { throw ConfigurationStoreError.malformedEnvelope }
         let envelope = try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url))
         guard envelope.format == format, envelope.keyIdentifier == keyIdentifier, envelope.revision > 0 else { throw ConfigurationStoreError.malformedEnvelope }
-        guard envelope.version == 1 else { throw ConfigurationStoreError.unsupportedVersion(envelope.version) }
+        guard envelope.version == Self.envelopeVersion else { throw ConfigurationStoreError.unsupportedVersion(envelope.version) }
         let key = try keys.key(for: keyIdentifier)
         guard key.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
         let plaintext = try AES.GCM.open(AES.GCM.SealedBox(combined: envelope.sealedData), using: key, authenticating: envelope.authenticatedMetadata)
@@ -61,7 +64,7 @@ public actor EncryptedSettingsStore {
         let revision = (current?.revision ?? 0) + 1
         let key = try keys.key(for: keyIdentifier)
         guard key.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
-        var envelope = Envelope(format: format, version: 1, keyIdentifier: keyIdentifier, revision: revision, sealedData: Data())
+        var envelope = Envelope(format: format, version: Self.envelopeVersion, keyIdentifier: keyIdentifier, revision: revision, sealedData: Data())
         guard let combined = try AES.GCM.seal(data, using: key, authenticating: envelope.authenticatedMetadata).combined else {
             throw ConfigurationStoreError.malformedEnvelope
         }
@@ -111,7 +114,7 @@ public actor EncryptedSettingsStore {
         let newKey = try keys.key(for: newIdentifier)
         guard newKey.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
         let revision = current.revision + 1
-        var envelope = Envelope(format: format, version: 1, keyIdentifier: newIdentifier, revision: revision, sealedData: Data())
+        var envelope = Envelope(format: format, version: Self.envelopeVersion, keyIdentifier: newIdentifier, revision: revision, sealedData: Data())
         guard let combined = try AES.GCM.seal(current.data, using: newKey, authenticating: envelope.authenticatedMetadata).combined else {
             throw ConfigurationStoreError.malformedEnvelope
         }

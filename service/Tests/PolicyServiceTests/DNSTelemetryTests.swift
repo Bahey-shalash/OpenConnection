@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 private final class FakeProcesses: DNSProcessResolving, @unchecked Sendable {
     private let lock = NSLock()
@@ -21,13 +22,17 @@ private final class FakeProcesses: DNSProcessResolving, @unchecked Sendable {
 private final class PushRecorder: NSObject, AgentChangeReceiver, @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [DNSPush] = []
+    private let signal = EventSignal()
     func serviceDidChange(payload: Data) {}
     func dnsDidUpdate(payload: Data) {
-        guard let value = try? ConfigurationWire.decoder.decode(DNSPush.self, from: payload) else { return }
+        guard let value = try? WireCoding.decoder.decode(DNSPush.self, from: payload) else { return }
         lock.lock()
         stored.append(value)
         lock.unlock()
+        signal.notify()
     }
+    /// True once the pushes received satisfy `condition` (checked at every push), false after five seconds without.
+    func waitFor(_ condition: @escaping @Sendable (PushRecorder) -> Bool) async -> Bool { await signal.wait { [unowned self] in condition(self) } }
     var pushes: [DNSPush] {
         lock.lock()
         defer { lock.unlock() }
@@ -39,7 +44,7 @@ private final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
     private var items: [DNSPush] = []
     func add(_ data: Data) {
-        if let v = try? ConfigurationWire.decoder.decode(DNSPush.self, from: data) {
+        if let v = try? WireCoding.decoder.decode(DNSPush.self, from: data) {
             lock.lock()
             items.append(v)
             lock.unlock()
@@ -57,7 +62,7 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private func record(
         _ name: String, _ outcome: DNSLogOutcome = .answered, at: Date? = nil, resolver: String? = "9.9.9.9:853", role: DNSResolverRole = .primary,
-        proto: String? = "tls"
+        proto: DNSResolverTransport? = .tls
     ) -> DNSLogRecord {
         DNSLogRecord(
             time: at ?? t0, name: name, queryType: "A", outcome: outcome, resolverRole: role, resolver: resolver, dnsProtocol: proto, responseCode: 0,
@@ -108,11 +113,11 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         await h.ingest([
             (record("www.example.com", .answered, at: t0), DNSProcessInfo(path: "/usr/bin/curl", userID: me)),
             (
-                record("api.example.org", .timeout, at: t0.addingTimeInterval(10), resolver: "1.1.1.1:53", role: .secondary, proto: "udp"),
+                record("api.example.org", .timeout, at: t0.addingTimeInterval(10), resolver: "1.1.1.1:53", role: .secondary, proto: .udp),
                 DNSProcessInfo(path: "/Applications/Safari.app/Contents/MacOS/Safari", userID: me)
             ),
             (
-                record("printer.lan", .answered, at: t0.addingTimeInterval(20), resolver: "192.168.1.1:53", role: .exception, proto: "udp"),
+                record("printer.lan", .answered, at: t0.addingTimeInterval(20), resolver: "192.168.1.1:53", role: .exception, proto: .udp),
                 DNSProcessInfo(path: "/usr/bin/curl", userID: me)
             ),
             (record("bad.example", .serverFailure, at: t0.addingTimeInterval(30)), DNSProcessInfo(path: "/usr/bin/dig", userID: me)),
@@ -267,10 +272,10 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         let report = DNSMetricsReport(
             summaryMetrics: DNSSummaryMetrics(creationDate: t0, queryCount: 5, queriesByProtocol: ["tls": 4, "udp": 1]),
             primaryResolverMetrics: DNSResolverMetrics(
-                creationDate: t0, endpoint: "9.9.9.9:853", dnsProtocol: "tls", completionCount: 4, successCount: 4, averageResponseTime: 0.03),
-            secondaryResolverMetrics: nil, exceptionResolverMetrics: DNSResolverMetrics(creationDate: t0, dnsProtocol: "udp"))
-        let data = try ConfigurationWire.encoder.encode(report)
-        XCTAssertEqual(try ConfigurationWire.decoder.decode(DNSMetricsReport.self, from: data), report)
+                creationDate: t0, endpoint: "9.9.9.9:853", dnsProtocol: .tls, completionCount: 4, successCount: 4, averageResponseTime: 0.03),
+            secondaryResolverMetrics: nil, exceptionResolverMetrics: DNSResolverMetrics(creationDate: t0, dnsProtocol: .udp))
+        let data = try WireCoding.encoder.encode(report)
+        XCTAssertEqual(try WireCoding.decoder.decode(DNSMetricsReport.self, from: data), report)
         let text = String(decoding: data, as: UTF8.self)
         for key in [
             "summaryMetrics", "primaryResolverMetrics", "exceptionResolverMetrics", "completionCount", "successCount", "averageResponseTime", "dnsProtocol"
@@ -297,7 +302,7 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
 
         // subscribe first: the reply holds the starting point
         let reply = try await h.agentDecode(DNSSubscriptionReply.self, agent) { proxy, done in
-            proxy.subscribeToDNS?(payload: (try? ConfigurationWire.encoder.encode(DNSSubscription())) ?? Data(), withReply: done)
+            proxy.subscribeToDNS?(payload: (try? WireCoding.encoder.encode(DNSSubscription())) ?? Data(), withReply: done)
         }
         XCTAssertEqual(reply.lastLogSequence, 0)
         XCTAssertEqual(reply.capacity, 50)
@@ -306,11 +311,11 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         // the proxy reports metrics and entries over the provider role
         let report = DNSMetricsReport(
             summaryMetrics: DNSSummaryMetrics(creationDate: Date(), queryCount: 7, answeredCount: 6, failureCount: 1),
-            primaryResolverMetrics: DNSResolverMetrics(creationDate: Date(), endpoint: "9.9.9.9:853", dnsProtocol: "tls", completionCount: 6, successCount: 6))
+            primaryResolverMetrics: DNSResolverMetrics(creationDate: Date(), endpoint: "9.9.9.9:853", dnsProtocol: .tls, completionCount: 6, successCount: 6))
         let metricsAck = try await h.providerCall(provider) {
-            $0.sendDNSMetrics(payload: (try? ConfigurationWire.encoder.encode(report)) ?? Data(), withReply: $1)
+            $0.sendDNSMetrics(payload: (try? WireCoding.encoder.encode(report)) ?? Data(), withReply: $1)
         }
-        XCTAssertTrue(try ConfigurationWire.decoder.decode(DNSTelemetryAck.self, from: metricsAck).loggingActive, "a subscriber is watching")
+        XCTAssertTrue(try WireCoding.decoder.decode(DNSTelemetryAck.self, from: metricsAck).loggingActive, "a subscriber is watching")
         var mine = record("mine.example")
         mine.appAuditToken = h.token
         var theirs = record("theirs.example", .timeout)
@@ -319,19 +324,19 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         anonymous.appAuditToken = nil
         let batch = DNSLogBatch(entries: [mine, theirs, anonymous])
         let logAck = try await h.providerCall(provider) {
-            $0.sendDNSLogEntries(payload: (try? ConfigurationWire.encoder.encode(batch)) ?? Data(), withReply: $1)
+            $0.sendDNSLogEntries(payload: (try? WireCoding.encoder.encode(batch)) ?? Data(), withReply: $1)
         }
-        XCTAssertEqual(try ConfigurationWire.decoder.decode(DNSTelemetryAck.self, from: logAck).accepted, 3)
+        XCTAssertEqual(try WireCoding.decoder.decode(DNSTelemetryAck.self, from: logAck).accepted, 3)
 
         // metrics query
         let snapshot = try await h.agentDecode(DNSMetricsSnapshot.self, agent) { proxy, done in proxy.dnsMetrics?(withReply: done) }
         XCTAssertEqual(snapshot.report?.summaryMetrics.queryCount, 7)
-        XCTAssertEqual(snapshot.report?.primaryResolverMetrics?.dnsProtocol, "tls")
+        XCTAssertEqual(snapshot.report?.primaryResolverMetrics?.dnsProtocol, .tls)
         XCTAssertFalse(snapshot.stale)
 
         // log query: own entry only, with the service's facts attached
         let result = try await h.agentDecode(DNSLogResult.self, agent) { proxy, done in
-            proxy.dnsLog?(payload: (try? ConfigurationWire.encoder.encode(DNSLogFilter())) ?? Data(), limit: 100, withReply: done)
+            proxy.dnsLog?(payload: (try? WireCoding.encoder.encode(DNSLogFilter())) ?? Data(), limit: 100, withReply: done)
         }
         XCTAssertEqual(result.entries.map(\.name), ["mine.example"])
         XCTAssertEqual(result.entries.first?.process, h.executablePath)
@@ -339,7 +344,7 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(result.lastSequence, 3)
 
         // the push carried the same visible entry and the metrics
-        let pushed = await waitUntil { recorder.entries.count == 1 && recorder.pushes.contains { $0.metrics?.report != nil } }
+        let pushed = await recorder.waitFor { recorder in recorder.entries.count == 1 && recorder.pushes.contains { $0.metrics?.report != nil } }
         XCTAssertTrue(pushed)
         XCTAssertEqual(recorder.entries.map(\.name), ["mine.example"])
         XCTAssertEqual(recorder.pushes.first { !$0.entries.isEmpty }?.lastLogSequence, 3)
@@ -348,7 +353,7 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         var filter = DNSLogFilter()
         filter.includeOtherUsers = true
         let asked = try await h.agentDecode(DNSLogResult.self, agent) { proxy, done in
-            proxy.dnsLog?(payload: (try? ConfigurationWire.encoder.encode(filter)) ?? Data(), limit: 100, withReply: done)
+            proxy.dnsLog?(payload: (try? WireCoding.encoder.encode(filter)) ?? Data(), limit: 100, withReply: done)
         }
         XCTAssertEqual(asked.entries.map(\.name), ["mine.example"])
         let current = await h.configuration.settings()
@@ -357,7 +362,7 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
                 expectedRevision: current.revision,
                 data: Data(#"{"schema":1,"settings":{"security":{"hideConnectionsFromOtherUsers":false},"monitor":{},"profiles":{}}}"#.utf8)))
         let everyone = try await h.agentDecode(DNSLogResult.self, agent) { proxy, done in
-            proxy.dnsLog?(payload: (try? ConfigurationWire.encoder.encode(filter)) ?? Data(), limit: 100, withReply: done)
+            proxy.dnsLog?(payload: (try? WireCoding.encoder.encode(filter)) ?? Data(), limit: 100, withReply: done)
         }
         XCTAssertEqual(everyone.entries.map(\.name), ["mine.example", "theirs.example", "anon.example"])
 
@@ -376,7 +381,7 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Malformed log entries")) }
         let tooMany = DNSLogBatch(entries: Array(repeating: mine, count: DNSLogBatch.maximumEntries + 1))
         do {
-            _ = try await h.providerCall(provider) { $0.sendDNSLogEntries(payload: (try? ConfigurationWire.encoder.encode(tooMany)) ?? Data(), withReply: $1) }
+            _ = try await h.providerCall(provider) { $0.sendDNSLogEntries(payload: (try? WireCoding.encoder.encode(tooMany)) ?? Data(), withReply: $1) }
             XCTFail()
         } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Too many entries")) }
 
@@ -385,9 +390,10 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(off, Data([1]))
         let seen = recorder.pushes.count
         _ = try await h.providerCall(provider) {
-            $0.sendDNSLogEntries(payload: (try? ConfigurationWire.encoder.encode(DNSLogBatch(entries: [mine]))) ?? Data(), withReply: $1)
+            $0.sendDNSLogEntries(payload: (try? WireCoding.encoder.encode(DNSLogBatch(entries: [mine]))) ?? Data(), withReply: $1)
         }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        // The ingest that would have pushed has finished; a round trip on the agent connection lets any push it sent arrive first.
+        try await h.barrier(agent)
         XCTAssertEqual(recorder.pushes.count, seen)
         await h.shutdown()
     }
@@ -411,18 +417,18 @@ final class DNSTelemetryTests: XCTestCase, @unchecked Sendable {
         let withHub = try await ServiceHarness.make(dns: dns)
         let connection = withHub.connectAgent(receiver: PushRecorder())
         _ = try await withHub.agentCall(connection) { proxy, done in
-            proxy.subscribeToDNS?(payload: (try? ConfigurationWire.encoder.encode(DNSSubscription())) ?? Data(), withReply: done)
+            proxy.subscribeToDNS?(payload: (try? WireCoding.encoder.encode(DNSSubscription())) ?? Data(), withReply: done)
         }
         XCTAssertEqual(dns.subscriberCount, 1)
         // an empty interest is refused
         do {
             _ = try await withHub.agentCall(connection) { proxy, done in
-                proxy.subscribeToDNS?(payload: (try? ConfigurationWire.encoder.encode(DNSSubscription(metrics: false, log: false))) ?? Data(), withReply: done)
+                proxy.subscribeToDNS?(payload: (try? WireCoding.encoder.encode(DNSSubscription(metrics: false, log: false))) ?? Data(), withReply: done)
             }
             XCTFail()
         } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Nothing to subscribe to")) }
         connection.invalidate()
-        let dropped = await waitUntil { dns.subscriberCount == 0 }
+        let dropped = await waitForTeardown { dns.subscriberCount == 0 }
         XCTAssertTrue(dropped)
         await withHub.shutdown()
     }

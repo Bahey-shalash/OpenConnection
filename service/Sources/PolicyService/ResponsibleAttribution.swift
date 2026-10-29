@@ -1,29 +1,27 @@
 import Foundation
 import ProcessIdentityBoundary
+import PolicyWire
 
 /// Decides who is the primary program and who is the "via" helper when the kernel reports one token for both
 /// (WebKit networking, ssh spawned by an editor, XPC services): the responsible app becomes primary, the socket owner the helper.
-enum ResponsibleAttribution {
-    typealias Lookup = @Sendable (Data) -> ResolvedProcessIdentity?
-    private static let override = LockedLookup()
-    private final class LockedLookup: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: Lookup?
-        func get() -> Lookup? {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
-        func set(_ new: Lookup?) {
-            lock.lock()
-            value = new
-            lock.unlock()
-        }
+public struct ResponsibleAttribution: Sendable {
+    public typealias Lookup = @Sendable (Data) -> ResolvedProcessIdentity?
+    private let lookup: Lookup
+
+    /// Answers from `lookup`: the identity of the process responsible for the one the token names, or nil.
+    public init(lookup: @escaping Lookup) { self.lookup = lookup }
+
+    /// The kernel's responsibility record, with `resolver` deciding the identity of the responsible process.
+    public static func kernel(resolver: any ProcessIdentityResolving) -> ResponsibleAttribution {
+        let environment = ResponsibleProcess.Environment.kernel(resolver: resolver)
+        return ResponsibleAttribution { ResponsibleProcess.identity(forAuditToken: $0, environment: environment) }
     }
-    /// Production lookup: the kernel's responsibility record. Tests that feed the test runner's own token through the real
-    /// resolver disable it, because the runner's responsible process (Xcode, a terminal) would otherwise become primary.
-    static let live: Lookup = { (override.get() ?? { ResponsibleProcess.identity(forAuditToken: $0) })($0) }
-    static func setLookupForTesting(_ lookup: Lookup?) { override.set(lookup) }
+
+    /// Never promotes anyone. For tests that feed the test runner's own token through a live resolver: the runner's responsible
+    /// process (Xcode, a terminal) would otherwise become the primary program.
+    public static let disabled = ResponsibleAttribution { _ in nil }
+
+    func responsible(forAuditToken token: Data) -> ResolvedProcessIdentity? { lookup(token) }
 
     /// The responsible identity worth promoting, or nil. Rejects the socket owner itself (pid or instance) and any process
     /// running the same executable; both would only relabel a flow as "X via X". A responsible without a usable absolute

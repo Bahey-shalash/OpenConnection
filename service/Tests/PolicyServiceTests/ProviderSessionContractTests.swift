@@ -3,14 +3,11 @@ import Foundation
 import ConnectionHistory
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// The provider role over real code-pinned anonymous XPC: flow ownership per connection, the report refusals, and which clock judges
 /// a date-limited rule.
 final class ProviderSessionContractTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
-    }
 
     private func report(
         _ h: ServiceHarness, _ provider: NSXPCConnection, _ id: UUID, _ disposition: Action, at observedAt: Date, sequence: UInt64 = 1, sent: UInt64 = 10,
@@ -18,7 +15,7 @@ final class ProviderSessionContractTests: XCTestCase, @unchecked Sendable {
     ) async throws -> Bool {
         let value = ProviderReport(
             flowID: id, disposition: disposition, observation: TrafficObservation(sequence: sequence, observedAt: observedAt, sent: sent, received: received))
-        let payload = try JSONEncoder().encode(value)
+        let payload = try WireCoding.encoder.encode(value)
         let data = try await h.providerCall(provider) { proxy, reply in proxy.report(payload: payload) { reply(Data([$0 ? 1 : 0]), nil) } }
         return data == Data([1])
     }
@@ -26,9 +23,9 @@ final class ProviderSessionContractTests: XCTestCase, @unchecked Sendable {
         let id = UUID()
         let envelope = ProviderFlowEnvelope(
             id: id, sourceAppAuditToken: h.token, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443, observedAt: observedAt)
-        let payload = try JSONEncoder().encode(envelope)
+        let payload = try WireCoding.encoder.encode(envelope)
         let data = try await h.providerCall(provider) { $0.evaluate(payload: payload, withReply: $1) }
-        return (id, try JSONDecoder().decode(ProviderEvaluation.self, from: data))
+        return (id, try WireCoding.decoder.decode(ProviderEvaluation.self, from: data))
     }
 
     /// Pins invariants.md X34 and X09: a flow belongs to the connection that admitted it, and a dropped connection retires all of its flows.
@@ -53,10 +50,10 @@ final class ProviderSessionContractTests: XCTestCase, @unchecked Sendable {
             XCTFail("an unknown flow was polled")
         } catch { XCTAssertEqual(error as? ServiceReplyError, .other("Flow not owned by this connection")) }
         let ownPoll = try await h.providerCall(owner) { $0.poll(flowID: id.uuidString, withReply: $1) }
-        XCTAssertEqual(try JSONDecoder().decode(ProviderEvaluation.self, from: ownPoll).decision?.action, .allow)
+        XCTAssertEqual(try WireCoding.decoder.decode(ProviderEvaluation.self, from: ownPoll).decision?.action, .allow)
         // Dropping the owner retires the flow in the coordinator.
         owner.invalidate()
-        let retired = await waitUntil { await h.coordinator.decision(for: id.uuidString) == nil }
+        let retired = await waitForTeardown { await h.coordinator.decision(for: id.uuidString) == nil }
         XCTAssertTrue(retired)
         await h.shutdown()
     }
@@ -147,7 +144,7 @@ final class ProviderSessionContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(prompt.flow.bootID, boot)
         var rule = Rule(id: "until-logout", action: .allow, destination: Destination(.ip, "192.0.2.50"))
         rule.lifetime = Lifetime(.untilLogout)
-        let payload = try ConfigurationWire.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
+        let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
         let result = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         XCTAssertTrue(result.ruleStored)
         let stored = await h.configuration.currentPolicy().rules.first { $0.id == "until-logout" }

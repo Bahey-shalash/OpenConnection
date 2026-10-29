@@ -1,6 +1,8 @@
+import Clocks
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
+import PolicyWire
 
 /// Application change protection for admitted flows (spec row 21, Medium). For the connecting process and its
 /// helper the guard looks up the requirement stored for the executable and checks the running code against it
@@ -31,18 +33,19 @@ public actor ApplicationIdentityGuard {
     }
 
     public let store: CodeRequirementStore
+    private let codeSigning: any CodeSigningInspecting
     private let checker: CodeSignatureChecker
-    private let clock: @Sendable () -> Date
+    private let clock: any WallClock
     private var flows: [String: FlowState] = [:]
     private var serial: UInt64 = 0
     private let maximumFlows: Int
 
-    public init(
-        store: CodeRequirementStore, checker: CodeSignatureChecker = CodeSignatureChecker(), maximumFlows: Int = 10_000,
-        clock: @escaping @Sendable () -> Date = { Date() }
-    ) {
+    /// `codeSigning` is the Security boundary the running code is checked through (the daemon's live adapter, or `FakeCodeSigning` in a
+    /// test); `clock` dates the stored records and the checker's cache.
+    public init(store: CodeRequirementStore, codeSigning: any CodeSigningInspecting, clock: any WallClock, maximumFlows: Int = 10_000) {
         self.store = store
-        self.checker = checker
+        self.codeSigning = codeSigning
+        checker = CodeSignatureChecker(inspector: codeSigning, clock: clock)
         self.maximumFlows = maximumFlows
         self.clock = clock
     }
@@ -242,10 +245,10 @@ public actor ApplicationIdentityGuard {
 
     private func makeRecord(path: String, report: CodeSignatureReport) -> CodeRequirementRecord? {
         guard report.runningValidity == .valid, report.runningMetadataValidated, let requirement = report.running.designatedRequirement,
-            Self.mayStoreRequirement(for: report.running.kind), CodeSignatureChecker.isWellFormedRequirement(requirement)
+            Self.mayStoreRequirement(for: report.running.kind), codeSigning.isWellFormedRequirement(requirement)
         else { return nil }
         let executable = report.executablePath ?? path
-        let now = clock()
+        let now = clock.now()
         return CodeRequirementRecord(
             key: ExecutableKey.key(forPath: path), path: executable, requirement: requirement, identifier: report.running.identifier,
             teamIdentifier: report.running.teamIdentifier, cdHash: report.running.cdHash, signatureKind: report.running.kind,

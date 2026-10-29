@@ -4,6 +4,8 @@ import CryptoKit
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
+import PolicyWireTestSupport
 
 /// Committed envelopes of the three stores built on `EncryptedSettingsStore`: the app settings copy, the service state and the stored
 /// code requirements. Each was sealed once under the package's fixed test key (`StaticKeys()`, 32 bytes of 0x03) with the template's
@@ -59,7 +61,7 @@ final class EncryptedSettingsStoreGoldenTests: XCTestCase {
         expected.hideConnectionsFromOtherUsers = false
         expected.filterVerification = true
         expected.automaticProfileSwitching = true
-        expected.unknownNetwork = "activate"
+        expected.unknownNetwork = .activate
         expected.unknownNetworkProfileID = "work"
         expected.additionalLocalRanges = ["100.64.0.0/10"]
         expected.dnsProxy = Data(#"{"enabled":true}"#.utf8)
@@ -99,13 +101,13 @@ final class EncryptedSettingsStoreGoldenTests: XCTestCase {
 
     /// Pins invariants.md D07: the state envelope, its `ConfigurationWire` plaintext (schema 1, raw strings, ISO 8601), and the restore.
     func testServiceStateEnvelopeIsRestoredAtStart() async throws {
-        let plaintext = try ConfigurationWire.encoder.encode(state)
+        let plaintext = try WireCoding.encoder.encode(state)
         try GoldenFile.assertBytes(plaintext, topic, "state.plaintext.json")
         let url = try await envelope("state.enc", plaintext: plaintext, format: EncryptedSettingsStore.stateFormat)
         let openedState = try await open(url, format: EncryptedSettingsStore.stateFormat)
         let opened = try XCTUnwrap(openedState)
         XCTAssertEqual(opened.data, try GoldenFile.data(topic, "state.plaintext.json", record: { plaintext }))
-        XCTAssertEqual(try ConfigurationWire.decoder.decode(ServiceState.self, from: opened.data), state)
+        XCTAssertEqual(try WireCoding.decoder.decode(ServiceState.self, from: opened.data), state)
         let text = String(decoding: opened.data, as: UTF8.self)
         XCTAssertTrue(text.contains(#""schema":1"#) && text.contains(#""source":"automatic""#) && text.contains(#""outcome":"switched""#), text)
         // A service started on this file restores the profile it names.
@@ -141,7 +143,7 @@ final class EncryptedSettingsStoreGoldenTests: XCTestCase {
     /// Pins invariants.md D08: the requirement envelope, `{schema 1, records[]}` in `ConfigurationWire`, the key scheme, and the load.
     func testCodeRequirementEnvelopeLoads() async throws {
         XCTAssertEqual(requirements.map(\.key), ["/Applications/Example.app/Contents/MacOS/Example", "translocated/Example.app/Contents/MacOS/Example"])
-        let plaintext = try ConfigurationWire.encoder.encode(RequirementDocument(schema: 1, records: requirements))
+        let plaintext = try WireCoding.encoder.encode(RequirementDocument(schema: 1, records: requirements))
         try GoldenFile.assertBytes(plaintext, topic, "coderequirements.plaintext.json")
         // The production store writes exactly this plaintext.
         let scratch = try makeTestDirectory().appendingPathComponent("coderequirements.enc")

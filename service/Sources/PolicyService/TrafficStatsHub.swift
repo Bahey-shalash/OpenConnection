@@ -1,7 +1,10 @@
-import Foundation
+import Clocks
 import CryptoKit
+import FileSystemPort
+import Foundation
 import PolicyCore
 import TrafficStats
+import PolicyWire
 
 /// Connects the service to the monitor's multi-resolution history (`TrafficStats`). Original design.
 ///
@@ -61,7 +64,8 @@ public actor TrafficStatsHub: DecisionObserver {
     private let directory: URL
     private let configuration: HistoryConfiguration
     private let durable: Bool
-    private let clock: ServiceClock
+    private let clock: any WallClock
+    private let fileSystem: any FileSystem
     private let protection: GenerationProtection
     private let queue = Queue()
     private var store: PersistentTrafficHistory?
@@ -78,12 +82,14 @@ public actor TrafficStatsHub: DecisionObserver {
     /// - Parameter maximumUsers: upper bound of user partitions (`HistoryConfiguration.maxUsers`).
     /// - Parameter generationProtection: where the anti-rollback counter lives. Production passes `.custom(counter)` with a
     ///   counter outside the data directory; the default keeps `traffic.generation` inside it.
+    /// - Parameter clock, fileSystem: the defaults are the live adapters, for the client packages' tests; the daemon passes its own.
     public init(
         directory: URL, key: SymmetricKey, configuration: HistoryConfiguration = HistoryConfiguration(), maximumUsers: Int = 64,
-        durable: Bool = true, clock: @escaping ServiceClock = { Date() }, generationProtection: GenerationProtection = .directoryFile
+        durable: Bool = true, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem(),
+        generationProtection: GenerationProtection = .directoryFile
     ) throws {
         guard key.bitCount == 256, maximumUsers > 0 else { throw ServiceError.invalidConfiguration("Invalid traffic statistics settings") }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fileSystem.createDirectory(directory, mode: 0o700)
         var configuration = configuration
         configuration.maxUsers = min(configuration.maxUsers, maximumUsers)
         self.directory = directory
@@ -91,20 +97,21 @@ public actor TrafficStatsHub: DecisionObserver {
         self.configuration = configuration
         self.durable = durable
         self.clock = clock
+        self.fileSystem = fileSystem
         self.protection = generationProtection
         (store, integrity) = Self.open(
             directory: directory, key: key, configuration: self.configuration, durable: durable, protection: generationProtection, allowRollback: false,
-            clock: clock)
+            clock: clock, fileSystem: fileSystem)
     }
 
     private static func open(
         directory: URL, key: SymmetricKey, configuration: HistoryConfiguration, durable: Bool, protection: GenerationProtection,
-        allowRollback: Bool, clock: @escaping ServiceClock
+        allowRollback: Bool, clock: any WallClock, fileSystem: any FileSystem
     ) -> (PersistentTrafficHistory?, Integrity) {
         do {
             let store = try PersistentTrafficHistory(
                 directory: directory, key: key, configuration: configuration, durable: durable, generationProtection: protection,
-                allowRollback: allowRollback, clock: { Int64(clock().timeIntervalSince1970) })
+                allowRollback: allowRollback, wallClock: clock, fileSystem: fileSystem)
             return (store, .ok)
         } catch TrafficStatsError.rollbackDetected(let recorded, let found) {
             Log.error(.statistics, "Statistics store is older than the recorded generation (rollback)")
@@ -123,7 +130,8 @@ public actor TrafficStatsHub: DecisionObserver {
     public func acceptRollback() throws {
         guard case .rollbackDetected = integrity else { return }
         (store, integrity) = Self.open(
-            directory: directory, key: key, configuration: configuration, durable: durable, protection: protection, allowRollback: true, clock: clock)
+            directory: directory, key: key, configuration: configuration, durable: durable, protection: protection, allowRollback: true, clock: clock,
+            fileSystem: fileSystem)
         guard store != nil else { throw ServiceError.storageFailure }
     }
 
@@ -135,12 +143,12 @@ public actor TrafficStatsHub: DecisionObserver {
     public func status() async -> TrafficStoreStatus {
         let generation = await store?.generation
         switch integrity {
-        case .ok: return TrafficStoreStatus(state: "ok", generation: generation, recordedGeneration: nil, foundGeneration: nil, droppedJobs: droppedJobs)
+        case .ok: return TrafficStoreStatus(state: .ok, generation: generation, recordedGeneration: nil, foundGeneration: nil, droppedJobs: droppedJobs)
         case .rollbackDetected(let recorded, let found):
             return TrafficStoreStatus(
-                state: "rollback-detected", generation: nil, recordedGeneration: recorded, foundGeneration: found, droppedJobs: droppedJobs)
+                state: .rollbackDetected, generation: nil, recordedGeneration: recorded, foundGeneration: found, droppedJobs: droppedJobs)
         case .unavailable:
-            return TrafficStoreStatus(state: "unavailable", generation: nil, recordedGeneration: nil, foundGeneration: nil, droppedJobs: droppedJobs)
+            return TrafficStoreStatus(state: .unavailable, generation: nil, recordedGeneration: nil, foundGeneration: nil, droppedJobs: droppedJobs)
         }
     }
     private func requireStore() throws -> PersistentTrafficHistory {
@@ -160,7 +168,7 @@ public actor TrafficStatsHub: DecisionObserver {
     }
     /// A provider report that the session accepted: byte deltas since the previous accepted report.
     public nonisolated func recordTraffic(userID: UInt32, flowID: String, bytesIn: UInt64, bytesOut: UInt64, closed: Bool) {
-        queue.push(.traffic(userID: userID, flowID: flowID, bytesIn: bytesIn, bytesOut: bytesOut, closed: closed, at: Int64(clock().timeIntervalSince1970)))
+        queue.push(.traffic(userID: userID, flowID: flowID, bytesIn: bytesIn, bytesOut: bytesOut, closed: closed, at: Int64(clock.now().timeIntervalSince1970)))
         Task { await self.pump() }
     }
     /// Drops usage statistics of deleted rules (time series and totals keep the history).
@@ -172,7 +180,7 @@ public actor TrafficStatsHub: DecisionObserver {
 
     /// A rule matched without a connection (the DNS proxy answered a blocked name itself): counts once in the rule usage.
     public nonisolated func recordRuleMatch(ruleID: String, userID: UInt32) {
-        queue.push(.ruleMatch(ruleID: ruleID, userID: userID, at: Int64(clock().timeIntervalSince1970)))
+        queue.push(.ruleMatch(ruleID: ruleID, userID: userID, at: Int64(clock.now().timeIntervalSince1970)))
         Task { await self.pump() }
     }
 
@@ -256,7 +264,7 @@ public actor TrafficStatsHub: DecisionObserver {
         if decision.hideFromMonitor { pendingHides[flow.userID, default: []].insert(flow.id) }
     }
 
-    private var nowSeconds: Int64 { Int64(clock().timeIntervalSince1970) }
+    private var nowSeconds: Int64 { Int64(clock.now().timeIntervalSince1970) }
 
     // MARK: queries (scoped to one user unless the caller has been authorized for more)
 
@@ -305,8 +313,8 @@ public actor TrafficStatsHub: DecisionObserver {
         filter.minTotalBytes = query.minTotalBytes
         switch query.outcome {
         case nil: break
-        case "allowed": filter.outcome = .allowed
-        case "denied": filter.outcome = .denied
+        case .allowed: filter.outcome = .allowed
+        case .denied: filter.outcome = .denied
         default: throw ServiceError.invalidConfiguration("Unknown outcome filter")
         }
         guard (1...1000).contains(query.limit), query.offset >= 0, query.offset <= 1_000_000 else {
@@ -327,7 +335,7 @@ public actor TrafficStatsHub: DecisionObserver {
         ).map { row in
             TrafficConnectionRow(
                 connectionID: row.connectionID, process: row.codeIdentity, host: row.host, domain: row.domain, remoteAddress: row.remoteAddress,
-                remotePort: row.remotePort, ruleID: row.ruleID, outcome: row.outcome == .allowed ? "allowed" : row.outcome == .denied ? "denied" : "unknown",
+                remotePort: row.remotePort, ruleID: row.ruleID, outcome: row.outcome == .allowed ? .allowed : row.outcome == .denied ? .denied : .unrecorded,
                 firstSeen: row.firstSeen, lastSeen: row.lastSeen, closedAt: row.closedAt, bytesIn: row.bytesIn, bytesOut: row.bytesOut, userID: row.userID,
                 location: Self.location(for: row.remoteAddress, using: geo, cache: &geoCache), via: row.via)
         }
@@ -366,7 +374,7 @@ public actor TrafficStatsHub: DecisionObserver {
                         bytesIn: 0, bytesOut: 0, lastSeen: 0)
                 group.connections += 1
                 if row.closedAt == nil { group.activeConnections += 1 }
-                if row.outcome == "allowed" { group.allowed += 1 } else if row.outcome == "denied" { group.denied += 1 }
+                if row.outcome == .allowed { group.allowed += 1 } else if row.outcome == .denied { group.denied += 1 }
                 group.bytesIn += row.bytesIn
                 group.bytesOut += row.bytesOut
                 group.lastSeen = max(group.lastSeen, row.lastSeen)
@@ -441,14 +449,4 @@ public actor TrafficStatsHub: DecisionObserver {
         TrafficTotals(
             bytesIn: counters.bytesIn, bytesOut: counters.bytesOut, connections: counters.connections, allowed: counters.allowed, denied: counters.denied)
     }
-}
-
-/// Health of the statistics store.
-public struct TrafficStoreStatus: Codable, Equatable, Sendable {
-    /// "ok", "rollback-detected" (an older copy of the statistics was restored or files were removed) or "unavailable".
-    public var state: String
-    public var generation: UInt64?
-    public var recordedGeneration: UInt64?
-    public var foundGeneration: UInt64?
-    public var droppedJobs: Int
 }

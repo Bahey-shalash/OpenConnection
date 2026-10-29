@@ -1,88 +1,9 @@
+import Clocks
 import Foundation
 import PolicyCore
 import ConnectionHistory
-
-/// Wire format accepted exclusively by the separately code-pinned filter-provider endpoint.
-/// Receiving these bytes through the agent interface never grants provider authority.
-public struct ProviderFlowEnvelope: Codable, Sendable {
-    public var id: UUID
-    public var sourceAppAuditToken: Data
-    public var sourceProcessAuditToken: Data?
-    public var direction: Direction
-    public var transport: Transport
-    public var remoteAddress: String
-    public var remotePort: UInt16?
-    public var assertedHostname: String?
-    public var observedAt: Date
-    public init(
-        id: UUID, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
-        remotePort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date = Date()
-    ) {
-        self.id = id
-        self.sourceAppAuditToken = sourceAppAuditToken
-        self.sourceProcessAuditToken = sourceProcessAuditToken
-        self.direction = direction
-        self.transport = transport
-        self.remoteAddress = remoteAddress
-        self.remotePort = remotePort
-        self.assertedHostname = assertedHostname
-        self.observedAt = observedAt
-    }
-}
-public struct ProviderEvaluation: Codable, Sendable {
-    public enum State: String, Codable, Sendable { case pending, decided }
-    public let state: State
-    public let decision: ServiceDecision?
-}
-
-public struct ProviderReport: Codable, Sendable {
-    public let flowID: UUID
-    public let disposition: Action
-    public let observation: TrafficObservation
-    public init(flowID: UUID, disposition: Action, observation: TrafficObservation) {
-        self.flowID = flowID
-        self.disposition = disposition
-        self.observation = observation
-    }
-}
-
-@objc public protocol ProviderRPC {
-    func ready(withReply reply: @escaping @Sendable (Bool) -> Void)
-    func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
-    func evaluate(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void)
-    /// DNS-proxy provider role: one completed exchange, as `DNSObservationEnvelope` JSON.
-    func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
-    /// DNS-proxy provider role (added 27 October 2026): -> `ActiveDNSProfileReply` JSON, so the proxy follows a profile switch
-    /// without a restart. The error string is set (and the data nil) when the service cannot answer; the caller then keeps the
-    /// profile it has instead of treating the failure as "no active profile".
-    func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role (added 27 October 2026): `DNSMetricsReport` JSON -> `DNSTelemetryAck`. Kept in memory only.
-    func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role: `DNSLogBatch` JSON -> `DNSTelemetryAck`. The ack says whether anyone is watching the log, so the proxy
-    /// can stop producing entries when nobody is.
-    func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role (added 28 October 2026): -> the proxy's settings dictionary as JSON, as the app stored it with the
-    /// service settings (`settings.dnsProxy`). macOS does not hand the saved `providerConfiguration` to a DNS proxy system
-    /// extension, and the vendor's extension likewise takes its DNS encryption configuration from its own settings. The error
-    /// string is set when none is stored.
-    func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role (added 28 October 2026, clone only): `DNSBlockRequest` JSON -> `DNSBlockReply` JSON, one answer per query.
-    /// The proxy answers a blocked name itself instead of resolving it. The proxy fails open (resolves normally) when this errors or is slow.
-    func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-}
-
-/// The only profile fact a provider learns: which profile is active. Rules, mode and profile contents stay behind the agent role.
-public struct ActiveDNSProfileReply: Codable, Equatable, Sendable {
-    /// nil when no profile is active.
-    public var profileID: String?
-    public var changedAt: Date?
-    public init(profileID: String?, changedAt: Date? = nil) {
-        self.profileID = profileID
-        self.changedAt = changedAt
-    }
-}
+import ProcessIdentityBoundary
+import PolicyWire
 
 actor ProviderSession {
     let coordinator: PolicyCoordinator
@@ -96,6 +17,7 @@ actor ProviderSession {
     let proxySettings: (@Sendable () async -> Data?)?
     let dnsBlockingEnabled: (@Sendable () async -> Bool)?
     let queryIdentity: any DNSQueryIdentityResolving
+    let flowResolver: TrustedFlowResolver
     let owner = UUID()
     /// Last accepted cumulative counters per flow, to turn reports into byte deltas for the traffic statistics.
     var cumulative: [String: TrafficCounter] = [:]
@@ -124,12 +46,12 @@ actor ProviderSession {
         }
     }
     init(
-        coordinator: PolicyCoordinator, history: ConnectionHistoryStore?, dns: DNSAttributionService? = nil, traffic: TrafficStatsHub? = nil,
-        bootID: String? = nil, verifier: FilterVerifier? = nil,
-        dnsTelemetry: DNSTelemetryHub? = nil, processResolver: any DNSProcessResolving = AuditDNSProcessResolver(),
-        proxySettings: (@Sendable () async -> Data?)? = nil,
-        dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil, queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver()
+        coordinator: PolicyCoordinator, history: ConnectionHistoryStore?, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
+        traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil, dnsTelemetry: DNSTelemetryHub? = nil,
+        processResolver: any DNSProcessResolving, proxySettings: (@Sendable () async -> Data?)? = nil,
+        dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil, queryIdentity: any DNSQueryIdentityResolving
     ) {
+        self.flowResolver = flowResolver
         self.coordinator = coordinator
         self.history = history
         self.dns = dns
@@ -216,7 +138,7 @@ actor ProviderSession {
         admissionTimes[envelope.id.uuidString] = times
         var resolved: ResolvedFlow
         do {
-            resolved = try TrustedFlowResolver.resolve(
+            resolved = try flowResolver.resolve(
                 AuditFlowInput(
                     id: envelope.id.uuidString, sourceAppAuditToken: envelope.sourceAppAuditToken,
                     sourceProcessAuditToken: envelope.sourceProcessAuditToken, direction: envelope.direction, transport: envelope.transport,
@@ -376,7 +298,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
     }
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(messageIsBound()) }
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), payload.count <= 65_536, let value = try? JSONDecoder().decode(ProviderReport.self, from: payload) else {
+        guard messageIsBound(), payload.count <= 65_536, let value = try? WireCoding.decoder.decode(ProviderReport.self, from: payload) else {
             reply(false)
             return
         }
@@ -393,12 +315,12 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         let envelope: ProviderFlowEnvelope
-        do { envelope = try JSONDecoder().decode(ProviderFlowEnvelope.self, from: payload) } catch {
+        do { envelope = try WireCoding.decoder.decode(ProviderFlowEnvelope.self, from: payload) } catch {
             reply(nil, "Malformed provider request")
             return
         }
         Task {
-            do { reply(try JSONEncoder().encode(await session.evaluate(envelope)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await session.evaluate(envelope)), nil) } catch {
                 Log.info(.filter, "Provider flow rejected")
                 reply(nil, "Provider flow rejected")
             }
@@ -410,7 +332,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try JSONEncoder().encode(await session.poll(flowID)), nil) } catch { reply(nil, "Flow not owned by this connection") }
+            do { reply(try WireCoding.encoder.encode(await session.poll(flowID)), nil) } catch { reply(nil, "Flow not owned by this connection") }
         }
     }
     func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
@@ -426,7 +348,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try ConfigurationWire.encoder.encode(await session.activeDNSProfile()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
+            do { reply(try WireCoding.encoder.encode(await session.activeDNSProfile()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
     }
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -443,12 +365,12 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
-        guard payload.count <= 65_536, let request = try? ConfigurationWire.decoder.decode(DNSBlockRequest.self, from: payload) else {
+        guard payload.count <= 65_536, let request = try? WireCoding.decoder.decode(DNSBlockRequest.self, from: payload) else {
             reply(nil, ServiceReplyError.invalid("Malformed block request").wire)
             return
         }
         Task {
-            do { reply(try ConfigurationWire.encoder.encode(await session.dnsBlockDecisions(request)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await session.dnsBlockDecisions(request)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
             }
         }
@@ -458,12 +380,12 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
-        guard payload.count <= 65_536, let report = try? ConfigurationWire.decoder.decode(DNSMetricsReport.self, from: payload) else {
+        guard payload.count <= 65_536, let report = try? WireCoding.decoder.decode(DNSMetricsReport.self, from: payload) else {
             reply(nil, ServiceReplyError.invalid("Malformed metrics").wire)
             return
         }
         Task {
-            do { reply(try ConfigurationWire.encoder.encode(await session.sendDNSMetrics(report)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await session.sendDNSMetrics(report)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
             }
         }
@@ -473,18 +395,18 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
-        guard payload.count <= 524_288, let batch = try? ConfigurationWire.decoder.decode(DNSLogBatch.self, from: payload) else {
+        guard payload.count <= 524_288, let batch = try? WireCoding.decoder.decode(DNSLogBatch.self, from: payload) else {
             reply(nil, ServiceReplyError.invalid("Malformed log entries").wire)
             return
         }
         Task {
-            do { reply(try ConfigurationWire.encoder.encode(await session.sendDNSLogEntries(batch)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await session.sendDNSLogEntries(batch)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
             }
         }
     }
     func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), payload.count <= 262_144, let envelope = try? JSONDecoder().decode(DNSObservationEnvelope.self, from: payload) else {
+        guard messageIsBound(), payload.count <= 262_144, let envelope = try? WireCoding.decoder.decode(DNSObservationEnvelope.self, from: payload) else {
             reply(false)
             return
         }
@@ -512,20 +434,26 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     private let proxySettings: (@Sendable () async -> Data?)?
     private let dnsBlockingEnabled: (@Sendable () async -> Bool)?
     private let queryIdentity: any DNSQueryIdentityResolving
+    private let flowResolver: TrustedFlowResolver
     private let lock = NSLock()
     private var stopping = false
     private var connections: [ObjectIdentifier: (NSXPCConnection, ProviderSession)] = [:]
     /// - Parameter verifier: pass `ConfigurationService.filterVerifier` so the filter-verification setting takes effect.
     /// - Parameter proxySettings: the DNS proxy's stored settings (`ConfigurationService.dnsProxySettings`), served to the proxy at start.
     /// - Parameter dnsBlockingEnabled: the `dnsBlocking` setting (`{ await configuration.enforcedSettings().dnsBlocking }`); nil means on.
+    /// - Parameter flowResolver, dns, processResolver, queryIdentity: who is behind a flow, a DNS observation and a DNS query. The
+    ///   defaults are the live adapters on the system clock, for the client packages' tests; the daemon passes every one of them.
     public init(
         listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
-        dns: DNSAttributionService? = DNSAttributionService.makeDefault(),
+        flowResolver: TrustedFlowResolver = .live,
+        dns: DNSAttributionService? = DNSAttributionService.makeDefault(identity: ProcessIdentityResolver.live, clock: SystemClock()),
         traffic: TrafficStatsHub? = nil, bootID: String? = BootIdentity.current(), verifier: FilterVerifier? = nil,
-        dnsTelemetry: DNSTelemetryHub? = nil, processResolver: any DNSProcessResolving = AuditDNSProcessResolver(),
-        proxySettings: (@Sendable () async -> Data?)? = nil,
-        dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil, queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver()
+        dnsTelemetry: DNSTelemetryHub? = nil,
+        processResolver: any DNSProcessResolving = AuditDNSProcessResolver(identity: ProcessIdentityResolver.live, clock: SystemClock()),
+        proxySettings: (@Sendable () async -> Data?)? = nil, dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil,
+        queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
     ) {
+        self.flowResolver = flowResolver
         self.dnsBlockingEnabled = dnsBlockingEnabled
         self.queryIdentity = queryIdentity
         self.listener = listener
@@ -576,8 +504,8 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     }
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let session = ProviderSession(
-            coordinator: coordinator, history: history, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier, dnsTelemetry: dnsTelemetry,
-            processResolver: processResolver, proxySettings: proxySettings,
+            coordinator: coordinator, history: history, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
+            dnsTelemetry: dnsTelemetry, processResolver: processResolver, proxySettings: proxySettings,
             dnsBlockingEnabled: dnsBlockingEnabled, queryIdentity: queryIdentity)
         let id = ObjectIdentifier(connection)
         lock.lock()

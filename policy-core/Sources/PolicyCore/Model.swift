@@ -76,9 +76,11 @@ public struct Flow: Codable, Sendable {
     /// The name the application connected with (spec row 12). When set it is the only name evaluated.
     /// The adapter must set it only from a source it trusts; this engine does not verify it.
     public var connectName: String? = nil
+    /// `timestamp` is what `untilDate` rules are judged against. Every caller passes its own clock's time; there is no default, so
+    /// no flow is stamped with the wall clock behind the caller's back.
     public init(
         id: String, process: ProcessIdentity, userID: UInt32, direction: Direction, transport: Transport, remoteAddress: String, remotePort: UInt16? = nil,
-        verifiedHostnames: [String]? = nil, profileID: String? = nil, timestamp: Date = Date()
+        verifiedHostnames: [String]? = nil, profileID: String? = nil, timestamp: Date
     ) {
         self.id = id
         self.process = process

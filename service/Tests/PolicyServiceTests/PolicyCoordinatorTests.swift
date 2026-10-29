@@ -1,6 +1,7 @@
 import XCTest
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 final class PolicyCoordinatorTests: XCTestCase, @unchecked Sendable {
     let now = Date(timeIntervalSince1970: 1_000)

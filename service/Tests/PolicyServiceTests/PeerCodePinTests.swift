@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 @testable import PolicyService
+import PolicyWire
 
 /// The code-signing requirement every listener pins its peer to. Built from checked parts, never from a client string.
 final class PeerCodePinTests: XCTestCase {

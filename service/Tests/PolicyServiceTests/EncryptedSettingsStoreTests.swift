@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// How `EncryptedSettingsStore` puts a file on disk (invariants.md D03, BUG-SVC-07).
 final class EncryptedSettingsStoreTests: XCTestCase {

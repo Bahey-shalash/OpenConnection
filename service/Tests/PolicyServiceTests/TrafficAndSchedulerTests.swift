@@ -4,6 +4,7 @@ import CryptoKit
 import PolicyCore
 import TrafficStats
 @testable import PolicyService
+import PolicyWire
 
 private final class EventRecorder: DecisionObserver, @unchecked Sendable {
     private let lock = NSLock()
@@ -21,10 +22,6 @@ private final class EventRecorder: DecisionObserver, @unchecked Sendable {
 }
 
 final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
-    }
     private func hubFixture(_ clock: MutableClock) throws -> (TrafficStatsHub, URL) {
         let directory = try makeTestDirectory()
         return (
@@ -39,7 +36,7 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
     ) -> DecisionEvent {
         var flow = Flow(
             id: id, process: ProcessIdentity(path: path), userID: user, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443,
-            verifiedHostnames: names)
+            verifiedHostnames: names, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.loginSessionID = "s"
         return DecisionEvent(
             flow: flow, decision: ServiceDecision(flowID: id, action: action, ruleID: rule, reason: "test", hideFromMonitor: hide), source: .policy,
@@ -84,9 +81,9 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(rows.first?.connectionID, "a")
         XCTAssertEqual(rows.first?.closedAt, start + 10)
         XCTAssertEqual(rows.first?.ruleID, "r1")
-        XCTAssertEqual(rows.first?.outcome, "allowed")
+        XCTAssertEqual(rows.first?.outcome, .allowed)
         var denied = TrafficConnectionsQuery()
-        denied.outcome = "denied"
+        denied.outcome = .denied
         let deniedRows = try await hub.connections(userID: 501, denied)
         XCTAssertTrue(deniedRows.isEmpty)
         let overview = try await hub.overview(userID: 501)
@@ -139,7 +136,7 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         hub.decisionMade(event(clock, id: "a", user: 501, rule: "r1"))
         await hub.drain()
         let healthy = await hub.status()
-        XCTAssertEqual(healthy.state, "ok")
+        XCTAssertEqual(healthy.state, .ok)
         // A backup of the whole directory, then more activity.
         let backup = directory.appendingPathComponent("backup")
         try FileManager.default.copyItem(at: path, to: backup)
@@ -151,7 +148,7 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         try FileManager.default.copyItem(at: backup, to: path)
         let restored = try TrafficStatsHub(directory: path, key: key, durable: false, clock: clock.clock, generationProtection: .custom(counter))
         let status = await restored.status()
-        XCTAssertEqual(status.state, "rollback-detected")
+        XCTAssertEqual(status.state, .rollbackDetected)
         XCTAssertGreaterThan(status.recordedGeneration ?? 0, status.foundGeneration ?? .max)
         // Queries say why, and new decisions are counted as dropped rather than written into an untrusted store.
         do {
@@ -166,14 +163,14 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         // The person confirms the restore: it opens, and the counter now follows the restored data.
         try await restored.acceptRollback()
         let accepted = await restored.status()
-        XCTAssertEqual(accepted.state, "ok")
+        XCTAssertEqual(accepted.state, .ok)
         let rows = try await restored.connections(userID: 501, TrafficConnectionsQuery())
         XCTAssertEqual(rows.map(\.connectionID), ["a"])
         // A store that cannot be opened at all (wrong key) is "unavailable", not a crash.
         let wrong = try TrafficStatsHub(
             directory: path, key: SymmetricKey(data: Data(repeating: 9, count: 32)), durable: false, clock: clock.clock, generationProtection: .custom(counter))
         let wrongStatus = await wrong.status()
-        XCTAssertEqual(wrongStatus.state, "unavailable")
+        XCTAssertEqual(wrongStatus.state, .unavailable)
     }
 
     func testRepeatedDecisionStillCountsTheRuleOnceThroughTheFallback() async throws {
@@ -302,7 +299,7 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         func query<T: Decodable, Q: Encodable>(
             _ type: T.Type, _ q: Q, _ send: @escaping @Sendable (any AgentRPC, Data, @escaping @Sendable (Data?, String?) -> Void) -> Void
         ) async throws -> T {
-            let payload = try ConfigurationWire.encoder.encode(q)
+            let payload = try WireCoding.encoder.encode(q)
             return try await h.agentDecode(type, agent) { send($0, payload, $1) }
         }
         let processes = try await query([TrafficRank].self, TrafficTopQuery(dimension: .process)) { $0.trafficTop(payload: $1, withReply: $2) }
@@ -330,7 +327,7 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(overview.hidden.connections, 1)
         XCTAssertEqual(overview.activeConnections, 1)
         // Explicit hide through the agent: both stores drop the details, totals move to the anonymous bucket.
-        let hideBody = try ConfigurationWire.encoder.encode(HideRequest(flowIDs: [allowed.id.uuidString, UUID().uuidString]))
+        let hideBody = try WireCoding.encoder.encode(HideRequest(flowIDs: [allowed.id.uuidString, UUID().uuidString]))
         let result = try await h.agentDecode(HideResult.self, agent) { $0.hideConnections(payload: hideBody, withReply: $1) }
         XCTAssertEqual(result.hiddenInTraffic, 1)
         XCTAssertEqual(result.hiddenInHistory, 1)
@@ -338,7 +335,7 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(after.isEmpty)
         overview = try await h.agentDecode(TrafficOverview.self, agent) { $0.trafficOverview(withReply: $1) }
         XCTAssertEqual(overview.hidden.bytesIn, 260)
-        let bad = try ConfigurationWire.encoder.encode(HideRequest(flowIDs: ["not-a-uuid"]))
+        let bad = try WireCoding.encoder.encode(HideRequest(flowIDs: ["not-a-uuid"]))
         do {
             _ = try await h.agentCall(agent) { $0.hideConnections(payload: bad, withReply: $1) }
             XCTFail("Non-canonical ID accepted")
@@ -367,49 +364,49 @@ final class TrafficAndSchedulerTests: XCTestCase, @unchecked Sendable {
         }
         let next = await coordinator.nextDeadline()
         XCTAssertEqual(next, clock.now.addingTimeInterval(30))
-        let timer = ManualTimer()
-        let ticker = ServiceTicker.expiry(of: coordinator, interval: 1, clock: clock.clock, timer: timer)
+        let ticker = ServiceTicker.expiry(of: coordinator, interval: 1, clock: clock.clock)
         await ticker.start()
-        let sleeping = await timer.waitForSleepers(1)
-        XCTAssertTrue(sleeping)
+        // The first tick runs at once; then the loop sleeps for one interval of elapsed time.
+        await clock.manual.waitForSleepers(1)
         var pendingCount = await coordinator.pendingCount
         XCTAssertEqual(pendingCount, 1, "not yet expired")
-        let first = await timer.requestedDeadlines.first
-        XCTAssertEqual(first, clock.now.addingTimeInterval(1))
-        clock.advance(29)
-        await timer.fire()
-        let waited = await waitUntil { await timer.sleeping == 1 }
-        XCTAssertTrue(waited)
+        var ticks = await ticker.tickCount
+        XCTAssertEqual(ticks, 1)
+        clock.advance(0.5)
+        XCTAssertEqual(clock.manual.sleeperCount, 1, "half an interval wakes nothing")
+        clock.advance(28.5)
+        await clock.manual.waitForSleepers(1)
         pendingCount = await coordinator.pendingCount
         XCTAssertEqual(pendingCount, 1, "deadline is inclusive at 30 s only after the clock reaches it")
+        ticks = await ticker.tickCount
+        XCTAssertEqual(ticks, 2, "one tick per wake, however far the clock jumped")
         clock.advance(1.5)
-        await timer.fire()
-        let expired = await waitUntil { await coordinator.pendingCount == 0 }
-        XCTAssertTrue(expired, "the scheduler expired the prompt with no RPC")
+        await clock.manual.waitForSleepers(1)
+        pendingCount = await coordinator.pendingCount
+        XCTAssertEqual(pendingCount, 0, "the scheduler expired the prompt with no RPC")
         XCTAssertEqual(recorder.events.map(\.source), [.promptExpired])
         XCTAssertEqual(recorder.events.first?.decision.action, .deny)
-        let ticked = await waitUntil { await ticker.tickCount >= 3 }
-        XCTAssertTrue(ticked)
+        ticks = await ticker.tickCount
+        XCTAssertEqual(ticks, 3)
         await ticker.stop()
         let running = await ticker.isRunning
         XCTAssertFalse(running)
-        let leftover = await timer.sleeping
-        XCTAssertEqual(leftover, 0, "stop cancels the pending sleep")
+        XCTAssertEqual(clock.manual.sleeperCount, 0, "stop cancels the pending sleep")
     }
 
-    func testSystemTimerReturnsAtDeadlineAndHonorsCancellation() async throws {
-        let timer = SystemServiceTimer(chunk: 0.05)
-        let started = Date()
-        try await timer.sleep(until: started.addingTimeInterval(0.12))
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.1)
-        let long = Task { try await timer.sleep(until: Date().addingTimeInterval(3600)) }
-        try await Task.sleep(nanoseconds: 60_000_000)
-        long.cancel()
-        do {
-            try await long.value
-            XCTFail("Cancelled sleep returned normally")
-        } catch is CancellationError {}
-        try await timer.sleep(until: Date().addingTimeInterval(-5))  // past deadline returns at once
+    /// The gap between ticks is elapsed time: setting the wall clock back neither stalls the loop nor fires it early.
+    func testTickerIntervalIgnoresWallClockChanges() async throws {
+        let clock = MutableClock()
+        let ticker = ServiceTicker(interval: 10, clock: clock.clock) { _ in }
+        await ticker.start()
+        await clock.manual.waitForSleepers(1)
+        clock.manual.setWallClock(to: clock.now.addingTimeInterval(-3600))
+        XCTAssertEqual(clock.manual.sleeperCount, 1, "a wall-clock step does not wake the loop")
+        clock.advance(10)
+        await clock.manual.waitForSleepers(1)
+        let ticks = await ticker.tickCount
+        XCTAssertEqual(ticks, 2, "the loop ticks after ten seconds of elapsed time")
+        await ticker.stop()
     }
 
     func testReplaceGroupRulesKeepsUserStateAndOtherGroups() async throws {

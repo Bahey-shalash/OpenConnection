@@ -1,6 +1,7 @@
 import XCTest
 import PolicyCore
 @testable import PolicyService
+import PolicyWire
 
 /// A blocklist switched off for one profile (clone addition `RuleGroup.disabledInProfiles`).
 final class ProfileGroupExceptionTests: XCTestCase {
@@ -18,7 +19,7 @@ final class ProfileGroupExceptionTests: XCTestCase {
         var engine = try PolicyEngine(policy: ConfigurationProjection.effectivePolicy(configuration: configuration(), activeProfileID: profile))
         let flow = Flow(
             id: "f", process: ProcessIdentity(path: "/Applications/Some.app/Contents/MacOS/Some"), userID: 501, direction: .outgoing, transport: .tcp,
-            remoteAddress: "203.0.113.9", remotePort: 443, verifiedHostnames: ["api.telemetry.example"])
+            remoteAddress: "203.0.113.9", remotePort: 443, verifiedHostnames: ["api.telemetry.example"], timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         return engine.evaluate(flow).action
     }
     func testTheBlocklistAppliesEverywhereExceptInTheProfileThatSwitchesItOff() throws {

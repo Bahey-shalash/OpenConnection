@@ -4,6 +4,7 @@ import CryptoKit
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 /// Two keys the tests can tell apart; any other identifier is unknown to the provider.
 struct TwoKeys: ConfigurationKeyProvider {
@@ -40,7 +41,7 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: 0, data: Data(#"{"schema":1,"settings":{}}"#.utf8)))
         _ = try await h.configuration.setActiveProfile("work")
         let before = await h.configuration.snapshot()
-        let payload = try ConfigurationWire.encoder.encode(RecryptRequest(expectedRevision: before.revision, newKeyIdentifier: "k2"))
+        let payload = try WireCoding.encoder.encode(RecryptRequest(expectedRevision: before.revision, newKeyIdentifier: "k2"))
         let result = try await h.agentDecode(RecryptResult.self, agent) { $0.recryptConfiguration(payload: payload, withReply: $1) }
         XCTAssertEqual(result.keyIdentifier, "k2")
         XCTAssertEqual(result.previousKeyIdentifier, "k1")
@@ -53,7 +54,7 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let after = await h.configuration.snapshot()
         XCTAssertEqual(after.configuration.policy.rules.map(\.id), ["r1"])
         XCTAssertEqual(after.activeProfileID, "work")
-        let change = try ConfigurationWire.encoder.encode(
+        let change = try WireCoding.encoder.encode(
             ConfigurationChange(expectedRevision: after.revision, operations: [.upsertRule(Rule(id: "r2", action: .deny))]))
         _ = try await h.agentCall(agent) { $0.updateConfiguration(payload: change, withReply: $1) }
         XCTAssertEqual(try envelopeKey(h.directory, "configuration.enc"), "k2")
@@ -74,7 +75,7 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let revision = await h.configuration.snapshot().revision
         func send(_ request: RecryptRequest) async throws -> RecryptResult {
             try await h.agentDecode(RecryptResult.self, agent) {
-                $0.recryptConfiguration(payload: try! ConfigurationWire.encoder.encode(request), withReply: $1)
+                $0.recryptConfiguration(payload: try! WireCoding.encoder.encode(request), withReply: $1)
             }
         }
         await expectFailure(.invalid("Unknown or unusable key")) { _ = try await send(RecryptRequest(expectedRevision: revision, newKeyIdentifier: "k9")) }
@@ -89,7 +90,7 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let standard = try await ServiceHarness.make(writers: [geteuid() &+ 1], keys: TwoKeys())
         defer { Task { await standard.shutdown() } }
         let other = standard.connectAgent()
-        let payload = try ConfigurationWire.encoder.encode(RecryptRequest(expectedRevision: 1, newKeyIdentifier: "k2"))
+        let payload = try WireCoding.encoder.encode(RecryptRequest(expectedRevision: 1, newKeyIdentifier: "k2"))
         await expectFailure(.unauthorized) { _ = try await standard.agentCall(other) { $0.recryptConfiguration(payload: payload, withReply: $1) } }
         XCTAssertEqual(try envelopeKey(standard.directory, "configuration.enc"), "k1")
     }
@@ -132,15 +133,15 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let listed = try await h.agentDecode([LogCategoryInfo].self, agent) { $0.logCategories(withReply: $1) }
         XCTAssertEqual(Set(listed.map(\.name)), Set(["policy", "prompts", "dns", "filter", "subscriptions", "statistics", "config", "ipc"]))
         XCTAssertTrue(listed.allSatisfy { $0.subsystem == "local.openconnection" })
-        let set = try ConfigurationWire.encoder.encode(LogCategoryChange(name: "dns", level: .debug))
+        let set = try WireCoding.encoder.encode(LogCategoryChange(name: "dns", level: .debug))
         let changed = try await h.agentDecode([LogCategoryInfo].self, agent) { $0.setLogCategory(payload: set, withReply: $1) }
         XCTAssertEqual(changed.first { $0.name == "dns" }?.level, .debug)
         XCTAssertEqual(log.level(of: .dns), .debug)
         XCTAssertEqual(log.level(of: .policy), saved[.policy])
-        let all = try ConfigurationWire.encoder.encode(LogCategoryChange(name: "*", level: .off))
+        let all = try WireCoding.encoder.encode(LogCategoryChange(name: "*", level: .off))
         _ = try await h.agentCall(agent) { $0.setLogCategory(payload: all, withReply: $1) }
         XCTAssertTrue(LogCategory.allCases.allSatisfy { log.level(of: $0) == .off })
-        let unknown = try ConfigurationWire.encoder.encode(LogCategoryChange(name: "nope", level: .info))
+        let unknown = try WireCoding.encoder.encode(LogCategoryChange(name: "nope", level: .info))
         await expectFailure(.invalid("Unknown log category")) { _ = try await h.agentCall(agent) { $0.setLogCategory(payload: unknown, withReply: $1) } }
         let standard = try await ServiceHarness.make(writers: [geteuid() &+ 1])
         defer { Task { await standard.shutdown() } }
@@ -198,16 +199,16 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let provider = h.connectProvider()
         let agent = h.connectAgent()
         func fetch() async throws -> ActiveDNSProfileReply {
-            try ConfigurationWire.decoder.decode(ActiveDNSProfileReply.self, from: try await h.providerCall(provider) { $0.activeDNSProfile(withReply: $1) })
+            try WireCoding.decoder.decode(ActiveDNSProfileReply.self, from: try await h.providerCall(provider) { $0.activeDNSProfile(withReply: $1) })
         }
         let first = try await fetch()
         XCTAssertNil(first.profileID)
-        let change = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: "work"))
+        let change = try WireCoding.encoder.encode(ActiveProfileChange(profileID: "work"))
         _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: change, withReply: $1) }
         let second = try await fetch()
         XCTAssertEqual(second.profileID, "work")
         XCTAssertNotNil(second.changedAt)
-        let clear = try ConfigurationWire.encoder.encode(ActiveProfileChange(profileID: nil))
+        let clear = try WireCoding.encoder.encode(ActiveProfileChange(profileID: nil))
         _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: clear, withReply: $1) }
         let third = try await fetch()
         XCTAssertNil(third.profileID, "clearing is reported as nil, distinct from an error")
@@ -222,7 +223,7 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
-        let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator)
+        let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator, flowResolver: .ownProcess)
         listener.activate()
         defer { listener.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: listener.listener.endpoint)
@@ -351,14 +352,14 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
             _ = try await h.coordinator.cancelPrompt(token: prompt.token, principal: h.principal)
             XCTFail("running process")
         } catch { XCTAssertEqual(error as? ServiceError, .processStillRunning) }
-        let payload = try ConfigurationWire.encoder.encode(
+        let payload = try WireCoding.encoder.encode(
             ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: h.token, exitStatus: 0, sequence: 1)]))
         let accepted = await call({ $0.report(payload: payload, withReply: $1) }, fallback: false)
         XCTAssertTrue(accepted)
         let cancelled = try await h.coordinator.cancelPrompt(token: prompt.token, principal: h.principal)
         XCTAssertEqual(cancelled, [prompt.token])
         // Oversized and malformed reports are refused.
-        let big = try ConfigurationWire.encoder.encode(
+        let big = try WireCoding.encoder.encode(
             ProcessLifecycleBatch(
                 events: Array(repeating: ProcessLifecycleEvent(kind: .exit, auditToken: h.token), count: ProcessLifecycleBatch.maximumEvents + 1)))
         let refusedBig = await call({ $0.report(payload: big, withReply: $1) }, fallback: false)
@@ -380,7 +381,7 @@ final class RecryptLogLifecycleTests: XCTestCase, @unchecked Sendable {
         connection.remoteObjectInterface = NSXPCInterface(with: LifecycleRPC.self)
         connection.resume()
         defer { connection.invalidate() }
-        let payload = try ConfigurationWire.encoder.encode(ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: mine)]))
+        let payload = try WireCoding.encoder.encode(ProcessLifecycleBatch(events: [ProcessLifecycleEvent(kind: .exit, auditToken: mine)]))
         let accepted: Bool = await withCheckedContinuation { continuation in
             (connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: false) } as! LifecycleRPC).report(payload: payload) {
                 continuation.resume(returning: $0)

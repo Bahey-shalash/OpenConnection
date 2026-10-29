@@ -1,8 +1,10 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 private final class FakeIdentities: DNSQueryIdentityResolving, @unchecked Sendable {
     private let lock = NSLock()
@@ -42,8 +44,8 @@ final class DNSBlockingTests: XCTestCase, @unchecked Sendable {
     }
     private func ask(_ h: ServiceHarness, _ provider: NSXPCConnection, _ queries: [(String, Data)]) async throws -> DNSBlockReply {
         let request = DNSBlockRequest(queries: queries.map { DNSBlockQuery(name: $0.0, queryType: 1, appAuditToken: $0.1) })
-        let payload = try ConfigurationWire.encoder.encode(request)
-        return try ConfigurationWire.decoder.decode(
+        let payload = try WireCoding.encoder.encode(request)
+        return try WireCoding.decoder.decode(
             DNSBlockReply.self, from: try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: payload, withReply: $1) })
     }
     private let list = RuleGroup(id: "list", isBlocklist: true)
@@ -78,10 +80,11 @@ final class DNSBlockingTests: XCTestCase, @unchecked Sendable {
         // Production resolver (TrustedFlowResolver) on this test process's own token.
         let h = try await ServiceHarness.make(rules: [])
         defer { Task { await h.shutdown() } }
-        let resolved = try XCTUnwrap(TrustedDNSQueryIdentityResolver().identity(forAuditToken: h.token))
+        let live = TrustedDNSQueryIdentityResolver(resolver: .ownProcess, clock: SystemClock())
+        let resolved = try XCTUnwrap(live.identity(forAuditToken: h.token))
         XCTAssertEqual(resolved.userID, me)
         XCTAssertTrue(resolved.process.path.hasPrefix("/"))
-        XCTAssertNil(TrustedDNSQueryIdentityResolver().identity(forAuditToken: Data(repeating: 0, count: 3)))
+        XCTAssertNil(live.identity(forAuditToken: Data(repeating: 0, count: 3)))
         let scoped = try await ServiceHarness.make(rules: [deny("mine", .domain, "mine.example", process: resolved.process.path)])
         defer { Task { await scoped.shutdown() } }
         let reply = try await ask(scoped, scoped.connectProvider(), [("mine.example", scoped.token)])
@@ -154,12 +157,12 @@ final class DNSBlockingTests: XCTestCase, @unchecked Sendable {
             _ = try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: Data("nope".utf8), withReply: $1) }
             XCTFail()
         } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Malformed block request")) }
-        let empty = try ConfigurationWire.encoder.encode(DNSBlockRequest(queries: []))
+        let empty = try WireCoding.encoder.encode(DNSBlockRequest(queries: []))
         do {
             _ = try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: empty, withReply: $1) }
             XCTFail()
         } catch let error as ServiceReplyError { XCTAssertEqual(error, .invalid("Query count")) }
-        let many = try ConfigurationWire.encoder.encode(
+        let many = try WireCoding.encoder.encode(
             DNSBlockRequest(
                 queries: Array(repeating: DNSBlockQuery(name: "a.example", queryType: 1, appAuditToken: curlToken), count: DNSBlockRequest.maximumQueries + 1)))
         do {
@@ -186,32 +189,32 @@ final class DNSBlockingTests: XCTestCase, @unchecked Sendable {
         let old =
             #"{"time":"2026-10-28T10:00:00Z","name":"a.example","queryType":"A","outcome":"answered","resolverRole":"primary","channel":"udp","#
             + #""route":"base","usedSecondary":false}"#
-        let record = try ConfigurationWire.decoder.decode(DNSLogRecord.self, from: Data(old.utf8))
+        let record = try WireCoding.decoder.decode(DNSLogRecord.self, from: Data(old.utf8))
         XCTAssertNil(record.ruleID)
         XCTAssertNil(record.groupID)
         // An unknown outcome from a newer writer does not fail the batch.
         let future = old.replacingOccurrences(of: "\"answered\"", with: "\"someFutureOutcome\"")
-        XCTAssertEqual(try ConfigurationWire.decoder.decode(DNSLogRecord.self, from: Data(future.utf8)).outcome, .dropped)
+        XCTAssertEqual(try WireCoding.decoder.decode(DNSLogRecord.self, from: Data(future.utf8)).outcome, .dropped)
         // The new case round-trips and is not an error.
         let blocked = DNSLogRecord(time: Date(timeIntervalSince1970: 5), name: "a.example", queryType: "A", outcome: .blocked, ruleID: "r1", groupID: "g1")
-        let back = try ConfigurationWire.decoder.decode(DNSLogRecord.self, from: try ConfigurationWire.encoder.encode(blocked))
+        let back = try WireCoding.decoder.decode(DNSLogRecord.self, from: try WireCoding.encoder.encode(blocked))
         XCTAssertEqual(back, blocked)
         XCTAssertFalse(DNSLogOutcome.blocked.isError)
         // Summary metrics from an older proxy carry no blocked count.
         let summary = DNSSummaryMetrics(creationDate: Date(timeIntervalSince1970: 1), queryCount: 3)
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(summary)) as? [String: Any])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: WireCoding.encoder.encode(summary)) as? [String: Any])
         XCTAssertNil(json["blockedCount"], "nil is omitted from the encoding")
         json.removeValue(forKey: "blockedCount")
-        XCTAssertNil(try ConfigurationWire.decoder.decode(DNSSummaryMetrics.self, from: JSONSerialization.data(withJSONObject: json)).blockedCount)
+        XCTAssertNil(try WireCoding.decoder.decode(DNSSummaryMetrics.self, from: JSONSerialization.data(withJSONObject: json)).blockedCount)
         let counted = DNSSummaryMetrics(creationDate: Date(timeIntervalSince1970: 1), queryCount: 3, blockedCount: 2)
-        XCTAssertEqual(try ConfigurationWire.decoder.decode(DNSSummaryMetrics.self, from: ConfigurationWire.encoder.encode(counted)).blockedCount, 2)
+        XCTAssertEqual(try WireCoding.decoder.decode(DNSSummaryMetrics.self, from: WireCoding.encoder.encode(counted)).blockedCount, 2)
     }
 
     func testHubKeepsRuleAndGroupOnlyForBlockedEntries() async throws {
         let hub = DNSTelemetryHub(capacity: 10)
         let info = DNSProcessInfo(path: "/usr/bin/curl", userID: me)
         let blocked = DNSLogRecord(
-            time: Date(), name: "t.example", queryType: "A", outcome: .blocked, route: "base", responseCode: 0, answerSummary: "A 0.0.0.0", message: "blocked",
+            time: Date(), name: "t.example", queryType: "A", outcome: .blocked, route: .base, responseCode: 0, answerSummary: "A 0.0.0.0", message: "blocked",
             ruleID: "r1", groupID: "g1")
         let answered = DNSLogRecord(time: Date(), name: "ok.example", queryType: "A", outcome: .answered, ruleID: "smuggled", groupID: "smuggled")
         await hub.ingest([(blocked, info), (answered, info)])

@@ -420,7 +420,7 @@ final class LSBackupTests: XCTestCase {
             rule("token") { $0.lifetime = Lifetime(.untilLogout, token: "session") },
             rule("full-ports") { $0.ports = [PortRange(0, 65535)] }
         ]
-        let exported = try LSBackup.export(Configuration(policy: Policy(rules: rules)))
+        let exported = try LSBackup.export(Configuration(policy: Policy(rules: rules)), options: LSBackupExportOptions(exportDate: Date()))
         XCTAssertEqual(exported.report.sourceRuleCount, 9)
         XCTAssertEqual(exported.report.omittedRuleCount, 6)
         XCTAssertEqual(exported.report.carriedRuleCount, 3)
@@ -434,13 +434,14 @@ final class LSBackupTests: XCTestCase {
         XCTAssertEqual(written.first { $0["requiresTrustedSignatureForAnyProcess"] != nil }?["requiresTrustedSignatureForAnyProcess"] as? Bool, true)
         XCTAssertEqual(written.first { $0["lifetime"] != nil }?["lifetime"] as? Int, 4)
         XCTAssertNil(written.first { $0["ports"] != nil })
-        XCTAssertThrowsError(try LSBackup.export(Configuration(policy: Policy(rules: rules)), options: LSBackupExportOptions(failOnLoss: true)))
+        XCTAssertThrowsError(
+            try LSBackup.export(Configuration(policy: Policy(rules: rules)), options: LSBackupExportOptions(exportDate: Date(), failOnLoss: true)))
         // Baseline survives with clone extensions on.
         let withExtensions = try LSBackup.export(
             Configuration(policy: Policy(rules: [rule("baseline") { $0.requiresLocalIdentityBaseline = true }])),
-            options: LSBackupExportOptions(includeCloneExtensions: true))
+            options: LSBackupExportOptions(exportDate: Date(), includeCloneExtensions: true))
         XCTAssertEqual(withExtensions.report.omittedRuleCount, 0)
-        let back = try LSBackup.import(withExtensions.data)
+        let back = try LSBackup.import(withExtensions.data, options: LSBackupImportOptions(now: Date()))
         XCTAssertEqual(back.configuration.policy.rules.first?.requiresLocalIdentityBaseline, true)
         XCTAssertEqual(back.configuration.policy.rules.first?.id, "baseline")
     }
@@ -452,10 +453,10 @@ final class LSBackupTests: XCTestCase {
         var group = Rule(id: "g", action: .deny)
         group.process = IdentityPattern()
         group.process?.identifyingProperty = "appGroup.macOS"
-        let exported = try LSBackup.export(Configuration(policy: Policy(rules: [path, group])))
+        let exported = try LSBackup.export(Configuration(policy: Policy(rules: [path, group])), options: LSBackupExportOptions(exportDate: Date()))
         let rules = try XCTUnwrap(try object(exported.data)["rules"] as? [[String: Any]])
         XCTAssertEqual(Set(rules.compactMap { $0["process"] as? String }), ["path.Applications/Example.app/Contents/MacOS/Example", "appGroup.macOS"])
-        let back = try LSBackup.import(exported.data)
+        let back = try LSBackup.import(exported.data, options: LSBackupImportOptions(now: Date()))
         XCTAssertEqual(
             Set(back.configuration.policy.rules.compactMap { $0.process?.identifyingProperty }),
             ["path.Applications/Example.app/Contents/MacOS/Example", "appGroup.macOS"])
@@ -481,7 +482,7 @@ final class LSBackupTests: XCTestCase {
         let many =
             "{\"bundleVersion\":8015,\"rules\":["
             + (0..<50).map { "{\"action\":\"deny\",\"owner\":1,\"remote-hosts\":[\"h\($0).example\"],\"zzz\":1}" }.joined(separator: ",") + "]}"
-        let folded = try LSBackup.import(data(many)).report.findings(of: .unknownKey)
+        let folded = try LSBackup.import(data(many), options: LSBackupImportOptions(now: Date())).report.findings(of: .unknownKey)
         XCTAssertEqual(folded.count, 1)
         XCTAssertEqual(folded[0].count, 50)
         XCTAssertEqual(folded[0].path, "rules[0].zzz")
@@ -541,7 +542,7 @@ final class LSBackupTests: XCTestCase {
               {"action": "PlaySound", "uid": 7, "remote-addresses": "192.0.2.1, 192.0.2.9", "notificationActionCondition": 1, "ports": 53}
             ]}
             """
-        let result = try LSBackup.import(data(text))
+        let result = try LSBackup.import(data(text), options: LSBackupImportOptions(now: Date()))
         let rules = result.configuration.policy.rules
         XCTAssertEqual(rules.count, 3)
         XCTAssertEqual(rules[0].action, .deny)
@@ -610,7 +611,7 @@ final class LSBackupTests: XCTestCase {
               {"action": "allow", "owner": 1, "remote-domains": ["b.example"], "direction": "both", "group": "bl", "process": "/usr/bin/curl"}
             ], "disabledDomainsInLists": ["a.example"]}
             """
-        let result = try LSBackup.import(data(text))
+        let result = try LSBackup.import(data(text), options: LSBackupImportOptions(now: Date()))
         XCTAssertEqual(result.configuration.policy.groups?.first?.isBlocklist, false)
         XCTAssertNil(result.configuration.policy.groups?.first?.disabledDomains)
         XCTAssertTrue(result.report.findings.contains { $0.kind == .lossy && $0.key == "isBlocklist" })
@@ -637,9 +638,9 @@ final class LSBackupTests: XCTestCase {
                 LSBackupUserSummary(uid: 501, name: "a", fullName: "A A", ruleCount: 2), LSBackupUserSummary(uid: 502, name: nil, fullName: nil, ruleCount: 1),
                 LSBackupUserSummary(uid: 503, name: nil, fullName: nil, ruleCount: 1)
             ])
-        let identity = try LSBackup.import(data(text))
+        let identity = try LSBackup.import(data(text), options: LSBackupImportOptions(now: Date()))
         XCTAssertEqual(identity.configuration.policy.rules.compactMap(\.userID).sorted(), [501, 501, 502, 503])
-        let mapped = try LSBackup.import(data(text), options: LSBackupImportOptions(userMapping: [501: 1000, 502: 1001]))
+        let mapped = try LSBackup.import(data(text), options: LSBackupImportOptions(userMapping: [501: 1000, 502: 1001], now: Date()))
         XCTAssertEqual(mapped.configuration.policy.rules.map(\.userID).sorted { ($0 ?? 0) < ($1 ?? 0) }, [nil, 1000, 1000, 1001])
         XCTAssertEqual(mapped.report.carriedRuleCount, 4)
         XCTAssertEqual(mapped.report.omittedRuleCount, 1)
@@ -658,8 +659,8 @@ final class LSBackupTests: XCTestCase {
         }
         let config = Configuration(policy: Policy(rules: rules, groups: [RuleGroup(id: "ads", isBlocklist: true, name: "Ads")]))
         let start = Date()
-        let exported = try LSBackup.export(config)
-        let imported = try LSBackup.import(exported.data)
+        let exported = try LSBackup.export(config, options: LSBackupExportOptions(exportDate: Date()))
+        let imported = try LSBackup.import(exported.data, options: LSBackupImportOptions(now: Date()))
         XCTAssertEqual(imported.configuration.policy.rules.count, entries)
         XCTAssertEqual(imported.configuration.policy.groups?.first?.isBlocklist, true)
         XCTAssertLessThan(Date().timeIntervalSince(start), 60)

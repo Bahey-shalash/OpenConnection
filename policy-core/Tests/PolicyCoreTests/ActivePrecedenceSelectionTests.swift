@@ -14,7 +14,7 @@ final class ActivePrecedenceSelectionTests: XCTestCase {
     private func flow() -> Flow {
         Flow(
             id: "flow", process: ProcessIdentity(path: "/app", codeIdentifier: "example.app"), userID: 501, direction: .outgoing, transport: .tcp,
-            remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["api.example.com"])
+            remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["api.example.com"], timestamp: Date(timeIntervalSince1970: 1_800_000_000))
     }
     func testAddressedStaticSelectionCorpusInBothInputOrders() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "precedence-selection-cases", withExtension: "json", subdirectory: "Fixtures"))

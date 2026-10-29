@@ -2,6 +2,7 @@ import Foundation
 import Darwin
 import PolicyCore
 import ProcessIdentityBoundary
+import PolicyWire
 
 public enum FlowResolutionError: Error, Equatable {
     case missingExecutablePath, invalidRemoteAddress, missingAppAuditToken
@@ -19,9 +20,10 @@ public struct AuditFlowInput: Sendable {
     public let remotePort: UInt16?
     public let assertedHostname: String?
     public let timestamp: Date
+    /// The provider session passes the service clock's time of the first admission (BUG-SVC-03).
     public init(
         id: String, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
-        remotePort: UInt16? = nil, assertedHostname: String? = nil, timestamp: Date = Date()
+        remotePort: UInt16? = nil, assertedHostname: String? = nil, timestamp: Date
     ) {
         self.id = id
         self.sourceAppAuditToken = sourceAppAuditToken
@@ -42,33 +44,50 @@ public struct ResolvedFlow: Sendable {
     public let helperEvidence: ResolvedProcessIdentity?
 }
 
-public enum TrustedFlowResolver {
+/// Turns a provider's audit tokens into the flow the coordinator decides on. The identity of each process comes from the injected
+/// resolver (DIP-IDN-01); the daemon builds it on its code-signing adapter and clock, tests on `FakeCodeSigning`.
+public struct TrustedFlowResolver: Sendable {
+    private let identity: any ProcessIdentityResolving
+    private let responsible: ResponsibleAttribution
+
+    public init(identity: any ProcessIdentityResolving, responsible: ResponsibleAttribution) {
+        self.identity = identity
+        self.responsible = responsible
+    }
+
+    /// The live resolver and the kernel's responsibility record, for the defaults the client packages' tests rely on. The daemon builds
+    /// its own from its composition root.
+    public static let live = TrustedFlowResolver(identity: ProcessIdentityResolver.live, responsible: .kernel(resolver: ProcessIdentityResolver.live))
+
+    /// `live.resolve(input)`, for the client packages' tests that resolve their own token.
+    public static func resolve(_ input: AuditFlowInput) throws -> ResolvedFlow { try live.resolve(input) }
+
     /// No path, UID, signing claim, verified hostname or session is accepted from a UI caller.
-    /// This resolves full audit tokens and preserves signature trust as unknown.
-    public static func resolve(_ input: AuditFlowInput) throws -> ResolvedFlow { try resolve(input, responsibleLookup: ResponsibleAttribution.live) }
-    /// When the kernel gives no distinct helper, the responsible process (if any) becomes the primary program and the socket owner its helper.
-    static func resolve(_ input: AuditFlowInput, responsibleLookup: ResponsibleAttribution.Lookup) throws -> ResolvedFlow {
+    /// This resolves full audit tokens and preserves signature trust as unknown. When the kernel gives no distinct helper, the
+    /// responsible process (if any) becomes the primary program and the socket owner its helper.
+    public func resolve(_ input: AuditFlowInput) throws -> ResolvedFlow {
         guard !input.sourceAppAuditToken.isEmpty else { throw FlowResolutionError.missingAppAuditToken }
-        guard let remote = canonicalAddress(input.remoteAddress) else { throw FlowResolutionError.invalidRemoteAddress }
-        var primary = try AuditProcessIdentity.resolveTrustedAuditToken(input.sourceAppAuditToken)
+        guard let remote = Self.canonicalAddress(input.remoteAddress) else { throw FlowResolutionError.invalidRemoteAddress }
+        var primary = try identity.resolve(auditToken: input.sourceAppAuditToken)
         var helper: ResolvedProcessIdentity?
         // The socket owner's credentials decide user and session: the connection is made under its effective UID and audit session,
         // and the principal must match what the Network Extension reported. Only the program labels move to the responsible app.
         let owner = primary
         if let token = input.sourceProcessAuditToken, token != input.sourceAppAuditToken {
-            helper = try AuditProcessIdentity.resolveTrustedAuditToken(token)
-        } else if let responsible = ResponsibleAttribution.promoted(socketOwner: owner, responsible: responsibleLookup(input.sourceAppAuditToken)),
-            (try? policyIdentity(responsible)) != nil
+            helper = try identity.resolve(auditToken: token)
+        } else if let responsible = ResponsibleAttribution.promoted(
+            socketOwner: owner, responsible: responsible.responsible(forAuditToken: input.sourceAppAuditToken)),
+            (try? Self.policyIdentity(responsible)) != nil
         {
             primary = responsible
             helper = owner
         }
         let session = "audit-session:\(owner.subject.auditSessionID)"
         var flow = Flow(
-            id: input.id, process: try policyIdentity(primary), userID: owner.subject.effectiveUserID,
+            id: input.id, process: try Self.policyIdentity(primary), userID: owner.subject.effectiveUserID,
             direction: input.direction, transport: input.transport, remoteAddress: remote,
             remotePort: input.remotePort, timestamp: input.timestamp)
-        flow.helper = try helper.map(policyIdentity)
+        flow.helper = try helper.map(Self.policyIdentity)
         flow.assertedHostname = input.assertedHostname
         flow.verifiedHostnames = nil
         flow.loginSessionID = session

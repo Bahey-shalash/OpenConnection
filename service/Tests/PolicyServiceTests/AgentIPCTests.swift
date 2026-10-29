@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 @testable import PolicyService
+import PolicyWire
 
 private final class ReplyCapture: @unchecked Sendable {
     private let lock = NSLock()
@@ -20,10 +21,6 @@ private final class ReplyCapture: @unchecked Sendable {
 }
 
 final class AgentIPCTests: XCTestCase, @unchecked Sendable {
-    override class func setUp() {
-        super.setUp()
-        ResponsibleAttribution.setLookupForTesting { _ in nil }
-    }
     func testPeerPinRejectsInvalidInputs() throws {
         XCTAssertThrowsError(try PeerCodePin.developer(team: "bad\"or true", bundleIdentifier: "local.app"))
         XCTAssertThrowsError(try PeerCodePin.developer(team: "ABCDEFGHIJ", bundleIdentifier: "local.app\" or true"))
@@ -53,8 +50,10 @@ final class AgentIPCTests: XCTestCase, @unchecked Sendable {
     }
     func testAnonymousXPCPinnedToActualCodeResolvesOwnedPrompt() async throws {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
-        let resolved = try TrustedFlowResolver.resolve(
-            AuditFlowInput(id: "ipc-flow", sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1", remotePort: 443))
+        let resolved = try TrustedFlowResolver.ownProcess.resolve(
+            AuditFlowInput(
+                id: "ipc-flow", sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1", remotePort: 443,
+                timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
         let hash = try XCTUnwrap(resolved.primaryEvidence.codeDirectoryHash)
         let pin = try PeerCodePin.codeDirectoryHash(hash)
         let service = try PolicyCoordinator(policy: Policy(rules: []))
@@ -79,7 +78,7 @@ final class AgentIPCTests: XCTestCase, @unchecked Sendable {
             captured.set(data)
             XCTAssertNil(error)
             do {
-                let prompts = try JSONDecoder().decode([Prompt].self, from: XCTUnwrap(data))
+                let prompts = try WireCoding.decoder.decode([Prompt].self, from: XCTUnwrap(data))
                 XCTAssertEqual(prompts.count, 1)
                 XCTAssertEqual(prompts.first?.token, prompt.token)
             } catch { XCTFail("Decode: \(error)") }
@@ -92,7 +91,7 @@ final class AgentIPCTests: XCTestCase, @unchecked Sendable {
         proxy.respond(token: prompt.token.uuidString, action: "allow") { data, error in
             XCTAssertNil(error)
             do {
-                let decoded = try JSONDecoder().decode(ServiceDecision.self, from: XCTUnwrap(data))
+                let decoded = try WireCoding.decoder.decode(ServiceDecision.self, from: XCTUnwrap(data))
                 XCTAssertEqual(decoded.action, .allow)
             } catch { XCTFail("Decode: \(error)") }
             responded.fulfill()

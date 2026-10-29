@@ -1,13 +1,15 @@
 import XCTest
 import Foundation
 @testable import PolicyService
+import PolicyWire
+import PolicyWireTestSupport
 
 /// The DNS dashboard and log hub with its shipped defaults.
 final class DNSTelemetryHubContractTests: XCTestCase {
     /// Pins invariants.md X42: metrics go stale after 30 s, logging stays on 120 s after a query, and the query limit is 1 to 1,000.
     func testDefaults() async throws {
         let clock = MutableClock()
-        let hub = DNSTelemetryHub(clock: { clock.now })
+        let hub = DNSTelemetryHub(clock: clock.clock)
         XCTAssertEqual(hub.staleAfter, 30)
         XCTAssertEqual(hub.loggingKeepAlive, 120)
         for limit in [0, 1_001] {

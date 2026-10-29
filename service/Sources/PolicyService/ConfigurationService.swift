@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import PolicyCore
+import PolicyWire
 
 /// Projects the stored configuration onto the policy the engine actually evaluates. Moved here from the daemon
 /// host so the live service and the host agree. Flows do not yet carry profile IDs, so only the active profile's
@@ -116,7 +117,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         self.filterVerifier.setEnabled(serviceSettings.filterVerification)
         await coordinator.setControls(TrafficControls(serviceSettings))
         if let stateStore, let stored = try await stateStore.load() {
-            guard let saved = try? ConfigurationWire.decoder.decode(ServiceState.self, from: stored.data), saved.schema == 1 else {
+            guard let saved = try? WireCoding.decoder.decode(ServiceState.self, from: stored.data), saved.schema == ServiceState.schemaVersion else {
                 throw ServiceError.invalidConfiguration("Stored service state is not readable")
             }
             stateRevision = stored.revision
@@ -392,7 +393,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         } else if let profile = configuration.automaticProfile(for: snapshot.context) {
             status.matchedProfileID = profile.id
             target = (profile.id, .switched)
-        } else if serviceSettings.unknownNetwork == "activate", let id = serviceSettings.unknownNetworkProfileID,
+        } else if serviceSettings.unknownNetwork == .activate, let id = serviceSettings.unknownNetworkProfileID,
             configuration.profiles.contains(where: { $0.id == id })
         {
             status.matchedProfileID = id
@@ -436,7 +437,7 @@ public actor ConfigurationService: ActiveProfileProviding {
             return true
         }
         do {
-            let data = try ConfigurationWire.encoder.encode(state)
+            let data = try WireCoding.encoder.encode(state)
             stateRevision = try await stateStore.save(data, expectedRevision: stateRevision == 0 ? nil : stateRevision)
             stateDirty = false
             return true
