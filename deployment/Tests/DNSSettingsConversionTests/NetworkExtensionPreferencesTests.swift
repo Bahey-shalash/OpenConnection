@@ -14,7 +14,7 @@ final class NetworkExtensionPreferencesTests: XCTestCase {
         XCTAssertTrue(controller.contains("configuration.filterPackets = false"))
         XCTAssertTrue(controller.contains("self.filterManager.grade = .firewall"))
         XCTAssertTrue(controller.contains("configuration.filterDataProviderBundleIdentifier = self.extensionIdentifier"))
-        XCTAssertTrue(controller.contains(#"private let extensionIdentifier = "local.openconnection.filter""#))
+        XCTAssertTrue(controller.contains("private let extensionIdentifier = ServiceNames.filterBundleIdentifier"))
     }
 
     /// Pins invariants.md D63: the DNS proxy manager's description, its provider bundle identifier and the settings key the proxy's

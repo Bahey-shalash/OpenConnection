@@ -19,7 +19,7 @@ final class UninstallOrderTests: XCTestCase {
     func testDeactivationIsSubmittedBeforeTheDaemonIsUnregistered() throws {
         let body = try uninstallBody()
         let submit = try XCTUnwrap(body.range(of: "OSSystemExtensionManager.shared.submitRequest(request)"))
-        let unregister = try XCTUnwrap(body.range(of: "SMAppService.daemon(plistName: \"local.openconnection.policy.plist\").unregister()"))
+        let unregister = try XCTUnwrap(body.range(of: "SMAppService.daemon(plistName: ServiceNames.launchdPlistName).unregister()"))
         XCTAssertLessThan(submit.lowerBound, unregister.lowerBound)
         XCTAssertTrue(body.contains("deactivationRequest(forExtensionWithIdentifier: identifier, queue: .main)"))
     }
@@ -37,7 +37,7 @@ final class UninstallOrderTests: XCTestCase {
         let begin = try XCTUnwrap(body.range(of: "pendingDeactivations.begin(ObjectIdentifier(request))"))
         let submit = try XCTUnwrap(body.range(of: "OSSystemExtensionManager.shared.submitRequest(request)"))
         let wait = try XCTUnwrap(body.range(of: "await pendingDeactivations.waitUntilEmpty("))
-        let unregister = try XCTUnwrap(body.range(of: "SMAppService.daemon(plistName: \"local.openconnection.policy.plist\").unregister()"))
+        let unregister = try XCTUnwrap(body.range(of: "SMAppService.daemon(plistName: ServiceNames.launchdPlistName).unregister()"))
         XCTAssertLessThan(begin.lowerBound, submit.lowerBound, "recorded before it can answer")
         XCTAssertLessThan(submit.lowerBound, wait.lowerBound)
         XCTAssertLessThan(wait.lowerBound, unregister.lowerBound)

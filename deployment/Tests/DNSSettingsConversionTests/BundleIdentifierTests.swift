@@ -23,15 +23,24 @@ final class BundleIdentifierTests: XCTestCase {
         }
     }
 
-    /// Pins invariants.md D53: the Endpoint Security extension's identifier is written by the generator (its target is left out of the
-    /// generated project when the build has no Endpoint Security extension), and so are the copy phases that name the daemon and tool.
-    func testEndpointSecurityIdentifierAndCopyNamesComeFromTheGenerator() throws {
+    /// Pins invariants.md D53 and CC-DEP-02: the generator takes the five identifiers from `identities.json` (it holds no literal of its
+    /// own), the file carries the shipped values, and the generated project, which includes the Endpoint Security extension by default,
+    /// names each of them on its target.
+    func testIdentifiersComeFromTheIdentitiesFile() throws {
         let generator = String(decoding: try GoldenFile.deployment("generate.py"), as: UTF8.self)
-        XCTAssertTrue(generator.contains("'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.endpointsecurity'"))
-        XCTAssertTrue(generator.contains("'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.cli'"))
-        XCTAssertTrue(generator.contains("'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.daemon'"))
-        XCTAssertTrue(generator.contains("'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.filter'"))
-        XCTAssertTrue(generator.contains("'PRODUCT_BUNDLE_IDENTIFIER': 'local.openconnection.app'"))
+        XCTAssertTrue(generator.contains("IDENTITIES_PATH = ROOT / 'identities.json'"))
+        XCTAssertFalse(generator.contains("'local.openconnection."), "generate.py must read the names from identities.json")
+        let identifiers = try XCTUnwrap(GoldenFile.json("identities.json")["bundleIdentifiers"] as? [String: String])
+        XCTAssertEqual(identifiers["app"], "local.openconnection.app")
+        XCTAssertEqual(identifiers["filter"], "local.openconnection.filter")
+        XCTAssertEqual(identifiers["endpointSecurity"], "local.openconnection.endpointsecurity")
+        XCTAssertEqual(identifiers["daemon"], "local.openconnection.daemon")
+        XCTAssertEqual(identifiers["cli"], "local.openconnection.cli")
+        XCTAssertEqual(identifiers["modulePrefix"], "local.openconnection.module.")
+        let targets = try XCTUnwrap(GoldenFile.json("project.json")["targets"] as? [String: Any])
+        let endpointSecurity = try XCTUnwrap(targets["OpenConnectionEndpointSecurity"] as? [String: Any])
+        let settings = try XCTUnwrap((endpointSecurity["settings"] as? [String: Any])?["base"] as? [String: Any])
+        XCTAssertEqual(settings["PRODUCT_BUNDLE_IDENTIFIER"] as? String, "local.openconnection.endpointsecurity")
     }
 
     /// Pins invariants.md D53: the Info.plists name the identifiers the build injects, except the daemon and the command line tool, which
@@ -52,7 +61,7 @@ final class BundleIdentifierTests: XCTestCase {
         XCTAssertEqual(filter["productName"] as? String, "local.openconnection.filter")
         XCTAssertEqual(filter["type"] as? String, "system-extension")
         let generator = String(decoding: try GoldenFile.deployment("generate.py"), as: UTF8.self)
-        XCTAssertTrue(generator.contains("'local.openconnection.endpointsecurity.systemextension'"))
-        XCTAssertTrue(generator.contains("'local.openconnection.filter.systemextension'"))
+        XCTAssertTrue(generator.contains("ENDPOINT_SECURITY_BUNDLE_IDENTIFIER + '.systemextension'"))
+        XCTAssertTrue(generator.contains("FILTER_BUNDLE_IDENTIFIER + '.systemextension'"))
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import PortsTestSupport
 import ServiceManagement
 import XCTest
 
@@ -8,26 +9,26 @@ import XCTest
 /// uses (BUG-DEP-04), the daemon step from the registration status (BUG-DEP-05) and the Endpoint Security availability text (BUG-DEP-03).
 @MainActor
 final class DeploymentSupportTests: XCTestCase {
-    private func settle() async { for _ in 0..<10 { await Task.yield() } }
-
     /// Pins BUG-DEP-04: nothing pending means no wait.
     func testNothingPendingReturnsAtOnce() async {
-        let pending = PendingRequests<Int>()
+        let clock = ManualClock()
+        let pending = PendingRequests<Int>(clock: clock)
         let answered = await pending.waitUntilEmpty(limit: 30)
         XCTAssertTrue(answered)
+        XCTAssertEqual(clock.sleeperCount, 0, "no timer is started when there is nothing to wait for")
     }
 
     /// Pins BUG-DEP-04: the wait ends when the last request ends (completed or failed alike), not before and not after a fixed time.
     func testWaitsUntilEveryRequestHasEnded() async {
-        let pending = PendingRequests<Int>()
+        let clock = ManualClock()
+        let pending = PendingRequests<Int>(clock: clock)
         pending.begin(1)
         pending.begin(2)
         var result: Bool?
         let waiter = Task { @MainActor in result = await pending.waitUntilEmpty(limit: 60) }
-        await settle()
+        await clock.waitForSleepers()
         XCTAssertNil(result)
         pending.end(1)
-        await settle()
         XCTAssertNil(result, "one request is still pending")
         pending.end(2)
         await waiter.value
@@ -37,9 +38,15 @@ final class DeploymentSupportTests: XCTestCase {
 
     /// Pins BUG-DEP-04: if the user never answers, the wait gives up with `false` (the daemon stays registered) and the request stays recorded.
     func testWaitGivesUpAfterTheLimitAndKeepsTheRequest() async {
-        let pending = PendingRequests<Int>()
+        let clock = ManualClock()
+        let pending = PendingRequests<Int>(clock: clock)
         pending.begin(7)
-        let answered = await pending.waitUntilEmpty(limit: 0.05)
+        let waiter = Task { @MainActor in await pending.waitUntilEmpty(limit: 300) }
+        await clock.waitForSleepers()
+        clock.advance(by: 299)
+        XCTAssertEqual(clock.sleeperCount, 1, "the limit has not passed yet")
+        clock.advance(by: 1)
+        let answered = await waiter.value
         XCTAssertFalse(answered)
         XCTAssertFalse(pending.isEmpty)
         pending.end(7)
@@ -48,7 +55,8 @@ final class DeploymentSupportTests: XCTestCase {
 
     /// Ending a request nobody began changes nothing, and two waiters are both released.
     func testUnknownKeyIsIgnoredAndEveryWaiterIsReleased() async {
-        let pending = PendingRequests<Int>()
+        let clock = ManualClock()
+        let pending = PendingRequests<Int>(clock: clock)
         pending.end(99)
         pending.begin(1)
         pending.end(99)
@@ -56,7 +64,7 @@ final class DeploymentSupportTests: XCTestCase {
         var results: [Bool] = []
         let first = Task { @MainActor in results.append(await pending.waitUntilEmpty(limit: 60)) }
         let second = Task { @MainActor in results.append(await pending.waitUntilEmpty(limit: 60)) }
-        await settle()
+        await clock.waitForSleepers(2)
         pending.end(1)
         await first.value
         await second.value
@@ -114,7 +122,12 @@ final class DeploymentSupportTests: XCTestCase {
     /// The extension path the check looks for is the one `verify.py` checks, and the activator uses the check.
     func testEndpointSecurityPathMatchesTheVerifierAndTheActivatorUsesIt() throws {
         let verifier = try GoldenFile.repository("deployment/verify.py")
-        XCTAssertTrue(verifier.contains("ENDPOINT_SECURITY_BUNDLE_PATH = '\(EndpointSecurityAvailability.extensionPath)'"))
+        XCTAssertTrue(
+            verifier.contains(
+                "ENDPOINT_SECURITY_BUNDLE_PATH = 'Contents/Library/SystemExtensions/' + ENDPOINT_SECURITY_BUNDLE_IDENTIFIER + '.systemextension'"))
+        let identifiers = try XCTUnwrap(GoldenFile.json("identities.json")["bundleIdentifiers"] as? [String: String])
+        let identifier = try XCTUnwrap(identifiers["endpointSecurity"])
+        XCTAssertEqual(EndpointSecurityAvailability.extensionPath, "Contents/Library/SystemExtensions/\(identifier).systemextension")
         let activator = try GoldenFile.repository("deployment/Sources/DeploymentActivator.swift")
         XCTAssertTrue(activator.contains("EndpointSecurityAvailability.reason(appBundle: Bundle.main.bundleURL)"))
         XCTAssertFalse(activator.contains(".unavailable(\"this build has no Endpoint Security extension.\")"))

@@ -11,10 +11,12 @@ cp "$build_dir/debug/OpenConnectionApp" $app/Contents/MacOS/.OpenConnection.new
 mv -f $app/Contents/MacOS/.OpenConnection.new $app/Contents/MacOS/OpenConnection
 # Info.plist: bundle identity, the openconnection: link scheme and the languages the string catalog covers.
 python3 - <<'PY'
-import plistlib
+import json, plistlib
 from pathlib import Path
+# The bundle identifier comes from deployment/identities.json, the one source of the names the firewall trusts.
+identities = json.loads(Path('../deployment/identities.json').read_text())
 Path('build/OpenConnection.app/Contents/Info.plist').write_bytes(plistlib.dumps({
- 'CFBundleIdentifier':'local.openconnection.app','CFBundleName':'OpenConnection','CFBundleExecutable':'OpenConnection','CFBundlePackageType':'APPL',
+ 'CFBundleIdentifier':identities['bundleIdentifiers']['app'],'CFBundleName':'OpenConnection','CFBundleExecutable':'OpenConnection','CFBundlePackageType':'APPL',
  'CFBundleShortVersionString':'0.1.0','CFBundleVersion':'1','LSMinimumSystemVersion':'15.0','NSHighResolutionCapable':True,
  'CFBundleDevelopmentRegion':'en','CFBundleLocalizations':['en','de'],
  'CFBundleURLTypes':[{'CFBundleURLName':'OpenConnection link','CFBundleURLSchemes':['openconnection']}]}))

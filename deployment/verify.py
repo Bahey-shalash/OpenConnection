@@ -29,29 +29,44 @@ DEPLOYMENT_DIRECTORY = pathlib.Path(__file__).resolve().parent
 CONFIG_DIRECTORY = DEPLOYMENT_DIRECTORY / 'Config'
 REPOSITORY_DIRECTORY = DEPLOYMENT_DIRECTORY.parent
 
-FILTER_BUNDLE_PATH = 'Contents/Library/SystemExtensions/local.openconnection.filter.systemextension'
-ENDPOINT_SECURITY_BUNDLE_PATH = 'Contents/Library/SystemExtensions/local.openconnection.endpointsecurity.systemextension'
-LAUNCHD_JOB_PATH = 'Contents/Library/LaunchDaemons/local.openconnection.policy.plist'
+# The names the build must carry come from identities.json, the same file generate.py writes them from. The checks below still
+# compare the built bundle against them, so a build that drifted from the file fails.
+IDENTITIES = json.loads((DEPLOYMENT_DIRECTORY / 'identities.json').read_text())
+APP_BUNDLE_IDENTIFIER = IDENTITIES['bundleIdentifiers']['app']
+FILTER_BUNDLE_IDENTIFIER = IDENTITIES['bundleIdentifiers']['filter']
+ENDPOINT_SECURITY_BUNDLE_IDENTIFIER = IDENTITIES['bundleIdentifiers']['endpointSecurity']
+DAEMON_BUNDLE_IDENTIFIER = IDENTITIES['bundleIdentifiers']['daemon']
+COMMAND_LINE_BUNDLE_IDENTIFIER = IDENTITIES['bundleIdentifiers']['cli']
+PROVIDER_MACH_SERVICE = IDENTITIES['machServices']['provider']
+AGENT_MACH_SERVICE = IDENTITIES['machServices']['agent']
+LIFECYCLE_MACH_SERVICE = IDENTITIES['machServices']['lifecycle']
+TEAM_PATTERN = IDENTITIES['team']['pattern']
+
+FILTER_BUNDLE_PATH = 'Contents/Library/SystemExtensions/' + FILTER_BUNDLE_IDENTIFIER + '.systemextension'
+ENDPOINT_SECURITY_BUNDLE_PATH = 'Contents/Library/SystemExtensions/' + ENDPOINT_SECURITY_BUNDLE_IDENTIFIER + '.systemextension'
+LAUNCHD_JOB_PATH = 'Contents/Library/LaunchDaemons/' + IDENTITIES['launchd']['plist']
 
 FILTER_DATA_PROVIDER_SLOT = 'com.apple.networkextension.filter-data'
 DNS_PROXY_PROVIDER_SLOT = 'com.apple.networkextension.dns-proxy'
 NETWORK_EXTENSION_ENTITLEMENT = 'com.apple.developer.networking.networkextension'
 ENDPOINT_SECURITY_ENTITLEMENT = 'com.apple.developer.endpoint-security.client'
-DAEMON_MACH_SERVICES = {'local.openconnection.policy.provider', 'local.openconnection.policy.agent', 'local.openconnection.policy.lifecycle'}
-DAEMON_SETTINGS_ARGUMENTS = ['--settings', '/Library/Application Support/OpenConnection/settings.json']
+DAEMON_MACH_SERVICES = {PROVIDER_MACH_SERVICE, AGENT_MACH_SERVICE, LIFECYCLE_MACH_SERVICE}
+DAEMON_SETTINGS_PATH = IDENTITIES['paths']['dataDirectory'] + '/settings.json'
+DAEMON_SETTINGS_ARGUMENTS = ['--settings', DAEMON_SETTINGS_PATH]
 
 # Static module frameworks must be linked in, never referenced at run time from the build directory.
 BUILD_DIRECTORY_FRAMEWORK_REFERENCE = re.compile(
-    r'@rpath/(?:PolicyCore|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport'
-    r'|DNSResolver|GeoLookup|OpenConnectionUpdater)\.framework')
+    r'@rpath/(?:PolicyCore|PolicyWire|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport'
+    r'|DNSResolver|GeoLookup|OpenConnectionUpdater|TrafficStats|SubscriptionUpdater|OpenConnectionKit|OpenConnectionCLI|Clocks|FileSystemPort'
+    r'|HTTPTransport)\.framework')
 
 # The signing identifier each binary must carry, keyed by the names used in the JSON "artifacts" section.
 SIGNING_IDENTIFIERS = {
-    'app': 'local.openconnection.app',
-    'filter': 'local.openconnection.filter',
-    'endpointsecurity': 'local.openconnection.endpointsecurity',
-    'daemon': 'local.openconnection.daemon',
-    'cli': 'local.openconnection.cli',
+    'app': APP_BUNDLE_IDENTIFIER,
+    'filter': FILTER_BUNDLE_IDENTIFIER,
+    'endpointsecurity': ENDPOINT_SECURITY_BUNDLE_IDENTIFIER,
+    'daemon': DAEMON_BUNDLE_IDENTIFIER,
+    'cli': COMMAND_LINE_BUNDLE_IDENTIFIER,
 }
 
 # Symbol name fragments checked with substring matches against mangled names: layout evidence only.
@@ -60,7 +75,7 @@ FILTER_DOH_BOOTSTRAP_SYMBOLS = ['NWDoHLink', 'DoHConnectionPool', 'HTTP2DoHConne
 HOST_DNS_SYMBOLS = ['DNSExceptionRule', 'DNSRoutingTable', 'DNSSettingsConversionError', 'applyDNSActiveProfile']
 FILTER_TELEMETRY_SYMBOLS = ['DNSTelemetryCollector', 'DNSTelemetryReporter', 'DNSQueryEvent']
 DAEMON_GEO_AND_TELEMETRY_SYMBOLS = [
-    'GeoDatabaseUpdater', 'GeoUpdateScheduler', 'GeoDatabaseProvider', 'URLSessionGeoDownloader', 'DNSTelemetryHub', 'GeoDatabaseStore',
+    'GeoDatabaseUpdater', 'GeoUpdateScheduler', 'GeoDatabaseProvider', 'HTTPGeoDownloader', 'DNSTelemetryHub', 'GeoDatabaseStore',
 ]
 ENDPOINT_SECURITY_CLIENT_CALLS = ['es_new_client', 'es_subscribe', 'es_delete_client']
 ENDPOINT_SECURITY_SYMBOLS = [
@@ -171,8 +186,8 @@ class BuiltApp:
 
 def check_bundle_identities(app):
     """The app and filter carry the expected identifiers, and the filter is a correctly named system extension."""
-    require(app.app_info['CFBundleIdentifier'] == 'local.openconnection.app', 'the app bundle identifier is not local.openconnection.app')
-    require(app.filter_info['CFBundleIdentifier'] == 'local.openconnection.filter', 'the filter bundle identifier is not local.openconnection.filter')
+    require(app.app_info['CFBundleIdentifier'] == APP_BUNDLE_IDENTIFIER, 'the app bundle identifier is not ' + APP_BUNDLE_IDENTIFIER)
+    require(app.filter_info['CFBundleIdentifier'] == FILTER_BUNDLE_IDENTIFIER, 'the filter bundle identifier is not ' + FILTER_BUNDLE_IDENTIFIER)
     require(app.filter_info['CFBundlePackageType'] == 'SYSX', 'the filter bundle is not a system extension (CFBundlePackageType SYSX)')
     # OSSystemExtensionRequest finds an extension only if its bundle is named <CFBundleIdentifier>.systemextension.
     require(app.filter_bundle.name == app.filter_info['CFBundleIdentifier'] + '.systemextension',
@@ -201,10 +216,10 @@ def check_filter_providers(app):
 
 def check_filter_daemon_pins(app):
     """The filter knows the daemon's provider Mach service and bundle identifier."""
-    require(app.filter_info['OpenConnectionPolicyServiceName'] == 'local.openconnection.policy.provider',
-            'the filter policy service name is not local.openconnection.policy.provider')
-    require(app.filter_info['OpenConnectionPolicyBundleIdentifier'] == 'local.openconnection.daemon',
-            'the filter policy bundle identifier is not local.openconnection.daemon')
+    require(app.filter_info['OpenConnectionPolicyServiceName'] == PROVIDER_MACH_SERVICE,
+            'the filter policy service name is not ' + PROVIDER_MACH_SERVICE)
+    require(app.filter_info['OpenConnectionPolicyBundleIdentifier'] == DAEMON_BUNDLE_IDENTIFIER,
+            'the filter policy bundle identifier is not ' + DAEMON_BUNDLE_IDENTIFIER)
 
 
 def check_launchd_job(app):
@@ -219,16 +234,16 @@ def check_endpoint_security_info(app):
     """The Endpoint Security extension is its own bundle with its own identity and no NetworkExtension provider; it
     talks to the daemon over a separate, separately pinned Mach role."""
     info = app.endpoint_security_info
-    require(info['CFBundleIdentifier'] == 'local.openconnection.endpointsecurity',
-            'the Endpoint Security bundle identifier is not local.openconnection.endpointsecurity')
+    require(info['CFBundleIdentifier'] == ENDPOINT_SECURITY_BUNDLE_IDENTIFIER,
+            'the Endpoint Security bundle identifier is not ' + ENDPOINT_SECURITY_BUNDLE_IDENTIFIER)
     require(info['CFBundlePackageType'] == 'SYSX', 'the Endpoint Security bundle is not a system extension (CFBundlePackageType SYSX)')
     require('NetworkExtension' not in info, 'the Endpoint Security extension must not declare network providers')
     require(info['NSEndpointSecurityEarlyBoot'] is False and info['NSEndpointSecurityRebootRequired'] is False,
             'the Endpoint Security extension must not request early boot or a reboot')
-    require(info['OpenConnectionLifecycleServiceName'] == 'local.openconnection.policy.lifecycle',
-            'the Endpoint Security lifecycle service name is not local.openconnection.policy.lifecycle')
-    require(info['OpenConnectionPolicyBundleIdentifier'] == 'local.openconnection.daemon',
-            'the Endpoint Security policy bundle identifier is not local.openconnection.daemon')
+    require(info['OpenConnectionLifecycleServiceName'] == LIFECYCLE_MACH_SERVICE,
+            'the Endpoint Security lifecycle service name is not ' + LIFECYCLE_MACH_SERVICE)
+    require(info['OpenConnectionPolicyBundleIdentifier'] == DAEMON_BUNDLE_IDENTIFIER,
+            'the Endpoint Security policy bundle identifier is not ' + DAEMON_BUNDLE_IDENTIFIER)
     require('OpenConnectionPolicyServiceName' not in info, 'the Endpoint Security extension must not know the filter provider role')
 
 
@@ -238,7 +253,7 @@ def check_endpoint_security_info(app):
 
 def check_signature(binary_name, signature_details, signed_team, binary):
     """In signed mode: the binary is signed by `signed_team` with its own identifier, not ad hoc, and verifies."""
-    require(re.fullmatch('[A-Z0-9]{10}', signed_team), '--signed-team must be a ten-character team ID')
+    require(re.fullmatch(TEAM_PATTERN, signed_team), '--signed-team must be a ten-character team ID')
     require('TeamIdentifier=' + signed_team in signature_details, binary_name + ' is not signed by team ' + signed_team)
     require('Signature=adhoc' not in signature_details and 'flags=0x20002(adhoc' not in signature_details,
             binary_name + ' has an ad-hoc signature')
@@ -458,12 +473,12 @@ def check_daemon_settings_template(app, signed_team):
             and (not has_es or template['lifecycleMachService'] == es_info['OpenConnectionLifecycleServiceName']),
             'daemon settings and extension Info.plists disagree on the provider or lifecycle Mach service')
     require(app.launchd_job['ProgramArguments'][1:] == DAEMON_SETTINGS_ARGUMENTS,
-            'the launchd job does not pass --settings /Library/Application Support/OpenConnection/settings.json')
+            'the launchd job does not pass --settings ' + DAEMON_SETTINGS_PATH)
     require(template['providerTeam'] == template['agentTeam'] == template['lifecycleTeam'],
             'daemon settings name different teams for the provider, agent and lifecycle roles')
     # The command line tool in Contents/Helpers is the agent listener's second accepted identity.
-    require(template['cliBundleIdentifier'] == 'local.openconnection.cli' and template['agentBundleIdentifier'] != 'local.openconnection.cli',
-            'daemon settings must name local.openconnection.cli as a second agent identity, distinct from the app')
+    require(template['cliBundleIdentifier'] == COMMAND_LINE_BUNDLE_IDENTIFIER and template['agentBundleIdentifier'] != COMMAND_LINE_BUNDLE_IDENTIFIER,
+            'daemon settings must name ' + COMMAND_LINE_BUNDLE_IDENTIFIER + ' as a second agent identity, distinct from the app')
     if signed_team:
         require(template['providerTeam'] == signed_team, 'daemon settings do not name the signing team ' + signed_team)
 

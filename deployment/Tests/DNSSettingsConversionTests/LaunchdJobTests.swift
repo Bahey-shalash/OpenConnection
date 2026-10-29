@@ -26,10 +26,16 @@ final class LaunchdJobTests: XCTestCase {
     /// Pins invariants.md D56: the app registers the job by the file name the generator writes, and the verifier checks the same arguments.
     func testAppRegistersTheJobByItsFileNameAndTheVerifierAgrees() throws {
         let controller = try GoldenFile.repository("deployment/Sources/DeploymentController.swift")
-        XCTAssertTrue(controller.contains(#"SMAppService.daemon(plistName: "local.openconnection.policy.plist")"#))
+        XCTAssertTrue(controller.contains("SMAppService.daemon(plistName: ServiceNames.launchdPlistName)"))
+        let names = try GoldenFile.repository("wire/Sources/PolicyWire/ServiceNames.swift")
+        XCTAssertTrue(names.contains(#"launchdPlistName = "local.openconnection.policy.plist""#))
         let verifier = try GoldenFile.repository("deployment/verify.py")
-        XCTAssertTrue(verifier.contains("DAEMON_SETTINGS_ARGUMENTS = ['--settings', '/Library/Application Support/OpenConnection/settings.json']"))
-        XCTAssertTrue(verifier.contains("LAUNCHD_JOB_PATH = 'Contents/Library/LaunchDaemons/local.openconnection.policy.plist'"))
+        let identities = try GoldenFile.json("identities.json")
+        XCTAssertEqual((identities["paths"] as? [String: String])?["dataDirectory"], "/Library/Application Support/OpenConnection")
+        XCTAssertEqual((identities["launchd"] as? [String: String])?["plist"], "local.openconnection.policy.plist")
+        XCTAssertTrue(verifier.contains("DAEMON_SETTINGS_PATH = IDENTITIES['paths']['dataDirectory'] + '/settings.json'"))
+        XCTAssertTrue(verifier.contains("DAEMON_SETTINGS_ARGUMENTS = ['--settings', DAEMON_SETTINGS_PATH]"))
+        XCTAssertTrue(verifier.contains("LAUNCHD_JOB_PATH = 'Contents/Library/LaunchDaemons/' + IDENTITIES['launchd']['plist']"))
     }
 
     /// Pins invariants.md D57: the launchd job, the filter's and the Endpoint Security extension's Info.plists, and the app and the command line
@@ -40,11 +46,14 @@ final class LaunchdJobTests: XCTestCase {
         XCTAssertEqual(
             try GoldenFile.plist("Config/EndpointSecurityInfo.plist")["OpenConnectionLifecycleServiceName"] as? String,
             "local.openconnection.policy.lifecycle")
+        // The app and the command line tool take the agent's name from the one Swift declaration (CC-ARCH-03).
+        let names = try GoldenFile.repository("wire/Sources/PolicyWire/ServiceNames.swift")
+        XCTAssertTrue(names.contains(#"agentMachService = "local.openconnection.policy.agent""#))
+        XCTAssertTrue(names.contains(#"providerMachService = "local.openconnection.policy.provider""#))
+        XCTAssertTrue(names.contains(#"lifecycleMachService = "local.openconnection.policy.lifecycle""#))
         XCTAssertTrue(
-            try GoldenFile.repository("app/Sources/OpenConnectionKit/Models/ServiceConnection.swift").contains(
-                #"serviceName = "local.openconnection.policy.agent""#))
+            try GoldenFile.repository("app/Sources/OpenConnectionKit/Models/ServiceConnection.swift").contains("serviceName = ServiceNames.agentMachService"))
         XCTAssertTrue(
-            try GoldenFile.repository("cli/Sources/OpenConnectionCLI/Environment.swift").contains(
-                #"options.serviceName = "local.openconnection.policy.agent""#))
+            try GoldenFile.repository("cli/Sources/OpenConnectionCLI/Environment.swift").contains("options.serviceName = ServiceNames.agentMachService"))
     }
 }

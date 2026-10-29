@@ -20,9 +20,12 @@ final class TeamIdentifierTests: XCTestCase {
     /// given is `XXXXXXXXXX`. The OpenConnection signing-team build setting is the team variable.
     func testGeneratorValidatesTheTeamFormat() throws {
         let generator = String(decoding: try GoldenFile.deployment("generate.py"), as: UTF8.self)
-        XCTAssertTrue(generator.contains("if arguments.team and not re.fullmatch('[A-Z0-9]{10}', arguments.team):"))
+        XCTAssertTrue(generator.contains("if arguments.team and not re.fullmatch(TEAM_PATTERN, arguments.team):"))
         XCTAssertTrue(generator.contains("'OPENCONNECTION_TEAM_ID'") || generator.contains("$(OPENCONNECTION_TEAM_ID)"))
-        XCTAssertTrue(generator.contains("PLACEHOLDER_TEAM = 'XXXXXXXXXX'"))
+        XCTAssertTrue(generator.contains("PLACEHOLDER_TEAM = IDENTITIES['team']['placeholder']"))
+        let team = try XCTUnwrap(GoldenFile.json("identities.json")["team"] as? [String: String])
+        XCTAssertEqual(team["placeholder"], "XXXXXXXXXX")
+        XCTAssertEqual(team["pattern"], "[A-Z0-9]{10}")
     }
 
     /// Pins invariants.md D54: no Swift source of a package (outside tests and build folders) contains a quoted team-ID-shaped literal, so no

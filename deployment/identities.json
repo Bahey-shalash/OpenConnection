@@ -1,0 +1,45 @@
+{
+  "$comment": "The one source of the names the firewall trusts. generate.py writes them into Config/ and project.json, verify.py checks the built app against them, install-local.sh, uninstall-local.sh and app/build.sh read them with plutil or python3, and check.py (step identities) fails when a tracked file spells one differently. Swift cannot read this file at run time, so its copies sit in Swift sources and check.py compares them. labels are dispatch queue labels and log subsystems, not identities: they are listed so the check can tell them from a mistyped identity. Change a value here, then run check.py: it lists every file that still holds the old one.",
+  "namespace": "local.openconnection.",
+  "team": {
+    "placeholder": "XXXXXXXXXX",
+    "pattern": "[A-Z0-9]{10}"
+  },
+  "bundleIdentifiers": {
+    "app": "local.openconnection.app",
+    "filter": "local.openconnection.filter",
+    "endpointSecurity": "local.openconnection.endpointsecurity",
+    "daemon": "local.openconnection.daemon",
+    "cli": "local.openconnection.cli",
+    "modulePrefix": "local.openconnection.module."
+  },
+  "machServices": {
+    "provider": "local.openconnection.policy.provider",
+    "agent": "local.openconnection.policy.agent",
+    "lifecycle": "local.openconnection.policy.lifecycle"
+  },
+  "launchd": {
+    "label": "local.openconnection.policy",
+    "plist": "local.openconnection.policy.plist"
+  },
+  "appGroup": "$(TeamIdentifierPrefix)local.openconnection",
+  "filterMachService": "$(TeamIdentifierPrefix)local.openconnection.filter",
+  "keychain": {
+    "configurationService": "local.openconnection.daemon.configuration",
+    "trafficGenerationService": "local.openconnection.daemon.traffic-generation",
+    "account": "master-v1"
+  },
+  "paths": {
+    "dataDirectory": "/Library/Application Support/OpenConnection"
+  },
+  "labels": [
+    "local.openconnection",
+    "local.openconnection.dns.exchange",
+    "local.openconnection.dns.trust",
+    "local.openconnection.doh.bootstrap.trust",
+    "local.openconnection.doh.pool",
+    "local.openconnection.doh.sessions",
+    "local.openconnection.network-path",
+    "local.openconnection.provider-xpc-client"
+  ]
+}

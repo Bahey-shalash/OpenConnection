@@ -2,17 +2,20 @@
 # One-time admin setup for the OpenConnection policy daemon on this Mac. Run with sudo.
 #
 # 1. Checks that the installed daemon is signed by team XXXXXXXXXX.
-# 2. Creates /Library/Application Support/OpenConnection (root, 0700) and settings.json (root, 0600) from the app's template.
-# 3. Creates the 32-byte configuration key in the System keychain (service local.openconnection.daemon.configuration,
-#    account master-v1), readable only by the daemon binary. The key is never printed or written to a file.
+# 2. Creates the data folder paths.dataDirectory of identities.json (root, 0700) and settings.json (root, 0600) from the app's template.
+# 3. Creates the 32-byte configuration key in the System keychain (service keychain.configurationService and account
+#    keychain.account of identities.json), readable only by the daemon binary. The key is never printed or written to a file.
 # 4. Writes the first encrypted configuration: no rules, Silent Allow, so a fresh filter never makes connections wait.
 # Re-running is safe: existing settings, key and configuration are kept.
 set -euo pipefail
 APP=/Applications/OpenConnection.app
 DAEMON=$APP/Contents/Library/LaunchServices/openconnection-daemon
-DIR="/Library/Application Support/OpenConnection"
-SERVICE=local.openconnection.daemon.configuration
-ACCOUNT=master-v1
+# The names come from identities.json (next to this script), the one source generate.py and verify.py use too.
+IDENTITIES="${0:A:h}/identities.json"
+identity() { plutil -extract "$1" raw -o - "$IDENTITIES"; }
+DIR=$(identity paths.dataDirectory)
+SERVICE=$(identity keychain.configurationService)
+ACCOUNT=$(identity keychain.account)
 TEAM=XXXXXXXXXX
 
 [[ $EUID -eq 0 ]] || { echo "Run this with sudo." >&2; exit 1; }

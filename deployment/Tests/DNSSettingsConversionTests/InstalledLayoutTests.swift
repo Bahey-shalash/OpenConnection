@@ -44,7 +44,9 @@ final class InstalledLayoutTests: XCTestCase {
         let installer = String(decoding: try GoldenFile.deployment("install-local.sh"), as: UTF8.self)
         XCTAssertTrue(installer.contains("DAEMON=$APP/Contents/Library/LaunchServices/openconnection-daemon"))
         XCTAssertTrue(installer.contains(#"install -o root -g wheel -m 0600 "$APP/Contents/Resources/DaemonSettings.template.json" "$DIR/settings.json""#))
-        XCTAssertTrue(installer.contains(#"DIR="/Library/Application Support/OpenConnection""#))
+        XCTAssertTrue(installer.contains("DIR=$(identity paths.dataDirectory)"))
+        let identities = try GoldenFile.json("identities.json")
+        XCTAssertEqual((identities["paths"] as? [String: String])?["dataDirectory"], "/Library/Application Support/OpenConnection")
         XCTAssertTrue(try GoldenFile.repository("cli/Sources/OpenConnectionCLI/LiveEnvironment.swift").contains(".app/Contents/Helpers/"))
     }
 

@@ -2,8 +2,8 @@
 # File: check.py
 # --------------
 # Layer: Tests
-# Description: The one review gate every change must pass (TST-ARCH-03): line length, formatter, size
-#              report and the tests of every Swift package.
+# Description: The one review gate every change must pass (TST-ARCH-03): line length, formatter, identities,
+#              size report and the tests of every Swift package.
 #
 # Authors: Bahey Shalash
 # Version: 0.1
@@ -17,9 +17,15 @@ Checks, run in this order (standard library only):
                 Offenders are listed as file:line:length, at most 20 shown.
 2. formatter    `swift format lint --strict` with the repository's .swift-format over the git-tracked Swift
                 files. Any warning fails.
-3. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
+3. identities   Every `local.openconnection...` name in the git-tracked files (Swift, scripts, plists, JSON, the generated
+                project), except tests, documents and this folder's identities.json itself, must be a value of
+                deployment/identities.json (CC-DEP-02): a bundle identifier, Mach service, launchd name, Keychain
+                service, extension bundle name, module identifier or one of its listed queue labels. A mistyped or
+                stale copy is listed as file:line:name. The installer scripts' `identity <key>` calls must name keys
+                that exist in the file.
+4. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
                 has no review row in docs/standards/size-review.md (FR-11).
-4. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
+5. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
                 Package.swift, in a fixed order. The test count is the sum of each XCTest bundle's "All tests"
                 total, or the "Test run with N tests" (Swift Testing) number if larger; a failing exit code or a
                 reported failure fails the package. The full log of each package goes to <scratch>/<pkg>.log.
@@ -30,8 +36,8 @@ one the tests are refused. A scratch folder inside the repository, or the home f
 it, is refused too.
 
 Usage:
-    python3 deployment/check.py --scratch <dir>               all four checks
-    python3 deployment/check.py --skip-tests                  the first three only, no scratch needed
+    python3 deployment/check.py --scratch <dir>               all five checks
+    python3 deployment/check.py --skip-tests                  the first four only, no scratch needed
     python3 deployment/check.py --only identity,geo --scratch <dir>
                                                               the tests of those packages (other checks still run)
     python3 deployment/check.py --quiet --scratch <dir>       only the summary table
@@ -39,6 +45,7 @@ Usage:
 Exit status is 0 only when every check passes.
 """
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -48,8 +55,14 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_LINE = 160
 MAX_LISTED = 20
+IDENTITIES_FILE = "deployment/identities.json"
+# A name in the `local.openconnection` namespace; a trailing dot (a sentence end or the module prefix) is kept in the match.
+IDENTITY_NAME = re.compile(r"local\.openconnection(?:\.[A-Za-z0-9_-]+)*\.?")
+IDENTITY_KEY_CALL = re.compile(r"^[^#\n]*\bidentity ([A-Za-z.]+)", re.M)
+IDENTITY_SCRIPTS = ["deployment/install-local.sh", "deployment/uninstall-local.sh"]
+TEAM_PREFIX = "$(TeamIdentifierPrefix)"
 # Fixed test order: foundations first, then the packages that build on them.
-PACKAGES = ["clone", "service", "daemon", "platform", "platform-es", "resolver", "identity", "monitor", "geo",
+PACKAGES = ["ports", "clone", "wire", "service", "daemon", "platform", "platform-es", "resolver", "identity", "monitor", "geo",
             "subscriptions", "updater", "cli", "app", "deployment"]
 FORMAT_BATCH = 100
 
@@ -121,6 +134,81 @@ def check_formatter(files):
     return True, f"{len(files)} files clean"
 
 
+def tracked_files():
+    status, output = run(["git", "ls-files", "-z"])
+    if status != 0:
+        raise RuntimeError("git ls-files failed: " + output.strip())
+    return sorted(path for path in output.split("\0") if path and os.path.isfile(os.path.join(ROOT, path)))
+
+
+def strings_in(value):
+    """Every string in a parsed JSON value, keys excluded."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in strings_in(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in strings_in(item)]
+    return []
+
+
+def known_identity_names(identities):
+    """The names a tracked file may spell: the JSON's own values (without the team prefix of the App Group and the filter's
+    Mach service), and the two extension bundles' `<identifier>.systemextension` folder names."""
+    names = {text.replace(TEAM_PREFIX, "") for text in strings_in(identities) if text.startswith(("local.", TEAM_PREFIX + "local."))}
+    for key in ("filter", "endpointSecurity"):
+        names.add(identities["bundleIdentifiers"][key] + ".systemextension")
+    return names
+
+
+def is_identity_scanned(path):
+    """Production sources only: tests use made-up identifiers on purpose, and documents describe the history."""
+    parts = path.split("/")
+    if "Tests" in parts or parts[0] == "docs" or path.endswith(".md") or path == IDENTITIES_FILE:
+        return False
+    return os.path.splitext(path)[1] != ".enc"
+
+
+def check_identities():
+    """Every `local.openconnection` name in a tracked production file is a value of deployment/identities.json."""
+    with open(os.path.join(ROOT, IDENTITIES_FILE), encoding="utf-8") as handle:
+        identities = json.load(handle)
+    known = known_identity_names(identities)
+    module_prefix = identities["bundleIdentifiers"]["modulePrefix"]
+    problems, scanned, names = [], 0, 0
+    for path in tracked_files():
+        if not is_identity_scanned(path):
+            continue
+        with open(os.path.join(ROOT, path), encoding="utf-8") as handle:
+            try:
+                lines = handle.read().splitlines()
+            except UnicodeDecodeError:
+                continue
+        scanned += 1
+        for number, line in enumerate(lines, 1):
+            for match in IDENTITY_NAME.finditer(line):
+                name = match.group(0)
+                names += 1
+                if name in known or name.rstrip(".") in known or name.startswith(module_prefix):
+                    continue
+                problems.append(f"{path}:{number}: {name}")
+    for script in IDENTITY_SCRIPTS:
+        with open(os.path.join(ROOT, script), encoding="utf-8") as handle:
+            for key in IDENTITY_KEY_CALL.findall(handle.read()):
+                node = identities
+                for part in key.split("."):
+                    node = node.get(part) if isinstance(node, dict) else None
+                if not isinstance(node, str):
+                    problems.append(f"{script}: identity {key} is not a value in {IDENTITIES_FILE}")
+    for problem in problems[:MAX_LISTED]:
+        say("    " + problem)
+    if len(problems) > MAX_LISTED:
+        say(f"    ... and {len(problems) - MAX_LISTED} more")
+    if problems:
+        return False, f"{len(problems)} names that {IDENTITIES_FILE} does not list"
+    return True, f"{names} names in {scanned} files, all listed in {IDENTITIES_FILE}"
+
+
 def check_size_report():
     status, output = run([sys.executable, os.path.join(ROOT, "deployment", "size-report.py")])
     lines = [line for line in output.strip().splitlines() if line.strip()]
@@ -187,7 +275,7 @@ def check_tests(selected, scratch):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="The review gate: line length, formatter, size report, tests.")
+    parser = argparse.ArgumentParser(description="The review gate: line length, formatter, identities, size report, tests.")
     parser.add_argument("--skip-tests", action="store_true", help="skip the test step (no scratch folder needed)")
     parser.add_argument("--only", metavar="PKG,...", help="run the test step only for these packages")
     parser.add_argument("--scratch", metavar="DIR", help="scratch root for swift test build folders (or OPENCONNECTION_SCRATCH)")
@@ -221,6 +309,7 @@ def main():
     summary = []
     steps = [("line-length", lambda: check_line_length(files)),
              ("formatter", lambda: check_formatter(files)),
+             ("identities", check_identities),
              ("size-report", check_size_report)]
     if args.skip_tests:
         summary_skip = ("tests", "skipped", "--skip-tests")
