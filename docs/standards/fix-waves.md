@@ -198,6 +198,55 @@ Small new targets and protocols, with the old code calling through them. The str
 **Exit:** the client packages import `PolicyWire`, not `PolicyService`. No `Date()` outside live clocks. Sleeping tests
 are replaced as each port lands (TST-ARCH-02).
 
+**Done 29 October 2026 on branch `wave-3-contracts-and-ports`.** The three exit criteria hold: no client package imports
+`PolicyService` in its sources (their test targets still do, to run a real in-process listener), the only `Date()` in
+production code is `SystemClock.now()`, and 63 of the 68 sleeping test sites are gone. `check.py` passes with
+1,744 tests in 16 packages, and the Xcode build of the app passes `verify.py`.
+
+- **Wire contract** (`wire/`, see its README): every XPC message type, `ServiceNames`, `ServiceLog`, the typed
+  `ServiceFailure` and the agent client. One coder for every call, a `version` on each request family (absent means 1),
+  closed vocabularies as enums with `unknown(text)`, and a named schema version per store. 35 wire golden files changed
+  on purpose: the date format of the old agent and provider routes, and the new `version` field. The store goldens did
+  not change. The CLI no longer depends on the app package.
+- **Identities:** `deployment/identities.json` is the one source. `generate.py` writes byte-identical output from it,
+  `verify.py`, the install scripts and `app/build.sh` read it, and a new `identities` step in `check.py` fails when a
+  tracked file spells one differently. `WireContractTests` checks `ServiceNames` against it.
+- **Ports** (`ports/`, see its README): `WallClock` with `SystemClock` and `ManualClock`, `FileSystem` with
+  `LiveFileSystem` and a fault-injecting `InMemoryFileSystem`, `HTTPTransport` with `URLSessionTransport`,
+  `ScriptedHTTPTransport` and one pure `ResponsePolicy`. Each has a contract suite run against the adapter and the fake.
+  Timeouts measure elapsed time (`uptime`), schedules wall time.
+- **Adopted:** the monitor stores, geo, the updater, subscriptions, the daemon and the app persist through `FileSystem`
+  (one durable atomic replace, so the anti-rollback counter is now synced like the files it vouches for). Subscriptions,
+  the updater and the geo download fetch through `HTTPTransport`, and their test hooks (`protocolClasses`,
+  `StubURLProtocol`) are gone. Identity has the `CodeSigningInspecting` and `ProcessIdentityResolving` ports with a fake,
+  the service gets them injected, and `setLookupForTesting` is gone. The daemon's storage boundary is a pure function
+  with a table test. Each process builds its live adapters once: the daemon (clock, file system, transport, code
+  signing), the app, the CLI and each system extension (clock).
+- **Faster tests:** resolver 11.8 s to 0.7 s, platform 22.8 s to 2.9 s.
+- **Sleeping sites left (5):** two in the app's `RealServiceTests` and one helper in the service tests wait for a real
+  in-process XPC listener or for a connection to tear down, which nothing can await; two resolver tests wait for a
+  loopback listener to close and split a TCP write on a real socket.
+- **Defaulted live parameters remain** on library initialisers that tests build without arguments (in identity, monitor,
+  geo, subscriptions, the updater, the resolver, the platform packages, the service and the app models). The production
+  composition roots pass their adapters explicitly. Removing the defaults is wave 7 work.
+
+Behaviour changes, each deliberate:
+
+- Dates on the old agent and provider routes are whole seconds (ISO 8601), like the stores.
+- A few CLI `--json` replies gain a `version` field.
+- File-error notices in the app take their detail from the system's error text.
+- The daemon also retries startup when a store read is refused with a plain permission error, because the history
+  store's read now arrives through the file-system port, which cannot tell the data-protection refusal (EPERM) from a
+  permission error (EACCES). A wrong permission therefore keeps the daemon retrying every 30 s instead of exiting.
+- Update pruning now protects the copy just retired (the old check compared two spellings of one path), and a failing
+  listing of the backup folder is reported instead of read as "no previous version".
+- Geo installs fall back to copy and rename where the volume cannot swap two files in one step.
+- Encrypted DNS connections are pooled per DNS proxy start.
+
+Found and fixed during the wave: the restore wizard greyed out every `.lsbackup` file on a Mac with the vendor's app
+installed (now in [defects.md](defects.md#status-after-the-defect-fixes)), resolver timeouts briefly measured wall time
+during the wave, and a crash could leave temporary files behind (one fixed temporary name per file now).
+
 ## Wave 4: one owner per security decision
 
 The heart of the work. Each decision moves into one named type with tests, and the other copies call it.
