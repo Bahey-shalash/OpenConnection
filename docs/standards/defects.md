@@ -180,9 +180,10 @@ interleaved reports in `ProviderIPC.report` could trigger it, and the BUG-MON-04
   reconnects", and refused a rule switch with the same message. After the daemon resumed the banner went away and the
   rules showed the service's state. A daemon that is only paused does not break the connection, so the app keeps
   waiting and sends an edit made meanwhile once the daemon answers; that edit is not lost.
-- Passed in part: the restore review (BUG-MDL-13). For a file that flips "Allow Apple programs automatically" and
-  "Verify the filter against the service's decisions", the review page listed both with the current and the file's
-  value, and "Apply these settings from the file" was off. Applying the restore asks for an administrator password.
+- Passed: the restore review (BUG-MDL-13). For a file that flips "Allow Apple programs automatically" and "Verify the
+  filter against the service's decisions", the review page listed both with the current and the file's value, and
+  "Apply these settings from the file" was off. Restored without ticking it (macOS asks for an administrator password),
+  both switches kept their values, and an ordinary setting from the file ("Float on top") was applied.
 - Found: the restore wizard's open panel greyed out every `.lsbackup` file, on the VM and on the owner's Mac. Both have
   the vendor's backup type registered for the extension (`at.obdev.littlesnitch.backup`, which conforms to XML), so the
   wizard's type, which had to conform to JSON, fell back to plain JSON. Fixed: the open and save panels take every
