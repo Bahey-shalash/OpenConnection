@@ -124,7 +124,6 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `service/Tests/PolicyServiceTests/SettingsEnforcementTests.swift` | `SettingsEnforcementTests` | 330 | one concept | One suite for the settings the service enforces; eleven tests share one fixture. |
 | `app/Sources/OpenConnectionKit/Views/DestinationsView.swift` | `DestinationsView` | 490 | split planned | Filtering, status scheduling, export and action text move to a screen model (SRP-ACT-06). (was 329 before the wave 1 formatting, same code) |
 | `deployment/Sources/DeploymentController.swift` | `DeploymentController` | 329 | split planned | A pending-request registry and one small controller per component (SRP-DEP-03). |
-| `geo/Sources/GeoLookup/GeoDatabaseBuilder.swift` | `GeoDatabaseBuilder` | 320 | split planned | A DB-IP CSV parser, the place tables and the `.ocgeo` writer (SRP-GEO-01). |
 | `app/Sources/OpenConnectionKit/Views/MenuBarView.swift` | `MenuBarContent` | 434 | split planned | Six independent panel sections. (was 317 before the wave 1 formatting, same code) |
 | `clone/Sources/PolicyCore/LSBackupExporter.swift` | `LSBackupExporter` | 315 | one concept | One configuration-to-document mapper; the stages it shares with the other exporters are CC-CORE-06. |
 | `clone/Sources/PolicyCore/LSBackupImporter.swift` | `LSBackupImporter` | 476 | one concept | One document-to-configuration mapper. (was 313 before the wave 1 formatting, same code) |
@@ -146,7 +145,6 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `monitor/Sources/TrafficStats/Snapshot.swift` | `UserTrafficHistory.encodeSnapshot` | 71 | split planned | One format written in two halves: per-section encode and decode pairs (SRP-MON-04). |
 | `app/Sources/OpenConnectionKit/Views/RuleEditorView.swift` | `RuleEditorView.body` | 92 | split planned | Named sections become views. (was 68 before the wave 1 formatting, same code) |
 | `service/Tests/PolicyServiceTests/ProviderIPCTests.swift` | `ProviderIPCTests.testRealProviderIdentityAgentResponseAndConnectionOwnership` | 97 | split planned | Several behaviours in one body: one test each. (was 67 before the wave 1 formatting, same code) |
-| `geo/Sources/GeoLookup/GeoDatabaseBuilder.swift` | `GeoDatabaseBuilder.layout` | 67 | split planned | The `.ocgeo` writer (sections, offsets, header) leaves the builder and shares a header with the reader (SRP-GEO-01, SRP-GEO-02). |
 | `app/Sources/OpenConnectionKit/Views/MonitorView.swift` | `MonitorWindowView.toolbarContent` | 67 | one concept | The window's toolbar: four pickers and five toggles; the formatter spreads their arguments. |
 | `clone/Sources/PolicyCore/LSBackupReader.swift` | `LSBackupReader.document` | 95 | one concept | The top-level key table. (was 66 before the wave 1 formatting, same code) |
 | `platform/DNSProxyCore/DNSQueryHandler.swift` | `DNSQueryHandler.process` | 117 | split planned | Validate, block, forward and deliver are already separate stages and become functions (CC-PLAT-02). (was 65 before the wave 1 formatting, same code; moved from `platform/DNSProxyCore.swift` in wave 5) |
@@ -214,7 +212,6 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `cli/Sources/OpenConnectionCLI/CLI.swift` | `CLI.execute` | 72 | split planned | Connection resolution moves to `ConnectionOptions.resolve` (SRP-CLI-06). (was 48 before the wave 1 formatting, same code) |
 | `daemon/Tests/DaemonHostTests/DaemonFeatureTests.swift` | `DaemonFeatureTests.testSubscriptionManagementThroughTheHostWithRealScheduler` | 88 | one concept | One end-to-end scenario. (was 48 before the wave 1 formatting, same code) |
 | `service/Tests/PolicyServiceTests/ProfileAndSubscriptionTests.swift` | `ProfileAndSubscriptionTests.testNetworkChangesSwitchTheProfileAndAreSavedAndAnnounced` | 48 | split planned | Several behaviours in one body: one test each. |
-| `geo/Sources/GeoLookup/GeoDatabaseBuilder.swift` | `GeoDatabaseBuilder.placeReference` | 48 | split planned | Country, region and place interning are three table lookups that go with the place tables (SRP-GEO-01). |
 | `monitor/Sources/ConnectionHistory/ConnectionHistoryStore.swift` | `ConnectionHistoryStore.validateState` | 48 | one concept | One validation of one decoded state; it leaves the actor's file (SRP-MON-05). |
 | `platform/DNSProxyCore/DNSProxyFlows.swift` | `DNSProxyEngine.runStream` | 48 | split planned | The per-frame task body leaves the read loop (CC-PLAT-02). (moved from `platform/` in wave 5, same code) |
 | `subscriptions/Sources/SubscriptionUpdater/Updater.swift` | `SubscriptionUpdater.parse` | 48 | split planned | A named result instead of the three-tuple, one function per list format and the kind guard written once (CC-SUB-07). |
@@ -225,7 +222,6 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `platform/DNSProxyCore/DNSProxyFlows.swift` | `DNSProxyEngine.runDatagram` | 47 | split planned | The per-datagram task body leaves the flow loop (CC-PLAT-02). (moved from `platform/` in wave 5, same code) |
 | `app/Sources/OpenConnectionKit/Views/MainWindowView.swift` | `MainWindowView.init` | 47 | one concept | One routing table: a switch over the navigation targets; routing leaves under SRP-CFG-08. |
 | `monitor/Tests/TrafficStatsTests/TrafficStatsTests.swift` | `TrafficStatsTests.testCorruptedTailIsDiscardedAndEarlierDataSurvives` | 47 | one concept | One corruption scenario: the damaged tail is dropped and earlier data survives. |
-| `geo/Sources/GeoLookup/GeoDatabase.swift` | `GeoDatabase.init` | 64 | split planned | A shared `GeoHeader` for reader and writer; the straight validation moves with it (SRP-GEO-02). (was 46 before the wave 1 formatting, same code) |
 | `app/Sources/OpenConnectionKit/Views/DashboardView.swift` | `DashboardView.tile` | 46 | one concept | One widget tile with its edit-mode remove button and value. |
 | `app/Sources/OpenConnectionKit/Views/MenuBarView.swift` | `MenuBarContent.body` | 46 | one concept | The panel shell: one switch over the pages, each case a short picker table; the pages themselves are MenuBarContent's own split. |
 | `app/Sources/OpenConnectionKit/Views/SettingsView.swift` | `MonitorPane.destinationsSection` | 46 | one concept | One card named Destinations. |
@@ -237,7 +233,7 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `service/Tests/PolicyServiceTests/ServiceTestSupport.swift` | `ServiceHarness.make` | 59 | one concept | One assembler; its 20 parameters become an options value. (was 45 before the wave 1 formatting, same code) |
 | `service/Tests/PolicyServiceTests/SettingsEnforcementTests.swift` | `SettingsEnforcementTests.testFilterVerificationFlagsMismatchesBetweenReportsAndDecisions` | 45 | one concept | One table of cases; becomes a parameterised test. |
 | `app/Sources/OpenConnectionKit/Models/AppModel.swift` | `AppModel.handle` | 45 | one concept | One switch over the deep-link actions; the monitor presets are its largest case, and it moves with the composition root (SRP-MDL-01). |
-| `geo/Sources/GeoLookup/GeoDatabaseBuilder.swift` | `GeoDatabaseBuilder.parseCoordinate` | 45 | one concept | One fixed-point decimal parser: sign, whole part, fraction with rounding. |
+| `geo/Sources/GeoLookup/DBIPCSVReader.swift` | `DBIPCSVReader.parseCoordinate` | 45 | one concept | One fixed-point decimal parser: sign, whole part, fraction with rounding. (moved from `GeoDatabaseBuilder.swift` in wave 5, same code) |
 | `monitor/Sources/TrafficStats/Queries.swift` | `UserTrafficHistory.timeSeries` | 45 | one concept | One query: resolve the counter key, then fold each tier's buckets into step slots; the duplicated query surface is SRP-MON-08. |
 | `monitor/Sources/TrafficStats/Snapshot.swift` | `HistoryOperation.decode` | 45 | one concept | The mirror of `encode`: one switch over the tags. |
 | `app/Sources/OpenConnectionKit/Views/SubscriptionViews.swift` | `AddSubscriptionSheet.body` | 45 | one concept | One form: address, kind, schedule and review option. |

@@ -1,6 +1,7 @@
 import Clocks
 import FileSystemPort
 import Foundation
+import Synchronization
 
 /// What was installed and where it came from. The hashes are the record the update procedure promises.
 public struct GeoInstallRecord: Codable, Equatable, Sendable {
@@ -45,15 +46,15 @@ public protocol GeoStoring: Sendable {
 ///
 /// Every write, rename, swap, copy, listing and removal goes through the injected `FileSystem`. Reading the database itself (a mapped
 /// 50 MB file, hashed in a stream) stays in `GeoDatabase`, which maps the file in place instead of copying it to the heap.
-public final class GeoDatabaseStore: GeoStoring, @unchecked Sendable {
+public final class GeoDatabaseStore: GeoStoring {
     public let directory: URL
     public let seed: URL?
     private let clock: any WallClock
     private let fileSystem: any FileSystem
-    private let lock = NSLock()
     /// The state of an install whose record could not be written (BUG-GEO-02): the new database is already in place, so this is what
     /// `state()` reports until a write succeeds. Not persisted; after a restart `openCurrent` vouches for the file by its own hash.
-    private var unsavedState: GeoState?
+    /// The lock also serializes every read and write of the directory, so each public method runs entirely inside `withLock`.
+    private let unsavedState = Mutex<GeoState?>(nil)
     public var currentURL: URL { directory.appendingPathComponent("geoip.ocgeo") }
     public var previousURL: URL { directory.appendingPathComponent("geoip.ocgeo.previous") }
     public var stateURL: URL { directory.appendingPathComponent("geo-state.json") }
@@ -81,24 +82,22 @@ public final class GeoDatabaseStore: GeoStoring, @unchecked Sendable {
     }
 
     public func state() -> GeoState {
-        lock.lock()
-        defer { lock.unlock() }
-        return readState()
+        unsavedState.withLock { readState(unsaved: $0) }
     }
-    private func readState() -> GeoState {
-        if let unsavedState { return unsavedState }
+    private func readState(unsaved: GeoState?) -> GeoState {
+        if let unsaved { return unsaved }
         guard let data = try? fileSystem.readIfPresent(stateURL), data.count <= 65_536 else { return GeoState() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return (try? decoder.decode(GeoState.self, from: data)) ?? GeoState()
     }
     public func updateState(_ change: (inout GeoState) -> Void) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        var value = readState()
-        change(&value)
-        try writeState(value)
-        unsavedState = nil
+        try unsavedState.withLock { unsaved in
+            var value = readState(unsaved: unsaved)
+            change(&value)
+            try writeState(value)
+            unsaved = nil
+        }
     }
     private static func encode(_ value: GeoState) throws -> Data {
         let encoder = JSONEncoder()
@@ -117,28 +116,28 @@ public final class GeoDatabaseStore: GeoStoring, @unchecked Sendable {
 
     /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). nil when none is usable.
     public func openCurrent() -> GeoDatabase? {
-        lock.lock()
-        defer { lock.unlock() }
-        let recorded = readState()
-        if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
-        if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
-        guard let seed, let database = try? GeoDatabase(contentsOf: seed) else { return nil }
-        // Best effort: keep a private copy so updates swap against it. The seed itself serves lookups either way.
-        let staged = stagingURL()
-        do {
-            try fileSystem.copy(seed, to: staged)
-            try fileSystem.setMode(staged, mode: 0o600)
-            try fileSystem.move(staged, to: currentURL)
-        } catch {
-            try? fileSystem.remove(staged)
+        unsavedState.withLock { unsaved in
+            let recorded = readState(unsaved: unsaved)
+            if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
+            if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
+            guard let seed, let database = try? GeoDatabase(contentsOf: seed) else { return nil }
+            // Best effort: keep a private copy so updates swap against it. The seed itself serves lookups either way.
+            let staged = stagingURL()
+            do {
+                try fileSystem.copy(seed, to: staged)
+                try fileSystem.setMode(staged, mode: 0o600)
+                try fileSystem.move(staged, to: currentURL)
+            } catch {
+                try? fileSystem.remove(staged)
+                return database
+            }
+            var state = recorded
+            state.installed = GeoInstallRecord(
+                datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
+                fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
+            try? writeState(state)
             return database
         }
-        var state = readState()
-        state.installed = GeoInstallRecord(
-            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
-            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-        if let data = try? Self.encode(state) { try? fileSystem.replace(stateURL, with: data, mode: 0o600, durable: true) }
-        return database
     }
 
     /// Opens a file in place. The whole-file hash (which streams 50 MB) runs only when the install record does not already vouch for it:
@@ -160,39 +159,39 @@ public final class GeoDatabaseStore: GeoStoring, @unchecked Sendable {
     /// and renamed over the previous one (the current file is never touched, so it is never missing), and then `staged` is renamed over
     /// the current one. A failure at any step leaves the current database in place and usable: at worst the previous one is a copy of it.
     public func install(staged: URL, record: GeoInstallRecord) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        do { try fileSystem.setMode(staged, mode: 0o600) } catch { throw GeoError.downloadFailed("database could not be prepared") }
-        var previousRecord: GeoInstallRecord?
-        if fileSystem.exists(currentURL) {
-            do {
-                // The two trade places in one step; the old database then sits at the staging path.
-                try fileSystem.swap(staged, currentURL)
-                previousRecord = readState().installed
-                do { try fileSystem.move(staged, to: previousURL) } catch { try? fileSystem.remove(staged) }
-            } catch FileSystemError.unsupported {
-                try installWithoutSwap(staged: staged)
-                previousRecord = readState().installed
-            } catch {
-                throw GeoError.downloadFailed("database could not be swapped in")
+        try unsavedState.withLock { unsaved in
+            do { try fileSystem.setMode(staged, mode: 0o600) } catch { throw GeoError.downloadFailed("database could not be prepared") }
+            var previousRecord: GeoInstallRecord?
+            if fileSystem.exists(currentURL) {
+                do {
+                    // The two trade places in one step; the old database then sits at the staging path.
+                    try fileSystem.swap(staged, currentURL)
+                    previousRecord = readState(unsaved: unsaved).installed
+                    do { try fileSystem.move(staged, to: previousURL) } catch { try? fileSystem.remove(staged) }
+                } catch FileSystemError.unsupported {
+                    try installWithoutSwap(staged: staged)
+                    previousRecord = readState(unsaved: unsaved).installed
+                } catch {
+                    throw GeoError.downloadFailed("database could not be swapped in")
+                }
+            } else {
+                do { try fileSystem.move(staged, to: currentURL) } catch { throw GeoError.downloadFailed("database could not be installed") }
             }
-        } else {
-            do { try fileSystem.move(staged, to: currentURL) } catch { throw GeoError.downloadFailed("database could not be installed") }
-        }
-        var state = readState()
-        state.previous = previousRecord ?? state.previous
-        state.installed = record
-        state.lastSuccessAt = record.installedAt
-        state.lastFailure = nil
-        state.lastFailureAt = nil
-        // The swap above is the commit: the new database is in place whatever happens to the record. A failed write is therefore not
-        // an install failure (the caller would report no update and never reload); the record is kept in memory and written with the
-        // next successful state update.
-        do {
-            try writeState(state)
-            unsavedState = nil
-        } catch {
-            unsavedState = state
+            var state = readState(unsaved: unsaved)
+            state.previous = previousRecord ?? state.previous
+            state.installed = record
+            state.lastSuccessAt = record.installedAt
+            state.lastFailure = nil
+            state.lastFailureAt = nil
+            // The swap above is the commit: the new database is in place whatever happens to the record. A failed write is therefore not
+            // an install failure (the caller would report no update and never reload); the record is kept in memory and written with the
+            // next successful state update.
+            do {
+                try writeState(state)
+                unsaved = nil
+            } catch {
+                unsaved = state
+            }
         }
     }
 

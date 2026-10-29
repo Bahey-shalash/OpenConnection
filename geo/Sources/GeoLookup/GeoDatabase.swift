@@ -1,10 +1,9 @@
 import Foundation
 import CryptoKit
-import Darwin
 
 /// Read-only view of a compact database file. The file is untrusted input: every offset is bounds-checked at load, every
 /// lookup reads inside validated windows, and a damaged entry answers "no location" instead of trapping.
-public final class GeoDatabase: @unchecked Sendable {
+public final class GeoDatabase: Sendable {
     public let metadata: GeoMetadata
     public let datasetDate: Date
     public let countryCount: Int, regionCount: Int, placeCount: Int
@@ -43,48 +42,14 @@ public final class GeoDatabase: @unchecked Sendable {
     public init(data: Data, verifyChecksum: Bool = true) throws {
         // Indices must start at zero. A whole buffer (a mapped file, usually 50 MB) already does; copying it would put it on the heap.
         let data = data.startIndex == 0 ? data : Data(data)
-        guard data.count >= GeoFormat.headerSize + GeoFormat.trailerSize else { throw GeoError.notADatabase }
-        guard Array(data.prefix(8)) == GeoFormat.magic else { throw GeoError.notADatabase }
-        guard let version = data.geoU32(8) else { throw GeoError.truncated }
-        guard version == GeoFormat.version else { throw GeoError.unsupportedVersion(version) }
-        guard data.geoU32(12) == UInt32(GeoFormat.headerSize) else { throw GeoError.corrupt("header size") }
-        guard let datasetSeconds = data.geoU64(16), let builtSeconds = data.geoU64(24) else { throw GeoError.truncated }
+        let header = try GeoHeader(parsing: data)
         let bodyEnd = data.count - GeoFormat.trailerSize
-        var found: [(offset: Int, length: Int)] = []
-        var cursor = GeoFormat.headerSize
-        for index in 0..<GeoFormat.sectionCount {
-            guard let offset = data.geoU64(32 + index * 16), let length = data.geoU64(40 + index * 16),
-                offset <= UInt64(bodyEnd), length <= UInt64(bodyEnd), Int(offset) == cursor, Int(offset) + Int(length) <= bodyEnd
-            else { throw GeoError.corrupt("section \(index)") }
-            found.append((Int(offset), Int(length)))
-            cursor = Int(offset) + Int(length)
-        }
-        guard cursor == bodyEnd else { throw GeoError.corrupt("trailing bytes") }
-        func count(_ i: Int) throws -> Int {
-            guard let value = data.geoU32(176 + i * 4), value <= 100_000_000 else { throw GeoError.corrupt("count") }
-            return Int(value)
-        }
-        let countries = try count(0)
-        let regions = try count(1)
-        let places = try count(2)
-        let v4 = try count(3)
-        let v6 = try count(4)
-        let blocks4 = try count(5)
-        let blocks6 = try count(6)
-        let block = GeoFormat.blockEntries
-        guard found[GeoFormat.Section.countries.rawValue].length == countries * GeoFormat.countrySize,
-            found[GeoFormat.Section.regions.rawValue].length == regions * GeoFormat.regionSize,
-            found[GeoFormat.Section.places.rawValue].length == places * GeoFormat.placeSize,
-            blocks4 == (v4 + block - 1) / block, blocks6 == (v6 + block - 1) / block,
-            found[GeoFormat.Section.v4Index.rawValue].length == blocks4 * GeoFormat.v4IndexEntry,
-            found[GeoFormat.Section.v6Index.rawValue].length == blocks6 * GeoFormat.v6IndexEntry,
-            countries <= 0xFFFF, regions < 0xFFFF
-        else { throw GeoError.corrupt("section sizes") }
         let trailer = data.suffix(GeoFormat.trailerSize)
         contentSHA256 = trailer.map { String(format: "%02x", $0) }.joined()
         if verifyChecksum {
             guard Data(SHA256.hash(data: data.prefix(bodyEnd))) == Data(trailer) else { throw GeoError.checksumMismatch }
         }
+        let found = zip(header.sectionOffsets, header.sectionLengths).map { (offset: $0, length: $1) }
         let metaRange = found[GeoFormat.Section.meta.rawValue]
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -94,16 +59,15 @@ public final class GeoDatabase: @unchecked Sendable {
         self.metadata = meta
         self.data = data
         self.sections = found
-        self.countryCount = countries
-        self.regionCount = regions
-        self.placeCount = places
-        self.ipv4Ranges = v4
-        self.ipv6Ranges = v6
-        self.v4Blocks = blocks4
-        self.v6Blocks = blocks6
+        self.countryCount = header.counts.countries
+        self.regionCount = header.counts.regions
+        self.placeCount = header.counts.places
+        self.ipv4Ranges = header.counts.ipv4Ranges
+        self.ipv6Ranges = header.counts.ipv6Ranges
+        self.v4Blocks = header.counts.ipv4Blocks
+        self.v6Blocks = header.counts.ipv6Blocks
         self.byteCount = data.count
-        self.datasetDate = Date(timeIntervalSince1970: TimeInterval(Int64(bitPattern: datasetSeconds)))
-        _ = builtSeconds
+        self.datasetDate = Date(timeIntervalSince1970: TimeInterval(header.datasetSeconds))
     }
 
     // MARK: Lookup
@@ -290,26 +254,5 @@ public final class GeoDatabase: @unchecked Sendable {
                 else { throw GeoError.corrupt("block order") }
             }
         }
-    }
-}
-
-/// Textual IP parsing for lookups.
-enum GeoAddress {
-    case v4(UInt32), v6(UInt64)
-    static func parse(_ text: String) -> GeoAddress? {
-        guard !text.isEmpty, text.utf8.count <= 64 else { return nil }
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        if text.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 { return .v4(UInt32(bigEndian: v4.s_addr)) }
-        if text.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 {
-            let bytes = withUnsafeBytes(of: &v6) { Array($0) }
-            if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xff, bytes[11] == 0xff {
-                return .v4(UInt32(bytes[12]) << 24 | UInt32(bytes[13]) << 16 | UInt32(bytes[14]) << 8 | UInt32(bytes[15]))
-            }
-            var high: UInt64 = 0
-            for i in 0..<8 { high = high << 8 | UInt64(bytes[i]) }
-            return .v6(high)
-        }
-        return nil
     }
 }

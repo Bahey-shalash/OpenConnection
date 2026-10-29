@@ -108,6 +108,7 @@
 - **Evidence:** 15 stored properties (the limit). `split` and `parseCoordinate` (167-211) know only DB-IP. `placeReference` (130-164) owns three interning tables. `layout`, `finish` and `finish(writingTo:)` (216-293) know only the target format.
 - **Why it matters:** a DB-IP column change and a format change edit the same class. The CSV parser cannot be tested without building a database, and the writer cannot be tested without CSV text.
 - **Fix direction:** `DBIPCSVReader` (framing, split, coordinate parse, row to record), `GeoPlaceTable` (countries, regions, strings, places), `OCGeoWriter` (layout and file output). `GeoRangeEncoder` stays as it is. The builder becomes a short coordinator.
+- **Status:** done in wave 5. `DBIPCSVReader.swift` (framing, fields, coordinates, `DBIPRow`), `GeoPlaceTable.swift` (country, region, string and place tables), `OCGeoWriter.swift` (sections, header, in-memory and streamed output) and `GeoRangeEncoder.swift`. `GeoDatabaseBuilder` is a 46-line coordinator with 7 stored properties. `GeoDatabaseBuilder.parseCoordinate` stays as a one-line forward because `DatabaseTests` calls it.
 
 #### SRP-GEO-02 The file header is read in one file and written in another
 - **Severity:** Medium
@@ -116,6 +117,7 @@
 - **Evidence:** `data.geoU64(32 + index * 16)`, `data.geoU64(40 + index * 16)`, `data.geoU32(176 + i * 4)` in the reader. In the writer the same layout is produced by append order: `out.geoAppend(GeoFormat.version); out.geoAppend(UInt32(GeoFormat.headerSize)); ...` and `for value in [countries.count, regions.count, places.count, ...]`. The init has 46 code lines of validation in one straight sequence.
 - **Why it matters:** adding a section or a count means editing two files and the doc comment, and the only guard is a round trip. The ninth-section loop and the seven counts are position-coupled.
 - **Fix direction:** a `GeoHeader` value with `init(parsing: Data) throws` and `func bytes() -> [UInt8]` in `GeoFormat.swift`. `GeoDatabase.init` calls `GeoHeader(parsing:)` and then validates the checksum and metadata. The writer calls `bytes()`. The straight validation sequence moves with it unchanged.
+- **Status:** done in wave 5, in `GeoHeader.swift` (not `GeoFormat.swift`). `GeoHeader(parsing:)` runs the same checks in the same order; `GeoDatabase.init` and `OCGeoWriter` are its only users. The writer stores section lengths and derives the offsets.
 
 #### SRP-GEO-03 `GzipStreamDecoder.process` mixes the state machine and the inflate loop
 - **Severity:** Low
@@ -140,6 +142,7 @@
 - **Evidence:** `GeoArchive` (SHA-256 of a file and build from gzip) lives in `GzipStream.swift`. `GeoAddress.parse` is in one file and `GeoAddress.parseBytes` in another. The updater file is `GeoUpdater.swift`.
 - **Why it matters:** a reader looking for address parsing finds half of it.
 - **Fix direction:** `GeoAddress.swift` with both parsers, `GeoArchive.swift`, `GeoDatabaseUpdater.swift`.
+- **Status:** done in wave 5: `GeoAddress.swift`, `GeoArchive.swift`, `GeoDatabaseUpdater.swift`.
 
 #### SRP-GEO-06 The state file is encoded and written three times
 - **Severity:** Low
@@ -148,6 +151,7 @@
 - **Evidence:** `updateState` builds the encoder (iso8601, pretty, sorted), writes a temp file, sets `0o600` and renames. `install` repeats it. `openCurrent` encodes with a one-off closure inside `try?` and writes non-atomically with `try? data.write(to: stateURL)`.
 - **Why it matters:** the third copy skips the temp file and the permissions, so a crash can leave a half-written state file, which `readState` then turns into an empty state.
 - **Fix direction:** one `writeState(_:)` used by all three.
+- **Status:** done. Two copies were already merged into `writeState`; wave 5 folded the seed install's write into it as well, so every state write is a durable replace with mode 0600.
 
 ### 4.2 Open/closed
 

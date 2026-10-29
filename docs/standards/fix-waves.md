@@ -428,6 +428,12 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   four telemetry names with `0.0.0.0` and `::`. With DoH to Cloudflare over the bootstrap address it answered ten names,
   blocked ones included, over two TLS connections on port 443, so the pooled HTTP/2 connection was reused. The proxy's
   earlier settings were restored afterwards.
+- **geo** (item 5, first half). `GeoDatabaseBuilder` (320 code lines to 46) coordinates a `DBIPCSVReader`, a
+  `GeoPlaceTable` and an `OCGeoWriter`; `GeoHeader` both parses and writes the file header (SRP-GEO-01, 02). Files are
+  named after their types (SRP-GEO-05), and every state-file write goes through one durable replace (SRP-GEO-06). The
+  `.ocgeo` golden and the state golden are unchanged. The package builds in Swift 6 with no `@unchecked Sendable`
+  (`GeoDatabaseStore` keeps its state in a `Mutex`). 14 tests added. Open: SRP-GEO-03 (`GzipStreamDecoder.process`) and
+  SRP-GEO-04 (`openCurrent`).
 
 ## Wave 6: the app
 
