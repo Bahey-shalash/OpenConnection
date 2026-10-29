@@ -71,10 +71,11 @@ final class SubscriptionDefectFixTests: XCTestCase {
     func testUpdateDueKeepsEarlierResultsWhenALaterListFails() async throws {
         let fileSystem = fileSystem
         net.reset { request in
-            // The second list's download makes the store refuse writes (its last-good rules and then its state), so saving throws.
+            // The second list's download is refused as HTML and the store refuses the write that records that failure, so it throws.
+            // (A successful download writes nothing until the caller commits it.)
             if request.url.lastPathComponent == "s2.txt" {
                 fileSystem.failNext(.replace)
-                fileSystem.failNext(.replace)
+                return .init(status: 200, headers: ["Content-Type": "text/html"], body: Data("<html><body>moved</body></html>".utf8))
             }
             return .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("ads.example.com\n".utf8))
         }

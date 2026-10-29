@@ -93,7 +93,7 @@ public struct HTTPSDNSTransport: DNSExchangeTransport {
 
 /// One long-lived URLSession per resolver endpoint, so URLSession reuses (and multiplexes over) its connection. A session closes
 /// after `idleTimeout` without queries, and is replaced when a query on it fails because its connection was lost.
-final class DoHSessionCache: @unchecked Sendable {
+final class DoHSessionCache {
     fileprivate let queue = DispatchQueue(label: "local.openconnection.doh.sessions")
     fileprivate let configurationFactory: @Sendable () -> URLSessionConfiguration
     fileprivate let verification: TLSVerificationContext
@@ -110,12 +110,7 @@ final class DoHSessionCache: @unchecked Sendable {
         self.clock = clock
     }
     func exchange(_ query: Data, url: URL, endpoint: ResolverEndpoint, timeout: TimeInterval) async throws -> Data {
-        let operation = DoHURLExchange(cache: self, url: url, query: query, endpoint: endpoint, timeout: timeout)
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { next in queue.async { operation.start(next) } }
-        } onCancel: {
-            queue.async { operation.finish(.failure(CancellationError())) }
-        }
+        try await DoHURLExchange(cache: self, url: url, query: query, endpoint: endpoint, timeout: timeout).run()
     }
     var sessionCount: Int { queue.sync { entries.count } }
     func closeAll() {
@@ -140,7 +135,7 @@ final class DoHSessionCache: @unchecked Sendable {
     }
 }
 
-fileprivate final class DoHCachedSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     unowned let cache: DoHSessionCache
     let key: String
     let endpoint: ResolverEndpoint
@@ -257,12 +252,11 @@ fileprivate final class DoHCachedSession: NSObject, URLSessionDataDelegate, @unc
     }
 }
 
-/// One query on a cached session, with at most one repeat on a fresh session.
-fileprivate final class DoHURLExchange: @unchecked Sendable {
+/// One query on a cached session, with at most one repeat on a fresh session. Its state is confined to the cache's queue.
+final class DoHURLExchange {
     let cache: DoHSessionCache, url: URL, query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval
-    var continuation: CheckedContinuation<Data, Error>?
-    var outcome: Result<Data, Error>?
-    var timer: ClockTimer?
+    /// The completion lifecycle: the caller's continuation, the deadline and the exactly-once outcome.
+    let exchange: DeadlineExchange<Data>
     var entry: DoHCachedSession?
     var task: URLSessionDataTask?
     var onReusedSession = false
@@ -274,16 +268,15 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
         self.query = query
         self.endpoint = endpoint
         self.timeout = timeout
+        exchange = DeadlineExchange(queue: cache.queue, clock: cache.clock)
     }
 
-    func start(_ next: CheckedContinuation<Data, Error>) {
-        if let outcome {
-            next.resume(with: outcome)
-            return
-        }
-        continuation = next
-        timer = ClockTimer(after: timeout, clock: cache.clock, queue: cache.queue) { self.finish(.failure(ResolverError.timeout)) }
-        attempt()
+    func run() async throws -> Data {
+        try await exchange.run(
+            timeout: timeout,
+            start: { self.attempt() },
+            expire: { self.finish(.failure(ResolverError.timeout)) },
+            cancel: { self.finish(.failure(CancellationError())) })
     }
     private func attempt() {
         let entry = cache.entry(for: endpoint)
@@ -302,7 +295,7 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
         task.resume()
     }
     func receive(_ data: Data) {
-        guard outcome == nil else { return }
+        guard exchange.outcome == nil else { return }
         guard bytes.count + data.count <= 65_535 else {
             finish(.failure(ResolverError.oversizedMessage))
             return
@@ -310,7 +303,7 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
         bytes.append(data)
     }
     func completed(error: Error?) {
-        guard outcome == nil, let entry, let task else { return }
+        guard exchange.outcome == nil, let entry, let task else { return }
         guard let error else {
             entry.completed += 1
             finish(.success(bytes))
@@ -345,17 +338,13 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
         }
     }
     func finish(_ result: Result<Data, Error>) {
-        guard outcome == nil else { return }
-        outcome = result
-        timer?.cancel()
-        timer = nil
-        if let task {
-            task.cancel()
-            entry?.unregister(task)
+        exchange.finish(result) {
+            if let task {
+                task.cancel()
+                entry?.unregister(task)
+            }
+            entry = nil
+            task = nil
         }
-        entry = nil
-        task = nil
-        continuation?.resume(with: result)
-        continuation = nil
     }
 }

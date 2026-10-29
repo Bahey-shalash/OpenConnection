@@ -1,8 +1,6 @@
 import Foundation
 import PolicyCore
 
-extension RuleImportStrategy: @retroactive @unchecked Sendable {}
-
 public enum SubscriptionKind: String, Codable, Sendable {
     /// Domain/hosts lists, or a deny-only .lsrules file.
     case blocklist
@@ -93,10 +91,29 @@ public enum UpdateOutcome: Sendable, Equatable {
     case skipped
 }
 
+/// A new version of one list that has been fetched and merged into a policy but not yet recorded as live. The updater hands it out with
+/// the result and records it when the caller commits it, after the caller has stored the policy (SRP-SUB-03).
+public struct PendingUpdate: Sendable {
+    let id: String
+    /// The bookkeeping the list gets on commit.
+    let state: SubscriptionState
+    /// The rules to keep as the last good version on commit; nil for a 304, which keeps the one on disk.
+    let lastGood: [Rule]?
+}
+
 public struct UpdateResult: Sendable {
     public var policy: Policy
     public var status: SubscriptionStatus
     public var outcome: UpdateOutcome
+    /// What to commit once `policy` is stored. Nil when the attempt changed nothing that a commit would record (skipped, failed).
+    public var pending: PendingUpdate?
+
+    public init(policy: Policy, status: SubscriptionStatus, outcome: UpdateOutcome, pending: PendingUpdate? = nil) {
+        self.policy = policy
+        self.status = status
+        self.outcome = outcome
+        self.pending = pending
+    }
 }
 
 public enum FetchError: Error, Equatable, LocalizedError, Sendable {

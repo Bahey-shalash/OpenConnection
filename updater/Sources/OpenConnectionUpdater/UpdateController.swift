@@ -63,7 +63,7 @@ public struct UpdaterConfiguration {
 /// Orchestrates check, stage and install. All side effects (network, unpack, signature, file system, time) are injectable.
 public final class UpdateController {
     public let configuration: UpdaterConfiguration
-    public let store: PreferencesStore
+    public let store: any UpdateStateStore
     private let client: HTTPSClient
     private let admission: BundleAdmission
     private let unarchiver: Unarchiver
@@ -74,7 +74,7 @@ public final class UpdateController {
     /// The defaults for `transport`, `fileSystem` and `clock` are the live adapters; the app's composition root is the one caller
     /// that relies on them. Without an `unarchiver` the controller unpacks with ditto, using its own file system and clock.
     public init(
-        configuration: UpdaterConfiguration, store: PreferencesStore,
+        configuration: UpdaterConfiguration, store: any UpdateStateStore,
         transport: any HTTPTransport = URLSessionTransport(userAgent: "OpenConnectionUpdater/1"),
         verifier: BundleVerifier = SecurityBundleVerifier(),
         unarchiver: Unarchiver? = nil,
@@ -96,22 +96,25 @@ public final class UpdateController {
     /// - Parameter force: a user-initiated check ignores the interval and the skipped list.
     public func checkForUpdate(force: Bool = false) async throws -> CheckResult {
         // An unreadable state file stops the check: starting from defaults would forget the newest feed date.
-        var prefs = try store.loadOrThrow()
+        let prefs = try store.loadOrThrow()
+        let trust = try store.loadTrust()
         if !force, !prefs.isCheckDue(now: clock.now()) { return .notDue }
         do {
             let data = try await client.fetchFeed(configuration.feedURL)
             let cast = try AppcastVerifier.verify(data, pinned: configuration.publicKey)
-            if let newest = prefs.newestFeedDate, cast.generatedAt < newest { throw UpdateError.staleFeed }
-            prefs.newestFeedDate = cast.generatedAt
-            prefs.lastCheck = clock.now()
-            prefs.lastCheckFailed = false
-            try store.saveOrThrow(prefs)  // the newer feed date must be on disk before its offer is used
-            if let item = select(from: cast, prefs: prefs, ignoreSkipped: force) { return .available(item) }
+            if trust.isReplay(cast.generatedAt) { throw UpdateError.staleFeed }
+            try store.saveTrust(FeedTrustState(newestFeedDate: cast.generatedAt))  // the newer feed date must be on disk before its offer is used
+            let checked = try store.updateOrThrow {
+                $0.lastCheck = clock.now()
+                $0.lastCheckFailed = false
+            }
+            if let item = select(from: cast, prefs: checked, ignoreSkipped: force) { return .available(item) }
             return .upToDate
         } catch {
-            prefs.lastCheck = clock.now()
-            prefs.lastCheckFailed = true
-            store.save(prefs)
+            store.update {
+                $0.lastCheck = clock.now()
+                $0.lastCheckFailed = true
+            }
             throw error
         }
     }
@@ -127,9 +130,7 @@ public final class UpdateController {
     }
 
     public func skip(_ version: Version) {
-        var p = store.load()
-        if !p.skippedVersions.contains(version) { p.skippedVersions.append(version) }
-        store.save(p)
+        store.update { if !$0.skippedVersions.contains(version) { $0.skippedVersions.append(version) } }
     }
 
     // MARK: Stage

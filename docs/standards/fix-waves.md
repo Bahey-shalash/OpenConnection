@@ -409,6 +409,20 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   the daemon killed, *allow* let a connection through in 27 ms and *deny* refused it at once; launchd restarted the
   daemon, the filter reconnected and recorded the next connection, and it logged each fail mode it learned.
   `restrictions` still reports the writer standing.
+- **resolver, subscriptions, updater** (item 4). All three modules build in Swift 6 and `SWIFT_5_MODULES` is gone from
+  generate.py. One `DeadlineExchange` (continuation, outcome, deadline, cancel hook) replaces the three hand-written
+  exchanges of the Network, URLSession and pooled DoH paths; `HTTP2DoHConnection.handle` is a switch over one method per
+  frame type, with the response head parsed by `HTTP2ResponseHead`; `HTTPWire.swift` is split into `DoHWire`,
+  `HTTP1Wire` and `HTTP2Wire`. Wire bytes, deadlines and failover order are unchanged. The resolver's remaining
+  `@unchecked Sendable` (10 queue-confined classes) and the one in subscriptions are each in a `ReviewedSendables.swift`.
+  Two deliberate behaviour changes. A subscription update is now `prepare`, then `commit` after the daemon applied the
+  rules: nothing marks a list version as live before its rules are in the policy, so a failed apply is fetched again
+  after a restart (SRP-SUB-03, BUG-SUB-05); the pure state transitions are `SubscriptionTransitions`. The updater's
+  replay protection is `FeedTrustState`, written only by the update controller, and the preferences store gained an
+  atomic `update`, which the app's `PackageUpdater` uses: a settings change during a check is no longer lost, and a
+  preferences reset keeps the trust date (SRP-UPD-02). `updates.json` keeps its keys (its golden is unchanged), so no
+  migration is needed. 46 tests added; tests changed only where the date now lives and for the commit protocol. Open:
+  SRP-RES-04/05, SRP-SUB-02, OCP-SUB-01, D48 and D49 in invariants.md still describe the old preferences type.
 
 ## Wave 6: the app
 

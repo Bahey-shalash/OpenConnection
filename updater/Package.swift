@@ -15,17 +15,14 @@ let package = Package(
             dependencies: [
                 .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
                 .product(name: "HTTPTransport", package: "ports")
-            ],
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            ]),
         .executableTarget(
-            name: "make-appcast", dependencies: ["OpenConnectionUpdater", .product(name: "Clocks", package: "ports")],
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            name: "make-appcast", dependencies: ["OpenConnectionUpdater", .product(name: "Clocks", package: "ports")]),
         .testTarget(
             name: "OpenConnectionUpdaterTests",
             dependencies: [
                 "OpenConnectionUpdater", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
                 .product(name: "HTTPTransport", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
-            ],
-            swiftSettings: [.swiftLanguageMode(.v5)])
+            ])
     ]
 )

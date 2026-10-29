@@ -4,7 +4,7 @@ import Foundation
 /// A one-shot, cancellable timer on a `WallClock` whose action runs on a dispatch queue: the clock-driven form of
 /// `queue.asyncAfter(deadline:execute:)` with a `DispatchWorkItem`. The deadline is read when the timer is made, not when its
 /// task first runs, so a test clock that moves right after scheduling still fires it. After `cancel()` the action never runs.
-final class ClockTimer: @unchecked Sendable {
+final class ClockTimer {
     private let item: DispatchWorkItem
     private let task: Task<Void, Never>
 

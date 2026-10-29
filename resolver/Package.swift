@@ -11,4 +11,4 @@ let package = Package(
                 "DNSResolver", .product(name: "PolicyCore", package: "clone"), .product(name: "Clocks", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports")
             ], resources: [.copy("Fixtures")])
-    ], swiftLanguageModes: [.v5])
+    ])

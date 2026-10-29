@@ -46,7 +46,7 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
     func acceptNewerFeed() async throws {
         serveFeed(date: newer)
         _ = try await controller().checkForUpdate(force: true)
-        XCTAssertEqual(try FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).loadOrThrow().newestFeedDate, newer)
+        XCTAssertEqual(try FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).loadTrust().newestFeedDate, newer)
     }
 
     func testReplayedOlderFeedRefusedAfterRelaunch() async throws {
@@ -108,6 +108,6 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
         serveFeed(date: older, build: 15)
         let r = try await controller().checkForUpdate(force: true)
         guard case .available = r else { return XCTFail("\(r)") }
-        XCTAssertEqual(try FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).loadOrThrow().newestFeedDate, older)
+        XCTAssertEqual(try FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).loadTrust().newestFeedDate, older)
     }
 }

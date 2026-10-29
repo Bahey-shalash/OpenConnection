@@ -110,8 +110,9 @@ final class SubscriptionStoreFailureTests: XCTestCase {
 
     func testConcurrentMutationsAreNotLost() async throws {
         let store = try store()
+        let records = (0..<20).map { record("list-\($0)") }
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for index in 0..<20 { group.addTask { try store.mutate { $0.append(self.record("list-\(index)")) } } }
+            for record in records { group.addTask { try store.mutate { $0.append(record) } } }
             try await group.waitForAll()
         }
         XCTAssertEqual(try store.load().count, 20)

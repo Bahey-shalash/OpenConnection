@@ -422,9 +422,6 @@ MODULE_SDK_DEPENDENCIES = {
     'GeoLookup': ['libcompression.tbd'],
 }
 
-# These packages build in Swift 5 mode.
-SWIFT_5_MODULES = ['DNSResolver', 'SubscriptionUpdater', 'OpenConnectionUpdater']
-
 # Modules each executable links, in link order. The app links every module except the command line module.
 COMMAND_LINE_MODULES = [
     'OpenConnectionCLI', 'AgentClient', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory',
@@ -482,8 +479,6 @@ def module_target(module_name, source_directory, module_dependencies):
         'GENERATE_INFOPLIST_FILE': 'YES',
         'SKIP_INSTALL': 'YES',
     }
-    if module_name in SWIFT_5_MODULES:
-        settings['SWIFT_VERSION'] = '5.0'
 
     dependencies = [module_dependency(name) for name in module_dependencies]
     for library_name in MODULE_SDK_DEPENDENCIES.get(module_name, []):

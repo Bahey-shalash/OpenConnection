@@ -286,6 +286,39 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(snapshot.revision, 2)
     }
 
+    /// SRP-SUB-03: the download is recorded as the live version only after the scheduler wrote its rules. While the write fails, the
+    /// stored status is still "never updated" (so a restart fetches the list again), and the retry commits it.
+    func testUpdateThatCannotBeSavedIsNotRecordedUntilItIsApplied() async throws {
+        let f = try await fixture()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.folder.path)
+            try? FileManager.default.removeItem(at: f.folder)
+        }
+        let only = list("ads.example.com\n", etag: "\"v1\"")
+        f.network.reset { _ in only }
+        let updater = try XCTUnwrap(f.runtime.subscriptionUpdater)
+        let scheduler = try XCTUnwrap(f.runtime.subscriptions)
+        try await updater.add(subscription)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: f.folder.path)
+        let runs = await scheduler.runDue()
+        XCTAssertFalse(runs[0].applied)
+        var statuses = try await updater.statuses()
+        var status = try XCTUnwrap(statuses.first)
+        XCTAssertEqual(status.phase, .neverUpdated)
+        XCTAssertEqual(status.ruleCount, 0)
+        XCTAssertNil(status.lastSuccess)
+        let due = try await updater.dueIDs()
+        XCTAssertEqual(due, ["ads"], "still due, so the next pass or a restart fetches it again")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.folder.path)
+        let retried = await scheduler.runDue()
+        XCTAssertEqual(retried.first?.applied, true)
+        statuses = try await updater.statuses()
+        status = try XCTUnwrap(statuses.first)
+        XCTAssertEqual(status.phase, .upToDate)
+        XCTAssertEqual(status.ruleCount, 1)
+        XCTAssertNotNil(status.lastSuccess)
+    }
+
     func testPromptDeadlinesExpireFromTheRunningHostWithoutAnyRPC() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.folder) }

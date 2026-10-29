@@ -15,10 +15,19 @@ import PolicyWire
 ///   result is applied with `replaceGroupRules`, which touches only that subscription's group on the latest
 ///   revision. Edits made while the download was running are therefore not lost. A rule the user disabled stays
 ///   disabled.
-/// - If applying fails (for example a validation error), the fetched rules are kept in memory and retried on the next
-///   pass; the updater already recorded the download as successful, so it would not fetch them again.
+/// - The updater records a download as the live version only when this scheduler commits it, after `replaceGroupRules`
+///   succeeded. If applying fails (for example a validation error), the fetched rules and their pending record are kept in
+///   memory and retried on the next pass, so they are not downloaded again; the stored state still names the old version,
+///   so a restart in between fetches the list afresh.
 /// - The loop never spins: it sleeps until `min(nextWake, now + maximumIdle)` and waits at least `minimumGap` between passes.
 public actor SubscriptionScheduler {
+    private struct Unapplied {
+        var groupID: String
+        var kind: SubscriptionKind
+        var rules: [Rule]
+        var pending: PendingUpdate
+    }
+
     public struct Run: Sendable, Equatable {
         public var subscriptionID: String
         public var outcome: UpdateOutcome
@@ -36,7 +45,8 @@ public actor SubscriptionScheduler {
     private let maximumIdle: TimeInterval
     private let minimumGap: TimeInterval
     private let loop: ScheduledLoop
-    private var unapplied: [String: (groupID: String, kind: SubscriptionKind, rules: [Rule])] = [:]
+    /// Fetched versions whose rules could not be written yet, by subscription id, with the record to commit once they are.
+    private var unapplied: [String: Unapplied] = [:]
     private var lastPass = Date.distantPast
     private var pokeRequested = false
     private var inFlight: [String: Task<Run, Never>] = [:]
@@ -90,8 +100,7 @@ public actor SubscriptionScheduler {
         passes += 1
         var runs: [Run] = []
         for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
-            runs.append(
-                await apply(id: id, groupID: pending.groupID, kind: pending.kind, rules: pending.rules, outcome: .updated(ruleCount: pending.rules.count)))
+            runs.append(await apply(id: id, held: pending, outcome: .updated(ruleCount: pending.rules.count)))
         }
         let due: [String]
         do { due = try await updater.dueIDs() } catch {
@@ -145,33 +154,44 @@ public actor SubscriptionScheduler {
         }
         let base = await configuration.currentPolicy()
         let result: UpdateResult
-        do { result = try await updater.update(id: id, policy: base, force: force) } catch {
+        do { result = try await updater.prepare(id: id, policy: base, force: force) } catch {
             return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
         }
         let groupID = record.config.groupID
         let rules = result.policy.rules.filter { $0.groupID == groupID }
+        guard let pending = result.pending else { return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil) }
+        let held = Unapplied(groupID: groupID, kind: record.config.kind, rules: rules, pending: pending)
         switch result.outcome {
         case .updated:
-            return await apply(id: id, groupID: groupID, kind: record.config.kind, rules: rules, outcome: result.outcome)
+            return await apply(id: id, held: held, outcome: result.outcome)
         case .notModified:
             // The updater restores last-good rules when the policy lost them; apply only if content differs.
             let before = base.rules.filter { $0.groupID == groupID }
-            if Self.differ(rules, before) { return await apply(id: id, groupID: groupID, kind: record.config.kind, rules: rules, outcome: result.outcome) }
+            if Self.differ(rules, before) { return await apply(id: id, held: held, outcome: result.outcome) }
+            do { try await updater.commit(pending) } catch {
+                return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
+            }
             return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil)
         case .failed, .skipped:
             return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil)
         }
     }
 
-    private func apply(id: String, groupID: String, kind: SubscriptionKind, rules: [Rule], outcome: UpdateOutcome) async -> Run {
+    /// Writes the group's rules, and only then commits the updater's record of the version, so the stored state never runs ahead of the
+    /// policy. A write that fails keeps `held` for the next pass.
+    private func apply(id: String, held: Unapplied, outcome: UpdateOutcome) async -> Run {
         do {
             let revision = try await configuration.replaceGroupRules(
-                groupID: groupID, rules: rules, creating: RuleGroup(id: groupID, enabled: true, isBlocklist: kind == .blocklist))
+                groupID: held.groupID, rules: held.rules, creating: RuleGroup(id: held.groupID, enabled: true, isBlocklist: held.kind == .blocklist))
             unapplied.removeValue(forKey: id)
-            Log.notice(.subscriptions, "Online list applied: \(rules.count) rules in group (revision \(revision))", detail: id)
+            Log.notice(.subscriptions, "Online list applied: \(held.rules.count) rules in group (revision \(revision))", detail: id)
+            // The rules are live. If the record cannot be saved, the list is still due and is fetched again, which re-applies the same rules.
+            do { try await updater.commit(held.pending) } catch {
+                Log.error(.subscriptions, "Online list applied but its update record could not be saved", detail: "\(id): \(error)")
+            }
             return Run(subscriptionID: id, outcome: outcome, applied: true, revision: revision, applyError: nil)
         } catch {
-            unapplied[id] = (groupID, kind, rules)
+            unapplied[id] = held
             Log.error(.subscriptions, "Online list update could not be applied: \(ServiceReplyError.wire(for: error))", detail: id)
             return Run(subscriptionID: id, outcome: outcome, applied: false, revision: nil, applyError: ServiceReplyError.wire(for: error))
         }

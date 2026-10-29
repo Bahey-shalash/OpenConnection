@@ -9,7 +9,7 @@ import Foundation
 // by the `DoHLinkFactory`, which for the real network authenticates it exactly like before: SNI and certificate for the
 // URL's host name plus the optional SPKI pin, in a verify block that runs on each new TLS handshake.
 //
-// Everything below is confined to `DoHConnectionPool.queue`; the classes are `@unchecked Sendable` for that reason.
+// Everything below is confined to `DoHConnectionPool.queue`; ReviewedSendables.swift says why that makes the classes safe to share.
 
 enum DoHLinkEvent {
     /// The handshake finished (and so was authenticated) with this ALPN result.
@@ -38,7 +38,7 @@ extension ResolverEndpoint {
     }
 }
 
-final class DoHConnectionPool: @unchecked Sendable {
+final class DoHConnectionPool {
     static let defaultIdleTimeout: TimeInterval = 30
     static let maximumHTTP1Connections = 4
     fileprivate let queue = DispatchQueue(label: "local.openconnection.doh.pool")
@@ -56,14 +56,12 @@ final class DoHConnectionPool: @unchecked Sendable {
 
     /// One DoH exchange (`query` has wire ID zero). `timeout` bounds the whole call including a retry.
     func exchange(_ query: Data, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget, timeout: TimeInterval) async throws -> Data {
-        let request = DoHPooledRequest(query: query)
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { next in
-                queue.async { self.begin(request, next, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target, timeout: timeout) }
-            }
-        } onCancel: {
-            queue.async { self.abort(request, CancellationError()) }
-        }
+        let request = DoHPooledRequest(query: query, queue: queue, clock: clock)
+        return try await request.exchange.run(
+            timeout: timeout,
+            start: { self.begin(request, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target) },
+            expire: { [weak self] in self?.abort(request, ResolverError.timeout) },
+            cancel: { self.abort(request, CancellationError()) })
     }
 
     /// Connections that are open now, whether idle or busy. Lets a test see an idle close.
@@ -82,29 +80,20 @@ final class DoHConnectionPool: @unchecked Sendable {
         }
     }
 
-    private func begin(
-        _ request: DoHPooledRequest, _ next: CheckedContinuation<Data, Error>, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget,
-        timeout: TimeInterval
-    ) {
-        if let outcome = request.outcome {
-            next.resume(with: outcome)
-            return
-        }
-        request.continuation = next
+    private func begin(_ request: DoHPooledRequest, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget) {
         request.tag = nextTag
         nextTag += 1
         let key = endpoint.connectionKey
         let state = endpoints[key] ?? DoHEndpointState(key: key, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target)
         endpoints[key] = state
         request.state = state
-        request.timer = ClockTimer(after: timeout, clock: clock, queue: queue) { [weak self] in self?.abort(request, ResolverError.timeout) }
         state.waiters.append(request)
         pump(state)
     }
 
     /// Ends a request early (deadline or cancellation) and releases whatever it occupied.
     fileprivate func abort(_ request: DoHPooledRequest, _ error: Error) {
-        guard request.outcome == nil else { return }
+        guard request.exchange.outcome == nil else { return }
         let connection = request.connection
         request.finish(.failure(error))
         guard let state = request.state else { return }
@@ -156,7 +145,7 @@ final class DoHConnectionPool: @unchecked Sendable {
     }
 }
 
-fileprivate final class DoHEndpointState: @unchecked Sendable {
+final class DoHEndpointState {
     let key: String, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget
     var connections: [DoHPooledConnection] = []
     var waiters: [DoHPooledRequest] = []
@@ -170,28 +159,22 @@ fileprivate final class DoHEndpointState: @unchecked Sendable {
     }
 }
 
-fileprivate final class DoHPooledRequest: @unchecked Sendable {
+final class DoHPooledRequest {
     let query: Data
     var tag = 0
-    var continuation: CheckedContinuation<Data, Error>?
-    var outcome: Result<Data, Error>?
-    var timer: ClockTimer?
+    /// The completion lifecycle: the caller's continuation, the deadline and the exactly-once outcome.
+    let exchange: DeadlineExchange<Data>
     var retried = false
     weak var connection: DoHPooledConnection?
     var state: DoHEndpointState?
-    init(query: Data) { self.query = query }
-    func finish(_ result: Result<Data, Error>) {
-        guard outcome == nil else { return }
-        outcome = result
-        timer?.cancel()
-        timer = nil
-        connection = nil
-        continuation?.resume(with: result)
-        continuation = nil
+    init(query: Data, queue: DispatchQueue, clock: any WallClock) {
+        self.query = query
+        exchange = DeadlineExchange(queue: queue, clock: clock)
     }
+    func finish(_ result: Result<Data, Error>) { exchange.finish(result) { connection = nil } }
 }
 
-fileprivate final class DoHPooledConnection: @unchecked Sendable {
+final class DoHPooledConnection {
     enum Phase { case connecting, http1, http2, closed }
     /// Strong on purpose: a connection outlives a transport that is dropped, until it closes (idle timeout at the latest).
     let pool: DoHConnectionPool

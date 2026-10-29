@@ -126,11 +126,11 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
 
     public var configurationProblem: String? { nil }
     public func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) {
-        var p = store.load()
-        p.channel = channel == .beta ? .beta : .stable
-        p.automaticChecks = automatic
-        p.checkInterval = interval
-        store.save(p)
+        store.update {
+            $0.channel = channel == .beta ? .beta : .stable
+            $0.automaticChecks = automatic
+            $0.checkInterval = interval
+        }
     }
     public func check(force: Bool) async throws -> UpdateCheckOutcome {
         switch try await controller.checkForUpdate(force: force) {
@@ -145,11 +145,7 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
     }
     public func skip(version: String) { if let v = Version(version) { controller.skip(v) } }
     public func skippedVersions() -> [String] { store.load().skippedVersions.map(\.description) }
-    public func clearSkipped() {
-        var p = store.load()
-        p.skippedVersions = []
-        store.save(p)
-    }
+    public func clearSkipped() { store.update { $0.skippedVersions = [] } }
     public func install(_ offer: UpdateOffer) async throws -> String {
         // The offer is looked up again so a stale button cannot install something the signed feed no longer lists.
         guard case .available(let item) = try await controller.checkForUpdate(force: true), item.version.description == offer.version, item.build == offer.build

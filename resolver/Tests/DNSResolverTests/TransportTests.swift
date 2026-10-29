@@ -1,18 +1,16 @@
 import Clocks
 import PortsTestSupport
+import Synchronization
 import XCTest
 import Network
 @testable import DNSResolver
 
 private final class FixtureURLProtocol: URLProtocol, @unchecked Sendable {
-    static let lock = NSLock()
-    static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+    static let handler = Mutex<(@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        Self.lock.lock()
-        let handler = Self.handler
-        Self.lock.unlock()
+        let handler = Self.handler.withLock { $0 }
         do {
             guard let handler else { throw ResolverError.transport("Missing fixture") }
             let (response, body) = try handler(request)
@@ -22,11 +20,7 @@ private final class FixtureURLProtocol: URLProtocol, @unchecked Sendable {
         } catch { client?.urlProtocol(self, didFailWithError: error) }
     }
     override func stopLoading() {}
-    static func install(_ handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)) {
-        lock.lock()
-        self.handler = handler
-        lock.unlock()
-    }
+    static func install(_ handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)) { self.handler.withLock { $0 = handler } }
 }
 
 private final class LoopbackFixture: @unchecked Sendable {

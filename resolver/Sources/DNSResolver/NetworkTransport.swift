@@ -43,11 +43,7 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
             wire[1] = 0
         }
         let operation = try NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, verification: verification, clock: clock)
-        let response = try await withTaskCancellationHandler {
-            try await operation.run()
-        } onCancel: {
-            operation.cancel()
-        }
+        let response = try await operation.run()
         let parsed = try DNSValidation.response(response, for: wire, permitTruncated: endpoint.kind == .udp)
         if parsed.isTruncated {
             let tcp = try ResolverEndpoint(kind: .tcp, host: endpoint.host, port: endpoint.port)
@@ -64,17 +60,17 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
         return DNSExchangeEvidence(response: result, attempts: [DNSWireExchange(endpoint: endpoint, query: wire, response: response)])
     }
 }
-private final class NetworkExchange: @unchecked Sendable {
+/// One UDP, TCP, DoT or DoQ query on its own connection. Its mutable state is confined to its `queue`.
+final class NetworkExchange {
     let queue = DispatchQueue(label: "local.openconnection.dns.exchange")
     let connection: NWConnection
     let query: Data
     let kind: ResolverProtocol
     let timeout: TimeInterval
-    var continuation: CheckedContinuation<Data, Error>?
-    var outcome: Result<Data, Error>?
+    /// The completion lifecycle: the caller's continuation, the deadline and the exactly-once outcome.
+    let exchange: DeadlineExchange<Data>
     var decoder = DNSFrameDecoder()
     let clock: any WallClock
-    var timer: ClockTimer?
     var retransmitTimer: ClockTimer?
     /// Why the verify block refused the handshake, reported in place of the TLS failure it causes.
     let refusal: TLSRefusal
@@ -85,6 +81,7 @@ private final class NetworkExchange: @unchecked Sendable {
         self.kind = endpoint.kind
         self.timeout = timeout
         self.clock = clock
+        exchange = DeadlineExchange(queue: queue, clock: clock)
         let parameters: NWParameters
         switch endpoint.kind {
         case .udp: parameters = .udp
@@ -119,34 +116,28 @@ private final class NetworkExchange: @unchecked Sendable {
             DispatchQueue(label: "local.openconnection.dns.trust"))
     }
     func run() async throws -> Data {
-        try await withCheckedThrowingContinuation { next in
-            queue.async { [self] in
-                if let outcome = self.outcome {
-                    next.resume(with: outcome)
-                    return
-                }
-                self.continuation = next
-                self.timer = ClockTimer(after: self.timeout, clock: self.clock, queue: self.queue) {
-                    self.finish(.failure(self.refusal.error(or: ResolverError.timeout)))
-                }
-                self.connection.stateUpdateHandler = { [weak self] state in
-                    guard let self else { return }
-                    switch state {
-                    case .ready: self.send()
-                    case .failed(let error): self.finish(.failure(self.refusal.error(or: ResolverError.transport(String(describing: error)))))
-                    // A refused handshake can leave the connection waiting to try again; it would be refused again.
-                    case .waiting: if let refused = self.refusal.recorded { self.finish(.failure(refused)) }
-                    case .cancelled: self.finish(.failure(ResolverError.cancelled))
-                    default: break
-                    }
-                }
-                self.connection.start(queue: self.queue)
+        try await exchange.run(
+            timeout: timeout,
+            start: { self.connect() },
+            expire: { self.finish(.failure(self.refusal.error(or: ResolverError.timeout))) },
+            cancel: { self.finish(.failure(CancellationError())) })
+    }
+    private func connect() {
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready: self.send()
+            case .failed(let error): self.finish(.failure(self.refusal.error(or: ResolverError.transport(String(describing: error)))))
+            // A refused handshake can leave the connection waiting to try again; it would be refused again.
+            case .waiting: if let refused = self.refusal.recorded { self.finish(.failure(refused)) }
+            case .cancelled: self.finish(.failure(ResolverError.cancelled))
+            default: break
             }
         }
+        connection.start(queue: queue)
     }
-    func cancel() { queue.async { self.finish(.failure(CancellationError())) } }
     func send() {
-        guard outcome == nil else { return }
+        guard exchange.outcome == nil else { return }
         do {
             let payload = kind == .udp ? query : try DNSFrameDecoder.encode(query)
             connection.send(
@@ -168,17 +159,17 @@ private final class NetworkExchange: @unchecked Sendable {
     static let udpRetransmitInterval: TimeInterval = 1
     private func scheduleRetransmit() {
         retransmitTimer = ClockTimer(after: Self.udpRetransmitInterval, clock: clock, queue: queue) { [weak self] in
-            guard let self, self.outcome == nil else { return }
+            guard let self, self.exchange.outcome == nil else { return }
             self.connection.send(
                 content: self.query,
                 completion: .contentProcessed { [weak self] error in
-                    guard let self, self.outcome == nil else { return }
+                    guard let self, self.exchange.outcome == nil else { return }
                     if error == nil { self.scheduleRetransmit() }
                 })
         }
     }
     func receive() {
-        guard outcome == nil else { return }
+        guard exchange.outcome == nil else { return }
         if kind == .udp {
             connection.receiveMessage { [weak self] data, _, _, error in
                 guard let self else { return }
@@ -218,15 +209,11 @@ private final class NetworkExchange: @unchecked Sendable {
         }
     }
     func finish(_ result: Result<Data, Error>) {
-        guard outcome == nil else { return }
-        outcome = result
-        timer?.cancel()
-        timer = nil
-        retransmitTimer?.cancel()
-        retransmitTimer = nil
-        connection.stateUpdateHandler = nil
-        connection.cancel()
-        continuation?.resume(with: result)
-        continuation = nil
+        exchange.finish(result) {
+            retransmitTimer?.cancel()
+            retransmitTimer = nil
+            connection.stateUpdateHandler = nil
+            connection.cancel()
+        }
     }
 }

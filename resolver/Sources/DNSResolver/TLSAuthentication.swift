@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import CryptoKit
+import Synchronization
 
 /// Hashes the complete canonical DER SubjectPublicKeyInfo sequence from an X.509 certificate.
 /// It never substitutes SecKeyCopyExternalRepresentation's algorithm-specific raw key format.
@@ -95,18 +96,17 @@ struct TLSVerificationContext: Sendable {
 
 /// Why a verify block refused the handshake. Network.framework reports a refused handshake only as a TLS failure, so the
 /// connection that installed the block keeps the reason here and reports it in place of `transport` (BUG-RES-01).
-final class TLSRefusal: @unchecked Sendable {
-    private let lock = NSLock()
-    private var reason: ResolverError?
+final class TLSRefusal: Sendable {
+    private let reason = Mutex<ResolverError?>(nil)
     /// The verify block for one handshake: records why it refused, and completes with the verdict.
     func verify(_ context: TLSVerificationContext, serverName: String, spkiSHA256: Data?) -> sec_protocol_verify_t {
         { [self] _, trust, complete in
             let refused = context.refusal(sec_trust_copy_ref(trust).takeRetainedValue(), serverName: serverName, spkiSHA256: spkiSHA256)
-            if let refused { lock.withLock { reason = reason ?? refused } }
+            if let refused { reason.withLock { $0 = $0 ?? refused } }
             complete(refused == nil)
         }
     }
     /// The refusal if the verify block refused the handshake, else `error`.
-    func error(or error: Error) -> Error { lock.withLock { reason } ?? error }
-    var recorded: ResolverError? { lock.withLock { reason } }
+    func error(or error: Error) -> Error { reason.withLock { $0 } ?? error }
+    var recorded: ResolverError? { reason.withLock { $0 } }
 }

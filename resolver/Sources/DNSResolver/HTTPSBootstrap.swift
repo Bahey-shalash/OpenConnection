@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Security
+import Synchronization
 
 /// A TLS connection to a numeric bootstrap address, for the DoH connection pool.
 ///
@@ -10,12 +11,17 @@ import Security
 /// the configured ALPN identifiers (`h2` then `http/1.1`). The verify block runs on every handshake, so a connection
 /// is authenticated exactly once and every new connection is authenticated again; nothing is sent before it succeeds.
 /// The pool (DoHConnectionPool.swift) speaks whichever protocol was negotiated through the sans-I/O sessions in HTTPWire.swift.
-final class NWDoHLink: DoHLink, @unchecked Sendable {
+final class NWDoHLink: DoHLink {
     private let connection: NWConnection
     /// Why the verify block refused the handshake, reported in place of the TLS failure it causes.
     private let refusal: TLSRefusal
-    private var closed = false
-    private var receiving = false
+    /// Whether `close` was called, and whether the first receive was started. Both are touched only on the pool's queue.
+    private let phase = Mutex(Phase())
+    private struct Phase {
+        var closed = false
+        var receiving = false
+    }
+    private var closed: Bool { phase.withLock { $0.closed } }
 
     init(endpoint: ResolverEndpoint, bootstrapAddress: String, verification: TLSVerificationContext, applicationProtocols: [String]) throws {
         guard IPv4Address(bootstrapAddress) != nil || IPv6Address(bootstrapAddress) != nil, let nwPort = NWEndpoint.Port(rawValue: endpoint.port) else {
@@ -44,8 +50,11 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
             guard let self, !self.closed else { return }
             switch state {
             case .ready:
-                guard !self.receiving else { return }
-                self.receiving = true
+                let alreadyReceiving = self.phase.withLock { state in
+                    defer { state.receiving = true }
+                    return state.receiving
+                }
+                guard !alreadyReceiving else { return }
                 let metadata = self.connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata
                 let selected = metadata.flatMap { sec_protocol_metadata_get_negotiated_protocol($0.securityProtocolMetadata) }.map { String(cString: $0) }
                 handler(.ready(applicationProtocol: selected))
@@ -77,7 +86,7 @@ final class NWDoHLink: DoHLink, @unchecked Sendable {
     }
 
     func close() {
-        closed = true
+        phase.withLock { $0.closed = true }
         connection.stateUpdateHandler = nil
         connection.cancel()
     }

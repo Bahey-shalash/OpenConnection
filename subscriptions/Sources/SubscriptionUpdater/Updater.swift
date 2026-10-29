@@ -16,8 +16,8 @@ public struct BackoffPolicy: Sendable, Equatable {
     }
 }
 
-/// Fetches, validates, parses and applies subscriptions. The caller owns the Policy and persists it;
-/// this actor returns the new Policy and persists only subscription bookkeeping and last-good rules.
+/// Fetches, validates, parses and applies subscriptions. The caller owns the Policy and persists it; this actor returns the new Policy
+/// and persists only subscription bookkeeping and last-good rules, and records a new version only when the caller commits it.
 public actor SubscriptionUpdater {
     private let store: SubscriptionStore
     private let fetcher: SubscriptionFetching
@@ -66,10 +66,10 @@ public actor SubscriptionUpdater {
             config.updateInterval = interval
             try config.validate()
             records[i].config = config
-            if let success = records[i].state.lastSuccess { records[i].state.nextDue = nextScheduled(config, after: success) }
+            if let success = records[i].state.lastSuccess { records[i].state.nextDue = config.nextScheduledUpdate(after: success) }
         }
     }
-    public func statuses() throws -> [SubscriptionStatus] { try store.load().map(status) }
+    public func statuses() throws -> [SubscriptionStatus] { try store.load().map(SubscriptionStatus.init) }
     public func dueIDs() throws -> [String] {
         let now = clock.now()
         return try store.load().filter { record in record.config.active && record.state.nextDue.map { $0 <= now } == true }.map { $0.config.id }
@@ -79,14 +79,16 @@ public actor SubscriptionUpdater {
 
     // MARK: updating
 
+    /// Prepares every due list one after the other, each on the policy the one before returned. Nothing is committed: the caller
+    /// applies the final policy and then commits each result's `pending` (see `commit`).
     public func updateDue(policy: Policy) async throws -> (Policy, [UpdateResult]) {
         var current = policy
         var results: [UpdateResult] = []
         for id in try dueIDs() {
-            // A store failure on a later list must not discard the lists already updated (their state is saved): return those,
-            // the remaining ones stay due. The failure itself is thrown when nothing was updated.
+            // A store failure on a later list must not discard the lists already prepared: return those, the remaining ones stay due.
+            // The failure itself is thrown when nothing was prepared.
             let result: UpdateResult
-            do { result = try await update(id: id, policy: current) } catch {
+            do { result = try await prepare(id: id, policy: current) } catch {
                 if results.isEmpty { throw error }
                 break
             }
@@ -96,47 +98,24 @@ public actor SubscriptionUpdater {
         return (current, results)
     }
 
-    /// `force` ignores the schedule and sends no validators ("update without cache").
-    public func update(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
+    /// Fetches one list and applies it to `policy`, without recording a new version as accepted: a download that changed the list (or a
+    /// 304 that only moves the schedule) comes back with a `pending` update that the caller commits once it has stored `result.policy`
+    /// (SRP-SUB-03). A failure is recorded at once, since it changes no rules. `force` ignores the schedule and sends no validators
+    /// ("update without cache").
+    public func prepare(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let now = clock.now()
-        guard record.config.active else { return UpdateResult(policy: policy, status: status(record), outcome: .skipped) }
-        if !force, let due = record.state.nextDue, due > now { return UpdateResult(policy: policy, status: status(record), outcome: .skipped) }
-        var state = record.state
-        state.lastAttempt = now
+        if !record.config.active || (!force && record.state.nextDue.map({ $0 > now }) == true) {
+            return UpdateResult(policy: policy, status: SubscriptionStatus(record), outcome: .skipped)
+        }
         do {
             let url = try BlocklistParser.validateSubscriptionURL(record.config.url)
-            let response = try await fetcher.fetch(FetchRequest(url: url, etag: force ? nil : state.etag, lastModified: force ? nil : state.lastModified))
+            let validators = force ? SubscriptionState() : record.state
+            let response = try await fetcher.fetch(FetchRequest(url: url, etag: validators.etag, lastModified: validators.lastModified))
             switch response {
-            case .notModified:
-                var next = policy
-                // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
-                // (failure, restart) after its validators were saved (BUG-SUB-05).
-                if let kept = try store.loadLastGood(id: id), Self.lacksLastGood(kept, in: policy, config: record.config) {
-                    next = try apply(kept, config: record.config, to: policy)
-                }
-                state.lastSuccess = now
-                state.lastError = nil
-                state.consecutiveFailures = 0
-                state.nextDue = nextScheduled(record.config, after: now)
-                try save(state, id: id)
-                return UpdateResult(policy: next, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .notModified)
+            case .notModified: return try notModified(record, at: now, policy: policy)
             case .content(let data, let etag, let lastModified, let contentType):
-                let (rules, rejected, counts) = try parse(data, contentType: contentType, config: record.config)
-                let merged = try apply(rules, config: record.config, to: policy)
-                try store.saveLastGood(rules, id: id)
-                state.etag = etag
-                state.lastModified = lastModified
-                state.lastSuccess = now
-                state.lastError = nil
-                state.consecutiveFailures = 0
-                state.ruleCount = rules.count
-                state.rejectedLineCount = rejected
-                state.parseCounts = counts.isEmpty ? nil : counts
-                state.nextDue = nextScheduled(record.config, after: now)
-                try save(state, id: id)
-                return UpdateResult(
-                    policy: merged, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .updated(ruleCount: rules.count))
+                return try content(data, etag: etag, lastModified: lastModified, contentType: contentType, record: record, at: now, policy: policy)
             }
         } catch FetchError.cancelled {
             // Cancelled by the caller: not a failure of the list, so no backoff and no state change.
@@ -145,15 +124,49 @@ public actor SubscriptionUpdater {
             throw CancellationError()
         } catch {
             // Keep the last good version: the policy is returned untouched, ruleCount and validators are not changed.
-            state.consecutiveFailures += 1
             let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
-            state.lastError = message
             // A manual list retries on its own only until its first download has worked.
-            let retries = record.config.updatesAutomatically || state.lastSuccess == nil
-            state.nextDue = retries ? now.addingTimeInterval(backoff.delay(afterFailures: state.consecutiveFailures)) : nil
+            let retries = record.config.updatesAutomatically || record.state.lastSuccess == nil
+            let state = record.state.recordingFailure(at: now, message: message, backoff: backoff, retries: retries)
             try save(state, id: id)
-            return UpdateResult(policy: policy, status: status(SubscriptionRecord(config: record.config, state: state)), outcome: .failed(message))
+            return UpdateResult(policy: policy, status: SubscriptionStatus(record.config, state), outcome: .failed(message))
         }
+    }
+
+    /// Records a prepared update as the live version: the last-good rules first, then the validators, success time, rule count and next
+    /// due time. Call it after the policy the result carried was stored. Until then the old version stays recorded, so a failed apply or
+    /// a restart in between fetches the list again instead of answering 304 for rules that never went live (BUG-SUB-05). A list that was
+    /// removed in the meantime is left removed.
+    public func commit(_ pending: PendingUpdate) throws {
+        guard try store.load().contains(where: { $0.config.id == pending.id }) else { return }
+        if let rules = pending.lastGood { try store.saveLastGood(rules, id: pending.id) }
+        try save(pending.state, id: pending.id)
+    }
+
+    private func notModified(_ record: SubscriptionRecord, at now: Date, policy: Policy) throws -> UpdateResult {
+        var next = policy
+        // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
+        // (failure, restart) before its version was committed (BUG-SUB-05).
+        if let kept = try store.loadLastGood(id: record.config.id), Self.lacksLastGood(kept, in: policy, config: record.config) {
+            next = try apply(kept, config: record.config, to: policy)
+        }
+        let state = record.state.recordingNotModified(at: now, nextDue: record.config.nextScheduledUpdate(after: now))
+        return UpdateResult(
+            policy: next, status: SubscriptionStatus(record.config, state), outcome: .notModified,
+            pending: PendingUpdate(id: record.config.id, state: state, lastGood: nil))
+    }
+
+    private func content(
+        _ data: Data, etag: String?, lastModified: String?, contentType: String?, record: SubscriptionRecord, at now: Date, policy: Policy
+    ) throws -> UpdateResult {
+        let (rules, rejected, counts) = try parse(data, contentType: contentType, config: record.config)
+        let merged = try apply(rules, config: record.config, to: policy)
+        let state = record.state.recordingSuccess(
+            at: now, nextDue: record.config.nextScheduledUpdate(after: now),
+            download: SubscriptionDownload(etag: etag, lastModified: lastModified, ruleCount: rules.count, rejectedLineCount: rejected, parseCounts: counts))
+        return UpdateResult(
+            policy: merged, status: SubscriptionStatus(record.config, state), outcome: .updated(ruleCount: rules.count),
+            pending: PendingUpdate(id: record.config.id, state: state, lastGood: rules))
     }
 
     // MARK: internals
@@ -171,18 +184,6 @@ public actor SubscriptionUpdater {
         try store.mutate { records in
             if let i = records.firstIndex(where: { $0.config.id == id }) { records[i].state = state }
         }
-    }
-
-    /// When the next automatic update is due, nil for a manual list.
-    private func nextScheduled(_ config: SubscriptionConfig, after now: Date) -> Date? {
-        config.updatesAutomatically ? now.addingTimeInterval(config.updateInterval) : nil
-    }
-    private func status(_ r: SubscriptionRecord) -> SubscriptionStatus {
-        let phase: SubscriptionPhase =
-            !r.config.active ? .disabled : r.state.consecutiveFailures > 0 ? .failing : r.state.lastSuccess == nil ? .neverUpdated : .upToDate
-        return SubscriptionStatus(
-            id: r.config.id, phase: phase, lastSuccess: r.state.lastSuccess, lastError: r.state.lastError, lastAttempt: r.state.lastAttempt,
-            ruleCount: r.state.ruleCount, nextDue: r.state.nextDue, consecutiveFailures: r.state.consecutiveFailures)
     }
 
     private func parse(_ data: Data, contentType: String?, config: SubscriptionConfig) throws -> ([Rule], Int, [String: Int]) {

@@ -17,9 +17,9 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
         value.skippedVersions = [Version("1.5")!, Version("2.0-beta.1")!]
         value.lastCheck = Date(timeIntervalSince1970: 1_800_000_000)
         value.lastCheckFailed = true
-        value.newestFeedDate = Date(timeIntervalSince1970: 1_799_990_000)
         return value
     }
+    private let trust = FeedTrustState(newestFeedDate: Date(timeIntervalSince1970: 1_799_990_000))
 
     private func scratch() -> URL {
         let url = Fixture.tempDir().appendingPathComponent("Updates").appendingPathComponent(fileName)
@@ -30,7 +30,9 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
     /// Pins invariants.md D48: saving the fixed preferences produces the committed bytes.
     func testSavingMatchesTheCommittedFile() throws {
         let url = scratch()
-        try FilePreferencesStore(url: url, fileSystem: LiveFileSystem()).saveOrThrow(preferences)
+        let store = FilePreferencesStore(url: url, fileSystem: LiveFileSystem())
+        try store.saveOrThrow(preferences)
+        try store.saveTrust(trust)
         let written = try Data(contentsOf: url)
         try GoldenFile.record(written, topic, fileName)
         XCTAssertEqual(written, try GoldenFile.read(topic, fileName))
@@ -41,9 +43,11 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
         let url = scratch()
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try GoldenFile.read(topic, fileName).write(to: url)
-        let loaded = try FilePreferencesStore(url: url, fileSystem: LiveFileSystem()).loadOrThrow()
+        let store = FilePreferencesStore(url: url, fileSystem: LiveFileSystem())
+        let loaded = try store.loadOrThrow()
         XCTAssertEqual(loaded, preferences)
-        XCTAssertEqual(loaded.newestFeedDate, Date(timeIntervalSince1970: 1_799_990_000))
+        XCTAssertEqual(try store.loadTrust(), trust)
+        XCTAssertEqual(try store.loadTrust().newestFeedDate, Date(timeIntervalSince1970: 1_799_990_000))
         XCTAssertEqual(loaded.channel, .beta)
         XCTAssertEqual(loaded.skippedVersions.map(\.description), ["1.5", "2-beta.1"])
     }
@@ -71,6 +75,6 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
         XCTAssertEqual(value.retryInterval, 3600)
         XCTAssertEqual(value.channel, .stable)
         XCTAssertTrue(value.skippedVersions.isEmpty)
-        XCTAssertNil(value.newestFeedDate)
+        XCTAssertNil(try store.loadTrust().newestFeedDate)
     }
 }
