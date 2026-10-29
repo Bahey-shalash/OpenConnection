@@ -321,9 +321,22 @@ Behaviour changes, each deliberate:
 - Updates verify the copy to be swapped in, and require the Apple-issued chain; nothing refused before is accepted now.
 - Two golden files of the app's settings gain `general.filterFailMode`; new wire goldens cover `filterAvailability`.
 
+**VM check, 29 October 2026** (development build `29888049`): Silent Deny dropped a connection with no rule and its
+IPv4-mapped form, DNS answered through the proxy, and the CLI worked. With no writer list, `testadmin` (in `admin`)
+changed a setting and `nobody` (not in `admin`) could read settings and export the model but was refused a write
+("not authorised for this operation"). With the daemon killed, *allow* let a connection through in 25 ms and *deny*
+refused it at once; with the daemon paused, *deny* never let it through. In Interactive mode with *deny on overload*,
+273 waiting connections left the 17 beyond the 256-flow limit refused at once and logged as `pendingFull`; none got
+through. The filter logged each mode it learned. AAAA lookups through Parallels' resolver timed out for about ten
+minutes during the check (A and HTTPS lookups of the same names answered in 25 ms, two restarts of the extension did
+not help); afterwards the wave 3 build and then the same wave 4 build answered all of them (50 of 50), so the
+resolver, not the proxy, was the cause. `dig` gets no answer in Silent Deny because the filter drops its own DNS packet (it has no
+rule), which is correct.
+
 Still open after the wave: `ListenerOperationGate` and the drain lists in `ProviderSession` are two primitives
-(DIP-SVC-04), the DNS proxy keeps its own domain-name rule (`DNSDomain`, for the wave 5 platform split), and the
-`admin` default and the deny modes need a check in the VM.
+(DIP-SVC-04), the DNS proxy keeps its own domain-name rule (`DNSDomain`, for the wave 5 platform split), and
+`openconnection restrictions` does not tell a user outside `admin` that they are not a writer (it says writing is
+"allowed by settings (the writer list may still refuse)").
 
 
 ## Wave 5: restructure the root processes
