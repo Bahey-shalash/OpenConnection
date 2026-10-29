@@ -4,8 +4,11 @@ import PolicyService
 import SubscriptionUpdater
 import TrafficStats
 import XCTest
+import PortsTestSupport
+import FileSystemPort
 
 @testable import DaemonHost
+import PolicyWire
 
 /// Thread-safe counter for the retry tests.
 private final class DefectCounter: @unchecked Sendable {
@@ -68,6 +71,31 @@ final class DataProtectionRetryTests: XCTestCase, @unchecked Sendable {
                 NSError(
                     domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError,
                     userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))])))
+        // The stores that read through the file-system port report a refused read as `permissionDenied`.
+        XCTAssertTrue(DataProtectionRetry.isUnreadableUntilUnlock(FileSystemError.permissionDenied("/var/oc/history.enc")))
+        XCTAssertFalse(DataProtectionRetry.isUnreadableUntilUnlock(FileSystemError.notFound("/var/oc/history.enc")))
+        XCTAssertFalse(DataProtectionRetry.isUnreadableUntilUnlock(FileSystemError.io("/var/oc/history.enc", code: EIO)))
+    }
+
+    /// The daemon's form: the pauses are elapsed time on the host's clock, so a test moves the clock instead of waiting.
+    func testRetriesWaitOnTheClock() async throws {
+        let clock = ManualClock()
+        let calls = DefectCounter()
+        let opening = Task {
+            try await DataProtectionRetry.run(clock: clock, onWait: { _, _ in }) {
+                if calls.next() <= 2 { throw Self.permissionError() }
+                return "opened"
+            }
+        }
+        await clock.waitForSleepers(1)
+        clock.advance(by: 1.9)
+        XCTAssertEqual(clock.sleeperCount, 1, "the first pause is two seconds")
+        clock.advance(by: 0.1)
+        await clock.waitForSleepers(1)
+        clock.advance(by: 4)
+        let value = try await opening.value
+        XCTAssertEqual(value, "opened")
+        XCTAssertEqual(calls.count, 3)
     }
 
     func testRetriesWithGrowingCappedWaitsUntilTheReadWorks() async throws {
@@ -115,9 +143,12 @@ final class DataProtectionRetryTests: XCTestCase, @unchecked Sendable {
         let calls = DefectCounter()
         let keys = LockedThenReadableKeys(failures: 2, calls: calls)
         let waits = DefectRecorder<TimeInterval>()
-        let environment = HostEnvironment(
-            networkSource: FakePathSource(), wifiNames: NoWiFiNames(), generationCounter: InMemoryGenerationCounter(),
-            originClassifier: FixedClientOrigin(.direct))
+        var seams = HostEnvironment.testing()
+        seams.networkSource = FakePathSource()
+        seams.wifiNames = NoWiFiNames()
+        seams.generationCounter = InMemoryGenerationCounter()
+        seams.originClassifier = FixedClientOrigin(.direct)
+        let environment = seams
         let runtime = try await DataProtectionRetry.run(sleep: { waits.add($0) }, onWait: { _, _ in }) {
             try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
         }
@@ -134,6 +165,7 @@ final class SubscriptionHostDefectTests: XCTestCase, @unchecked Sendable {
         var folder: URL
         var runtime: DaemonRuntime
         var settings: DaemonSettings
+        var network: StubNetwork
     }
     private func host() async throws -> Host {
         let folder = URL(fileURLWithPath: "/private/tmp/daemon-subs-\(UUID().uuidString)")
@@ -146,14 +178,14 @@ final class SubscriptionHostDefectTests: XCTestCase, @unchecked Sendable {
         let keys = try KeychainKeyProvider(account: settings.keychainAccount, keyIdentifier: settings.keyIdentifier, backend: FixedKeychain())
         _ = try await EncryptedConfigurationStore(url: URL(fileURLWithPath: settings.configurationPath), keys: keys)
             .save(Configuration(policy: Policy(rules: [])), keyIdentifier: settings.keyIdentifier, expectedRevision: nil)
-        let clock = TestClock()
-        let runtime = try await DaemonRuntime.prepare(
-            settings: settings, keys: keys,
-            environment: HostEnvironment(
-                clock: { clock.now }, timer: ManualTimer(), subscriptionTimer: ManualTimer(), fetcher: HTTPSFetcher(protocolClasses: [StubProtocol.self]),
-                networkSource: FakePathSource(), wifiNames: NoWiFiNames(), generationCounter: InMemoryGenerationCounter(),
-                originClassifier: FixedClientOrigin(.direct)))
-        return Host(folder: folder, runtime: runtime, settings: settings)
+        let network = StubNetwork()
+        var environment = HostEnvironment.testing(network: network)
+        environment.networkSource = FakePathSource()
+        environment.wifiNames = NoWiFiNames()
+        environment.generationCounter = InMemoryGenerationCounter()
+        environment.originClassifier = FixedClientOrigin(.direct)
+        let runtime = try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
+        return Host(folder: folder, runtime: runtime, settings: settings, network: network)
     }
     private let descriptor = SubscriptionDescriptor(
         id: "ads", url: "https://lists.example.com/ads.txt", kind: .blocklist, groupID: "ads-group", updateIntervalSeconds: 3600)
@@ -165,7 +197,7 @@ final class SubscriptionHostDefectTests: XCTestCase, @unchecked Sendable {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.folder.path)
             try? FileManager.default.removeItem(at: h.folder)
         }
-        StubProtocol.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain", "ETag": "\"v1\""], body: Data("ads.example.com\n".utf8)) }
+        h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain", "ETag": "\"v1\""], body: Data("ads.example.com\n".utf8)) }
         let manager = try XCTUnwrap(h.runtime.subscriptionManager)
         _ = try await manager.add(descriptor)
         let updated = try await manager.update(id: "ads", force: true)

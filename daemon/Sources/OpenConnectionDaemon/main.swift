@@ -1,6 +1,10 @@
-import Foundation
-import Darwin
+import Clocks
 import DaemonHost
+import Darwin
+import FileSystemPort
+import Foundation
+import HTTPTransport
+import ProcessIdentityBoundary
 
 private final class SignalWaiter: @unchecked Sendable {
     let stream: AsyncStream<Int32>
@@ -44,8 +48,14 @@ private final class SignalWaiter: @unchecked Sendable {
         }
         guard arguments.count == 2, ["--settings", "--validate-settings", "--initialize-configuration"].contains(arguments[0]), arguments[1].hasPrefix("/")
         else { fail("Expected --settings, --validate-settings or --initialize-configuration and an absolute settings path. Use --help.") }
+        // The composition root: the one live clock, file system, HTTP transport and code-signing adapter of this process. Everything
+        // below gets them explicitly. The transport's user agent is the online lists' (the geolocation download names its own).
+        let clock = SystemClock()
+        let fileSystem = LiveFileSystem()
+        let transport = URLSessionTransport(userAgent: "OpenConnection-SubscriptionUpdater/1")
+        let codeSigning = SecurityCodeSigning()
         do {
-            let settings = try DaemonSettings.load(from: URL(fileURLWithPath: arguments[1]))
+            let settings = try DaemonSettings.load(from: URL(fileURLWithPath: arguments[1]), fileSystem: fileSystem)
             if arguments[0] == "--validate-settings" {
                 print("Settings valid. No Keychain access or listeners started.")
                 return
@@ -56,14 +66,18 @@ private final class SignalWaiter: @unchecked Sendable {
             known[settings.resolvedConfigurationKeyIdentifier] = settings.resolvedConfigurationKeychainAccount
             let keys = try RotatableKeychainKeyProvider(known: known)
             if arguments[0] == "--initialize-configuration" {
-                let revision = try await ConfigurationInitializer.initialize(settings: settings, keys: keys)
+                let revision = try await ConfigurationInitializer.initialize(settings: settings, keys: keys, fileSystem: fileSystem)
                 print("Initial configuration written (revision \(revision)): no rules, Silent Allow, filter on.")
                 return
             }
             let settingsURL = URL(fileURLWithPath: arguments[1])
-            let environment = HostEnvironment(persistConfigurationKey: { identifier in try persistConfigurationKey(identifier, in: settingsURL) })
+            let environment = HostEnvironment(
+                clock: clock, fileSystem: fileSystem, transport: transport, codeSigning: codeSigning,
+                persistConfigurationKey: { identifier in try persistConfigurationKey(identifier, in: settingsURL, fileSystem: fileSystem) })
             // Before the first unlock the data-protected stores may refuse to be read: wait for that instead of exiting (see DataProtectionRetry).
-            let runtime = try await DataProtectionRetry.run { try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment) }
+            let runtime = try await DataProtectionRetry.run(clock: clock) {
+                try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
+            }
             let signals = SignalWaiter()
             try await runtime.start()
             print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
@@ -72,26 +86,17 @@ private final class SignalWaiter: @unchecked Sendable {
         } catch { fail("Startup rejected: \(error)") }
     }
     /// Records the rotated configuration key in the daemon's settings file (atomic replace, same permissions), so a restart opens the stores.
-    /// The new Keychain account has the same name as the new identifier. The file is validated before and after.
-    static func persistConfigurationKey(_ identifier: String, in url: URL) throws {
+    /// The new Keychain account has the same name as the new identifier. The new content is validated before it replaces the file.
+    static func persistConfigurationKey(_ identifier: String, in url: URL, fileSystem: any FileSystem) throws {
         guard KeychainKeyProvider.validToken(identifier) else { throw KeyProviderError.invalidIdentifier }
-        guard var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else {
+        guard var object = try JSONSerialization.jsonObject(with: fileSystem.read(url)) as? [String: Any] else {
             throw DaemonHostError.invalidSettings("Settings file is not an object")
         }
         object["configurationKeyIdentifier"] = identifier
         object["configurationKeychainAccount"] = identifier
         let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        let mode = (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber) ?? 0o600
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-        try data.write(to: temporary, options: [])
-        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: temporary.path)
-        do {
-            _ = try JSONDecoder().decode(DaemonSettings.self, from: data)
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
+        _ = try JSONDecoder().decode(DaemonSettings.self, from: data)
+        try fileSystem.replace(url, with: data, mode: try fileSystem.attributes(url).mode, durable: true)
     }
     private static func fail(_ message: String) -> Never {
         FileHandle.standardError.write(Data((message + "\n").utf8))

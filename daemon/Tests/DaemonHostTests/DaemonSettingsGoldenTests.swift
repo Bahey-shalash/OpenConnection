@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import FileSystemPort
 @testable import DaemonHost
 
 /// Pins the daemon settings file (`settings.json`, invariants.md D16): its key names, which keys are optional, the defaults of
@@ -110,9 +111,9 @@ final class DaemonSettingsGoldenTests: XCTestCase {
         XCTAssertGreaterThan(padding, 0)
         let atLimit = golden + Data(repeating: 0x20, count: padding)
         XCTAssertEqual(atLimit.count, 65_536)
-        XCTAssertNoThrow(try DaemonSettings.load(from: try writeSettings(atLimit)))
+        XCTAssertNoThrow(try DaemonSettings.load(from: try writeSettings(atLimit), fileSystem: LiveFileSystem()))
         let overLimit = atLimit + Data(" ".utf8)
-        XCTAssertThrowsError(try DaemonSettings.load(from: try writeSettings(overLimit))) {
+        XCTAssertThrowsError(try DaemonSettings.load(from: try writeSettings(overLimit), fileSystem: LiveFileSystem())) {
             XCTAssertEqual($0 as? DaemonHostError, .invalidSettings("Settings file too large"))
         }
     }

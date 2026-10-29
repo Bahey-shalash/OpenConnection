@@ -1,4 +1,5 @@
 import XCTest
+import FileSystemPort
 import CryptoKit
 import PolicyCore
 import ConnectionHistory
@@ -137,14 +138,14 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         let keys = try KeychainKeyProvider(account: opts.keychainAccount, keyIdentifier: opts.keyIdentifier, backend: backend)
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys)
         _ = try await store.save(configuration, keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
-        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys)
+        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: .testing())
         let status = await runtime.status()
         XCTAssertFalse(status.listenersActive)
         XCTAssertEqual(status.configurationRevision, 1)
         try await runtime.flushHistory()
         let bytes = try Data(contentsOf: URL(fileURLWithPath: opts.historyPath))
         XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("connectionsOpened"))
-        let restored = try await DaemonRuntime.prepare(settings: opts, keys: keys)
+        let restored = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: .testing())
         let restoredStatus = await restored.status()
         XCTAssertFalse(restoredStatus.listenersActive)
         try await runtime.stop()
@@ -152,7 +153,9 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         let wrong = SymmetricKey(data: Data(repeating: 6, count: 32))
         XCTAssertThrowsError(try ConnectionHistoryStore.loadEncrypted(from: URL(fileURLWithPath: opts.historyPath), using: wrong))
     }
-    func testSymlinkAndWritableStorageRejected() throws {
+    /// End to end on the live file system: the boundary reads a symbolic link itself, not what it points to. The permission rules are
+    /// pinned without a disk by `LocalStorageBoundaryTests`.
+    func testSymlinkStorageRejected() throws {
         let folder = try directory()
         defer { try? FileManager.default.removeItem(at: folder) }
         let real = folder.appendingPathComponent("real")
@@ -160,9 +163,9 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: real.path)
         let link = folder.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
-        XCTAssertThrowsError(try LocalStorageBoundary.validateFile(link, required: true))
-        try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: real.path)
-        XCTAssertThrowsError(try LocalStorageBoundary.validateFile(real, required: true))
+        let boundary = LocalStorageBoundary(fileSystem: LiveFileSystem())
+        XCTAssertNoThrow(try boundary.validateFile(real, required: true))
+        XCTAssertThrowsError(try boundary.validateFile(link, required: true))
     }
     func testConcurrentStopWaitsForPriorCheckpointAndWritesFinalExactlyOnce() async throws {
         let folder = try directory()
@@ -174,7 +177,7 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         let earlyFinal = expectation(description: "Final archive cannot start before admitted checkpoint finishes")
         earlyFinal.isInverted = true
         let writer = HeldCheckpointWriter(earlyFinal: earlyFinal)
-        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, checkpointWriter: writer)
+        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, checkpointWriter: writer, environment: .testing())
         let flush = Task { try await runtime.flushHistory() }
         await writer.waitForFirst()
         let first = Task { try await runtime.stop() }
@@ -206,7 +209,7 @@ final class DaemonHostTests: XCTestCase, @unchecked Sendable {
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys)
         _ = try await store.save(Configuration(policy: Policy(rules: [])), keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
         let writer = RetryingCheckpointWriter()
-        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, checkpointWriter: writer)
+        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, checkpointWriter: writer, environment: .testing())
         do {
             try await runtime.stop()
             XCTFail("Simulated archive failure ignored")

@@ -1,7 +1,8 @@
-import Foundation
 import Darwin
+import FileSystemPort
+import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 public enum DaemonHostError: Error, Equatable { case invalidSettings(String), configurationMissing, unsafePath(String), lifecycle(String) }
 public struct DaemonSettings: Codable, Sendable {
@@ -134,7 +135,7 @@ public struct DaemonSettings: Codable, Sendable {
             }
         }
         for label in [providerMachService, agentMachService] {
-            guard label.hasPrefix("local.openconnection."), label.utf8.count <= 128,
+            guard label.hasPrefix(ServiceNames.namespace), label.utf8.count <= 128,
                 label.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) }),
                 !label.contains(".."), !label.hasSuffix(".")
             else { throw DaemonHostError.invalidSettings("Mach service labels require exact local.openconnection namespace names") }
@@ -174,7 +175,7 @@ public struct DaemonSettings: Codable, Sendable {
         }
         if let service = lifecycleMachService, let team = lifecycleTeam, let bundle = lifecycleBundleIdentifier {
             _ = try PeerCodePin.developer(team: team, bundleIdentifier: bundle)
-            guard service.hasPrefix("local.openconnection."), service.utf8.count <= 128,
+            guard service.hasPrefix(ServiceNames.namespace), service.utf8.count <= 128,
                 service.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) }),
                 !service.contains(".."), !service.hasSuffix("."),
                 ![providerMachService, agentMachService].contains(service), ![providerBundleIdentifier, agentBundleIdentifier].contains(bundle)
@@ -194,11 +195,10 @@ public struct DaemonSettings: Codable, Sendable {
         }
         _ = try KeychainKeyProvider(account: keychainAccount, keyIdentifier: keyIdentifier, backend: UnusedKeychainBackend())
     }
-    public static func load(from url: URL) throws -> DaemonSettings {
-        try LocalStorageBoundary.validateFile(url, required: true)
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= 65_536 else { throw DaemonHostError.invalidSettings("Settings file too large") }
-        let result = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    public static func load(from url: URL, fileSystem: any FileSystem) throws -> DaemonSettings {
+        try LocalStorageBoundary(fileSystem: fileSystem).validateFile(url, required: true)
+        guard try fileSystem.attributes(url).size <= 65_536 else { throw DaemonHostError.invalidSettings("Settings file too large") }
+        let result = try JSONDecoder().decode(Self.self, from: fileSystem.read(url))
         try result.validate()
         return result
     }
@@ -207,34 +207,41 @@ private struct UnusedKeychainBackend: KeychainReadBackend { func read(_ request:
 
 /// Protect the immediate file/directory boundary. The installer must provision trusted ancestors.
 /// A system daemon must not place its configuration or archives below an untrusted directory.
-public enum LocalStorageBoundary {
-    public static func validateFile(_ url: URL, required: Bool) throws {
+/// The attributes come from the file-system port, read without following a final symbolic link; the rule itself is `permits`.
+public struct LocalStorageBoundary: Sendable {
+    private let fileSystem: any FileSystem
+    private let effectiveUserID: UInt32
+
+    /// `effectiveUserID` is the user besides root that may own storage: this process's.
+    public init(fileSystem: any FileSystem, effectiveUserID: UInt32 = geteuid()) {
+        self.fileSystem = fileSystem
+        self.effectiveUserID = effectiveUserID
+    }
+
+    /// Whether `attributes` describe acceptable storage: a regular file (or, with `directory`, a directory, never a symbolic link),
+    /// owned by root or `effectiveUserID`, and writable by neither its group nor others. Pure, so the rule has a table test.
+    public static func permits(_ attributes: FileAttributes, directory: Bool, effectiveUserID: UInt32) -> Bool {
+        attributes.kind == (directory ? .directory : .regular) && [0, effectiveUserID].contains(attributes.ownerID) && attributes.mode & 0o022 == 0
+    }
+
+    public func validateFile(_ url: URL, required: Bool) throws {
         guard url.isFileURL, url.path.hasPrefix("/") else { throw DaemonHostError.unsafePath("Absolute local file required") }
-        let fm = FileManager.default
         let parent = url.deletingLastPathComponent()
-        let parentAttributes = try fm.attributesOfItem(atPath: parent.path)
-        try validateAttributes(parentAttributes, path: parent.path, directory: true)
-        do {
-            let attributes = try fm.attributesOfItem(atPath: url.path)
-            try validateAttributes(attributes, path: url.path, directory: false)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        try check(try fileSystem.attributes(parent), path: parent.path, directory: true)
+        do { try check(try fileSystem.attributes(url), path: url.path, directory: false) } catch FileSystemError.notFound {
             if required { throw DaemonHostError.configurationMissing }
         }
     }
     /// Same boundary for a directory the host owns (traffic statistics, subscriptions): its parent and itself, when present.
-    public static func validateDirectory(_ url: URL) throws {
+    public func validateDirectory(_ url: URL) throws {
         guard url.isFileURL, url.path.hasPrefix("/") else { throw DaemonHostError.unsafePath("Absolute local directory required") }
-        let fm = FileManager.default
         let parent = url.deletingLastPathComponent()
-        try validateAttributes(try fm.attributesOfItem(atPath: parent.path), path: parent.path, directory: true)
-        do { try validateAttributes(try fm.attributesOfItem(atPath: url.path), path: url.path, directory: true) } catch let error as CocoaError
-            where error.code == .fileReadNoSuchFile
-        {}
+        try check(try fileSystem.attributes(parent), path: parent.path, directory: true)
+        do { try check(try fileSystem.attributes(url), path: url.path, directory: true) } catch FileSystemError.notFound {}
     }
-    private static func validateAttributes(_ attributes: [FileAttributeKey: Any], path: String, directory: Bool) throws {
-        guard let type = attributes[.type] as? FileAttributeType, type == (directory ? .typeDirectory : .typeRegular),
-            let owner = attributes[.ownerAccountID] as? NSNumber, [UInt32(0), geteuid()].contains(owner.uint32Value),
-            let mode = attributes[.posixPermissions] as? NSNumber, mode.uint16Value & 0o022 == 0
-        else { throw DaemonHostError.unsafePath("Storage must be regular, owner/root controlled, and not group/world writable: \(path)") }
+    private func check(_ attributes: FileAttributes, path: String, directory: Bool) throws {
+        guard Self.permits(attributes, directory: directory, effectiveUserID: effectiveUserID) else {
+            throw DaemonHostError.unsafePath("Storage must be regular, owner/root controlled, and not group/world writable: \(path)")
+        }
     }
 }

@@ -67,7 +67,7 @@ final class KeychainKeyLookupTests: XCTestCase {
             historyPath: folder.appendingPathComponent("history.enc").path, keychainAccount: "master-v1", keyIdentifier: "configuration-v1",
             configurationKeyIdentifier: "configuration-v2")
         do {
-            _ = try await DaemonRuntime.prepare(settings: mismatched, keys: keys)
+            _ = try await DaemonRuntime.prepare(settings: mismatched, keys: keys, environment: .testing())
             XCTFail("a stored configuration under another key identifier was accepted")
         } catch {
             XCTAssertEqual(error as? DaemonHostError, .invalidSettings("Configuration key identifier differs from explicit daemon settings"))

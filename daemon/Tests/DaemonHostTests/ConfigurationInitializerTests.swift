@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import XCTest
+import FileSystemPort
 @testable import DaemonHost
 import PolicyCore
 import TrafficStats
@@ -27,7 +28,7 @@ final class ConfigurationInitializerTests: XCTestCase {
         let dir = try folder()
         let opts = try settings(dir)
         let keys = try KeychainKeyProvider(account: opts.keychainAccount, keyIdentifier: opts.keyIdentifier, backend: FixedKeychain())
-        let revision = try await ConfigurationInitializer.initialize(settings: opts, keys: keys)
+        let revision = try await ConfigurationInitializer.initialize(settings: opts, keys: keys, fileSystem: LiveFileSystem())
         XCTAssertEqual(revision, 1)
         let stored = try await EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys).load()
         let configuration = try XCTUnwrap(stored).configuration
@@ -37,11 +38,13 @@ final class ConfigurationInitializerTests: XCTestCase {
         XCTAssertEqual(stored?.keyIdentifier, opts.keyIdentifier)
         // A second run never replaces it.
         do {
-            try await ConfigurationInitializer.initialize(settings: opts, keys: keys)
+            try await ConfigurationInitializer.initialize(settings: opts, keys: keys, fileSystem: LiveFileSystem())
             XCTFail("replaced an existing configuration")
         } catch { XCTAssertEqual(error as? ConfigurationInitializer.InitializationError, .configurationExists) }
         // The host starts from it.
-        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: HostEnvironment(generationCounter: InMemoryGenerationCounter()))
+        var environment = HostEnvironment.testing()
+        environment.generationCounter = InMemoryGenerationCounter()
+        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: environment)
         _ = runtime
     }
 
@@ -50,7 +53,7 @@ final class ConfigurationInitializerTests: XCTestCase {
         let opts = try settings(dir)
         struct NoKeys: ConfigurationKeyProvider { func key(for identifier: String) throws -> SymmetricKey { throw KeyProviderError.invalidIdentifier } }
         do {
-            try await ConfigurationInitializer.initialize(settings: opts, keys: NoKeys())
+            try await ConfigurationInitializer.initialize(settings: opts, keys: NoKeys(), fileSystem: LiveFileSystem())
             XCTFail("wrote without a key")
         } catch {}
         XCTAssertFalse(FileManager.default.fileExists(atPath: opts.configurationPath))

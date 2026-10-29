@@ -1,5 +1,7 @@
+import Clocks
+import FileSystemPort
 import Foundation
-import PolicyService
+import PolicyWire
 
 /// The stores write with `.completeFileProtectionUnlessOpen`. Before the first unlock after a restart the root daemon may be refused a
 /// read of such a file (EPERM, shown by Foundation as "you don't have permission to view", `NSFileReadNoPermissionError`). That is not a
@@ -11,8 +13,11 @@ public enum DataProtectionRetry {
     public static let initialDelay: TimeInterval = 2
     public static let maximumDelay: TimeInterval = 30
 
-    /// True for a read refused with EPERM (or the Cocoa read-permission error that carries it, or has no cause given).
+    /// True for a read refused with EPERM (or the Cocoa read-permission error that carries it, or has no cause given), and for a read
+    /// through the file-system port that was refused (`FileSystemError.permissionDenied`, which does not tell EPERM from EACCES; a root
+    /// daemon is not refused for want of permission bits, so it is the data-protection case).
     public static func isUnreadableUntilUnlock(_ error: Error) -> Bool {
+        if case .permissionDenied? = error as? FileSystemError { return true }
         let ns = error as NSError
         if ns.domain == NSPOSIXErrorDomain { return ns.code == Int(EPERM) }
         guard ns.domain == NSCocoaErrorDomain, ns.code == NSFileReadNoPermissionError else { return false }
@@ -20,9 +25,20 @@ public enum DataProtectionRetry {
         return underlying.domain == NSPOSIXErrorDomain && underlying.code == Int(EPERM)
     }
 
-    /// Runs `operation`, repeating it after a pause while it fails with `isUnreadableUntilUnlock`. `sleep` is injected so tests do not wait.
+    /// `run(sleep:)` with pauses of elapsed time on `clock`.
     public static func run<T: Sendable>(
-        sleep: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
+        clock: any WallClock,
+        onWait: @Sendable (_ attempt: Int, _ delay: TimeInterval) -> Void = { attempt, delay in
+            Log.notice(.config, "Stored data is not readable yet (before first unlock?); retrying in \(Int(delay)) s (attempt \(attempt))")
+        },
+        _ operation: @Sendable () async throws -> T
+    ) async throws -> T {
+        try await run(sleep: { try await clock.sleep(for: $0) }, onWait: onWait, operation)
+    }
+
+    /// Runs `operation`, repeating it after a pause while it fails with `isUnreadableUntilUnlock`. `sleep` waits the given seconds.
+    public static func run<T: Sendable>(
+        sleep: @Sendable (TimeInterval) async throws -> Void,
         onWait: @Sendable (_ attempt: Int, _ delay: TimeInterval) -> Void = { attempt, delay in
             Log.notice(.config, "Stored data is not readable yet (before first unlock?); retrying in \(Int(delay)) s (attempt \(attempt))")
         },

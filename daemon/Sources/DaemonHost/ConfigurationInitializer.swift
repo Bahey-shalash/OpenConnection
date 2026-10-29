@@ -1,3 +1,4 @@
+import FileSystemPort
 import Foundation
 import PolicyCore
 
@@ -15,10 +16,10 @@ public enum ConfigurationInitializer {
 
     /// Returns the stored revision.
     @discardableResult
-    public static func initialize(settings: DaemonSettings, keys: any ConfigurationKeyProvider) async throws -> UInt64 {
+    public static func initialize(settings: DaemonSettings, keys: any ConfigurationKeyProvider, fileSystem: any FileSystem) async throws -> UInt64 {
         try settings.validate()
         let url = URL(fileURLWithPath: settings.configurationPath)
-        try LocalStorageBoundary.validateFile(url, required: false)
+        try LocalStorageBoundary(fileSystem: fileSystem).validateFile(url, required: false)
         let store = EncryptedConfigurationStore(url: url, keys: keys)
         guard try await store.load() == nil else { throw InitializationError.configurationExists }
         let configuration = initialConfiguration()

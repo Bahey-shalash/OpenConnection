@@ -1,9 +1,11 @@
+import Clocks
 import Foundation
 import Network
 import Synchronization
 import CoreWLAN
 import PolicyCore
 import PolicyService
+import PolicyWire
 
 // Network discovery for automatic profile switching. Original design. The OS is behind two small protocols so tests drive
 // the whole path with fakes; nothing here touches a real network.
@@ -105,7 +107,7 @@ public actor NetworkDiscovery {
     private let source: any NetworkPathSource
     private let wifi: any WiFiNetworkNaming
     private let configuration: ConfigurationService
-    private let clock: ServiceClock
+    private let clock: any WallClock
     private var running = false
     private var last: NetworkSnapshot?
     private var pending: [ObservedPath] = []
@@ -123,8 +125,7 @@ public actor NetworkDiscovery {
     public private(set) var failures = 0
 
     public init(
-        source: any NetworkPathSource, wifi: any WiFiNetworkNaming = CoreWLANNames(), configuration: ConfigurationService,
-        clock: @escaping ServiceClock = { Date() }
+        source: any NetworkPathSource, wifi: any WiFiNetworkNaming, configuration: ConfigurationService, clock: any WallClock
     ) {
         self.source = source
         self.wifi = wifi
@@ -176,8 +177,9 @@ public actor NetworkDiscovery {
         while !pending.isEmpty, running {
             let next = pending.removeFirst()
             let snapshot = NetworkSnapshot(
-                satisfied: next.satisfied, interfaceName: next.interfaceName, interfaceKind: next.interfaceKind?.rawValue, gateway: next.gateway,
-                ssid: next.satisfied && next.interfaceKind == .wifi ? wifi.ssid(forInterface: next.interfaceName) : nil, observedAt: clock())
+                satisfied: next.satisfied, interfaceName: next.interfaceName,
+                interfaceKind: next.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: next.gateway,
+                ssid: next.satisfied && next.interfaceKind == .wifi ? wifi.ssid(forInterface: next.interfaceName) : nil, observedAt: clock.now())
             // Same network as the last report: nothing to do (the monitor repeats itself on many unrelated changes).
             if let last, Self.sameNetwork(last, snapshot) { continue }
             last = snapshot

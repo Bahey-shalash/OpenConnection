@@ -1,5 +1,8 @@
 import XCTest
+import FileSystemPort
 import Foundation
+import HTTPTransport
+import PortsTestSupport
 import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
@@ -7,6 +10,7 @@ import GeoLookup
 import TrafficStats
 import ConnectionHistory
 @testable import DaemonHost
+import PolicyWire
 
 // MARK: fixtures
 
@@ -54,57 +58,6 @@ private enum GeoFixture {
     }
 }
 
-private final class DownloadStub: URLProtocol, @unchecked Sendable {
-    struct Reply {
-        var status = 200
-        var headers: [String: String] = [:]
-        var body = Data()
-        var chunks = 1
-        var fail = false
-    }
-    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> Reply)?
-    nonisolated(unsafe) static var seen: [URL] = []
-    static let lock = NSLock()
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        Self.lock.lock()
-        Self.seen.append(request.url!)
-        let h = Self.handler
-        Self.lock.unlock()
-        guard let reply = h?(request), let url = request.url, !reply.fail else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-            return
-        }
-        let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)!
-        if (300..<400).contains(reply.status), let location = reply.headers["Location"], let target = URL(string: location) {
-            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
-            return
-        }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        let size = max(1, reply.body.count / max(1, reply.chunks))
-        var offset = 0
-        while offset < reply.body.count {
-            let end = min(reply.body.count, offset + size)
-            client?.urlProtocol(self, didLoad: reply.body.subdata(in: offset..<end))
-            offset = end
-        }
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-    static func reset(_ h: @escaping @Sendable (URLRequest) -> Reply) {
-        lock.lock()
-        handler = h
-        seen = []
-        lock.unlock()
-    }
-    static var requests: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return seen
-    }
-}
-
 private final class FakeDownloader: GeoDownloading, @unchecked Sendable {
     private let lock = NSLock()
     private var served: [String: Data] = [:]
@@ -133,7 +86,7 @@ final class GeoSupportTests: XCTestCase, @unchecked Sendable {
     func testProviderAnswersFromTheInstalledFileAndFollowsAReload() throws {
         let folder = try GeoFixture.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"))
+        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"), clock: ManualClock(), fileSystem: LiveFileSystem())
         let provider = GeoDatabaseProvider(store: store)
         XCTAssertFalse(provider.hasDatabase)
         XCTAssertNil(provider.location(forAddress: "198.51.100.5"))
@@ -159,16 +112,19 @@ final class GeoSupportTests: XCTestCase, @unchecked Sendable {
     func testDownloaderStoresAFileAndRefusesEverythingElse() async throws {
         let folder = try GeoFixture.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let downloader = URLSessionGeoDownloader(protocolClasses: [DownloadStub.self])
+        let network = ScriptedHTTPTransport()
+        let downloader = HTTPGeoDownloader(transport: network, fileSystem: LiveFileSystem())
         let url = try XCTUnwrap(GeoSource.downloadURL(month: "2027-01"))
         let target = folder.appendingPathComponent("out.gz")
         let body = Data((0..<50_000).map { UInt8($0 % 251) })
-        DownloadStub.reset { _ in .init(body: body, chunks: 7) }
+        network.set(url, .response(status: 200, body: body))
         try await downloader.download(url, to: target, maximumBytes: 1_000_000)
         XCTAssertEqual(try Data(contentsOf: target), body)
-        XCTAssertEqual(DownloadStub.requests, [url])
-        func expect(_ error: GeoError, _ reply: DownloadStub.Reply, max: Int64 = 1_000_000, line: UInt = #line) async {
-            DownloadStub.reset { _ in reply }
+        XCTAssertEqual(network.requests.map(\.url), [url])
+        XCTAssertEqual(network.requests.first?.headers["User-Agent"], "OpenConnection-GeoUpdater/1", "the download names itself as before")
+        XCTAssertEqual(network.requests.first?.totalTimeout, 1_800)
+        func expect(_ error: GeoError, _ reply: ScriptedHTTPTransport.Reply, max: Int64 = 1_000_000, line: UInt = #line) async {
+            network.set(url, reply)
             try? FileManager.default.removeItem(at: target)
             do {
                 try await downloader.download(url, to: target, maximumBytes: max)
@@ -176,15 +132,17 @@ final class GeoSupportTests: XCTestCase, @unchecked Sendable {
             } catch let thrown as GeoError { XCTAssertEqual(thrown, error, line: line) } catch { XCTFail("\(error)", line: line) }
             XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "nothing is left behind", line: line)
         }
-        await expect(.notFound, .init(status: 404))
-        await expect(.downloadFailed("HTTP status 500"), .init(status: 500, body: Data("oops".utf8)))
-        await expect(.downloadFailed("HTTP status 304"), .init(status: 304))
-        await expect(.downloadRefused("redirect refused"), .init(status: 302, headers: ["Location": "https://evil.example/file.gz"]))
-        await expect(.downloadRefused("larger than 1000 bytes"), .init(headers: ["Content-Length": "5000"], body: body), max: 1_000)
-        await expect(.downloadRefused("larger than 1000 bytes"), .init(body: body, chunks: 50), max: 1_000)
-        await expect(.downloadFailed("network error \(URLError.cannotConnectToHost.rawValue)"), .init(fail: true))
+        await expect(.notFound, .response(status: 404))
+        await expect(.downloadFailed("HTTP status 500"), .response(status: 500, body: Data("oops".utf8)))
+        await expect(.downloadFailed("HTTP status 304"), .response(status: 304))
+        await expect(.downloadRefused("redirect refused"), .redirect(to: URL(string: "https://evil.example/file.gz")!))
+        await expect(.downloadRefused("redirect refused"), .redirect(to: URL(string: "https://download.db-ip.com/free/other.csv.gz")!))
+        await expect(.downloadRefused("larger than 1000 bytes"), .response(status: 200, body: body), max: 1_000)
+        await expect(.downloadRefused("larger than 1000 bytes"), .failure(.bodyTooLarge(limit: 1_000)), max: 1_000)
+        await expect(.downloadFailed("network error"), .failure(.transport("cannot connect")))
+        await expect(.downloadFailed("network error: timed out"), .failure(.timedOut))
         // addresses outside the DB-IP host never reach the network
-        DownloadStub.reset { _ in .init(body: body) }
+        let before = network.requests.count
         for bad in [
             "http://download.db-ip.com/free/x.csv.gz", "https://example.com/x.csv.gz", "https://download.db-ip.com.evil.example/x",
             "https://user@download.db-ip.com/x", "file:///etc/passwd"
@@ -194,51 +152,48 @@ final class GeoSupportTests: XCTestCase, @unchecked Sendable {
                 XCTFail(bad)
             } catch let error as GeoError { XCTAssertEqual(error, .downloadRefused("only https://download.db-ip.com is allowed"), bad) }
         }
-        XCTAssertTrue(DownloadStub.requests.isEmpty)
+        XCTAssertEqual(network.requests.count, before)
     }
 
     func testSchedulerChecksAfterTheStartDelayInstallsAndNotifies() async throws {
         let folder = try GeoFixture.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let clock = TestClock()
-        let timer = ManualTimer()
+        let clock = ManualClock()
         let downloader = FakeDownloader()
-        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"))
+        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"), clock: clock, fileSystem: LiveFileSystem())
         let provider = GeoDatabaseProvider(store: store)
-        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: { clock.now }, policy: lowFloors())
-        let scheduler = GeoUpdateScheduler(updater: updater, provider: provider, clock: { clock.now }, timer: timer, startDelay: 100, checkInterval: 3_600)
+        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: clock, policy: lowFloors())
+        let scheduler = GeoUpdateScheduler(updater: updater, provider: provider, clock: clock, startDelay: 100, checkInterval: 3_600)
         let installed = Counter()
         await scheduler.setInstalledHandler { installed.bump() }
         downloader.serve("2027-01", try GeoFixture.gzip(GeoFixture.csv))
         await scheduler.start()
         await scheduler.start()
-        let waiting = await waitUntil { await timer.sleeping == 1 }
-        XCTAssertTrue(waiting, "waits for the start delay first")
+        await clock.waitForSleepers(1)
+        XCTAssertEqual(clock.sleeperCount, 1, "one loop, however often it is started")
+        clock.advance(by: 99)
+        XCTAssertEqual(clock.sleeperCount, 1, "waits for the start delay first")
         XCTAssertTrue(downloader.requested.isEmpty)
-        await timer.fire()
-        let done = await waitUntil { await scheduler.lastOutcome != nil }
-        XCTAssertTrue(done)
+        clock.advance(by: 1)
+        await clock.waitForSleepers(1)
         guard case .installed(let month, _, _)? = await scheduler.lastOutcome else { return XCTFail("\(String(describing: await scheduler.lastOutcome))") }
         XCTAssertEqual(month, "2027-01")
         XCTAssertEqual(installed.value, 1)
         XCTAssertEqual(provider.location(forAddress: "198.51.100.5")?.city, "Zurich")
         // the next check finds nothing due and does not touch the network
-        let again = await waitUntil { await timer.sleeping == 1 }
-        XCTAssertTrue(again)
-        await timer.fire()
-        let second = await waitUntil { await scheduler.checks == 2 }
-        XCTAssertTrue(second)
+        clock.advance(by: 3_600)
+        await clock.waitForSleepers(1)
+        let second = await scheduler.checks
+        XCTAssertEqual(second, 2)
         let outcome = await scheduler.lastOutcome
         XCTAssertEqual(outcome, .upToDate(month: "2027-01"))
         XCTAssertEqual(downloader.requested.count, 1)
         // a month later the same schedule fetches the new file, keeps the old one as the previous
-        clock.advance(40 * 86_400)
         downloader.serve("2027-02", try GeoFixture.gzip(GeoFixture.csv.replacingOccurrences(of: "Zurich,Zurich", with: "Zurich,Bern")))
-        let waiting2 = await waitUntil { await timer.sleeping == 1 }
-        XCTAssertTrue(waiting2)
-        await timer.fire()
-        let third = await waitUntil { await scheduler.checks == 3 }
-        XCTAssertTrue(third)
+        clock.advance(by: 40 * 86_400)
+        await clock.waitForSleepers(1)
+        let third = await scheduler.checks
+        XCTAssertEqual(third, 3, "one check per wake, however far the clock jumped")
         XCTAssertEqual(provider.location(forAddress: "198.51.100.5")?.city, "Bern")
         XCTAssertEqual(installed.value, 2)
         XCTAssertEqual(try GeoDatabase(contentsOf: store.previousURL).lookup("198.51.100.5")?.city, "Zurich")
@@ -253,28 +208,33 @@ final class GeoSupportTests: XCTestCase, @unchecked Sendable {
     func testStopRightAfterStartReturnsWithoutWaitingOutTheDelay() async throws {
         let folder = try GeoFixture.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"))
+        let clock = ManualClock()
+        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"), clock: clock, fileSystem: LiveFileSystem())
         let scheduler = GeoUpdateScheduler(
-            updater: GeoDatabaseUpdater(store: store, downloader: FakeDownloader(), policy: lowFloors()),
-            provider: GeoDatabaseProvider(store: store), startDelay: 120)
-        for _ in 0..<20 {
-            let began = Date()
-            await scheduler.start()
-            await scheduler.stop()
-            XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+            updater: GeoDatabaseUpdater(store: store, downloader: FakeDownloader(), clock: clock, policy: lowFloors()),
+            provider: GeoDatabaseProvider(store: store), clock: clock, startDelay: 120)
+        // The clock never moves, so only a stop that cancels the sleep can return; a stop that waits out the delay fails the expectation.
+        let stopped = expectation(description: "every stop returned")
+        Task {
+            for _ in 0..<20 {
+                await scheduler.start()
+                await scheduler.stop()
+            }
+            stopped.fulfill()
         }
+        await fulfillment(of: [stopped], timeout: 5)
+        XCTAssertEqual(clock.sleeperCount, 0)
     }
 
     func testSchedulerKeepsRunningAfterAFailureAndCheckNowForces() async throws {
         let folder = try GeoFixture.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let clock = TestClock()
+        let clock = ManualClock()
         let downloader = FakeDownloader()
-        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"))
+        let store = try GeoDatabaseStore(directory: folder.appendingPathComponent("geo"), clock: clock, fileSystem: LiveFileSystem())
         let provider = GeoDatabaseProvider(store: store)
         let scheduler = GeoUpdateScheduler(
-            updater: GeoDatabaseUpdater(store: store, downloader: downloader, clock: { clock.now }, policy: lowFloors()), provider: provider,
-            clock: { clock.now }, timer: ManualTimer())
+            updater: GeoDatabaseUpdater(store: store, downloader: downloader, clock: clock, policy: lowFloors()), provider: provider, clock: clock)
         // nothing is published
         let first = await scheduler.checkNow()
         XCTAssertEqual(first, .notPublished)
@@ -350,7 +310,6 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         var runtime: DaemonRuntime
         var clock: TestClock
         var listeners: ListenerOverride
-        var geoTimer: ManualTimer
         var downloader: FakeDownloader
     }
     private func host(seed: Data? = nil, allow: [String] = [], extra: ((inout [String: Any]) -> Void)? = nil) async throws -> Host {
@@ -374,18 +333,22 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
             Configuration(policy: Policy(rules: allow.map { Rule(id: "allow-\($0)", action: .allow, destination: Destination(.ip, $0)) })),
             keyIdentifier: settings.keyIdentifier, expectedRevision: nil)
         let clock = TestClock()
-        let geoTimer = ManualTimer()
         let downloader = FakeDownloader()
-        let environment = HostEnvironment(
-            clock: { clock.now }, timer: ManualTimer(), subscriptionTimer: ManualTimer(), networkSource: FakePathSource(), wifiNames: FakeWiFi(names: [:]),
-            generationCounter: InMemoryGenerationCounter(), originClassifier: FixedClientOrigin(.direct),
-            geoDownloader: downloader, geoTimer: geoTimer, geoStartDelay: 10, geoCheckInterval: 3_600, geoPolicy: lowFloors())
+        var environment = HostEnvironment.testing(clock: clock)
+        environment.networkSource = FakePathSource()
+        environment.wifiNames = FakeWiFi(names: [:])
+        environment.generationCounter = InMemoryGenerationCounter()
+        environment.originClassifier = FixedClientOrigin(.direct)
+        environment.geoDownloader = downloader
+        environment.geoStartDelay = 10
+        environment.geoCheckInterval = 3_600
+        environment.geoPolicy = lowFloors()
         let runtime = try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
         let listeners = ListenerOverride(agent: NSXPCListener.anonymous(), provider: NSXPCListener.anonymous(), agentPin: pin, providerPin: pin)
         try await runtime.start(listeners: listeners)
-        return Host(folder: folder, runtime: runtime, clock: clock, listeners: listeners, geoTimer: geoTimer, downloader: downloader)
+        return Host(folder: folder, runtime: runtime, clock: clock, listeners: listeners, downloader: downloader)
     }
     private func connection(_ endpoint: NSXPCListenerEndpoint, _ pin: PeerCodePin, _ type: Protocol, receiver: (any AgentChangeReceiver)? = nil)
         -> NSXPCConnection
@@ -411,7 +374,7 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
                 if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: ServiceReplyError(wire: error ?? "none")) }
             }
         }
-        return try ConfigurationWire.decoder.decode(type, from: data)
+        return try WireCoding.decoder.decode(type, from: data)
     }
     /// Admits a flow of the test process to `address` through the provider role; the allow rule makes it a recorded connection.
     private func admit(_ h: Host, _ address: String, bytesIn: UInt64 = 0) async throws {
@@ -421,7 +384,7 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         let envelope = ProviderFlowEnvelope(
             id: id, sourceAppAuditToken: try AuditProcessIdentity.currentProcessAuditToken(), direction: .outgoing, transport: .tcp, remoteAddress: address,
             remotePort: 443, observedAt: h.clock.now)
-        let payload = try JSONEncoder().encode(envelope)
+        let payload = try WireCoding.encoder.encode(envelope)
         let data: Data = try await withCheckedThrowingContinuation { continuation in
             guard let proxy = provider.remoteObjectProxyWithErrorHandler({ continuation.resume(throwing: $0) }) as? ProviderRPC else {
                 return continuation.resume(throwing: ServiceReplyError.unavailable)
@@ -430,9 +393,9 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
                 if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: ServiceReplyError(wire: error ?? "none")) }
             }
         }
-        XCTAssertEqual(try JSONDecoder().decode(ProviderEvaluation.self, from: data).decision?.action, .allow)
+        XCTAssertEqual(try WireCoding.decoder.decode(ProviderEvaluation.self, from: data).decision?.action, .allow)
         if bytesIn > 0 {
-            let report = try JSONEncoder().encode(
+            let report = try WireCoding.encoder.encode(
                 ProviderReport(
                     flowID: id, disposition: .allow,
                     observation: TrafficObservation(sequence: 1, observedAt: h.clock.now, sent: 10, received: bytesIn, closed: false)))
@@ -459,13 +422,13 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         try await admit(h, "203.0.113.9")
         try await admit(h, "10.0.0.8")
         let rows = try await agentCall([TrafficConnectionRow].self, agent) {
-            $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
+            $0.trafficConnections(payload: (try? WireCoding.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
         }
         XCTAssertEqual(rows.first { $0.remoteAddress == "198.51.100.9" }?.location?.city, "Seeded")
         XCTAssertEqual(rows.first { $0.remoteAddress == "203.0.113.9" }?.location?.countryCode, "JP")
         XCTAssertEqual(rows.first { $0.remoteAddress == "10.0.0.8" }?.location, .local)
         let summary = try await agentCall(TrafficGeoSummary.self, agent) {
-            $0.trafficGeoSummary?(payload: (try? ConfigurationWire.encoder.encode(TrafficGeoSummaryQuery(groupBy: .country))) ?? Data(), withReply: $1)
+            $0.trafficGeoSummary?(payload: (try? WireCoding.encoder.encode(TrafficGeoSummaryQuery(groupBy: .country))) ?? Data(), withReply: $1)
         }
         XCTAssertTrue(summary.databaseAvailable)
         XCTAssertEqual(summary.attribution, "IP Geolocation by DB-IP")
@@ -476,15 +439,13 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(FileManager.default.fileExists(atPath: URL(fileURLWithPath: h.runtime.geoStore!.currentURL.path).path))
 
         // the schedule: after the start delay the next month's file is fetched, verified, swapped in
-        h.clock.advance(40 * 86_400)
         h.downloader.serve("2027-02", try GeoFixture.gzip(GeoFixture.csv.replacingOccurrences(of: "Zurich,Zurich", with: "Zurich,Updated")))
-        let sleeping = await waitUntil { await h.geoTimer.sleeping == 1 }
-        XCTAssertTrue(sleeping)
-        await h.geoTimer.fire()
-        let swapped = await waitUntil { h.runtime.geo?.location(forAddress: "198.51.100.9")?.city == "Updated" }
-        XCTAssertTrue(swapped)
+        await h.runtime.settled(on: h.clock)
+        h.clock.advance(40 * 86_400)
+        await h.runtime.settled(on: h.clock)
+        XCTAssertEqual(h.runtime.geo?.location(forAddress: "198.51.100.9")?.city, "Updated")
         let after = try await agentCall([TrafficConnectionRow].self, agent) {
-            $0.trafficConnections(payload: (try? ConfigurationWire.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
+            $0.trafficConnections(payload: (try? WireCoding.encoder.encode(TrafficConnectionsQuery())) ?? Data(), withReply: $1)
         }
         XCTAssertEqual(after.first { $0.remoteAddress == "198.51.100.9" }?.location?.city, "Updated")
         let state = await h.runtime.status().geo
@@ -506,13 +467,15 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         let agent = connection(h.listeners.agent.endpoint, h.listeners.agentPin, AgentRPC.self)
         defer { agent.invalidate() }
         let summary = try await agentCall(TrafficGeoSummary.self, agent) {
-            $0.trafficGeoSummary?(payload: (try? ConfigurationWire.encoder.encode(TrafficGeoSummaryQuery())) ?? Data(), withReply: $1)
+            $0.trafficGeoSummary?(payload: (try? WireCoding.encoder.encode(TrafficGeoSummaryQuery())) ?? Data(), withReply: $1)
         }
         XCTAssertFalse(summary.databaseAvailable)
         XCTAssertEqual(summary.groups.map(\.key), ["local"])
         // the first scheduled check finds nothing published; the daemon keeps running
-        let sleeping = await waitUntil { await h.geoTimer.sleeping == 1 }
-        XCTAssertTrue(sleeping)
+        h.clock.advance(10)
+        await h.runtime.settled(on: h.clock)
+        let outcome = await h.runtime.geoUpdates?.lastOutcome
+        XCTAssertEqual(outcome, .notPublished)
         try await h.runtime.stop()
 
         let off = try await host(extra: { $0["geoEnabled"] = false })
@@ -564,19 +527,19 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
                     if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: ServiceReplyError(wire: error ?? "none")) }
                 }
             }
-            return try ConfigurationWire.decoder.decode(type, from: data)
+            return try WireCoding.decoder.decode(type, from: data)
         }
         var record = DNSLogRecord(
             time: h.clock.now, appAuditToken: token, name: "host.example", queryType: "A", outcome: .answered, resolverRole: .primary, resolver: "9.9.9.9:853",
-            dnsProtocol: "tls")
+            dnsProtocol: .tls)
         record.answerSummary = "A 192.0.2.1"
-        let batch = try ConfigurationWire.encoder.encode(DNSLogBatch(entries: [record]))
-        let metrics = try ConfigurationWire.encoder.encode(DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: h.clock.now, queryCount: 1)))
+        let batch = try WireCoding.encoder.encode(DNSLogBatch(entries: [record]))
+        let metrics = try WireCoding.encoder.encode(DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: h.clock.now, queryCount: 1)))
         // nobody watches: the ack says so, and the log request below switches it on
         let first = try await providerCall(DNSTelemetryAck.self) { $0.sendDNSMetrics(payload: metrics, withReply: $1) }
         XCTAssertFalse(first.loggingActive)
         let empty = try await agentCall(DNSLogResult.self, agent) {
-            $0.dnsLog?(payload: (try? ConfigurationWire.encoder.encode(DNSLogFilter())) ?? Data(), limit: 10, withReply: $1)
+            $0.dnsLog?(payload: (try? WireCoding.encoder.encode(DNSLogFilter())) ?? Data(), limit: 10, withReply: $1)
         }
         XCTAssertTrue(empty.entries.isEmpty)
         let second = try await providerCall(DNSTelemetryAck.self) { $0.sendDNSMetrics(payload: metrics, withReply: $1) }
@@ -584,7 +547,7 @@ final class GeoAndDNSHostTests: XCTestCase, @unchecked Sendable {
         let accepted = try await providerCall(DNSTelemetryAck.self) { $0.sendDNSLogEntries(payload: batch, withReply: $1) }
         XCTAssertEqual(accepted.accepted, 1)
         let log = try await agentCall(DNSLogResult.self, agent) {
-            $0.dnsLog?(payload: (try? ConfigurationWire.encoder.encode(DNSLogFilter())) ?? Data(), limit: 10, withReply: $1)
+            $0.dnsLog?(payload: (try? WireCoding.encoder.encode(DNSLogFilter())) ?? Data(), limit: 10, withReply: $1)
         }
         XCTAssertEqual(log.entries.map(\.name), ["host.example"])
         XCTAssertEqual(log.entries.first?.userID, geteuid())

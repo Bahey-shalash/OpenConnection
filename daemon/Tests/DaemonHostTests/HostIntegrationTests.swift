@@ -1,110 +1,112 @@
 import XCTest
-import Foundation
+import Clocks
 import CryptoKit
+import FileSystemPort
+import Foundation
+import HTTPTransport
 import PolicyCore
+import PortsTestSupport
 import PolicyService
 import ProcessIdentityBoundary
 import SubscriptionUpdater
 import TrafficStats
 @testable import DaemonHost
+import PolicyWire
 
 // MARK: test seams (no real network, no real time)
 
-final class StubProtocol: URLProtocol, @unchecked Sendable {
+/// The online lists' server for one host under test: a handler answers every request through the HTTP port, as the URLProtocol stub
+/// did, so the transport's own limits (HTTPS only, redirect hops, body cap) apply exactly as in production.
+final class StubNetwork: @unchecked Sendable {
     struct Reply {
         var status = 200
         var headers: [String: String] = [:]
         var body = Data()
     }
-    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> Reply)?
-    nonisolated(unsafe) static var seen: [URLRequest] = []
-    static let lock = NSLock()
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        Self.lock.lock()
-        Self.seen.append(request)
-        let h = Self.handler
-        Self.lock.unlock()
-        guard let reply = h?(request), let url = request.url else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-            return
-        }
-        let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if !reply.body.isEmpty { client?.urlProtocol(self, didLoad: reply.body) }
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-    static func reset(_ h: @escaping @Sendable (URLRequest) -> Reply) {
-        lock.lock()
-        handler = h
-        seen = []
-        lock.unlock()
-    }
-    static var requestCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return seen.count
-    }
-}
-
-final class TestClock: @unchecked Sendable {
+    let transport = ScriptedHTTPTransport()
     private let lock = NSLock()
-    private var time = Date(timeIntervalSince1970: 1_800_000_000)
-    var now: Date {
-        lock.lock()
-        defer { lock.unlock() }
-        return time
-    }
-    func advance(_ seconds: TimeInterval) {
-        lock.lock()
-        time = time.addingTimeInterval(seconds)
-        lock.unlock()
-    }
-}
+    private var handler: (@Sendable (HTTPRequest) -> Reply)?
+    private var seen = 0
 
-actor ManualTimer: ServiceTimer {
-    private struct Sleeper {
-        let id: UUID
-        let continuation: CheckedContinuation<Void, any Error>
-    }
-    private var sleepers: [Sleeper] = []
-    private(set) var deadlines: [Date] = []
-    func sleep(until deadline: Date) async throws {
-        let id = UUID()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                if Task.isCancelled {
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-                deadlines.append(deadline)
-                sleepers.append(Sleeper(id: id, continuation: continuation))
+    init() {
+        transport.respond { [unowned self] request in
+            let handler = lock.withLock {
+                seen += 1
+                return self.handler
             }
-        } onCancel: {
-            Task { await self.cancel(id) }
+            guard let reply = handler?(request) else { return .failure(.transport("cannot connect")) }
+            return .response(status: reply.status, headers: reply.headers, body: reply.body)
         }
     }
-    private func cancel(_ id: UUID) {
-        guard let index = sleepers.firstIndex(where: { $0.id == id }) else { return }
-        sleepers.remove(at: index).continuation.resume(throwing: CancellationError())
+    /// Replaces the handler and forgets the requests counted so far.
+    func reset(_ handler: @escaping @Sendable (HTTPRequest) -> Reply) {
+        lock.withLock {
+            self.handler = handler
+            seen = 0
+        }
     }
-    var sleeping: Int { sleepers.count }
-    func fire() {
-        let all = sleepers
-        sleepers.removeAll()
-        for sleeper in all { sleeper.continuation.resume() }
+    var requestCount: Int { lock.withLock { seen } }
+}
+
+extension HTTPRequest {
+    func value(forHTTPHeaderField name: String) -> String? { headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value }
+}
+
+/// The test's clock: a `ManualClock` every loop and store of the host shares, with the spelling the tests use.
+final class TestClock: Sendable {
+    let manual = ManualClock()
+    var now: Date { manual.now() }
+    /// Moves the time forward (wall and elapsed) and wakes every loop whose deadline has passed.
+    func advance(_ seconds: TimeInterval) { manual.advance(by: seconds) }
+}
+
+extension HostEnvironment {
+    /// The four ports of a host under test: `clock`, the real file system (the tests work in real folders), `network`'s scripted
+    /// transport and the live code-signing adapter (the tests admit their own process over real XPC). Every other seam is left to
+    /// the host, as in production, unless a test sets it.
+    static func testing(clock: TestClock = TestClock(), network: StubNetwork = StubNetwork()) -> HostEnvironment {
+        HostEnvironment(clock: clock.manual, fileSystem: LiveFileSystem(), transport: network.transport, codeSigning: SecurityCodeSigning.shared)
     }
 }
 
-func waitUntil(_ timeout: TimeInterval = 5, _ condition: @escaping () async -> Bool) async -> Bool {
-    let end = Date().addingTimeInterval(timeout)
-    while !(await condition()) {
-        if Date() > end { return false }
-        try? await Task.sleep(nanoseconds: 2_000_000)
+extension DaemonRuntime {
+    /// How many loops of a started host sleep on its clock between their turns: the expiry ticker, the history checkpoint and, when
+    /// switched on, the online-list and the geolocation schedules.
+    nonisolated var sleepingLoops: Int { 2 + (subscriptions == nil ? 0 : 1) + (geoUpdates == nil ? 0 : 1) }
+    /// Returns once every loop of the started host sleeps again, so whatever the last clock step woke has finished its turn.
+    func settled(on clock: TestClock) async { await clock.manual.waitForSleepers(sleepingLoops) }
+}
+
+/// Lets a test await something a recorder receives (an XPC push) instead of polling for it: the recorder calls `notify()` after every
+/// change, and each waiter's condition is checked then. XCTest's waiter bounds the wait, so a missing event fails instead of hanging.
+final class EventSignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiters: [(condition: @Sendable () -> Bool, expectation: XCTestExpectation)] = []
+
+    func notify() {
+        let met = lock.withLock { () -> [XCTestExpectation] in
+            var ready: [XCTestExpectation] = []
+            waiters.removeAll { waiter in
+                guard waiter.condition() else { return false }
+                ready.append(waiter.expectation)
+                return true
+            }
+            return ready
+        }
+        for expectation in met { expectation.fulfill() }
     }
-    return true
+
+    /// True once `condition` holds, false when it did not within `timeout` seconds.
+    func wait(timeout: TimeInterval = 5, until condition: @escaping @Sendable () -> Bool) async -> Bool {
+        let expectation = XCTestExpectation(description: "event")
+        let met = lock.withLock { () -> Bool in
+            if condition() { return true }
+            waiters.append((condition, expectation))
+            return false
+        }
+        if met { return true }
+        return await XCTWaiter().fulfillment(of: [expectation], timeout: timeout) == .completed
+    }
 }
 
 struct FixedKeychain: KeychainReadBackend {
@@ -133,8 +135,7 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         var settings: DaemonSettings
         var runtime: DaemonRuntime
         var clock: TestClock
-        var expiryTimer: ManualTimer
-        var subscriptionTimer: ManualTimer
+        var network: StubNetwork
         var keys: KeychainKeyProvider
     }
     private func fixture(rules: [Rule] = []) async throws -> Fixture {
@@ -144,22 +145,21 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: provider)
         _ = try await store.save(Configuration(policy: Policy(rules: rules)), keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
         let clock = TestClock()
-        let expiry = ManualTimer()
-        let subs = ManualTimer()
-        let fetcher = HTTPSFetcher(protocolClasses: [StubProtocol.self])
-        let runtime = try await DaemonRuntime.prepare(
-            settings: opts, keys: provider,
-            environment: HostEnvironment(
-                clock: { clock.now }, timer: expiry, subscriptionTimer: subs, fetcher: fetcher, networkSource: FakePathSource(), wifiNames: NoWiFiNames(),
-                generationCounter: InMemoryGenerationCounter(), originClassifier: FixedClientOrigin(.direct)))
-        return Fixture(folder: folder, settings: opts, runtime: runtime, clock: clock, expiryTimer: expiry, subscriptionTimer: subs, keys: provider)
+        let network = StubNetwork()
+        var environment = HostEnvironment.testing(clock: clock, network: network)
+        environment.networkSource = FakePathSource()
+        environment.wifiNames = NoWiFiNames()
+        environment.generationCounter = InMemoryGenerationCounter()
+        environment.originClassifier = FixedClientOrigin(.direct)
+        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: provider, environment: environment)
+        return Fixture(folder: folder, settings: opts, runtime: runtime, clock: clock, network: network, keys: provider)
     }
     private func overrideListeners() throws -> ListenerOverride {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
         return ListenerOverride(agent: NSXPCListener.anonymous(), provider: NSXPCListener.anonymous(), agentPin: pin, providerPin: pin)
     }
-    private func list(_ body: String, etag: String) -> StubProtocol.Reply {
+    private func list(_ body: String, etag: String) -> StubNetwork.Reply {
         .init(status: 200, headers: ["Content-Type": "text/plain", "ETag": etag], body: Data(body.utf8))
     }
     private let subscription = SubscriptionConfig(
@@ -168,14 +168,16 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
     func testSubscriptionsRunOnTheirScheduleAndReachTheLivePolicyThroughTheConfigStore() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(at: f.folder) }
-        StubProtocol.reset { _ in self.list("ads.example.com\ntrack.example.net\n", etag: "\"v1\"") }
+        let first = list("ads.example.com\ntrack.example.net\n", etag: "\"v1\"")
+        f.network.reset { _ in first }
         let updater = try XCTUnwrap(f.runtime.subscriptionUpdater)
         let scheduler = try XCTUnwrap(f.runtime.subscriptions)
         try await updater.add(subscription)
         try await f.runtime.start(listeners: try overrideListeners())
-        // Due immediately: the first pass downloads and applies.
-        let first = await waitUntil { await scheduler.history.count >= 1 }
-        XCTAssertTrue(first)
+        // Due immediately: the first pass downloads and applies, then every loop sleeps.
+        await f.runtime.settled(on: f.clock)
+        var passes = await scheduler.history.count
+        XCTAssertEqual(passes, 1)
         var snapshot = await f.runtime.configuration.snapshot()
         XCTAssertEqual(snapshot.revision, 2)
         XCTAssertEqual(snapshot.configuration.policy.rules.filter { $0.groupID == "ads-group" }.count, 2)
@@ -192,60 +194,61 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         let saved = try await EncryptedConfigurationStore(url: URL(fileURLWithPath: f.settings.configurationPath), keys: f.keys).load()
         XCTAssertEqual(saved?.revision, 2)
         // The scheduler now sleeps until the subscription's next due time and does not poll before.
-        let waiting = await waitUntil { await f.subscriptionTimer.sleeping == 1 }
-        XCTAssertTrue(waiting)
-        let wake = await f.subscriptionTimer.deadlines.last
-        XCTAssertEqual(wake, f.clock.now.addingTimeInterval(3600))
-        XCTAssertEqual(StubProtocol.requestCount, 1)
+        XCTAssertEqual(f.network.requestCount, 1)
         // The person disables one entry. A later update with unchanged validators leaves everything alone (304).
         let disabledID = try XCTUnwrap(snapshot.configuration.policy.rules.first { $0.groupID == "ads-group" }?.id)
         _ = try await f.runtime.configuration.apply(ConfigurationChange(expectedRevision: 2, operations: [.setRuleEnabled(id: disabledID, enabled: false)]))
-        StubProtocol.reset { request in
+        f.network.reset { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "If-None-Match"), "\"v1\"")
             return .init(status: 304)
         }
-        f.clock.advance(3601)
-        await f.subscriptionTimer.fire()
-        let second = await waitUntil { await scheduler.history.count >= 2 }
-        XCTAssertTrue(second)
+        f.clock.advance(3599)
+        await f.runtime.settled(on: f.clock)
+        passes = await scheduler.history.count
+        XCTAssertEqual(passes, 1, "nothing is due before the hour")
+        XCTAssertEqual(f.network.requestCount, 0)
+        f.clock.advance(2)
+        await f.runtime.settled(on: f.clock)
+        passes = await scheduler.history.count
+        XCTAssertEqual(passes, 2, "the scheduler woke when the subscription came due")
         let notModified = await scheduler.history.last
         XCTAssertEqual(notModified?.outcome, .notModified)
         XCTAssertEqual(notModified?.applied, false)
         snapshot = await f.runtime.configuration.snapshot()
         XCTAssertEqual(snapshot.revision, 3, "a 304 does not write")
         // New content: one entry stays, one goes, one is new. The disabled flag survives for a kept entry.
-        StubProtocol.reset { _ in self.list("ads.example.com\ntrack.example.net\nnew.example.org\n", etag: "\"v2\"") }
-        let gotSleeper = await waitUntil { await f.subscriptionTimer.sleeping == 1 }
-        XCTAssertTrue(gotSleeper)
+        let newer = list("ads.example.com\ntrack.example.net\nnew.example.org\n", etag: "\"v2\"")
+        f.network.reset { _ in newer }
         f.clock.advance(3601)
-        await f.subscriptionTimer.fire()
-        let third = await waitUntil { await scheduler.history.count >= 3 }
-        XCTAssertTrue(third)
+        await f.runtime.settled(on: f.clock)
+        passes = await scheduler.history.count
+        XCTAssertEqual(passes, 3)
         snapshot = await f.runtime.configuration.snapshot()
         XCTAssertEqual(snapshot.revision, 4)
         let group = snapshot.configuration.policy.rules.filter { $0.groupID == "ads-group" }
         XCTAssertEqual(group.count, 3)
         XCTAssertEqual(group.first { $0.id == disabledID }?.enabled, false)
         // A failing server keeps the last good rules and backs off.
-        StubProtocol.reset { _ in .init(status: 500) }
-        let again = await waitUntil { await f.subscriptionTimer.sleeping == 1 }
-        XCTAssertTrue(again)
+        f.network.reset { _ in .init(status: 500) }
         f.clock.advance(3601)
-        await f.subscriptionTimer.fire()
-        let fourth = await waitUntil { await scheduler.history.count >= 4 }
-        XCTAssertTrue(fourth)
+        await f.runtime.settled(on: f.clock)
+        passes = await scheduler.history.count
+        XCTAssertEqual(passes, 4)
         let lastOutcome = await scheduler.history.last?.outcome
         guard case .failed? = lastOutcome else { return XCTFail("Expected a failure") }
         snapshot = await f.runtime.configuration.snapshot()
         XCTAssertEqual(snapshot.revision, 4)
         XCTAssertEqual(snapshot.configuration.policy.rules.filter { $0.groupID == "ads-group" }.count, 3)
-        let backoff = await waitUntil { await f.subscriptionTimer.sleeping == 1 }
-        XCTAssertTrue(backoff)
-        let retry = await f.subscriptionTimer.deadlines.last
-        XCTAssertEqual(retry, f.clock.now.addingTimeInterval(300), "first failure waits the base back-off")
+        f.clock.advance(299)
+        await f.runtime.settled(on: f.clock)
+        passes = await scheduler.history.count
+        XCTAssertEqual(passes, 4, "the back-off is not over yet")
+        f.clock.advance(2)
+        await f.runtime.settled(on: f.clock)
+        passes = await scheduler.history.count
+        XCTAssertEqual(passes, 5, "first failure waits the base back-off")
         try await f.runtime.stop()
-        let slept = await f.subscriptionTimer.sleeping
-        XCTAssertEqual(slept, 0, "stop cancels the scheduler's sleep")
+        XCTAssertEqual(f.clock.manual.sleeperCount, 0, "stop cancels every sleep, the scheduler's too")
         let running = await scheduler.isRunning
         XCTAssertFalse(running)
     }
@@ -256,7 +259,8 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.folder.path)
             try? FileManager.default.removeItem(at: f.folder)
         }
-        StubProtocol.reset { _ in self.list("ads.example.com\n", etag: "\"v1\"") }
+        let only = list("ads.example.com\n", etag: "\"v1\"")
+        f.network.reset { _ in only }
         let updater = try XCTUnwrap(f.runtime.subscriptionUpdater)
         let scheduler = try XCTUnwrap(f.runtime.subscriptions)
         try await updater.add(subscription)
@@ -273,7 +277,7 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.folder.path)
         let retried = await scheduler.runDue()
         XCTAssertEqual(retried.first?.applied, true)
-        XCTAssertEqual(StubProtocol.requestCount, 1)
+        XCTAssertEqual(f.network.requestCount, 1)
         snapshot = await f.runtime.configuration.snapshot()
         XCTAssertEqual(snapshot.configuration.policy.rules.filter { $0.groupID == "ads-group" }.count, 1)
         XCTAssertEqual(snapshot.revision, 2)
@@ -290,18 +294,18 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         guard case .pending = try await f.runtime.policy.evaluate(flow, principal: AgentPrincipal(userID: 501, sessionID: "s")) else {
             return XCTFail("Expected prompt")
         }
-        let sleeping = await waitUntil { await f.expiryTimer.sleeping == 1 }
-        XCTAssertTrue(sleeping)
+        await f.runtime.settled(on: f.clock)
+        var pending = await f.runtime.policy.pendingCount
+        XCTAssertEqual(pending, 1)
         f.clock.advance(31)
-        await f.expiryTimer.fire()
-        let expired = await waitUntil { await f.runtime.policy.pendingCount == 0 }
-        XCTAssertTrue(expired)
+        await f.runtime.settled(on: f.clock)
+        pending = await f.runtime.policy.pendingCount
+        XCTAssertEqual(pending, 0, "the ticker expired the prompt with no RPC")
         // The expired prompt was a decision: the monitor statistics saw it (denied) after the tick settled them.
         let rows = try await f.runtime.traffic.connections(userID: 501, TrafficConnectionsQuery())
-        XCTAssertEqual(rows.first?.outcome, "denied")
+        XCTAssertEqual(rows.first?.outcome, .denied)
         try await f.runtime.stop()
-        let leftover = await f.expiryTimer.sleeping
-        XCTAssertEqual(leftover, 0)
+        XCTAssertEqual(f.clock.manual.sleeperCount, 0)
     }
 
     func testConfigurationOverRealXPCThroughTheHostAndWriterList() async throws {
@@ -314,7 +318,7 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self)
         connection.resume()
         defer { connection.invalidate() }
-        let body = try ConfigurationWire.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
+        let body = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
         let reply: Data = try await withCheckedThrowingContinuation { continuation in
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ continuation.resume(throwing: $0) }) as? AgentRPC else {
                 return continuation.resume(throwing: ServiceReplyError.unavailable)
@@ -323,7 +327,7 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
                 if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: ServiceReplyError(wire: error ?? "none")) }
             }
         }
-        let result = try ConfigurationWire.decoder.decode(ConfigurationChangeResult.self, from: reply)
+        let result = try WireCoding.decoder.decode(ConfigurationChangeResult.self, from: reply)
         XCTAssertEqual(result.revision, 2)
         XCTAssertEqual(result.effectiveMode, .silentDeny)
         let status = await f.runtime.status()
@@ -363,11 +367,6 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
             historyPath: s.historyPath,
             keychainAccount: s.keychainAccount, keyIdentifier: s.keyIdentifier, expiryIntervalSeconds: 0)
         XCTAssertThrowsError(try s.validate())
-        let open = folder.appendingPathComponent("open")
-        try FileManager.default.createDirectory(at: open, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o777])
-        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: open.path)
-        XCTAssertThrowsError(try LocalStorageBoundary.validateDirectory(open), "a world-writable directory is not acceptable storage")
-        XCTAssertNoThrow(try LocalStorageBoundary.validateDirectory(folder.appendingPathComponent("not-created-yet")))
     }
 
     func testTrafficKeyIsSeparateFromHistoryAndConfigurationKeys() throws {

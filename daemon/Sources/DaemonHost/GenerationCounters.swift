@@ -1,5 +1,6 @@
-import Foundation
 import CryptoKit
+import FileSystemPort
+import Foundation
 import Security
 import LocalAuthentication
 import TrafficStats
@@ -98,12 +99,14 @@ public struct KeychainGenerationBackend: GenerationValueBackend {
 
 enum GenerationProtectionFactory {
     /// Keychain account first, then a file outside the statistics directory, else the monitor package's in-directory default.
-    static func make(settings: DaemonSettings, key: SymmetricKey, override: (any GenerationCounterStore)?) -> GenerationProtection {
+    static func make(settings: DaemonSettings, key: SymmetricKey, override: (any GenerationCounterStore)?, fileSystem: any FileSystem) -> GenerationProtection {
         if let override { return .custom(override) }
         if let account = settings.generationCounterKeychainAccount {
             return .custom(ProtectedGenerationCounter(backend: KeychainGenerationBackend(account: account), key: key))
         }
-        if let path = settings.generationCounterPath { return .custom(FileGenerationCounter(url: URL(fileURLWithPath: path), key: key)) }
+        if let path = settings.generationCounterPath {
+            return .custom(FileGenerationCounter(url: URL(fileURLWithPath: path), key: key, fileSystem: fileSystem))
+        }
         return .directoryFile
     }
 }

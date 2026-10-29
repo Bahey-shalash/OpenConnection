@@ -1,11 +1,16 @@
-import Foundation
+import Clocks
+import ConnectionHistory
 import CryptoKit
+import FileSystemPort
+import Foundation
+import GeoLookup
+import HTTPTransport
 import PolicyCore
 import PolicyService
-import ConnectionHistory
-import TrafficStats
+import PolicyWire
+import ProcessIdentityBoundary
 import SubscriptionUpdater
-import GeoLookup
+import TrafficStats
 
 /// Injectable I/O boundary for orderly archive checkpoints. Production uses the encrypted store.
 public protocol HistoryCheckpointWriter: Sendable {
@@ -52,11 +57,21 @@ public struct ListenerOverride: @unchecked Sendable {
     }
 }
 
-/// Time and network seams of the host. Defaults are the real clock, the real timer and the HTTPS fetcher.
+/// The host's ports and seams. The process's composition root (`main.swift`) builds the four live adapters once and passes them here;
+/// tests pass fakes. `prepare` builds every collaborator on these and passes them explicitly: no constructor on the host's path falls back
+/// to a live default of its own.
 public struct HostEnvironment: Sendable {
-    public var clock: ServiceClock
-    public var timer: (any ServiceTimer)?
-    public var subscriptionTimer: (any ServiceTimer)?
+    /// The one clock: prompt deadlines, rule lifetimes, schedules, timestamps and every timeout or delay of the host.
+    public var clock: any WallClock
+    /// Every file the host itself reads, checks or writes (the storage boundary, the stores of history, statistics, subscriptions and
+    /// geolocation, and the geolocation download).
+    public var fileSystem: any FileSystem
+    /// The one HTTPS transport, for the online lists and the geolocation download. Requests carry no user agent of their own unless the
+    /// caller sets one (the geolocation download does), so the transport's is the online lists'.
+    public var transport: any HTTPTransport
+    /// The Security boundary behind every decision about who a process is.
+    public var codeSigning: any CodeSigningInspecting
+    /// The online-list fetcher. Default: `HTTPSFetcher` over `transport`.
     public var fetcher: (any SubscriptionFetching)?
     /// Network discovery seams. Default: `NWPathMonitor` and CoreWLAN.
     public var networkSource: (any NetworkPathSource)?
@@ -70,33 +85,31 @@ public struct HostEnvironment: Sendable {
     /// Called after a successful key rotation with the new configuration key identifier, to record it in the daemon's own settings file
     /// (the production entry point does). If it throws, the service rolls the rotation back.
     public var persistConfigurationKey: (@Sendable (String) async throws -> Void)?
-    /// Downloader for the geolocation database. Default: HTTPS from the DB-IP download host only.
+    /// Downloader for the geolocation database. Default: `HTTPGeoDownloader` over `transport`, from the DB-IP download host only.
     public var geoDownloader: (any GeoDownloading)?
-    /// Timer of the geolocation update schedule.
-    public var geoTimer: (any ServiceTimer)?
     /// Delay before the first geolocation check after start, and the gap between checks (seconds). Defaults: 120 s and 6 h.
     public var geoStartDelay: TimeInterval?
     public var geoCheckInterval: TimeInterval?
     /// Geolocation update limits; tests lower the plausibility floors.
     public var geoPolicy: GeoUpdatePolicy?
     public init(
-        clock: @escaping ServiceClock = { Date() }, timer: (any ServiceTimer)? = nil, subscriptionTimer: (any ServiceTimer)? = nil,
+        clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
         fetcher: (any SubscriptionFetching)? = nil,
         networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, liveness: (any ProcessLivenessChecking)? = nil,
         generationCounter: (any GenerationCounterStore)? = nil, originClassifier: (any ClientOriginClassifying)? = nil,
         persistConfigurationKey: (@Sendable (String) async throws -> Void)? = nil,
-        geoDownloader: (any GeoDownloading)? = nil, geoTimer: (any ServiceTimer)? = nil, geoStartDelay: TimeInterval? = nil,
+        geoDownloader: (any GeoDownloading)? = nil, geoStartDelay: TimeInterval? = nil,
         geoCheckInterval: TimeInterval? = nil, geoPolicy: GeoUpdatePolicy? = nil
     ) {
+        self.fileSystem = fileSystem
+        self.transport = transport
+        self.codeSigning = codeSigning
         self.geoDownloader = geoDownloader
-        self.geoTimer = geoTimer
         self.geoStartDelay = geoStartDelay
         self.geoCheckInterval = geoCheckInterval
         self.geoPolicy = geoPolicy
         self.persistConfigurationKey = persistConfigurationKey
         self.clock = clock
-        self.timer = timer
-        self.subscriptionTimer = subscriptionTimer
         self.fetcher = fetcher
         self.networkSource = networkSource
         self.wifiNames = wifiNames
@@ -128,6 +141,9 @@ public actor DaemonRuntime {
     public nonisolated let geoStore: GeoDatabaseStore?
     public nonisolated let geoUpdates: GeoUpdateScheduler?
     private let environment: HostEnvironment
+    private let boundary: LocalStorageBoundary
+    private let identity: ProcessIdentityResolver
+    private let flowResolver: TrustedFlowResolver
     private var agentListener: AuthenticatedAgentListener?
     private var providerListener: AuthenticatedProviderListener?
     private var lifecycleListener: AuthenticatedLifecycleListener?
@@ -147,8 +163,12 @@ public actor DaemonRuntime {
         traffic: TrafficStatsHub, subscriptions: SubscriptionScheduler?, updater: SubscriptionUpdater?, manager: SubscriptionManager?,
         changes: ServiceChangeHub,
         discovery: NetworkDiscovery?, environment: HostEnvironment, checkpointWriter: any HistoryCheckpointWriter, lifecycle: ProcessLifecycleTracker,
-        dnsTelemetry: DNSTelemetryHub, geo: GeoDatabaseProvider?, geoStore: GeoDatabaseStore?, geoUpdates: GeoUpdateScheduler?
+        dnsTelemetry: DNSTelemetryHub, geo: GeoDatabaseProvider?, geoStore: GeoDatabaseStore?, geoUpdates: GeoUpdateScheduler?,
+        boundary: LocalStorageBoundary, identity: ProcessIdentityResolver, flowResolver: TrustedFlowResolver
     ) {
+        self.boundary = boundary
+        self.identity = identity
+        self.flowResolver = flowResolver
         self.dnsTelemetry = dnsTelemetry
         self.geo = geo
         self.geoStore = geoStore
@@ -170,22 +190,29 @@ public actor DaemonRuntime {
     }
     public static func prepare(
         settings: DaemonSettings, keys: any ConfigurationKeyProvider, checkpointWriter: any HistoryCheckpointWriter = EncryptedHistoryCheckpointWriter(),
-        environment: HostEnvironment = HostEnvironment()
+        environment: HostEnvironment
     ) async throws -> DaemonRuntime {
         try settings.validate()
+        let clock = environment.clock
+        let fileSystem = environment.fileSystem
+        let boundary = LocalStorageBoundary(fileSystem: fileSystem)
+        // Who a process is: one resolver on the code-signing port and the clock, shared by the flow, DNS and identity-guard paths.
+        let identity = ProcessIdentityResolver(inspector: environment.codeSigning, clock: clock)
+        let flowResolver = TrustedFlowResolver(identity: identity, responsible: .kernel(resolver: identity))
+        let signatureLiveness = AuditTokenLiveness(codeSigning: environment.codeSigning)
         let configURL = URL(fileURLWithPath: settings.configurationPath)
         let historyURL = URL(fileURLWithPath: settings.historyPath)
         let settingsURL = URL(fileURLWithPath: settings.resolvedSettingsPath)
         let trafficURL = URL(fileURLWithPath: settings.resolvedTrafficStatsPath)
         let subscriptionsURL = URL(fileURLWithPath: settings.resolvedSubscriptionsPath)
         let stateURL = URL(fileURLWithPath: settings.resolvedStatePath)
-        try LocalStorageBoundary.validateFile(configURL, required: true)
-        try LocalStorageBoundary.validateFile(stateURL, required: false)
-        if let counter = settings.generationCounterPath { try LocalStorageBoundary.validateFile(URL(fileURLWithPath: counter), required: false) }
-        try LocalStorageBoundary.validateFile(historyURL, required: false)
-        try LocalStorageBoundary.validateFile(settingsURL, required: false)
-        try LocalStorageBoundary.validateDirectory(trafficURL)
-        try LocalStorageBoundary.validateDirectory(subscriptionsURL)
+        try boundary.validateFile(configURL, required: true)
+        try boundary.validateFile(stateURL, required: false)
+        if let counter = settings.generationCounterPath { try boundary.validateFile(URL(fileURLWithPath: counter), required: false) }
+        try boundary.validateFile(historyURL, required: false)
+        try boundary.validateFile(settingsURL, required: false)
+        try boundary.validateDirectory(trafficURL)
+        try boundary.validateDirectory(subscriptionsURL)
         let store = EncryptedConfigurationStore(url: configURL, keys: keys)
         guard let stored = try await store.load() else { throw DaemonHostError.configurationMissing }
         guard stored.keyIdentifier == settings.resolvedConfigurationKeyIdentifier else {
@@ -198,24 +225,27 @@ public actor DaemonRuntime {
         let trafficKey = try TrafficKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
         // A statistics store that is rolled back or damaged does not stop the host: the hub reports it (HostStatus.statistics).
         let hub = try TrafficStatsHub(
-            directory: trafficURL, key: trafficKey, clock: environment.clock,
-            generationProtection: GenerationProtectionFactory.make(settings: settings, key: trafficKey, override: environment.generationCounter))
+            directory: trafficURL, key: trafficKey, clock: clock, fileSystem: fileSystem,
+            generationProtection: GenerationProtectionFactory.make(
+                settings: settings, key: trafficKey, override: environment.generationCounter, fileSystem: fileSystem))
         let changes = ServiceChangeHub()
         // Exit events from the Endpoint Security extension settle "ended" without a SecCode lookup; everything else falls back to it.
-        let lifecycle = ProcessLifecycleTracker(clock: environment.clock)
-        let liveness = LifecycleBackedLiveness(tracker: lifecycle, fallback: environment.liveness ?? AuditTokenLiveness())
+        let lifecycle = ProcessLifecycleTracker(clock: clock)
+        let liveness = LifecycleBackedLiveness(tracker: lifecycle, fallback: environment.liveness ?? signatureLiveness)
         let configurationKeyID = settings.resolvedConfigurationKeyIdentifier
         var identityGuard: ApplicationIdentityGuard?
         if settings.applicationChangeProtection ?? true {
             let requirementsURL = URL(fileURLWithPath: settings.resolvedCodeRequirementsPath)
-            try LocalStorageBoundary.validateFile(requirementsURL, required: false)
+            try boundary.validateFile(requirementsURL, required: false)
             let file = EncryptedSettingsStore(
                 url: requirementsURL, keys: keys, keyIdentifier: configurationKeyID, format: CodeRequirementStore.format,
                 maximumBytes: CodeRequirementStore.maximumFileBytes)
-            identityGuard = ApplicationIdentityGuard(store: try await CodeRequirementStore(file: file), clock: environment.clock)
+            identityGuard = ApplicationIdentityGuard(store: try await CodeRequirementStore(file: file), codeSigning: environment.codeSigning, clock: clock)
         }
         let coordinator = try PolicyCoordinator(
-            policy: policy, clock: environment.clock, observer: hub, liveness: liveness, changes: changes, identityGuard: identityGuard,
+            policy: policy, clock: clock, observer: hub, liveness: liveness, changes: changes, identityGuard: identityGuard,
+            appleVerifier: AuditTokenAppleVerifier(checker: CodeSignatureChecker(inspector: environment.codeSigning, clock: clock), clock: clock),
+            ancestry: KernelProcessAncestry(liveness: signatureLiveness),
             blockAllExemptions: .openConnection(
                 agentTeam: settings.agentTeam, agentBundleIdentifiers: settings.agentBundleIdentifiers, providerTeam: settings.providerTeam,
                 providerBundleIdentifier: settings.providerBundleIdentifier))
@@ -236,31 +266,31 @@ public actor DaemonRuntime {
         if settings.networkDiscoveryEnabled ?? true {
             discovery = NetworkDiscovery(
                 source: environment.networkSource ?? SystemNetworkPathSource(), wifi: environment.wifiNames ?? CoreWLANNames(), configuration: configuration,
-                clock: environment.clock)
+                clock: clock)
         }
         let history: ConnectionHistoryStore
-        if FileManager.default.fileExists(atPath: historyURL.path) {
-            history = try ConnectionHistoryStore.loadEncrypted(from: historyURL, using: key)
+        if fileSystem.exists(historyURL) {
+            history = try ConnectionHistoryStore.loadEncrypted(from: historyURL, using: key, clock: clock, fileSystem: fileSystem)
         } else {
-            history = try ConnectionHistoryStore()
+            history = try ConnectionHistoryStore(clock: clock, fileSystem: fileSystem)
         }
         var scheduler: SubscriptionScheduler?
         var updater: SubscriptionUpdater?
         var manager: SubscriptionManager?
         if settings.subscriptionsEnabled ?? true {
-            try FileManager.default.createDirectory(at: subscriptionsURL, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let subscriptionStore = try SubscriptionStore(directory: subscriptionsURL)
+            try fileSystem.createDirectory(subscriptionsURL, mode: 0o700)
+            let subscriptionStore = try SubscriptionStore(directory: subscriptionsURL, fileSystem: fileSystem)
             let made = SubscriptionUpdater(
-                store: subscriptionStore, fetcher: environment.fetcher ?? HTTPSFetcher(), clock: environment.clock, lsrulesParser: LSRulesParsers.policyCore)
+                store: subscriptionStore, fetcher: environment.fetcher ?? HTTPSFetcher(transport: environment.transport), clock: clock,
+                lsrulesParser: LSRulesParsers.policyCore)
             updater = made
-            let made2 = SubscriptionScheduler(
-                updater: made, store: subscriptionStore, configuration: configuration, clock: environment.clock, timer: environment.subscriptionTimer)
+            let made2 = SubscriptionScheduler(updater: made, store: subscriptionStore, configuration: configuration, clock: clock)
             scheduler = made2
             await made2.setChangeHandler { changes.publish(.subscriptions) }
             manager = SubscriptionManager(updater: made, store: subscriptionStore, scheduler: made2, configuration: configuration, changes: changes)
         }
         // DNS dashboard and log: memory only; other users' entries follow the same setting as the connection list.
-        let dnsTelemetry = DNSTelemetryHub(clock: environment.clock)
+        let dnsTelemetry = DNSTelemetryHub(clock: clock)
         dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         // Geolocation for the world map: a database the daemon owns, seeded from the one shipped with the app. It is
         // updated from the DB-IP download host only when `geoUpdatesEnabled` is set: by default nothing leaves the Mac.
@@ -269,18 +299,19 @@ public actor DaemonRuntime {
         var geoScheduler: GeoUpdateScheduler?
         if settings.geoEnabled ?? true {
             let geoURL = URL(fileURLWithPath: settings.resolvedGeoPath)
-            try LocalStorageBoundary.validateDirectory(geoURL)
-            let store = try GeoDatabaseStore(directory: geoURL, seed: settings.geoSeedPath.map { URL(fileURLWithPath: $0) })
+            try boundary.validateDirectory(geoURL)
+            let store = try GeoDatabaseStore(
+                directory: geoURL, seed: settings.geoSeedPath.map { URL(fileURLWithPath: $0) }, clock: clock, fileSystem: fileSystem)
             let provider = GeoDatabaseProvider(store: store)
             geoStore = store
             geoProvider = provider
             await hub.setGeoProvider(provider.hasDatabase ? provider : nil)
             if settings.geoUpdatesEnabled ?? false {
                 let updater = GeoDatabaseUpdater(
-                    store: store, downloader: environment.geoDownloader ?? URLSessionGeoDownloader(), clock: environment.clock,
-                    policy: environment.geoPolicy ?? GeoUpdatePolicy())
+                    store: store, downloader: environment.geoDownloader ?? HTTPGeoDownloader(transport: environment.transport, fileSystem: fileSystem),
+                    clock: clock, policy: environment.geoPolicy ?? GeoUpdatePolicy())
                 let made = GeoUpdateScheduler(
-                    updater: updater, provider: provider, clock: environment.clock, timer: environment.geoTimer, startDelay: environment.geoStartDelay ?? 120,
+                    updater: updater, provider: provider, clock: clock, startDelay: environment.geoStartDelay ?? 120,
                     checkInterval: environment.geoCheckInterval ?? 6 * 3600)
                 await made.setInstalledHandler { await hub.setGeoProvider(provider) }
                 geoScheduler = made
@@ -289,8 +320,8 @@ public actor DaemonRuntime {
         return DaemonRuntime(
             settings: settings, coordinator: coordinator, history: history, historyKey: key, configuration: configuration, traffic: hub,
             subscriptions: scheduler, updater: updater, manager: manager, changes: changes, discovery: discovery, environment: environment,
-            checkpointWriter: checkpointWriter, lifecycle: lifecycle,
-            dnsTelemetry: dnsTelemetry, geo: geoProvider, geoStore: geoStore, geoUpdates: geoScheduler)
+            checkpointWriter: checkpointWriter, lifecycle: lifecycle, dnsTelemetry: dnsTelemetry, geo: geoProvider, geoStore: geoStore,
+            geoUpdates: geoScheduler, boundary: boundary, identity: identity, flowResolver: flowResolver)
     }
     /// Host-selected profile is the starting point; the agent can switch it at run time with `setActiveProfile`.
     /// Service flows do not yet carry profile IDs, so this projection admits only selected rules.
@@ -310,11 +341,14 @@ public actor DaemonRuntime {
         let agentSource = override?.agent ?? NSXPCListener(machServiceName: settings.agentMachService)
         let providerPin = try override?.providerPin ?? .developer(team: settings.providerTeam, bundleIdentifier: settings.providerBundleIdentifier)
         let agentPin = try override?.agentPin ?? .developer(team: settings.agentTeam, bundleIdentifiers: settings.agentBundleIdentifiers)
+        let clock = environment.clock
         let provider = AuthenticatedProviderListener(
-            listener: providerSource, pin: providerPin, coordinator: coordinator, history: history, traffic: traffic, verifier: configuration.filterVerifier,
-            dnsTelemetry: dnsTelemetry,
+            listener: providerSource, pin: providerPin, coordinator: coordinator, history: history, flowResolver: flowResolver,
+            dns: DNSAttributionService.makeDefault(identity: identity, clock: clock), traffic: traffic, verifier: configuration.filterVerifier,
+            dnsTelemetry: dnsTelemetry, processResolver: AuditDNSProcessResolver(identity: identity, clock: clock),
             proxySettings: { [configuration] in await configuration.dnsProxySettings() },
-            dnsBlockingEnabled: { [configuration] in await configuration.enforcedSettings().dnsBlocking })
+            dnsBlockingEnabled: { [configuration] in await configuration.enforcedSettings().dnsBlocking },
+            queryIdentity: TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: clock))
         let agent = AuthenticatedAgentListener(
             listener: agentSource, pin: agentPin, coordinator: coordinator, history: history, configuration: configuration, traffic: traffic,
             configurationWriters: settings.configurationWriterUserIDs.map(Set.init), subscriptions: subscriptionManager, changes: changes,
@@ -334,10 +368,10 @@ public actor DaemonRuntime {
             lifecycleListener = listener
             listener.activate()
         }
-        let interval = UInt64(settings.historySaveIntervalSeconds) * 1_000_000_000
+        let interval = TimeInterval(settings.historySaveIntervalSeconds)
         maintenance = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: interval) } catch { return }
+                do { try await clock.sleep(for: interval) } catch { return }
                 guard !Task.isCancelled, let self else { return }
                 do { try await self.flushHistory() } catch {
                     FileHandle.standardError.write(Data("OpenConnection: encrypted history checkpoint failed; archive was not replaced.\n".utf8))
@@ -349,7 +383,7 @@ public actor DaemonRuntime {
         let hub = traffic
         let prompts = coordinator
         let tick = ServiceTicker.expiry(
-            of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock, timer: environment.timer,
+            of: coordinator, interval: settings.resolvedExpiryInterval, clock: clock,
             also: { _ in
                 await hub.settle()
                 await prompts.refreshProcessLiveness()
@@ -375,7 +409,7 @@ public actor DaemonRuntime {
     }
     private func writeHistoryCheckpoint() async throws {
         let url = URL(fileURLWithPath: settings.historyPath)
-        try LocalStorageBoundary.validateFile(url, required: false)
+        try boundary.validateFile(url, required: false)
         try await checkpointWriter.save(history: history, to: url, using: historyKey)
     }
     /// Concurrent callers join one shutdown; no final archive may precede listener/I/O drains.

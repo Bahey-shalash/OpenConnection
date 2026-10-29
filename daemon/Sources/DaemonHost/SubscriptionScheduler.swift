@@ -1,13 +1,16 @@
+import Clocks
 import Foundation
 import PolicyCore
-import PolicyService
 import SubscriptionUpdater
+import PolicyService
+import PolicyWire
 
 /// Runs `SubscriptionUpdater` on its own `nextWake` schedule and applies the results to the live policy through
 /// `ConfigurationService`, so every applied update is validated, saved in the encrypted store and given to the
 /// policy coordinator like any other configuration change. Original design.
 ///
-/// - Time comes from an injected clock and `ServiceTimer`; tests drive both and use a stub fetcher, so no network.
+/// - Time comes from the injected clock: the schedule is wall time (a list is due at a date), so the loop sleeps with
+///   `sleep(until:)`, which notices a wall-clock step. Tests drive a `ManualClock` and use a stub fetcher, so no network.
 /// - The updater works on a copy of the saved policy, and its network wait does not hold the configuration. The
 ///   result is applied with `replaceGroupRules`, which touches only that subscription's group on the latest
 ///   revision. Edits made while the download was running are therefore not lost. A rule the user disabled stays
@@ -29,8 +32,7 @@ public actor SubscriptionScheduler {
     private let updater: SubscriptionUpdater
     private let store: SubscriptionStore
     private let configuration: ConfigurationService
-    private let clock: ServiceClock
-    private let timer: any ServiceTimer
+    private let clock: any WallClock
     private let maximumIdle: TimeInterval
     private let minimumGap: TimeInterval
     private var loop: Task<Void, Never>?
@@ -45,14 +47,13 @@ public actor SubscriptionScheduler {
     public private(set) var passes = 0
 
     public init(
-        updater: SubscriptionUpdater, store: SubscriptionStore, configuration: ConfigurationService, clock: @escaping ServiceClock = { Date() },
-        timer: (any ServiceTimer)? = nil, maximumIdle: TimeInterval = 3600, minimumGap: TimeInterval = 5
+        updater: SubscriptionUpdater, store: SubscriptionStore, configuration: ConfigurationService, clock: any WallClock,
+        maximumIdle: TimeInterval = 3600, minimumGap: TimeInterval = 5
     ) {
         self.updater = updater
         self.store = store
         self.configuration = configuration
         self.clock = clock
-        self.timer = timer ?? SystemServiceTimer(clock: clock)
         self.maximumIdle = max(maximumIdle, 1)
         self.minimumGap = max(minimumGap, 0)
     }
@@ -78,15 +79,15 @@ public actor SubscriptionScheduler {
 
     private func runLoop() async {
         while !Task.isCancelled {
-            let now = clock()
+            let now = clock.now()
             var target = now.addingTimeInterval(maximumIdle)
             if let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
             if !unapplied.isEmpty { target = min(target, now.addingTimeInterval(minimumGap > 0 ? minimumGap : 1)) }
             target = max(target, lastPass.addingTimeInterval(minimumGap))
             if target > now, !pokeRequested {
-                let timer = timer
+                let clock = clock
                 let deadline = target
-                let task = Task<Void, Never> { _ = try? await timer.sleep(until: deadline) }
+                let task = Task<Void, Never> { _ = try? await clock.sleep(until: deadline) }
                 sleeper = task
                 // Not a child task: when stop() ran before it existed, cancel it here or stop() waits out the whole delay.
                 if Task.isCancelled { task.cancel() }
@@ -102,7 +103,7 @@ public actor SubscriptionScheduler {
     /// One pass: retries unapplied results, then updates every due subscription. Public for tests and "update now".
     @discardableResult
     public func runDue() async -> [Run] {
-        lastPass = clock()
+        lastPass = clock.now()
         passes += 1
         var runs: [Run] = []
         for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
@@ -193,7 +194,7 @@ public actor SubscriptionScheduler {
     }
 
     private static func differ(_ a: [Rule], _ b: [Rule]) -> Bool {
-        func canonical(_ rules: [Rule]) -> [Data] { rules.sorted { $0.id < $1.id }.compactMap { try? ConfigurationWire.encoder.encode($0) } }
+        func canonical(_ rules: [Rule]) -> [Data] { rules.sorted { $0.id < $1.id }.compactMap { try? WireCoding.encoder.encode($0) } }
         return canonical(a) != canonical(b)
     }
 }

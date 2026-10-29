@@ -4,25 +4,37 @@ let package = Package(
     name: "OpenConnectionDaemon", platforms: [.macOS(.v15)],
     products: [.library(name: "DaemonHost", targets: ["DaemonHost"]), .executable(name: "openconnection-daemon", targets: ["OpenConnectionDaemon"])],
     dependencies: [
-        .package(path: "../clone"), .package(path: "../service"), .package(path: "../monitor"), .package(path: "../subscriptions"),
-        .package(path: "../identity"), .package(path: "../geo")
+        .package(path: "../clone"), .package(path: "../wire"), .package(path: "../service"), .package(path: "../monitor"), .package(path: "../subscriptions"),
+        .package(path: "../identity"), .package(path: "../geo"), .package(path: "../ports")
     ],
     targets: [
         .target(
             name: "DaemonHost",
             dependencies: [
-                .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyService", package: "service"),
-                .product(name: "ConnectionHistory", package: "monitor"), .product(name: "TrafficStats", package: "monitor"),
-                .product(name: "SubscriptionUpdater", package: "subscriptions"), .product(name: "GeoLookup", package: "geo")
+                .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyWire", package: "wire"),
+                .product(name: "PolicyService", package: "service"), .product(name: "ConnectionHistory", package: "monitor"),
+                .product(name: "TrafficStats", package: "monitor"), .product(name: "SubscriptionUpdater", package: "subscriptions"),
+                .product(name: "GeoLookup", package: "geo"), .product(name: "ProcessIdentityBoundary", package: "identity"),
+                .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
+                .product(name: "HTTPTransport", package: "ports")
             ],
             linkerSettings: [.linkedFramework("Security"), .linkedFramework("LocalAuthentication"), .linkedFramework("Network"), .linkedFramework("CoreWLAN")]),
-        .executableTarget(name: "OpenConnectionDaemon", dependencies: ["DaemonHost"]),
+        // The composition root: the one place that builds the live clock, file system, HTTP transport and code-signing adapter.
+        .executableTarget(
+            name: "OpenConnectionDaemon",
+            dependencies: [
+                "DaemonHost", .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
+                .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports")
+            ]),
         .testTarget(
             name: "DaemonHostTests",
             dependencies: [
-                "DaemonHost", .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyService", package: "service"),
+                "DaemonHost", .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyWire", package: "wire"),
+                .product(name: "PolicyService", package: "service"),
                 .product(name: "ConnectionHistory", package: "monitor"), .product(name: "TrafficStats", package: "monitor"),
                 .product(name: "SubscriptionUpdater", package: "subscriptions"), .product(name: "GeoLookup", package: "geo"),
-                .product(name: "ProcessIdentityBoundary", package: "identity")
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
+                .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),
+                .product(name: "PortsTestSupport", package: "ports")
             ])
     ])

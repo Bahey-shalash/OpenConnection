@@ -1,7 +1,8 @@
 import Foundation
 import PolicyCore
-import PolicyService
 import SubscriptionUpdater
+import PolicyService
+import PolicyWire
 
 /// The host side of the subscription RPCs (`AgentRPC.subscriptions` and friends). Wraps `SubscriptionUpdater` for the
 /// list and the bookkeeping, and `SubscriptionScheduler` for the schedule and for "update now", and announces every
@@ -81,20 +82,20 @@ public actor SubscriptionManager: SubscriptionManaging {
     public func update(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
         guard try store.load().contains(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let run = await scheduler.updateNow(id: id, force: force)
-        let outcome: String
+        let outcome: SubscriptionUpdateOutcome
         let detail: String?
         switch run.outcome {
         case .updated(let count):
-            outcome = "updated"
+            outcome = .updated
             detail = "\(count) rules"
         case .notModified:
-            outcome = "notModified"
+            outcome = .notModified
             detail = nil
         case .failed(let message):
-            outcome = "failed"
+            outcome = .failed
             detail = message
         case .skipped:
-            outcome = "skipped"
+            outcome = .skipped
             detail = nil
         }
         return SubscriptionUpdateResult(
