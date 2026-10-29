@@ -386,6 +386,29 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   fails in preflight before anything is built, and a checkpoint racing `stop` is either awaited or refused. 21 tests
   added. Open: the unapplied-retry back-off (CC-DMN-06 b, a behaviour change), SRP-DMN-03's file splits, `KeyToken`,
   and `SubscriptionManager` (SRP-DMN-05).
+- **platform and platform-es** (item 3). `FilterDataProvider` (466-line file to 196) is the NetworkExtension adapter over
+  a generic `FlowDecisionTable` (held flows, the 256 cap, backstops, late answers) and a `BridgeConnection` (reconnect
+  back-off 2 to 30 s); `FailMode`, `CapturedFlow`, `DecisionBridge` and `ClockTimer` have their own files. The pure DNS
+  logic is the new `DNSProxyCore` module without NetworkExtension, which the app and the filter link (the app no longer
+  compiles two of its files by path); the old 547-line core and 404-line telemetry files are one file per concept,
+  `DNSProxyComposition` builds the proxy graph, and the six XPC clients share one channel and one `ReplyGate`.
+  `DNSProxyCore` and `EndpointSecurityPlatform` build in Swift 6. `FilterPlatform` stays in Swift 5 mode with complete
+  concurrency checking and no warnings: Swift 6 mode hides the pre-macOS-15 `NEAppProxyUDPFlow` datagram calls the DNS
+  path uses, and replacing them changes the live DNS path. Its remaining `@unchecked Sendable` (XPC and NE holders, the
+  queue-confined provider and bridge) are in one `ReviewedSendables.swift` per package. The proxy keeps `DNSDomain`: over
+  10 million inputs it agrees with PolicyCore's `HostnameNormalizer` except for 9 names containing U+212A KELVIN SIGN,
+  which the proxy folds to `k` and PolicyCore refuses; the app writes only names PolicyCore accepts. 17 tests added, no
+  assertion changed. Open: `FilterPlatform` in Swift 6, a shared `PinnedXPCChannel` (DIP-PLAT-02),
+  `XPCDecisionBridge` (508 lines, one queue-confined class), `DNSQueryHandler.process` (117 code lines),
+  `FakeProcessLifecycleSource` in production (DIP-PLAT-04).
+
+  **VM check, 29 October 2026** (build `29888539`, items 1 to 3): the new filter extension activated and replaced the
+  old one without prompts. In Silent Deny a connection with no rule was denied and recorded; the DNS proxy answered
+  `www.apple.com`, `github.com` and `www.example.org` and answered the four built-in telemetry names with `0.0.0.0` and `::`
+  (`example.com` and `example.org` get NXDOMAIN from the host's own resolver, which the VM's resolver forwards to). With
+  the daemon killed, *allow* let a connection through in 27 ms and *deny* refused it at once; launchd restarted the
+  daemon, the filter reconnected and recorded the next connection, and it logged each fail mode it learned.
+  `restrictions` still reports the writer standing.
 
 ## Wave 6: the app
 
