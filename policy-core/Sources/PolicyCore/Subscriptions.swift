@@ -101,7 +101,7 @@ public enum RuleImporter {
             try VendorValueLimits.validateImported(incoming[index])
         }
         // Validate duplicate IDs and malformed input before merging, even when skipped as equivalent.
-        _ = try PolicyEngine(policy: Policy(rules: incoming, groups: policy.groups ?? []))
+        _ = try PolicyValidator.validate(Policy(rules: incoming, groups: policy.groups ?? []))
         if strategy == .replaceGroup { result.rules.removeAll { $0.groupID == groupID } }
         // Index the group's rules by equivalence key once. Removed rules leave a nil slot so later positions stay valid and order is kept.
         var slots: [Rule?] = result.rules
@@ -120,7 +120,7 @@ public enum RuleImporter {
             slots.append(rule)
         }
         result.rules = slots.compactMap { $0 }
-        _ = try PolicyEngine(policy: result)
+        _ = try PolicyValidator.validate(result)
         return result
     }
     private static func equivalenceKey(_ rule: Rule) throws -> Data {

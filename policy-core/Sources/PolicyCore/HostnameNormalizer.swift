@@ -51,6 +51,15 @@ public enum HostnameNormalizer {
         return joined.utf8.count <= maximumNameBytes + (rootDot ? 1 : 0) ? joined : nil
     }
 
+    /// The lowercase name of a hostname given only in ASCII (an international name must already be its punycode form), with spaces and tabs
+    /// around it and one trailing dot dropped, or nil when it is not one: no IDNA mapping is applied, so a name with another character is
+    /// refused instead of rewritten. For settings that take a name verbatim, such as the DNS proxy's domain exceptions (SRP-MDL-05).
+    public static func asciiName(_ input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespaces)
+        guard text.unicodeScalars.allSatisfy(\.isASCII) else { return nil }
+        return aceName(text, trailingDot: .stripOne)
+    }
+
     private static func encodeLabel(_ label: String) -> String? {
         guard !label.isEmpty else { return nil }
         let scalars = Array(label.unicodeScalars)

@@ -26,7 +26,7 @@ public struct LSRulesExportResult: Sendable {
 /// changing what it matches; otherwise it is omitted and reported. Presentation-only flags are dropped with a report entry.
 public enum LSRulesExporter {
     public static func export(_ policy: Policy, groupID: String, options: LSRulesExportOptions = LSRulesExportOptions()) throws -> LSRulesExportResult {
-        _ = try PolicyEngine(policy: policy)
+        _ = try PolicyValidator.validate(policy)
         guard let group = policy.groups?.first(where: { $0.id == groupID }) else { throw PolicyError.invalid("Unknown group \(groupID)") }
         var findings: [LSRulesFinding] = []
         var converted: [(rule: LSRulesRule, id: String)] = []

@@ -50,14 +50,33 @@ extension LifetimeKind {
     /// `untilLogin` and `once` are left out (see the file comment).
     public static let selectableKinds: [LifetimeKind] = [.forever, .untilProcessExit, .untilLogout, .untilRestart, .untilDate]
 
-    /// True for lifetimes that tie a rule to a running process, login session or boot and therefore need a token
-    /// (the engine rejects such a rule without one).
-    public var requiresToken: Bool {
+    /// What a token-bound lifetime is tied to, or nil for a lifetime with no token. The one table of which lifetimes carry a token:
+    /// the engine, the daemon sweep, the validator and the editors read it (OCP-CORE-03).
+    public var tokenBinding: LifetimeTokenBinding? {
         switch self {
-        case .untilProcessExit, .untilLogout, .untilRestart, .untilLogin: true
-        case .forever, .once, .untilDate: false
+        case .untilProcessExit: .processInstance
+        case .untilLogout, .untilLogin: .loginSession
+        case .untilRestart: .boot
+        case .forever, .once, .untilDate: nil
         }
     }
+
+    /// True for lifetimes that tie a rule to a running process, login session or boot and therefore need a token
+    /// (the engine rejects such a rule without one).
+    public var requiresToken: Bool { tokenBinding != nil }
+}
+
+/// The running thing a token-bound lifetime names. A flow carries the matching fact, and the lifetime is live while the two are equal.
+public enum LifetimeTokenBinding: Sendable { case processInstance, loginSession, boot }
+
+extension Lifetime {
+    /// Whether the deadline of a date lifetime has passed at `now`. A rule is live until its deadline is earlier than `now`, so it is
+    /// still live when they are equal (High confidence, row 19). False for every other lifetime and for a date lifetime without a date.
+    /// The engine, the daemon sweep and the app's expiry texts and removal all decide expiry here.
+    public func hasExpired(at now: Date) -> Bool { kind == .untilDate && (deadline.map { $0 < now } ?? false) }
+
+    /// Whether the rule ends by itself: any lifetime other than Forever.
+    public var isTemporary: Bool { kind != .forever }
 }
 
 /// The vendor's six preset durations in seconds (Agent static dictionary at `n/a`, main `n/a`).

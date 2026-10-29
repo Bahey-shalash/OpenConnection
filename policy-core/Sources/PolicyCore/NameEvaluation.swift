@@ -1,0 +1,99 @@
+import Foundation
+
+/// The filter's result for one of a flow's names (rows 3 to 9 and 12): the applicable candidates, the rules the ranking credits, the
+/// failed-trust alternates, and whether the result is unresolved. `PolicyEngine` combines one of these per name.
+struct NameEvaluation {
+    var name: String?
+    var kind: EvaluationKind
+    var outcomes: [Rule]
+    var limitations: [String]
+    var alternates: [Rule]
+    var candidateIDs: [String]
+
+    private enum TrustStatus { case notRequired, trusted, failed, unknown }
+
+    init(_ flow: Flow, name: String?, rules: [Rule], matcher: RuleMatcher, ranking: CandidateRanking, lifetime: LifetimeFacts) throws {
+        var ordinary: [Rule] = []
+        var blocklist: [Rule] = []
+        var failedTrust: [Rule] = []
+        // Allow rules handle a required trusted signature separately (row 6); other actions keep the clone's conjunction.
+        for rule in rules
+        where matcher.isEnabled(rule, for: flow, lifetime: lifetime) && matcher.identityMatches(rule, flow, ignoringTrust: rule.action == .allow)
+            && matcher.destinationMatches(rule, flow, name: name)
+        {
+            if matcher.isBlocklistEntry(rule) {
+                blocklist.append(rule)
+            } else if rule.action == .allow && Self.trustStatus(rule, flow) == .failed {
+                failedTrust.append(rule)  // row 6: non-matching, kept as alternate
+            } else {
+                ordinary.append(rule)
+            }
+        }
+        let positions = matcher.compiled.positions
+        func strength(_ rule: Rule) -> CandidateRanking.HitStrength {
+            CandidateRanking.HitStrength(rule.destination?.kind, suffixLength: name.map { Self.suffixLength(rule, name: $0, matcher) } ?? 0)
+        }
+        let credit = try CandidateRanking.credit(
+            ordinary: ordinary, blocklist: blocklist, position: { positions[$0.id] ?? .max }, strength: strength,
+            outranks: ranking.outranksForCertain, replaces: { try ranking.blocklistHitReplaces($0, hitKind: $1.destination?.kind) })
+        self.name = name
+        outcomes = credit.outcomes
+        candidateIDs = (ordinary + blocklist).map(\.id)
+        alternates = Self.alternates(failedTrust, winners: credit.winners, ranking: ranking)
+        (kind, limitations) = Self.classify(credit, flow)
+    }
+
+    /// Row 9: the longest of the rule's enabled domain values that `name` equals or lies below.
+    private static func suffixLength(_ rule: Rule, name: String, _ matcher: RuleMatcher) -> Int {
+        matcher.destinationNames(rule).filter { name == $0 || name.hasSuffix("." + $0) }.map(\.count).max() ?? 0
+    }
+
+    private static func trustStatus(_ rule: Rule, _ flow: Flow) -> TrustStatus {
+        var required = false
+        var unknown = false
+        for (pattern, identity) in [(rule.process, flow.process as ProcessIdentity?), (rule.helper, flow.helper)] where pattern?.requireTrustedSignature == true
+        {
+            required = true
+            switch identity?.signatureTrusted {
+            case false?: return .failed
+            case nil: unknown = true
+            case true?: break
+            }
+        }
+        return !required ? .notRequired : (unknown ? .unknown : .trusted)
+    }
+
+    /// Alternates (row 6, Medium): failed-trust allows that would have outranked every winner, best two.
+    private static func alternates(_ failedTrust: [Rule], winners: [Rule], ranking: CandidateRanking) -> [Rule] {
+        guard !failedTrust.isEmpty else { return [] }
+        let live = failedTrust.filter { failed in !winners.contains { (try? ranking.outranksForCertain($0, failed)) == true } }
+        func dominators(_ rule: Rule) -> Int { live.filter { $0.id != rule.id && (try? ranking.outranksForCertain($0, rule)) == true }.count }
+        return Array(live.sorted { (dominators($0), $0.id) < (dominators($1), $1.id) }.prefix(2))
+    }
+
+    /// The result kind of the credited outcomes, and why it is unresolved when it is.
+    private static func classify(_ credit: CandidateRanking.Credit<Rule>, _ flow: Flow) -> (EvaluationKind, [String]) {
+        let outcomes = credit.outcomes
+        guard let first = outcomes.first else { return (.noMatch, []) }
+        let unknownTrust = outcomes.contains { rule in
+            (rule.process?.requireTrustedSignature == true && flow.process.signatureTrusted == nil)
+                || (rule.helper?.requireTrustedSignature == true && flow.helper?.signatureTrusted == nil)
+        }
+        let actions = Set(outcomes.map { $0.action.rawValue })
+        let tiedOnce = outcomes.count > 1 && outcomes.contains { $0.lifetime?.kind == .once }
+        var limitations: [String] = []
+        if unknownTrust { limitations.append("Trusted-signature information is missing; an allow requirement cannot be treated as satisfied") }
+        if actions.count > 1 {
+            limitations.append("Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established")
+        }
+        if tiedOnce { limitations.append("A tied once-rule cannot be consumed without a unique selected rule") }
+        if credit.winners.contains(where: {
+            ($0.process != nil && ExecutableIdentifyingProperty.rank($0.process) == nil)
+                || ($0.helper != nil && ExecutableIdentifyingProperty.rank($0.helper) == nil)
+        }) {
+            limitations.append("Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained")
+        }
+        if unknownTrust || actions.count > 1 || tiedOnce { return (.unresolved, limitations) }
+        return (first.action == .allow ? .allow : (first.action == .deny ? .deny : .ask), limitations)
+    }
+}

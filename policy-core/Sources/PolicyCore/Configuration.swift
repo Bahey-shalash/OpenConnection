@@ -57,7 +57,7 @@ public struct Configuration: Codable, Sendable {
     }
 
     public func validate() throws {
-        _ = try PolicyEngine(policy: policy)
+        _ = try PolicyValidator.validate(policy)
         guard Set(profiles.map(\.id)).count == profiles.count else { throw PolicyError.invalid("Duplicate profile ID") }
         for profile in profiles {
             guard !profile.id.isEmpty, !profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -97,7 +97,7 @@ public struct Configuration: Codable, Sendable {
             // Groups switched off for this profile (`RuleGroup.disabledInProfiles`) do not apply while it is active.
             result.groups = result.groups?.map { group in
                 var g = group
-                if g.disabledInProfiles?.contains(id) == true { g.enabled = false }
+                if g.isDisabled(inProfile: id) { g.enabled = false }
                 return g
             }
         }

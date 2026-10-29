@@ -130,7 +130,7 @@ struct LSBackupImporter {
         // A blocklist group whose members are not plain global denies cannot stay a blocklist in the recovered model.
         for index in groups.indices where groups[index].isBlocklist {
             let members = rules.filter { $0.groupID == groups[index].id }
-            if (try? PolicyEngine(policy: Policy(rules: members, groups: [groups[index]]))) == nil {
+            if (try? PolicyValidator.validate(Policy(rules: members, groups: [groups[index]]))) == nil {
                 groups[index].isBlocklist = false
                 findings.add(
                     .lossy, path: "groups[\"\(groups[index].id)\"]", key: "isBlocklist", scope: "blocklist.downgrade",
@@ -525,7 +525,7 @@ struct LSBackupImporter {
         var kept: [Rule] = []
         for rule in configuration.policy.rules {
             do {
-                _ = try PolicyEngine(policy: Policy(rules: [rule], groups: groups))
+                _ = try PolicyValidator.validate(Policy(rules: [rule], groups: groups))
                 if let id = rule.profileID, !profiles.contains(id) { throw PolicyError.invalid("Unknown profile") }
                 kept.append(rule)
             } catch {

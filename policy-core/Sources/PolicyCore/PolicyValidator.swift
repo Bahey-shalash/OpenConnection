@@ -1,0 +1,209 @@
+import Foundation
+
+public enum PolicyError: Error, CustomStringConvertible {
+    case invalid(String)
+    public var description: String {
+        switch self {
+        case .invalid(let message): message
+        }
+    }
+}
+
+/// A policy that passed `PolicyValidator`, with the indexes the matcher and the ranking read, built once (SRP-CORE-03).
+/// `PolicyEngine` and `DNSBlockMatcher` are built from one, so both judge the same validated rules the same way.
+public struct CompiledPolicy: Sendable {
+    public private(set) var policy: Policy
+    public let options: PolicyEngine.Options
+    struct DisabledEntries: Sendable {
+        var domains: Set<String>
+        var hosts: Set<String>
+        var ranges: Set<String>
+    }
+    let groups: [String: RuleGroup]
+    /// Each rule's index in the rule list: the order that credits a tie (T1c). Removing rules keeps the relative order.
+    let positions: [String: Int]
+    /// Parsed address sets of list-valued IP destinations, keyed by rule ID.
+    let addressSets: [String: IPAddressSet]
+    /// Lowercase ACE host and domain values per rule ID.
+    let aceValues: [String: [String]]
+    let disabledEntries: [String: DisabledEntries]
+    /// Address rules of a blocklist group that has some of their values switched off (row 9, BUG-CORE-09): the remaining values as a set,
+    /// or nil when every value is off. A value is off when its addresses lie inside one disabled range, however either is written.
+    let enabledAddressValues: [String: IPAddressSet?]
+    /// The built-in local-network set and the policy's additional ranges.
+    let localNetwork: LocalNetwork
+    let additionalBroadcast: IPAddressSet?
+
+    /// Drops the rules lifetime events delete (row 19). The indexes of the dropped rules are no longer read.
+    mutating func removeRules(where doomed: (Rule) -> Bool) { policy.rules.removeAll(where: doomed) }
+}
+
+/// The rules a policy must keep before any flow is judged against it. Importers, subscriptions and the configuration call it
+/// directly; `PolicyEngine(policy:)` and `DNSBlockMatcher(policy:)` call it on the way in, so they throw what it throws.
+public enum PolicyValidator {
+    private struct Indexes {
+        var addressSets: [String: IPAddressSet] = [:]
+        var aceValues: [String: [String]] = [:]
+    }
+
+    /// Checks every rule and group and builds the indexes. Errors name the first offending rule, shape checks before ranking checks.
+    public static func validate(_ policy: Policy, options: PolicyEngine.Options = PolicyEngine.Options()) throws -> CompiledPolicy {
+        guard Set(policy.rules.map(\.id)).count == policy.rules.count else { throw PolicyError.invalid("Duplicate rule ID") }
+        let groupList = policy.groups ?? []
+        guard Set(groupList.map(\.id)).count == groupList.count else { throw PolicyError.invalid("Duplicate group ID") }
+        let groups = Dictionary(uniqueKeysWithValues: groupList.map { ($0.id, $0) })
+        var indexes = Indexes()
+        for rule in policy.rules { try validateShape(rule, groups: groups, options: options, into: &indexes) }
+        for rule in policy.rules {
+            guard Int32(exactly: rule.priority ?? 0) != nil else { throw PolicyError.invalid("Priority outside recovered Int32 domain for \(rule.id)") }
+            try validateProtocol(rule)
+            if rule.groupID.flatMap({ groups[$0]?.isBlocklist }) == true { try validateBlocklistEntry(rule) }
+        }
+        let disabled = try disabledEntries(groupList, options: options)
+        return CompiledPolicy(
+            policy: policy, options: options, groups: groups,
+            positions: Dictionary(policy.rules.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            addressSets: indexes.addressSets, aceValues: indexes.aceValues, disabledEntries: disabled,
+            enabledAddressValues: enabledAddressValues(policy.rules, disabled: disabled),
+            localNetwork: LocalNetwork(additional: try addressSet(policy.localNetworkAddresses, "local-network")),
+            additionalBroadcast: try addressSet(policy.broadcastAddresses, "broadcast"))
+    }
+
+    /// Whether `destination` is one a rule may have: the check `validate` makes of a rule's destination, for an editor that asks before a
+    /// rule exists. A list is one endpoint, so it is checked as a whole.
+    public static func isValid(_ destination: Destination) -> Bool {
+        var indexes = Indexes()
+        let probe = Rule(id: "destination", action: .allow, destination: destination)
+        return (try? validateDestination(destination, of: probe, options: PolicyEngine.Options(), into: &indexes)) != nil
+    }
+
+    /// Identity, group, ports, destination, executable patterns and lifetime of one rule.
+    private static func validateShape(_ rule: Rule, groups: [String: RuleGroup], options: PolicyEngine.Options, into indexes: inout Indexes) throws {
+        guard !rule.id.isEmpty else { throw PolicyError.invalid("Empty rule ID") }
+        if let group = rule.groupID, groups[group] == nil { throw PolicyError.invalid("Unknown group for \(rule.id)") }
+        if let ports = rule.ports, ports.isEmpty || ports.contains(where: { $0.lower > $0.upper }) {
+            throw PolicyError.invalid("Invalid port range for \(rule.id)")
+        }
+        if let destination = rule.destination { try validateDestination(destination, of: rule, options: options, into: &indexes) }
+        for pattern in [rule.process, rule.helper].compactMap({ $0 }) {
+            let values = [pattern.path, pattern.codeIdentifier, pattern.teamIdentifier].compactMap { $0 }
+            if let property = pattern.identifyingProperty {
+                guard ExecutableIdentifyingProperty.valid(property), values.allSatisfy({ !$0.isEmpty }) else {
+                    throw PolicyError.invalid("Invalid executable identifying property for \(rule.id)")
+                }
+            } else {
+                guard values.allSatisfy({ !$0.isEmpty }), !values.isEmpty || pattern.requireTrustedSignature == true else {
+                    throw PolicyError.invalid("Empty executable pattern for \(rule.id)")
+                }
+            }
+        }
+        if let lifetime = rule.lifetime {
+            if lifetime.kind == .untilDate && lifetime.deadline == nil { throw PolicyError.invalid("Missing expiry for \(rule.id)") }
+            if lifetime.kind.requiresToken && lifetime.token == nil {
+                throw PolicyError.invalid("Missing lifetime token for \(rule.id)")
+            }
+        }
+    }
+
+    private static func validateDestination(_ destination: Destination, of rule: Rule, options: PolicyEngine.Options, into indexes: inout Indexes) throws {
+        switch destination.kind {
+        case .ip:
+            if let values = destination.values {
+                guard destination.value == nil, let set = try? IPAddressSet(values) else { throw PolicyError.invalid("Invalid IP address list for \(rule.id)") }
+                indexes.addressSets[rule.id] = set
+            } else {
+                guard let value = destination.value, IPAddress(value) != nil else { throw PolicyError.invalid("Invalid IP for \(rule.id)") }
+            }
+        case .cidr:
+            guard destination.values == nil, let value = destination.value, let address = value.split(separator: "/").first,
+                let ip = IPAddress(String(address)), ip.belongs(to: value)
+            else { throw PolicyError.invalid("Invalid CIDR for \(rule.id)") }
+        case .host, .domain:
+            let names = destination.allValues
+            let ace = names.compactMap { HostnameNormalizer.aceName($0, trailingDot: options.trailingDot) }
+            guard destination.value == nil || destination.values == nil, !names.isEmpty, ace.count == names.count else {
+                throw PolicyError.invalid("Invalid hostname for \(rule.id)")
+            }
+            indexes.aceValues[rule.id] = ace
+        default: break
+        }
+    }
+
+    /// `transport` may be nil, a named transport, or `.other` with an explicit raw IP protocol number.
+    /// A raw number is the transport's own number when both are given; 0 is the recovered "any protocol" value.
+    private static func validateProtocol(_ rule: Rule) throws {
+        if let number = rule.protocolNumber {
+            guard (1...255).contains(number) else { throw PolicyError.invalid("IP protocol number outside 1...255 for \(rule.id)") }
+            if let named = namedProtocolNumber(rule.transport), named != number {
+                throw PolicyError.invalid("Transport and IP protocol number disagree for \(rule.id)")
+            }
+            if rule.transport == .other, [1, 6, 17].contains(number) {
+                throw PolicyError.invalid("Use the named transport for protocol \(number) in \(rule.id)")
+            }
+        } else if rule.transport == .other {
+            throw PolicyError.invalid("Raw protocol number is required for other transport; unsupported by this rule schema")
+        }
+    }
+    static func namedProtocolNumber(_ transport: Transport?) -> UInt32? {
+        switch transport {
+        case .tcp: 6
+        case .udp: 17
+        case .icmp: 1
+        default: nil
+        }
+    }
+
+    /// Row 7: a blocklist entry is an unscoped deny of a host, domain or address, as the recovered blocklist tree represents it.
+    private static func validateBlocklistEntry(_ rule: Rule) throws {
+        guard rule.action == .deny, rule.presentation == nil, let kind = rule.destination?.kind, [.host, .domain, .ip, .cidr].contains(kind) else {
+            throw PolicyError.invalid("Blocklist entries require deny and a host, domain or IP destination")
+        }
+        guard (rule.priority ?? 0) == 0, rule.process == nil, rule.helper == nil,
+            rule.userID == nil, rule.direction == nil, rule.transport == nil, rule.protocolNumber == nil,
+            rule.ports == nil, rule.profileID == nil,
+            rule.lifetime == nil || rule.lifetime?.kind == .forever,
+            rule.hideFromMonitor != true, rule.notify != true, rule.playSound != true
+        else {
+            throw PolicyError.invalid("Scoped or priority-bearing blocklist entries are not represented by the recovered blocklist tree")
+        }
+    }
+
+    /// Row 9: the entries each blocklist group switches off, names as lowercase ACE and ranges as written.
+    private static func disabledEntries(_ groups: [RuleGroup], options: PolicyEngine.Options) throws -> [String: CompiledPolicy.DisabledEntries] {
+        func names(_ values: [String]?) -> Set<String> {
+            Set((values ?? []).map { HostnameNormalizer.aceName($0, trailingDot: options.trailingDot) ?? $0.lowercased() })
+        }
+        var disabled: [String: CompiledPolicy.DisabledEntries] = [:]
+        for group in groups where group.disabledDomains != nil || group.disabledHosts != nil || group.disabledIPRanges != nil {
+            guard group.isBlocklist else { throw PolicyError.invalid("Disabled blocklist entries on non-blocklist group \(group.id)") }
+            disabled[group.id] = CompiledPolicy.DisabledEntries(
+                domains: names(group.disabledDomains), hosts: names(group.disabledHosts),
+                ranges: Set((group.disabledIPRanges ?? []).map { $0.trimmingCharacters(in: .whitespaces) }))
+        }
+        return disabled
+    }
+
+    private static func enabledAddressValues(_ rules: [Rule], disabled: [String: CompiledPolicy.DisabledEntries]) -> [String: IPAddressSet?] {
+        var result: [String: IPAddressSet?] = [:]
+        for rule in rules {
+            guard let id = rule.groupID, let off = disabled[id], !off.ranges.isEmpty, let destination = rule.destination,
+                destination.kind == .ip || destination.kind == .cidr
+            else { continue }
+            let offSet = try? IPAddressSet(off.ranges.filter { (try? IPAddressSet([$0])) != nil }.sorted())
+            let values = destination.allValues
+            let enabled = values.filter { value in
+                if off.ranges.contains(value.trimmingCharacters(in: .whitespaces)) { return false }
+                guard let offSet, let set = try? IPAddressSet([value]) else { return true }
+                return !offSet.covers(set)
+            }
+            if enabled.count != values.count { result[rule.id] = enabled.isEmpty ? .some(nil) : .some(try? IPAddressSet(enabled)) }
+        }
+        return result
+    }
+
+    private static func addressSet(_ specifications: [String]?, _ what: String) throws -> IPAddressSet? {
+        guard let specifications, !specifications.isEmpty else { return nil }
+        guard let set = try? IPAddressSet(specifications) else { throw PolicyError.invalid("Invalid \(what) address list") }
+        return set
+    }
+}

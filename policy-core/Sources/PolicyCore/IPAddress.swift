@@ -36,6 +36,8 @@ struct IPAddress: Equatable {
         return true
     }
     var isMulticast: Bool { bytes.count == 4 ? (224...239).contains(bytes[0]) : bytes[0] == 255 }
+    /// 127.0.0.0/8 and ::1.
+    var isLoopback: Bool { bytes.count == 4 ? bytes[0] == 127 : bytes == [UInt8](repeating: 0, count: 15) + [1] }
     var isLimitedBroadcast: Bool { bytes == [255, 255, 255, 255] }
     /// Bonjour address set (parity spec row 15, High): 169.254.0.0/16 and fe80::/10.
     var isBonjourAddress: Bool {

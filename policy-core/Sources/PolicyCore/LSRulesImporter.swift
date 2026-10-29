@@ -95,7 +95,7 @@ public enum LSRulesImporter {
                 findings.append(LSRulesFinding(kind: .duplicate, path: path, message: "identical to \(first); the repeat was dropped"))
                 continue
             }
-            do { _ = try PolicyEngine(policy: Policy(rules: [rule], groups: [group])) } catch {
+            do { _ = try PolicyValidator.validate(Policy(rules: [rule], groups: [group])) } catch {
                 issues.append(LSRulesIssue(path: path, message: "PolicyCore rejects this rule: \(error)"))
                 continue
             }
@@ -103,7 +103,7 @@ public enum LSRulesImporter {
             rules.append(rule)
         }
         guard issues.isEmpty else { throw LSRulesError.invalid(issues) }
-        _ = try PolicyEngine(policy: Policy(rules: rules, groups: [group]))
+        _ = try PolicyValidator.validate(Policy(rules: rules, groups: [group]))
 
         let sourceCount = document.rules.count + document.deniedDomains.count + document.deniedHosts.count + document.deniedAddresses.count
         let report = LSRulesImportReport(
