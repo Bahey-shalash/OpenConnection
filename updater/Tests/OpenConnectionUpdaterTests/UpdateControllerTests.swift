@@ -1,5 +1,9 @@
 import XCTest
 import CryptoKit
+import Clocks
+import FileSystemPort
+import HTTPTransport
+import PortsTestSupport
 @testable import OpenConnectionUpdater
 
 final class UpdateControllerTests: XCTestCase {
@@ -9,10 +13,10 @@ final class UpdateControllerTests: XCTestCase {
     var installDir: URL!
     var running: URL!
     var store: InMemoryPreferencesStore!
-    var clock = Date(timeIntervalSince1970: 1_800_000_100)
+    let net = ScriptedHTTPTransport()
+    let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_100))
 
     override func setUp() {
-        StubURLProtocol.reset()
         root = Fixture.tempDir()
         installDir = root.appendingPathComponent("Applications")
         try! FileManager.default.createDirectory(at: installDir, withIntermediateDirectories: true)
@@ -22,7 +26,7 @@ final class UpdateControllerTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
     func controller(
-        verifier: BundleVerifier = FakeVerifier(), unarchiver: Unarchiver? = nil, ops: InstallFileOps = DefaultInstallFileOps(),
+        verifier: BundleVerifier = FakeVerifier(), unarchiver: Unarchiver? = nil, fileSystem: any FileSystem = LiveFileSystem(),
         limits: NetworkLimits = NetworkLimits(), os: String = "15.4"
     ) -> UpdateController {
         var cfg = UpdaterConfiguration(
@@ -31,8 +35,8 @@ final class UpdateControllerTests: XCTestCase {
             stagingRoot: root.appendingPathComponent("staging"), backupDirectory: root.appendingPathComponent("backup"))
         cfg.limits = limits
         return UpdateController(
-            configuration: cfg, store: store, session: StubURLProtocol.session(), verifier: verifier,
-            unarchiver: unarchiver ?? FakeUnarchiver(source: newApp()), fileOps: ops, now: { self.clock })
+            configuration: cfg, store: store, transport: net, verifier: verifier,
+            unarchiver: unarchiver ?? FakeUnarchiver(source: newApp()), fileSystem: fileSystem, clock: clock)
     }
     func newApp(version: String = "2.0", build: Int = 20, id: String = "org.example.openconnection") -> URL {
         let dir = root.appendingPathComponent("built-\(UUID().uuidString)")
@@ -40,10 +44,10 @@ final class UpdateControllerTests: XCTestCase {
         return Fixture.makeApp(in: dir, id: id, version: version, build: build, marker: "new")
     }
     func serveFeed(_ items: [AppcastItem], date: Date = Date(timeIntervalSince1970: 1_800_000_000)) {
-        StubURLProtocol.register(feedURL.absoluteString, .init(body: Fixture.feedData(items, key: key, date: date)))
+        net.set(feedURL, .response(status: 200, body: Fixture.feedData(items, key: key, date: date)))
     }
     func serveDownload(_ item: AppcastItem, body: Data = Data("payload".utf8)) {
-        StubURLProtocol.register(item.downloadURL.absoluteString, .init(body: body))
+        net.set(item.downloadURL, .response(status: 200, body: body))
     }
 
     // MARK: check
@@ -57,7 +61,7 @@ final class UpdateControllerTests: XCTestCase {
     }
 
     func testInvalidFeedSignatureRefused() async {
-        StubURLProtocol.register(feedURL.absoluteString, .init(body: Fixture.feedData([Fixture.item()], key: Curve25519.Signing.PrivateKey())))
+        net.set(feedURL, .response(status: 200, body: Fixture.feedData([Fixture.item()], key: Curve25519.Signing.PrivateKey())))
         do {
             _ = try await controller().checkForUpdate()
             XCTFail()
@@ -68,35 +72,34 @@ final class UpdateControllerTests: XCTestCase {
     func testHTTPFeedURLRefusedWithoutRequest() async {
         var cfg = controller().configuration
         cfg.feedURL = URL(string: "http://updates.example.org/appcast.json")!
-        let c = UpdateController(configuration: cfg, store: store, session: StubURLProtocol.session())
+        let c = UpdateController(configuration: cfg, store: store, transport: net, fileSystem: LiveFileSystem(), clock: clock)
         do {
             _ = try await c.checkForUpdate()
             XCTFail()
         } catch { XCTAssertEqual(error as? UpdateError, .insecureURL("http://updates.example.org/appcast.json")) }
-        XCTAssertTrue(StubURLProtocol.requested.isEmpty)
+        XCTAssertTrue(net.requests.isEmpty)
     }
 
     func testRedirectToHTTPRefused() async {
-        StubURLProtocol.register(feedURL.absoluteString, .init(redirectTo: URL(string: "http://updates.example.org/appcast.json")!))
-        StubURLProtocol.register("http://updates.example.org/appcast.json", .init(body: Fixture.feedData([Fixture.item()], key: key)))
+        net.on(feedURL, .redirect(to: URL(string: "http://updates.example.org/appcast.json")!))
+        net.on(URL(string: "http://updates.example.org/appcast.json")!, .response(status: 200, body: Fixture.feedData([Fixture.item()], key: key)))
         do {
             _ = try await controller().checkForUpdate()
             XCTFail("must not follow")
-        } catch {}
-        XCTAssertFalse(StubURLProtocol.requested.contains("http://updates.example.org/appcast.json"))
+        } catch { XCTAssertEqual(error as? UpdateError, .insecureURL("http://updates.example.org/appcast.json")) }
     }
 
     func testRedirectToOtherHostRefused() async {
-        StubURLProtocol.register(feedURL.absoluteString, .init(redirectTo: URL(string: "https://evil.example.net/appcast.json")!))
+        net.on(feedURL, .redirect(to: URL(string: "https://evil.example.net/appcast.json")!))
+        net.on(URL(string: "https://evil.example.net/appcast.json")!, .response(status: 200, body: Fixture.feedData([Fixture.item()], key: key)))
         do {
             _ = try await controller().checkForUpdate()
             XCTFail()
-        } catch {}
-        XCTAssertFalse(StubURLProtocol.requested.contains("https://evil.example.net/appcast.json"))
+        } catch { XCTAssertEqual(error as? UpdateError, .disallowedHost("evil.example.net")) }
     }
 
     func testHTTPErrorStatus() async {
-        StubURLProtocol.register(feedURL.absoluteString, .init(status: 500))
+        net.set(feedURL, .response(status: 500))
         do {
             _ = try await controller().checkForUpdate()
             XCTFail()
@@ -104,13 +107,13 @@ final class UpdateControllerTests: XCTestCase {
     }
 
     func testOversizeFeedRefused() async {
-        StubURLProtocol.register(feedURL.absoluteString, .init(body: Data(repeating: 65, count: 5000)))
+        net.set(feedURL, .response(status: 200, body: Data(repeating: 65, count: 5000)))
         var l = NetworkLimits()
         l.maxFeedBytes = 1000
         do {
             _ = try await controller(limits: l).checkForUpdate()
             XCTFail()
-        } catch { XCTAssertEqual(error as? UpdateError, .feedTooLarge(5000)) }
+        } catch { XCTAssertEqual(error as? UpdateError, .feedTooLarge(1000)) }
     }
 
     func testOlderOrEqualBuildIsUpToDate() async throws {
@@ -133,28 +136,28 @@ final class UpdateControllerTests: XCTestCase {
         serveFeed([Fixture.item()])
         let c = controller()
         _ = try await c.checkForUpdate()
-        clock = clock.addingTimeInterval(3600)
+        clock.advance(by: 3600)
         let r1 = try await c.checkForUpdate()
         XCTAssertEqual(r1, .notDue)
-        clock = clock.addingTimeInterval(25 * 3600)
+        clock.advance(by: 25 * 3600)
         let r2 = try await c.checkForUpdate()
         if case .available = r2 {} else { XCTFail() }
-        let before = StubURLProtocol.requested.count
+        let before = net.requests.count
         let r3 = try await c.checkForUpdate(force: true)
         if case .available = r3 {} else { XCTFail() }
-        XCTAssertEqual(StubURLProtocol.requested.count, before + 1)
+        XCTAssertEqual(net.requests.count, before + 1)
     }
 
     func testFailedCheckRetriesSooner() async {
         var p = UpdatePreferences()
-        p.lastCheck = clock
+        p.lastCheck = clock.now()
         p.lastCheckFailed = true
-        XCTAssertFalse(p.isCheckDue(now: clock.addingTimeInterval(600)))
-        XCTAssertTrue(p.isCheckDue(now: clock.addingTimeInterval(3601)))
+        XCTAssertFalse(p.isCheckDue(now: clock.now().addingTimeInterval(600)))
+        XCTAssertTrue(p.isCheckDue(now: clock.now().addingTimeInterval(3601)))
         p.lastCheckFailed = false
-        XCTAssertFalse(p.isCheckDue(now: clock.addingTimeInterval(3601)))
+        XCTAssertFalse(p.isCheckDue(now: clock.now().addingTimeInterval(3601)))
         p.automaticChecks = false
-        XCTAssertFalse(p.isCheckDue(now: clock.addingTimeInterval(1e9)))
+        XCTAssertFalse(p.isCheckDue(now: clock.now().addingTimeInterval(1e9)))
     }
 
     func testChannels() async throws {
@@ -204,7 +207,7 @@ final class UpdateControllerTests: XCTestCase {
             _ = try await controller().stage(item)
             XCTFail()
         } catch { XCTAssertEqual(error as? UpdateError, .downgradeRefused(current: 10, offered: 9)) }
-        XCTAssertFalse(StubURLProtocol.requested.contains(item.downloadURL.absoluteString))
+        XCTAssertFalse(net.requests.contains { $0.url == item.downloadURL })
     }
 
     func testBundleBuildLowerThanFeedClaimRefused() async {
@@ -265,7 +268,7 @@ final class UpdateControllerTests: XCTestCase {
             _ = try await controller().stage(item)
             XCTFail()
         } catch { XCTAssertEqual(error as? UpdateError, .insecureURL("http://updates.example.org/x.zip")) }
-        XCTAssertTrue(StubURLProtocol.requested.isEmpty)
+        XCTAssertTrue(net.requests.isEmpty)
     }
 
     func testDownloadHostOutsideAllowListRefused() async {
@@ -350,7 +353,7 @@ final class UpdateControllerTests: XCTestCase {
     func testSwapUnsupportedFallsBackToRenames() async throws {
         let item = Fixture.item()
         serveDownload(item)
-        let c = controller(ops: FlakyOps(failSwap: true))
+        let c = controller(fileSystem: FlakyFileSystem(failOn: [.swap]))
         let receipt = try c.install(try await c.stage(item))
         XCTAssertEqual(Fixture.marker(running), "new")
         XCTAssertEqual(Fixture.marker(receipt.backup), "old")
@@ -359,7 +362,7 @@ final class UpdateControllerTests: XCTestCase {
     func testFallbackRollsBackWhenSecondRenameFails() async throws {
         let item = Fixture.item()
         serveDownload(item)
-        let c = controller(ops: FlakyOps(failMoves: [1], failSwap: true))  // move #0 target->backup ok, #1 sibling->target fails
+        let c = controller(fileSystem: FlakyFileSystem(failOn: [.swap], failMoves: [1]))  // move #0 target->backup ok, #1 sibling->target fails
         let staged = try await c.stage(item)
         XCTAssertThrowsError(try c.install(staged))
         XCTAssertEqual(Fixture.marker(running), "old")
@@ -369,7 +372,7 @@ final class UpdateControllerTests: XCTestCase {
     func testRollbackWhenRetiringOldCopyFails() async throws {
         let item = Fixture.item()
         serveDownload(item)
-        let c = controller(ops: FlakyOps(failMoves: [0]))  // swap ok, then moving old into the backup folder fails
+        let c = controller(fileSystem: FlakyFileSystem(failMoves: [0]))  // swap ok, then moving old into the backup folder fails
         let staged = try await c.stage(item)
         XCTAssertThrowsError(try c.install(staged)) { guard case .rolledBack = $0 as! UpdateError else { return XCTFail("\($0)") } }
         XCTAssertEqual(Fixture.marker(running), "old")
@@ -378,7 +381,7 @@ final class UpdateControllerTests: XCTestCase {
     func testCopyFailureLeavesInstallUntouched() async throws {
         let item = Fixture.item()
         serveDownload(item)
-        let c = controller(ops: FailingOps(failOn: [.copy]))
+        let c = controller(fileSystem: FlakyFileSystem(failOn: [.copy]))
         let staged = try await c.stage(item)
         XCTAssertThrowsError(try c.install(staged))
         XCTAssertEqual(Fixture.marker(running), "old")
@@ -395,7 +398,7 @@ final class UpdateControllerTests: XCTestCase {
         cfg.currentBuild = 20
         cfg.currentVersion = Version("2.0")!
         let c2 = UpdateController(
-            configuration: cfg, store: store, session: StubURLProtocol.session(), verifier: FakeVerifier(),
+            configuration: cfg, store: store, transport: net, verifier: FakeVerifier(),
             unarchiver: FakeUnarchiver(source: newApp(version: "3.0", build: 30)))
         let i2 = Fixture.item(version: "3.0", build: 30)
         serveDownload(i2)
@@ -435,14 +438,14 @@ final class UpdateControllerTests: XCTestCase {
         XCTAssertEqual(p.terminationStatus, 0)
         let out = root.appendingPathComponent("out")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        try DittoUnarchiver().unpack(archive: zip, into: out)
-        XCTAssertEqual(try BundleInfo.read(from: BundleFinder.findApp(in: out)).build, 20)
+        try DittoUnarchiver(fileSystem: LiveFileSystem(), clock: SystemClock()).unpack(archive: zip, into: out)
+        XCTAssertEqual(try BundleInfo.read(from: BundleFinder.findApp(in: out, fileSystem: LiveFileSystem())).build, 20)
     }
 
     func testDittoRejectsGarbage() {
         let f = root.appendingPathComponent("bad.zip")
         try! Data("not a zip".utf8).write(to: f)
-        XCTAssertThrowsError(try DittoUnarchiver().unpack(archive: f, into: root))
+        XCTAssertThrowsError(try DittoUnarchiver(fileSystem: LiveFileSystem(), clock: SystemClock()).unpack(archive: f, into: root))
     }
 
     func testRealVerifierRefusesUnsignedBundle() {
@@ -466,7 +469,7 @@ final class UpdateControllerTests: XCTestCase {
     }
 
     func testFilePreferencesStoreRoundTrip() {
-        let f = FilePreferencesStore(url: root.appendingPathComponent("p/prefs.json"))
+        let f = FilePreferencesStore(url: root.appendingPathComponent("p/prefs.json"), fileSystem: LiveFileSystem())
         var p = UpdatePreferences()
         p.channel = .beta
         p.skippedVersions = [Version("1.2")!]

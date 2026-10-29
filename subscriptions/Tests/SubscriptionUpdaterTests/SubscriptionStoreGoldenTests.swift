@@ -1,4 +1,5 @@
 import CryptoKit
+import FileSystemPort
 import PolicyCore
 import XCTest
 
@@ -47,7 +48,7 @@ final class SubscriptionStoreGoldenTests: XCTestCase {
     /// Pins invariants.md D33: writing the fixed records produces the committed bytes, with the folder at 0700 and the file at 0600.
     func testWritingMatchesTheCommittedFile() throws {
         let directory = try scratchDirectory()
-        let store = try SubscriptionStore(directory: directory)
+        let store = try SubscriptionStore(directory: directory, fileSystem: LiveFileSystem())
         try store.mutate { $0 = records }
         let written = try Data(contentsOf: directory.appendingPathComponent(fileName))
         try GoldenFile.record(written, topic, fileName)
@@ -60,7 +61,7 @@ final class SubscriptionStoreGoldenTests: XCTestCase {
     func testCommittedFileLoads() throws {
         let directory = try scratchDirectory()
         try GoldenFile.read(topic, fileName).write(to: directory.appendingPathComponent(fileName))
-        let loaded = try SubscriptionStore(directory: directory).load()
+        let loaded = try SubscriptionStore(directory: directory, fileSystem: LiveFileSystem()).load()
         XCTAssertEqual(loaded, records)
         XCTAssertEqual(loaded[0].config.updateInterval, 604_800)
         XCTAssertTrue(loaded[0].config.updatesAutomatically)
@@ -100,13 +101,13 @@ final class SubscriptionStoreGoldenTests: XCTestCase {
         let directory = try scratchDirectory()
         let text = String(decoding: try GoldenFile.read(topic, fileName), as: UTF8.self).replacingOccurrences(of: "\"version\" : 1", with: "\"version\" : 2")
         try Data(text.utf8).write(to: directory.appendingPathComponent(fileName))
-        XCTAssertThrowsError(try SubscriptionStore(directory: directory).load())
+        XCTAssertThrowsError(try SubscriptionStore(directory: directory, fileSystem: LiveFileSystem()).load())
     }
 
     /// Pins invariants.md D34: last-good rules sit at `last-good/<SHA-256 hex of the subscription id>.json`, mode 0600.
     func testLastGoodFileNameAndMode() throws {
         let directory = try scratchDirectory()
-        let store = try SubscriptionStore(directory: directory)
+        let store = try SubscriptionStore(directory: directory, fileSystem: LiveFileSystem())
         var rule = Rule(id: "subscription-x", action: .deny, destination: Destination(.domain, "ads.example.com"))
         rule.groupID = "g1"
         try store.saveLastGood([rule], id: "list-weekly")

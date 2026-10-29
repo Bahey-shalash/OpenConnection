@@ -5,6 +5,8 @@ public enum UpdateError: Error, Equatable, CustomStringConvertible {
     case insecureURL(String)
     case disallowedHost(String)
     case httpStatus(Int)
+    /// The exchange failed below HTTP (timeout, redirect loop, connection). A cancelled one is a `CancellationError` instead.
+    case network(String)
     case feedTooLarge(Int)
     case malformedFeed(String)
     case invalidFeedSignature
@@ -30,6 +32,7 @@ public enum UpdateError: Error, Equatable, CustomStringConvertible {
         case .insecureURL(let u): return "refused non-HTTPS URL \(u)"
         case .disallowedHost(let h): return "host \(h) is not an allowed update host"
         case .httpStatus(let s): return "server answered HTTP \(s)"
+        case .network(let m): return "network error: \(m)"
         case .feedTooLarge(let n): return "feed larger than limit (\(n) bytes)"
         case .malformedFeed(let m): return "malformed feed: \(m)"
         case .invalidFeedSignature: return "feed signature is invalid"

@@ -1,4 +1,6 @@
 import XCTest
+import Clocks
+import FileSystemPort
 @testable import OpenConnectionUpdater
 
 /// BUG-UPD-05: the unpacker cannot hang on a full standard-error pipe, cannot run forever, and cannot fill the disk.
@@ -15,7 +17,8 @@ final class UnarchiveLimitsTests: XCTestCase {
 
     private func runShell(_ script: String, timeout: TimeInterval = 20, maximumBytes: Int64 = 1 << 30) throws {
         try DittoUnarchiver.run(
-            URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script, "sh", out.path], watching: out, timeout: timeout, maximumBytes: maximumBytes)
+            URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script, "sh", out.path], watching: out, timeout: timeout, maximumBytes: maximumBytes,
+            fileSystem: LiveFileSystem(), clock: SystemClock())
     }
 
     /// Pins BUG-UPD-05: a program that writes 300,000 bytes to standard error (more than a pipe holds) and fails is reported with its exit
@@ -59,10 +62,12 @@ final class UnarchiveLimitsTests: XCTestCase {
         p.waitUntilExit()
         XCTAssertEqual(p.terminationStatus, 0)
         XCTAssertLessThan(try Data(contentsOf: zip).count, 1_000_000, "the archive itself is small")
-        XCTAssertThrowsError(try DittoUnarchiver(maximumUnpackedBytes: 5_000_000).unpack(archive: zip, into: out)) { error in
+        let capped = DittoUnarchiver(maximumUnpackedBytes: 5_000_000, fileSystem: LiveFileSystem(), clock: SystemClock())
+        XCTAssertThrowsError(try capped.unpack(archive: zip, into: out)) { error in
             guard case UpdateError.unarchiveFailed(let reason) = error else { return XCTFail("\(error)") }
             XCTAssertTrue(reason.contains("unpacks to more than"), reason)
         }
-        XCTAssertNoThrow(try DittoUnarchiver().unpack(archive: zip, into: root.appendingPathComponent("out-default")))
+        let standard = DittoUnarchiver(fileSystem: LiveFileSystem(), clock: SystemClock())
+        XCTAssertNoThrow(try standard.unpack(archive: zip, into: root.appendingPathComponent("out-default")))
     }
 }

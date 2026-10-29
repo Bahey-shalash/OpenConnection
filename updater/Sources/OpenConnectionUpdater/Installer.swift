@@ -1,26 +1,5 @@
+import FileSystemPort
 import Foundation
-import Darwin
-
-/// File operations the installer needs. Injectable so tests can fail any step.
-public protocol InstallFileOps {
-    func copy(_ from: URL, to: URL) throws
-    /// Atomically exchanges two directories. Throws `ENOTSUP`-style error when unsupported.
-    func swap(_ a: URL, _ b: URL) throws
-    func move(_ from: URL, to: URL) throws
-    func remove(_ url: URL) throws
-}
-
-public struct DefaultInstallFileOps: InstallFileOps {
-    public init() {}
-    public func copy(_ from: URL, to: URL) throws { try FileManager.default.copyItem(at: from, to: to) }
-    public func move(_ from: URL, to: URL) throws { try FileManager.default.moveItem(at: from, to: to) }
-    public func remove(_ url: URL) throws { try FileManager.default.removeItem(at: url) }
-    public func swap(_ a: URL, _ b: URL) throws {
-        if renamex_np(a.path, b.path, UInt32(RENAME_SWAP)) != 0 {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-        }
-    }
-}
 
 public struct InstallReceipt: Equatable, Sendable {
     public let installed: BundleInfo
@@ -32,13 +11,13 @@ public struct InstallReceipt: Equatable, Sendable {
 /// post-install check, keep the previous version in `backupDirectory`, and roll back on any failure.
 public struct AtomicInstaller {
     public let backupDirectory: URL
-    public let ops: InstallFileOps
+    public let fileSystem: any FileSystem
     /// How many previous versions to keep (1 means only the one before the current).
     public let keep: Int
 
-    public init(backupDirectory: URL, ops: InstallFileOps = DefaultInstallFileOps(), keep: Int = 1) {
+    public init(backupDirectory: URL, fileSystem: any FileSystem, keep: Int = 1) {
         self.backupDirectory = backupDirectory
-        self.ops = ops
+        self.fileSystem = fileSystem
         self.keep = max(1, keep)
     }
 
@@ -49,37 +28,36 @@ public struct AtomicInstaller {
 
     /// - Parameter postInstallCheck: runs on the installed bundle; throwing triggers rollback.
     public func install(new: URL, over target: URL, postInstallCheck: (URL) throws -> Void = { _ in }) throws -> InstallReceipt {
-        let fm = FileManager.default
         let previous = try BundleInfo.read(from: target)
         let incoming = try BundleInfo.read(from: new)
-        try fm.createDirectory(at: backupDirectory, withIntermediateDirectories: true)
+        try fileSystem.createDirectory(backupDirectory, mode: 0o755)
         let name = target.deletingPathExtension().lastPathComponent
         let sibling = target.deletingLastPathComponent().appendingPathComponent(".\(name).oc-new-\(UUID().uuidString.prefix(8))")
         let backup = backupURL(for: previous, name: name)
 
         // 1. Copy onto the target's volume so the swap is a same-volume rename.
-        do { try ops.copy(new, to: sibling) } catch {
-            try? ops.remove(sibling)
+        do { try fileSystem.copy(new, to: sibling) } catch {
+            try? fileSystem.remove(sibling)
             throw UpdateError.installFailed("copy: \(error)")
         }
         // 2. Exchange. After this the old bundle sits at `sibling`.
         var swapped = false
         do {
-            try ops.swap(sibling, target)
+            try fileSystem.swap(sibling, target)
             swapped = true
         } catch {
             do {
                 // Fallback for volumes without RENAME_SWAP: two renames, undone if the second fails.
-                try ops.move(target, to: backup)
-                do { try ops.move(sibling, to: target) } catch {
-                    try ops.move(backup, to: target)
-                    try? ops.remove(sibling)
+                try fileSystem.move(target, to: backup)
+                do { try fileSystem.move(sibling, to: target) } catch {
+                    try fileSystem.move(backup, to: target)
+                    try? fileSystem.remove(sibling)
                     throw UpdateError.rolledBack("rename: \(error)")
                 }
                 try finish(previous: previous, incoming: incoming, target: target, backup: backup, name: name, check: postInstallCheck, oldLocation: nil)
                 return InstallReceipt(installed: incoming, previous: previous, backup: backup)
             } catch let e as UpdateError { throw e } catch {
-                try? ops.remove(sibling)
+                try? fileSystem.remove(sibling)
                 throw UpdateError.installFailed("\(error)")
             }
         }
@@ -98,22 +76,22 @@ public struct AtomicInstaller {
             guard now == incoming else { throw UpdateError.bundleMismatch("installed bundle differs from the verified one") }
             try check(target)
             if let old = oldLocation {
-                try? ops.remove(backup)
-                try ops.move(old, to: backup)
+                try? fileSystem.remove(backup)
+                try fileSystem.move(old, to: backup)
             }
         } catch {
             // Roll back: put the previous bundle back at the target.
             if let old = oldLocation {
                 do {
-                    try ops.swap(old, target)
-                    try? ops.remove(old)
+                    try fileSystem.swap(old, target)
+                    try? fileSystem.remove(old)
                 } catch { throw UpdateError.installFailed("rollback swap failed: \(error); previous version is at \(old.path)") }
             } else {
                 let failed = target.deletingLastPathComponent().appendingPathComponent(".\(name).oc-failed")
                 do {
-                    try ops.move(target, to: failed)
-                    try ops.move(backup, to: target)
-                    try? ops.remove(failed)
+                    try fileSystem.move(target, to: failed)
+                    try fileSystem.move(backup, to: target)
+                    try? fileSystem.remove(failed)
                 } catch { throw UpdateError.installFailed("rollback failed: \(error); previous version is at \(backup.path)") }
             }
             throw UpdateError.rolledBack("\(error)")
@@ -121,17 +99,17 @@ public struct AtomicInstaller {
         prune(name: name, current: backup)
     }
 
+    /// Best effort: a backup folder that cannot be listed leaves the old copies in place and does not fail the install.
+    /// The copy just retired (`current`) always counts as the newest, whatever the time stamps of the others say.
     private func prune(name: String, current: URL) {
-        let fm = FileManager.default
-        guard let all = try? fm.contentsOfDirectory(at: backupDirectory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        guard let all = try? fileSystem.list(backupDirectory) else { return }
         let mine = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
-        let sorted = mine.sorted {
-            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            return a > b
-        }
-        for old in sorted.dropFirst(keep) where old != current { try? ops.remove(old) }
+        let isCurrent = { (url: URL) in url.lastPathComponent == current.lastPathComponent }
+        let ordered = mine.sorted { isCurrent($0) != isCurrent($1) ? isCurrent($0) : modified($0) > modified($1) }
+        for old in ordered.dropFirst(keep) { try? fileSystem.remove(old) }
     }
+
+    private func modified(_ url: URL) -> Date { (try? fileSystem.attributes(url).modified) ?? .distantPast }
 
     /// Restores the kept previous version over `target` (the user-triggered "go back").
     /// - Parameter admit: runs on the backup bundle before anything is swapped; throwing refuses the restore and puts the
@@ -141,25 +119,28 @@ public struct AtomicInstaller {
         postInstallCheck: (URL) throws -> Void = { _ in }
     ) throws -> InstallReceipt {
         let name = target.deletingPathExtension().lastPathComponent
-        let all = (try? FileManager.default.contentsOfDirectory(at: backupDirectory, includingPropertiesForKeys: nil)) ?? []
+        let all: [URL]
+        do { all = try fileSystem.list(backupDirectory) } catch FileSystemError.notFound {
+            throw UpdateError.noPreviousVersion
+        } catch { throw UpdateError.installFailed("the backup folder cannot be listed: \(error)") }
         let candidates = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
         guard let latest = candidates.max(by: { ((try? BundleInfo.read(from: $0).build) ?? 0) < ((try? BundleInfo.read(from: $1).build) ?? 0) })
         else { throw UpdateError.noPreviousVersion }
         // Reuse the normal path: the bad current version becomes the new backup.
         let staging = backupDirectory.appendingPathComponent(".restore-\(UUID().uuidString.prefix(8)).app")
-        try ops.move(latest, to: staging)
+        try fileSystem.move(latest, to: staging)
         let receipt: InstallReceipt
         do {
             try admit(staging)
             receipt = try install(new: staging, over: target, postInstallCheck: postInstallCheck)
         } catch {
-            do { try ops.move(staging, to: latest) } catch let moveError {
+            do { try fileSystem.move(staging, to: latest) } catch let moveError {
                 // The staging folder is now the only copy of the previous version: keep it and say where it is.
                 throw UpdateError.installFailed("\(error); the previous version could not be put back (\(moveError)) and is kept at \(staging.path)")
             }
             throw error
         }
-        try? ops.remove(staging)
+        try? fileSystem.remove(staging)
         return receipt
     }
 }

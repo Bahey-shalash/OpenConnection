@@ -1,5 +1,7 @@
 import XCTest
 import CryptoKit
+import FileSystemPort
+import PortsTestSupport
 @testable import OpenConnectionUpdater
 
 /// BUG-UPD-03: the newest accepted feed date is never reset by a state file that cannot be read or written.
@@ -10,11 +12,12 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
     let older = Date(timeIntervalSince1970: 1_700_000_000)
     var root: URL!
     var running: URL!
+    var net = ScriptedHTTPTransport()
+    let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_100))
     var stateDir: URL { root.appendingPathComponent("Updates") }
     var stateFile: URL { stateDir.appendingPathComponent("updates.json") }
 
     override func setUp() {
-        StubURLProtocol.reset()
         root = Fixture.tempDir()
         let apps = root.appendingPathComponent("Applications")
         try! FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
@@ -33,17 +36,17 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
             runningApp: running, currentVersion: Version("1.0")!, currentBuild: 10, operatingSystem: Version("15.4")!,
             stagingRoot: root.appendingPathComponent("staging"), backupDirectory: root.appendingPathComponent("backup"))
         return UpdateController(
-            configuration: cfg, store: FilePreferencesStore(url: stateFile), session: StubURLProtocol.session(),
-            verifier: FakeVerifier(), now: { Date(timeIntervalSince1970: 1_800_000_100) })
+            configuration: cfg, store: FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()), transport: net,
+            verifier: FakeVerifier(), fileSystem: LiveFileSystem(), clock: clock)
     }
     func serveFeed(date: Date, build: Int = 20) {
         let version = build == 20 ? "2.0" : "1.\(build - 10)"
-        StubURLProtocol.register(feedURL.absoluteString, .init(body: Fixture.feedData([Fixture.item(version: version, build: build)], key: key, date: date)))
+        net.set(feedURL, .response(status: 200, body: Fixture.feedData([Fixture.item(version: version, build: build)], key: key, date: date)))
     }
     func acceptNewerFeed() async throws {
         serveFeed(date: newer)
         _ = try await controller().checkForUpdate(force: true)
-        XCTAssertEqual(try FilePreferencesStore(url: stateFile).loadOrThrow().newestFeedDate, newer)
+        XCTAssertEqual(try FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).loadOrThrow().newestFeedDate, newer)
     }
 
     func testReplayedOlderFeedRefusedAfterRelaunch() async throws {
@@ -58,13 +61,13 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
     func testCorruptStateFileRefusesCheckInsteadOfAcceptingOlderFeed() async throws {
         try await acceptNewerFeed()
         try Data("{\"newestFeedDate\": tru".utf8).write(to: stateFile)  // truncated
-        StubURLProtocol.reset()
+        net = ScriptedHTTPTransport()
         serveFeed(date: older, build: 15)
         do {
             _ = try await controller().checkForUpdate(force: true)
             XCTFail("older feed accepted")
         } catch { guard case .preferencesUnreadable = error as? UpdateError else { return XCTFail("\(error)") } }
-        XCTAssertTrue(StubURLProtocol.requested.isEmpty, "no feed is fetched while the state is unknown")
+        XCTAssertTrue(net.requests.isEmpty, "no feed is fetched while the state is unknown")
     }
 
     func testUnreadableStateFileRefusesCheck() async throws {
@@ -85,7 +88,7 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
         serveFeed(date: older, build: 15)
         _ = try? await c.checkForUpdate(force: true)
         c.skip(Version("1.5")!)
-        FilePreferencesStore(url: stateFile).save(UpdatePreferences())
+        FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).save(UpdatePreferences())
         XCTAssertEqual(try Data(contentsOf: stateFile), garbage)
     }
 
@@ -105,6 +108,6 @@ final class ReplayProtectionSurvivesBadStateFileTests: XCTestCase {
         serveFeed(date: older, build: 15)
         let r = try await controller().checkForUpdate(force: true)
         guard case .available = r else { return XCTFail("\(r)") }
-        XCTAssertEqual(try FilePreferencesStore(url: stateFile).loadOrThrow().newestFeedDate, older)
+        XCTAssertEqual(try FilePreferencesStore(url: stateFile, fileSystem: LiveFileSystem()).loadOrThrow().newestFeedDate, older)
     }
 }

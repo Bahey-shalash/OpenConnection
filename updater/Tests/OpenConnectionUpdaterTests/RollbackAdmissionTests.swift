@@ -1,5 +1,7 @@
 import XCTest
 import CryptoKit
+import FileSystemPort
+import PortsTestSupport
 @testable import OpenConnectionUpdater
 
 /// BUG-UPD-02: "Go back" installs the kept backup only after the same identity and signature admission as an update.
@@ -8,10 +10,10 @@ final class RollbackAdmissionTests: XCTestCase {
     var root: URL!
     var installDir: URL!
     var running: URL!
+    let net = ScriptedHTTPTransport()
     var backupDir: URL { root.appendingPathComponent("backup") }
 
     override func setUp() {
-        StubURLProtocol.reset()
         root = Fixture.tempDir()
         installDir = root.appendingPathComponent("Applications")
         try! FileManager.default.createDirectory(at: installDir, withIntermediateDirectories: true)
@@ -29,14 +31,14 @@ final class RollbackAdmissionTests: XCTestCase {
         try! FileManager.default.createDirectory(at: built, withIntermediateDirectories: true)
         let source = Fixture.makeApp(in: built, version: "2.0", build: 20, marker: "new")
         return UpdateController(
-            configuration: cfg, store: InMemoryPreferencesStore(), session: StubURLProtocol.session(),
-            verifier: verifier, unarchiver: FakeUnarchiver(source: source))
+            configuration: cfg, store: InMemoryPreferencesStore(), transport: net,
+            verifier: verifier, unarchiver: FakeUnarchiver(source: source), fileSystem: LiveFileSystem(), clock: ManualClock())
     }
 
     /// Installs 2.0 over 1.0 with a passing verifier, so the backup folder holds 1.0.
     func installUpdate() async throws {
         let item = Fixture.item()
-        StubURLProtocol.register(item.downloadURL.absoluteString, .init(body: Data("payload".utf8)))
+        net.set(item.downloadURL, .response(status: 200, body: Data("payload".utf8)))
         let c = controller(verifier: FakeVerifier())
         _ = try c.install(try await c.stage(item))
         XCTAssertEqual(Fixture.marker(running), "new")

@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import Foundation
 
 public protocol Unarchiver {
@@ -12,26 +14,38 @@ public protocol Unarchiver {
 public struct DittoUnarchiver: Unarchiver {
     public var timeout: TimeInterval
     public var maximumUnpackedBytes: Int64
-    public init(timeout: TimeInterval = 300, maximumUnpackedBytes: Int64 = 2 * 1024 * 1024 * 1024) {
+    private let fileSystem: any FileSystem
+    private let clock: any WallClock
+    public init(
+        timeout: TimeInterval = 300, maximumUnpackedBytes: Int64 = 2 * 1024 * 1024 * 1024, fileSystem: any FileSystem, clock: any WallClock
+    ) {
         self.timeout = timeout
         self.maximumUnpackedBytes = maximumUnpackedBytes
+        self.fileSystem = fileSystem
+        self.clock = clock
     }
     public func unpack(archive: URL, into destination: URL) throws {
         try Self.run(
             URL(fileURLWithPath: "/usr/bin/ditto"), arguments: ["-x", "-k", archive.path, destination.path], watching: destination,
-            timeout: timeout, maximumBytes: maximumUnpackedBytes)
+            timeout: timeout, maximumBytes: maximumUnpackedBytes, fileSystem: fileSystem, clock: clock)
     }
 
     /// Runs `executable`, waits for it up to `timeout`, and refuses when the files under `watching` grow past `maximumBytes`
-    /// (checked while it runs and once more after it ends). Internal so tests can run a stand-in program.
-    static func run(_ executable: URL, arguments: [String], watching: URL, timeout: TimeInterval, maximumBytes: Int64) throws {
-        let fm = FileManager.default
-        let log = fm.temporaryDirectory.appendingPathComponent("oc-unpack-\(UUID().uuidString).log")
-        guard fm.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600]), let errors = try? FileHandle(forWritingTo: log)
-        else { throw UpdateError.unarchiveFailed("cannot create a log file for the unpacker") }
+    /// (checked while it runs and once more after it ends). The timeout counts the clock's uptime, so a wall-clock change cannot
+    /// cut it short or stretch it. Internal so tests can run a stand-in program.
+    static func run(
+        _ executable: URL, arguments: [String], watching: URL, timeout: TimeInterval, maximumBytes: Int64, fileSystem: any FileSystem,
+        clock: any WallClock
+    ) throws {
+        let log = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("oc-unpack-\(UUID().uuidString).log")
+        let errors: FileHandle
+        do {
+            try fileSystem.replace(log, with: Data(), mode: 0o600, durable: false)
+            errors = try FileHandle(forWritingTo: log)
+        } catch { throw UpdateError.unarchiveFailed("cannot create a log file for the unpacker") }
         defer {
             try? errors.close()
-            try? fm.removeItem(at: log)
+            try? fileSystem.remove(log)
         }
         let p = Process()
         p.executableURL = executable
@@ -41,12 +55,12 @@ public struct DittoUnarchiver: Unarchiver {
         let exited = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in exited.signal() }
         do { try p.run() } catch { throw UpdateError.unarchiveFailed("\(error)") }
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = clock.uptime() + timeout
         var refusal: String?
         while exited.wait(timeout: .now() + 0.2) == .timedOut {
-            if Date() >= deadline {
+            if clock.uptime() >= deadline {
                 refusal = "the unpacker did not finish within \(Int(timeout)) seconds"
-            } else if size(of: watching, over: maximumBytes) > maximumBytes {
+            } else if size(of: watching, over: maximumBytes, fileSystem: fileSystem) > maximumBytes {
                 refusal = "the download unpacks to more than \(maximumBytes) bytes"
             }
             guard refusal != nil else { continue }
@@ -60,20 +74,26 @@ public struct DittoUnarchiver: Unarchiver {
             let message = (try? FileHandle(forReadingFrom: log).read(upToCount: 4096)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) } ?? ""
             throw UpdateError.unarchiveFailed("ditto exit \(p.terminationStatus) \(message)")
         }
-        guard size(of: watching, over: maximumBytes) <= maximumBytes else {
+        guard size(of: watching, over: maximumBytes, fileSystem: fileSystem) <= maximumBytes else {
             throw UpdateError.unarchiveFailed("the download unpacks to more than \(maximumBytes) bytes")
         }
     }
 
     /// Sum of the regular files under `directory`, not following links. Stops counting once the sum passes `limit`.
-    static func size(of directory: URL, over limit: Int64) -> Int64 {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
-        guard let walker = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys) else { return 0 }
+    static func size(of directory: URL, over limit: Int64, fileSystem: any FileSystem) -> Int64 {
         var total: Int64 = 0
-        for case let url as URL in walker {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-            total += Int64(values.fileSize ?? 0)
-            if total > limit { break }
+        var pending = [directory]
+        while let next = pending.popLast() {
+            for entry in (try? fileSystem.list(next)) ?? [] {
+                guard let attributes = try? fileSystem.attributes(entry) else { continue }
+                switch attributes.kind {
+                case .directory: pending.append(entry)
+                case .regular:
+                    total += attributes.size
+                    if total > limit { return total }
+                default: break
+                }
+            }
         }
         return total
     }
@@ -81,8 +101,8 @@ public struct DittoUnarchiver: Unarchiver {
 
 enum BundleFinder {
     /// Exactly one top-level .app is accepted; anything else is refused.
-    static func findApp(in directory: URL) throws -> URL {
-        let items = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+    static func findApp(in directory: URL, fileSystem: any FileSystem) throws -> URL {
+        let items = (try? fileSystem.list(directory)) ?? []
         let apps = items.filter { $0.pathExtension == "app" }
         guard !apps.isEmpty else { throw UpdateError.noAppBundle }
         guard apps.count == 1 else { throw UpdateError.ambiguousAppBundle }

@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import CryptoKit
 import OpenConnectionUpdater
@@ -39,7 +40,7 @@ do {
         let key = try FeedBuilder.loadPrivateKey(at: URL(fileURLWithPath: need("--private-key", args)))
         let itemsURL = URL(fileURLWithPath: need("--items", args))
         let inputs = try JSONDecoder().decode([FeedBuilder.Input].self, from: Data(contentsOf: itemsURL))
-        let cast = try FeedBuilder.build(inputs: inputs, relativeTo: itemsURL.deletingLastPathComponent(), generatedAt: Date())
+        let cast = try FeedBuilder.build(inputs: inputs, relativeTo: itemsURL.deletingLastPathComponent(), generatedAt: SystemClock().now())
         let signed = try AppcastSigner.sign(cast, with: key)
         try AppcastSigner.encode(signed).write(to: URL(fileURLWithPath: need("--output", args)), options: .atomic)
         print("signed \(cast.items.count) item(s)")

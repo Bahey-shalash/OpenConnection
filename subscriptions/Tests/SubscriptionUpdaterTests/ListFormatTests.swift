@@ -1,3 +1,5 @@
+import FileSystemPort
+import PortsTestSupport
 import XCTest
 import PolicyCore
 @testable import SubscriptionUpdater
@@ -110,7 +112,8 @@ final class ListFormatTests: XCTestCase {
         var engine = try PolicyEngine(policy: Policy(rules: rules, groups: [RuleGroup(id: "g", enabled: true, isBlocklist: true)]))
         let flow = Flow(
             id: "f", process: ProcessIdentity(path: "/app", codeIdentifier: "x"), userID: 501, direction: .outgoing, transport: .tcp,
-            remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["ads.example.com"])
+            remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["ads.example.com"],
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertEqual(engine.evaluate(flow).action, .deny)
     }
 
@@ -185,7 +188,7 @@ final class ListFormatTests: XCTestCase {
             return e.evaluate(
                 Flow(
                     id: "f", process: ProcessIdentity(path: "/app", codeIdentifier: "x"), userID: 501, direction: .outgoing, transport: .tcp,
-                    remoteAddress: address, remotePort: 443)
+                    remoteAddress: address, remotePort: 443, timestamp: Date(timeIntervalSince1970: 1_800_000_000))
             ).action
         }
         XCTAssertEqual(action("203.0.113.7"), .deny)
@@ -228,19 +231,20 @@ final class ListFormatTests: XCTestCase {
     // MARK: updater integration
 
     func testUpdaterAppliesAdblockAndAddressListsAndKeepsCounts() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("subs-lists-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let clock = MutableClock(Date(timeIntervalSince1970: 1_800_000_000))
-        let store = try SubscriptionStore(directory: dir)
+        let dir = URL(fileURLWithPath: "/subs-lists")
+        let fileSystem = InMemoryFileSystem()
+        try fileSystem.createDirectory(dir, mode: 0o700)
+        let net = StubNetwork()
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let store = try SubscriptionStore(directory: dir, fileSystem: fileSystem)
         let updater = SubscriptionUpdater(
-            store: store, fetcher: HTTPSFetcher(limits: FetchLimits(), protocolClasses: [StubProtocol.self]), clock: { clock.now })
-        func reply(_ s: String) -> StubProtocol.Reply { .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data(s.utf8)) }
+            store: store, fetcher: HTTPSFetcher(limits: FetchLimits(), transport: net.transport), clock: clock)
+        func reply(_ s: String) -> StubNetwork.Reply { .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data(s.utf8)) }
         let policy = Policy(rules: [], groups: [RuleGroup(id: "ab", enabled: true, isBlocklist: true), RuleGroup(id: "ip", enabled: true, isBlocklist: true)])
         try await updater.add(SubscriptionConfig(id: "ab", url: "https://lists.example.com/ab.txt", kind: .blocklist, groupID: "ab", updateInterval: 3600))
         try await updater.add(SubscriptionConfig(id: "ip", url: "https://lists.example.com/ip.txt", kind: .blocklist, groupID: "ip", updateInterval: 3600))
-        StubProtocol.reset { req in
-            req.url!.path.hasSuffix("ab.txt")
+        net.reset { req in
+            req.url.path.hasSuffix("ab.txt")
                 ? reply("[Adblock Plus 2.0]\n||ads.example.com^\n||keep.example.com^\n@@||keep.example.com^\nsite.com##.x\n||x.com/path^\n")
                 : reply("203.0.113.7\n198.51.100.0/24\n2001:db8::/32\nnot-an-address\n")
         }
@@ -263,25 +267,26 @@ final class ListFormatTests: XCTestCase {
     }
 
     func testUpdaterRejectsNewFormatsForRuleGroupsAndEmptyResults() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("subs-lists-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let clock = MutableClock(Date(timeIntervalSince1970: 1_800_000_000))
+        let dir = URL(fileURLWithPath: "/subs-lists")
+        let fileSystem = InMemoryFileSystem()
+        try fileSystem.createDirectory(dir, mode: 0o700)
+        let net = StubNetwork()
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
         let updater = SubscriptionUpdater(
-            store: try SubscriptionStore(directory: dir), fetcher: HTTPSFetcher(limits: FetchLimits(), protocolClasses: [StubProtocol.self]),
-            clock: { clock.now })
+            store: try SubscriptionStore(directory: dir, fileSystem: fileSystem), fetcher: HTTPSFetcher(limits: FetchLimits(), transport: net.transport),
+            clock: clock)
         let policy = Policy(rules: [], groups: [RuleGroup(id: "g", enabled: true, isBlocklist: false), RuleGroup(id: "b", enabled: true, isBlocklist: true)])
         try await updater.add(SubscriptionConfig(id: "rg", url: "https://lists.example.com/a", kind: .ruleGroup, groupID: "g", updateInterval: 3600))
         try await updater.add(SubscriptionConfig(id: "bl", url: "https://lists.example.com/b", kind: .blocklist, groupID: "b", updateInterval: 3600))
-        StubProtocol.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("||a.example^\n".utf8)) }
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("||a.example^\n".utf8)) }
         var r = try await updater.update(id: "rg", policy: policy)
         guard case .failed(let m1) = r.outcome else { return XCTFail("rule group must refuse adblock") }
         XCTAssertTrue(m1.contains("Adblock"))
-        StubProtocol.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("example.com##.x\n||x.com/p^\n".utf8)) }
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("example.com##.x\n||x.com/p^\n".utf8)) }
         r = try await updater.update(id: "bl", policy: policy)
         guard case .failed(let m2) = r.outcome else { return XCTFail("only cosmetic and unsupported rules must fail") }
         XCTAssertTrue(m2.contains("no blockable domains"))
-        StubProtocol.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("0.0.0.0/0\n::/0\n".utf8)) }
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("0.0.0.0/0\n::/0\n".utf8)) }
         r = try await updater.update(id: "bl", policy: policy, force: true)
         guard case .failed(let m3) = r.outcome else { return XCTFail("whole-space list must fail") }
         XCTAssertTrue(m3.contains("no valid addresses"))

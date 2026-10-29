@@ -1,3 +1,4 @@
+import FileSystemPort
 import XCTest
 
 @testable import OpenConnectionUpdater
@@ -29,7 +30,7 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
     /// Pins invariants.md D48: saving the fixed preferences produces the committed bytes.
     func testSavingMatchesTheCommittedFile() throws {
         let url = scratch()
-        try FilePreferencesStore(url: url).saveOrThrow(preferences)
+        try FilePreferencesStore(url: url, fileSystem: LiveFileSystem()).saveOrThrow(preferences)
         let written = try Data(contentsOf: url)
         try GoldenFile.record(written, topic, fileName)
         XCTAssertEqual(written, try GoldenFile.read(topic, fileName))
@@ -40,7 +41,7 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
         let url = scratch()
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try GoldenFile.read(topic, fileName).write(to: url)
-        let loaded = try FilePreferencesStore(url: url).loadOrThrow()
+        let loaded = try FilePreferencesStore(url: url, fileSystem: LiveFileSystem()).loadOrThrow()
         XCTAssertEqual(loaded, preferences)
         XCTAssertEqual(loaded.newestFeedDate, Date(timeIntervalSince1970: 1_799_990_000))
         XCTAssertEqual(loaded.channel, .beta)
@@ -63,7 +64,7 @@ final class FilePreferencesStoreGoldenTests: XCTestCase {
 
     /// Pins invariants.md D48: defaults for a first run (checks on, 24 h interval, 1 h retry, stable channel, no replay date).
     func testDefaultsOfAFirstRun() throws {
-        let store = FilePreferencesStore(url: scratch())
+        let store = FilePreferencesStore(url: scratch(), fileSystem: LiveFileSystem())
         let value = try store.loadOrThrow()
         XCTAssertTrue(value.automaticChecks)
         XCTAssertEqual(value.checkInterval, 86_400)

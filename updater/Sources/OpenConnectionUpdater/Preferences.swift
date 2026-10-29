@@ -1,3 +1,4 @@
+import FileSystemPort
 import Foundation
 
 /// User-facing update settings plus the little state the checker needs between launches.
@@ -49,7 +50,12 @@ public final class InMemoryPreferencesStore: PreferencesStore {
 /// defaults by the update check and is never overwritten, because it holds the replay protection (`newestFeedDate`).
 public final class FilePreferencesStore: PreferencesStore {
     private let url: URL
-    public init(url: URL) { self.url = url }
+    private let fileSystem: any FileSystem
+    /// The one public initializer the app's composition root calls; it defaults to the live file system.
+    public init(url: URL, fileSystem: any FileSystem = LiveFileSystem()) {
+        self.url = url
+        self.fileSystem = fileSystem
+    }
 
     /// Defaults when the file is unreadable, for display only; the update check uses `loadOrThrow`.
     public func load() -> UpdatePreferences { (try? loadOrThrow()) ?? UpdatePreferences() }
@@ -62,26 +68,26 @@ public final class FilePreferencesStore: PreferencesStore {
 
     public func loadOrThrow() throws -> UpdatePreferences {
         let d: Data
-        do { d = try Data(contentsOf: url) } catch let e as CocoaError where e.code == .fileReadNoSuchFile {
-            return UpdatePreferences()
-        } catch {
-            throw UpdateError.preferencesUnreadable("\(url.path): \(error.localizedDescription)")
-        }
+        do {
+            guard let stored = try fileSystem.readIfPresent(url) else { return UpdatePreferences() }
+            d = stored
+        } catch { throw UpdateError.preferencesUnreadable("\(url.path): \(error)") }
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         do { return try dec.decode(UpdatePreferences.self, from: d) } catch { throw UpdateError.preferencesUnreadable("\(url.path): \(error)") }
     }
 
+    /// Replaced in one step and synced, so a crash leaves the old state (and its replay date) or the new one, never a torn file.
     public func saveOrThrow(_ p: UpdatePreferences) throws {
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {
             let d = try enc.encode(p)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try d.write(to: url, options: .atomic)
+            try fileSystem.createDirectory(url.deletingLastPathComponent(), mode: 0o755)
+            try fileSystem.replace(url, with: d, mode: 0o644, durable: true)
         } catch {
-            throw UpdateError.preferencesUnwritable("\(url.path): \(error.localizedDescription)")
+            throw UpdateError.preferencesUnwritable("\(url.path): \(error)")
         }
     }
 }

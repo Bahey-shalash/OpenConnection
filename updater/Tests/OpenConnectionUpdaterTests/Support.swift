@@ -1,65 +1,7 @@
-import Foundation
 import CryptoKit
+import FileSystemPort
+import Foundation
 @testable import OpenConnectionUpdater
-
-/// URLProtocol stub: responses are registered per URL, nothing touches the network.
-final class StubURLProtocol: URLProtocol {
-    struct Stub {
-        var status = 200
-        var body = Data()
-        var headers: [String: String] = [:]
-        var redirectTo: URL?
-    }
-    nonisolated(unsafe) static var stubs: [String: Stub] = [:]
-    nonisolated(unsafe) static var requested: [String] = []
-    static let lock = NSLock()
-
-    static func register(_ url: String, _ stub: Stub) {
-        lock.lock()
-        stubs[url] = stub
-        lock.unlock()
-    }
-    static func reset() {
-        lock.lock()
-        stubs = [:]
-        requested = []
-        lock.unlock()
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        let url = request.url!
-        Self.lock.lock()
-        Self.requested.append(url.absoluteString)
-        let stub = Self.stubs[url.absoluteString]
-        Self.lock.unlock()
-        guard let stub else {
-            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
-            return
-        }
-        if let to = stub.redirectTo {
-            let resp = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": to.absoluteString])!
-            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: to), redirectResponse: resp)
-            // If the delegate refuses the redirect, the 302 itself becomes the final response.
-            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocolDidFinishLoading(self)
-            return
-        }
-        var headers = stub.headers
-        headers["Content-Length"] = String(stub.body.count)
-        let resp = HTTPURLResponse(url: url, statusCode: stub.status, httpVersion: "HTTP/1.1", headerFields: headers)!
-        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: stub.body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-    static func session() -> URLSession {
-        let c = URLSessionConfiguration.ephemeral
-        c.protocolClasses = [StubURLProtocol.self]
-        return URLSession(configuration: c)
-    }
-}
 
 struct FakeVerifier: BundleVerifier {
     var error: UpdateError?
@@ -74,23 +16,51 @@ struct FakeUnarchiver: Unarchiver {
     }
 }
 
-struct FailingOps: InstallFileOps {
-    enum Step { case swap, move, copy }
+/// The real file system with chosen operations made to fail: every call of a kind, or the n-th move (0-based).
+final class FlakyFileSystem: FileSystem, @unchecked Sendable {
+    enum Step { case swap, move, copy, list }
     var failOn: Set<Step>
-    var base = DefaultInstallFileOps()
-    func copy(_ f: URL, to: URL) throws {
-        if failOn.contains(.copy) { throw CocoaError(.fileWriteUnknown) }
-        try base.copy(f, to: to)
+    var failMoves: Set<Int>
+    private let lock = NSLock()
+    private var moves = 0
+    private let base = LiveFileSystem()
+    private let injected = FileSystemError.io("injected fault", code: 5)
+
+    init(failOn: Set<Step> = [], failMoves: Set<Int> = []) {
+        self.failOn = failOn
+        self.failMoves = failMoves
     }
-    func swap(_ a: URL, _ b: URL) throws {
-        if failOn.contains(.swap) { throw CocoaError(.fileWriteUnknown) }
-        try base.swap(a, b)
+
+    func read(_ url: URL) throws(FileSystemError) -> Data { try base.read(url) }
+    func exists(_ url: URL) -> Bool { base.exists(url) }
+    func attributes(_ url: URL) throws(FileSystemError) -> FileAttributes { try base.attributes(url) }
+    func list(_ directory: URL) throws(FileSystemError) -> [URL] {
+        if failOn.contains(.list) { throw injected }
+        return try base.list(directory)
     }
-    func move(_ f: URL, to: URL) throws {
-        if failOn.contains(.move) { throw CocoaError(.fileWriteUnknown) }
-        try base.move(f, to: to)
+    func createDirectory(_ url: URL, mode: UInt16) throws(FileSystemError) { try base.createDirectory(url, mode: mode) }
+    func replace(_ url: URL, with data: Data, mode: UInt16, durable: Bool) throws(FileSystemError) {
+        try base.replace(url, with: data, mode: mode, durable: durable)
     }
-    func remove(_ u: URL) throws { try base.remove(u) }
+    func copy(_ source: URL, to destination: URL) throws(FileSystemError) {
+        if failOn.contains(.copy) { throw injected }
+        try base.copy(source, to: destination)
+    }
+    func move(_ source: URL, to destination: URL) throws(FileSystemError) {
+        let index = lock.withLock {
+            defer { moves += 1 }
+            return moves
+        }
+        if failOn.contains(.move) || failMoves.contains(index) { throw injected }
+        try base.move(source, to: destination)
+    }
+    func swap(_ first: URL, _ second: URL) throws(FileSystemError) {
+        if failOn.contains(.swap) { throw injected }
+        try base.swap(first, second)
+    }
+    func moveAside(_ url: URL, suffix: String) throws(FileSystemError) -> URL? { try base.moveAside(url, suffix: suffix) }
+    func remove(_ url: URL) throws(FileSystemError) { try base.remove(url) }
+    func setMode(_ url: URL, mode: UInt16) throws(FileSystemError) { try base.setMode(url, mode: mode) }
 }
 
 enum Fixture {
@@ -129,29 +99,6 @@ enum Fixture {
     static func feedData(_ items: [AppcastItem], key: Curve25519.Signing.PrivateKey, date: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> Data {
         try! AppcastSigner.encode(try! AppcastSigner.sign(Appcast(generatedAt: date, items: items), with: key))
     }
-}
-
-/// Fails the n-th call (0-based) to `move`, and optionally every swap.
-final class FlakyOps: InstallFileOps {
-    var failMoves: Set<Int>
-    var failSwap: Bool
-    private var moves = 0
-    let base = DefaultInstallFileOps()
-    init(failMoves: Set<Int> = [], failSwap: Bool = false) {
-        self.failMoves = failMoves
-        self.failSwap = failSwap
-    }
-    func copy(_ f: URL, to: URL) throws { try base.copy(f, to: to) }
-    func swap(_ a: URL, _ b: URL) throws {
-        if failSwap { throw CocoaError(.fileWriteUnknown) }
-        try base.swap(a, b)
-    }
-    func move(_ f: URL, to: URL) throws {
-        defer { moves += 1 }
-        if failMoves.contains(moves) { throw CocoaError(.fileWriteUnknown) }
-        try base.move(f, to: to)
-    }
-    func remove(_ u: URL) throws { try base.remove(u) }
 }
 
 /// Passes the first `passes` calls, then throws.

@@ -1,4 +1,5 @@
 import XCTest
+import FileSystemPort
 @testable import OpenConnectionUpdater
 
 /// BUG-UPD-06: when a refused or failed restore cannot put the previous version back, the staging folder is the only copy and must survive.
@@ -24,7 +25,7 @@ final class RestoreKeepsOnlyCopyTests: XCTestCase {
     /// Pins BUG-UPD-06: the restore is refused and the move back fails (the second move). The previous version is not deleted: it stays in
     /// the `.restore-*` folder, intact, and the error names both failures and the place.
     func testFailedMoveBackKeepsThePreviousVersion() throws {
-        let installer = AtomicInstaller(backupDirectory: backupDir, ops: FlakyOps(failMoves: [1]))
+        let installer = AtomicInstaller(backupDirectory: backupDir, fileSystem: FlakyFileSystem(failMoves: [1]))
         XCTAssertThrowsError(try installer.restorePrevious(over: target, admit: refuse)) { error in
             guard case UpdateError.installFailed(let reason) = error else { return XCTFail("\(error)") }
             XCTAssertTrue(reason.contains("refused"), reason)
@@ -40,7 +41,7 @@ final class RestoreKeepsOnlyCopyTests: XCTestCase {
 
     /// When the move back works the refusal is reported as it was and the backup is where it started, with no staging folder left.
     func testRefusedRestorePutsThePreviousVersionBack() throws {
-        let installer = AtomicInstaller(backupDirectory: backupDir)
+        let installer = AtomicInstaller(backupDirectory: backupDir, fileSystem: LiveFileSystem())
         XCTAssertThrowsError(try installer.restorePrevious(over: target, admit: refuse)) {
             XCTAssertEqual($0 as? UpdateError, .codeSignatureInvalid("refused"))
         }
@@ -50,7 +51,7 @@ final class RestoreKeepsOnlyCopyTests: XCTestCase {
 
     /// A successful restore installs the previous version and leaves no staging folder behind.
     func testSuccessfulRestoreLeavesNoStagingFolder() throws {
-        let installer = AtomicInstaller(backupDirectory: backupDir)
+        let installer = AtomicInstaller(backupDirectory: backupDir, fileSystem: LiveFileSystem())
         _ = try installer.restorePrevious(over: target, admit: { _ in })
         XCTAssertEqual(Fixture.marker(target), "previous")
         XCTAssertEqual(entries().filter { $0.hasPrefix(".restore-") }, [])

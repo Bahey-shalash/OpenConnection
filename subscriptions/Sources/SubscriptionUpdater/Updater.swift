@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PolicyCore
 
@@ -20,12 +21,12 @@ public struct BackoffPolicy: Sendable, Equatable {
 public actor SubscriptionUpdater {
     private let store: SubscriptionStore
     private let fetcher: SubscriptionFetching
-    private let clock: @Sendable () -> Date
+    private let clock: any WallClock
     private let backoff: BackoffPolicy
     private let lsrulesParser: LSRulesParser?
 
     public init(
-        store: SubscriptionStore, fetcher: SubscriptionFetching, clock: @escaping @Sendable () -> Date = { Date() }, backoff: BackoffPolicy = BackoffPolicy(),
+        store: SubscriptionStore, fetcher: SubscriptionFetching, clock: any WallClock, backoff: BackoffPolicy = BackoffPolicy(),
         lsrulesParser: LSRulesParser? = nil
     ) {
         self.store = store
@@ -42,7 +43,7 @@ public actor SubscriptionUpdater {
         try store.mutate { records in
             guard !records.contains(where: { $0.config.id == config.id }) else { throw PolicyError.invalid("Duplicate online list id") }
             var state = SubscriptionState()
-            state.nextDue = clock()
+            state.nextDue = clock.now()
             records.append(SubscriptionRecord(config: config, state: state))
         }
     }
@@ -70,7 +71,7 @@ public actor SubscriptionUpdater {
     }
     public func statuses() throws -> [SubscriptionStatus] { try store.load().map(status) }
     public func dueIDs() throws -> [String] {
-        let now = clock()
+        let now = clock.now()
         return try store.load().filter { record in record.config.active && record.state.nextDue.map { $0 <= now } == true }.map { $0.config.id }
     }
     /// Earliest nextDue among active subscriptions, for a scheduler to sleep until.
@@ -98,7 +99,7 @@ public actor SubscriptionUpdater {
     /// `force` ignores the schedule and sends no validators ("update without cache").
     public func update(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
-        let now = clock()
+        let now = clock.now()
         guard record.config.active else { return UpdateResult(policy: policy, status: status(record), outcome: .skipped) }
         if !force, let due = record.state.nextDue, due > now { return UpdateResult(policy: policy, status: status(record), outcome: .skipped) }
         var state = record.state
