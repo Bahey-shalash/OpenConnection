@@ -81,6 +81,11 @@ These change the design, so they come before the wave that needs them.
    feature to keep and grow. It gets an on/off switch, and its views offer ranges up to all time (today the longest
    tier keeps three days and "All retained" means at most that), because the full record is what a blocklist is built
    from. The one store that remains must serve those ranges.
+   The design is [history-store-design.md](history-store-design.md): `TrafficStats` stays as the one store, with
+   tiers up to all time, a permanent destination table and `settings.monitor.recordHistory`. **Owner's answers to its
+   questions (30 October 2026):** off keeps only nameless totals, rule usage and the live view in memory; existing data
+   is kept and an *Erase history* action deletes it; rows are kept 3 days; the destination table starts now; the switch
+   covers `destinations.csv`; `history.enc` is deleted after its import.
 4. **Demo and development switches in release builds** (before wave 5). `Simulation`, `DemoData`, the
    "Load Example Rules" button, the service-pin editor and 17 `OPENCONNECTION_*` environment switches, one of which
    activates the system extensions. Move them to a debug-only target or delete them (FR-36). **Owner's answer
