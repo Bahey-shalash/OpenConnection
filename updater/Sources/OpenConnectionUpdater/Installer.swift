@@ -26,8 +26,10 @@ public struct AtomicInstaller {
             .appendingPathExtension("app")
     }
 
-    /// - Parameter postInstallCheck: runs on the installed bundle; throwing triggers rollback.
-    public func install(new: URL, over target: URL, postInstallCheck: (URL) throws -> Void = { _ in }) throws -> InstallReceipt {
+    /// - Parameter admit: the admission decision (`BundleAdmission`). It runs on the copy staged next to the target before anything is swapped,
+    ///   so unverified bytes never reach the app's path, and a refusal leaves the target untouched. It runs again on the installed bundle, and
+    ///   throwing there triggers rollback.
+    public func install(new: URL, over target: URL, admit: (URL) throws -> Void) throws -> InstallReceipt {
         let previous = try BundleInfo.read(from: target)
         let incoming = try BundleInfo.read(from: new)
         try fileSystem.createDirectory(backupDirectory, mode: 0o755)
@@ -39,6 +41,10 @@ public struct AtomicInstaller {
         do { try fileSystem.copy(new, to: sibling) } catch {
             try? fileSystem.remove(sibling)
             throw UpdateError.installFailed("copy: \(error)")
+        }
+        do { try admit(sibling) } catch {
+            try? fileSystem.remove(sibling)
+            throw error
         }
         // 2. Exchange. After this the old bundle sits at `sibling`.
         var swapped = false
@@ -54,7 +60,7 @@ public struct AtomicInstaller {
                     try? fileSystem.remove(sibling)
                     throw UpdateError.rolledBack("rename: \(error)")
                 }
-                try finish(previous: previous, incoming: incoming, target: target, backup: backup, name: name, check: postInstallCheck, oldLocation: nil)
+                try finish(previous: previous, incoming: incoming, target: target, backup: backup, name: name, check: admit, oldLocation: nil)
                 return InstallReceipt(installed: incoming, previous: previous, backup: backup)
             } catch let e as UpdateError { throw e } catch {
                 try? fileSystem.remove(sibling)
@@ -62,7 +68,7 @@ public struct AtomicInstaller {
             }
         }
         assert(swapped)
-        try finish(previous: previous, incoming: incoming, target: target, backup: backup, name: name, check: postInstallCheck, oldLocation: sibling)
+        try finish(previous: previous, incoming: incoming, target: target, backup: backup, name: name, check: admit, oldLocation: sibling)
         return InstallReceipt(installed: incoming, previous: previous, backup: backup)
     }
 
@@ -112,12 +118,9 @@ public struct AtomicInstaller {
     private func modified(_ url: URL) -> Date { (try? fileSystem.attributes(url).modified) ?? .distantPast }
 
     /// Restores the kept previous version over `target` (the user-triggered "go back").
-    /// - Parameter admit: runs on the backup bundle before anything is swapped; throwing refuses the restore and puts the
-    ///   backup back. Required, because the backup folder is user-writable and needs the same admission as an update.
-    public func restorePrevious(
-        over target: URL, admit: (URL) throws -> Void,
-        postInstallCheck: (URL) throws -> Void = { _ in }
-    ) throws -> InstallReceipt {
+    /// - Parameter admit: the admission decision, run as for `install`. Required, because the backup folder is user-writable and needs the
+    ///   same admission as an update; throwing refuses the restore and puts the backup back.
+    public func restorePrevious(over target: URL, admit: (URL) throws -> Void) throws -> InstallReceipt {
         let name = target.deletingPathExtension().lastPathComponent
         let all: [URL]
         do { all = try fileSystem.list(backupDirectory) } catch FileSystemError.notFound {
@@ -130,10 +133,7 @@ public struct AtomicInstaller {
         let staging = backupDirectory.appendingPathComponent(".restore-\(UUID().uuidString.prefix(8)).app")
         try fileSystem.move(latest, to: staging)
         let receipt: InstallReceipt
-        do {
-            try admit(staging)
-            receipt = try install(new: staging, over: target, postInstallCheck: postInstallCheck)
-        } catch {
+        do { receipt = try install(new: staging, over: target, admit: admit) } catch {
             do { try fileSystem.move(staging, to: latest) } catch let moveError {
                 // The staging folder is now the only copy of the previous version: keep it and say where it is.
                 throw UpdateError.installFailed("\(error); the previous version could not be put back (\(moveError)) and is kept at \(staging.path)")

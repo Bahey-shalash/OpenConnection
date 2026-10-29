@@ -29,7 +29,7 @@ final class InstallerListingTests: XCTestCase {
         keptBackup(version: "0.9", build: 9, marker: "older")
         let new = Fixture.makeApp(in: Fixture.tempDir(), version: "3.0", build: 30, marker: "new")
         let installer = AtomicInstaller(backupDirectory: backupDir, fileSystem: FlakyFileSystem(failOn: [.list]))
-        let receipt = try installer.install(new: new, over: target)
+        let receipt = try installer.install(new: new, over: target, admit: { _ in })
         XCTAssertEqual(Fixture.marker(target), "new")
         XCTAssertEqual(entries(), ["OpenConnection-0.9-9.app", "OpenConnection-2.0-20.app"], "nothing was pruned")
         XCTAssertEqual(receipt.previous.build, 20)
@@ -40,7 +40,7 @@ final class InstallerListingTests: XCTestCase {
     func testInstallKeepsTheJustRetiredVersionAndPrunesTheRest() throws {
         keptBackup(version: "0.9", build: 9, marker: "older")
         let new = Fixture.makeApp(in: Fixture.tempDir(), version: "3.0", build: 30, marker: "new")
-        _ = try AtomicInstaller(backupDirectory: backupDir, fileSystem: LiveFileSystem()).install(new: new, over: target)
+        _ = try AtomicInstaller(backupDirectory: backupDir, fileSystem: LiveFileSystem()).install(new: new, over: target, admit: { _ in })
         XCTAssertEqual(entries(), ["OpenConnection-2.0-20.app"])
     }
 

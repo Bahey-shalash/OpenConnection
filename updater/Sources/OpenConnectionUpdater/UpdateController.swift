@@ -65,7 +65,7 @@ public final class UpdateController {
     public let configuration: UpdaterConfiguration
     public let store: PreferencesStore
     private let client: HTTPSClient
-    private let verifier: BundleVerifier
+    private let admission: BundleAdmission
     private let unarchiver: Unarchiver
     private let installer: AtomicInstaller
     private let fileSystem: any FileSystem
@@ -84,7 +84,7 @@ public final class UpdateController {
         self.configuration = configuration
         self.store = store
         self.client = HTTPSClient(transport: transport, allowedHosts: configuration.allowedHosts, limits: configuration.limits)
-        self.verifier = verifier
+        admission = BundleAdmission(runningApp: configuration.runningApp, currentBuild: configuration.currentBuild, verifier: verifier)
         self.unarchiver = unarchiver ?? DittoUnarchiver(fileSystem: fileSystem, clock: clock)
         self.fileSystem = fileSystem
         self.clock = clock
@@ -120,7 +120,7 @@ public final class UpdateController {
     func select(from cast: Appcast, prefs: UpdatePreferences, ignoreSkipped: Bool) -> AppcastItem? {
         cast.items
             .filter { prefs.channel == .beta || $0.channel == .stable }
-            .filter { $0.build > configuration.currentBuild }
+            .filter { admission.isUpgrade(build: $0.build) }
             .filter { $0.minimumOS <= configuration.operatingSystem }
             .filter { ignoreSkipped || !prefs.skippedVersions.contains($0.version) }
             .max { $0.build < $1.build }
@@ -134,11 +134,9 @@ public final class UpdateController {
 
     // MARK: Stage
 
-    /// Download, hash-check, unpack, identity-check and signature-check. Nothing is installed.
+    /// Download, hash-check, unpack and admit the bundle. Nothing is installed.
     public func stage(_ item: AppcastItem) async throws -> StagedUpdate {
-        guard item.build > configuration.currentBuild else {
-            throw UpdateError.downgradeRefused(current: configuration.currentBuild, offered: item.build)
-        }
+        try admission.requireUpgrade(build: item.build)
         try URLPolicy.requireAllowed(item.downloadURL, hosts: configuration.allowedHosts)
         let dir = configuration.stagingRoot.appendingPathComponent(UUID().uuidString)
         do {
@@ -152,14 +150,7 @@ public final class UpdateController {
             try fileSystem.createDirectory(out, mode: 0o755)
             try unarchiver.unpack(archive: archive, into: out)
             let app = try BundleFinder.findApp(in: out, fileSystem: fileSystem)
-            let info = try BundleInfo.read(from: app)
-            guard info.build == item.build, Version(info.version) == item.version else {
-                throw UpdateError.bundleMismatch("bundle is \(info.version) (\(info.build)), feed says \(item.version) (\(item.build))")
-            }
-            guard info.build > configuration.currentBuild else {
-                throw UpdateError.downgradeRefused(current: configuration.currentBuild, offered: info.build)
-            }
-            try requireSameAppAndSigner(app)
+            try admission.admit(app, as: .update(item))
             return StagedUpdate(item: item, bundle: app, stagingDirectory: dir)
         } catch {
             try? fileSystem.remove(dir)
@@ -169,36 +160,16 @@ public final class UpdateController {
 
     // MARK: Install
 
-    /// Atomic replace of the running app's bundle. The signature is checked again on the installed copy.
+    /// Atomic replace of the running app's bundle. The admission runs again on the copy about to be swapped in and on the installed copy.
     public func install(_ staged: StagedUpdate, over target: URL? = nil) throws -> InstallReceipt {
         let dest = target ?? configuration.runningApp
         defer { try? fileSystem.remove(staged.stagingDirectory) }
-        return try installer.install(new: staged.bundle, over: dest) { [verifier, configuration] installed in
-            try verifier.verify(candidate: installed, runningApp: configuration.runningApp)
-        }
+        return try installer.install(new: staged.bundle, over: dest) { [admission] in try admission.admit($0, as: .update(staged.item)) }
     }
 
-    /// Puts the kept previous version back. The backup gets the same identity and signature admission as an update,
-    /// before the swap and again on the installed copy; a refused backup leaves the installed app untouched.
+    /// Puts the kept previous version back. The backup gets the same admission as an update, before the swap and again on the installed
+    /// copy; a refused backup leaves the installed app untouched.
     public func rollbackToPrevious(over target: URL? = nil) throws -> InstallReceipt {
-        try installer.restorePrevious(
-            over: target ?? configuration.runningApp,
-            admit: { [self] in try requireSameAppAndSigner($0) },
-            postInstallCheck: { [verifier, configuration] installed in
-                try verifier.verify(candidate: installed, runningApp: configuration.runningApp)
-            })
-    }
-
-    // MARK: Admission
-
-    /// Shared by `stage` and `rollbackToPrevious`: the bundle must be this app (same identifier as the running one), and
-    /// its code signature must be valid with the running app's Team ID. Version rules stay with the caller.
-    func requireSameAppAndSigner(_ bundle: URL) throws {
-        let info = try BundleInfo.read(from: bundle)
-        let running = try BundleInfo.read(from: configuration.runningApp)
-        guard info.identifier == running.identifier else {
-            throw UpdateError.bundleMismatch("identifier \(info.identifier) is not \(running.identifier)")
-        }
-        try verifier.verify(candidate: bundle, runningApp: configuration.runningApp)
+        try installer.restorePrevious(over: target ?? configuration.runningApp) { [admission] in try admission.admit($0, as: .restore) }
     }
 }

@@ -342,12 +342,23 @@ final class UpdateControllerTests: XCTestCase {
     func testRollbackWhenPostInstallVerificationFails() async throws {
         let item = Fixture.item()
         serveDownload(item)
-        let c = controller(verifier: CountingVerifier(passes: 1))  // staging passes, installed copy fails
+        let c = controller(verifier: CountingVerifier(passes: 2))  // staging and the copy before the swap pass, installed copy fails
         let staged = try await c.stage(item)
         XCTAssertThrowsError(try c.install(staged)) { guard case .rolledBack = $0 as! UpdateError else { return XCTFail("\($0)") } }
         XCTAssertEqual(Fixture.marker(running), "old")
         XCTAssertEqual(try BundleInfo.read(from: running).build, 10)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: installDir.path), ["OpenConnection.app"])
+    }
+
+    func testInstallRefusedOnTheCopyBeforeTheSwapLeavesTheAppUntouched() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = controller(verifier: CountingVerifier(passes: 1))  // staging passes, the copy about to be swapped in fails
+        let staged = try await c.stage(item)
+        XCTAssertThrowsError(try c.install(staged)) { XCTAssertEqual($0 as? UpdateError, .codeSignatureInvalid("installed copy")) }
+        XCTAssertEqual(Fixture.marker(running), "old")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: installDir.path), ["OpenConnection.app"])
+        assertStagingEmpty()
     }
 
     func testSwapUnsupportedFallsBackToRenames() async throws {

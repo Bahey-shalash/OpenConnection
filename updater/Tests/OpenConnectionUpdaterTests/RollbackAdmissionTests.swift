@@ -79,8 +79,9 @@ final class RollbackAdmissionTests: XCTestCase {
         XCTAssertEqual(Fixture.marker(running), "old")
         XCTAssertEqual(recorder.candidates.count, 2, "checked before the swap and again on the installed copy")
         XCTAssertEqual(
-            recorder.candidates.first?.deletingLastPathComponent().standardizedFileURL, backupDir.standardizedFileURL,
-            "the first check runs on the backup bundle, before it is installed")
+            recorder.candidates.first?.deletingLastPathComponent().standardizedFileURL, installDir.standardizedFileURL,
+            "the first check runs on the copy of the backup next to the app, before it is swapped in")
+        XCTAssertNotEqual(recorder.candidates.first?.standardizedFileURL, running.standardizedFileURL)
         XCTAssertEqual(recorder.candidates.last?.standardizedFileURL, running.standardizedFileURL)
     }
 }
