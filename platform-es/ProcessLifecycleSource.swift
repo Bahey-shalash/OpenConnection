@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import PolicyWire
 
 // Where process lifecycle events come from. The production source is the Endpoint Security client
@@ -24,37 +25,35 @@ protocol ProcessLifecycleSource: AnyObject, Sendable {
 }
 
 /// Test double: events are emitted by hand, start can be made to fail.
-final class FakeProcessLifecycleSource: ProcessLifecycleSource, @unchecked Sendable {
-    private let lock = NSLock()
-    private var handler: (@Sendable (ProcessLifecycleEvent) -> Void)?
-    private let startError: ProcessLifecycleSourceError?
-    private(set) var startCount = 0, stopCount = 0
-    init(startError: ProcessLifecycleSourceError? = nil) { self.startError = startError }
-    var isStarted: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return handler != nil
+final class FakeProcessLifecycleSource: ProcessLifecycleSource {
+    private struct State {
+        var handler: (@Sendable (ProcessLifecycleEvent) -> Void)?
+        var startCount = 0, stopCount = 0
     }
+    private let state = Mutex(State())
+    private let startError: ProcessLifecycleSourceError?
+    init(startError: ProcessLifecycleSourceError? = nil) { self.startError = startError }
+    var startCount: Int { state.withLock { $0.startCount } }
+    var stopCount: Int { state.withLock { $0.stopCount } }
+    var isStarted: Bool { state.withLock { $0.handler != nil } }
     func start(handler: @escaping @Sendable (ProcessLifecycleEvent) -> Void) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        if let startError { throw startError }
-        guard self.handler == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
-        startCount += 1
-        self.handler = handler
+        try state.withLock { state in
+            if let startError { throw startError }
+            guard state.handler == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
+            state.startCount += 1
+            state.handler = handler
+        }
     }
     func stop() {
-        lock.lock()
-        handler = nil
-        stopCount += 1
-        lock.unlock()
+        state.withLock { state in
+            state.handler = nil
+            state.stopCount += 1
+        }
     }
     /// Delivers an event as the OS would, if started. Returns whether anyone received it.
     @discardableResult
     func emit(_ event: ProcessLifecycleEvent) -> Bool {
-        lock.lock()
-        let current = handler
-        lock.unlock()
+        let current = state.withLock { $0.handler }
         current?(event)
         return current != nil
     }

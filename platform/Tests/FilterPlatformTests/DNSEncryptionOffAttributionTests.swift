@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import DNSResolver
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 /// A query that takes the system route (encryption off) is still observed and attributed (N21).

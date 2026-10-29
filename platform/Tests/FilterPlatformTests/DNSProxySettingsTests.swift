@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import NetworkExtension
 import DNSResolver
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 final class DNSProxySettingsTests: XCTestCase {

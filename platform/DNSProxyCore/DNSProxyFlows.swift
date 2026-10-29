@@ -1,21 +1,22 @@
 import Clocks
 import Foundation
+import Synchronization
 
 // Flow-level DNS proxy machinery, independent of NetworkExtension. The NE adapters in
-// DNSProxyProvider.swift implement these small I/O protocols; tests implement them with fakes.
+// ../NEDNSFlowIO.swift implement these small I/O protocols; tests implement them with fakes.
 
-protocol DNSFlowIO: Sendable {
+public protocol DNSFlowIO: Sendable {
     /// Opens the flow (for NE: accept it with `open(withLocalFlowEndpoint:)`).
     func open() async throws
     /// Idempotent. Must make any pending `read` complete (normally by throwing).
     func close(_ error: Error?)
 }
-protocol DNSDatagramIO: DNSFlowIO {
+public protocol DNSDatagramIO: DNSFlowIO {
     associatedtype Peer: Sendable
     func read() async throws -> [(Data, Peer)]
     func write(_ data: Data, to peer: Peer) async throws
 }
-protocol DNSStreamIO: DNSFlowIO {
+public protocol DNSStreamIO: DNSFlowIO {
     /// An empty result means the client finished sending.
     func read() async throws -> Data
     func write(_ data: Data) async throws
@@ -71,56 +72,46 @@ actor DNSInFlightLimiter {
     func release() { if waiters.isEmpty { available += 1 } else { waiters.removeFirst().resume() } }
 }
 
-final class DNSFlowActivity: @unchecked Sendable {
+/// When a flow last carried a query or an answer, for its idle watch.
+final class DNSFlowActivity: Sendable {
     private let clock: any WallClock
-    private let lock = NSLock()
-    private var last: TimeInterval
+    private let last: Mutex<TimeInterval>
     init(clock: any WallClock) {
         self.clock = clock
-        last = clock.uptime()
+        last = Mutex(clock.uptime())
     }
-    func touch() {
-        lock.lock()
-        last = clock.uptime()
-        lock.unlock()
-    }
-    func idleSeconds() -> TimeInterval {
-        lock.lock()
-        defer { lock.unlock() }
-        return clock.uptime() - last
-    }
+    func touch() { last.withLock { $0 = clock.uptime() } }
+    func idleSeconds() -> TimeInterval { last.withLock { clock.uptime() - $0 } }
 }
 
 /// Owns every proxied flow's lifetime. Rejects new flows (returning false, so the OS handles them
 /// normally) when stopped or at the flow limit.
-final class DNSProxyEngine: @unchecked Sendable {
+public final class DNSProxyEngine: Sendable {
+    private struct State {
+        var stopped = false
+        var sessions: [UUID: Task<Void, Never>] = [:]
+    }
     let handler: DNSQueryHandler
     let limits: DNSProxyLimits
     /// Times the idle watch of every flow; the handler's own clock times its queries.
     private let clock: any WallClock
-    private let lock = NSLock()
-    private var stopped = false
-    private var sessions: [UUID: Task<Void, Never>] = [:]
+    private let state = Mutex(State())
     init(handler: DNSQueryHandler, limits: DNSProxyLimits = DNSProxyLimits(), clock: any WallClock = SystemClock()) {
         self.handler = handler
         self.limits = limits
         self.clock = clock
     }
 
-    var activeFlowCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return sessions.count
-    }
+    var activeFlowCount: Int { state.withLock { $0.sessions.count } }
 
-    @discardableResult func acceptDatagramFlow<IO: DNSDatagramIO>(_ io: IO, appAuditToken: Data?) -> Bool {
+    @discardableResult public func acceptDatagramFlow<IO: DNSDatagramIO>(_ io: IO, appAuditToken: Data?) -> Bool {
         start { await self.runDatagram(io, token: appAuditToken) }
     }
-    @discardableResult func acceptStreamFlow<IO: DNSStreamIO>(_ io: IO, appAuditToken: Data?) -> Bool {
+    @discardableResult public func acceptStreamFlow<IO: DNSStreamIO>(_ io: IO, appAuditToken: Data?) -> Bool {
         start { await self.runStream(io, token: appAuditToken) }
     }
     /// Cancels every flow and waits until all are closed. New flows are rejected afterwards.
-    func stop() async {
+    public func stop() async {
         let tasks = markStopped()
         for task in tasks { task.cancel() }
         for task in tasks { await task.value }
@@ -130,33 +121,25 @@ final class DNSProxyEngine: @unchecked Sendable {
         for task in currentSessions() { await task.value }
     }
     private func markStopped() -> [Task<Void, Never>] {
-        lock.lock()
-        defer { lock.unlock() }
-        stopped = true
-        return Array(sessions.values)
+        state.withLock { state in
+            state.stopped = true
+            return Array(state.sessions.values)
+        }
     }
-    private func currentSessions() -> [Task<Void, Never>] {
-        lock.lock()
-        defer { lock.unlock() }
-        return Array(sessions.values)
-    }
+    private func currentSessions() -> [Task<Void, Never>] { state.withLock { Array($0.sessions.values) } }
 
     private func start(_ body: @escaping @Sendable () async -> Void) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !stopped, sessions.count < limits.maximumFlows else { return false }
-        let id = UUID()
-        sessions[id] = Task { [weak self] in
-            await body()
-            self?.finished(id)
+        state.withLock { state in
+            guard !state.stopped, state.sessions.count < limits.maximumFlows else { return false }
+            let id = UUID()
+            state.sessions[id] = Task { [weak self] in
+                await body()
+                self?.finished(id)
+            }
+            return true
         }
-        return true
     }
-    private func finished(_ id: UUID) {
-        lock.lock()
-        sessions.removeValue(forKey: id)
-        lock.unlock()
-    }
+    private func finished(_ id: UUID) { state.withLock { _ = $0.sessions.removeValue(forKey: id) } }
 
     private func watchIdle(_ activity: DNSFlowActivity, close: @escaping @Sendable () -> Void) -> Task<Void, Never> {
         let timeout = limits.idleTimeout

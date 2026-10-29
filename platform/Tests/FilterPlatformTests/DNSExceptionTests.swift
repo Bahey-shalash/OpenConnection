@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import DNSResolver
 import PortsTestSupport
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 private func endpoint(_ kind: ResolverProtocol, _ host: String, name: String? = nil) -> ResolverEndpoint {

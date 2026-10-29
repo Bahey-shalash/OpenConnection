@@ -1,4 +1,5 @@
 import Clocks
+import DNSProxyCore
 import Foundation
 import SwiftUI
 import NetworkExtension

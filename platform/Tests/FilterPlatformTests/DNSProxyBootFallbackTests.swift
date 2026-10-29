@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import NetworkExtension
 import DNSResolver
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 /// What the DNS proxy falls back to at boot, and where system resolvers come from (N18, N19).

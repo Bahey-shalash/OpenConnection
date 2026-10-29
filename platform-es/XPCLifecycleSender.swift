@@ -1,24 +1,27 @@
 import Clocks
 import Foundation
+import Synchronization
 import PolicyWire
 
 /// Sends batches to the policy service's lifecycle role. Same discipline as the filter's and the DNS proxy's channels: an explicit Mach
 /// service name and a mandatory code pin of the daemon before the connection resumes; nothing is sent before the pinned peer has answered
 /// `ready`; finite deadlines; reconnect with a pause. A refused or failed batch is reported as false and the relay keeps the events.
-final class XPCLifecycleSender: ProcessLifecycleSender, @unchecked Sendable {
+final class XPCLifecycleSender: ProcessLifecycleSender {
     enum SenderError: Error, Equatable { case invalidBundleConfiguration, invalidServiceName }
-    private enum Destination { case service(String), endpoint(NSXPCListenerEndpoint) }
+    private enum Destination { case service(String), endpoint(XPCEndpointReference) }
+    private struct State {
+        var connection: XPCConnectionReference?
+        var readyConnection: ObjectIdentifier?
+        var nextAttempt = -TimeInterval.infinity
+        var invalidated = false
+    }
     private let destination: Destination
     private let pin: PeerCodePin
     private let requestTimeout: TimeInterval
     private let retryInterval: TimeInterval
     /// Times the call deadline and the pause before a reconnect (`nextAttempt` is an uptime).
     private let clock: any WallClock
-    private let lock = NSLock()
-    private var connection: NSXPCConnection?
-    private var readyConnection: ObjectIdentifier?
-    private var nextAttempt = -TimeInterval.infinity
-    private var invalidated = false
+    private let state = Mutex(State())
 
     init(
         serviceName: String, servicePin: PeerCodePin, requestTimeout: TimeInterval = 2, retryInterval: TimeInterval = 2, clock: any WallClock = SystemClock()
@@ -38,7 +41,7 @@ final class XPCLifecycleSender: ProcessLifecycleSender, @unchecked Sendable {
         endpoint: NSXPCListenerEndpoint, servicePin: PeerCodePin, requestTimeout: TimeInterval = 2, retryInterval: TimeInterval = 2,
         clock: any WallClock = SystemClock()
     ) {
-        destination = .endpoint(endpoint)
+        destination = .endpoint(XPCEndpointReference(endpoint: endpoint))
         pin = servicePin
         self.requestTimeout = requestTimeout
         self.retryInterval = retryInterval
@@ -54,12 +57,12 @@ final class XPCLifecycleSender: ProcessLifecycleSender, @unchecked Sendable {
     }
 
     func invalidate() {
-        lock.lock()
-        invalidated = true
-        let old = connection
-        connection = nil
-        lock.unlock()
-        old?.invalidate()
+        let old = state.withLock { state -> XPCConnectionReference? in
+            state.invalidated = true
+            defer { state.connection = nil }
+            return state.connection
+        }
+        old?.connection.invalidate()
     }
 
     func send(_ batch: ProcessLifecycleBatch) async -> Bool {
@@ -76,12 +79,13 @@ final class XPCLifecycleSender: ProcessLifecycleSender, @unchecked Sendable {
         return await call(connection) { $0.report(payload: payload, withReply: $1) }
     }
 
-    private func call(_ connection: NSXPCConnection, _ send: (any LifecycleRPC, @escaping @Sendable (Bool) -> Void) -> Void) async -> Bool {
+    private func call(_ connection: XPCConnectionReference, _ send: (any LifecycleRPC, @escaping @Sendable (Bool) -> Void) -> Void) async -> Bool {
         await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let gate = Gate(continuation)
+            let failed = WeakXPCConnection(connection.connection)
             guard
-                let proxy = connection.remoteObjectProxyWithErrorHandler({ [weak self, weak connection] _ in
-                    if let self, let connection { self.drop(connection) }
+                let proxy = connection.connection.remoteObjectProxyWithErrorHandler({ [weak self] _ in
+                    if let self, let connection = failed.connection { self.drop(XPCConnectionReference(connection: connection)) }
                     gate.finish(false)
                 }) as? LifecycleRPC
             else {
@@ -92,53 +96,62 @@ final class XPCLifecycleSender: ProcessLifecycleSender, @unchecked Sendable {
             send(proxy) { gate.finish($0) }
         }
     }
-    private func finishHandshake(_ connection: NSXPCConnection, succeeded: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        if succeeded, self.connection === connection { readyConnection = ObjectIdentifier(connection) }
+    private func finishHandshake(_ connection: XPCConnectionReference, succeeded: Bool) {
+        state.withLock { state in
+            if succeeded, state.connection?.connection === connection.connection { state.readyConnection = ObjectIdentifier(connection.connection) }
+        }
     }
-    private func activeConnection() -> (NSXPCConnection, Bool)? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !invalidated else { return nil }
-        if let connection { return (connection, readyConnection != ObjectIdentifier(connection)) }
-        guard clock.uptime() >= nextAttempt else { return nil }
+    private func activeConnection() -> (XPCConnectionReference, Bool)? {
+        state.withLock { state in
+            guard !state.invalidated else { return nil }
+            if let connection = state.connection { return (connection, state.readyConnection != ObjectIdentifier(connection.connection)) }
+            guard clock.uptime() >= state.nextAttempt else { return nil }
+            let created = XPCConnectionReference(connection: makeConnection())
+            state.connection = created
+            state.readyConnection = nil
+            created.connection.resume()
+            return (created, true)
+        }
+    }
+    /// A configured, not yet resumed connection to the service. Runs under the state lock.
+    private func makeConnection() -> NSXPCConnection {
         let created: NSXPCConnection
         switch destination {
         case .service(let name): created = NSXPCConnection(machServiceName: name, options: .privileged)
-        case .endpoint(let endpoint): created = NSXPCConnection(listenerEndpoint: endpoint)
+        case .endpoint(let endpoint): created = NSXPCConnection(listenerEndpoint: endpoint.endpoint)
         }
         created.setCodeSigningRequirement(pin.requirement)
         created.remoteObjectInterface = NSXPCInterface(with: LifecycleRPC.self)
-        created.invalidationHandler = { [weak self, weak created] in if let self, let created { self.drop(created) } }
-        created.interruptionHandler = { [weak self, weak created] in if let self, let created { self.drop(created) } }
-        connection = created
-        readyConnection = nil
-        created.resume()
-        return (created, true)
+        let failed = WeakXPCConnection(created)
+        created.invalidationHandler = { [weak self] in if let self, let created = failed.connection { self.drop(XPCConnectionReference(connection: created)) } }
+        created.interruptionHandler = { [weak self] in if let self, let created = failed.connection { self.drop(XPCConnectionReference(connection: created)) } }
+        return created
     }
-    private func drop(_ failed: NSXPCConnection) {
-        lock.lock()
-        if connection === failed {
-            connection = nil
-            readyConnection = nil
-            nextAttempt = clock.uptime() + retryInterval
+    private func drop(_ failed: XPCConnectionReference) {
+        state.withLock { state in
+            guard state.connection?.connection === failed.connection else { return }
+            state.connection = nil
+            state.readyConnection = nil
+            state.nextAttempt = clock.uptime() + retryInterval
         }
-        lock.unlock()
-        failed.invalidate()
+        failed.connection.invalidate()
     }
-    private final class Gate: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<Bool, Never>?
-        private var timer: Task<Void, Never>?
-        init(_ continuation: CheckedContinuation<Bool, Never>) { self.continuation = continuation }
+    /// The one reply a call resumes with: the peer's answer, the error handler's false, or the deadline's false.
+    private final class Gate: Sendable {
+        private struct State {
+            var continuation: CheckedContinuation<Bool, Never>?
+            var timer: Task<Void, Never>?
+        }
+        private let state: Mutex<State>
+        init(_ continuation: CheckedContinuation<Bool, Never>) { state = Mutex(State(continuation: continuation)) }
         func finish(_ value: Bool) {
-            lock.lock()
-            let current = continuation
-            continuation = nil
-            let pendingTimer = timer
-            timer = nil
-            lock.unlock()
+            let (current, pendingTimer) = state.withLock { state -> (CheckedContinuation<Bool, Never>?, Task<Void, Never>?) in
+                defer {
+                    state.continuation = nil
+                    state.timer = nil
+                }
+                return (state.continuation, state.timer)
+            }
             pendingTimer?.cancel()
             current?.resume(returning: value)
         }
@@ -149,9 +162,9 @@ final class XPCLifecycleSender: ProcessLifecycleSender, @unchecked Sendable {
                 do { try await clock.sleep(untilUptime: deadline) } catch { return }
                 finish(false)
             }
-            lock.lock()
-            if continuation == nil { task.cancel() } else { timer = task }
-            lock.unlock()
+            state.withLock { state in
+                if state.continuation == nil { task.cancel() } else { state.timer = task }
+            }
         }
     }
 }

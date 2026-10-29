@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import EndpointSecurity
 import ProcessIdentityBoundary
 import PolicyWire
@@ -6,15 +7,19 @@ import PolicyWire
 /// The Endpoint Security client. Subscribes to NOTIFY_EXEC and NOTIFY_EXIT only (observation, never authorization: it cannot block
 /// or delay a process). Needs com.apple.developer.endpoint-security.client, root and the user's approval; without them `start` throws a
 /// typed error and nothing else happens. Source only in this repository: it has never been run, because no such entitlement exists here.
-final class ESProcessLifecycleSource: ProcessLifecycleSource, @unchecked Sendable {
+final class ESProcessLifecycleSource: ProcessLifecycleSource {
     static let subscribedEvents = [ES_EVENT_TYPE_NOTIFY_EXEC, ES_EVENT_TYPE_NOTIFY_EXIT]
-    private let lock = NSLock()
-    private var client: OpaquePointer?
+    private let client = Mutex<ESClientReference?>(nil)
 
     func start(handler: @escaping @Sendable (ProcessLifecycleEvent) -> Void) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        guard client == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
+        try client.withLock { client in
+            guard client == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
+            client = try Self.subscribe(handler)
+        }
+    }
+
+    /// A new client subscribed to exec and exit, with this extension's own process muted.
+    private static func subscribe(_ handler: @escaping @Sendable (ProcessLifecycleEvent) -> Void) throws -> ESClientReference {
         var created: OpaquePointer?
         let result = es_new_client(&created) { _, message in
             if let event = ESEventConversion.event(from: message) { handler(event) }
@@ -30,17 +35,17 @@ final class ESProcessLifecycleSource: ProcessLifecycleSource, @unchecked Sendabl
             es_delete_client(created)
             throw ProcessLifecycleSourceError.subscribeFailed
         }
-        client = created
+        return ESClientReference(client: created)
     }
 
     func stop() {
-        lock.lock()
-        let current = client
-        client = nil
-        lock.unlock()
+        let current = client.withLock { client -> ESClientReference? in
+            defer { client = nil }
+            return client
+        }
         guard let current else { return }
-        _ = es_unsubscribe_all(current)
-        _ = es_delete_client(current)
+        _ = es_unsubscribe_all(current.client)
+        _ = es_delete_client(current.client)
     }
 
     static func error(for result: es_new_client_result_t) -> ProcessLifecycleSourceError {

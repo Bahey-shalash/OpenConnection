@@ -1,5 +1,6 @@
 import Foundation
 import DNSResolver
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 /// Independent DNS packet builder, so the parser under test never validates its own fixtures.

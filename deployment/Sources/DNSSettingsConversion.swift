@@ -1,9 +1,7 @@
 import Foundation
+import DNSProxyCore
 import DNSResolver
 import OpenConnectionKit
-#if SWIFT_PACKAGE
-    @testable import FilterPlatform  // package checks only; the Xcode targets compile DNSProxySettings.swift directly
-#endif
 
 enum DNSSettingsConversionError: Error, Equatable { case disabled, invalidResolver(String), invalidException(String) }
 

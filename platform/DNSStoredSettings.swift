@@ -1,0 +1,27 @@
+import Clocks
+import Foundation
+
+/// Where `startProxy` fetches the settings the app stored with the service (the pinned service channel).
+protocol DNSStoredSettingsSource: AnyObject, Sendable {
+    func storedProxySettings() async throws -> [String: Any]
+    func invalidate()
+}
+
+/// The settings fetch of a start without options (SRP-PLAT-04). At boot the service may still be starting, so it asks again after a
+/// pause, up to `attempts` times, and gives up early when the start is cancelled or `stopped` says the provider is stopping.
+struct DNSStoredSettingsFetch: Sendable {
+    static let attempts = 15
+    let source: any DNSStoredSettingsSource
+    /// The pause between two attempts.
+    let retryInterval: TimeInterval
+    let clock: any WallClock
+
+    /// The stored settings, or nil when no attempt got them.
+    func run(stopped: () -> Bool) async -> [String: Any]? {
+        for attempt in 0..<Self.attempts where !Task.isCancelled && !stopped() {
+            if let settings = try? await source.storedProxySettings() { return settings }
+            if attempt + 1 < Self.attempts { try? await clock.sleep(for: retryInterval) }
+        }
+        return nil
+    }
+}

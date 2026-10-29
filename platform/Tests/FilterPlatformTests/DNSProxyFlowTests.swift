@@ -3,6 +3,7 @@ import Clocks
 import Foundation
 import DNSResolver
 import PortsTestSupport
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 /// Datagram flow driven entirely by the test: scripted reads, captured writes.

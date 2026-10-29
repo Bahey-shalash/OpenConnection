@@ -12,7 +12,7 @@ let package = Package(
         .target(
             name: "DNSSettingsConversion",
             dependencies: [
-                .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
+                .product(name: "DNSProxyCore", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
                 .product(name: "PolicyWire", package: "wire"), .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports")
             ],
             path: "Sources",
@@ -22,7 +22,7 @@ let package = Package(
         .testTarget(
             name: "DNSSettingsConversionTests",
             dependencies: [
-                "DNSSettingsConversion", .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
+                "DNSSettingsConversion", .product(name: "DNSProxyCore", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
                 .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports")
             ])

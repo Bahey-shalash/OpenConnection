@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import DNSResolver
+@testable import DNSProxyCore
 @testable import FilterPlatform
 import PolicyWire
 

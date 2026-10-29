@@ -6,48 +6,48 @@ import DNSResolver
 /// The host app stores this as the `NEDNSProxyProviderProtocol.providerConfiguration` property list
 /// and the extension parses it strictly at start. There is deliberately no built-in public resolver:
 /// choosing where a user's queries go is a configuration decision, so an unconfigured proxy refuses
-/// to start instead of silently picking a provider. Compiled both into the extension and the host app
+/// to start instead of silently picking a provider. Linked by both the extension and the host app
 /// (the host needs only the dictionary encoding), hence no NetworkExtension dependency here.
-enum DNSProxySettingsError: Error, Equatable { case missing, invalid(String) }
+public enum DNSProxySettingsError: Error, Equatable { case missing, invalid(String) }
 
-struct DNSProxySettings: Equatable, Sendable {
-    static let schemaVersion = 1
-    enum Source: Equatable, Sendable {
+public struct DNSProxySettings: Equatable, Sendable {
+    public static let schemaVersion = 1
+    public enum Source: Equatable, Sendable {
         /// Resolvers named by the user, possibly encrypted (DoT/DoH/DoQ), with an optional SPKI pin.
         case explicit(primary: ResolverEndpoint, secondary: ResolverEndpoint?)
         /// The system's own resolvers as reported to the provider at start (unencrypted unless the
         /// system configuration itself is DoT/DoH).
         case system
     }
-    var source: Source
+    public var source: Source
     /// The secondary is raced after this delay or on primary failure (default mirrors the 200 ms the
     /// vendor UI text declares; the vendor implementation was not traced).
-    var secondaryDelay: TimeInterval = 0.2
+    public var secondaryDelay: TimeInterval = 0.2
     /// Total budget for one upstream query including fallback, truncation retry and secondary.
-    var queryTimeout: TimeInterval = 5
+    public var queryTimeout: TimeInterval = 5
     /// A flow with no traffic for this long is closed.
-    var flowIdleTimeout: TimeInterval = 30
+    public var flowIdleTimeout: TimeInterval = 30
     /// Largest UDP answer returned when a client advertises a bigger EDNS buffer.
-    var maximumUDPPayload: Int = 1232
-    var maximumConcurrentFlows: Int = 256
-    var maximumQueriesInFlightPerFlow: Int = 32
+    public var maximumUDPPayload: Int = 1232
+    public var maximumConcurrentFlows: Int = 256
+    public var maximumQueriesInFlightPerFlow: Int = 32
     /// Report completed lookups to the policy service for hostname attribution.
-    var recordAttribution: Bool = true
+    public var recordAttribution: Bool = true
     /// Domain exceptions: queries for a listed domain and its subdomains bypass the encrypted resolver (see DNSProxyRouting.swift).
-    var exceptions: [DNSExceptionRule] = []
+    public var exceptions: [DNSExceptionRule] = []
     /// Per-profile overrides, keyed by profile id.
-    var profiles: [String: DNSProfileDNS] = [:]
+    public var profiles: [String: DNSProfileDNS] = [:]
     /// The profile active when these settings were written; nil when none is. The host re-saves the settings when it changes.
-    var activeProfile: String?
+    public var activeProfile: String?
 
-    static let maximumExceptions = 1024
-    static let maximumProfiles = 256
-    static func validProfileID(_ id: String) -> Bool {
+    public static let maximumExceptions = 1024
+    public static let maximumProfiles = 256
+    public static func validProfileID(_ id: String) -> Bool {
         !id.isEmpty && id.utf8.count <= 128 && id.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7f }
     }
 
     /// Base route plus exceptions and profile overrides, ready for the router.
-    var routingTable: DNSRoutingTable {
+    public var routingTable: DNSRoutingTable {
         switch source {
         case .system: return DNSRoutingTable(base: .system, exceptions: exceptions, profiles: profiles)
         case .explicit(let primary, let secondary):
@@ -55,7 +55,7 @@ struct DNSProxySettings: Equatable, Sendable {
         }
     }
 
-    init(source: Source) { self.source = source }
+    public init(source: Source) { self.source = source }
 
     private static let topKeys: Set<String> = [
         "schema", "source", "primary", "secondary", "secondaryDelayMilliseconds", "queryTimeoutMilliseconds",
@@ -66,14 +66,14 @@ struct DNSProxySettings: Equatable, Sendable {
     private static let exceptionKeys: Set<String> = ["domain", "server", "profile"]
 
     /// Key under which the settings dictionary travels inside `providerConfiguration` / start options.
-    static let optionsKey = "OpenConnectionDNSProxySettings"
+    public static let optionsKey = "OpenConnectionDNSProxySettings"
     /// What the host assigns to `NEDNSProxyProviderProtocol.providerConfiguration`.
-    func providerConfiguration() -> [String: Any] { [Self.optionsKey: dictionary()] }
-    init(options: [String: Any]?) throws { try self.init(dictionary: options?[Self.optionsKey] as? [String: Any]) }
+    public func providerConfiguration() -> [String: Any] { [Self.optionsKey: dictionary()] }
+    public init(options: [String: Any]?) throws { try self.init(dictionary: options?[Self.optionsKey] as? [String: Any]) }
 
     // MARK: Encoding (host side)
 
-    func dictionary() -> [String: Any] {
+    public func dictionary() -> [String: Any] {
         var out: [String: Any] = [
             "schema": Self.schemaVersion,
             "secondaryDelayMilliseconds": Int((secondaryDelay * 1000).rounded()),
@@ -114,7 +114,7 @@ struct DNSProxySettings: Equatable, Sendable {
         return out
     }
     /// The same settings as JSON (SPKI pins as base64 text), the form stored with the service settings.
-    func jsonData() throws -> Data {
+    public func jsonData() throws -> Data {
         func safe(_ value: Any) -> Any {
             switch value {
             case let data as Data: return data.base64EncodedString()
@@ -136,7 +136,7 @@ struct DNSProxySettings: Equatable, Sendable {
 
     // MARK: Strict decoding (extension side)
 
-    init(dictionary: [String: Any]?) throws {
+    public init(dictionary: [String: Any]?) throws {
         guard let dictionary, !dictionary.isEmpty else { throw DNSProxySettingsError.missing }
         guard Set(dictionary.keys).isSubset(of: Self.topKeys) else { throw DNSProxySettingsError.invalid("unknown key") }
         guard Self.integer(dictionary["schema"]) == Self.schemaVersion else { throw DNSProxySettingsError.invalid("unsupported schema") }

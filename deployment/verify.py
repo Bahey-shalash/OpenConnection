@@ -57,7 +57,8 @@ DAEMON_SETTINGS_ARGUMENTS = ['--settings', DAEMON_SETTINGS_PATH]
 # Static module frameworks must be linked in, never referenced at run time from the build directory.
 BUILD_DIRECTORY_FRAMEWORK_REFERENCE = re.compile(
     r'@rpath/(?:PolicyCore|PolicyWire|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport'
-    r'|DNSResolver|GeoLookup|OpenConnectionUpdater|TrafficStats|SubscriptionUpdater|OpenConnectionKit|OpenConnectionCLI|Clocks|FileSystemPort'
+    r'|DNSResolver|DNSProxyCore|GeoLookup|OpenConnectionUpdater|TrafficStats|SubscriptionUpdater|OpenConnectionKit|OpenConnectionCLI|Clocks'
+    r'|FileSystemPort'
     r'|HTTPTransport|GroupMembershipPort)\.framework')
 
 # The signing identifier each binary must carry, keyed by the names used in the JSON "artifacts" section.
@@ -323,6 +324,17 @@ def check_resolver_linked(app):
     require('DNSResolver' in app.all_symbols('filter'), 'resolver package is not linked into the extension')
 
 
+def check_dns_proxy_core_linked(app):
+    """The pure DNS proxy module (DNSProxyCore, no NetworkExtension) is linked into the filter and the host; the host carries
+    neither DNS proxy provider class, which only the filter's own sources define."""
+    module = '12DNSProxyCore'  # the module's name as Swift mangles it
+    require(module in app.all_symbols('filter'), 'the DNSProxyCore module is not linked into the extension')
+    host_symbols = app.all_symbols('app')
+    require(module in host_symbols, 'the DNSProxyCore module is not linked into the host')
+    for provider in ('OpenConnectionDNSProxyProvider', 'OpenConnectionXPCFilterDataProvider'):
+        require(provider not in host_symbols, 'the host contains the provider class ' + provider)
+
+
 def check_dns_exception_symbols(app):
     """DNS exceptions, profile overrides and the DoH bootstrap are in the extension; the host carries the settings model
     and the app-settings conversion. Returns the "dns_exceptions" report."""
@@ -583,6 +595,7 @@ def verify(app_path, signed_team):
     check_filter_links_network_frameworks(artifacts)
     check_dns_settings_key(app)
     check_resolver_linked(app)
+    check_dns_proxy_core_linked(app)
     report['dns_exceptions'] = check_dns_exception_symbols(app)
     check_traffic_stats_resources(app)
     check_host_configures_dns_proxy(app)

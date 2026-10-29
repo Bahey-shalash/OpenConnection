@@ -11,11 +11,11 @@ enum XPCBridgeError: Error { case invalidConfiguration, notReady, handshakeRejec
 
 /// Client for the separate provider-role endpoint. Never accepts a caller-supplied path/UID/trust claim.
 /// Both sides must pin their peer's signing identity. queue owns every mutable field and callback.
-final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
+final class XPCDecisionBridge: DecisionBridge {
     private enum Phase { case idle, starting, running, stopped }
     private enum Destination { case service(String), endpoint(NSXPCListenerEndpoint) }
     private struct Pending {
-        let completion: (BridgeVerdict) -> Void
+        let completion: @Sendable (BridgeVerdict) -> Void
         let timeout: ClockTimer
         var poll: ClockTimer?
         /// The service accepted the flow and reported it pending (an alert is open). Only then may a timeout deny it.
@@ -25,7 +25,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     /// deadline): allow. The bridge itself asks its `FailModeState` per situation; this value is what fakes complete with to stand in
     /// for the bridge in the default mode.
     static let serviceUnavailableVerdict = FailMode.allowAlways.verdict(for: .transportError)
-    private var failureHandler: ((Error) -> Void)?
+    private var failureHandler: (@Sendable (Error) -> Void)?
     /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
     private var unreportedFailure: Error?
     private struct Active {
@@ -52,7 +52,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     private let clock: any WallClock
     private var phase = Phase.idle
     private var connection: NSXPCConnection?
-    private var startup: ((Error?) -> Void)?
+    private var startup: (@Sendable (Error?) -> Void)?
     private var handshakeTimer: ClockTimer?
     private var pending: [UUID: Pending] = [:]
     private let maximumPending = 256
@@ -109,7 +109,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
     }
 
-    func start(completion: @escaping (Error?) -> Void) {
+    func start(completion: @escaping @Sendable (Error?) -> Void) {
         queue.async { [self] in
             guard self.phase == .idle else {
                 completion(XPCBridgeError.notReady)
@@ -124,8 +124,8 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
             }
             connection.setCodeSigningRequirement(self.daemonPin.requirement)
             connection.remoteObjectInterface = NSXPCInterface(with: ProviderRPC.self)
-            connection.invalidationHandler = { [weak self] in self?.queue.async { self?.fail(XPCBridgeError.transportFailure) } }
-            connection.interruptionHandler = { [weak self] in self?.queue.async { self?.fail(XPCBridgeError.transportFailure) } }
+            connection.invalidationHandler = { [weak self] in self?.queue.async { [weak self] in self?.fail(XPCBridgeError.transportFailure) } }
+            connection.interruptionHandler = { [weak self] in self?.queue.async { [weak self] in self?.fail(XPCBridgeError.transportFailure) } }
             self.connection = connection
             connection.resume()
             self.handshakeTimer = ClockTimer(after: self.handshakeDuration, clock: self.clock, queue: self.queue) { [weak self] in
@@ -153,7 +153,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
     /// Runs synchronously on the bridge queue, so the cases decided at once (not running, table full, no envelope) complete
     /// before `decide` returns and the provider returns their verdict from `handleNewFlow` itself (BUG-PLAT-05). Never call it
     /// from a completion or failure handler, which run on that queue.
-    func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void) {
+    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (BridgeVerdict) -> Void) {
         queue.sync { [self] in
             self.askForAvailability()
             if let situation = self.refusal(flow) {
@@ -173,7 +173,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
             }
             self.pending[flow.id] = Pending(completion: completion, timeout: timeout)
             self.proxy()?.evaluate(payload: payload) { [weak self] data, error in
-                self?.queue.async { self?.receive(data, error: error, id: flow.id) }
+                self?.queue.async { [weak self] in self?.receive(data, error: error, id: flow.id) }
             }
         }
     }
@@ -193,7 +193,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
 
     /// Flows ended without a decision because no envelope could be built for them (K09): counted, and logged at the 1st, 2nd, 4th,
     /// 8th, ... so a shape macOS reports that the envelope does not accept shows up in the log without flooding it.
-    private func countUnbuildableEnvelope(_ flow: CapturedFlow, verdict: BridgeVerdict, completion: (BridgeVerdict) -> Void) {
+    private func countUnbuildableEnvelope(_ flow: CapturedFlow, verdict: BridgeVerdict, completion: @Sendable (BridgeVerdict) -> Void) {
         unbuildableEnvelopes += 1
         if unbuildableEnvelopes & (unbuildableEnvelopes - 1) == 0 {
             Log.error(
@@ -222,7 +222,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         availabilityAskedAt = now
         availabilityRequest = (now, report)
         proxy()?.filterAvailability(payload: payload) { [weak self] data, error in
-            self?.queue.async { self?.receiveAvailability(data, error: error, sentAt: now) }
+            self?.queue.async { [weak self] in self?.receiveAvailability(data, error: error, sentAt: now) }
         }
     }
     private func receiveAvailability(_ data: Data?, error: String?, sentAt: TimeInterval) {
@@ -257,7 +257,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
         guard
             let proxy = connection.remoteObjectProxyWithErrorHandler({ [weak self] _ in
-                self?.queue.async { self?.fail(XPCBridgeError.transportFailure) }
+                self?.queue.async { [weak self] in self?.fail(XPCBridgeError.transportFailure) }
             }) as? ProviderRPC
         else {
             fail(XPCBridgeError.transportFailure)
@@ -285,7 +285,9 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
             pending[id]?.serviceAnswered = true
             pending[id]?.poll = ClockTimer(after: pollInterval, clock: clock, queue: queue) { [weak self] in
                 guard let self, self.pending[id] != nil, self.phase == .running else { return }
-                self.proxy()?.poll(flowID: id.uuidString) { [weak self] data, error in self?.queue.async { self?.receive(data, error: error, id: id) } }
+                self.proxy()?.poll(flowID: id.uuidString) { [weak self] data, error in
+                    self?.queue.async { [weak self] in self?.receive(data, error: error, id: id) }
+                }
             }
         }
     }
@@ -309,7 +311,7 @@ final class XPCDecisionBridge: DecisionBridge, @unchecked Sendable {
         sendReport(
             ProviderReport(flowID: id, disposition: .deny, observation: TrafficObservation(sequence: 1, observedAt: now, sent: 0, received: 0, closed: true)))
     }
-    func setFailureHandler(_ handler: @escaping (Error) -> Void) {
+    func setFailureHandler(_ handler: @escaping @Sendable (Error) -> Void) {
         queue.async {
             if let error = self.unreportedFailure {
                 self.unreportedFailure = nil

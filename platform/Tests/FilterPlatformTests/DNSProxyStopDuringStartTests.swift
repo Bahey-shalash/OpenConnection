@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import NetworkExtension
 import PortsTestSupport
+@testable import DNSProxyCore
 @testable import FilterPlatform
 
 /// A stop that arrives while `startProxy` is still fetching its stored settings (BUG-PLAT-04): the fetch ends, the start

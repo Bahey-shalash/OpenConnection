@@ -20,7 +20,7 @@ let package = Package(
             path: ".", exclude: ["Tests", "README.md", "WORKLOG.md", "Verification"],
             sources: [
                 "ProcessLifecycleSource.swift", "ESEventConversion.swift", "EndpointSecurityClient.swift", "ProcessLifecycleRelay.swift",
-                "XPCLifecycleSender.swift", "EndpointSecurityRuntime.swift"
+                "XPCLifecycleSender.swift", "EndpointSecurityRuntime.swift", "ReviewedSendables.swift"
             ],
             linkerSettings: [.linkedLibrary("EndpointSecurity"), .linkedLibrary("bsm")]),
         // The tests send batches to the real lifecycle listener.
@@ -32,5 +32,5 @@ let package = Package(
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports")
             ])
-    ], swiftLanguageModes: [.v5]
+    ], swiftLanguageModes: [.v6]
 )

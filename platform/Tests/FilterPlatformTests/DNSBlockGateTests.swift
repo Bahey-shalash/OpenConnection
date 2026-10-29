@@ -2,6 +2,7 @@ import XCTest
 import Clocks
 import Foundation
 import PolicyService
+@testable import DNSProxyCore
 @testable import FilterPlatform
 import PolicyWire
 

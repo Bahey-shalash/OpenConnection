@@ -24,7 +24,7 @@ final class NetworkExtensionPreferencesTests: XCTestCase {
         XCTAssertTrue(controller.contains(#"self.dnsProxyManager.localizedDescription = "OpenConnection DNS proxy""#))
         XCTAssertTrue(controller.contains("proxyProtocol.providerBundleIdentifier = self.extensionIdentifier"))
         XCTAssertTrue(controller.contains("proxyProtocol.providerConfiguration = settings.providerConfiguration()"))
-        let settings = try GoldenFile.repository("platform/DNSProxySettings.swift")
+        let settings = try GoldenFile.repository("platform/DNSProxyCore/DNSProxySettings.swift")
         XCTAssertTrue(settings.contains(#"static let optionsKey = "OpenConnectionDNSProxySettings""#))
         XCTAssertTrue(settings.contains("func providerConfiguration() -> [String: Any] { [Self.optionsKey: dictionary()] }"))
     }

@@ -1,0 +1,131 @@
+import Foundation
+import Synchronization
+import PolicyWire
+
+/// The two verdicts the filter applies to a flow.
+enum BridgeVerdict: Equatable, Sendable { case allow, deny }
+
+/// Every way a flow can end in the filter without a policy decision from the service (DIP-PLAT-03). `FailMode` decides each one.
+enum NoDecision: String, CaseIterable, Sendable {
+    /// F02: the flow is not an `NEFilterSocketFlow`, so it has no audit token or endpoints to decide on or to report.
+    case notASocketFlow
+    /// F01, F10: the provider is not started or is being stopped; the framework owns the flow.
+    case providerStopped
+    /// F01: no bridge is running: the service is not reachable yet, or a failed bridge is not replaced yet.
+    case noBridge
+    /// F09: the running bridge lost its service; the provider lets go of the flows it still holds.
+    case bridgeFailed
+    /// F07: the connection to the service broke (invalidated, interrupted, a proxy error) while the flow waited.
+    case transportError
+    /// The same flow identifier is already waiting.
+    case duplicateFlow
+    /// F03, F04: 256 flows are already waiting for a decision (the provider's table or the bridge's).
+    case pendingFull
+    /// The bridge tracks 10,000 flows (waiting plus decided and still reporting).
+    case trackedFull
+    /// F05: the flow's facts cannot become a `ProviderFlowEnvelope` (K09).
+    case noEnvelope
+    /// The envelope does not encode, or encodes to more than 64 KiB.
+    case encodeFailed
+    /// F07: the service refused the flow (an error reply to `evaluate` or `poll`).
+    case admissionRejected
+    /// F07, X32: the reply is missing, over 64 KiB, not JSON, or not a decision for this flow.
+    case malformedReply
+    /// F08: no answer before the deadline (the bridge's 29 s and 7 s, or the provider's backstop at 30 s and 8 s), and no open alert.
+    case silentService
+
+    /// The table is full: a load the filter cannot hold, which an ordinary process can cause by opening connections (DIP-PLAT-03).
+    var isOverload: Bool { self == .pendingFull || self == .trackedFull }
+}
+
+/// The filter's one policy for flows without a decision (owner decision 1, 29 October 2026): each `NoDecision` gets allow or deny
+/// from the `settings.general.filterFailMode` setting.
+///
+/// - `allow` (the default, and the mode until the filter learned one): every situation allows, as since the 27 October 2026 outage,
+///   when failing closed blocked every connection on the machine while the service was down.
+/// - `denyOnOverload`: only `pendingFull` and `trackedFull` deny, so opening connections faster than they are decided no longer lets
+///   later flows of every process through; a dead or broken service still allows.
+/// - `denyAll`: every situation denies except two that always allow. A flow that is not a socket flow carries nothing to decide on
+///   and nothing the history could show, and macOS hands this provider only socket flows. A provider that is not started or is
+///   stopping has been turned off: the framework owns its flows, and its mode must not outlive it.
+/// - A mode this build does not know (`FilterFailMode.unknown`) is `allow`.
+struct FailMode: Equatable, Sendable {
+    let setting: FilterFailMode
+    init(_ setting: FilterFailMode) { self.setting = setting }
+    static let allowAlways = FailMode(.allow)
+
+    func verdict(for situation: NoDecision) -> BridgeVerdict {
+        switch (setting, situation) {
+        case (_, .notASocketFlow), (_, .providerStopped): .allow
+        case (.denyAll, _): .deny
+        case (.denyOnOverload, .pendingFull), (.denyOnOverload, .trackedFull): .deny
+        default: .allow
+        }
+    }
+}
+
+/// The fail mode the filter learned last and the flows without a decision since its last report, shared by the provider and its
+/// bridge. The provider keeps it when the bridge goes, because the cases the mode governs include a service that can no longer answer.
+/// The mode is `allow` until the bridge first learns one (`ProviderRPC.filterAvailability`); it lives in memory only, so a restarted
+/// extension is `allow` again until the service answers once.
+final class FailModeState: Sendable {
+    private struct State {
+        var mode = FailMode.allowAlways
+        var unreported = FilterAvailabilityReport()
+        var overloads: UInt64 = 0
+    }
+    private let state = Mutex(State())
+
+    var current: FailMode { state.withLock { $0.mode } }
+    /// The counts not yet acknowledged by the service.
+    var counts: FilterAvailabilityReport { state.withLock { $0.unreported } }
+
+    /// The setting the service answered. A change is logged.
+    func learn(_ setting: FilterFailMode) {
+        let changed = state.withLock { state -> Bool in
+            guard state.mode.setting != setting else { return false }
+            state.mode = FailMode(setting)
+            return true
+        }
+        if changed { Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue)") }
+    }
+
+    /// The verdict for one flow that ends in `situation`, counted for the next report. Overload is also logged, at the 1st, 2nd, 4th,
+    /// 8th, ... such flow, so it shows in the log without flooding it.
+    func verdict(for situation: NoDecision) -> BridgeVerdict {
+        let (verdict, logOverload) = state.withLock { state -> (BridgeVerdict, UInt64?) in
+            let verdict = state.mode.verdict(for: situation)
+            state.unreported.withoutDecision = Self.add(state.unreported.withoutDecision, 1)
+            if verdict == .deny { state.unreported.denied = Self.add(state.unreported.denied, 1) }
+            guard situation.isOverload else { return (verdict, nil) }
+            state.unreported.overloaded = Self.add(state.unreported.overloaded, 1)
+            state.overloads = Self.add(state.overloads, 1)
+            return (verdict, state.overloads & (state.overloads - 1) == 0 ? state.overloads : nil)
+        }
+        if let logOverload {
+            Log.error(
+                .filter,
+                "flow \(verdict == .allow ? "allowed" : "denied") without a policy decision: \(situation.rawValue) (\(logOverload) overloaded so far)")
+        }
+        return verdict
+    }
+
+    /// Takes the counts for a report; `restore` puts them back when the report did not arrive.
+    func takeReport() -> FilterAvailabilityReport {
+        state.withLock { state in
+            defer { state.unreported = FilterAvailabilityReport() }
+            return state.unreported
+        }
+    }
+    func restore(_ report: FilterAvailabilityReport) {
+        state.withLock { state in
+            state.unreported.withoutDecision = Self.add(state.unreported.withoutDecision, report.withoutDecision)
+            state.unreported.overloaded = Self.add(state.unreported.overloaded, report.overloaded)
+            state.unreported.denied = Self.add(state.unreported.denied, report.denied)
+        }
+    }
+    private static func add(_ total: UInt64, _ more: UInt64) -> UInt64 {
+        let (sum, overflow) = total.addingReportingOverflow(more)
+        return overflow ? .max : sum
+    }
+}

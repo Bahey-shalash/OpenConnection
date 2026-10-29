@@ -1,0 +1,142 @@
+import Clocks
+import Foundation
+import Synchronization
+import PolicyWire
+
+/// What the service said about one name.
+public struct DNSBlockVerdict: Equatable, Sendable {
+    public let ruleID: String
+    public let groupID: String?
+    public init(ruleID: String, groupID: String?) {
+        self.ruleID = ruleID
+        self.groupID = groupID
+    }
+}
+public enum DNSBlockCheckResult: Equatable, Sendable {
+    case allowed
+    case blocked(DNSBlockVerdict)
+    /// The service did not answer (down, slow, refused, malformed): the name is resolved normally.
+    case unavailable
+}
+public protocol DNSBlockChecking: Sendable {
+    /// One result per query, in order. May return fewer or throw nothing: missing entries count as `.unavailable`.
+    func check(_ queries: [DNSBlockQuery]) async -> [DNSBlockCheckResult]
+}
+
+/// Asks the service whether a name is blocked, with a short deadline, a small cache and fail-open behaviour.
+/// - Answers (blocked and allowed) are cached per application token and lowercase name for `cacheLifetime`, so a repeated lookup costs no
+///   round trip and a policy change reaches the proxy within that time.
+/// - Identical lookups in flight (A and AAAA of one name) share one request; a late answer after the deadline still fills the cache.
+/// - A failure or timeout is never cached, and suspends checking for `retryAfterFailure` so a dead service costs one deadline, not one per query.
+final class DNSBlockGate: Sendable {
+    private struct Key: Hashable {
+        let token: Data
+        let name: String
+    }
+    /// The one answer a waiting lookup gets: the request's result or the deadline, whichever comes first.
+    private final class Once: Sendable {
+        private let continuation: Mutex<CheckedContinuation<DNSBlockCheckResult, Never>?>
+        init(_ continuation: CheckedContinuation<DNSBlockCheckResult, Never>) { self.continuation = Mutex(continuation) }
+        func finish(_ value: DNSBlockCheckResult) {
+            let current = continuation.withLock { continuation -> CheckedContinuation<DNSBlockCheckResult, Never>? in
+                defer { continuation = nil }
+                return continuation
+            }
+            current?.resume(returning: value)
+        }
+    }
+    private struct State {
+        var cache: [Key: (verdict: DNSBlockVerdict?, at: Date)] = [:]
+        var inflight: [Key: Task<DNSBlockCheckResult, Never>] = [:]
+        var suspendedUntil = Date.distantPast
+        /// Requests sent to the checker (not served from the cache or an in-flight request).
+        var requests = 0
+    }
+    private let checker: any DNSBlockChecking
+    let timeout: TimeInterval, cacheLifetime: TimeInterval, retryAfterFailure: TimeInterval
+    private let cacheLimit: Int
+    private let clock: any WallClock
+    private let state = Mutex(State())
+
+    init(
+        checker: any DNSBlockChecking, timeout: TimeInterval = 0.15, cacheLifetime: TimeInterval = 30, cacheLimit: Int = 4096,
+        retryAfterFailure: TimeInterval = 1, clock: any WallClock = SystemClock()
+    ) {
+        self.checker = checker
+        self.timeout = timeout
+        self.cacheLifetime = cacheLifetime
+        self.cacheLimit = cacheLimit
+        self.retryAfterFailure = retryAfterFailure
+        self.clock = clock
+    }
+    /// Number of requests sent to the checker (not served from the cache or an in-flight request).
+    var requestCount: Int { state.withLock { $0.requests } }
+
+    private enum Lookup { case cached(DNSBlockVerdict?), skip, pending(Task<DNSBlockCheckResult, Never>) }
+    /// Cache hit, suspension or the (new or shared) request for `key`. Synchronous so the lock is never held across a suspension point.
+    private func lookup(_ key: Key, queryType: UInt16, name: String) -> Lookup {
+        state.withLock { state in
+            let now = clock.now()
+            if let hit = state.cache[key], now.timeIntervalSince(hit.at) < cacheLifetime { return .cached(hit.verdict) }
+            if now < state.suspendedUntil { return .skip }
+            if let running = state.inflight[key] { return .pending(running) }
+            state.requests += 1
+            let task = Task { [checker] () -> DNSBlockCheckResult in
+                let result = await checker.check([DNSBlockQuery(name: name, queryType: queryType, appAuditToken: key.token)]).first ?? .unavailable
+                self.complete(key, result)
+                return result
+            }
+            state.inflight[key] = task
+            return .pending(task)
+        }
+    }
+
+    /// The blocking verdict for `name`, or nil to resolve it normally (allowed, unknown, or the service did not answer in time).
+    func verdict(name: String, queryType: UInt16, token: Data) async -> DNSBlockVerdict? {
+        let key = Key(token: token, name: name.lowercased())
+        let task: Task<DNSBlockCheckResult, Never>
+        switch lookup(key, queryType: queryType, name: name) {
+        case .cached(let verdict): return verdict
+        case .skip: return nil
+        case .pending(let found): task = found
+        }
+        let result: DNSBlockCheckResult = await withCheckedContinuation { continuation in
+            let once = Once(continuation)
+            // The answer is delivered before the timer is cancelled, and a cancelled timer reports nothing, so a cancelled
+            // timer can never replace a real answer with `.unavailable` (BUG-PLAT-01).
+            let deadline = clock.uptime() + timeout
+            let timer = Task { [clock] in
+                guard (try? await clock.sleep(untilUptime: deadline)) != nil, !Task.isCancelled else { return }
+                once.finish(.unavailable)
+            }
+            Task {
+                let value = await task.value
+                once.finish(value)
+                timer.cancel()
+            }
+        }
+        if case .blocked(let verdict) = result { return verdict }
+        if result == .unavailable {
+            state.withLock { $0.suspendedUntil = max($0.suspendedUntil, clock.now().addingTimeInterval(retryAfterFailure)) }
+        }
+        return nil
+    }
+
+    private func complete(_ key: Key, _ result: DNSBlockCheckResult) {
+        state.withLock { state in
+            state.inflight.removeValue(forKey: key)
+            let verdict: DNSBlockVerdict?
+            switch result {
+            case .unavailable: return
+            case .allowed: verdict = nil
+            case .blocked(let found): verdict = found
+            }
+            if state.cache.count >= cacheLimit {
+                let now = clock.now()
+                state.cache = state.cache.filter { now.timeIntervalSince($0.value.at) < cacheLifetime }
+                if state.cache.count >= cacheLimit { state.cache.removeAll() }
+            }
+            state.cache[key] = (verdict, clock.now())
+        }
+    }
+}

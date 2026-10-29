@@ -411,6 +411,7 @@ MODULES = [
         'TrafficStats', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
     ]),
     ('DNSResolver', '../resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
+    ('DNSProxyCore', '../platform/DNSProxyCore', ['PolicyCore', 'PolicyWire', 'DNSResolver', 'Clocks']),
     ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'ConnectionHistory', 'Clocks']),
 ]
 
@@ -430,8 +431,8 @@ COMMAND_LINE_MODULES = [
     'TrafficStats', 'AuditTokenSupport', 'Clocks', 'FileSystemPort',
 ]
 FILTER_MODULES = [
-    'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport', 'DNSResolver', 'Clocks',
-    'FileSystemPort',
+    'DNSProxyCore', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport', 'DNSResolver',
+    'Clocks', 'FileSystemPort',
 ]
 DAEMON_MODULES = [
     'DaemonHost', 'PolicyCore', 'PolicyWire', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats',
@@ -525,7 +526,8 @@ def shared_build_settings(arguments, team):
 
 
 def app_target(arguments, include_endpoint_security, include_geo_seed):
-    """The app: the SwiftUI sources, the deployment controller, the DNS settings conversion and the bundled resources.
+    """The app: the SwiftUI sources, the deployment controller, the DNS settings conversion and the bundled resources. The DNS proxy
+    settings it converts to come from the DNSProxyCore module, which it links like every other module.
 
     It builds the extensions, the daemon and the tool first; the copy phases patched in later embed them.
     """
@@ -535,8 +537,6 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
         {'path': 'Sources/DeploymentActivator.swift'},
         {'path': 'Sources/DeploymentSupport.swift'},
         {'path': 'Sources/DNSSettingsConversion.swift'},
-        {'path': '../platform/DNSProxySettings.swift'},
-        {'path': '../platform/DNSProxyRoutingModel.swift'},
         {'path': '../monitor/Sources/TrafficStats/Resources/public_suffix_list.dat', 'buildPhase': 'resources'},
         {'path': '../monitor/Sources/TrafficStats/Resources/public_suffix_list.source.json', 'buildPhase': 'resources'},
         {'path': '../app/Resources/Localizable.xcstrings', 'buildPhase': 'resources'},
@@ -577,21 +577,28 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
 
 
 def filter_target(arguments):
-    """The network filter system extension: content filter and DNS proxy providers from platform/.
+    """The network filter system extension: content filter and DNS proxy providers from platform/, the FilterPlatform sources of its
+    package; the DNS proxy's logic is the DNSProxyCore module. Swift 5 mode with complete concurrency checking, like the package target.
 
     XcodeGen names the product from productName, and OSSystemExtensionRequest finds the extension only if its bundle
     is named <bundle identifier>.systemextension, so the product name is the bundle identifier.
     """
     platform_sources = [
+        'ClockTimer.swift',
+        'CapturedFlow.swift',
+        'FailMode.swift',
+        'DecisionBridge.swift',
+        'FlowDecisionTable.swift',
+        'BridgeConnection.swift',
         'FilterDataProvider.swift',
         'XPCDecisionBridge.swift',
-        'DNSProxySettings.swift',
-        'DNSProxyCore.swift',
-        'DNSProxyFlows.swift',
-        'DNSProxyRoutingModel.swift',
-        'DNSProxyRouting.swift',
-        'DNSProxyTelemetry.swift',
+        'DNSStoredSettings.swift',
+        'DNSProxySystemResolvers.swift',
+        'NEDNSFlowIO.swift',
+        'XPCDNSObservationSink.swift',
+        'XPCDNSServiceRoles.swift',
         'DNSProxyProvider.swift',
+        'ReviewedSendables.swift',
     ]
     sources = [{'path': '../platform/' + file_name} for file_name in platform_sources]
     sources.append({'path': 'Sources/FilterMain.swift'})
@@ -602,6 +609,7 @@ def filter_target(arguments):
         'INFOPLIST_FILE': 'Config/FilterInfo.plist',
         'CODE_SIGN_ENTITLEMENTS': 'Config/Filter.entitlements',
         'SWIFT_VERSION': '5.0',
+        'SWIFT_STRICT_CONCURRENCY': 'complete',
         'INSTALL_PATH': SYSTEM_EXTENSIONS_INSTALL_PATH,
         'SKIP_INSTALL': 'YES',
     }
@@ -671,8 +679,8 @@ def daemon_target():
 def endpoint_security_target(arguments):
     """The second system extension: Endpoint Security process exec and exit events for the policy service.
 
-    Its sources in platform-es/ are compiled directly, like platform/ for the filter. It links EndpointSecurity and the
-    service modules only, and no NetworkExtension.
+    Its sources in platform-es/ are compiled directly, like platform/ for the filter, in Swift 6 mode like their package. It links
+    EndpointSecurity and the service modules only, and no NetworkExtension.
     """
     platform_sources = [
         'ProcessLifecycleSource.swift',
@@ -681,6 +689,7 @@ def endpoint_security_target(arguments):
         'ProcessLifecycleRelay.swift',
         'XPCLifecycleSender.swift',
         'EndpointSecurityRuntime.swift',
+        'ReviewedSendables.swift',
     ]
     sources = [{'path': '../platform-es/' + file_name} for file_name in platform_sources]
     sources.append({'path': 'Sources/EndpointSecurityMain.swift'})
@@ -690,7 +699,6 @@ def endpoint_security_target(arguments):
         'PRODUCT_NAME': ENDPOINT_SECURITY_BUNDLE_IDENTIFIER,
         'INFOPLIST_FILE': 'Config/EndpointSecurityInfo.plist',
         'CODE_SIGN_ENTITLEMENTS': 'Config/EndpointSecurity.entitlements',
-        'SWIFT_VERSION': '5.0',
         'INSTALL_PATH': SYSTEM_EXTENSIONS_INSTALL_PATH,
         'SKIP_INSTALL': 'YES',
     }

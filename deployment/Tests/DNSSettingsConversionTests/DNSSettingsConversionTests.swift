@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 import DNSResolver
 import OpenConnectionKit
-@testable import FilterPlatform
+@testable import DNSProxyCore
 @testable import DNSSettingsConversion
 
 final class DNSSettingsConversionTests: XCTestCase {

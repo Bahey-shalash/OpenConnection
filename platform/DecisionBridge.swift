@@ -1,0 +1,19 @@
+import Foundation
+
+/// Implement with authenticated IPC to a local policy service. The service resolves audit tokens
+/// to code identity and user ownership, then evaluates PolicyCore and presents asks in the user agent.
+/// It must bind responses to the request UUID, enforce caller authorization and never trust a path,
+/// UID, hostname or signature state supplied by an untrusted UI client.
+protocol DecisionBridge: AnyObject, Sendable {
+    func start(completion: @escaping @Sendable (Error?) -> Void)
+    /// Nonblocking. Completion may arrive on any queue; the adapter serializes and deduplicates it. A case decided without the
+    /// service should complete before `decide` returns, so `handleNewFlow` returns it instead of pausing the flow.
+    /// An interactive ask completes only when resolved, canceled or denied by service policy.
+    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (BridgeVerdict) -> Void)
+    func cancel(flowID: UUID)
+    func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date)
+    func stop()
+    /// Called once if a started bridge loses its service, at once if that happened before the handler was set.
+    /// Its pending flows have already been completed with the fail mode's verdict.
+    func setFailureHandler(_ handler: @escaping @Sendable (Error) -> Void)
+}

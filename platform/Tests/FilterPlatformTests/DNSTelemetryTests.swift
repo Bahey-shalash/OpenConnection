@@ -6,6 +6,7 @@ import PortsTestSupport
 import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
+@testable import DNSProxyCore
 @testable import FilterPlatform
 import PolicyWire
 

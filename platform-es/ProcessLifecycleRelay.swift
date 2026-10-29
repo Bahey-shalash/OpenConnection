@@ -1,5 +1,6 @@
 import Clocks
 import Foundation
+import Synchronization
 import PolicyWire
 
 /// Where batches go. The production sender is the pinned XPC connection to the policy service.
@@ -12,14 +13,28 @@ protocol ProcessLifecycleSender: Sendable {
 /// bound: when the service is slow or away the oldest events are dropped and counted, and the next accepted batch tells the
 /// service how many were lost (it then knows its exit information may be incomplete and keeps using its SecCode check).
 /// A gap in Endpoint Security's own sequence numbers is counted the same way.
-final class ProcessLifecycleRelay: @unchecked Sendable {
+final class ProcessLifecycleRelay: Sendable {
     struct Statistics: Equatable { var submitted: UInt64 = 0, sent: UInt64 = 0, dropped: UInt64 = 0, failedBatches: UInt64 = 0, buffered = 0 }
-    private let lock = NSLock()
-    private var buffer: [ProcessLifecycleEvent] = []
-    private var droppedPending: UInt64 = 0
-    private var counters = Statistics()
-    private var lastSequence: [ProcessLifecycleEvent.Kind: UInt64] = [:]
-    private var task: Task<Void, Never>?
+    private struct State {
+        var buffer: [ProcessLifecycleEvent] = []
+        var droppedPending: UInt64 = 0
+        var counters = Statistics()
+        var lastSequence: [ProcessLifecycleEvent.Kind: UInt64] = [:]
+        var task: Task<Void, Never>?
+
+        mutating func lose(_ count: UInt64) {
+            droppedPending += count
+            counters.dropped += count
+        }
+        /// Drops the oldest events beyond `capacity`, counted as lost.
+        mutating func trim(to capacity: Int) {
+            guard buffer.count > capacity else { return }
+            let overflow = buffer.count - capacity
+            buffer.removeFirst(overflow)
+            lose(UInt64(overflow))
+        }
+    }
+    private let state = Mutex(State())
     private let sender: any ProcessLifecycleSender
     private let capacity: Int
     private let batchSize: Int
@@ -40,31 +55,23 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
     }
 
     var statistics: Statistics {
-        lock.lock()
-        defer { lock.unlock() }
-        var copy = counters
-        copy.buffered = buffer.count
-        return copy
+        state.withLock { state in
+            var copy = state.counters
+            copy.buffered = state.buffer.count
+            return copy
+        }
     }
 
     func submit(_ event: ProcessLifecycleEvent) {
-        lock.lock()
-        defer { lock.unlock() }
-        counters.submitted += 1
-        if let sequence = event.sequence {
-            if let last = lastSequence[event.kind], sequence > last + 1 { lose(sequence - last - 1) }
-            lastSequence[event.kind] = max(sequence, lastSequence[event.kind] ?? 0)
+        state.withLock { state in
+            state.counters.submitted += 1
+            if let sequence = event.sequence {
+                if let last = state.lastSequence[event.kind], sequence > last + 1 { state.lose(sequence - last - 1) }
+                state.lastSequence[event.kind] = max(sequence, state.lastSequence[event.kind] ?? 0)
+            }
+            state.buffer.append(event)
+            state.trim(to: capacity)
         }
-        buffer.append(event)
-        if buffer.count > capacity {
-            let overflow = buffer.count - capacity
-            buffer.removeFirst(overflow)
-            lose(UInt64(overflow))
-        }
-    }
-    private func lose(_ count: UInt64) {
-        droppedPending += count
-        counters.dropped += count
     }
 
     /// Sends buffered events batch by batch until the buffer is empty or a batch fails. A failed batch goes back to the front.
@@ -83,46 +90,42 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
     }
     // Synchronous helpers so the lock is never held across an await.
     private func recordSent(_ batch: ProcessLifecycleBatch, lostIncluded: UInt64) {
-        lock.lock()
-        defer { lock.unlock() }
-        counters.sent += UInt64(batch.events.count)
-        droppedPending -= min(droppedPending, lostIncluded)
+        state.withLock { state in
+            state.counters.sent += UInt64(batch.events.count)
+            state.droppedPending -= min(state.droppedPending, lostIncluded)
+        }
     }
     private func requeue(_ batch: ProcessLifecycleBatch) {
-        lock.lock()
-        defer { lock.unlock() }
-        counters.failedBatches += 1
-        buffer.insert(contentsOf: batch.events, at: 0)
-        if buffer.count > capacity {
-            let overflow = buffer.count - capacity
-            buffer.removeFirst(overflow)
-            lose(UInt64(overflow))
+        state.withLock { state in
+            state.counters.failedBatches += 1
+            state.buffer.insert(contentsOf: batch.events, at: 0)
+            state.trim(to: capacity)
         }
     }
     private func take() -> (ProcessLifecycleBatch, UInt64) {
-        lock.lock()
-        defer { lock.unlock() }
-        let events = Array(buffer.prefix(batchSize))
-        buffer.removeFirst(events.count)
-        return (ProcessLifecycleBatch(events: events, droppedEvents: droppedPending), droppedPending)
+        state.withLock { state in
+            let events = Array(state.buffer.prefix(batchSize))
+            state.buffer.removeFirst(events.count)
+            return (ProcessLifecycleBatch(events: events, droppedEvents: state.droppedPending), state.droppedPending)
+        }
     }
 
     func start() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard task == nil else { return }
-        task = Task { [self] in
-            while !Task.isCancelled {
-                let delivered = await flush()
-                try? await clock.sleep(for: delivered ? interval : retryInterval)
+        state.withLock { state in
+            guard state.task == nil else { return }
+            state.task = Task { [self] in
+                while !Task.isCancelled {
+                    let delivered = await flush()
+                    try? await clock.sleep(for: delivered ? interval : retryInterval)
+                }
             }
         }
     }
     func stop() {
-        lock.lock()
-        let running = task
-        task = nil
-        lock.unlock()
+        let running = state.withLock { state -> Task<Void, Never>? in
+            defer { state.task = nil }
+            return state.task
+        }
         running?.cancel()
     }
 }
