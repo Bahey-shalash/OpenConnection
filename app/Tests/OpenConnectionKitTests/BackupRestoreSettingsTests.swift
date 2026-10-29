@@ -1,6 +1,7 @@
 import PortsTestSupport
 import XCTest
 import PolicyCore
+import PolicyWire
 @testable import OpenConnectionKit
 
 private struct NoVault: BackupVaulting {
@@ -87,8 +88,8 @@ private struct NoVault: BackupVaulting {
         let wizard = controller(makeStore())
         wizard.choose(data: try backupWithFilterOff(), name: "off.lsbackup")
         XCTAssertEqual(wizard.page, .review)
-        let changes = wizard.settingChanges.map { [$0.id, "\($0.current)", "\($0.backup)"] }
-        XCTAssertEqual(changes, [["general.filterEnabled", "true", "false"], ["security.allowProfileSwitching", "true", "false"]])
+        let changes = wizard.settingChanges.map { [$0.id, $0.current, $0.backup] }
+        XCTAssertEqual(changes, [["general.filterEnabled", "On", "Off"], ["security.allowProfileSwitching", "On", "Off"]])
         XCTAssertFalse(wizard.applyProtectedSettings, "nothing is applied until the user agrees")
         wizard.applyProtectedSettings = true
         wizard.back()
@@ -128,6 +129,23 @@ private struct NoVault: BackupVaulting {
             XCTAssertEqual(target.settings.general.filterEnabled, !agreed)
             XCTAssertEqual(target.settings.security.allowRuleEditing, !agreed)
             XCTAssertEqual(target.editingLocked, agreed)
+        }
+    }
+
+    /// The fail mode is not a switch, but a file must not weaken it unasked either: back from blocking to allowing without a decision.
+    func testAFileCannotSetTheFailModeBackToAllowWithoutConfirmation() async throws {
+        let file = try export(makeStore())
+        for agreed in [false, true] {
+            let target = makeStore()
+            target.settings.general.filterFailMode = .denyAll
+            let wizard = controller(target)
+            wizard.choose(data: file, name: "f.lsbackup")
+            let changes = wizard.settingChanges.map { [$0.id, $0.current, $0.backup] }
+            XCTAssertEqual(changes, [["general.filterFailMode", "Block the connection", "Allow the connection"]])
+            wizard.applyProtectedSettings = agreed
+            await wizard.performImport()
+            XCTAssertEqual(wizard.outcome?.success, true)
+            XCTAssertEqual(target.settings.general.filterFailMode, agreed ? .allow : .denyAll)
         }
     }
 }

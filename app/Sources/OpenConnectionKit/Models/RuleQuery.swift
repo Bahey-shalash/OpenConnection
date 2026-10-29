@@ -161,7 +161,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
                 }
             }.sorted { store.metadata(for: $0.id).modifiedAt > store.metadata(for: $1.id).modifiedAt }
         case .unapproved: result = ordinary.filter { !store.metadata(for: $0.id).approved }
-        case .temporary: result = ordinary.filter { ($0.lifetime?.kind ?? .forever) != .forever }
+        case .temporary: result = ordinary.filter { $0.lifetime?.isTemporary == true }
         case .denied: result = ordinary.filter { $0.action == .deny }
         case .group(let id), .blocklist(let id): result = store.rules.filter { $0.groupID == id }
         case .profile(let id): result = ordinary.filter { $0.profileID == id }

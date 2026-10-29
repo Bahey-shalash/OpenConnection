@@ -37,7 +37,9 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
     public var active: [TemporaryVerdict] {
         let now = store.now
         return store.rules.compactMap { r in
-            guard r.id.hasPrefix(Self.originPrefix), r.lifetime?.kind == .untilDate, let d = r.lifetime?.deadline, d > now, r.action != .ask else { return nil }
+            guard r.id.hasPrefix(Self.originPrefix), let lifetime = r.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now),
+                let d = lifetime.deadline, r.action != .ask
+            else { return nil }
             return TemporaryVerdict(id: r.id, action: r.action, title: Self.title(r), deadline: d)
         }.sorted { $0.deadline < $1.deadline }
     }
@@ -57,7 +59,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
     public func rule(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) throws
         -> Rule
     {
-        var rule = Rule(id: Self.originPrefix + UUID().uuidString, action: action, priority: duration == .permanent ? 0 : 1)
+        var rule = Rule(id: Self.originPrefix + UUID().uuidString, action: action, priority: duration == .permanent ? RulePriority.regular : RulePriority.high)
         let paths = Set(connections.map(\.processPath))
         if level == .process {
             rule.process = IdentityPattern(path: connections.first?.processPath ?? "")

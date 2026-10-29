@@ -147,9 +147,9 @@ struct BackupWizardView: View {
                 HStack(spacing: 6) {
                     Text(verbatim: tr(change.title)).font(.callout)
                     Spacer()
-                    Text(change.current ? "On" : "Off").foregroundStyle(.secondary)
+                    Text(verbatim: tr(change.current)).foregroundStyle(.secondary)
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
-                    Text(change.backup ? "On" : "Off").fontWeight(.semibold)
+                    Text(verbatim: tr(change.backup)).fontWeight(.semibold)
                 }
             }
             Toggle("Apply these settings from the file", isOn: $controller.applyProtectedSettings)

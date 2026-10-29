@@ -9,7 +9,7 @@ import PolicyCore
     private let app = "/Applications/App.app/Contents/MacOS/App"
     private func record(_ path: String? = nil, _ server: String = "api.example.com", ip: String = "203.0.113.4") -> DestinationRecord {
         let log = DestinationLog(fileURL: nil)
-        let isIP = IPAddressText.isIP(server)
+        let isIP = IPAddressSyntax.isValid(server)
         log.merge([
             MonitorConnection(
                 id: UUID().uuidString, processPath: path ?? app, host: isIP ? nil : server, remoteAddress: isIP ? server : ip,

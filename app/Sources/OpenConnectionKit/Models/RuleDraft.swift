@@ -204,11 +204,8 @@ public struct RuleDraft: Equatable, Sendable {
         if needsDestinationText {
             let values = destinationValues
             if values.isEmpty { issues.append(.init(field: "Remote", message: "Enter at least one \(destinationKind.rawValue).", severity: .error)) }
-            for value in values {
-                let single = Rule(id: "check", action: .allow, destination: Destination(destinationKind, value))
-                if (try? PolicyEngine(policy: Policy(rules: [single]))) == nil {
-                    issues.append(.init(field: "Remote", message: "'\(value)' is not a valid \(destinationKind.rawValue).", severity: .error))
-                }
+            for value in values where !PolicyValidator.isValid(Destination(destinationKind, value)) {
+                issues.append(.init(field: "Remote", message: "'\(value)' is not a valid \(destinationKind.rawValue).", severity: .error))
             }
             if values.count > 1 {
                 if destinationKind == .cidr {
@@ -219,9 +216,7 @@ public struct RuleDraft: Equatable, Sendable {
                 } else {
                     var list = Destination(destinationKind)
                     list.values = values
-                    var probe = Rule(id: "check", action: .allow)
-                    probe.destination = list
-                    if (try? PolicyEngine(policy: Policy(rules: [probe]))) == nil {
+                    if !PolicyValidator.isValid(list) {
                         issues.append(.init(field: "Remote", message: "The list is not valid as one endpoint.", severity: .error))
                     }
                 }
@@ -241,19 +236,14 @@ public struct RuleDraft: Equatable, Sendable {
                 issues.append(.init(field: "Protocol", message: "Protocol number must be 0-255.", severity: .error))
             }
         }
-        switch lifetimeKind {
-        case .untilDate:
-            if deadline <= now {
-                issues.append(.init(field: "Lifetime", message: "The expiry is in the past, so the rule would never apply.", severity: .warning))
-            }
-        case .untilProcessExit, .untilLogout, .untilRestart, .untilLogin:
-            if lifetimeToken.trimmingCharacters(in: .whitespaces).isEmpty {
-                issues.append(
-                    .init(
-                        field: "Lifetime", message: "This lifetime needs the identifier of the process instance, login session or boot it belongs to.",
-                        severity: .error))
-            }
-        default: break
+        if Lifetime(lifetimeKind, deadline: deadline).hasExpired(at: now) {
+            issues.append(.init(field: "Lifetime", message: "The expiry is in the past, so the rule would never apply.", severity: .warning))
+        }
+        if lifetimeKind.requiresToken && lifetimeToken.trimmingCharacters(in: .whitespaces).isEmpty {
+            issues.append(
+                .init(
+                    field: "Lifetime", message: "This lifetime needs the identifier of the process instance, login session or boot it belongs to.",
+                    severity: .error))
         }
         if restrictToUser && userID > 100_000 { issues.append(.init(field: "User", message: "Unusual user ID.", severity: .warning)) }
         if Int32(exactly: priority) == nil { issues.append(.init(field: "Priority", message: "Priority must fit a 32-bit integer.", severity: .error)) }

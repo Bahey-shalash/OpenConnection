@@ -34,8 +34,8 @@ public struct DestinationStatus: Equatable, Sendable {
         let rules = Dictionary(policy.rules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var result: [String: DestinationStatus] = [:]
         for record in records {
-            let address = record.addresses.first ?? (IPAddressText.isIP(record.destination) ? record.destination : "0.0.0.0")
-            let named = !IPAddressText.isIP(record.destination)
+            let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
+            let named = !IPAddressSyntax.isValid(record.destination)
             let flow = Flow(
                 id: "destination-" + record.key, process: ProcessIdentity(path: record.processPath), userID: getuid(), direction: .outgoing, transport: .tcp,
                 remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID,
@@ -65,9 +65,8 @@ extension RuleStore {
     /// Name of the list that "Block Everywhere" fills. It is a normal blocklist group of your own: rename it or switch it off per profile
     /// like any other.
     public static let myBlocklistName = "My Blocklist"
-    /// Priority of rules made by "Allow": High, so they win over blocklists (spec row 7: only rules above Regular, and direct IP rules,
-    /// beat a blocklist hit).
-    public static let destinationAllowPriority = 1
+    /// Priority of rules made by "Allow": High, so they win over blocklists (`RulePriority.overridesBlocklist`).
+    public static let destinationAllowPriority = RulePriority.overridesBlocklist
 
     // MARK: status
 
@@ -84,17 +83,25 @@ extension RuleStore {
     /// What a record's server looks like as a rule destination: a registrable domain for names, the name itself when it has none, an IP address.
     static func everywhereDestination(_ server: String) -> Destination {
         let name = server.trimmingCharacters(in: .whitespaces).lowercased()
-        if IPAddressText.isIP(name) { return Destination(.ip, name) }
+        if IPAddressSyntax.isValid(name) { return Destination(.ip, name) }
         if let domain = AlertRuleBuilder.registrableDomain(name) { return Destination(.domain, domain) }
         return Destination(.host, name)
     }
     private static func exactDestination(_ server: String) -> Destination {
         let name = server.trimmingCharacters(in: .whitespaces).lowercased()
-        return IPAddressText.isIP(name) ? Destination(.ip, name) : Destination(.host, name)
+        return IPAddressSyntax.isValid(name) ? Destination(.ip, name) : Destination(.host, name)
     }
     private static func same(_ a: Destination?, _ b: Destination) -> Bool {
         guard let a, a.kind == b.kind, a.values == nil else { return false }
         return a.value?.lowercased() == b.value?.lowercased()
+    }
+
+    /// The rules that oppose each other for one program and server: ungrouped, naming only that program's path and that destination.
+    private static func pair(_ record: DestinationRecord, _ target: Destination) -> (Rule) -> Bool {
+        { r in
+            r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && same(r.destination, target) && r.ports == nil
+                && r.helper == nil
+        }
     }
 
     /// The "My Blocklist" group, made on first use. An existing group of that name that is not a blocklist is an error (names are unique).
@@ -128,10 +135,7 @@ extension RuleStore {
     @discardableResult public func blockForProgram(_ record: DestinationRecord) throws -> Rule {
         try guardEditing()
         let target = Self.exactDestination(record.destination)
-        let pair = { (r: Rule) in
-            r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && Self.same(r.destination, target) && r.ports == nil
-                && r.helper == nil
-        }
+        let pair = Self.pair(record, target)
         let opposing = rules.filter { $0.action == .allow && pair($0) }.map(\.id)
         if let existing = rules.first(where: { $0.action == .deny && $0.profileID == nil && pair($0) }) {
             if !opposing.isEmpty { try delete(ruleIDs: opposing) }
@@ -157,10 +161,7 @@ extension RuleStore {
         try guardEditing()
         if let profileID, !profiles.contains(where: { $0.id == profileID }) { throw StoreError.notFound }
         let target = Self.exactDestination(record.destination)
-        let pair = { (r: Rule) in
-            r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && Self.same(r.destination, target) && r.ports == nil
-                && r.helper == nil
-        }
+        let pair = Self.pair(record, target)
         if profileID == nil {
             let opposing = rules.filter { $0.action == .deny && $0.profileID == nil && pair($0) }.map(\.id)
             if !opposing.isEmpty { try delete(ruleIDs: opposing) }

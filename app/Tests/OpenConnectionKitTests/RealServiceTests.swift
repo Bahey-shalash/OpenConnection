@@ -59,7 +59,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         let history = try ConnectionHistoryStore()
         let server = AuthenticatedAgentListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
-            changes: changes)
+            writers: .listed([geteuid()]), changes: changes)
         server.activate()
         let resolved = try TrustedFlowResolver.resolve(
             AuditFlowInput(

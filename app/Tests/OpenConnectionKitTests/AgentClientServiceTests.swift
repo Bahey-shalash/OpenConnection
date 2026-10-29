@@ -33,7 +33,8 @@ final class AgentClientServiceTests: XCTestCase, @unchecked Sendable {
             ConnectionDescriptor(
                 flowID: historyID, userID: resolved.principal.userID, processInstanceID: resolved.flow.process.instanceID ?? "fixture",
                 executablePath: resolved.flow.process.path, remoteAddress: "192.0.2.9", startedAt: date, historicalVerdict: .allowed), now: date)
-        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history)
+        let server = AuthenticatedAgentListener(
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)
@@ -62,7 +63,7 @@ final class AgentClientServiceTests: XCTestCase, @unchecked Sendable {
     func testWrongServerPinRejectsActualTransport() async throws {
         let pin = try ownPin()
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []))
-        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
+        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: .codeDirectoryHash(Data(repeating: 0, count: 20)), timeoutSeconds: 2)

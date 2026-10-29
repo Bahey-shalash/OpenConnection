@@ -12034,6 +12034,116 @@
           }
         }
       }
+    },
+    "Without a decision": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Entscheidung"
+          }
+        }
+      }
+    },
+    "Allow the connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung erlauben"
+          }
+        }
+      }
+    },
+    "Block only when overloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur bei Überlastung blockieren"
+          }
+        }
+      }
+    },
+    "Block the connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung blockieren"
+          }
+        }
+      }
+    },
+    "Connections beyond the 256 already waiting for a decision are blocked, so no program can get past the filter by opening many at once. While the service is down or too slow, connections still pass.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen über die 256 hinaus, die schon auf eine Entscheidung warten, werden blockiert, sodass kein Programm am Filter vorbeikommt, indem es viele auf einmal öffnet. Solange der Dienst nicht läuft oder zu langsam ist, gehen Verbindungen weiter durch."
+          }
+        }
+      }
+    },
+    "Every connection no decision reaches is blocked, including all traffic while the service is down. Takes effect once the filter has heard from the service.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Verbindung, die keine Entscheidung erreicht, wird blockiert, auch der gesamte Verkehr, solange der Dienst nicht läuft. Gilt, sobald der Filter vom Dienst gehört hat."
+          }
+        }
+      }
+    },
+    "While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but a program that opens hundreds of connections at once gets the rest through.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange der Dienst nicht läuft, zu langsam oder überlastet ist, gehen Verbindungen ungeprüft durch. Nichts fällt aus, aber ein Programm, das Hunderte Verbindungen auf einmal öffnet, bringt die übrigen durch."
+          }
+        }
+      }
+    },
+    "Connections without a decision": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen ohne Entscheidung"
+          }
+        }
+      }
+    },
+    "At a full queue (overload)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei voller Warteschlange (Überlastung)"
+          }
+        }
+      }
+    },
+    "Blocked without a decision": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Entscheidung blockiert"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

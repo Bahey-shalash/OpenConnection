@@ -73,4 +73,10 @@ import PolicyWire
         XCTAssertEqual(ids(rows, includeLocal: false, extra: []), ["mine", "outside", "v6"])
         XCTAssertEqual(ids(rows, includeLocal: false, extra: ["203.0.113.9"]), ["outside", "v6"], "a bare address is a single host")
     }
+
+    /// An additional range written as an inclusive address range counts, because the monitor asks `LocalNetwork`, which reads what the engine reads.
+    func testAnAdditionalAddressRangeIsHonouredAsTheEngineReadsIt() {
+        let rows = [connection("inside", address: "203.0.113.5"), connection("outside", address: "203.0.113.10")]
+        XCTAssertEqual(ids(rows, includeLocal: false, extra: ["203.0.113.1 - 203.0.113.9"]), ["outside"])
+    }
 }

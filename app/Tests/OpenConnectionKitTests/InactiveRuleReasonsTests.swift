@@ -1,4 +1,5 @@
 import PolicyCore
+import PortsTestSupport
 import XCTest
 
 @testable import OpenConnectionKit
@@ -35,6 +36,24 @@ import XCTest
             XCTAssertFalse(store.isActive(rule))
             XCTAssertFalse(InactiveRuleReasons.reasons(for: rule, in: store).isEmpty, "no reason for \(id)")
         }
+    }
+    /// The reasons come from `RuleActivity`, so the filter switch and a passed date are named, in the order the engine's checks run.
+    func testTheFilterSwitchAndAPassedDateAreNamedInOrder() throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        var rule = domainRule()
+        rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(10))
+        try store.add(rule)
+        let stored = try XCTUnwrap(store.rule(rule.id))
+        XCTAssertTrue(store.isActive(stored))
+        clock.advance(by: 10)
+        XCTAssertTrue(store.isActive(stored), "a rule is still live at its deadline")
+        clock.advance(by: 1)
+        XCTAssertEqual(InactiveRuleReasons.reasons(for: stored, in: store), [tr("it has expired")])
+        store.settings.general.filterEnabled = false
+        XCTAssertEqual(InactiveRuleReasons.reasons(for: stored, in: store), [tr("the network filter is off"), tr("it has expired")])
+        let expected = String(format: tr("Inactive because %@."), "the network filter is off, it has expired")
+        XCTAssertEqual(InactiveRuleReasons.sentence(for: stored, in: store), expected)
     }
     func testAnActiveRuleHasNoReasonAndTheSentenceNeverEndsEmpty() throws {
         let store = makeStore()

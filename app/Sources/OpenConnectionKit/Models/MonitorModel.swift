@@ -3,6 +3,7 @@ import Foundation
 import Darwin
 import Observation
 import ConnectionHistory
+import PolicyCore
 import PolicyWire
 import AgentClient
 
@@ -169,40 +170,6 @@ public struct ChartPoint: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Whether an address is local for the monitor: what a "Local Network" rule matches (the engine's built-in set, through the
-/// service's `LocalAddress`, which the map labels use too), loopback and the broadcast address, and the user's own ranges.
-enum LocalAddress {
-    private static let thisMachine = ["127.0.0.0/8", "::1/128", "255.255.255.255/32"]
-    static func isLocal(_ address: String, additionalRanges: [String] = []) -> Bool {
-        if PolicyWire.LocalAddress.isLocal(address) { return true }
-        guard let bytes = parse(address) else { return false }
-        return (thisMachine + additionalRanges).contains { contains($0, bytes) }
-    }
-    private static func contains(_ range: String, _ address: [UInt8]) -> Bool {
-        let parts = range.trimmingCharacters(in: .whitespaces).split(separator: "/", omittingEmptySubsequences: false)
-        guard let base = parts.first.flatMap({ parse(String($0)) }), base.count == address.count else { return false }
-        let bits = parts.count == 2 ? Int(parts[1]) : base.count * 8
-        guard let bits, (0...base.count * 8).contains(bits) else { return false }
-        for index in 0..<base.count {
-            let remaining = bits - index * 8
-            if remaining <= 0 { break }
-            let mask: UInt8 = remaining >= 8 ? 0xFF : ~(0xFF >> UInt8(remaining))
-            if base[index] & mask != address[index] & mask { return false }
-        }
-        return true
-    }
-    /// The address bytes: 4 for IPv4 (also an IPv4-mapped IPv6 address), 16 for IPv6. nil for anything else.
-    private static func parse(_ text: String) -> [UInt8]? {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        var v4 = in_addr()
-        if inet_pton(AF_INET, t, &v4) == 1 { return withUnsafeBytes(of: &v4) { Array($0) } }
-        var v6 = in6_addr()
-        guard inet_pton(AF_INET6, t, &v6) == 1 else { return nil }
-        let bytes = withUnsafeBytes(of: &v6) { Array($0) }
-        return bytes[0..<10].allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF ? Array(bytes[12...]) : bytes
-    }
-}
-
 /// Pure aggregation over connections. No state, nothing is re-evaluated against current rules.
 public enum MonitorAggregator {
     static func domain(of c: MonitorConnection) -> (key: String, level: MonitorLevel) {
@@ -216,6 +183,8 @@ public enum MonitorAggregator {
         additionalLocalRanges: [String] = [], now: Date
     ) -> [MonitorConnection] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // What counts as local is the engine's: the local-network set a rule matches, this machine, broadcast and the user's own ranges.
+        let local = LocalNetwork(additionalRanges: additionalLocalRanges)
         return all.filter { c in
             if let seconds = range.seconds, now.timeIntervalSince(c.lastSeen) > seconds { return false }
             switch filter {
@@ -226,7 +195,7 @@ public enum MonitorAggregator {
             case .incoming: if c.direction != .incoming { return false }
             case .outgoing: if c.direction != .outgoing { return false }
             }
-            if !includeLocal, c.location?.kind == .localNetwork || LocalAddress.isLocal(c.remoteAddress, additionalRanges: additionalLocalRanges) {
+            if !includeLocal, c.location?.kind == .localNetwork || local.isLocalTraffic(c.remoteAddress) {
                 return false
             }
             if q.isEmpty { return true }
@@ -313,7 +282,7 @@ public enum MonitorAggregator {
         case .process: return tree(connections, [processLevel, viaLevel, domainLevel, hostLevel], parent: nil, via: nil, window: window)
         case .domain: return tree(connections, [domainLevel, processWithViaLevel], parent: nil, via: nil, window: window)
         case .host:
-            let host = Level { ($0.displayHost, IPAddressText.isIP($0.displayHost) ? .address : .host, nil) }
+            let host = Level { ($0.displayHost, IPAddressSyntax.isValid($0.displayHost) ? .address : .host, nil) }
             return tree(connections, [host, processWithViaLevel], parent: nil, via: nil, window: window)
         }
     }

@@ -121,4 +121,25 @@ final class RuleDraftTests: XCTestCase {
         XCTAssertEqual(RuleSummary.processName(nil), "Any Process")
         XCTAssertEqual(RuleSummary.processName(IdentityPattern(path: "/usr/bin/ssh")), "ssh")
     }
+
+    /// A date rule is live until its deadline is earlier than now (`Lifetime.hasExpired(at:)`), so the editor warns only after it.
+    func testTheExpiryWarningFollowsTheEnginesDeadlineRule() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var draft = RuleDraft(now: now)
+        draft.lifetimeKind = .untilDate
+        draft.deadline = now
+        XCTAssertFalse(draft.validate(now: now).contains { $0.field == "Lifetime" })
+        XCTAssertTrue(draft.validate(now: now.addingTimeInterval(1)).contains { $0.field == "Lifetime" && $0.severity == .warning })
+    }
+
+    /// Every lifetime PolicyCore says carries a token asks for one, and no other does.
+    func testTheEditorAsksForATokenExactlyWhenPolicyCoreSaysTheLifetimeNeedsOne() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for kind in [LifetimeKind.forever, .once, .untilDate, .untilProcessExit, .untilLogout, .untilRestart, .untilLogin] {
+            var draft = RuleDraft(now: now)
+            draft.lifetimeKind = kind
+            draft.deadline = now.addingTimeInterval(60)
+            XCTAssertEqual(draft.validate(now: now).contains { $0.field == "Lifetime" && $0.severity == .error }, kind.requiresToken, "\(kind)")
+        }
+    }
 }

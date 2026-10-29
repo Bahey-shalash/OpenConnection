@@ -154,7 +154,7 @@ struct GeneralPane: View {
     @State private var reviewingApps = false
     var body: some View {
         @Bindable var store = model.store
-        PaneScaffold(model: model, height: 600) {
+        PaneScaffold(model: model, height: 680) {
             grid {
                 if let problem = store.lastError { Banner(text: problem, tint: .red) }
                 SettingsRow(
@@ -171,6 +171,13 @@ struct GeneralPane: View {
                     } else {
                         StatusDot(text: "Not installed or not active", tint: .secondary)
                     }
+                }
+                SettingsRow(label: "Without a decision", detail: Self.failModeDetail(store.settings.general.filterFailMode)) {
+                    Picker("Without a decision", selection: $store.settings.general.filterFailMode) {
+                        Text(verbatim: tr("Allow the connection")).tag(FilterFailMode.allow)
+                        Text(verbatim: tr("Block only when overloaded")).tag(FilterFailMode.denyOnOverload)
+                        Text(verbatim: tr("Block the connection")).tag(FilterFailMode.denyAll)
+                    }.labelsHidden().fixedSize()
                 }
                 Divider()
                 SettingsRow(label: "Operation Mode", detail: model.operationMode.detail + " " + String(localized: "Blocklists stay effective in every mode.")) {
@@ -205,6 +212,20 @@ struct GeneralPane: View {
             }
         }
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet(model: model) }
+    }
+    /// The trade-off of each fail mode (owner decision 1): what passes while the service cannot decide, and what that costs.
+    private static func failModeDetail(_ mode: FilterFailMode) -> String {
+        switch mode {
+        case .denyOnOverload:
+            "Connections beyond the 256 already waiting for a decision are blocked, so no program can get past the filter by opening many at "
+                + "once. While the service is down or too slow, connections still pass."
+        case .denyAll:
+            "Every connection no decision reaches is blocked, including all traffic while the service is down. Takes effect once the "
+                + "filter has heard from the service."
+        case .allow, .unknown:
+            "While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but a program that "
+                + "opens hundreds of connections at once gets the rest through."
+        }
     }
     private static func verdict(_ m: OperationMode) -> Action {
         switch m {
@@ -676,6 +697,11 @@ struct FilterVerificationSection: View {
             if let v = store.filterVerification {
                 LabeledContent("Reports checked", value: "\(v.reportsChecked)")
                 LabeledContent("Mismatches", value: "\(v.mismatchCount)")
+                if let a = v.availability {
+                    LabeledContent("Connections without a decision", value: "\(a.withoutDecision)")
+                    LabeledContent("At a full queue (overload)", value: "\(a.overloaded)")
+                    LabeledContent("Blocked without a decision", value: "\(a.denied)")
+                }
                 if v.mismatchCount > 0 {
                     Banner(
                         text:

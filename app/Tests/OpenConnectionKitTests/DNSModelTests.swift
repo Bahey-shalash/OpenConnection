@@ -15,7 +15,7 @@ final class DNSModelTests: XCTestCase {
         }
         XCTAssertNoThrow(try dns.addException(domain: "lan"), "single-label private names are allowed, as the proxy allows them")
         XCTAssertNoThrow(try dns.addException(domain: "_srv.local"))
-        for bad in ["bad domain!", "-x.com", "a..b", "", String(repeating: "a", count: 64) + ".com", "bücher.de"] {
+        for bad in ["bad domain!", "-x.com", "a..b", "", String(repeating: "a", count: 64) + ".com", "bücher.de", "ｅxample.com", "example\u{3002}com"] {
             XCTAssertThrowsError(try dns.addException(domain: bad), bad) { XCTAssertEqual($0 as? DNSSettings.ExceptionError, .invalidDomain) }
         }
         XCTAssertThrowsError(try dns.addException(domain: "x.com", plainServer: "dns.example.net")) {

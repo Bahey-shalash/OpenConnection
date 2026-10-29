@@ -290,17 +290,13 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     public var ruleGroups: [RuleGroup] { groups.filter { !$0.isBlocklist } }
     public func rules(inGroup id: String) -> [Rule] { policy.rules.filter { $0.groupID == id } }
 
-    /// An active rule is enabled, its group (if any) enabled, its profile (if any) active, and the filter on.
-    public func isActive(_ rule: Rule) -> Bool {
-        guard settings.general.filterEnabled, rule.enabled != false else { return false }
-        if let g = rule.groupID, let group = groups.first(where: { $0.id == g }) {
-            if !group.enabled { return false }
-            if let p = activeProfileID, group.disabledInProfiles?.contains(p) == true { return false }
-        }
-        if let p = rule.profileID, p != activeProfileID { return false }
-        if let lifetime = rule.lifetime, lifetime.kind == .untilDate, let d = lifetime.deadline, d <= now { return false }
-        return true
+    /// Why a rule is not in effect now, from `RuleActivity`, the engine's own predicates. Empty means it is active.
+    public func inactiveReasons(of rule: Rule) -> [RuleActivity.InactiveReason] {
+        RuleActivity.inactiveReasons(
+            of: rule, groups: groups, filterEnabled: settings.general.filterEnabled, activeProfileID: activeProfileID, at: now)
     }
+    /// An active rule is enabled, its group (if any) enabled, its profile (if any) active, its date not passed, and the filter on.
+    public func isActive(_ rule: Rule) -> Bool { inactiveReasons(of: rule).isEmpty }
 
     // MARK: guarded mutation
     func guardEditing() throws {
@@ -427,7 +423,7 @@ public struct JSONFilePersistence: ConfigurationPersisting {
         persist()
     }
     public func removeExpiredRules() throws -> Int {
-        let rules = policy.rules.filter { $0.lifetime?.kind == .untilDate && ($0.lifetime?.deadline ?? .distantFuture) <= now }
+        let rules = policy.rules.filter { $0.lifetime?.hasExpired(at: now) == true }
         let expired = rules.map(\.id)
         if !expired.isEmpty {
             try delete(ruleIDs: expired)

@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import PolicyCore
+import PolicyWire
 
 public enum RatesDisplay: String, Codable, CaseIterable, Identifiable, Sendable {
     case always, automatic, never
@@ -188,17 +189,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
         /// LuLu's block mode, an internet kill switch: every connection is denied until it is switched off, except loopback
         /// and OpenConnection itself. Read by the service as `settings.general.blockAllTraffic`.
         public var blockAllTraffic = false
+        /// What the filter does with a connection no decision reaches (the service is down, silent or overloaded), owner decision 1.
+        /// Read by the service as `settings.general.filterFailMode` and fetched from there by the filter. A missing key is `allow`.
+        public var filterFailMode = FilterFailMode.allow
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             filterEnabled = try c.decodeIfPresent(Bool.self, forKey: .filterEnabled) ?? true
             allowApplePrograms = try c.decodeIfPresent(Bool.self, forKey: .allowApplePrograms) ?? true
             blockAllTraffic = try c.decodeIfPresent(Bool.self, forKey: .blockAllTraffic) ?? false
+            filterFailMode = try c.decodeIfPresent(FilterFailMode.self, forKey: .filterFailMode) ?? .allow
             builtInBlocklistsInstalled = try c.decodeIfPresent(Bool.self, forKey: .builtInBlocklistsInstalled) ?? false
             showMenuBarExtra = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
             welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
         }
-        enum Keys: String, CodingKey { case filterEnabled, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic }
+        enum Keys: String, CodingKey {
+            case filterEnabled, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic, filterFailMode
+        }
     }
     public struct HotKeys: Codable, Equatable, Sendable {
         public var controlCenter: HotKeyCombo?
@@ -478,23 +485,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     enum Keys: String, CodingKey { case general, controlCenter, alert, monitor, profiles, security, dns, notifications, update, advanced, hotKeys, dnsProxy }
 
-    /// Syntax check for "additional IP ranges in the local network" entries.
-    public static func validRange(_ text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        if t.contains("/") {
-            let parts = t.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count == 2, let prefix = Int(parts[1]), prefix >= 0 else { return false }
-            return isIP(String(parts[0]), maxPrefix: prefix)
-        }
-        return isIP(t, maxPrefix: 0)
-    }
-    private static func isIP(_ s: String, maxPrefix: Int) -> Bool {
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        if inet_pton(AF_INET, s, &v4) == 1 { return maxPrefix <= 32 }
-        if inet_pton(AF_INET6, s, &v6) == 1 { return maxPrefix <= 128 }
-        return false
-    }
+    /// Syntax check for "additional IP ranges in the local network" entries: what the engine accepts for them (`LocalNetwork`).
+    public static func validRange(_ text: String) -> Bool { LocalNetwork.isValidRange(text) }
 }
 
 // MARK: DNS
@@ -533,7 +525,7 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
     /// The server name that encrypted transports authenticate: the configured host when it is a name, nil for numeric hosts.
     public var serverName: String? {
         let h = (preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.host } ?? host).trimmingCharacters(in: .whitespaces)
-        return h.isEmpty || IPAddressText.isIP(h) ? nil : h
+        return h.isEmpty || IPAddressSyntax.isValid(h) ? nil : h
     }
     /// Bootstrap address in force: the user's, else the preset's published one.
     public var effectiveBootstrap: String? {
@@ -550,9 +542,9 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         let h = host.trimmingCharacters(in: .whitespaces)
         if h.isEmpty { out.append("Enter the server host.") } else if h.contains("/") || h.contains(" ") { out.append("Host must be a name or address only.") }
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty {
-            if !IPAddressText.isIP(b) {
+            if !IPAddressSyntax.isValid(b) {
                 out.append("The bootstrap address must be a numeric IP address.")
-            } else if IPAddressText.isIP(h) {
+            } else if IPAddressSyntax.isValid(h) {
                 out.append("A bootstrap address is only for resolvers given by name.")
             }
         }
@@ -690,26 +682,16 @@ public struct DNSSettings: Codable, Equatable, Sendable {
             }
         }
     }
-    /// Same rules as the DNS proxy: ASCII labels of letters, digits, hyphen and underscore, up to 63 characters, 253 in
-    /// all, one trailing dot allowed, no leading or trailing hyphen. A single label such as `lan` is allowed.
-    public static func normalizedDomain(_ text: String) -> String? {
-        var value = text.trimmingCharacters(in: .whitespaces)
-        if value.hasSuffix(".") { value.removeLast() }
-        guard !value.isEmpty, value.utf8.count <= 253 else { return nil }
-        let parts = value.split(separator: ".", omittingEmptySubsequences: false).map { String($0).lowercased() }
-        for part in parts {
-            guard !part.isEmpty, part.utf8.count <= 63, part.first != "-", part.last != "-",
-                part.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 })
-            else { return nil }
-        }
-        return parts.joined(separator: ".")
-    }
+    /// The name an exception is kept under, as the DNS proxy reads it: ASCII labels of letters, digits, hyphen and underscore, up to 63
+    /// characters, 253 in all, one trailing dot allowed, no leading or trailing hyphen. A single label such as `lan` is allowed. The
+    /// check is `HostnameNormalizer.asciiName`, the engine's own hostname rules without the international-name mapping.
+    public static func normalizedDomain(_ text: String) -> String? { HostnameNormalizer.asciiName(text) }
     public static func validProfileID(_ id: String) -> Bool {
         !id.isEmpty && id.utf8.count <= 128 && id.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7f }
     }
     public static func validServer(_ text: String) -> Bool {
         let s = text.trimmingCharacters(in: .whitespaces)
-        return s.isEmpty || IPAddressText.isIP(s)
+        return s.isEmpty || IPAddressSyntax.isValid(s)
     }
 
     public mutating func addException(domain: String, plainServer: String = "", profileID: String? = nil) throws {

@@ -181,6 +181,7 @@
       "blockAllTraffic" : false,
       "builtInBlocklistsInstalled" : false,
       "filterEnabled" : false,
+      "filterFailMode" : "allow",
       "showMenuBarExtra" : true,
       "welcomeShown" : true
     },

@@ -90,6 +90,13 @@ struct RuleEditorView: View {
     private var locked: Bool { store.editingLocked }
     private var changed: Bool { isNew || draft != original }
     /// New rules offer the vendor's menu lifetimes plus a date. A rule that already has Until Login still shows it.
+    private static func tokenLabel(_ binding: LifetimeTokenBinding) -> LocalizedStringKey {
+        switch binding {
+        case .processInstance: "Process instance identifier"
+        case .loginSession: "Login session identifier"
+        case .boot: "Boot identifier"
+        }
+    }
     private var lifetimeKinds: [LifetimeKind] { RuleDraft.offeredLifetimeKinds(current: draft.lifetimeKind) }
 
     var body: some View {
@@ -145,13 +152,7 @@ struct RuleEditorView: View {
                             ForEach(lifetimeKinds, id: \.self) { Text($0.title).tag($0) }
                         }
                         if draft.lifetimeKind == .untilDate { DatePicker("Expires", selection: $draft.deadline) }
-                        if [.untilProcessExit, .untilLogout, .untilRestart, .untilLogin].contains(draft.lifetimeKind) {
-                            TextField(
-                                draft.lifetimeKind == .untilProcessExit
-                                    ? "Process instance identifier"
-                                    : (draft.lifetimeKind == .untilLogout || draft.lifetimeKind == .untilLogin)
-                                        ? "Login session identifier" : "Boot identifier", text: $draft.lifetimeToken)
-                        }
+                        if let binding = draft.lifetimeKind.tokenBinding { TextField(Self.tokenLabel(binding), text: $draft.lifetimeToken) }
                         Picker("Profile", selection: $draft.profileID) {
                             Text("Effective in all profiles").tag(String?.none)
                             ForEach(store.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
@@ -305,22 +306,18 @@ private struct IdentityEditor: View {
     }
 }
 
-/// Why a rule is not active, in the order `RuleStore.isActive` checks (BUG-CFG-03). Every way `isActive` can say no has a reason here.
+/// Why a rule is not active, in the order `RuleActivity` checks (BUG-CFG-03). Every reason the engine's predicates give has a text here.
 @MainActor enum InactiveRuleReasons {
-    static func reasons(for rule: Rule, in store: RuleStore) -> [String] {
-        var r: [String] = []
-        if !store.settings.general.filterEnabled { r.append(tr("the network filter is off")) }
-        if rule.enabled == false { r.append(tr("the rule is disabled")) }
-        if let g = rule.groupID, let group = store.groups.first(where: { $0.id == g }) {
-            if !group.enabled {
-                r.append(tr("its group is disabled"))
-            } else if let p = store.activeProfileID, group.disabledInProfiles?.contains(p) == true {
-                r.append(tr("its group is switched off in the active profile"))
-            }
+    static func reasons(for rule: Rule, in store: RuleStore) -> [String] { store.inactiveReasons(of: rule).map(text) }
+    private static func text(_ reason: RuleActivity.InactiveReason) -> String {
+        switch reason {
+        case .filterOff: tr("the network filter is off")
+        case .ruleDisabled: tr("the rule is disabled")
+        case .groupDisabled: tr("its group is disabled")
+        case .groupOffInActiveProfile: tr("its group is switched off in the active profile")
+        case .profileNotActive: tr("its profile is not active")
+        case .expired: tr("it has expired")
         }
-        if let p = rule.profileID, p != store.activeProfileID { r.append(tr("its profile is not active")) }
-        if rule.lifetime?.kind == .untilDate, let d = rule.lifetime?.deadline, d <= store.now { r.append(tr("it has expired")) }
-        return r
     }
     static func sentence(for rule: Rule, in store: RuleStore) -> String {
         let list = reasons(for: rule, in: store)

@@ -31,6 +31,21 @@ final class AppSettingsDecodingTests: XCTestCase {
         XCTAssertTrue(partial.general.allowApplePrograms)
     }
 
+    /// Pins the fail-mode setting (owner decision 1): a file without the key is `allow`, the app's values round-trip under
+    /// `general.filterFailMode`, and a value from a newer app is kept rather than rejecting the section.
+    func testTheFailModeDefaultsToAllowAndKeepsAValueItDoesNotKnow() throws {
+        XCTAssertEqual(try decode(#"{"general":{}}"#).general.filterFailMode, .allow)
+        XCTAssertEqual(AppSettings().general.filterFailMode, .allow)
+        XCTAssertEqual(try decode(#"{"general":{"filterFailMode":"denyOnOverload"}}"#).general.filterFailMode, .denyOnOverload)
+        let later = try decode(#"{"general":{"filterFailMode":"askFirst","filterEnabled":false}}"#)
+        XCTAssertEqual(later.general.filterFailMode, .unknown("askFirst"))
+        XCTAssertFalse(later.general.filterEnabled, "the rest of the section still decodes")
+        var settings = AppSettings()
+        settings.general.filterFailMode = .denyAll
+        let general = try XCTUnwrap((JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])?["general"] as? [String: Any])
+        XCTAssertEqual(general["filterFailMode"] as? String, "denyAll")
+    }
+
     /// Pins invariants.md D23 and D20: a section that has every key decodes, and an old file with that section complete still loads.
     func testTheStrictSectionsDecodeWhenEveryKeyIsPresent() throws {
         let full = try JSONEncoder().encode(AppSettings())

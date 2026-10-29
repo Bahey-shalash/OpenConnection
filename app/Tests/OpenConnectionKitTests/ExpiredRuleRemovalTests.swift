@@ -20,7 +20,10 @@ import PolicyCore
         try store.add(domainRule(.allow, "forever.example.com", id: "forever"))
         XCTAssertEqual(try store.removeExpiredRules(), 0)
         clock.advance(by: 10)
-        XCTAssertEqual(try store.removeExpiredRules(), 1, "a deadline equal to now counts as passed")
+        // Row 19, `Lifetime.hasExpired(at:)`: a rule is live until its deadline is earlier than now, so one tick at the deadline keeps it.
+        XCTAssertEqual(try store.removeExpiredRules(), 0, "a deadline equal to now has not passed, as in the engine")
+        clock.advance(by: 1)
+        XCTAssertEqual(try store.removeExpiredRules(), 1)
         XCTAssertEqual(store.rules.map(\.id), ["later", "forever"])
         XCTAssertEqual(store.expiredTemporary.map(\.id), ["soon"])
         XCTAssertNil(store.ruleMetadata["soon"], "the metadata goes with the rule")
@@ -34,7 +37,7 @@ import PolicyCore
         let persistence = JSONFilePersistence(url: dir.appendingPathComponent("configuration.json"))
         let store = makeStore(clock, persistence: persistence)
         for i in 0..<205 { try store.add(timed(String(format: "r%03d", i), deadline: clock.now().addingTimeInterval(5))) }
-        clock.advance(by: 5)
+        clock.advance(by: 6)
         XCTAssertEqual(try store.removeExpiredRules(), 205)
         XCTAssertEqual(store.expiredTemporary.count, 200)
         XCTAssertEqual(store.expiredTemporary.first?.id, "r005")

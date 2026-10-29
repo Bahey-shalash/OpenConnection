@@ -4,6 +4,7 @@ import Foundation
 import Observation
 import Security
 import PolicyCore
+import PolicyWire
 
 /// Asks the system for administrator authority before a restore, as the product we study does. The real one shows the
 /// system's own password sheet; tests answer directly.
@@ -108,13 +109,14 @@ public enum BackupError: Error, Equatable, CustomStringConvertible, Sendable {
     }
 }
 
-/// A protected switch whose value in the file differs from the one in force. A file never changes these unless the user agrees.
+/// A protected setting whose value in the file differs from the one in force. A file never changes these unless the user agrees.
 public struct BackupSettingChange: Identifiable, Equatable, Sendable {
     public let id: String
     /// The settings label (a catalog key).
     public let title: String
-    public let current: Bool
-    public let backup: Bool
+    /// The value in force and the file's value, as catalog keys ("On", "Off", or the name of a choice).
+    public let current: String
+    public let backup: String
 }
 
 extension AppSettings {
@@ -135,11 +137,41 @@ extension AppSettings {
             ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification)
         ]
     }
-    /// These settings with the protected switches taken from `current`.
+    /// These settings with the protected switches, and the choice of what the filter does without a decision, taken from `current`.
     func keepingProtectedSwitches(of current: AppSettings) -> AppSettings {
         var result = self
         for item in Self.protectedSwitches { result[keyPath: item.path] = current[keyPath: item.path] }
+        result.general.filterFailMode = current.general.filterFailMode
         return result
+    }
+
+    /// Every protected setting whose value differs between these settings (in force) and `other` (a file's).
+    func protectedChanges(to other: AppSettings) -> [BackupSettingChange] {
+        let onOff = { (value: Bool) in value ? "On" : "Off" }
+        var changes = Self.protectedSwitches.compactMap { item -> BackupSettingChange? in
+            let now = self[keyPath: item.path]
+            let theirs = other[keyPath: item.path]
+            return now == theirs ? nil : BackupSettingChange(id: item.id, title: item.title, current: onOff(now), backup: onOff(theirs))
+        }
+        // Not a switch, but a file can weaken it just the same: back from blocking to allowing without a decision.
+        let now = general.filterFailMode
+        let theirs = other.general.filterFailMode
+        if now != theirs {
+            changes.append(
+                BackupSettingChange(
+                    id: "general.filterFailMode", title: "Without a decision", current: Self.failModeLabel(now), backup: Self.failModeLabel(theirs)))
+        }
+        return changes
+    }
+
+    /// The name of a fail mode as the General settings show it (a catalog key).
+    static func failModeLabel(_ mode: FilterFailMode) -> String {
+        switch mode {
+        case .allow: "Allow the connection"
+        case .denyOnOverload: "Block only when overloaded"
+        case .denyAll: "Block the connection"
+        case .unknown(let text): text
+        }
     }
 }
 
@@ -227,11 +259,7 @@ public struct BackupOutcome: Equatable, Sendable {
         clearSettingChanges()
         guard let carried = store.carriedSettings(in: result) else { return }
         let current = store.settings
-        settingChanges = AppSettings.protectedSwitches.compactMap { item in
-            let now = current[keyPath: item.path]
-            let theirs = carried[keyPath: item.path]
-            return now == theirs ? nil : BackupSettingChange(id: item.id, title: item.title, current: now, backup: theirs)
-        }
+        settingChanges = current.protectedChanges(to: carried)
         otherSettingsChange = carried.keepingProtectedSwitches(of: current) != current
     }
 

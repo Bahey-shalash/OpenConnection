@@ -70,7 +70,7 @@ public enum AlertRuleBuilder {
         var out: [AlertToken] = []
         let from = request.direction == .incoming ? "Only from " : "Only "
         let phrase = portPhrase(request)
-        let hasHost = request.bestName != nil || IPAddressText.isIP(request.remoteAddress)
+        let hasHost = request.bestName != nil || IPAddressSyntax.isValid(request.remoteAddress)
         func destination(_ label: String, _ scope: AlertScopeKind, advancedWithPort: Bool = false) {
             out.append(AlertToken(scope: scope, detail: .anyPortAndProtocol, title: from + label, advanced: false))
             if let phrase {
@@ -247,14 +247,6 @@ public enum AlertRuleBuilder {
     public static func approval(for choice: AlertChoice, automatic: Bool, markNewRulesUnapproved: Bool) -> Bool {
         if automatic { return false }
         return !(choice.lifetime == .forever && markNewRulesUnapproved)
-    }
-}
-
-enum IPAddressText {
-    static func isIP(_ s: String) -> Bool {
-        var a = in_addr()
-        var b = in6_addr()
-        return inet_pton(AF_INET, s, &a) == 1 || inet_pton(AF_INET6, s, &b) == 1
     }
 }
 
