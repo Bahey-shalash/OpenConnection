@@ -58,7 +58,7 @@ public struct PeerCodePin: Sendable {
     func configuration(includeBlocklistRules: Bool, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// `ConfigurationChange` -> `ConfigurationChangeResult`.
     func updateConfiguration(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// -> `SettingsSnapshot`.
+    /// -> `SettingsSnapshot`, with whether the caller is a configuration writer.
     func settings(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// `SettingsChange` -> `ConfigurationRevisions`.
     func updateSettings(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)

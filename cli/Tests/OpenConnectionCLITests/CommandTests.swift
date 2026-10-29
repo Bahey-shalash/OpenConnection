@@ -514,6 +514,22 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(s.calls, [], "restrictions never writes")
     }
 
+    /// The service says whether the caller is a configuration writer; the command reports it rather than guessing.
+    func testRestrictionsReportsTheServicesWriterStanding() async throws {
+        let s = service()
+        let older = await invoke(["restrictions"], service: s).out
+        XCTAssertTrue(older.contains("Configuration writer:          not reported by the service"), older)
+        s.callerIsWriter = false
+        let user = await invoke(["restrictions"], service: s).out
+        XCTAssertTrue(user.contains("Configuration writer:          no") && user.contains("Writing from this client:      own rules only"), user)
+        XCTAssertTrue(user.contains("does not count this user as one"), user)
+        s.callerIsWriter = true
+        let writer = await invoke(["restrictions"], service: s).out
+        XCTAssertTrue(writer.contains("Configuration writer:          yes") && writer.contains("Writing from this client:      allowed\n"), writer)
+        let json = await invoke(["restrictions", "-j"], service: s)
+        XCTAssertEqual(try JSONDecoder().decode(SettingsCommands.Report.self, from: Data(json.out.utf8)).isWriter, true)
+    }
+
     // MARK: log and log-traffic
     func testLogFiltersWindowAndFormats() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)

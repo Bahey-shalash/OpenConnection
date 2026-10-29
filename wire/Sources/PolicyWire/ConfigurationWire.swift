@@ -204,9 +204,13 @@ public struct ConfigurationChangeResult: Codable, Sendable {
 public struct SettingsSnapshot: Codable, Sendable {
     public var revision: UInt64
     public var data: Data
-    public init(revision: UInt64, data: Data) {
+    /// Whether the caller is a configuration writer, as the service decided when it accepted the connection (`ServiceAuthorization`,
+    /// `.writer`). Nil from a service that does not report it; the key is left out then.
+    public var callerIsWriter: Bool?
+    public init(revision: UInt64, data: Data, callerIsWriter: Bool? = nil) {
         self.revision = revision
         self.data = data
+        self.callerIsWriter = callerIsWriter
     }
 }
 public struct SettingsChange: Codable, Sendable {

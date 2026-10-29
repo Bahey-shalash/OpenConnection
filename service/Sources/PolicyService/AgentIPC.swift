@@ -165,7 +165,11 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func settings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(.settings, reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().settings()) }
+        run(.settings, reply) { [self] in
+            var snapshot = try await requireConfiguration().settings()
+            snapshot.callerIsWriter = actor.isAdministrator
+            return try WireCoding.encoder.encode(snapshot)
+        }
     }
     func updateSettings(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         run(.updateSettings, reply, payload: payload) { [self] in

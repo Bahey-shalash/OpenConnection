@@ -72,6 +72,8 @@ final class ConfigurationWireGoldenTests: XCTestCase {
         let object = Data(#"{"settings":{"general":{"blockAllTraffic":true}}}"#.utf8)
         let snapshot = try assertGolden(SettingsSnapshot(revision: 2, data: object), "SettingsSnapshot")
         XCTAssertTrue(snapshot.contains(#""data":"\#(object.base64EncodedString())""#))
+        XCTAssertNil(try WireCoding.decoder.decode(SettingsSnapshot.self, from: Data(snapshot.utf8)).callerIsWriter, "an older service's reply")
+        try assertGolden(SettingsSnapshot(revision: 2, data: object, callerIsWriter: false), "SettingsSnapshotWithWriterStanding")
         try assertGolden(SettingsChange(expectedRevision: 2, data: object), "SettingsChange")
     }
 

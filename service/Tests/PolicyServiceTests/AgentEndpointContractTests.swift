@@ -145,6 +145,8 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
             let agent = h.connectAgent()
             let change = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
             let settings = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
+            let read = try await h.agentDecode(SettingsSnapshot.self, agent) { $0.settings(withReply: $1) }
+            XCTAssertEqual(read.callerIsWriter, admin, "the settings read reports the caller's standing")
             if admin {
                 let result = try await h.agentDecode(ConfigurationChangeResult.self, agent) { $0.updateConfiguration(payload: change, withReply: $1) }
                 XCTAssertEqual(result.effectiveMode, .silentDeny, "a writer-only operation")

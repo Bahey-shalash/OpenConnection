@@ -97,13 +97,15 @@ enum SettingsCommands {
         options: [OptionSpec("j", "json", help: "Output JSON.")],
         notes: [
             "Reads are open to the pinned user. Writes are checked by the service against its settings and writers; this command reports the "
-                + "settings it can read, how this client would be classified and what the service's authorization table says, but it never tries "
-                + "a write."
+                + "settings it can read, whether the service counts this user as a writer, how this client would be classified and what the "
+                + "service's authorization table says, but it never tries a write."
         ])
     struct Report: Codable {
         var userID: UInt32
         var session: String
         var clientOrigin: String
+        /// Whether the service counts this user as a configuration writer; nil when the service does not say.
+        var isWriter: Bool?
         var allowTerminalAccess: Bool
         var allowGUIScripting: Bool
         var allowGlobalRuleEditing: Bool
@@ -114,7 +116,7 @@ enum SettingsCommands {
     }
     /// What the service's authorization table (`ServiceAuthorization`, `AgentOperation.authority`) says for these settings and this
     /// client, read from the table rather than a copy of its rules (SRP-CLI-05).
-    static func restrictionNotes(_ s: ServiceSettings, origin: ClientOrigin, blocked: Bool) -> [String] {
+    static func restrictionNotes(_ s: ServiceSettings, origin: ClientOrigin, blocked: Bool, isWriter: Bool?) -> [String] {
         var notes: [String] = []
         if blocked {
             notes.append(
@@ -136,9 +138,15 @@ enum SettingsCommands {
         if case .writerOr(let permission) = AgentOperation.setActiveProfile.authority.requirement, !permission.isGranted(by: s) {
             notes.append("Switching the active profile needs an administrator while profile switching is off.")
         }
+        let standing =
+            switch isWriter {
+            case true?: "The service counts this user as one."
+            case false?: "The service does not count this user as one: its writes are limited to its own rules and what the Allow settings open."
+            case nil: "This service does not say whether this user is one; a refused write answers 'not authorised'."
+            }
         notes.append(
             "Administrators are the users in the daemon settings' configurationWriterUserIDs or, without that list, the members of the "
-                + "'\(ServiceAuthorization.administratorGroup)' group. Whether this user is one cannot be queried; a refused write answers 'not authorised'.")
+                + "'\(ServiceAuthorization.administratorGroup)' group. " + standing)
         return notes
     }
     static func restrictions(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -147,9 +155,9 @@ enum SettingsCommands {
         let s = snapshot.data.isEmpty ? ServiceSettings() : ServiceSettings(json: snapshot.data)
         let origin = ctx.env.clientOrigin()
         let blocked = !ServiceAuthorization.originPermitted(origin, by: s)
-        let notes = restrictionNotes(s, origin: origin, blocked: blocked)
+        let notes = restrictionNotes(s, origin: origin, blocked: blocked, isWriter: snapshot.callerIsWriter)
         let report = Report(
-            userID: service.principal.userID, session: service.principal.sessionID, clientOrigin: origin.rawValue,
+            userID: service.principal.userID, session: service.principal.sessionID, clientOrigin: origin.rawValue, isWriter: snapshot.callerIsWriter,
             allowTerminalAccess: s.allowTerminalAccess, allowGUIScripting: s.allowGUIScripting, allowGlobalRuleEditing: s.allowGlobalRuleEditing,
             allowProfileSwitching: s.allowProfileSwitching, hideConnectionsFromOtherUsers: s.hideConnectionsFromOtherUsers,
             writesBlockedByOrigin: blocked, notes: notes)
@@ -157,13 +165,21 @@ enum SettingsCommands {
             ctx.out(try Format.json(report))
             return
         }
+        let writing =
+            switch (blocked, report.isWriter) {
+            case (true, _): "refused by the service"
+            case (false, true?): "allowed"
+            case (false, false?): "own rules only, plus what the Allow settings open"
+            case (false, nil): "allowed by settings (the writer list may still refuse)"
+            }
         ctx.out(
             """
             User:                          \(report.userID) (\(report.session))
             Client started from:           \(origin == .direct
                 ? "direct (no terminal or scripting parent found)" : origin == .terminal ? "a terminal" : "a scripting host")
             Reading:                       allowed
-            Writing from this client:      \(blocked ? "refused by the service" : "allowed by settings (the writer list may still refuse)")
+            Configuration writer:          \(report.isWriter.map { $0 ? "yes" : "no" } ?? "not reported by the service")
+            Writing from this client:      \(writing)
             Allow terminal access:         \(s.allowTerminalAccess ? "on" : "off")
             Allow GUI scripting:           \(s.allowGUIScripting ? "on" : "off")
             Allow global rule editing:     \(s.allowGlobalRuleEditing ? "on" : "off")

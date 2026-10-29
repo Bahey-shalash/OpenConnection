@@ -334,9 +334,13 @@ resolver, not the proxy, was the cause. `dig` gets no answer in Silent Deny beca
 rule), which is correct.
 
 Still open after the wave: `ListenerOperationGate` and the drain lists in `ProviderSession` are two primitives
-(DIP-SVC-04), the DNS proxy keeps its own domain-name rule (`DNSDomain`, for the wave 5 platform split), and
-`openconnection restrictions` does not tell a user outside `admin` that they are not a writer (it says writing is
-"allowed by settings (the writer list may still refuse)").
+(DIP-SVC-04), and the DNS proxy keeps its own domain-name rule (`DNSDomain`, for the wave 5 platform split).
+
+**Closed after the wave:** `openconnection restrictions` now says whether the caller is a configuration writer. The
+service reports it in the settings read (`SettingsSnapshot.callerIsWriter`, decided when the connection was accepted),
+so the tool does not guess; a service that does not report it is shown as "not reported". In the VM (build
+`29888422`) `testadmin` shows "Configuration writer: yes" and `nobody` shows "no" with "own rules only, plus what the
+Allow settings open".
 
 
 ## Wave 5: restructure the root processes

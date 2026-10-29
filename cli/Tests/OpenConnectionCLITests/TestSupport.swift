@@ -90,6 +90,7 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     var revision: UInt64 = 7
     var settingsData = Data()
     var settingsRevision: UInt64 = 0
+    var callerIsWriter: Bool?
     var activeProfileID: String?
     var records: [ConnectionRecord] = []
     var rows: [TrafficConnectionRow] = []
@@ -148,7 +149,11 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
         }
     }
     func settings() async throws -> SettingsSnapshot {
-        lock.withLock { Wire.make(["revision": settingsRevision, "data": settingsData.base64EncodedString()] as [String: Any]) }
+        lock.withLock {
+            var snapshot: SettingsSnapshot = Wire.make(["revision": settingsRevision, "data": settingsData.base64EncodedString()] as [String: Any])
+            snapshot.callerIsWriter = callerIsWriter
+            return snapshot
+        }
     }
     func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
         try lock.withLock {
