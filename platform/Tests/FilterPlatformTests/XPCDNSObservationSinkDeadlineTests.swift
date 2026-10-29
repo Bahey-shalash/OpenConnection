@@ -1,10 +1,12 @@
 import XCTest
 import Foundation
 import PolicyCore
+import PortsTestSupport
 import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 /// The DNS proxy's provider-role deadlines and payload caps with the defaults (X40), against a scripted service.
 final class XPCDNSObservationSinkDeadlineTests: XCTestCase {
@@ -68,13 +70,18 @@ final class XPCDNSObservationSinkDeadlineTests: XCTestCase {
     func testASilentServiceEndsTheSettingsCallAfterAboutASecond() async throws {
         let service = ScriptedProviderService()
         service.settings = .silent
-        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin())
+        let clock = ManualClock()
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: clock)
         defer { sink.invalidate() }
-        let started = Date()
+        let call = Task { try await sink.storedProxySettings() }
+        await until("the settings request reaches the silent service") { service.heldCount == 1 }
+        await clock.waitForSleepers(1)  // the settings call's deadline; the handshake was answered
+        clock.advance(by: 0.99)
+        XCTAssertEqual(clock.sleeperCount, 1, "still waiting just before the second")
+        clock.advance(by: 0.02)
         do {
-            _ = try await sink.storedProxySettings()
+            _ = try await call.value
             XCTFail("a silent service must not produce settings")
         } catch { XCTAssertEqual(error as? DNSProxyError, .serviceUnavailable) }
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.9)
     }
 }

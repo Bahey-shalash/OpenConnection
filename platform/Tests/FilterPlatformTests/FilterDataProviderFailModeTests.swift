@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import Darwin
 import NetworkExtension
+import PortsTestSupport
 import ProcessIdentityBoundary
 @testable import FilterPlatform
 
@@ -214,14 +215,18 @@ final class FilterDataProviderFailModeTests: XCTestCase {
     func testAnUnreachableServiceIsRetriedAfterTwoSecondsAndFlowsPassMeanwhile() async throws {
         let unreachable = FakeDecisionBridge(startError: XPCBridgeError.notReady)
         let reachable = FakeDecisionBridge()
-        let provider = RecordingFilterProvider(bridges: [unreachable, reachable])
+        let clock = ManualClock()
+        let provider = RecordingFilterProvider(bridges: [unreachable, reachable], clock: clock)
         try await provider.startAndWaitForBridge()
         XCTAssertEqual(kind(provider.handleNewFlow(socketFlow())), "allow")
         XCTAssertEqual(provider.makeCount, 2)
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        await clock.waitForSleepers(1)
+        clock.advance(by: 1)
+        XCTAssertEqual(clock.sleeperCount, 1, "the retry is still waiting after one second")
         XCTAssertEqual(provider.makeCount, 2, "no new attempt before the 2 second delay")
         XCTAssertEqual(kind(provider.handleNewFlow(socketFlow())), "allow")
-        await provider.waitUntil("second attempt", seconds: 3) { provider.makeCount >= 3 }
+        clock.advance(by: 1)
+        await provider.waitUntil("second attempt") { provider.makeCount >= 3 }
         provider.settle()
         XCTAssertEqual(reachable.startCount, 1)
         XCTAssertEqual(kind(provider.handleNewFlow(socketFlow())), "pause", "once connected, flows are held for a decision")
@@ -232,11 +237,14 @@ final class FilterDataProviderFailModeTests: XCTestCase {
     func testABridgeThatFailedBeforeItsHandlerWasSetIsReplaced() async throws {
         let failed = FakeDecisionBridge(failAtOnce: XPCBridgeError.transportFailure)
         let replacement = FakeDecisionBridge()
-        let provider = RecordingFilterProvider(bridges: [failed, replacement])
+        let clock = ManualClock()
+        let provider = RecordingFilterProvider(bridges: [failed, replacement], clock: clock)
         try await provider.startAndWaitForBridge()
         provider.settle()
         XCTAssertEqual(kind(provider.handleNewFlow(socketFlow())), "allow", "the dead bridge is dropped, so flows pass instead of being held")
-        await provider.waitUntil("reconnect", seconds: 4) { replacement.startCount == 1 }
+        await clock.waitForSleepers(1)
+        clock.advance(by: 2)
+        await provider.waitUntil("reconnect") { replacement.startCount == 1 }
         provider.settle()
         XCTAssertEqual(kind(provider.handleNewFlow(socketFlow())), "pause")
         await provider.stopAndWait()
@@ -245,14 +253,18 @@ final class FilterDataProviderFailModeTests: XCTestCase {
     /// Pins invariants.md F08 and X36: the provider's own backstop allows a held UDP flow after 8 seconds and cancels the request.
     func testTheProviderAllowsAHeldUDPFlowAfterEightSeconds() async throws {
         let bridge = FakeDecisionBridge()
-        let provider = RecordingFilterProvider(bridges: [bridge])
+        let clock = ManualClock()
+        let provider = RecordingFilterProvider(bridges: [bridge], clock: clock)
         try await provider.startAndWaitForBridge()
         let flow = socketFlow(protocolNumber: IPPROTO_UDP)
         XCTAssertEqual(kind(provider.handleNewFlow(flow)), "pause")
-        try await Task.sleep(nanoseconds: 7_500_000_000)
+        await clock.waitForSleepers(1)
+        clock.advance(by: 7.5)
         provider.settle()
+        XCTAssertEqual(clock.sleeperCount, 1, "the backstop is still waiting at 7.5 seconds")
         XCTAssertTrue(provider.resumed.isEmpty, "still held at 7.5 seconds")
-        await provider.waitUntil("backstop", seconds: 2) { !provider.resumed.isEmpty }
+        clock.advance(by: 0.5)
+        await provider.waitUntil("backstop") { !provider.resumed.isEmpty }
         provider.settle()
         XCTAssertEqual(provider.resumed.map { kind($0.verdict) }, ["allow"])
         XCTAssertEqual(bridge.cancelled, [flow.identifier])

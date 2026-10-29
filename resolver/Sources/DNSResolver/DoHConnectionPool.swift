@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 // Connection reuse for DoH over Network.framework (the bootstrap path). One pool serves every resolver endpoint of a
@@ -42,13 +43,15 @@ final class DoHConnectionPool: @unchecked Sendable {
     static let maximumHTTP1Connections = 4
     fileprivate let queue = DispatchQueue(label: "local.openconnection.doh.pool")
     fileprivate let idleTimeout: TimeInterval
+    fileprivate let clock: any WallClock
     private let factory: any DoHLinkFactory
     private var endpoints: [String: DoHEndpointState] = [:]
     private var nextTag = 0
 
-    init(factory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout) {
+    init(factory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()) {
         self.factory = factory
         self.idleTimeout = idleTimeout
+        self.clock = clock
     }
 
     /// One DoH exchange (`query` has wire ID zero). `timeout` bounds the whole call including a retry.
@@ -62,6 +65,9 @@ final class DoHConnectionPool: @unchecked Sendable {
             queue.async { self.abort(request, CancellationError()) }
         }
     }
+
+    /// Connections that are open now, whether idle or busy. Lets a test see an idle close.
+    var connectionCount: Int { queue.sync { endpoints.values.reduce(0) { $0 + $1.connections.count } } }
 
     /// Closes every connection and fails everything waiting. For tests and orderly shutdown.
     func closeAll() {
@@ -91,9 +97,7 @@ final class DoHConnectionPool: @unchecked Sendable {
         let state = endpoints[key] ?? DoHEndpointState(key: key, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target)
         endpoints[key] = state
         request.state = state
-        let expiry = DispatchWorkItem { [weak self] in self?.abort(request, ResolverError.timeout) }
-        request.timer = expiry
-        queue.asyncAfter(deadline: .now() + timeout, execute: expiry)
+        request.timer = ClockTimer(after: timeout, clock: clock, queue: queue) { [weak self] in self?.abort(request, ResolverError.timeout) }
         state.waiters.append(request)
         pump(state)
     }
@@ -148,9 +152,7 @@ final class DoHConnectionPool: @unchecked Sendable {
         }
     }
     fileprivate func scheduleIdle(_ connection: DoHPooledConnection) {
-        let item = DispatchWorkItem { [weak connection] in connection?.idleExpired() }
-        connection.idleTimer = item
-        queue.asyncAfter(deadline: .now() + idleTimeout, execute: item)
+        connection.idleTimer = ClockTimer(after: idleTimeout, clock: clock, queue: queue) { [weak connection] in connection?.idleExpired() }
     }
 }
 
@@ -173,7 +175,7 @@ fileprivate final class DoHPooledRequest: @unchecked Sendable {
     var tag = 0
     var continuation: CheckedContinuation<Data, Error>?
     var outcome: Result<Data, Error>?
-    var timer: DispatchWorkItem?
+    var timer: ClockTimer?
     var retried = false
     weak var connection: DoHPooledConnection?
     var state: DoHEndpointState?
@@ -201,7 +203,7 @@ fileprivate final class DoHPooledConnection: @unchecked Sendable {
     private var h2: HTTP2DoHConnection?
     private var h2Requests: [Int: DoHPooledRequest] = [:]
     private var h1: (request: DoHPooledRequest, session: HTTP1DoHSession)?
-    var idleTimer: DispatchWorkItem?
+    var idleTimer: ClockTimer?
 
     init(pool: DoHConnectionPool, state: DoHEndpointState, link: any DoHLink) {
         self.pool = pool

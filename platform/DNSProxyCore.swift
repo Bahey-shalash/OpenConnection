@@ -1,6 +1,7 @@
+import Clocks
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 import DNSResolver
 
 // Original DNS-proxy logic with no NetworkExtension dependency, so it can be driven by injected
@@ -26,11 +27,12 @@ struct ResolverUpstream: DNSUpstream {
     let primary: ResolverEndpoint
     let secondary: ResolverEndpoint?
     let timeout: TimeInterval
+    /// `transport` is shared by every upstream the provider builds, so DoH connections are reused across them; nil builds one on `clock`.
     init(
-        primary: ResolverEndpoint, secondary: ResolverEndpoint?, secondaryDelay: TimeInterval, timeout: TimeInterval,
-        transport: any DNSExchangeTransport = NetworkDNSTransport()
+        primary: ResolverEndpoint, secondary: ResolverEndpoint?, secondaryDelay: TimeInterval, timeout: TimeInterval, clock: any WallClock = SystemClock(),
+        transport: (any DNSExchangeTransport)? = nil
     ) throws {
-        resolver = try FailoverResolver(transport: transport, secondaryDelay: secondaryDelay)
+        resolver = try FailoverResolver(transport: transport ?? NetworkDNSTransport(clock: clock), secondaryDelay: secondaryDelay, clock: clock)
         self.primary = primary
         self.secondary = secondary
         self.timeout = timeout
@@ -189,6 +191,8 @@ struct DNSQueryHandler: Sendable {
     let telemetry: (any DNSTelemetryRecording)?
     var maximumUDPPayload = 1232
     var sinkTimeout: TimeInterval = 0.25
+    /// Times the query for the telemetry and bounds the wait for the attribution sink.
+    let clock: any WallClock
     /// Asked before a query is forwarded; a blocked name is answered locally. nil = no blocking.
     let blocker: DNSBlockGate?
     static let classicUDPPayload = 512
@@ -196,7 +200,7 @@ struct DNSQueryHandler: Sendable {
     init(
         upstream: any DNSUpstream, sink: (any DNSObservationSink)? = nil, statistics: DNSProxyStatistics = DNSProxyStatistics(), maximumUDPPayload: Int = 1232,
         sinkTimeout: TimeInterval = 0.25,
-        telemetry: (any DNSTelemetryRecording)? = nil, blocker: DNSBlockGate? = nil
+        telemetry: (any DNSTelemetryRecording)? = nil, blocker: DNSBlockGate? = nil, clock: any WallClock = SystemClock()
     ) {
         self.upstream = upstream
         self.sink = sink
@@ -205,16 +209,17 @@ struct DNSQueryHandler: Sendable {
         self.sinkTimeout = sinkTimeout
         self.telemetry = telemetry
         self.blocker = blocker
+        self.clock = clock
     }
 
     func handle(_ query: Data, channel: DNSChannel, appAuditToken: Data?) async -> Data? {
         var trace = DNSQueryTrace()
         guard let telemetry else { return await process(query, channel: channel, appAuditToken: appAuditToken, trace: &trace) }
         telemetry.queryBegan()
-        let started = Date()
-        let clock = DispatchTime.now().uptimeNanoseconds
+        let started = clock.now()
+        let startedUptime = clock.uptime()
         let reply = await process(query, channel: channel, appAuditToken: appAuditToken, trace: &trace)
-        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - clock) / 1_000_000_000
+        let elapsed = clock.uptime() - startedUptime
         telemetry.queryEnded(
             DNSQueryEvent(
                 time: started, duration: elapsed, token: appAuditToken, name: trace.name, queryType: trace.queryType, channel: channel, outcome: trace.outcome,
@@ -364,11 +369,12 @@ struct DNSQueryHandler: Sendable {
             return
         }
         let observation = DNSExchangeObservation(appAuditToken: token, query: query, response: response, resolver: endpoint)
-        let nanoseconds = UInt64(sinkTimeout * 1_000_000_000)
+        let clock = self.clock
+        let deadline = clock.uptime() + sinkTimeout
         let accepted = await withTaskGroup(of: Bool.self) { group -> Bool in
             group.addTask { await sink.record(observation) }
             group.addTask {
-                try? await Task.sleep(nanoseconds: nanoseconds)
+                try? await clock.sleep(untilUptime: deadline)
                 return false
             }
             let first = await group.next() ?? false
@@ -452,9 +458,7 @@ final class DNSBlockGate: @unchecked Sendable {
     private let checker: any DNSBlockChecking
     let timeout: TimeInterval, cacheLifetime: TimeInterval, retryAfterFailure: TimeInterval
     private let cacheLimit: Int
-    private let clock: @Sendable () -> Date
-    /// Waits `nanoseconds` for the deadline; throws when cancelled. Tests replace it to order the timer against the answer.
-    private let sleep: @Sendable (UInt64) async throws -> Void
+    private let clock: any WallClock
     private let lock = NSLock()
     private var cache: [Key: (verdict: DNSBlockVerdict?, at: Date)] = [:]
     private var inflight: [Key: Task<DNSBlockCheckResult, Never>] = [:]
@@ -463,12 +467,9 @@ final class DNSBlockGate: @unchecked Sendable {
 
     init(
         checker: any DNSBlockChecking, timeout: TimeInterval = 0.15, cacheLifetime: TimeInterval = 30, cacheLimit: Int = 4096,
-        retryAfterFailure: TimeInterval = 1,
-        clock: @escaping @Sendable () -> Date = { Date() },
-        sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }
+        retryAfterFailure: TimeInterval = 1, clock: any WallClock = SystemClock()
     ) {
         self.checker = checker
-        self.sleep = sleep
         self.timeout = timeout
         self.cacheLifetime = cacheLifetime
         self.cacheLimit = cacheLimit
@@ -483,7 +484,7 @@ final class DNSBlockGate: @unchecked Sendable {
     private func lookup(_ key: Key, queryType: UInt16, name: String) -> Lookup {
         lock.lock()
         defer { lock.unlock() }
-        let now = clock()
+        let now = clock.now()
         if let hit = cache[key], now.timeIntervalSince(hit.at) < cacheLifetime { return .cached(hit.verdict) }
         if now < suspendedUntil { return .skip }
         if let running = inflight[key] { return .pending(running) }
@@ -510,8 +511,9 @@ final class DNSBlockGate: @unchecked Sendable {
             let once = Once(continuation)
             // The answer is delivered before the timer is cancelled, and a cancelled timer reports nothing, so a cancelled
             // timer can never replace a real answer with `.unavailable` (BUG-PLAT-01).
-            let timer = Task { [sleep, timeout] in
-                guard (try? await sleep(UInt64(timeout * 1_000_000_000))) != nil, !Task.isCancelled else { return }
+            let deadline = clock.uptime() + timeout
+            let timer = Task { [clock] in
+                guard (try? await clock.sleep(untilUptime: deadline)) != nil, !Task.isCancelled else { return }
                 once.finish(.unavailable)
             }
             Task {
@@ -521,7 +523,7 @@ final class DNSBlockGate: @unchecked Sendable {
             }
         }
         if case .blocked(let verdict) = result { return verdict }
-        if result == .unavailable { lock.withLock { suspendedUntil = max(suspendedUntil, clock().addingTimeInterval(retryAfterFailure)) } }
+        if result == .unavailable { lock.withLock { suspendedUntil = max(suspendedUntil, clock.now().addingTimeInterval(retryAfterFailure)) } }
         return nil
     }
 
@@ -535,11 +537,11 @@ final class DNSBlockGate: @unchecked Sendable {
             case .blocked(let found): verdict = found
             }
             if cache.count >= cacheLimit {
-                let now = clock()
+                let now = clock.now()
                 cache = cache.filter { now.timeIntervalSince($0.value.at) < cacheLifetime }
                 if cache.count >= cacheLimit { cache.removeAll() }
             }
-            cache[key] = (verdict, clock())
+            cache[key] = (verdict, clock.now())
         }
     }
 }

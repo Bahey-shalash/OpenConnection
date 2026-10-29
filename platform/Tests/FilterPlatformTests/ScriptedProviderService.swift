@@ -2,6 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
+import PolicyWire
 
 /// A provider-role service whose answers the test scripts, so the bridge sees replies the real service never sends.
 final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRPC, @unchecked Sendable {
@@ -43,6 +44,8 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         set { lock.withLock { _settings = newValue } }
     }
     var observations: [Data] { lock.withLock { _observations } }
+    /// How many requests the service holds unanswered (a `.silent` answer).
+    var heldCount: Int { lock.withLock { _held.count } }
     var retired: [String] { lock.withLock { _retired } }
     var reports: [Data] { lock.withLock { _reports } }
     func invalidate() { listener.invalidate() }

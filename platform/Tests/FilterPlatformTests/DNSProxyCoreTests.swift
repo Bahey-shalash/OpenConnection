@@ -1,17 +1,21 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
+import PortsTestSupport
 import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 final class DNSProxyCoreTests: XCTestCase {
     private let token = Data(repeating: 7, count: 32)
     private func handler(
-        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), payload: Int = 1232, sinkTimeout: TimeInterval = 0.25
+        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), payload: Int = 1232, sinkTimeout: TimeInterval = 0.25,
+        clock: any WallClock = SystemClock()
     ) -> DNSQueryHandler {
-        DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: payload, sinkTimeout: sinkTimeout)
+        DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: payload, sinkTimeout: sinkTimeout, clock: clock)
     }
     private func manyAddresses(_ query: Data, count: Int) -> Data {
         let host = DNSNameFixture.firstQuestionName(query)
@@ -40,12 +44,13 @@ final class DNSProxyCoreTests: XCTestCase {
     func testObservationsReachTheServiceAttributionCacheWithTTLAndCNAMEChain() async throws {
         let me = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(me)
-        let service = DNSAttributionService(cache: try DNSHostnameCache(), networkID: "test", selection: .fullChain)
+        let serviceClock = ManualClock()
+        let service = DNSAttributionService(cache: try DNSHostnameCache(), networkID: "test", selection: .fullChain, clock: serviceClock)
         let sink = RecordingSink { observation in
             let envelope = DNSObservationEnvelope(
                 appAuditToken: observation.appAuditToken, query: observation.query, response: observation.response,
                 resolverHost: observation.resolver.host, resolverAddress: observation.resolver.host, resolverPort: observation.resolver.port,
-                resolverTransport: observation.resolver.kind.rawValue)
+                resolverTransport: DNSResolverTransport(rawValue: observation.resolver.kind.rawValue))
             return (try? await service.record(envelope)) != nil
         }
         let upstream = ScriptedUpstream { query in
@@ -57,9 +62,9 @@ final class DNSProxyCoreTests: XCTestCase {
         let names = await service.verifiedHostnames(
             forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID)
         XCTAssertEqual(names, ["edge.cdn.example", "www.shop.example"])
+        serviceClock.advance(by: 31)
         let later = await service.verifiedHostnames(
-            forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID,
-            now: Date().addingTimeInterval(31))
+            forAddress: "192.0.2.44", processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID)
         XCTAssertNil(later, "attribution must expire with the minimum TTL")
     }
 
@@ -79,15 +84,18 @@ final class DNSProxyCoreTests: XCTestCase {
     }
 
     func testHangingOrFailingSinkNeverBlocksOrChangesTheAnswer() async throws {
+        let clock = ManualClock()
         let hanging = RecordingSink { _ in
-            (try? await Task.sleep(nanoseconds: 5_000_000_000))
+            (try? await clock.sleep(for: 5))
             return true
         }
-        let h = handler(sink: hanging, sinkTimeout: 0.05)
-        let started = Date()
-        let reply = await h.handle(DNS.query("slow.example"), channel: .datagram, appAuditToken: token)
+        let h = handler(sink: hanging, sinkTimeout: 0.05, clock: clock)
+        let query = Task { await h.handle(DNS.query("slow.example"), channel: .datagram, appAuditToken: self.token) }
+        await clock.waitForSleepers(2)  // the hanging sink and the handler's deadline for it
+        clock.advance(by: 0.05)
+        let reply = await query.value
         XCTAssertNotNil(reply)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5)
+        XCTAssertEqual(clock.uptime(), 0.05, "the answer came at the sink deadline, not after the sink's 5 seconds")
         XCTAssertEqual(h.statistics.snapshot.observationsFailed, 1)
         let refusing = handler(sink: RecordingSink { _ in false })
         let again = await refusing.handle(DNS.query("slow.example"), channel: .datagram, appAuditToken: token)
@@ -215,13 +223,14 @@ final class DNSProxyCoreTests: XCTestCase {
     }
 
     func testCancelledQueryProducesNoReply() async {
+        let clock = ManualClock()
         let upstream = ScriptedUpstream { _ in
-            try await Task.sleep(nanoseconds: 30_000_000_000)
+            try await clock.sleep(for: 30)
             return Data()
         }
-        let h = handler(upstream)
+        let h = handler(upstream, clock: clock)
         let task = Task { await h.handle(DNS.query("x.example"), channel: .datagram, appAuditToken: self.token) }
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        await clock.waitForSleepers(1)
         task.cancel()
         let result = await task.value
         XCTAssertNil(result)

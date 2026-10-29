@@ -1,3 +1,5 @@
+import Clocks
+import PortsTestSupport
 import XCTest
 import Network
 @testable import DNSResolver
@@ -227,6 +229,8 @@ final class ScriptedNetwork: DoHLinkFactory, @unchecked Sendable {
         let query: Data
     }
     let applicationProtocol: String?
+    /// The server's time: an `answerAfter` reply is released by moving this clock, apart from the client's own timers.
+    let serverClock = ManualClock()
     /// Decides what the server does with request number `n` (counted from 1) on connection `link` (counted from 0).
     var react: @Sendable (_ link: Int, _ n: Int) -> Reaction = { _, _ in .answer }
     /// HTTP/1.1: answer with `Connection: close` and hang up.
@@ -355,10 +359,15 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
         let queue = self.queue
         let handler = self.handler
         lock.unlock()
-        queue?.asyncAfter(deadline: .now() + delay) { [self] in
+        after(delay, on: queue) { [self] in
             guard !hungUp, !closedByClient else { return }
             handler?(.data(Data(bytes), endOfStream: false))
         }
+    }
+    /// Runs `work` on `queue` once the server clock has moved `delay`; at once (in order with other work) when there is no delay.
+    private func after(_ delay: TimeInterval, on queue: DispatchQueue?, _ work: @escaping @Sendable () -> Void) {
+        guard let queue else { return }
+        if delay > 0 { _ = ClockTimer(after: delay, clock: network.serverClock, queue: queue, work) } else { queue.async(execute: work) }
     }
 
     private func feed(_ incoming: [UInt8]) {
@@ -446,7 +455,7 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
         lock.lock()
         let queue = self.queue
         lock.unlock()
-        queue?.asyncAfter(deadline: .now() + delay) { [self] in
+        after(delay, on: queue) { [self] in
             network.answered()
             deliver(bytes, after: 0)
             if stream == nil, network.closeAfterAnswer { serverHangsUp() }
@@ -455,11 +464,13 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
 }
 
 final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
+    /// The client's time: request deadlines and idle timeouts.
+    private let clock = ManualClock()
     private func endpoint(_ name: String = "resolver.test", pin: Data? = nil) throws -> ResolverEndpoint {
         try ResolverEndpoint(kind: .https, host: name, url: URL(string: "https://\(name)/dns-query"), spkiSHA256: pin, bootstrapAddress: "192.0.2.7")
     }
     private func transport(_ network: ScriptedNetwork, idle: TimeInterval = 30) -> HTTPSDNSTransport {
-        HTTPSDNSTransport(linkFactory: network, idleTimeout: idle)
+        HTTPSDNSTransport(linkFactory: network, idleTimeout: idle, clock: clock)
     }
     private func ask(_ transport: HTTPSDNSTransport, id: UInt16, endpoint: ResolverEndpoint? = nil, timeout: TimeInterval = 5) async throws -> Data {
         try await transport.exchange(queryPacket(id: id), endpoint: try endpoint ?? self.endpoint(), timeout: timeout)
@@ -476,7 +487,6 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
             try await group.waitForAll()
         }
     }
-    private func settle(_ seconds: TimeInterval) async throws { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
 
     // MARK: HTTP/2
 
@@ -495,10 +505,13 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
 
     func testConcurrentQueriesOverHTTP2AreMultiplexedOnOneConnection() async throws {
         let network = ScriptedNetwork(applicationProtocol: "h2")
-        network.react = { _, _ in .answerAfter(0.15) }
+        network.react = { _, n in n <= 8 ? .answerAfter(0.15) : .answer }
         let transport = transport(network)
         defer { transport.closeConnections() }
-        try await askAll(transport, count: 8)
+        let eight = Task { try await self.askAll(transport, count: 8) }
+        await network.serverClock.waitForSleepers(8)  // all eight are on the wire and the server is holding every answer
+        network.serverClock.advance(by: 0.15)
+        try await eight.value
         XCTAssertEqual(network.linkCount, 1)
         XCTAssertEqual(network.maximumInFlight, 8, "all eight were outstanding together")
         XCTAssertEqual(Set(network.seen.compactMap(\.stream)).count, 8)
@@ -571,14 +584,16 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         let transport = transport(network, idle: 0.5)
         defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
-        try await settle(0.3)
+        await clock.waitForSleepers(1)  // the idle timer
+        clock.advance(by: 0.3)
         XCTAssertFalse(network.links[0].closedByClient, "still inside the idle window")
         _ = try await ask(transport, id: 2)  // restarts the idle clock
-        try await settle(0.3)
+        await clock.waitForSleepers(1)
+        clock.advance(by: 0.3)
         XCTAssertFalse(network.links[0].closedByClient, "the second query restarted the clock")
         XCTAssertEqual(network.linkCount, 1)
-        try await settle(0.6)
-        XCTAssertTrue(network.links[0].closedByClient, "closed after 0.5 s without queries")
+        clock.advance(by: 0.6)
+        await until("the idle connection to be closed") { network.links[0].closedByClient }
         _ = try await ask(transport, id: 3)
         XCTAssertEqual(network.linkCount, 2)
     }
@@ -589,7 +604,7 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         network.links[0].serverHangsUp()
-        try await settle(0.2)
+        await until("the client to drop the connection the server closed") { network.links[0].closedByClient }
         try await assertEqual(try await ask(transport, id: 2), queryPacket(id: 2, response: true))
         XCTAssertEqual(network.linkCount, 2)
         XCTAssertEqual(network.seen.count, 2, "no request was lost on the dead connection, so nothing was repeated")
@@ -600,8 +615,11 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         network.react = { _, n in n == 1 ? .silence : .answer }
         let transport = transport(network)
         defer { transport.closeConnections() }
+        let first = Task { try await self.ask(transport, id: 1, timeout: 0.4) }
+        await until("the query to reach the server") { network.seen.count == 1 }
+        clock.advance(by: 0.4)
         do {
-            _ = try await ask(transport, id: 1, timeout: 0.4)
+            _ = try await first.value
             XCTFail("answered")
         } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
         try await assertEqual(try await ask(transport, id: 2), queryPacket(id: 2, response: true))
@@ -615,7 +633,7 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         let transport = transport(network)
         defer { transport.closeConnections() }
         let task = Task { try await self.ask(transport, id: 1, timeout: 30) }
-        try await settle(0.3)
+        await until("the query to reach the server") { network.seen.count == 1 }
         task.cancel()
         do {
             _ = try await task.value
@@ -692,11 +710,21 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         network.react = { _, _ in .answerAfter(0.1) }
         let transport = transport(network)
         defer { transport.closeConnections() }
-        try await askAll(transport, count: 2)
+        let pair = Task { try await self.askAll(transport, count: 2) }
+        await network.serverClock.waitForSleepers(2)  // both queries are held by the server, so they overlap
+        network.serverClock.advance(by: 0.1)
+        try await pair.value
         XCTAssertEqual(network.linkCount, 2, "two overlapping queries need two connections")
+        network.react = { _, _ in .answer }
         for n in 0..<3 { _ = try await ask(transport, id: UInt16(n)) }
         XCTAssertEqual(network.linkCount, 2, "sequential queries reuse them")
-        try await askAll(transport, count: 9)
+        network.react = { _, _ in .answerAfter(0.1) }
+        let nine = Task { try await self.askAll(transport, count: 9) }
+        for inFlight in [4, 4, 1] {  // four connections serve nine queries in three rounds
+            await network.serverClock.waitForSleepers(inFlight)
+            network.serverClock.advance(by: 0.1)
+        }
+        try await nine.value
         XCTAssertEqual(network.linkCount, 4, "never more than four")
         XCTAssertEqual(network.maximumInFlight, 4)
         XCTAssertEqual(network.seen.count, 2 + 3 + 9)
@@ -728,17 +756,18 @@ final class ConnectionPoolTests: XCTestCase, @unchecked Sendable {
         let transport = transport(network, idle: 0.3)
         defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
-        try await settle(0.8)
-        XCTAssertTrue(network.links[0].closedByClient)
+        await clock.waitForSleepers(1)  // the idle timer
+        clock.advance(by: 0.8)
+        await until("the idle connection to be closed") { network.links[0].closedByClient }
         network.react = { _, _ in .silence }
         let task = Task { try await self.ask(transport, id: 2, timeout: 30) }
-        try await settle(0.3)
+        await until("the query to reach the server") { network.seen.count == 2 }
         task.cancel()
         do {
             _ = try await task.value
             XCTFail("answered")
         } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
-        try await settle(0.1)
+        await until("the abandoned HTTP/1.1 connection to be closed") { network.links[1].closedByClient }
         XCTAssertTrue(network.links[1].closedByClient, "an HTTP/1.1 connection with an abandoned request cannot be reused")
     }
 
@@ -804,6 +833,7 @@ private final class Counter: @unchecked Sendable {
 }
 
 final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
+    private let clock = ManualClock()
     private func endpoint(_ name: String = "resolver.test") throws -> ResolverEndpoint {
         try ResolverEndpoint(kind: .https, host: name, url: URL(string: "https://\(name)/dns-query"))
     }
@@ -814,7 +844,7 @@ final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [CountingURLProtocol.self]
                 return config
-            }, idleTimeout: idle)
+            }, idleTimeout: idle, clock: clock)
     }
     private let answer: (Int) throws -> Data = { _ in queryPacket(id: 0, response: true) }
 
@@ -892,23 +922,31 @@ final class URLSessionReuseTests: XCTestCase, @unchecked Sendable {
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         XCTAssertEqual(sessions.count, 1)
-        try await Task.sleep(nanoseconds: 800_000_000)
+        await clock.waitForSleepers(1)  // the session's idle timer
+        clock.advance(by: 0.8)
+        await until("the idle session to be dropped") { transport.openSessionCount == 0 }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         XCTAssertEqual(sessions.count, 2, "the idle session was invalidated, so its connection is closed")
     }
 
     func testTimeoutOfOneQueryDoesNotDisturbTheSession() async throws {
+        // The first request is held by the server until the test lets it go (the limit only ends a regression's hang).
+        let held = DispatchSemaphore(value: 0)
         CountingURLProtocol.reset { number in
-            if number == 1 { Thread.sleep(forTimeInterval: 1.5) }
+            if number == 1 { _ = held.wait(timeout: .now() + 10) }
             return queryPacket(id: 0, response: true)
         }
         let sessions = Counter()
         let transport = transport(sessions: sessions)
         defer { transport.closeConnections() }
+        let first = Task { try await transport.exchange(queryPacket(id: 1), endpoint: try self.endpoint(), timeout: 0.4) }
+        await until("the first query to reach the server") { CountingURLProtocol.requests == 1 }
+        clock.advance(by: 0.4)
         do {
-            _ = try await transport.exchange(queryPacket(id: 1), endpoint: try endpoint(), timeout: 0.4)
+            _ = try await first.value
             XCTFail("answered")
         } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
+        held.signal()
         try await assertEqual(try await transport.exchange(queryPacket(id: 2), endpoint: try endpoint(), timeout: 5), queryPacket(id: 2, response: true))
         XCTAssertEqual(sessions.count, 1)
     }
@@ -929,8 +967,8 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
         try await server.start()
         return server
     }
-    private func transport(idle: TimeInterval = 30) throws -> HTTPSDNSTransport {
-        HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, idleTimeout: idle)
+    private func transport(idle: TimeInterval = 30, clock: any WallClock = SystemClock()) throws -> HTTPSDNSTransport {
+        HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, idleTimeout: idle, clock: clock)
     }
     private func burst(_ transport: HTTPSDNSTransport, _ endpoint: ResolverEndpoint, count: Int) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -973,6 +1011,8 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(server.handshakeCount, 1)
         try await burst(transport, endpoint, count: 8)
         XCTAssertLessThanOrEqual(server.handshakeCount, 4, "the pool never opens more than four")
+        // A fourth connection opened for the burst may still be finishing its handshake when the burst ends.
+        await until("every pooled connection to finish its handshake") { server.handshakeCount == transport.openConnectionCount }
         let afterBurst = server.handshakeCount
         for n in 0..<3 { _ = try await transport.exchange(queryPacket(id: UInt16(n)), endpoint: endpoint, timeout: 5) }
         XCTAssertEqual(server.handshakeCount, afterBurst, "later queries reuse the pooled connections")
@@ -994,13 +1034,16 @@ final class LoopbackReuseTests: XCTestCase, @unchecked Sendable {
     func testIdleTimeoutClosesTheRealConnection() async throws {
         let server = try await server()
         defer { server.stop() }
-        let transport = try transport(idle: 0.4)
+        let clock = ManualClock()
+        let transport = try transport(idle: 0.4, clock: clock)
         defer { transport.closeConnections() }
         let endpoint = try endpoint(port: server.port)
         _ = try await transport.exchange(queryPacket(), endpoint: endpoint, timeout: 5)
         _ = try await transport.exchange(queryPacket(), endpoint: endpoint, timeout: 5)
         XCTAssertEqual(server.handshakeCount, 1)
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        await clock.waitForSleepers(1)  // the idle timer
+        clock.advance(by: 0.4)
+        await until("the idle connection to be closed") { transport.openConnectionCount == 0 }
         _ = try await transport.exchange(queryPacket(), endpoint: endpoint, timeout: 5)
         XCTAssertEqual(server.handshakeCount, 2)
     }

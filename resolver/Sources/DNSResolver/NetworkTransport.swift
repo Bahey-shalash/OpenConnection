@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import Network
 import Security
@@ -7,13 +8,23 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
     private let verification: TLSVerificationContext
     /// DoH goes through one long-lived transport so its connections are reused across queries.
     private let https: HTTPSDNSTransport
+    /// The time of the exchange deadline and the UDP retransmit; tests pass a `ManualClock`.
+    private let clock: any WallClock
     public init() {
         verification = TLSVerificationContext()
         https = HTTPSDNSTransport()
+        clock = SystemClock()
     }
-    init(testTrustAnchors: [Data], testVerifyDate: Date? = nil) {
+    /// A transport whose timers (and its DoH connections' timers) run on `clock`. DoH then uses its own pool, not the shared one.
+    public init(clock: any WallClock) {
+        verification = TLSVerificationContext()
+        https = HTTPSDNSTransport(clock: clock)
+        self.clock = clock
+    }
+    init(testTrustAnchors: [Data], testVerifyDate: Date? = nil, clock: any WallClock = SystemClock()) {
         verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate)
-        https = HTTPSDNSTransport(testTrustAnchors: testTrustAnchors, testVerifyDate: testVerifyDate)
+        https = HTTPSDNSTransport(testTrustAnchors: testTrustAnchors, testVerifyDate: testVerifyDate, clock: clock)
+        self.clock = clock
     }
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response
@@ -25,13 +36,13 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
         try DNSValidation.query(query)
         try Task.checkCancellation()
         if endpoint.kind == .https { return try await https.exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout) }
-        let started = DispatchTime.now().uptimeNanoseconds
+        let started = clock.uptime()
         var wire = query
         if endpoint.kind == .quic {
             wire[0] = 0
             wire[1] = 0
         }
-        let operation = try NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, verification: verification)
+        let operation = try NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, verification: verification, clock: clock)
         let response = try await withTaskCancellationHandler {
             try await operation.run()
         } onCancel: {
@@ -40,7 +51,7 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
         let parsed = try DNSValidation.response(response, for: wire, permitTruncated: endpoint.kind == .udp)
         if parsed.isTruncated {
             let tcp = try ResolverEndpoint(kind: .tcp, host: endpoint.host, port: endpoint.port)
-            let remaining = timeout - Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
+            let remaining = timeout - (clock.uptime() - started)
             let fallback = try await exchangeWithEvidence(query, endpoint: tcp, timeout: remaining)
             return DNSExchangeEvidence(
                 response: fallback.response, attempts: [DNSWireExchange(endpoint: endpoint, query: wire, response: response)] + fallback.attempts)
@@ -62,15 +73,18 @@ private final class NetworkExchange: @unchecked Sendable {
     var continuation: CheckedContinuation<Data, Error>?
     var outcome: Result<Data, Error>?
     var decoder = DNSFrameDecoder()
-    var timer: DispatchWorkItem?
+    let clock: any WallClock
+    var timer: ClockTimer?
+    var retransmitTimer: ClockTimer?
     /// Why the verify block refused the handshake, reported in place of the TLS failure it causes.
     let refusal: TLSRefusal
-    init(query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval, verification: TLSVerificationContext) throws {
+    init(query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval, verification: TLSVerificationContext, clock: any WallClock) throws {
         let refusal = TLSRefusal()
         self.refusal = refusal
         self.query = query
         self.kind = endpoint.kind
         self.timeout = timeout
+        self.clock = clock
         let parameters: NWParameters
         switch endpoint.kind {
         case .udp: parameters = .udp
@@ -112,9 +126,9 @@ private final class NetworkExchange: @unchecked Sendable {
                     return
                 }
                 self.continuation = next
-                let timer = DispatchWorkItem { self.finish(.failure(self.refusal.error(or: ResolverError.timeout))) }
-                self.timer = timer
-                self.queue.asyncAfter(deadline: .now() + self.timeout, execute: timer)
+                self.timer = ClockTimer(after: self.timeout, clock: self.clock, queue: self.queue) {
+                    self.finish(.failure(self.refusal.error(or: ResolverError.timeout)))
+                }
                 self.connection.stateUpdateHandler = { [weak self] state in
                     guard let self else { return }
                     switch state {
@@ -153,7 +167,7 @@ private final class NetworkExchange: @unchecked Sendable {
     /// (frequent through a virtual machine's NAT resolver) cost the whole query budget.
     static let udpRetransmitInterval: TimeInterval = 1
     private func scheduleRetransmit() {
-        queue.asyncAfter(deadline: .now() + Self.udpRetransmitInterval) { [weak self] in
+        retransmitTimer = ClockTimer(after: Self.udpRetransmitInterval, clock: clock, queue: queue) { [weak self] in
             guard let self, self.outcome == nil else { return }
             self.connection.send(
                 content: self.query,
@@ -208,6 +222,8 @@ private final class NetworkExchange: @unchecked Sendable {
         outcome = result
         timer?.cancel()
         timer = nil
+        retransmitTimer?.cancel()
+        retransmitTimer = nil
         connection.stateUpdateHandler = nil
         connection.cancel()
         continuation?.resume(with: result)

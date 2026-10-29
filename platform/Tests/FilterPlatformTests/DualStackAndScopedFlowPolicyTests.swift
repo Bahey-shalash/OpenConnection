@@ -6,6 +6,7 @@ import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
 @testable import FilterPlatform
+import PolicyWire
 
 /// BUG-PLAT-03: Network reports the IPv4-mapped peer of a dual-stack IPv6 socket as IPv4 and keeps the scope of a link-local
 /// peer (`fe80::1%lo0`). Both shapes used to get no envelope and were allowed without asking the policy.
@@ -14,7 +15,8 @@ final class DualStackAndScopedFlowPolicyTests: XCTestCase {
         CapturedFlow(
             id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
             socketFamily: family, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
-            remote: CapturedFlow.endpoint(.hostPort(host: host, port: 443), socketFamily: family))
+            remote: CapturedFlow.endpoint(.hostPort(host: host, port: 443), socketFamily: family),
+            observedAt: testObservedAt)
     }
     private func address(_ flow: CapturedFlow) -> String? { XPCDecisionBridge.envelope(flow)?.remoteAddress }
 

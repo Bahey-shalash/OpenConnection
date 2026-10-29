@@ -1,5 +1,6 @@
+import Clocks
 import Foundation
-import PolicyService
+import PolicyWire
 
 /// Where batches go. The production sender is the pinned XPC connection to the policy service.
 protocol ProcessLifecycleSender: Sendable {
@@ -24,9 +25,14 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
     private let batchSize: Int
     private let interval: TimeInterval
     private let retryInterval: TimeInterval
+    private let clock: any WallClock
 
-    init(sender: any ProcessLifecycleSender, capacity: Int = 4096, batchSize: Int = 256, interval: TimeInterval = 0.25, retryInterval: TimeInterval = 2) {
+    init(
+        sender: any ProcessLifecycleSender, capacity: Int = 4096, batchSize: Int = 256, interval: TimeInterval = 0.25, retryInterval: TimeInterval = 2,
+        clock: any WallClock = SystemClock()
+    ) {
         self.sender = sender
+        self.clock = clock
         self.capacity = max(1, capacity)
         self.batchSize = min(max(1, batchSize), ProcessLifecycleBatch.maximumEvents)
         self.interval = interval
@@ -108,7 +114,7 @@ final class ProcessLifecycleRelay: @unchecked Sendable {
         task = Task { [self] in
             while !Task.isCancelled {
                 let delivered = await flush()
-                try? await Task.sleep(nanoseconds: UInt64((delivered ? interval : retryInterval) * 1_000_000_000))
+                try? await clock.sleep(for: delivered ? interval : retryInterval)
             }
         }
     }

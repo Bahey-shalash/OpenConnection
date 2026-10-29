@@ -1,8 +1,9 @@
+import Clocks
 import Foundation
 import Network
 import NetworkExtension
 import PolicyCore
-import PolicyService
+import PolicyWire
 import ProcessIdentityBoundary
 import DNSResolver
 import SystemConfiguration
@@ -191,9 +192,11 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
     private var startTask: Task<Void, Never>?
     private var settingsChannel: (any DNSStoredSettingsSource)?
     private var stopped = false
-    /// Seams for tests: the stored-settings channel and the pause between fetch attempts.
-    var makeSettingsSource: () throws -> any DNSStoredSettingsSource = { try XPCDNSObservationSink.fromBundle() }
-    var settingsRetryInterval: UInt64 = 1_000_000_000
+    /// Seams for tests: the stored-settings channel, the pause between fetch attempts and the clock. The OS creates this class, so the
+    /// live clock is its default; everything the provider builds (the sink, the resolver, the telemetry, the flow watch) gets this one.
+    var clock: any WallClock = SystemClock()
+    var makeSettingsSource: (() throws -> any DNSStoredSettingsSource)?
+    var settingsRetryInterval: TimeInterval = 1
 
     /// Overrides the active-profile source (tests, other transports). When nil, the service channel itself is the source:
     /// `ProviderRPC.activeDNSProfile` over the same pinned connection the attribution sink uses, so a profile switch reaches
@@ -211,7 +214,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
         // empty configuration. The app stores the same settings with the service; fetch them over the pinned channel. At boot the
         // service may still be starting, so keep asking for a while.
         let channel: any DNSStoredSettingsSource
-        do { channel = try makeSettingsSource() } catch {
+        do { channel = try makeSettingsSource?() ?? XPCDNSObservationSink.fromBundle(clock: clock) } catch {
             Log.error(.dns, "DNS proxy could not start: \(error)")
             completionHandler(error)
             return
@@ -227,7 +230,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
                     stored = settings
                     break
                 }
-                if attempt + 1 < Self.settingsAttempts { try? await Task.sleep(nanoseconds: retryInterval) }
+                if attempt + 1 < Self.settingsAttempts { try? await clock.sleep(for: retryInterval) }
             }
             channel.invalidate()
             guard !lock.withLock({ stopped }) else {
@@ -244,6 +247,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
     private static let settingsAttempts = 15
 
     private func start(options: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
+        let clock = self.clock
         do {
             // The settings sit under one namespaced key so extra keys added by the OS cannot be confused for settings.
             let settings = try DNSProxySettings(options: options)
@@ -257,26 +261,29 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
             // One lazily connected, pinned channel to the service serves attribution and the active-profile poll. Without attribution
             // a missing bundle configuration only means the profile stays at the value in the settings.
             let channel: XPCDNSObservationSink? =
-                settings.recordAttribution ? try XPCDNSObservationSink.fromBundle() : (try? XPCDNSObservationSink.fromBundle())
+                settings.recordAttribution ? try XPCDNSObservationSink.fromBundle(clock: clock) : (try? XPCDNSObservationSink.fromBundle(clock: clock))
             let sink = settings.recordAttribution ? channel : nil
             let delay = settings.secondaryDelay
             let timeout = settings.queryTimeout
+            // One transport for every upstream this start builds, so DoH connections are reused across routes.
+            let transport = NetworkDNSTransport(clock: clock)
             let router = DNSRoutedUpstream(table: settings.routingTable, activeProfile: settings.activeProfile, systemResolvers: system) { primary, secondary in
-                try ResolverUpstream(primary: primary, secondary: secondary, secondaryDelay: delay, timeout: timeout)
+                try ResolverUpstream(primary: primary, secondary: secondary, secondaryDelay: delay, timeout: timeout, clock: clock, transport: transport)
             }
             // Dashboard and log: statistics are kept in memory for two minutes and reported to the service; log records only while someone watches.
-            let collector = DNSTelemetryCollector()
+            let collector = DNSTelemetryCollector(clock: clock)
             if case .encrypted(let primary, let secondary) = settings.routingTable.base { collector.setConfigured(primary: primary, secondary: secondary) }
-            let reporter = channel.map { DNSTelemetryReporter(collector: collector, sink: $0) }
+            let reporter = channel.map { DNSTelemetryReporter(collector: collector, sink: $0, clock: clock) }
             // Blocked names are answered here (Pi-hole style); the service decides, and a service that cannot answer in time means "resolve normally".
-            let blocker = channel.map { DNSBlockGate(checker: $0) }
+            let blocker = channel.map { DNSBlockGate(checker: $0, clock: clock) }
             let handler = DNSQueryHandler(
-                upstream: router, sink: sink, maximumUDPPayload: settings.maximumUDPPayload, telemetry: reporter == nil ? nil : collector, blocker: blocker)
+                upstream: router, sink: sink, maximumUDPPayload: settings.maximumUDPPayload, telemetry: reporter == nil ? nil : collector, blocker: blocker,
+                clock: clock)
             let limits = DNSProxyLimits(
                 maximumFlows: settings.maximumConcurrentFlows, maximumQueriesInFlightPerFlow: settings.maximumQueriesInFlightPerFlow,
                 idleTimeout: settings.flowIdleTimeout)
             let profileSource: (any DNSActiveProfileSource)? = Self.activeProfileSourceFactory?() ?? channel
-            let watcher = profileSource.map { DNSActiveProfileWatcher(source: $0, router: router) }
+            let watcher = profileSource.map { DNSActiveProfileWatcher(source: $0, router: router, clock: clock) }
             lock.lock()
             guard engine == nil, !stopped else {
                 let error = stopped ? DNSProxyError.stopped : DNSProxyError.alreadyStarted
@@ -284,7 +291,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider, @unchecked Sendable {
                 channel?.invalidate()
                 throw error
             }
-            engine = DNSProxyEngine(handler: handler, limits: limits)
+            engine = DNSProxyEngine(handler: handler, limits: limits, clock: clock)
             self.sink = channel
             self.router = router
             self.watcher = watcher
@@ -369,14 +376,19 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
     /// Deadline of the active-profile poll. Longer than an observation's: nothing waits on it.
     var profileTimeout: TimeInterval { max(requestTimeout, 1) }
     private let retryInterval: TimeInterval
+    /// Times the call deadlines and the pause before a reconnect (`nextAttempt` is an uptime).
+    private let clock: any WallClock
     private let lock = NSLock()
     private var connection: NSXPCConnection?
     private var readyConnection: ObjectIdentifier?
     private var handshaking = false
-    private var nextAttempt = Date.distantPast
+    private var nextAttempt = -TimeInterval.infinity
     private var invalidated = false
 
-    init(serviceName: String, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, retryInterval: TimeInterval = 2) throws {
+    init(
+        serviceName: String, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, retryInterval: TimeInterval = 2,
+        clock: any WallClock = SystemClock()
+    ) throws {
         guard !serviceName.isEmpty,
             serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) }),
             requestTimeout > 0, retryInterval >= 0
@@ -385,21 +397,26 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
         pin = daemonPin
         self.requestTimeout = requestTimeout
         self.retryInterval = retryInterval
+        self.clock = clock
     }
     /// Anonymous endpoints allow a real local transport test without a launchd service.
-    init(endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, retryInterval: TimeInterval = 2) {
+    init(
+        endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, retryInterval: TimeInterval = 2,
+        clock: any WallClock = SystemClock()
+    ) {
         destination = .endpoint(endpoint)
         pin = daemonPin
         self.requestTimeout = requestTimeout
         self.retryInterval = retryInterval
+        self.clock = clock
     }
     /// Same signed-Info.plist metadata as the filter provider; absent metadata refuses startup.
-    static func fromBundle(_ bundle: Bundle = .main) throws -> XPCDNSObservationSink {
+    static func fromBundle(_ bundle: Bundle = .main, clock: any WallClock) throws -> XPCDNSObservationSink {
         guard let service = bundle.object(forInfoDictionaryKey: "OpenConnectionPolicyServiceName") as? String,
             let team = bundle.object(forInfoDictionaryKey: "OpenConnectionPolicyTeamIdentifier") as? String,
             let identifier = bundle.object(forInfoDictionaryKey: "OpenConnectionPolicyBundleIdentifier") as? String
         else { throw DNSProxyError.invalidBundleConfiguration }
-        return try XPCDNSObservationSink(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier))
+        return try XPCDNSObservationSink(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock)
     }
 
     func invalidate() {
@@ -420,11 +437,11 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
         return DNSObservationEnvelope(
             appAuditToken: observation.appAuditToken, query: observation.query, response: observation.response,
             resolverHost: host, resolverAddress: numeric ? host : nil,
-            resolverPort: observation.resolver.port, resolverTransport: observation.resolver.kind.rawValue)
+            resolverPort: observation.resolver.port, resolverTransport: DNSResolverTransport(observation.resolver.kind))
     }
 
     func record(_ observation: DNSExchangeObservation) async -> Bool {
-        guard let envelope = Self.envelope(observation), let payload = try? JSONEncoder().encode(envelope), payload.count <= 262_144,
+        guard let envelope = Self.envelope(observation), let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 262_144,
             let (connection, needsHandshake) = activeConnection()
         else { return false }
         // DNS bytes are sent only after the pinned peer has answered `ready`: a reply is accepted only
@@ -460,7 +477,7 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
                 gate.finish(false)
                 return
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + requestTimeout) { gate.finish(false) }
+            gate.expire(after: requestTimeout, clock: clock, with: false)
             send(proxy) { gate.finish($0) }
         }
     }
@@ -477,7 +494,7 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
             handshaking = true
             return (connection, true)
         }
-        guard Date() >= nextAttempt else { return nil }
+        guard clock.uptime() >= nextAttempt else { return nil }
         let created: NSXPCConnection
         switch destination {
         case .service(let name): created = NSXPCConnection(machServiceName: name, options: .privileged)
@@ -499,7 +516,7 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
             connection = nil
             readyConnection = nil
             handshaking = false
-            nextAttempt = Date().addingTimeInterval(retryInterval)
+            nextAttempt = clock.uptime() + retryInterval
         }
         lock.unlock()
         failed.invalidate()
@@ -509,13 +526,28 @@ final class XPCDNSObservationSink: DNSObservationSink, @unchecked Sendable {
 private final class ReplyGate: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Bool, Never>?
+    private var timer: Task<Void, Never>?
     init(_ continuation: CheckedContinuation<Bool, Never>) { self.continuation = continuation }
     func finish(_ value: Bool) {
         lock.lock()
         let current = continuation
         continuation = nil
+        let pendingTimer = timer
+        timer = nil
         lock.unlock()
+        pendingTimer?.cancel()
         current?.resume(returning: value)
+    }
+    /// Finishes with `value` once `seconds` of elapsed time have passed on `clock`, unless the gate finished before.
+    func expire(after seconds: TimeInterval, clock: any WallClock, with value: Bool) {
+        let deadline = clock.uptime() + seconds
+        let task = Task { [self] in
+            do { try await clock.sleep(untilUptime: deadline) } catch { return }
+            finish(value)
+        }
+        lock.lock()
+        if continuation == nil { task.cancel() } else { timer = task }
+        lock.unlock()
     }
 }
 
@@ -547,10 +579,10 @@ extension XPCDNSObservationSink: DNSActiveProfileSource {
                 gate.finish(nil, "proxy")
                 return
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + max(profileTimeout, 0.2)) { gate.finish(nil, "timeout") }
+            gate.expire(after: max(profileTimeout, 0.2), clock: clock)
             proxy.activeDNSProfile { gate.finish($0, $1) }
         }
-        guard answer.1 == nil, let data = answer.0, let reply = try? ConfigurationWire.decoder.decode(ActiveDNSProfileReply.self, from: data) else {
+        guard answer.1 == nil, let data = answer.0, let reply = try? WireCoding.decoder.decode(ActiveDNSProfileReply.self, from: data) else {
             throw DNSProxyError.serviceUnavailable
         }
         return reply.profileID
@@ -581,7 +613,7 @@ extension XPCDNSObservationSink {
                 gate.finish(nil, "proxy")
                 return
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + max(profileTimeout, 0.2)) { gate.finish(nil, "timeout") }
+            gate.expire(after: max(profileTimeout, 0.2), clock: clock)
             proxy.dnsProxySettings { gate.finish($0, $1) }
         }
         guard answer.1 == nil, let data = answer.0, data.count <= 65_536,
@@ -594,13 +626,28 @@ extension XPCDNSObservationSink {
 private final class ProfileReplyGate: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<(Data?, String?), Never>?
+    private var timer: Task<Void, Never>?
     init(_ continuation: CheckedContinuation<(Data?, String?), Never>) { self.continuation = continuation }
     func finish(_ data: Data?, _ error: String?) {
         lock.lock()
         let current = continuation
         continuation = nil
+        let pendingTimer = timer
+        timer = nil
         lock.unlock()
+        pendingTimer?.cancel()
         current?.resume(returning: (data, error))
+    }
+    /// Finishes with the "timeout" error once `seconds` of elapsed time have passed on `clock`, unless the gate finished before.
+    func expire(after seconds: TimeInterval, clock: any WallClock) {
+        let deadline = clock.uptime() + seconds
+        let task = Task { [self] in
+            do { try await clock.sleep(untilUptime: deadline) } catch { return }
+            finish(nil, "timeout")
+        }
+        lock.lock()
+        if continuation == nil { task.cancel() } else { timer = task }
+        lock.unlock()
     }
 }
 
@@ -608,11 +655,11 @@ private final class ProfileReplyGate: @unchecked Sendable {
 
 extension XPCDNSObservationSink: DNSTelemetrySink {
     func sendMetrics(_ report: DNSMetricsReport) async -> DNSTelemetryAck? {
-        guard let payload = try? ConfigurationWire.encoder.encode(report), payload.count <= 65_536 else { return nil }
+        guard let payload = try? WireCoding.encoder.encode(report), payload.count <= 65_536 else { return nil }
         return await telemetryCall(payload) { proxy, payload, reply in proxy.sendDNSMetrics(payload: payload, withReply: reply) }
     }
     func sendLogEntries(_ batch: DNSLogBatch) async -> DNSTelemetryAck? {
-        guard let payload = try? ConfigurationWire.encoder.encode(batch), payload.count <= 524_288 else { return nil }
+        guard let payload = try? WireCoding.encoder.encode(batch), payload.count <= 524_288 else { return nil }
         return await telemetryCall(payload) { proxy, payload, reply in proxy.sendDNSLogEntries(payload: payload, withReply: reply) }
     }
 
@@ -620,7 +667,7 @@ extension XPCDNSObservationSink: DNSTelemetrySink {
     private func telemetryCall(_ payload: Data, _ send: (any ProviderRPC, Data, @escaping @Sendable (Data?, String?) -> Void) -> Void) async -> DNSTelemetryAck?
     {
         guard let data = await providerCall(payload, timeout: max(profileTimeout, 0.2), send) else { return nil }
-        return try? ConfigurationWire.decoder.decode(DNSTelemetryAck.self, from: data)
+        return try? WireCoding.decoder.decode(DNSTelemetryAck.self, from: data)
     }
 
     /// One request on the shared pinned connection: handshake if needed, then `send`, answered within `timeout`. nil on any failure or error string.
@@ -647,7 +694,7 @@ extension XPCDNSObservationSink: DNSTelemetrySink {
                 gate.finish(nil, "proxy")
                 return
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { gate.finish(nil, "timeout") }
+            gate.expire(after: timeout, clock: clock)
             send(proxy, payload) { gate.finish($0, $1) }
         }
         guard answer.1 == nil else { return nil }
@@ -665,10 +712,10 @@ extension XPCDNSObservationSink: DNSBlockChecking {
     func check(_ queries: [DNSBlockQuery]) async -> [DNSBlockCheckResult] {
         let unavailable = [DNSBlockCheckResult](repeating: .unavailable, count: queries.count)
         guard !queries.isEmpty, queries.count <= DNSBlockRequest.maximumQueries,
-            let payload = try? ConfigurationWire.encoder.encode(DNSBlockRequest(queries: queries)), payload.count <= 65_536,
+            let payload = try? WireCoding.encoder.encode(DNSBlockRequest(queries: queries)), payload.count <= 65_536,
             let data = await providerCall(
                 payload, timeout: Self.blockRequestTimeout, { proxy, payload, reply in proxy.dnsBlockDecisions(payload: payload, withReply: reply) }),
-            let reply = try? ConfigurationWire.decoder.decode(DNSBlockReply.self, from: data), reply.answers.count == queries.count
+            let reply = try? WireCoding.decoder.decode(DNSBlockReply.self, from: data), reply.answers.count == queries.count
         else { return unavailable }
         return reply.answers.map { answer in
             guard answer.blocked else { return .allowed }

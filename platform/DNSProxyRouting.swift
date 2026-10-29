@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PolicyCore
 import DNSResolver
@@ -179,12 +180,14 @@ final class DNSActiveProfileWatcher: @unchecked Sendable {
     private let source: any DNSActiveProfileSource
     private let router: DNSRoutedUpstream
     private let interval: TimeInterval
+    private let clock: any WallClock
     private let lock = NSLock()
     private var task: Task<Void, Never>?
-    init(source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2) {
+    init(source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2, clock: any WallClock = SystemClock()) {
         self.source = source
         self.router = router
         self.interval = interval
+        self.clock = clock
     }
 
     /// One poll; returns whether the profile changed.
@@ -202,7 +205,7 @@ final class DNSActiveProfileWatcher: @unchecked Sendable {
         task = Task { [self] in
             while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                try? await clock.sleep(for: interval)
             }
         }
     }

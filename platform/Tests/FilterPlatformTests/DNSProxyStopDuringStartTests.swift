@@ -1,29 +1,39 @@
 import XCTest
 import Foundation
 import NetworkExtension
+import PortsTestSupport
 @testable import FilterPlatform
 
 /// A stop that arrives while `startProxy` is still fetching its stored settings (BUG-PLAT-04): the fetch ends, the start
 /// completes with `stopped` before the stop completes, and nothing is built afterwards.
 @available(macOS 15.4, *)
 final class DNSProxyStopDuringStartTests: XCTestCase {
-    private func provider(_ source: ScriptedSettingsSource) -> XPCDNSProxyProvider {
+    private func provider(_ source: ScriptedSettingsSource, clock: ManualClock) -> XPCDNSProxyProvider {
         EntitlementBypass.install()
         let provider = XPCDNSProxyProvider()
         provider.makeSettingsSource = { source }
-        provider.settingsRetryInterval = 20_000_000
+        provider.settingsRetryInterval = 1
+        provider.clock = clock
         return provider
     }
     /// Starts without options, waits for `fetches` fetch attempts, stops, and returns the order of the two completions.
-    private func startThenStop(_ provider: XPCDNSProxyProvider, _ source: ScriptedSettingsSource, afterFetches fetches: Int) async -> [String] {
+    private func startThenStop(
+        _ provider: XPCDNSProxyProvider, _ source: ScriptedSettingsSource, clock: ManualClock, afterFetches fetches: Int, inRetryPause: Bool = false
+    ) async -> [String] {
         let events = EventList()
         let started = XCTestExpectation(description: "start completes")
         provider.startProxy(options: nil) { error in
             events.add("start: " + (error.map { "\($0)" } ?? "running"))
             started.fulfill()
         }
-        let deadline = Date().addingTimeInterval(5)
-        while source.attempts < fetches && Date() < deadline { try? await Task.sleep(nanoseconds: 2_000_000) }
+        // Each failed fetch is followed by the retry pause, which the test ends by moving the clock.
+        for attempt in 1..<max(fetches, 1) {
+            await until("fetch \(attempt)") { source.attempts >= attempt }
+            await clock.waitForSleepers(1)
+            clock.advance(by: 1)
+        }
+        await until("fetch \(fetches)") { source.attempts >= fetches }
+        if inRetryPause { await clock.waitForSleepers(1) }
         XCTAssertGreaterThanOrEqual(source.attempts, fetches, "the start was fetching its settings")
         let stopped = XCTestExpectation(description: "stop completes")
         provider.stopProxy(with: .userInitiated) {
@@ -43,8 +53,9 @@ final class DNSProxyStopDuringStartTests: XCTestCase {
     /// Pins BUG-PLAT-04: a stop during the pause between fetch attempts ends the retry loop; the start reports `stopped` first.
     func testAStopDuringTheRetryWaitEndsTheStartBeforeTheStopCompletes() async {
         let source = ScriptedSettingsSource(answer: nil)
-        let provider = provider(source)
-        let events = await startThenStop(provider, source, afterFetches: 2)
+        let clock = ManualClock()
+        let provider = provider(source, clock: clock)
+        let events = await startThenStop(provider, source, clock: clock, afterFetches: 2, inRetryPause: true)
         XCTAssertEqual(events, ["start: stopped", "stop"])
         let attempts = source.attempts
         XCTAssertLessThan(attempts, 15, "the loop did not run to its end")
@@ -57,8 +68,9 @@ final class DNSProxyStopDuringStartTests: XCTestCase {
         var settings = DNSProxySettings(source: .system)
         settings.recordAttribution = false
         let source = ScriptedSettingsSource(answer: settings.dictionary())
-        let provider = provider(source)
-        let events = await startThenStop(provider, source, afterFetches: 1)
+        let clock = ManualClock()
+        let provider = provider(source, clock: clock)
+        let events = await startThenStop(provider, source, clock: clock, afterFetches: 1)
         XCTAssertEqual(events, ["start: stopped", "stop"])
         XCTAssertEqual(source.attempts, 1)
         XCTAssertFalse(hasEngine(provider), "no proxy runs after the stop")

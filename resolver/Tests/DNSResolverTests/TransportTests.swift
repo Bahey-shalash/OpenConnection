@@ -1,3 +1,5 @@
+import Clocks
+import PortsTestSupport
 import XCTest
 import Network
 @testable import DNSResolver
@@ -230,13 +232,19 @@ final class TransportTests: XCTestCase, @unchecked Sendable {
         let fixture = try LoopbackFixture()
         defer { fixture.stop() }
         let port = try await fixture.start(lossyUDP: true)
-        let started = Date()
-        let response = try await NetworkDNSTransport().exchangeWithEvidence(
-            queryPacket(), endpoint: ResolverEndpoint(kind: .udp, host: "127.0.0.1", port: port), timeout: 3)
+        let clock = ManualClock()
+        let transport = NetworkDNSTransport(clock: clock)
+        let exchange = Task {
+            try await transport.exchangeWithEvidence(
+                queryPacket(), endpoint: ResolverEndpoint(kind: .udp, host: "127.0.0.1", port: port), timeout: 3)
+        }
+        await clock.waitForSleepers(2)  // the 3 s deadline and the retransmit timer, set once the first copy is sent
+        await until("the server to receive and drop the first copy") { fixture.counts().0 == 1 }
+        clock.advance(by: 1)  // the retransmit interval
+        let response = try await exchange.value
         XCTAssertEqual(response.response, queryPacket(response: true))
         XCTAssertEqual(response.attempts.map(\.endpoint.kind), [.udp], "answered over UDP, no TCP fallback")
         XCTAssertEqual(fixture.counts().0, 2)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2.5)
     }
     /// Pins BUG-RES-02: a datagram that does not answer the query (here another transaction ID) is dropped, and the real answer
     /// that follows is taken, over UDP and without a TCP fallback.

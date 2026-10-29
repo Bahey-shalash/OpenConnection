@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 public struct Resolution: Sendable {
@@ -10,19 +11,23 @@ public struct Resolution: Sendable {
 public struct FailoverResolver: Sendable {
     let transport: any DNSExchangeTransport
     public let secondaryDelay: TimeInterval
-    public init(transport: any DNSExchangeTransport = NetworkDNSTransport(), secondaryDelay: TimeInterval = 0.2) throws {
+    /// The time of the overall deadline and of the secondary delay; tests pass a `ManualClock`.
+    let clock: any WallClock
+    public init(transport: any DNSExchangeTransport = NetworkDNSTransport(), secondaryDelay: TimeInterval = 0.2, clock: any WallClock = SystemClock()) throws {
         guard secondaryDelay.isFinite, secondaryDelay >= 0, secondaryDelay <= 60 else { throw ResolverError.invalidEndpoint }
         self.transport = transport
         self.secondaryDelay = secondaryDelay
+        self.clock = clock
     }
     private enum Event { case primary(Result<Data, Error>), secondary(Result<Data, Error>), startSecondary }
     public func resolve(_ query: Data, primary: ResolverEndpoint, secondary: ResolverEndpoint? = nil, timeout: TimeInterval = 5) async throws -> Resolution {
         try DNSValidation.timeout(timeout)
         try Task.checkCancellation()
+        let deadline = clock.uptime() + timeout
         return try await withThrowingTaskGroup(of: Resolution.self) { group in
             group.addTask { try await resolveWithinBudget(query, primary: primary, secondary: secondary, timeout: timeout) }
             group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                try await clock.sleep(untilUptime: deadline)
                 throw ResolverError.timeout
             }
             guard let result = try await group.next() else { throw ResolverError.allResolversFailed }
@@ -42,7 +47,8 @@ public struct FailoverResolver: Sendable {
             try DNSValidation.response(response, for: query)
             return Resolution(response: response, endpoint: primary, usedSecondary: false)
         }
-        let started = DispatchTime.now().uptimeNanoseconds
+        let started = clock.uptime()
+        let secondaryAt = clock.uptime() + secondaryDelay
         return try await withThrowingTaskGroup(of: Event.self) { group in
             group.addTask {
                 do { return .primary(.success(try await transport.exchange(query, endpoint: primary, timeout: timeout))) } catch {
@@ -50,13 +56,13 @@ public struct FailoverResolver: Sendable {
                 }
             }
             group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(secondaryDelay * 1_000_000_000))
+                try await clock.sleep(untilUptime: secondaryAt)
                 return .startSecondary
             }
             var secondaryStarted = false
             var primaryFailure: Error?
             var secondaryFailure: Error?
-            func remaining() -> TimeInterval { max(0.000_001, timeout - Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000) }
+            func remaining() -> TimeInterval { max(0.000_001, timeout - (clock.uptime() - started)) }
             while let event = try await group.next() {
                 try Task.checkCancellation()
                 switch event {

@@ -1,5 +1,5 @@
 import Foundation
-import PolicyService
+import PolicyWire
 
 // Where process lifecycle events come from. The production source is the Endpoint Security client
 // (EndpointSecurityClient.swift); tests and any environment without the entitlement use a fake.

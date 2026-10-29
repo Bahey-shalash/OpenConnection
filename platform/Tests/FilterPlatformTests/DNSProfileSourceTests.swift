@@ -5,6 +5,7 @@ import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 /// `ProviderRPC.activeDNSProfile` through the real code-pinned XPC boundary into the DNS proxy's profile source and watcher.
 final class DNSProfileSourceTests: XCTestCase {
@@ -13,7 +14,7 @@ final class DNSProfileSourceTests: XCTestCase {
         private var state = ActiveProfileState(profileID: nil, source: .startup)
         func set(_ id: String?) {
             lock.lock()
-            state = ActiveProfileState(profileID: id, source: .manual, changedAt: Date())
+            state = ActiveProfileState(profileID: id, source: .manual, changedAt: testObservedAt)
             lock.unlock()
         }
         func activeProfileState() async -> ActiveProfileState { lock.withLock { state } }

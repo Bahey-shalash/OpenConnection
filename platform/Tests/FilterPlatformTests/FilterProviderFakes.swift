@@ -1,4 +1,5 @@
 import XCTest
+import Clocks
 import Foundation
 import Darwin
 import Network
@@ -139,11 +140,12 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
     private var _makeCount = 0
     private let configurationError: Error?
     /// `makeBridge` hands out the next bridge once the current one has been started; the last one repeats when the list is used up.
-    init(bridges: [FakeDecisionBridge], configurationError: Error? = nil) {
+    init(bridges: [FakeDecisionBridge], configurationError: Error? = nil, clock: any WallClock = SystemClock()) {
         EntitlementBypass.install()
         self.bridges = bridges
         self.configurationError = configurationError
         super.init()
+        self.clock = clock
     }
     var resumed: [Resumed] { lock.withLock { _resumed } }
     var makeCount: Int { lock.withLock { _makeCount } }
@@ -177,15 +179,11 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
         await waitUntil("first bridge is made", file: file, line: line) { self.makeCount >= 2 }
         settle()
     }
-    /// Polls without a fixed sleep length; fails the test when the condition does not hold within `seconds`.
+    /// Yields between checks; fails the test when the condition does not hold within `seconds` of real time (a regression made it endless).
     func waitUntil(
         _ what: String, seconds: Double = 5, file: StaticString = #filePath, line: UInt = #line, _ condition: @escaping @Sendable () -> Bool
     ) async {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition() {
-            if Date() > deadline { return XCTFail("timed out waiting for: \(what)", file: file, line: line) }
-            try? await Task.sleep(nanoseconds: 2_000_000)
-        }
+        await until(what, limit: seconds, file: file, line: line, condition)
     }
     func stopAndWait() async {
         let stopped = XCTestExpectation(description: "stopFilter completes")

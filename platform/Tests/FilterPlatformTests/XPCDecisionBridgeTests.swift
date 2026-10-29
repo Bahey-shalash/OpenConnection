@@ -6,6 +6,7 @@ import PolicyService
 import ProcessIdentityBoundary
 import ConnectionHistory
 @testable import FilterPlatform
+import PolicyWire
 
 final class XPCDecisionBridgeTests: XCTestCase {
     private struct Fixture {
@@ -39,24 +40,23 @@ final class XPCDecisionBridgeTests: XCTestCase {
     ) -> CapturedFlow {
         CapturedFlow(
             id: id, sourceAppAuditToken: token, sourceProcessAuditToken: processToken ?? token, direction: direction, transport: .tcp, socketFamily: family,
-            socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: host, port: 443), assertedHostname: "asserted-only.example")
+            socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: host, port: 443), assertedHostname: "asserted-only.example",
+            observedAt: testObservedAt)
     }
     private func decide(_ bridge: XPCDecisionBridge, _ flow: CapturedFlow) async -> BridgeVerdict {
         await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0) } }
     }
+    /// The service's own coordinator is the event to wait for: yield until the in-process listener has admitted the flow.
     private func waitForPrompt(_ fixture: Fixture) async throws -> Prompt {
-        for _ in 0..<100 {
-            if let prompt = await fixture.coordinator.outstandingPrompts(for: fixture.principal).first { return prompt }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        var found: Prompt?
+        await until("the service opens a prompt") {
+            found = await fixture.coordinator.outstandingPrompts(for: fixture.principal).first
+            return found != nil
         }
-        throw XPCBridgeError.notReady
+        return try XCTUnwrap(found)
     }
     private func waitUntilPromptsGone(_ fixture: Fixture) async throws {
-        for _ in 0..<100 {
-            if await fixture.coordinator.outstandingPrompts(for: fixture.principal).isEmpty { return }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTFail("Canceled provider prompt still admitted")
+        await until("the cancelled prompt is retired") { await fixture.coordinator.outstandingPrompts(for: fixture.principal).isEmpty }
     }
     func testRealPinnedProviderHandshakeAndAllowedRule() async throws {
         let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]))
@@ -71,7 +71,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
     private func icmpFlow(_ token: Data, protocol number: Int32 = IPPROTO_ICMP) -> CapturedFlow {
         CapturedFlow(
             id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .icmp, socketFamily: AF_INET,
-            socketType: SOCK_DGRAM, socketProtocol: number, remote: CapturedEndpoint(host: "192.0.2.7", port: 0))
+            socketType: SOCK_DGRAM, socketProtocol: number, remote: CapturedEndpoint(host: "192.0.2.7", port: 0), observedAt: testObservedAt)
     }
     func testICMPFlowsBecomePortlessProviderClaims() throws {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
@@ -81,7 +81,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
         XCTAssertNil(XPCDecisionBridge.envelope(icmpFlow(token, protocol: IPPROTO_TCP)), "a flow labelled ICMP must carry an ICMP protocol number")
         let other = CapturedFlow(
             id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .other, socketFamily: AF_INET,
-            socketType: SOCK_RAW, socketProtocol: 132, remote: CapturedEndpoint(host: "192.0.2.7", port: 0))
+            socketType: SOCK_RAW, socketProtocol: 132, remote: CapturedEndpoint(host: "192.0.2.7", port: 0), observedAt: testObservedAt)
         XCTAssertEqual(try XCTUnwrap(XPCDecisionBridge.envelope(other)).transport, .other)
     }
     func testSilentAllowLetsICMPThroughInsteadOfDenyingIt() async throws {
@@ -145,7 +145,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
         XCTAssertNil(XPCDecisionBridge.envelope(flow(Data([1, 2, 3]))))
         let missingProcess = CapturedFlow(
             id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: nil, direction: .outgoing, transport: .tcp, socketFamily: AF_INET,
-            socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: "192.0.2.7", port: 443))
+            socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: "192.0.2.7", port: 443), observedAt: testObservedAt)
         XCTAssertNil(XPCDecisionBridge.envelope(missingProcess))
         let valid = try XCTUnwrap(XPCDecisionBridge.envelope(flow(token)))
         XCTAssertEqual(valid.sourceAppAuditToken, token)
@@ -220,22 +220,17 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let input = flow(f.token)
         let result = await decide(f.bridge, input)
         XCTAssertEqual(result, .allow)
-        f.bridge.report(flowID: input.id, disposition: .allow, sent: 100, received: 200, closed: false, observedAt: Date())
+        f.bridge.report(flowID: input.id, disposition: .allow, sent: 100, received: 200, closed: false, observedAt: testObservedAt)
         // Must not regress accepted cumulative state.
-        f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: Date())
-        f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: Date())
-        for _ in 0..<100 {
-            let snapshot = try await history.snapshot(viewerUID: f.principal.userID)
-            if let latest = snapshot.connections.first?.latest, latest.closed {
-                XCTAssertEqual(snapshot.totalTraffic.sent, 300)
-                XCTAssertEqual(snapshot.totalTraffic.received, 400)
-                XCTAssertEqual(snapshot.connections.first?.descriptor.historicalVerdict, .allowed)
-                XCTAssertTrue(snapshot.connections.first?.descriptor.verifiedHostnames.isEmpty == true)
-                return
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTFail("Provider report did not reach history")
+        f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: testObservedAt)
+        f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: testObservedAt)
+        let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
+        XCTAssertEqual(entry.latest?.closed, true)
+        let snapshot = try await history.snapshot(viewerUID: f.principal.userID)
+        XCTAssertEqual(snapshot.totalTraffic.sent, 300)
+        XCTAssertEqual(snapshot.totalTraffic.received, 400)
+        XCTAssertEqual(snapshot.connections.first?.descriptor.historicalVerdict, .allowed)
+        XCTAssertTrue(snapshot.connections.first?.descriptor.verifiedHostnames.isEmpty == true)
     }
     /// A dropped flow gets no statistics or close report from the OS; the provider reports the denial itself as a closed,
     /// empty flow. Regression for the VM test where denied connections never appeared in the history.
@@ -250,7 +245,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let input = flow(f.token)
         let result = await decide(f.bridge, input)
         XCTAssertEqual(result, .deny)
-        f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date())
+        f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: testObservedAt)
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
         XCTAssertEqual(entry.descriptor.historicalVerdict, .denied)
         XCTAssertEqual(entry.descriptor.historicalRuleID, "deny-test")
@@ -267,7 +262,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let result = await decide(f.bridge, input)
         XCTAssertEqual(result, .deny)
         // The bridge reports this denial itself; the provider's own report that follows is a no-op.
-        f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date())
+        f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: testObservedAt)
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
         XCTAssertEqual(entry.descriptor.historicalVerdict, .denied)
         XCTAssertNil(entry.descriptor.historicalRuleID)
@@ -275,11 +270,12 @@ final class XPCDecisionBridgeTests: XCTestCase {
         XCTAssertEqual(connections.count, 1)
     }
     private func waitForClosedEntry(_ history: ConnectionHistoryStore, viewer: UInt32) async throws -> ConnectionRecord {
-        for _ in 0..<100 {
-            if let entry = try await history.snapshot(viewerUID: viewer).connections.first, entry.latest?.closed == true { return entry }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        var found: ConnectionRecord?
+        await until("the closed flow reaches the history") {
+            found = try? await history.snapshot(viewerUID: viewer).connections.first.flatMap { $0.latest?.closed == true ? $0 : nil }
+            return found != nil
         }
-        throw XPCBridgeError.notReady
+        return try XCTUnwrap(found)
     }
     func testStoppedBridgeFailsOpenWithoutRPC() async throws {
         let f = try fixture()

@@ -5,6 +5,7 @@ import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 final class DNSObservationSinkTests: XCTestCase {
     private struct Rig {
@@ -48,7 +49,7 @@ final class DNSObservationSinkTests: XCTestCase {
         let envelope = try XCTUnwrap(XPCDNSObservationSink.envelope(observation(rig, resolver: dot)))
         XCTAssertNil(envelope.resolverAddress)
         XCTAssertEqual(envelope.resolverHost, "dot.example")
-        XCTAssertEqual(envelope.resolverTransport, "tls")
+        XCTAssertEqual(envelope.resolverTransport, .tls)
         XCTAssertEqual(envelope.resolverPort, 853)
         let numeric = try XCTUnwrap(XPCDNSObservationSink.envelope(observation(rig)))
         XCTAssertEqual(numeric.resolverAddress, "192.0.2.53")

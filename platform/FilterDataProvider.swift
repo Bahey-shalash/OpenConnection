@@ -1,7 +1,31 @@
+import Clocks
 import Foundation
 import Network
 import NetworkExtension
 import Darwin
+
+/// A one-shot, cancellable timer on a `WallClock` whose action runs on a dispatch queue: the clock-driven form of
+/// `queue.asyncAfter(deadline:execute:)` with a `DispatchWorkItem`. The deadline is read when the timer is made, not when its
+/// task first runs, so a test clock that moves right after scheduling still fires it. After `cancel()` the action never runs.
+final class ClockTimer: @unchecked Sendable {
+    private let item: DispatchWorkItem
+    private let task: Task<Void, Never>
+
+    init(after delay: TimeInterval, clock: any WallClock, queue: DispatchQueue, _ action: @escaping @Sendable () -> Void) {
+        let item = DispatchWorkItem(block: action)
+        let deadline = clock.uptime() + delay
+        self.item = item
+        task = Task {
+            do { try await clock.sleep(untilUptime: deadline) } catch { return }
+            queue.async(execute: item)
+        }
+    }
+
+    func cancel() {
+        item.cancel()
+        task.cancel()
+    }
+}
 
 /// Original platform boundary. Hostnames asserted by apps are never promoted to DNS-verified names.
 struct CapturedEndpoint: Codable, Sendable {
@@ -27,7 +51,7 @@ struct CapturedFlow: Codable, Sendable {
     init(
         id: UUID, sourceAppAuditToken: Data?, sourceProcessAuditToken: Data?, direction: Direction, transport: Transport, socketFamily: Int32,
         socketType: Int32, socketProtocol: Int32, local: CapturedEndpoint? = nil, remote: CapturedEndpoint?, assertedHostname: String? = nil,
-        observedAt: Date = Date()
+        observedAt: Date
     ) {
         self.id = id
         self.sourceAppAuditToken = sourceAppAuditToken
@@ -44,7 +68,7 @@ struct CapturedFlow: Codable, Sendable {
     }
 
     @available(macOS 15.4, *)
-    init(_ flow: NEFilterSocketFlow) {
+    init(_ flow: NEFilterSocketFlow, observedAt: Date) {
         id = flow.identifier
         sourceAppAuditToken = flow.sourceAppAuditToken
         sourceProcessAuditToken = flow.sourceProcessAuditToken
@@ -65,7 +89,7 @@ struct CapturedFlow: Codable, Sendable {
         local = Self.endpoint(flow.localFlowEndpoint, socketFamily: flow.socketFamily)
         remote = Self.endpoint(flow.remoteFlowEndpoint, socketFamily: flow.socketFamily)
         assertedHostname = flow.remoteHostname
-        observedAt = Date()
+        self.observedAt = observedAt
     }
 
     /// A dual-stack IPv6 socket holds an IPv4 peer as IPv4-mapped (`::ffff:a.b.c.d`), but Network reports it as IPv4. Restore
@@ -104,13 +128,16 @@ protocol DecisionBridge: AnyObject {
 class FilterDataProvider: NEFilterDataProvider {
     private struct Pending {
         let flow: NEFilterSocketFlow
-        let timeout: DispatchWorkItem
+        let timeout: ClockTimer
         /// `handleNewFlow` has returned `.pause()` for the flow. Before that a verdict is kept here for `handleNewFlow` to
         /// return itself, because a flow resumed before it was paused could stay paused with nothing to resume it (BUG-PLAT-05).
         var paused = false
         var early: BridgeVerdict?
     }
     private let state = DispatchQueue(label: "local.originalfirewall.flow-decisions")
+    /// The extension's clock for the flow timers, the reconnect delay and the timestamps of captured flows and reports. The OS creates
+    /// this class, so the live clock is the default and a test (or a subclass's init) replaces it before `startFilter`.
+    var clock: any WallClock = SystemClock()
     private var bridge: DecisionBridge?
     private var pending: [UUID: Pending] = [:]
     private var stopping = true
@@ -193,7 +220,7 @@ class FilterDataProvider: NEFilterDataProvider {
         reconnectScheduled = true
         let delay = reconnectDelay
         reconnectDelay = min(reconnectDelay * 2, maximumReconnectDelay)
-        state.asyncAfter(deadline: .now() + delay) { [weak self] in
+        _ = ClockTimer(after: delay, clock: clock, queue: state) { [weak self] in
             guard let self else { return }
             self.reconnectScheduled = false
             self.connectBridge()
@@ -218,17 +245,16 @@ class FilterDataProvider: NEFilterDataProvider {
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
         // Flows this provider cannot hand to a working policy service are allowed (fail-open), never dropped.
         guard let socket = flow as? NEFilterSocketFlow else { return .allow() }
-        let captured = CapturedFlow(socket)
+        let captured = CapturedFlow(socket, observedAt: clock.now())
         let accepted = state.sync { () -> DecisionBridge? in
             guard !stopping, let bridge, pending.count < maximumPending,
                 pending[captured.id] == nil
             else { return nil }
-            let expiry = DispatchWorkItem { [weak self] in
+            // Apple's SDK documents a 10-second UDP pause limit. Leave a two-second margin.
+            let expiry = ClockTimer(after: captured.transport == .tcp ? 30 : 8, clock: clock, queue: state) { [weak self] in
                 self?.finish(captured.id, verdict: XPCDecisionBridge.serviceUnavailableVerdict, cancelRequest: true)
             }
             pending[captured.id] = Pending(flow: socket, timeout: expiry)
-            // Apple's SDK documents a 10-second UDP pause limit. Leave a two-second margin.
-            state.asyncAfter(deadline: .now() + (captured.transport == .tcp ? 30 : 8), execute: expiry)
             return bridge
         }
         guard let bridge = accepted else { return .allow() }
@@ -248,7 +274,7 @@ class FilterDataProvider: NEFilterDataProvider {
             }
             pending[captured.id] = nil
             entry.timeout.cancel()
-            if verdict == .deny { bridge.report(flowID: captured.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date()) }
+            if verdict == .deny { bridge.report(flowID: captured.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: clock.now()) }
             return Self.newFlowVerdict(verdict)
         }
     }
@@ -265,7 +291,7 @@ class FilterDataProvider: NEFilterDataProvider {
         let sent = UInt64(report.bytesOutboundCount)
         let received = UInt64(report.bytesInboundCount)
         let closed = report.event == .flowClosed
-        let observedAt = Date()
+        let observedAt = clock.now()
         state.async {
             guard !self.stopping else { return }
             self.bridge?.report(flowID: flow.identifier, disposition: disposition, sent: sent, received: received, closed: closed, observedAt: observedAt)
@@ -287,7 +313,7 @@ class FilterDataProvider: NEFilterDataProvider {
         resumeFlow(entry.flow, with: Self.newFlowVerdict(verdict))
         // A flow dropped before its first byte gets no statistics or close report from the OS, so the history would never
         // see it. Report the denial here as a closed flow with no traffic.
-        if verdict == .deny { bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: Date()) }
+        if verdict == .deny { bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: clock.now()) }
     }
     private static func newFlowVerdict(_ verdict: BridgeVerdict) -> NEFilterNewFlowVerdict {
         let result: NEFilterNewFlowVerdict = verdict == .allow ? .allow() : .drop()

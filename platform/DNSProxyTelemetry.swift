@@ -1,6 +1,7 @@
+import Clocks
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 import DNSResolver
 
 // DNS dashboard and log producer. Original design; the vendor's equivalent is the network extension sending metrics and log
@@ -147,7 +148,7 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
         var endpoint: ResolverEndpoint?
     }
     private let lock = NSLock()
-    private let clock: @Sendable () -> Date
+    private let clock: any WallClock
     private let created: Date
     private var records: [Stored] = []
     private var lifetime: [DNSResolverRole: Lifetime] = [:]
@@ -157,9 +158,9 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
     private var configured: (primary: ResolverEndpoint?, secondary: ResolverEndpoint?) = (nil, nil)
     private(set) var droppedLogRecords = 0
 
-    init(clock: @escaping @Sendable () -> Date = { Date() }) {
+    init(clock: any WallClock = SystemClock()) {
         self.clock = clock
-        created = clock()
+        created = clock.now()
     }
 
     /// The resolvers the settings name, so cards show their endpoint before the first query.
@@ -221,8 +222,8 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
                 let record = DNSLogRecord(
                     time: event.time, appAuditToken: event.token, name: event.name, queryType: event.queryType, outcome: event.outcome, resolverRole: role,
                     resolver: (event.endpoint ?? event.route?.primary).map(DNSDescribe.endpoint),
-                    dnsProtocol: (event.endpoint ?? event.route?.primary)?.kind.rawValue,
-                    channel: event.channel == .datagram ? "udp" : "tcp", route: Self.routeName(event.route?.reason), responseCode: event.responseCode,
+                    dnsProtocol: ((event.endpoint ?? event.route?.primary)?.kind).map(DNSResolverTransport.init),
+                    channel: event.channel == .datagram ? .udp : .tcp, route: Self.route(event.route?.reason), responseCode: event.responseCode,
                     answerSummary: event.answerSummary, message: event.message, latencyMilliseconds: event.duration * 1_000, usedSecondary: event.usedSecondary,
                     ruleID: event.ruleID, groupID: event.groupID)
                 pending.append(record)
@@ -234,11 +235,11 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
         }
     }
     static func isFailure(_ outcome: DNSLogOutcome) -> Bool { outcome == .timeout || outcome == .serverFailure || outcome == .noResolver }
-    static func routeName(_ reason: DNSRouteReason?) -> String {
+    static func route(_ reason: DNSRouteReason?) -> DNSQueryRoute {
         switch reason {
-        case .exception?: return "exception"
-        case .profile?: return "profile"
-        default: return "base"
+        case .exception?: return .exception
+        case .profile?: return .profile
+        default: return .base
         }
     }
 
@@ -255,7 +256,7 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
     // MARK: Snapshot
 
     func report(now: Date? = nil) -> DNSMetricsReport {
-        let now = now ?? clock()
+        let now = now ?? clock.now()
         let start = now.addingTimeInterval(-TimeInterval(Self.windowSeconds))
         return lock.withLock {
             let inWindow = records.filter { $0.end >= start }
@@ -299,7 +300,8 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, @unchecked Sendable {
                 let endpoint = life?.endpoint ?? (role == .primary ? configured.primary : role == .secondary ? configured.secondary : nil)
                 guard !own.isEmpty || endpoint != nil || life?.lastCompletion != nil else { return nil }
                 var metrics = DNSResolverMetrics(
-                    creationDate: created, endpoint: endpoint.map(DNSDescribe.endpoint), dnsProtocol: endpoint?.kind.rawValue, serverName: endpoint?.serverName)
+                    creationDate: created, endpoint: endpoint.map(DNSDescribe.endpoint), dnsProtocol: endpoint.map { DNSResolverTransport($0.kind) },
+                    serverName: endpoint?.serverName)
                 var times: [Double] = []
                 for item in own {
                     switch item.event.outcome {
@@ -351,13 +353,15 @@ final class DNSTelemetryReporter: @unchecked Sendable {
     private let collector: DNSTelemetryCollector
     private let sink: any DNSTelemetrySink
     private let interval: TimeInterval
+    private let clock: any WallClock
     private let lock = NSLock()
     private var task: Task<Void, Never>?
 
-    init(collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, interval: TimeInterval = 2) {
+    init(collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, interval: TimeInterval = 2, clock: any WallClock = SystemClock()) {
         self.collector = collector
         self.sink = sink
         self.interval = interval
+        self.clock = clock
     }
 
     /// One round: metrics (whose ack switches logging on or off), then the log records that piled up. Returns the log records sent.
@@ -381,7 +385,7 @@ final class DNSTelemetryReporter: @unchecked Sendable {
         task = Task { [self] in
             while !Task.isCancelled {
                 await tick()
-                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                try? await clock.sleep(for: interval)
             }
         }
     }
@@ -392,4 +396,9 @@ final class DNSTelemetryReporter: @unchecked Sendable {
         lock.unlock()
         running?.cancel()
     }
+}
+
+extension DNSResolverTransport {
+    /// The resolver package's protocol, as the wire names it (the same five words).
+    init(_ kind: ResolverProtocol) { self.init(rawValue: kind.rawValue) }
 }

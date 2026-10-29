@@ -1,10 +1,13 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
+import PortsTestSupport
 import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 private let dot = try! ResolverEndpoint(kind: .tls, host: "9.9.9.9", serverName: "dns.quad9.net")
 private let dot2 = try! ResolverEndpoint(kind: .tls, host: "149.112.112.112", serverName: "dns.quad9.net")
@@ -22,16 +25,24 @@ private final class EventLog: DNSTelemetryRecording, @unchecked Sendable {
 }
 
 final class DNSHandlerTelemetryTests: XCTestCase {
-    private func handler(_ upstream: any DNSUpstream, _ log: EventLog) -> DNSQueryHandler { DNSQueryHandler(upstream: upstream, telemetry: log) }
+    private func handler(_ upstream: any DNSUpstream, _ log: EventLog, clock: any WallClock = SystemClock()) -> DNSQueryHandler {
+        DNSQueryHandler(upstream: upstream, telemetry: log, clock: clock)
+    }
     private let token = Data(repeating: 7, count: 32)
 
     func testAnsweredQueryCarriesNameTypeResolverAnswerAndTiming() async throws {
         let log = EventLog()
+        let clock = ManualClock()
         let upstream = ScriptedUpstream { query in
-            try await Task.sleep(nanoseconds: 20_000_000)
+            try await clock.sleep(for: 0.02)
             return DNS.response(to: query, answers: [DNS.cname("www.example.com", "cdn.example.net"), DNS.a("cdn.example.net", 1), DNS.a("cdn.example.net", 2)])
         }
-        let reply = await handler(upstream, log).handle(DNS.query("WWW.Example.com", type: 1), channel: .datagram, appAuditToken: token)
+        let h = handler(upstream, log, clock: clock)
+        let started = clock.now()
+        let query = Task { await h.handle(DNS.query("WWW.Example.com", type: 1), channel: .datagram, appAuditToken: self.token) }
+        await clock.waitForSleepers(1)
+        clock.advance(by: 0.02)
+        let reply = await query.value
         XCTAssertNotNil(reply)
         let event = try XCTUnwrap(log.events.first)
         XCTAssertEqual(log.began, 1)
@@ -44,9 +55,8 @@ final class DNSHandlerTelemetryTests: XCTestCase {
         XCTAssertEqual(event.responseCode, 0)
         XCTAssertEqual(event.answerSummary, "CNAME cdn.example.net, A 192.0.2.1, A 192.0.2.2")
         XCTAssertEqual(event.message, "NOERROR, 3 answers")
-        XCTAssertGreaterThanOrEqual(event.duration, 0.015)
-        XCTAssertLessThan(event.duration, 2)
-        XCTAssertLessThan(abs(event.time.timeIntervalSinceNow), 5)
+        XCTAssertEqual(event.duration, 0.02, accuracy: 1e-9, "the time the resolver took on the handler's clock")
+        XCTAssertEqual(event.time, started, "stamped with the handler's clock")
     }
 
     func testNXDOMAINAndRecordTypes() async throws {
@@ -118,13 +128,14 @@ final class DNSHandlerTelemetryTests: XCTestCase {
 
     func testCancellationIsRecordedAsAbortedAndDoesNotCountAsAFailure() async throws {
         let log = EventLog()
+        let clock = ManualClock()
         let slow = ScriptedUpstream { _ in
-            try await Task.sleep(nanoseconds: 5_000_000_000)
+            try await clock.sleep(for: 5)
             return Data()
         }
-        let h = handler(slow, log)
+        let h = handler(slow, log, clock: clock)
         let task = Task { await h.handle(DNS.query("slow.example"), channel: .datagram, appAuditToken: nil) }
-        try await Task.sleep(nanoseconds: 50_000_000)
+        await clock.waitForSleepers(1)
         task.cancel()
         let reply = await task.value
         XCTAssertNil(reply)
@@ -185,7 +196,7 @@ final class DNSHandlerTelemetryTests: XCTestCase {
         XCTAssertEqual(events.map { DNSTelemetryCollector.role(of: $0) }, [.primary, .secondary, .exception, .exception, .exception])
         XCTAssertEqual(events.map(\.outcome), [.answered, .answered, .answered, .noResolver, .answered])
         XCTAssertEqual(events[1].usedSecondary, true)
-        XCTAssertEqual(events.map { DNSTelemetryCollector.routeName($0.route?.reason) }, ["base", "base", "exception", "exception", "profile"])
+        XCTAssertEqual(events.map { DNSTelemetryCollector.route($0.route?.reason) }, [.base, .base, .exception, .exception, .profile])
         XCTAssertEqual(events[0].route?.primary, dot)
         XCTAssertEqual(events[0].route?.unencrypted, false)
         XCTAssertEqual(events[2].endpoint?.host, "192.0.2.53")
@@ -218,18 +229,12 @@ final class Flag: @unchecked Sendable {
 }
 
 final class DNSCollectorTests: XCTestCase {
-    private final class Clock: @unchecked Sendable {
-        private let lock = NSLock()
-        private var time = Date(timeIntervalSince1970: 1_800_000_000)
-        var now: Date { lock.withLock { time } }
-        func advance(_ s: TimeInterval) { lock.withLock { time = time.addingTimeInterval(s) } }
-    }
     private func event(
-        _ clock: Clock, outcome: DNSLogOutcome = .answered, endpoint: ResolverEndpoint? = dot, route: DNSRouteInfo? = nil, noRoute: Bool = false,
+        _ clock: ManualClock, outcome: DNSLogOutcome = .answered, endpoint: ResolverEndpoint? = dot, route: DNSRouteInfo? = nil, noRoute: Bool = false,
         secondary: Bool = false, duration: TimeInterval = 0.05, name: String = "a.example", message: String? = nil
     ) -> DNSQueryEvent {
         DNSQueryEvent(
-            time: clock.now, duration: duration, token: Data(repeating: 1, count: 32), name: name, queryType: "A", channel: .datagram, outcome: outcome,
+            time: clock.now(), duration: duration, token: Data(repeating: 1, count: 32), name: name, queryType: "A", channel: .datagram, outcome: outcome,
             route: noRoute ? nil : (route ?? DNSRouteInfo(reason: .base, unencrypted: false, primary: dot, secondary: dot2)), endpoint: endpoint,
             usedSecondary: secondary, responseCode: outcome == .answered ? 0 : 2, message: message)
     }
@@ -239,8 +244,8 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testSummaryAndPrimaryCardOverTheWindow() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         for _ in 0..<8 { feed(c, event(clock, duration: 0.04)) }
         feed(c, event(clock, outcome: .timeout, message: "resolver timed out"))
         feed(c, event(clock, outcome: .formatError, endpoint: nil, noRoute: true))
@@ -260,7 +265,7 @@ final class DNSCollectorTests: XCTestCase {
         XCTAssertEqual(p.completionCount, 9)
         XCTAssertEqual(p.successCount, 8)
         XCTAssertEqual(p.failureCount, 1)
-        XCTAssertEqual(p.dnsProtocol, "tls")
+        XCTAssertEqual(p.dnsProtocol, .tls)
         XCTAssertEqual(p.serverName, "dns.quad9.net")
         XCTAssertEqual(p.endpoint, "9.9.9.9:853")
         XCTAssertEqual(p.lastError, "resolver timed out")
@@ -273,8 +278,8 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testFailoverShowsOnBothCardsAndStreaksCount() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         for _ in 0..<3 { feed(c, event(clock)) }
         for _ in 0..<2 { feed(c, event(clock, endpoint: dot2, secondary: true)) }
         let r = c.report()
@@ -289,14 +294,14 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testExceptionCardAndDoHTransportDescription() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         let route = DNSRouteInfo(reason: .exception(domain: "corp.example", profile: nil), unencrypted: true, primary: plainServer, secondary: nil)
         feed(c, event(clock, endpoint: plainServer, route: route))
         feed(c, event(clock, endpoint: doh, route: DNSRouteInfo(reason: .profile("work"), unencrypted: false, primary: doh, secondary: nil)))
         let r = c.report()
         XCTAssertEqual(r.exceptionResolverMetrics?.completionCount, 1)
-        XCTAssertEqual(r.exceptionResolverMetrics?.dnsProtocol, "udp")
+        XCTAssertEqual(r.exceptionResolverMetrics?.dnsProtocol, .udp)
         XCTAssertEqual(r.exceptionResolverMetrics?.endpoint, "192.168.1.1:53")
         XCTAssertEqual(r.summaryMetrics.exceptionRouteCount, 1)
         XCTAssertEqual(r.summaryMetrics.profileRouteCount, 1)
@@ -306,20 +311,20 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testWindowSlidesButTheLastErrorOutlivesIt() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         feed(c, event(clock, outcome: .serverFailure, message: "all resolvers failed"))
         feed(c, event(clock))
-        clock.advance(100)
+        clock.advance(by: 100)
         feed(c, event(clock))
         XCTAssertEqual(c.report().summaryMetrics.queryCount, 3)
-        clock.advance(30)
+        clock.advance(by: 30)
         let later = c.report()
         XCTAssertEqual(later.summaryMetrics.queryCount, 1, "the first two are older than two minutes")
         XCTAssertEqual(later.primaryResolverMetrics?.failureCount, 0)
         XCTAssertEqual(later.primaryResolverMetrics?.lastError, "all resolvers failed")
         XCTAssertNotNil(later.primaryResolverMetrics?.lastErrorDate)
-        clock.advance(500)
+        clock.advance(by: 500)
         let empty = c.report()
         XCTAssertEqual(empty.summaryMetrics.queryCount, 0)
         XCTAssertNil(empty.summaryMetrics.averageResponseTime)
@@ -327,8 +332,8 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testConfiguredEndpointsShowBeforeTheFirstQueryAndAbortsAreNotFailures() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         XCTAssertNil(c.report().primaryResolverMetrics)
         c.setConfigured(primary: dot, secondary: dot2)
         var r = c.report()
@@ -344,8 +349,8 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testStorageIsBounded() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         c.setLoggingActive(true)
         for i in 0..<(DNSTelemetryCollector.recordLimit + 500) { feed(c, event(clock, name: "h\(i).example")) }
         XCTAssertEqual(c.report().summaryMetrics.queryCount, DNSTelemetryCollector.recordLimit)
@@ -359,8 +364,8 @@ final class DNSCollectorTests: XCTestCase {
     }
 
     func testLogRecordsAreKeptOnlyWhileLoggingIsActive() {
-        let clock = Clock()
-        let c = DNSTelemetryCollector(clock: { clock.now })
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         feed(c, event(clock))
         XCTAssertEqual(c.pendingCount, 0)
         c.setLoggingActive(true)
@@ -369,10 +374,10 @@ final class DNSCollectorTests: XCTestCase {
         XCTAssertEqual(record?.name, "t.example")
         XCTAssertEqual(record?.outcome, .timeout)
         XCTAssertEqual(record?.resolver, "9.9.9.9:853")
-        XCTAssertEqual(record?.dnsProtocol, "tls")
+        XCTAssertEqual(record?.dnsProtocol, .tls)
         XCTAssertEqual(record?.resolverRole, .primary)
-        XCTAssertEqual(record?.route, "base")
-        XCTAssertEqual(record?.channel, "udp")
+        XCTAssertEqual(record?.route, .base)
+        XCTAssertEqual(record?.channel, .udp)
         XCTAssertEqual(record?.appAuditToken, Data(repeating: 1, count: 32))
         XCTAssertEqual(record?.latencyMilliseconds ?? 0, 50, accuracy: 1e-6)
         feed(c, event(clock))
@@ -388,6 +393,8 @@ final class DNSReporterTests: XCTestCase {
         private(set) var batches: [DNSLogBatch] = []
         var loggingActive = true
         var reachable = true
+        /// How many metric reports have arrived; safe to read while the reporter's loop is running.
+        var metricsCount: Int { lock.withLock { metrics.count } }
         func sendMetrics(_ report: DNSMetricsReport) async -> DNSTelemetryAck? {
             lock.withLock {
                 metrics.append(report)
@@ -406,7 +413,7 @@ final class DNSReporterTests: XCTestCase {
             c.queryBegan()
             c.queryEnded(
                 DNSQueryEvent(
-                    time: Date(), duration: 0.01, token: nil, name: "n\(i).example", queryType: "A", channel: .datagram, outcome: .answered,
+                    time: testObservedAt, duration: 0.01, token: nil, name: "n\(i).example", queryType: "A", channel: .datagram, outcome: .answered,
                     route: DNSRouteInfo(reason: .base, unencrypted: false, primary: dot, secondary: nil), endpoint: dot))
         }
     }
@@ -461,18 +468,25 @@ final class DNSReporterTests: XCTestCase {
     }
 
     func testPeriodicReportingStartsAndStops() async throws {
-        let c = DNSTelemetryCollector()
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
         let sink = FakeSink()
-        let r = DNSTelemetryReporter(collector: c, sink: sink, interval: 0.05)
+        let r = DNSTelemetryReporter(collector: c, sink: sink, interval: 0.05, clock: clock)
         r.start()
         r.start()
-        try await Task.sleep(nanoseconds: 300_000_000)
+        // One report at the start and one for each interval that passes; a second `start` adds no second loop.
+        for round in 1...5 {
+            await until("report \(round)") { sink.metricsCount == round }
+            await clock.waitForSleepers(1)
+            XCTAssertEqual(clock.sleeperCount, 1)
+            clock.advance(by: 0.05)
+        }
+        await until("report 6") { sink.metricsCount == 6 }
         r.stop()
-        let count = sink.metrics.count
-        XCTAssertGreaterThanOrEqual(count, 3)
-        XCTAssertLessThan(count, 12)
-        try await Task.sleep(nanoseconds: 200_000_000)
-        XCTAssertLessThanOrEqual(sink.metrics.count, count + 1)
+        await until("the loop ends") { clock.sleeperCount == 0 }
+        clock.advance(by: 1)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(sink.metricsCount, 6, "no report after stop")
     }
 }
 
@@ -536,8 +550,8 @@ final class DNSTelemetryXPCTests: XCTestCase {
         XCTAssertEqual(entry.resolver, "9.9.9.9:853")
         XCTAssertEqual(entry.process, rig.path)
         XCTAssertEqual(entry.userID, geteuid())
-        XCTAssertEqual(entry.channel, "tcp")
-        XCTAssertEqual(entry.route, "base")
+        XCTAssertEqual(entry.channel, .tcp)
+        XCTAssertEqual(entry.route, .base)
         XCTAssertEqual(entry.answerSummary, "A 192.0.2.5")
     }
 
@@ -546,7 +560,7 @@ final class DNSTelemetryXPCTests: XCTestCase {
         let wrong = try PeerCodePin.codeDirectoryHash(Data(repeating: 0x42, count: 20))
         let bad = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: wrong, requestTimeout: 1)
         defer { bad.invalidate() }
-        let ack = await bad.sendMetrics(DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: Date())))
+        let ack = await bad.sendMetrics(DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: testObservedAt)))
         XCTAssertNil(ack)
         XCTAssertNil(rig.hub.metricsSnapshot().report)
         let endpoint = rig.listener.listener.endpoint

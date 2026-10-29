@@ -1,31 +1,34 @@
 import XCTest
+import Clocks
 import Foundation
 import PolicyCore
+import PortsTestSupport
 import PolicyService
 import ProcessIdentityBoundary
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 /// Scripted answers for the gate: name -> result, with an optional delay and a count of what was asked.
 private final class FakeBlockChecker: DNSBlockChecking, @unchecked Sendable {
     private let lock = NSLock()
     private var table: [String: DNSBlockCheckResult] = [:]
     private var asked: [DNSBlockQuery] = []
+    private var answered = 0
     var delay: TimeInterval = 0
     var fallback: DNSBlockCheckResult = .allowed
+    private let clock: any WallClock
+    init(clock: any WallClock) { self.clock = clock }
     func set(_ name: String, _ result: DNSBlockCheckResult) { lock.withLock { table[name] = result } }
     var queries: [DNSBlockQuery] { lock.withLock { asked } }
+    /// How many `check` calls have returned.
+    var completed: Int { lock.withLock { answered } }
     func check(_ queries: [DNSBlockQuery]) async -> [DNSBlockCheckResult] {
         lock.withLock { asked += queries }
-        if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+        if delay > 0 { try? await clock.sleep(for: delay) }
+        defer { lock.withLock { answered += 1 } }
         return queries.map { query in lock.withLock { table[query.name.lowercased()] } ?? fallback }
     }
-}
-private final class TestClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var now = Date(timeIntervalSince1970: 1_800_000_000)
-    func advance(_ seconds: TimeInterval) { lock.withLock { now = now.addingTimeInterval(seconds) } }
-    var clock: @Sendable () -> Date { { [self] in lock.withLock { now } } }
 }
 private final class EventLog: DNSTelemetryRecording, @unchecked Sendable {
     private let lock = NSLock()
@@ -40,15 +43,15 @@ final class DNSBlockingTests: XCTestCase {
     private let blocked = DNSBlockCheckResult.blocked(DNSBlockVerdict(ruleID: "rule-1", groupID: "list-1"))
 
     private func rig(
-        timeout: TimeInterval = 1, lifetime: TimeInterval = 30, retryAfterFailure: TimeInterval = 1, clock: TestClock = TestClock(), log: EventLog? = nil,
+        timeout: TimeInterval = 1, lifetime: TimeInterval = 30, retryAfterFailure: TimeInterval = 1, clock: ManualClock = ManualClock(), log: EventLog? = nil,
         setup: (FakeBlockChecker) -> Void = { _ in }
     ) -> (handler: DNSQueryHandler, checker: FakeBlockChecker, upstream: ScriptedUpstream, sink: RecordingSink, gate: DNSBlockGate) {
-        let checker = FakeBlockChecker()
+        let checker = FakeBlockChecker(clock: clock)
         setup(checker)
-        let gate = DNSBlockGate(checker: checker, timeout: timeout, cacheLifetime: lifetime, retryAfterFailure: retryAfterFailure, clock: clock.clock)
+        let gate = DNSBlockGate(checker: checker, timeout: timeout, cacheLifetime: lifetime, retryAfterFailure: retryAfterFailure, clock: clock)
         let upstream = ScriptedUpstream.answering()
         let sink = RecordingSink()
-        return (DNSQueryHandler(upstream: upstream, sink: sink, telemetry: log, blocker: gate), checker, upstream, sink, gate)
+        return (DNSQueryHandler(upstream: upstream, sink: sink, telemetry: log, blocker: gate, clock: clock), checker, upstream, sink, gate)
     }
 
     // MARK: local answers
@@ -150,7 +153,7 @@ final class DNSBlockingTests: XCTestCase {
     // MARK: cache
 
     func testAnswersAreCachedPerApplicationAndNameForTheLifetime() async throws {
-        let clock = TestClock()
+        let clock = ManualClock()
         let r = rig(lifetime: 30, clock: clock) { $0.set("tracker.example", self.blocked) }
         let other = Data(repeating: 8, count: 32)
         for _ in 0..<3 { _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token) }
@@ -161,10 +164,10 @@ final class DNSBlockingTests: XCTestCase {
         // Allowed answers are cached too.
         for _ in 0..<3 { _ = await r.handler.handle(DNS.query("fine.example"), channel: .datagram, appAuditToken: token) }
         XCTAssertEqual(r.checker.queries.count, 3)
-        clock.advance(29)
+        clock.advance(by: 29)
         _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token)
         XCTAssertEqual(r.checker.queries.count, 3, "still cached after 29 s")
-        clock.advance(2)
+        clock.advance(by: 2)
         r.checker.set("tracker.example", .allowed)
         let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
         XCTAssertEqual(r.checker.queries.count, 4, "asked again after the lifetime")
@@ -173,13 +176,16 @@ final class DNSBlockingTests: XCTestCase {
     }
 
     func testConcurrentLookupsOfOneNameShareOneRequest() async throws {
-        let r = rig {
+        let clock = ManualClock()
+        let r = rig(clock: clock) {
             $0.set("tracker.example", self.blocked)
             $0.delay = 0.1
         }
-        async let a = r.handler.handle(DNS.query("tracker.example", type: 1), channel: .datagram, appAuditToken: token)
-        async let aaaa = r.handler.handle(DNS.query("tracker.example", type: 28), channel: .datagram, appAuditToken: token)
-        let replies = await [a, aaaa]
+        let a = Task { await r.handler.handle(DNS.query("tracker.example", type: 1), channel: .datagram, appAuditToken: self.token) }
+        let aaaa = Task { await r.handler.handle(DNS.query("tracker.example", type: 28), channel: .datagram, appAuditToken: self.token) }
+        await clock.waitForSleepers(3)  // the shared request's delay and each lookup's deadline
+        clock.advance(by: 0.1)
+        let replies = await [a.value, aaaa.value]
         XCTAssertEqual(replies.compactMap { $0 }.count, 2)
         XCTAssertEqual(r.checker.queries.count, 1)
         XCTAssertEqual(r.gate.requestCount, 1)
@@ -187,7 +193,7 @@ final class DNSBlockingTests: XCTestCase {
     }
 
     func testCacheIsBounded() async {
-        let checker = FakeBlockChecker()
+        let checker = FakeBlockChecker(clock: SystemClock())
         let gate = DNSBlockGate(checker: checker, cacheLimit: 8)
         for index in 0..<40 { _ = await gate.verdict(name: "n\(index).example", queryType: 1, token: token) }
         _ = await gate.verdict(name: "n39.example", queryType: 1, token: token)
@@ -197,14 +203,17 @@ final class DNSBlockingTests: XCTestCase {
     // MARK: fail open
 
     func testSlowServiceFailsOpenWithinTheDeadlineAndIsNotCached() async throws {
-        let clock = TestClock()
+        let clock = ManualClock()
         let r = rig(timeout: 0.05, retryAfterFailure: 1, clock: clock) {
             $0.set("tracker.example", self.blocked)
             $0.delay = 0.4
         }
-        let started = Date()
-        let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.35, "the query did not wait for the slow service")
+        let first = Task { await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: self.token) }
+        await clock.waitForSleepers(2)  // the slow service and the gate's deadline
+        clock.advance(by: 0.05)
+        let firstReply = await first.value
+        let reply = try XCTUnwrap(firstReply)
+        XCTAssertEqual(clock.sleeperCount, 1, "the query did not wait for the slow service")
         XCTAssertEqual(r.upstream.received.count, 1, "forwarded normally")
         XCTAssertEqual(try DNSWireParser.parse(reply).answers.count, 1)
         XCTAssertEqual(r.handler.statistics.snapshot.blocked, 0)
@@ -212,20 +221,21 @@ final class DNSBlockingTests: XCTestCase {
         _ = await r.handler.handle(DNS.query("other.example"), channel: .datagram, appAuditToken: token)
         XCTAssertEqual(r.checker.queries.count, 1)
         // The late answer fills the cache once the suspension is over, so the next query is blocked without a new request.
-        try await Task.sleep(nanoseconds: 500_000_000)
-        clock.advance(2)
+        clock.advance(by: 0.4)
+        await until("the slow service answered") { r.checker.completed == 1 }
+        clock.advance(by: 2)
         let next = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
         XCTAssertEqual(try DNSWireParser.parse(next).answers.first.map { $0.ttl }, 60)
         XCTAssertEqual(r.upstream.received.count, 2, "only the first and the unrelated name were forwarded")
     }
 
     func testUnavailableServiceMeansResolveNormallyAndAskAgainLater() async throws {
-        let clock = TestClock()
+        let clock = ManualClock()
         let r = rig(retryAfterFailure: 1, clock: clock) { $0.fallback = .unavailable }
         for _ in 0..<2 { _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token) }
         XCTAssertEqual(r.upstream.received.count, 2)
         XCTAssertEqual(r.checker.queries.count, 1, "suspended after the failure")
-        clock.advance(1.5)
+        clock.advance(by: 1.5)
         r.checker.fallback = .blocked(DNSBlockVerdict(ruleID: "r", groupID: nil))
         let reply = try await XCTUnwrapAsync(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
         XCTAssertEqual(r.checker.queries.count, 2)
@@ -296,7 +306,8 @@ final class DNSBlockingTests: XCTestCase {
         allow.process = IdentityPattern(path: "/nonexistent")
         var scoped = Rule(id: "r-scoped", action: .deny, destination: Destination(.host, "me.example"))
         // the filter's own attribution (may be the responsible app)
-        scoped.process = IdentityPattern(path: try XCTUnwrap(TrustedDNSQueryIdentityResolver().identity(forAuditToken: myToken)).process.path)
+        let resolver = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
+        scoped.process = IdentityPattern(path: try XCTUnwrap(resolver.identity(forAuditToken: myToken)).process.path)
         var elsewhere = Rule(id: "r-elsewhere", action: .deny, destination: Destination(.host, "else.example"))
         elsewhere.process = IdentityPattern(path: "/usr/bin/curl")
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [rule, allow, scoped, elsewhere], groups: [group]))

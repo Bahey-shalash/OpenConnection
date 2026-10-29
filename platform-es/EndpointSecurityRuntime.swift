@@ -1,5 +1,6 @@
+import Clocks
 import Foundation
-import PolicyService
+import PolicyWire
 
 /// Wires a source to the relay. `fromBundle()` is what the extension's entry point calls.
 final class EndpointSecurityRuntime: @unchecked Sendable {
@@ -15,9 +16,11 @@ final class EndpointSecurityRuntime: @unchecked Sendable {
         self.onStop = onStop
     }
 
-    static func fromBundle(_ bundle: Bundle = .main) throws -> EndpointSecurityRuntime {
-        let sender = try XPCLifecycleSender.fromBundle(bundle)
-        return EndpointSecurityRuntime(source: ESProcessLifecycleSource(), relay: ProcessLifecycleRelay(sender: sender), onStop: { sender.invalidate() })
+    /// The composition root of the extension: the one live clock is built here and shared by the sender's deadline and the relay's loop.
+    static func fromBundle(_ bundle: Bundle = .main, clock: any WallClock = SystemClock()) throws -> EndpointSecurityRuntime {
+        let sender = try XPCLifecycleSender.fromBundle(bundle, clock: clock)
+        return EndpointSecurityRuntime(
+            source: ESProcessLifecycleSource(), relay: ProcessLifecycleRelay(sender: sender, clock: clock), onStop: { sender.invalidate() })
     }
 
     /// Starts the relay, then the source. If the source cannot start (no entitlement, no approval), the relay is stopped again and

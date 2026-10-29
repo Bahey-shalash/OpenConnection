@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import Security
 
@@ -20,29 +21,42 @@ public struct HTTPSDNSTransport: DNSExchangeTransport {
         pool = Self.sharedPool
         sessions = Self.sharedSessions
     }
+    /// A transport whose timers run on `clock`. It has its own pool and sessions, not the shared ones.
+    public init(clock: any WallClock) {
+        let verification = TLSVerificationContext()
+        self.verification = verification
+        pool = DoHConnectionPool(factory: NWDoHLinkFactory(verification: verification, applicationProtocols: ["h2", "http/1.1"]), clock: clock)
+        sessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, clock: clock)
+    }
     /// `bootstrapProtocols`: ALPN identifiers offered on the bootstrap path, most preferred first. HTTP/2 is preferred; HTTP/1.1 is the
     /// RFC 8484 baseline for servers that do not negotiate `h2`.
     init(
         testTrustAnchors: [Data], testVerifyDate: Date? = nil, bootstrapProtocols: [String] = ["h2", "http/1.1"],
-        idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout
+        idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()
     ) {
         let verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate)
         self.verification = verification
-        pool = DoHConnectionPool(factory: NWDoHLinkFactory(verification: verification, applicationProtocols: bootstrapProtocols), idleTimeout: idleTimeout)
-        sessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, idleTimeout: idleTimeout)
+        pool = DoHConnectionPool(
+            factory: NWDoHLinkFactory(verification: verification, applicationProtocols: bootstrapProtocols), idleTimeout: idleTimeout, clock: clock)
+        sessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, idleTimeout: idleTimeout, clock: clock)
     }
-    init(configurationForTesting: @escaping @Sendable () -> URLSessionConfiguration, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout) {
+    init(
+        configurationForTesting: @escaping @Sendable () -> URLSessionConfiguration, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout,
+        clock: any WallClock = SystemClock()
+    ) {
         verification = TLSVerificationContext()
         pool = Self.sharedPool
-        sessions = DoHSessionCache(configurationFactory: configurationForTesting, verification: verification, idleTimeout: idleTimeout)
+        sessions = DoHSessionCache(configurationFactory: configurationForTesting, verification: verification, idleTimeout: idleTimeout, clock: clock)
     }
     /// Bootstrap path over a scripted network instead of sockets.
-    init(linkFactory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout) {
+    init(linkFactory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()) {
         verification = TLSVerificationContext()
-        pool = DoHConnectionPool(factory: linkFactory, idleTimeout: idleTimeout)
+        pool = DoHConnectionPool(factory: linkFactory, idleTimeout: idleTimeout, clock: clock)
         sessions = Self.sharedSessions
     }
     /// Closes every pooled connection and session now (they otherwise close when idle).
+    var openConnectionCount: Int { pool.connectionCount }
+    var openSessionCount: Int { sessions.sessionCount }
     func closeConnections() {
         pool.closeAll()
         sessions.closeAll()
@@ -84,14 +98,16 @@ final class DoHSessionCache: @unchecked Sendable {
     fileprivate let configurationFactory: @Sendable () -> URLSessionConfiguration
     fileprivate let verification: TLSVerificationContext
     fileprivate let idleTimeout: TimeInterval
+    fileprivate let clock: any WallClock
     private var entries: [String: DoHCachedSession] = [:]
     init(
         configurationFactory: @escaping @Sendable () -> URLSessionConfiguration, verification: TLSVerificationContext,
-        idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout
+        idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()
     ) {
         self.configurationFactory = configurationFactory
         self.verification = verification
         self.idleTimeout = idleTimeout
+        self.clock = clock
     }
     func exchange(_ query: Data, url: URL, endpoint: ResolverEndpoint, timeout: TimeInterval) async throws -> Data {
         let operation = DoHURLExchange(cache: self, url: url, query: query, endpoint: endpoint, timeout: timeout)
@@ -101,6 +117,7 @@ final class DoHSessionCache: @unchecked Sendable {
             queue.async { operation.finish(.failure(CancellationError())) }
         }
     }
+    var sessionCount: Int { queue.sync { entries.count } }
     func closeAll() {
         queue.sync {
             let all = entries.values
@@ -133,7 +150,7 @@ fileprivate final class DoHCachedSession: NSObject, URLSessionDataDelegate, @unc
     var completed = 0
     /// Why the last server-trust challenge on this session was refused (nil once one passes); its tasks report it (BUG-RES-01).
     var refusal: ResolverError?
-    private var idleTimer: DispatchWorkItem?
+    private var idleTimer: ClockTimer?
 
     init(cache: DoHSessionCache, key: String, endpoint: ResolverEndpoint) {
         self.cache = cache
@@ -162,13 +179,11 @@ fileprivate final class DoHCachedSession: NSObject, URLSessionDataDelegate, @unc
     func unregister(_ task: URLSessionTask) {
         active[task.taskIdentifier] = nil
         if active.isEmpty, idleTimer == nil {
-            let item = DispatchWorkItem { [weak self] in
+            idleTimer = ClockTimer(after: cache.idleTimeout, clock: cache.clock, queue: cache.queue) { [weak self] in
                 guard let self else { return }
                 self.idleTimer = nil
                 if self.active.isEmpty { self.cache.discard(self) }
             }
-            idleTimer = item
-            cache.queue.asyncAfter(deadline: .now() + cache.idleTimeout, execute: item)
         }
     }
     func cancelIdle() {
@@ -247,7 +262,7 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
     let cache: DoHSessionCache, url: URL, query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval
     var continuation: CheckedContinuation<Data, Error>?
     var outcome: Result<Data, Error>?
-    var timer: DispatchWorkItem?
+    var timer: ClockTimer?
     var entry: DoHCachedSession?
     var task: URLSessionDataTask?
     var onReusedSession = false
@@ -267,9 +282,7 @@ fileprivate final class DoHURLExchange: @unchecked Sendable {
             return
         }
         continuation = next
-        let expiry = DispatchWorkItem { self.finish(.failure(ResolverError.timeout)) }
-        timer = expiry
-        cache.queue.asyncAfter(deadline: .now() + timeout, execute: expiry)
+        timer = ClockTimer(after: timeout, clock: cache.clock, queue: cache.queue) { self.finish(.failure(ResolverError.timeout)) }
         attempt()
     }
     private func attempt() {

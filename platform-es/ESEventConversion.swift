@@ -1,6 +1,6 @@
 import Foundation
 import EndpointSecurity
-import PolicyService
+import PolicyWire
 
 /// Turns an Endpoint Security message into the service's event type. Pure data copy: the message is only valid inside the
 /// ES callback, so nothing here keeps a pointer. Only exec and exit are converted; anything else yields nil.

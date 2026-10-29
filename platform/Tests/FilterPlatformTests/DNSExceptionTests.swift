@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import DNSResolver
+import PortsTestSupport
 @testable import FilterPlatform
 
 private func endpoint(_ kind: ResolverProtocol, _ host: String, name: String? = nil) -> ResolverEndpoint {
@@ -253,12 +254,18 @@ final class DNSActiveProfileWatcherTests: XCTestCase {
         let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: nil, systemResolvers: nil) { _, _ in
             throw DNSRoutingError.noSystemResolver
         }
-        let watcher = DNSActiveProfileWatcher(source: Script([.success("work")]), router: router, interval: 0.02)
+        let clock = ManualClock()
+        // The script answers "work" once and then nothing, so a poll that ran after the stop would clear the profile again.
+        let watcher = DNSActiveProfileWatcher(source: Script([.success("work")]), router: router, interval: 0.02, clock: clock)
         watcher.start()
         watcher.start()
-        for _ in 0..<100 where router.activeProfile == nil { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertEqual(router.activeProfile, "work")
+        await until("the first poll applies the profile") { router.activeProfile == "work" }
+        await clock.waitForSleepers(1)
         watcher.stop()
+        await until("the loop ends") { clock.sleeperCount == 0 }
+        clock.advance(by: 1)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(router.activeProfile, "work", "no poll after the stop")
     }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 import EndpointSecurity
 import ProcessIdentityBoundary
-import PolicyService
+import PolicyWire
 
 /// The Endpoint Security client. Subscribes to NOTIFY_EXEC and NOTIFY_EXIT only (observation, never authorization: it cannot block
 /// or delay a process). Needs com.apple.developer.endpoint-security.client, root and the user's approval; without them `start` throws a

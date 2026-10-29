@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 // Flow-level DNS proxy machinery, independent of NetworkExtension. The NE adapters in
@@ -71,17 +72,22 @@ actor DNSInFlightLimiter {
 }
 
 final class DNSFlowActivity: @unchecked Sendable {
+    private let clock: any WallClock
     private let lock = NSLock()
-    private var last = DispatchTime.now().uptimeNanoseconds
+    private var last: TimeInterval
+    init(clock: any WallClock) {
+        self.clock = clock
+        last = clock.uptime()
+    }
     func touch() {
         lock.lock()
-        last = DispatchTime.now().uptimeNanoseconds
+        last = clock.uptime()
         lock.unlock()
     }
     func idleSeconds() -> TimeInterval {
         lock.lock()
         defer { lock.unlock() }
-        return Double(DispatchTime.now().uptimeNanoseconds &- last) / 1_000_000_000
+        return clock.uptime() - last
     }
 }
 
@@ -90,12 +96,15 @@ final class DNSFlowActivity: @unchecked Sendable {
 final class DNSProxyEngine: @unchecked Sendable {
     let handler: DNSQueryHandler
     let limits: DNSProxyLimits
+    /// Times the idle watch of every flow; the handler's own clock times its queries.
+    private let clock: any WallClock
     private let lock = NSLock()
     private var stopped = false
     private var sessions: [UUID: Task<Void, Never>] = [:]
-    init(handler: DNSQueryHandler, limits: DNSProxyLimits = DNSProxyLimits()) {
+    init(handler: DNSQueryHandler, limits: DNSProxyLimits = DNSProxyLimits(), clock: any WallClock = SystemClock()) {
         self.handler = handler
         self.limits = limits
+        self.clock = clock
     }
 
     var activeFlowCount: Int {
@@ -151,10 +160,10 @@ final class DNSProxyEngine: @unchecked Sendable {
 
     private func watchIdle(_ activity: DNSFlowActivity, close: @escaping @Sendable () -> Void) -> Task<Void, Never> {
         let timeout = limits.idleTimeout
-        let step = UInt64(max(0.01, min(1, timeout / 4)) * 1_000_000_000)
-        return Task {
+        let step = max(0.01, min(1, timeout / 4))
+        return Task { [clock] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: step)
+                try? await clock.sleep(for: step)
                 if Task.isCancelled { return }
                 if activity.idleSeconds() >= timeout {
                     close()
@@ -172,7 +181,7 @@ final class DNSProxyEngine: @unchecked Sendable {
                 io.close(error)
                 return
             }
-            let activity = DNSFlowActivity()
+            let activity = DNSFlowActivity(clock: clock)
             let writer = DNSAsyncMutex()
             let limiter = DNSInFlightLimiter(limit: limits.maximumQueriesInFlightPerFlow)
             let watcher = watchIdle(activity) { io.close(nil) }
@@ -223,7 +232,7 @@ final class DNSProxyEngine: @unchecked Sendable {
                 io.close(error)
                 return
             }
-            let activity = DNSFlowActivity()
+            let activity = DNSFlowActivity(clock: clock)
             let writer = DNSAsyncMutex()
             let limiter = DNSInFlightLimiter(limit: limits.maximumQueriesInFlightPerFlow)
             let watcher = watchIdle(activity) { io.close(nil) }

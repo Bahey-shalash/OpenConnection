@@ -1,3 +1,5 @@
+import Clocks
+import PortsTestSupport
 import XCTest
 import Network
 import Security
@@ -72,7 +74,8 @@ final class ResolverAuthenticationFailureTests: XCTestCase, @unchecked Sendable 
     func testDoTPinMismatchNeverCompletesTheHandshake() async throws {
         let server = try await server()
         defer { server.stop() }
-        let transport = NetworkDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate)
+        let clock = ManualClock()
+        let transport = NetworkDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, clock: clock)
         func endpoint(pin: Data) throws -> ResolverEndpoint {
             try ResolverEndpoint(kind: .tls, host: "127.0.0.1", port: server.port, serverName: dohName, spkiSHA256: pin)
         }
@@ -83,7 +86,11 @@ final class ResolverAuthenticationFailureTests: XCTestCase, @unchecked Sendable 
         XCTAssertEqual(server.handshakeCount, 0, "the client refused the server's key")
         XCTAssertTrue(server.requests.isEmpty)
         // Control: the right pin completes the handshake (the server then cannot read DNS framing, so the exchange itself fails).
-        let right = await failure { try await transport.exchange(queryPacket(id: 0x5151), endpoint: try endpoint(pin: try TestPKI.leafSPKIHash()), timeout: 1) }
+        let rightPin = try endpoint(pin: try TestPKI.leafSPKIHash())
+        let attempt = Task { await self.failure { try await transport.exchange(queryPacket(id: 0x5151), endpoint: rightPin, timeout: 1) } }
+        await until("the handshake with the right pin") { server.handshakeCount == 1 }
+        clock.advance(by: 1)  // the server never answers in DNS framing, so only the deadline ends the exchange
+        let right = await attempt.value
         XCTAssertNotNil(right)
         XCTAssertEqual(server.handshakeCount, 1, "the same server completes a handshake when the pin matches")
         XCTAssertEqual(wrong, .pinMismatch)

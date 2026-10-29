@@ -1,10 +1,13 @@
 import XCTest
 import Foundation
+import Clocks
 import EndpointSecurity
 import PolicyCore
 import PolicyService
+import PortsTestSupport
 import ProcessIdentityBoundary
 @testable import EndpointSecurityPlatform
+import PolicyWire
 
 /// Source-level tests of the Endpoint Security extension. Nothing here needs, or has, the endpoint-security.client entitlement:
 /// events come from a fake source or from es_message_t structures built by hand.
@@ -213,12 +216,13 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     func testRuntimeStartsRelayThenSourceAndStopsBoth() async throws {
         let source = FakeProcessLifecycleSource()
         let sender = RecordingSender()
-        let runtime = EndpointSecurityRuntime(source: source, relay: ProcessLifecycleRelay(sender: sender, interval: 0.01))
+        let clock = ManualClock()
+        let runtime = EndpointSecurityRuntime(source: source, relay: ProcessLifecycleRelay(sender: sender, interval: 0.01, clock: clock))
         try runtime.start()
         XCTAssertTrue(source.isStarted)
         XCTAssertThrowsError(try runtime.start())
         XCTAssertTrue(source.emit(try exitEvent(5)))
-        for _ in 0..<200 where sender.all.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        await advancing(clock, by: 0.01, until: "the relay delivers the event") { !sender.all.isEmpty }
         XCTAssertEqual(sender.all.count, 1, "the background loop delivers without an explicit flush")
         runtime.stop()
         XCTAssertFalse(source.isStarted)
@@ -247,10 +251,11 @@ final class EndpointSecurityPlatformTests: XCTestCase {
     func testEventsFlowFromTheSourceThroughXPCIntoTheServicesTrackerAndLiveness() async throws {
         let rig = try rig()
         defer { rig.listener.invalidate() }
+        let clock = ManualClock()  // the relay's loop only; the sender's call deadline stays on the live clock
         let sender = XPCLifecycleSender(endpoint: rig.listener.listener.endpoint, servicePin: rig.pin)
         defer { sender.invalidate() }
         let source = FakeProcessLifecycleSource()
-        let runtime = EndpointSecurityRuntime(source: source, relay: ProcessLifecycleRelay(sender: sender, interval: 0.01))
+        let runtime = EndpointSecurityRuntime(source: source, relay: ProcessLifecycleRelay(sender: sender, interval: 0.01, clock: clock))
         try runtime.start()
         defer { runtime.stop() }
         let running = try token(60)
@@ -260,7 +265,7 @@ final class EndpointSecurityPlatformTests: XCTestCase {
                 kind: .exec, auditToken: finished, path: "/usr/bin/true", signingID: "com.apple.true", cdHash: Data(repeating: 1, count: 20),
                 isPlatformBinary: true, sequence: 1))
         source.emit(ProcessLifecycleEvent(kind: .exit, auditToken: finished, exitStatus: 0, sequence: 1))
-        for _ in 0..<300 where rig.tracker.statistics.exits == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        await advancing(clock, by: 0.01, until: "the service tracks the exit") { rig.tracker.statistics.exits > 0 }
         let finishedID = "audit-token:" + finished.base64EncodedString()
         let runningID = "audit-token:" + running.base64EncodedString()
         XCTAssertEqual(rig.tracker.hasEnded(instanceID: finishedID), true)
@@ -292,6 +297,6 @@ final class EndpointSecurityPlatformTests: XCTestCase {
         let backedOff = await orphan.send(batch)
         XCTAssertFalse(backedOff)
         XCTAssertThrowsError(try XPCLifecycleSender(serviceName: "bad name!", servicePin: rig.pin))
-        XCTAssertThrowsError(try XPCLifecycleSender.fromBundle(Bundle(for: EndpointSecurityPlatformTests.self)))
+        XCTAssertThrowsError(try XPCLifecycleSender.fromBundle(Bundle(for: EndpointSecurityPlatformTests.self), clock: SystemClock()))
     }
 }

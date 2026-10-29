@@ -4,6 +4,7 @@ import PolicyCore
 import PolicyService
 import DNSResolver
 @testable import FilterPlatform
+import PolicyWire
 
 /// The bytes of the proxy's own answer for a blocked name, with a 0x20-cased question (N01).
 final class DNSBlockedReplyGoldenTests: XCTestCase {

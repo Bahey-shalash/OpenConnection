@@ -1,3 +1,5 @@
+import Clocks
+import PortsTestSupport
 import XCTest
 import Network
 @testable import DNSResolver
@@ -11,7 +13,12 @@ private actor ScriptedTransport: DNSExchangeTransport {
     var calls: [String] = []
     var cancellations = 0
     let scripts: [String: Behavior]
-    init(_ scripts: [String: Behavior]) { self.scripts = scripts }
+    /// A reply takes its `milliseconds` on this clock, so a test releases it by moving the clock.
+    let clock: any WallClock
+    init(_ scripts: [String: Behavior], clock: any WallClock) {
+        self.scripts = scripts
+        self.clock = clock
+    }
     func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval) async throws -> Data {
         calls.append(endpoint.host)
         do {
@@ -19,7 +26,7 @@ private actor ScriptedTransport: DNSExchangeTransport {
             case .fail: throw ResolverError.transport("fixture")
             case .failWith(let error): throw error
             case .reply(let milliseconds, let malformed):
-                try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
+                try await clock.sleep(for: TimeInterval(milliseconds) / 1000)
                 return queryPacket(id: malformed ? 7 : UInt16(query[0]) << 8 | UInt16(query[1]), response: true)
             }
         } catch is CancellationError {
@@ -30,6 +37,17 @@ private actor ScriptedTransport: DNSExchangeTransport {
 }
 
 final class ResolverTests: XCTestCase, @unchecked Sendable {
+    /// Starts a resolution on `clock`. Its sleepers are the overall deadline, the secondary delay (with a secondary) and each reply
+    /// in flight, so a test waits for that many before it moves the clock.
+    private func resolve(
+        _ resolver: FailoverResolver, secondary: Bool = true, timeout: TimeInterval = 5, kind: ResolverProtocol = .udp
+    ) -> Task<Resolution, Error> {
+        Task {
+            try await resolver.resolve(
+                queryPacket(), primary: ResolverEndpoint(kind: kind, host: "primary"),
+                secondary: secondary ? ResolverEndpoint(kind: kind, host: "secondary") : nil, timeout: timeout)
+        }
+    }
     func testEndpointAndQueryValidation() throws {
         XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: "resolver.test", url: URL(string: "http://resolver.test/dns-query")))
         XCTAssertThrowsError(try ResolverEndpoint(kind: .https, host: "resolver.test", url: URL(string: "https://user:secret@resolver.test/dns-query")))
@@ -79,7 +97,9 @@ final class ResolverTests: XCTestCase, @unchecked Sendable {
             ("primary invalid answer, secondary unreachable", .reply(milliseconds: 0, malformed: true), .fail, .allResolversFailed)
         ]
         for (name, primary, secondary, expected) in cases {
-            let resolver = try FailoverResolver(transport: ScriptedTransport(["primary": primary, "secondary": secondary]), secondaryDelay: 0.05)
+            let clock = ManualClock()
+            let transport = ScriptedTransport(["primary": primary, "secondary": secondary], clock: clock)
+            let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.05, clock: clock)
             do {
                 _ = try await resolver.resolve(
                     queryPacket(), primary: ResolverEndpoint(kind: .tls, host: "primary"), secondary: ResolverEndpoint(kind: .tls, host: "secondary"))
@@ -88,39 +108,53 @@ final class ResolverTests: XCTestCase, @unchecked Sendable {
         }
     }
     func testFastPrimaryDoesNotStartSecondary() async throws {
-        let transport = ScriptedTransport(["primary": .reply(milliseconds: 5, malformed: false), "secondary": .reply(milliseconds: 1, malformed: false)])
-        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.1)
-        let result = try await resolver.resolve(
-            queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: ResolverEndpoint(kind: .udp, host: "secondary"))
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .reply(milliseconds: 5, malformed: false), "secondary": .reply(milliseconds: 1, malformed: false)], clock: clock)
+        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.1, clock: clock)
+        let task = resolve(resolver)
+        await clock.waitForSleepers(3)  // the deadline, the secondary delay, the primary's reply
+        clock.advance(by: 0.005)
+        let result = try await task.value
         XCTAssertFalse(result.usedSecondary)
         let calls = await transport.calls
         XCTAssertEqual(calls, ["primary"])
     }
     func testSlowPrimaryRacesSecondaryAndCancelsLoser() async throws {
-        let transport = ScriptedTransport(["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 5, malformed: false)])
-        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.02)
-        let result = try await resolver.resolve(
-            queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: ResolverEndpoint(kind: .udp, host: "secondary"))
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 5, malformed: false)], clock: clock)
+        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.02, clock: clock)
+        let task = resolve(resolver)
+        await clock.waitForSleepers(3)  // the deadline, the secondary delay, the primary's slow reply
+        clock.advance(by: 0.02)
+        await clock.waitForSleepers(3)  // the delay is over, so the secondary's reply is the third
+        clock.advance(by: 0.005)
+        let result = try await task.value
         XCTAssertTrue(result.usedSecondary)
         let cancelled = await transport.cancellations
         XCTAssertEqual(cancelled, 1)
     }
     func testImmediateFailureOrMismatchedResponseStartsSecondary() async throws {
-        for primaryBehavior in [ScriptedTransport.Behavior.fail, .reply(milliseconds: 1, malformed: true)] {
-            let transport = ScriptedTransport(["primary": primaryBehavior, "secondary": .reply(milliseconds: 1, malformed: false)])
-            let result = try await FailoverResolver(transport: transport, secondaryDelay: 1).resolve(
-                queryPacket(), primary: ResolverEndpoint(kind: .tcp, host: "primary"), secondary: ResolverEndpoint(kind: .tcp, host: "secondary"))
+        // The secondary starts when the primary fails (so a 1 s delay is not waited out), and the failure is a mismatch or an error.
+        for (primaryBehavior, replies) in [(ScriptedTransport.Behavior.fail, 1), (.reply(milliseconds: 1, malformed: true), 2)] {
+            let clock = ManualClock()
+            let transport = ScriptedTransport(["primary": primaryBehavior, "secondary": .reply(milliseconds: 1, malformed: false)], clock: clock)
+            let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 1, clock: clock), kind: .tcp)
+            for _ in 0..<replies {
+                await clock.waitForSleepers(3)  // the deadline, the secondary delay, and the reply now in flight
+                clock.advance(by: 0.001)
+            }
+            let result = try await task.value
             XCTAssertTrue(result.usedSecondary)
         }
     }
     func testCancellationDoesNotStartFreshQueries() async throws {
-        let transport = ScriptedTransport(["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 500, malformed: false)])
-        let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.2)
-        let task = Task {
-            try await resolver.resolve(
-                queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"), secondary: ResolverEndpoint(kind: .udp, host: "secondary"))
-        }
-        try await Task.sleep(nanoseconds: 10_000_000)
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 500, malformed: false)], clock: clock)
+        let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 0.2, clock: clock))
+        await clock.waitForSleepers(3)  // the primary is waiting for its reply and nothing has moved the clock
         task.cancel()
         do {
             _ = try await task.value
@@ -131,13 +165,14 @@ final class ResolverTests: XCTestCase, @unchecked Sendable {
     }
     func testOverallDeadlineBoundsInjectedTransportAndDoesNotStartLateSecondary() async throws {
         for hasSecondary in [false, true] {
-            let transport = ScriptedTransport(["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 500, malformed: false)]
-            )
-            let resolver = try FailoverResolver(transport: transport, secondaryDelay: 0.2)
+            let clock = ManualClock()
+            let transport = ScriptedTransport(
+                ["primary": .reply(milliseconds: 500, malformed: false), "secondary": .reply(milliseconds: 500, malformed: false)], clock: clock)
+            let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 0.2, clock: clock), secondary: hasSecondary, timeout: 0.02)
+            await clock.waitForSleepers(hasSecondary ? 3 : 2)  // the deadline, the secondary delay if any, the primary's reply
+            clock.advance(by: 0.02)
             do {
-                _ = try await resolver.resolve(
-                    queryPacket(), primary: ResolverEndpoint(kind: .udp, host: "primary"),
-                    secondary: hasSecondary ? ResolverEndpoint(kind: .udp, host: "secondary") : nil, timeout: 0.02)
+                _ = try await task.value
                 XCTFail("Overall deadline ignored")
             } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
             let calls = await transport.calls

@@ -1,3 +1,5 @@
+import Clocks
+import PortsTestSupport
 import XCTest
 import Network
 import Security
@@ -303,8 +305,8 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         try await server.start()
         return server
     }
-    private func transport(protocols: [String] = ["h2", "http/1.1"]) throws -> HTTPSDNSTransport {
-        HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, bootstrapProtocols: protocols)
+    private func transport(protocols: [String] = ["h2", "http/1.1"], clock: any WallClock = SystemClock()) throws -> HTTPSDNSTransport {
+        HTTPSDNSTransport(testTrustAnchors: [try TestPKI.rootDER()], testVerifyDate: TestPKI.verifyDate, bootstrapProtocols: protocols, clock: clock)
     }
 
     // MARK: Name authenticated at a numeric address
@@ -442,19 +444,27 @@ final class BootstrapDoHTests: XCTestCase, @unchecked Sendable {
         let server = try await server { _ in .silence }
         defer { server.stop() }
         let endpoint = try endpoint(port: server.port)
+        let clock = ManualClock()
+        let first = Task { try await self.transport(clock: clock).exchange(self.query(), endpoint: endpoint, timeout: 0.6) }
+        await until("the silent server to receive the query") { server.requests.count == 1 }
+        clock.advance(by: 0.6)
         do {
-            _ = try await transport().exchange(query(), endpoint: endpoint, timeout: 0.6)
+            _ = try await first.value
             XCTFail("answered")
         } catch { XCTAssertEqual(error as? ResolverError, .timeout) }
-        let task = Task { try await self.transport().exchange(self.query(), endpoint: endpoint, timeout: 30) }
-        try await Task.sleep(nanoseconds: 300_000_000)
-        let start = Date()
+        // The clock never reaches this query's 30 s deadline, so only the cancellation can end it, and promptly.
+        let ended = Ended()
+        let task = Task {
+            defer { ended.set() }
+            return try await self.transport(clock: clock).exchange(self.query(), endpoint: endpoint, timeout: 30)
+        }
+        await until("the second query to reach the server") { server.requests.count == 2 }
         task.cancel()
+        await until("the cancelled query to end", limit: 2) { ended.isSet }
         do {
             _ = try await task.value
             XCTFail("answered")
         } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 
     func testNothingListeningFailsWithoutWaitingForTheDeadline() async throws {
@@ -518,7 +528,8 @@ final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
         let deadline = Date().addingTimeInterval(10)
         while !text.contains("\n"), Date() < deadline {
             let chunk = pipe.fileHandleForReading.availableData
-            if chunk.isEmpty { Thread.sleep(forTimeInterval: 0.05) } else { text += String(decoding: chunk, as: UTF8.self) }
+            if chunk.isEmpty { break }  // the child closed its output without announcing a port
+            text += String(decoding: chunk, as: UTF8.self)
         }
         guard text.hasPrefix("READY "), let port = UInt16(text.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines)) else {
             process.terminate()
@@ -526,9 +537,14 @@ final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
         }
         return (process, port, pipe.fileHandleForReading)
     }
-    private func seenRequests(_ handle: FileHandle) -> [[String: Any]] {
-        Thread.sleep(forTimeInterval: 0.2)
-        let text = String(decoding: handle.availableData, as: UTF8.self)
+    /// The request records the child prints, one JSON line each; reads until `count` lines have arrived.
+    private func seenRequests(_ handle: FileHandle, count: Int) -> [[String: Any]] {
+        var text = ""
+        while text.split(separator: "\n").count < count {
+            let chunk = handle.availableData
+            if chunk.isEmpty { break }
+            text += String(decoding: chunk, as: UTF8.self)
+        }
         return text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     }
 
@@ -543,7 +559,7 @@ final class BootstrapDoHInteropTests: XCTestCase, @unchecked Sendable {
             let response = try await transport.exchange(query, endpoint: endpoint, timeout: 5)
             XCTAssertEqual(response, queryPacket(id: 0x3141, response: true), "\(protocols)")
         }
-        let seen = seenRequests(output)
+        let seen = seenRequests(output, count: 2)
         XCTAssertEqual(seen.count, 2)
         XCTAssertEqual(seen.first?["httpVersion"] as? String, "2.0")
         XCTAssertEqual(seen.first?["alpn"] as? String, "h2")

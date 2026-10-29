@@ -6,13 +6,16 @@ import PackageDescription
 let package = Package(
     name: "OpenConnectionEndpointSecurity", platforms: [.macOS("15.4")],
     products: [.library(name: "EndpointSecurityPlatform", targets: ["EndpointSecurityPlatform"])],
-    dependencies: [.package(path: "../service"), .package(path: "../clone"), .package(path: "../identity"), .package(path: "../monitor")],
+    dependencies: [
+        .package(path: "../wire"), .package(path: "../service"), .package(path: "../clone"), .package(path: "../identity"), .package(path: "../monitor"),
+        .package(path: "../ports")
+    ],
     targets: [
         .target(
             name: "EndpointSecurityPlatform",
             dependencies: [
-                .product(name: "PolicyService", package: "service"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity")
+                .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports")
             ],
             path: ".", exclude: ["Tests", "README.md", "WORKLOG.md", "Verification"],
             sources: [
@@ -20,11 +23,14 @@ let package = Package(
                 "XPCLifecycleSender.swift", "EndpointSecurityRuntime.swift"
             ],
             linkerSettings: [.linkedLibrary("EndpointSecurity"), .linkedLibrary("bsm")]),
+        // The tests send batches to the real lifecycle listener.
         .testTarget(
             name: "EndpointSecurityPlatformTests",
             dependencies: [
-                "EndpointSecurityPlatform", .product(name: "PolicyService", package: "service"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity")
+                "EndpointSecurityPlatform", .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyService", package: "service"),
+                .product(name: "PolicyCore", package: "clone"),
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
+                .product(name: "PortsTestSupport", package: "ports")
             ])
     ], swiftLanguageModes: [.v5]
 )

@@ -1,6 +1,8 @@
 import XCTest
+import Clocks
 import Foundation
 import DNSResolver
+import PortsTestSupport
 @testable import FilterPlatform
 
 /// Datagram flow driven entirely by the test: scripted reads, captured writes.
@@ -69,6 +71,7 @@ final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
     private var reads: [CheckedContinuation<Data, Error>] = []
     private var queued: [Result<Data, Error>] = []
     private var chunks: [Data] = []
+    private var writesAtFirstClose: Int?
     private(set) var closed = false
     func open() async throws {}
     func push(_ data: Data) { deliver(.success(data)) }
@@ -106,6 +109,7 @@ final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
     func close(_ error: Error?) {
         lock.lock()
         closed = true
+        if writesAtFirstClose == nil { writesAtFirstClose = chunks.count }
         let waiting = reads
         reads.removeAll()
         lock.unlock()
@@ -116,6 +120,8 @@ final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
         defer { lock.unlock() }
         return closed
     }
+    /// How many writes had been made when the flow was first closed; nil while it is open.
+    var writesBeforeClose: Int? { lock.withLock { writesAtFirstClose } }
     /// Written bytes de-framed into DNS messages.
     var replies: [Data] {
         lock.lock()
@@ -130,15 +136,17 @@ final class FakeStreamFlow: DNSStreamIO, @unchecked Sendable {
 final class DNSProxyFlowTests: XCTestCase {
     private let token = Data(repeating: 9, count: 32)
     private func engine(
-        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), limits: DNSProxyLimits = DNSProxyLimits(idleTimeout: 5)
+        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), limits: DNSProxyLimits = DNSProxyLimits(idleTimeout: 5),
+        clock: any WallClock = SystemClock()
     ) -> DNSProxyEngine {
-        DNSProxyEngine(handler: DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: 1232), limits: limits)
+        DNSProxyEngine(handler: DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: 1232, clock: clock), limits: limits, clock: clock)
     }
+    /// Yields until `condition` holds; false when it still does not after `timeout` seconds of real time (a regression made it endless).
     private func eventually(_ timeout: TimeInterval = 3, _ condition: () -> Bool) async -> Bool {
-        let end = Date().addingTimeInterval(timeout)
-        while Date() < end {
+        let end = DispatchTime.now() + timeout
+        while DispatchTime.now() < end {
             if condition() { return true }
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            await Task.yield()
         }
         return condition()
     }
@@ -188,9 +196,12 @@ final class DNSProxyFlowTests: XCTestCase {
     }
 
     func testUDPFlowClosesWhenIdleAndOpenFailureIsClean() async throws {
-        let engine = engine(limits: DNSProxyLimits(idleTimeout: 0.15))
+        let clock = ManualClock()
+        let engine = engine(limits: DNSProxyLimits(idleTimeout: 0.15), clock: clock)
         let flow = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(flow, appAuditToken: token))
+        await clock.waitForSleepers(1)
+        clock.advance(by: 0.2)
         await engine.waitForFlows()
         XCTAssertTrue(flow.isClosed, "an idle flow must be closed by the proxy")
         let failing = FakeDatagramFlow()
@@ -259,12 +270,13 @@ final class DNSProxyFlowTests: XCTestCase {
         XCTAssertTrue(engine.acceptStreamFlow(flow, appAuditToken: token))
         flow.push(try XCTUnwrap(DNSStreamFrameBuffer.encode(DNS.query("late.example", id: 7))))
         flow.endOfStream()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await until("the query reaches the resolver") { upstream.received.count == 1 }
         XCTAssertFalse(flow.isClosed, "flow must stay open until the pending answer is written")
         await gate.open()
         await engine.waitForFlows()
         XCTAssertEqual(flow.replies.map(DNS.id), [7])
         XCTAssertTrue(flow.isClosed)
+        XCTAssertEqual(flow.writesBeforeClose, 1, "the flow was closed only after the pending answer was written")
     }
 
     // MARK: lifecycle
@@ -285,18 +297,17 @@ final class DNSProxyFlowTests: XCTestCase {
     }
 
     func testStopCancelsQueriesStuckInTheResolver() async throws {
+        let clock = ManualClock()
         let upstream = ScriptedUpstream { _ in
-            try await Task.sleep(nanoseconds: 60_000_000_000)
+            try await clock.sleep(for: 60)
             return Data()
         }
-        let engine = engine(upstream)
+        let engine = engine(upstream, clock: clock)
         let flow = FakeDatagramFlow()
         XCTAssertTrue(engine.acceptDatagramFlow(flow, appAuditToken: token))
         flow.push([(DNS.query("stuck.example"), 1)])
-        try await Task.sleep(nanoseconds: 50_000_000)
-        let started = Date()
-        await engine.stop()
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        await clock.waitForSleepers(2)  // the flow's idle watch and the stuck query
+        await engine.stop()  // returns only once the query has ended, so the clock was never moved
         XCTAssertTrue(flow.writes.isEmpty, "a cancelled query must not produce a late reply")
     }
 }

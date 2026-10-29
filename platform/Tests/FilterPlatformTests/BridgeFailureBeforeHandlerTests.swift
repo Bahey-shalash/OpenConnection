@@ -5,6 +5,7 @@ import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
 @testable import FilterPlatform
+import PolicyWire
 
 /// BUG-PLAT-02: the provider sets the failure handler one queue hop after the bridge reports it started. A bridge that fails
 /// in that window must still reach the handler, or the provider keeps a dead bridge and lets every flow through until restart.
@@ -42,7 +43,7 @@ final class BridgeFailureBeforeHandlerTests: XCTestCase {
         let flow = CapturedFlow(
             id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
             socketFamily: AF_INET, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
-            remote: CapturedEndpoint(host: "192.0.2.7", port: 443))
+            remote: CapturedEndpoint(host: "192.0.2.7", port: 443), observedAt: testObservedAt)
         let verdict = await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0) } }
         XCTAssertEqual(verdict, XPCDecisionBridge.serviceUnavailableVerdict)
         let reported = expectation(description: "service loss reaches a handler set after it")
