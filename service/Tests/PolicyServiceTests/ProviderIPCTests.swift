@@ -57,7 +57,8 @@ final class ProviderIPCTests: XCTestCase, @unchecked Sendable {
         let history = try ConnectionHistoryStore()
         let providerServer = AuthenticatedProviderListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history, flowResolver: .ownProcess)
-        let agentServer = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history)
+        let agentServer = AuthenticatedAgentListener(
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history, writers: .listed([]))
         providerServer.activate()
         agentServer.activate()
         defer {

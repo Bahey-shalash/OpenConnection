@@ -3,6 +3,7 @@ import DaemonHost
 import Darwin
 import FileSystemPort
 import Foundation
+import GroupMembershipPort
 import HTTPTransport
 import ProcessIdentityBoundary
 
@@ -72,7 +73,7 @@ private final class SignalWaiter: @unchecked Sendable {
             }
             let settingsURL = URL(fileURLWithPath: arguments[1])
             let environment = HostEnvironment(
-                clock: clock, fileSystem: fileSystem, transport: transport, codeSigning: codeSigning,
+                clock: clock, fileSystem: fileSystem, transport: transport, codeSigning: codeSigning, groupMembership: DirectoryGroupMembership(),
                 persistConfigurationKey: { identifier in try persistConfigurationKey(identifier, in: settingsURL, fileSystem: fileSystem) })
             // Before the first unlock the data-protected stores may refuse to be read: wait for that instead of exiting (see DataProtectionRetry).
             let runtime = try await DataProtectionRetry.run(clock: clock) {

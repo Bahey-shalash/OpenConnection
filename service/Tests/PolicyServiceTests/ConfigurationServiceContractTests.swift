@@ -245,15 +245,20 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(stillAdminOnly, .unauthorized, "global editing does not extend to settings")
     }
 
-    /// Pins invariants.md X24 (decision pending): a call with no actor skips authorization and the origin gate.
-    func testCallsWithoutAnActorAreNotAuthorized() async throws {
+    /// Pins invariants.md X24 (owner decision 2): the service's own calls carry the explicit `.internal` authority, which passes every
+    /// check of the table, the origin gate included, whatever the settings say.
+    func testTheInternalAuthorityPassesEveryCheck() async throws {
         let f = try await fixture()
-        _ = try await f.service.apply(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny), .deleteProfile(id: "work")]))
-        _ = try await f.service.updateSettings(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
-        try await f.service.authorizeSubscriptionWrite(as: nil)
-        try await f.service.authorizeSubscriptionWriteOrigin(as: nil)
+        let operations: [ConfigurationOperation] = [.setOperationMode(.silentDeny), .deleteProfile(id: "work")]
+        _ = try await f.service.apply(ConfigurationChange(expectedRevision: 1, operations: operations), as: .internal)
+        _ = try await f.service.updateSettings(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)), as: .internal)
+        try await f.service.authorizeSubscriptionWrite(as: .internal)
+        try await f.service.authorizeSubscriptionWriteOrigin(as: .internal)
+        for operation in AgentOperation.allCases { try await f.service.authorize(operation, as: .internal) }
         let revision = await f.service.revisions()
         XCTAssertEqual(revision, ConfigurationRevisions(revision: 2, settingsRevision: 1))
+        XCTAssertEqual(ConfigurationActor.internal.standing, .internal)
+        XCTAssertNil(ConfigurationActor.internal.userID)
     }
 
     /// Pins invariants.md X25 and X26: a `once` rule needs no writer right but passes the origin gate; log-level and subscription writes check

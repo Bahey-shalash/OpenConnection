@@ -43,7 +43,7 @@ final class RealServiceTests: XCTestCase {
         let history = try ConnectionHistoryStore()
         let server = AuthenticatedAgentListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
-            dnsTelemetry: dnsTelemetry)
+            writers: .listed([geteuid()]), dnsTelemetry: dnsTelemetry)
         server.activate()
         let resolved = try TrustedFlowResolver.resolve(
             AuditFlowInput(

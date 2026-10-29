@@ -91,4 +91,14 @@ final class ProviderRPCGoldenTests: XCTestCase {
         let unknown = try WireCoding.decoder.decode([DNSLogOutcome].self, from: Data(#"["answered","sinkholed"]"#.utf8))
         XCTAssertEqual(unknown, [.answered, .dropped])
     }
+
+    /// Pins invariants.md X37 (owner decision 1): `filterAvailability` carries the filter's counts one way and the fail mode the other.
+    /// A report without the newer counts' keys, and a mode this build does not know, still decode.
+    func testFilterAvailability() throws {
+        let report = try assertWire(FilterAvailabilityReport(withoutDecision: 12, overloaded: 7, denied: 3), "FilterAvailabilityReport")
+        XCTAssertTrue(report.contains(#""version":\#(WireVersion.provider)"#), report)
+        try assertWire(FilterAvailabilityReply(failMode: .denyOnOverload), "FilterAvailabilityReply")
+        let future = try WireCoding.decoder.decode(FilterAvailabilityReply.self, from: Data(#"{"failMode":"askTheUser"}"#.utf8))
+        XCTAssertEqual(future.failMode, .unknown("askTheUser"))
+    }
 }

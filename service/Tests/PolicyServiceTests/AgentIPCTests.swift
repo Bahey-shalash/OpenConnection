@@ -58,7 +58,7 @@ final class AgentIPCTests: XCTestCase, @unchecked Sendable {
         let pin = try PeerCodePin.codeDirectoryHash(hash)
         let service = try PolicyCoordinator(policy: Policy(rules: []))
         guard case .pending(let prompt) = try await service.evaluate(resolved.flow, principal: resolved.principal) else { return XCTFail("Expected prompt") }
-        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: service)
+        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: service, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)
@@ -103,7 +103,7 @@ final class AgentIPCTests: XCTestCase, @unchecked Sendable {
     func testWrongCodePinRejectsRealMessage() async throws {
         let service = try PolicyCoordinator(policy: Policy(rules: []))
         let server = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: try .codeDirectoryHash(Data(repeating: 0, count: 20)), coordinator: service)
+            listener: NSXPCListener.anonymous(), pin: try .codeDirectoryHash(Data(repeating: 0, count: 20)), coordinator: service, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)

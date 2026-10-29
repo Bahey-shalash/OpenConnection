@@ -190,10 +190,31 @@ public struct FilterVerificationStatus: Codable, Equatable, Sendable {
     public var mismatchCount: UInt64
     /// The latest mismatches, newest last, at most 20.
     public var recent: [FilterMismatch]
-    public init(enabled: Bool, reportsChecked: UInt64, mismatchCount: UInt64, recent: [FilterMismatch]) {
+    /// What the filter reported about flows without a policy decision since the service started (`ProviderRPC.filterAvailability`),
+    /// kept whether checking is on or off. nil until the filter first reported (added 29 October 2026; older services leave it out).
+    public var availability: FilterAvailabilityTotals?
+    public init(enabled: Bool, reportsChecked: UInt64, mismatchCount: UInt64, recent: [FilterMismatch], availability: FilterAvailabilityTotals? = nil) {
         self.enabled = enabled
         self.reportsChecked = reportsChecked
         self.mismatchCount = mismatchCount
         self.recent = recent
+        self.availability = availability
+    }
+}
+
+/// The sum of the filter's `FilterAvailabilityReport`s since the service started, with the fail mode the service last told it.
+public struct FilterAvailabilityTotals: Codable, Equatable, Sendable {
+    public var failMode: FilterFailMode
+    public var withoutDecision: UInt64
+    /// Flows that met a full table in the filter (overload).
+    public var overloaded: UInt64
+    public var denied: UInt64
+    public var lastReportAt: Date?
+    public init(failMode: FilterFailMode, withoutDecision: UInt64 = 0, overloaded: UInt64 = 0, denied: UInt64 = 0, lastReportAt: Date? = nil) {
+        self.failMode = failMode
+        self.withoutDecision = withoutDecision
+        self.overloaded = overloaded
+        self.denied = denied
+        self.lastReportAt = lastReportAt
     }
 }

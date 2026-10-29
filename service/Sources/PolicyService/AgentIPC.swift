@@ -49,50 +49,54 @@ private final class ConnectionBox: @unchecked Sendable {
 /// Per-connection object. It exposes no flow injection, and no history or prompts of other users.
 private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     let coordinator: PolicyCoordinator
-    let principal: AgentPrincipal
+    let binding: ConnectionBinding
+    var principal: AgentPrincipal { binding.principal }
+    /// Decided once, when the connection was accepted (`ConfigurationWriters`).
+    let actor: ConfigurationActor
     let historyStore: ConnectionHistoryStore?
     let configurationService: ConfigurationService?
     let traffic: TrafficStatsHub?
-    let writers: Set<UInt32>?
     let subscriptionManager: (any SubscriptionManaging)?
     let changes: ServiceChangeHub?
     let dns: DNSTelemetryHub?
-    let origin: ClientOrigin
     let connectionBox: ConnectionBox
     let operations = ListenerOperationGate()
     private let subscriptionLock = NSLock()
     private var subscriptionID: UUID?
     private var dnsSubscriptionID: UUID?
     init(
-        coordinator: PolicyCoordinator, principal: AgentPrincipal, history: ConnectionHistoryStore?, configuration: ConfigurationService? = nil,
-        traffic: TrafficStatsHub? = nil,
-        writers: Set<UInt32>? = nil, subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil, dns: DNSTelemetryHub? = nil,
-        origin: ClientOrigin = .direct, connection: NSXPCConnection
+        coordinator: PolicyCoordinator, binding: ConnectionBinding, actor: ConfigurationActor, history: ConnectionHistoryStore?,
+        configuration: ConfigurationService?, traffic: TrafficStatsHub?, subscriptions: (any SubscriptionManaging)?, changes: ServiceChangeHub?,
+        dns: DNSTelemetryHub?, connection: NSXPCConnection
     ) {
         self.dns = dns
         self.coordinator = coordinator
-        self.principal = principal
+        self.binding = binding
+        self.actor = actor
         self.historyStore = history
         self.configurationService = configuration
         self.traffic = traffic
-        self.writers = writers
         self.subscriptionManager = subscriptions
         self.changes = changes
-        self.origin = origin
         self.connectionBox = ConnectionBox(connection)
     }
-    /// An administrator is a listed writer, or any pinned user when the host listed none. Setting-based rules live in
-    /// `ConfigurationService`, which receives this actor with every write.
-    private var actor: ConfigurationActor {
-        ConfigurationActor(userID: principal.userID, isAdministrator: writers?.contains(principal.userID) ?? true, origin: origin)
+    /// The table's answer for this caller against the enforced settings; the defaults when the host runs no configuration service.
+    /// The endpoint asks it for the operations it performs itself (subscriptions, log levels), after the subsystem is found, so a
+    /// missing subsystem still answers `unavailable` (invariants.md X14). The configuration service checks its own operations under
+    /// its lock, after the revision check (X18), and other users' rows go through `mayShowOthers`.
+    private func authorize(_ operation: AgentOperation) async throws {
+        if let configurationService {
+            try await configurationService.authorize(operation, as: actor)
+        } else {
+            try RequestAuthorizer(settings: ServiceSettings()).authorize(operation, as: actor)
+        }
     }
-    /// Common shape of the new RPCs: connection check, shutdown gate, payload bound, then work. Authorization of
-    /// writes happens inside the service, against the saved settings.
+    /// Common shape of the new RPCs: connection check, shutdown gate, payload bound, then work.
     private func run(
-        _ reply: @escaping @Sendable (Data?, String?) -> Void, payload: Data? = nil,
+        _ operation: AgentOperation, _ reply: @escaping @Sendable (Data?, String?) -> Void, payload: Data? = nil,
         _ body: @escaping @Sendable () async throws -> Data
     ) {
-        guard messageIsBound(), operations.begin() else {
+        guard binding.holdsForCurrentMessage(), operations.begin() else {
             Log.notice(.ipc, "Agent request refused: connection context changed or service stopping")
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
@@ -106,7 +110,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
             defer { operations.end() }
             do { reply(try await body(), nil) } catch {
                 let wire = ServiceReplyError.wire(for: error)
-                Log.info(.ipc, "Agent request failed: \(wire.split(separator: ":").first.map(String.init) ?? "error")")
+                Log.info(.ipc, "Agent request \(operation.rawValue) failed: \(wire.split(separator: ":").first.map(String.init) ?? "error")")
                 reply(nil, wire)
             }
         }
@@ -141,29 +145,30 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         return traffic
     }
     func respondWithRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        // A reply that stores a rule changes the configuration, so the service authorizes it; a bare answer needs nothing.
-        run(reply, payload: payload) { [self] in
+        run(.respondWithRule, reply, payload: payload) { [self] in
             let request = try decode(PromptReply.self, payload)
             return try WireCoding.encoder.encode(try await requireConfiguration().respond(request, principal: principal, as: actor))
         }
     }
     func configurationRevisions(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().revisions()) }
+        run(.configurationRevisions, reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().revisions()) }
     }
     func configuration(includeBlocklistRules: Bool, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().snapshot(includeBlocklistRules: includeBlocklistRules)) }
+        run(.configuration, reply) { [self] in
+            try WireCoding.encoder.encode(await requireConfiguration().snapshot(includeBlocklistRules: includeBlocklistRules))
+        }
     }
     func updateConfiguration(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.updateConfiguration, reply, payload: payload) { [self] in
             let change = try decode(ConfigurationChange.self, payload)
             return try WireCoding.encoder.encode(try await requireConfiguration().apply(change, as: actor))
         }
     }
     func settings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().settings()) }
+        run(.settings, reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().settings()) }
     }
     func updateSettings(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.updateSettings, reply, payload: payload) { [self] in
             let change = try decode(SettingsChange.self, payload)
             let service = try requireConfiguration()
             _ = try await service.updateSettings(change, as: actor)
@@ -171,36 +176,33 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func trafficTop(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.trafficTop, reply, payload: payload) { [self] in
             try WireCoding.encoder.encode(try await requireTraffic().top(userID: principal.userID, try decode(TrafficTopQuery.self, payload)))
         }
     }
     func trafficSeries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.trafficSeries, reply, payload: payload) { [self] in
             try WireCoding.encoder.encode(try await requireTraffic().series(userID: principal.userID, try decode(TrafficSeriesQuery.self, payload)))
         }
     }
     func trafficConnections(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.trafficConnections, reply, payload: payload) { [self] in
             let query = try decode(TrafficConnectionsQuery.self, payload)
-            // Other users' connections: an administrator only, and only while "Hide my connections from other users" is off.
-            var others = false
-            if query.includeOtherUsers == true, actor.isAdministrator, let configurationService {
-                others = !(await configurationService.enforcedSettings().hideConnectionsFromOtherUsers)
-            }
+            let others = await mayShowOthers(query.includeOtherUsers)
             return try WireCoding.encoder.encode(try await requireTraffic().connections(viewer: principal.userID, includeOtherUsers: others, query))
         }
     }
     func trafficOverview(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(try await requireTraffic().overview(userID: principal.userID)) }
+        run(.trafficOverview, reply) { [self] in try WireCoding.encoder.encode(try await requireTraffic().overview(userID: principal.userID)) }
     }
     func ruleUsage(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in
-            try WireCoding.encoder.encode(try await requireTraffic().ruleUsage(userID: actor.isAdministrator ? nil : principal.userID))
+        run(.ruleUsage, reply) { [self] in
+            // Every user's counts under the same rule as other users' connections (SRP-SVC-06).
+            try WireCoding.encoder.encode(try await requireTraffic().ruleUsage(userID: await mayShowOthers(true) ? nil : principal.userID))
         }
     }
     func hideConnections(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.hideConnections, reply, payload: payload) { [self] in
             let request = try decode(HideRequest.self, payload)
             guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }) else {
                 throw ServiceReplyError.invalid("Flow IDs must be canonical UUIDs")
@@ -214,7 +216,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func cancelPrompt(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.cancelPrompt, reply, payload: payload) { [self] in
             let request = try decode(PromptCancelRequest.self, payload)
             let tokens = try await coordinator.cancelPrompt(
                 token: request.token, principal: principal, includeOtherTerminatedOfSameExecutable: request.includeOtherTerminatedOfSameExecutable)
@@ -222,7 +224,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func cancelTerminatedPrompts(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in
+        run(.cancelTerminatedPrompts, reply) { [self] in
             try WireCoding.encoder.encode(PromptCancelResult(cancelled: try await coordinator.cancelTerminatedPrompts(principal: principal)))
         }
     }
@@ -231,67 +233,67 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         return subscriptionManager
     }
     func subscriptions(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(try await requireSubscriptions().list()) }
+        run(.subscriptions, reply) { [self] in try WireCoding.encoder.encode(try await requireSubscriptions().list()) }
     }
     func addSubscription(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.addSubscription, reply, payload: payload) { [self] in
             let descriptor = try decode(SubscriptionDescriptor.self, payload)
             let manager = try requireSubscriptions()
-            try await requireConfiguration().authorizeSubscriptionWrite(as: actor)
+            try await authorize(.addSubscription)
             return try WireCoding.encoder.encode(try await manager.add(descriptor))
         }
     }
     func removeSubscription(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.removeSubscription, reply, payload: payload) { [self] in
             let request = try decode(SubscriptionRemoval.self, payload)
             let manager = try requireSubscriptions()
             let service = try requireConfiguration()
-            try await service.authorizeSubscriptionWrite(as: actor)
+            try await authorize(.removeSubscription)
             try await manager.remove(id: request.id, deleteRules: request.deleteRules)
             return try WireCoding.encoder.encode(await service.revisions())
         }
     }
     func setSubscriptionActive(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.setSubscriptionActive, reply, payload: payload) { [self] in
             let request = try decode(SubscriptionActivation.self, payload)
             let manager = try requireSubscriptions()
-            try await requireConfiguration().authorizeSubscriptionWrite(as: actor)
+            try await authorize(.setSubscriptionActive)
             return try WireCoding.encoder.encode(try await manager.setActive(id: request.id, active: request.active))
         }
     }
     func setSubscriptionSchedule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.setSubscriptionSchedule, reply, payload: payload) { [self] in
             let request = try decode(SubscriptionScheduleChange.self, payload)
             let manager = try requireSubscriptions()
-            try await requireConfiguration().authorizeSubscriptionWrite(as: actor)
+            try await authorize(.setSubscriptionSchedule)
             return try WireCoding.encoder.encode(try await manager.setInterval(id: request.id, seconds: request.updateIntervalSeconds))
         }
     }
     func updateSubscription(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.updateSubscription, reply, payload: payload) { [self] in
             let request = try decode(SubscriptionUpdateRequest.self, payload)
             let manager = try requireSubscriptions()
-            try await requireConfiguration().authorizeSubscriptionWrite(as: actor)
+            try await authorize(.updateSubscription)
             return try WireCoding.encoder.encode(try await manager.update(id: request.id, force: request.force))
         }
     }
     func activeProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().activeProfileState()) }
+        run(.activeProfile, reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().activeProfileState()) }
     }
     func setActiveProfile(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.setActiveProfile, reply, payload: payload) { [self] in
             let change = try decode(ActiveProfileChange.self, payload)
             return try WireCoding.encoder.encode(try await requireConfiguration().setActiveProfile(change.profileID, as: actor))
         }
     }
     func networkStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().networkStatus()) }
+        run(.networkStatus, reply) { [self] in try WireCoding.encoder.encode(await requireConfiguration().networkStatus()) }
     }
     func filterVerification(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(try requireConfiguration().filterVerifier.status()) }
+        run(.filterVerification, reply) { [self] in try WireCoding.encoder.encode(try requireConfiguration().filterVerifier.status()) }
     }
     func subscribeToChanges(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in
+        run(.subscribeToChanges, reply) { [self] in
             guard let changes else { throw ServiceReplyError.unavailable }
             let box = connectionBox
             // The earlier subscription is replaced under the lock, so concurrent subscribes leave exactly one (BUG-SVC-09).
@@ -307,46 +309,41 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func trafficStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(await requireTraffic().status()) }
+        run(.trafficStatus, reply) { [self] in try WireCoding.encoder.encode(await requireTraffic().status()) }
     }
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in
+        run(.codeRequirements, reply) { [self] in
             guard coordinator.identityGuard != nil else { throw ServiceReplyError.unavailable }
             return try WireCoding.encoder.encode(await requireConfiguration().codeRequirements())
         }
     }
     func resolveIdentityChange(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.resolveIdentityChange, reply, payload: payload) { [self] in
             let request = try decode(IdentityChangeReply.self, payload)
             return try WireCoding.encoder.encode(try await requireConfiguration().resolveIdentityChange(request, principal: principal, as: actor))
         }
     }
     func removeCodeRequirement(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.removeCodeRequirement, reply, payload: payload) { [self] in
             let request = try decode(CodeRequirementRemoval.self, payload)
             return try WireCoding.encoder.encode(try await requireConfiguration().removeCodeRequirement(key: request.key, as: actor))
         }
     }
     func recryptConfiguration(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.recryptConfiguration, reply, payload: payload) { [self] in
             let request = try decode(RecryptRequest.self, payload)
             return try WireCoding.encoder.encode(try await requireConfiguration().recrypt(request, as: actor))
         }
     }
-    /// Log verbosity is administrator-only, and subject to the terminal / scripting settings like every other write.
-    private func requireLogAdministrator() async throws {
-        guard actor.isAdministrator else { throw ServiceReplyError.unauthorized }
-        if let configurationService { try await configurationService.authorizeSubscriptionWriteOrigin(as: actor) }
-    }
     func logCategories(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in
-            try await requireLogAdministrator()
+        run(.logCategories, reply) { [self] in
+            try await authorize(.logCategories)
             return try WireCoding.encoder.encode(ServiceLog.shared.categories())
         }
     }
     func setLogCategory(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
-            try await requireLogAdministrator()
+        run(.setLogCategory, reply, payload: payload) { [self] in
+            try await authorize(.setLogCategory)
             let change = try decode(LogCategoryChange.self, payload)
             let state = try ServiceLog.shared.apply(change)
             Log.notice(.ipc, "Log category changed", detail: "\(change.name)=\(change.level.rawValue)")
@@ -354,7 +351,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func unsubscribeFromChanges(withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(false)
             return
         }
@@ -368,16 +365,17 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         guard let dns else { throw ServiceReplyError.unavailable }
         return dns
     }
-    /// Other users' DNS entries: an administrator only, and only while "Hide my connections from other users" is off. Same rule as the traffic list.
+    /// Other users' connections, DNS entries and rule counts: only when asked for, and only as `RequestAuthorizer.mayShowOtherUsers`
+    /// allows (a writer, while "Hide my connections from other users" is off). Never without a configuration service.
     private func mayShowOthers(_ requested: Bool?) async -> Bool {
-        guard requested == true, actor.isAdministrator, let configurationService else { return false }
-        return !(await configurationService.enforcedSettings().hideConnectionsFromOtherUsers)
+        guard requested == true, let configurationService else { return false }
+        return await configurationService.mayShowOtherUsers(as: actor)
     }
     func dnsMetrics(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply) { [self] in try WireCoding.encoder.encode(try requireDNS().metricsSnapshot()) }
+        run(.dnsMetrics, reply) { [self] in try WireCoding.encoder.encode(try requireDNS().metricsSnapshot()) }
     }
     func dnsLog(payload: Data, limit: Int, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.dnsLog, reply, payload: payload) { [self] in
             let hub = try requireDNS()
             let filter = try decode(DNSLogFilter.self, payload)
             let others = await mayShowOthers(filter.includeOtherUsers)
@@ -385,7 +383,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func subscribeToDNS(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.subscribeToDNS, reply, payload: payload) { [self] in
             let hub = try requireDNS()
             let interest = try decode(DNSSubscription.self, payload)
             guard interest.metrics || interest.log else { throw ServiceReplyError.invalid("Nothing to subscribe to") }
@@ -405,7 +403,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func unsubscribeFromDNS(withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(false)
             return
         }
@@ -413,18 +411,14 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         reply(true)
     }
     func trafficGeoSummary(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        run(reply, payload: payload) { [self] in
+        run(.trafficGeoSummary, reply, payload: payload) { [self] in
             let query = try decode(TrafficGeoSummaryQuery.self, payload)
             let others = await mayShowOthers(query.includeOtherUsers)
             return try WireCoding.encoder.encode(try await requireTraffic().geoSummary(viewer: principal.userID, includeOtherUsers: others, query))
         }
     }
-    private func messageIsBound() -> Bool {
-        guard let current = NSXPCConnection.current() else { return false }
-        return current.effectiveUserIdentifier == principal.userID && "audit-session:\(current.auditSessionIdentifier)" == principal.sessionID
-    }
     func history(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound(), let historyStore, operations.begin() else {
+        guard binding.holdsForCurrentMessage(), let historyStore, operations.begin() else {
             reply(nil, "History unavailable")
             return
         }
@@ -436,7 +430,9 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func hide(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), historyStore != nil || traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID, operations.begin() else {
+        guard binding.holdsForCurrentMessage(), historyStore != nil || traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID,
+            operations.begin()
+        else {
             reply(false)
             return
         }
@@ -449,7 +445,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func prompts(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound(), operations.begin() else {
+        guard binding.holdsForCurrentMessage(), operations.begin() else {
             reply(nil, "Unauthorized peer context")
             return
         }
@@ -460,7 +456,7 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         }
     }
     func respond(token: String, action: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(nil, "Unauthorized peer context")
             return
         }
@@ -482,105 +478,60 @@ private final class AgentEndpoint: NSObject, AgentRPC, @unchecked Sendable {
 /// Passing an anonymous listener permits local transport tests without launchd or system changes.
 public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     public let listener: NSXPCListener
-    private let pin: PeerCodePin
+    private let connections: PinnedConnections<ListenerOperationGate>
     private let coordinator: PolicyCoordinator
     private let history: ConnectionHistoryStore?
     private let configuration: ConfigurationService?
     private let traffic: TrafficStatsHub?
-    private let writers: Set<UInt32>?
+    private let writers: ConfigurationWriters
     private let subscriptions: (any SubscriptionManaging)?
     private let changes: ServiceChangeHub?
     private let dns: DNSTelemetryHub?
     private let classifier: any ClientOriginClassifying
-    private let lock = NSLock()
-    private var stopping = false
-    private var connections: [ObjectIdentifier: (NSXPCConnection, ListenerOperationGate)] = [:]
-    /// - Parameter configurationWriters: user IDs allowed to change the configuration and settings or to store a
-    ///   rule with a reply. nil allows every user whose connection passed the code pin; reads are always allowed
-    ///   for the pinned agent. Pass the console owner / admin users when several people share the machine.
+    /// - Parameter writers: who may change the configuration and settings, store a rule for everyone with a reply, or see other
+    ///   users' rows (owner decision 2): the users the daemon settings list, or the members of the `admin` group when they list none.
+    ///   Everyone else whose connection passed the code pin may read and answer and cancel their own prompts. Decided once per
+    ///   connection, when it is accepted.
     /// - Parameter subscriptions: the host's subscription manager; without one the subscription calls answer `unavailable`.
     /// - Parameter changes: the hub that feeds `AgentChangeReceiver`; without one `subscribeToChanges` answers `unavailable`.
     /// - Parameter originClassifier: decides once per connection whether the client runs under a terminal or a scripting host.
     public init(
         listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
-        configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil, configurationWriters: Set<UInt32>? = nil,
+        configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil, writers: ConfigurationWriters,
         subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil,
         originClassifier: any ClientOriginClassifying = ProcessAncestryClassifier(),
         dnsTelemetry: DNSTelemetryHub? = nil
     ) {
         self.dns = dnsTelemetry
         self.listener = listener
-        self.pin = pin
+        self.connections = PinnedConnections(role: .agent, pin: pin)
         self.coordinator = coordinator
         self.history = history
         self.configuration = configuration
         self.traffic = traffic
-        self.writers = configurationWriters
+        self.writers = writers
         self.subscriptions = subscriptions
         self.changes = changes
         self.classifier = originClassifier
         super.init()
         listener.delegate = self
     }
-    public func activate() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !stopping else { return }
-        listener.activate()
-    }
+    public func activate() { connections.activate(listener) }
     /// Initiates shutdown. Use awaited stop() before a final persistent history checkpoint.
     public func invalidate() {
-        let entries = beginShutdown()
-        for entry in entries {
-            let gate = entry.1
-            Task { await gate.closeAndWait() }
-        }
+        for gate in connections.beginShutdown(listener) { Task { await gate.closeAndWait() } }
     }
     public func stop() async {
-        let entries = beginShutdown()
-        for entry in entries { await entry.1.closeAndWait() }
-    }
-    private func beginShutdown() -> [(NSXPCConnection, ListenerOperationGate)] {
-        lock.lock()
-        stopping = true
-        let entries = Array(connections.values)
-        lock.unlock()
-        listener.invalidate()
-        for entry in entries { entry.0.invalidate() }
-        return entries
-    }
-    private func remove(_ id: ObjectIdentifier) {
-        lock.lock()
-        connections.removeValue(forKey: id)
-        lock.unlock()
+        for gate in connections.beginShutdown(listener) { await gate.closeAndWait() }
     }
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        let principal = AgentPrincipal(userID: connection.effectiveUserIdentifier, sessionID: "audit-session:\(connection.auditSessionIdentifier)")
+        let binding = ConnectionBinding(connection)
+        let actor = ConfigurationActor(
+            userID: binding.userID, isAdministrator: writers.includes(binding.userID), origin: classifier.origin(ofProcess: connection.processIdentifier))
         let endpoint = AgentEndpoint(
-            coordinator: coordinator, principal: principal, history: history, configuration: configuration, traffic: traffic, writers: writers,
-            subscriptions: subscriptions, changes: changes, dns: dns, origin: classifier.origin(ofProcess: connection.processIdentifier), connection: connection
-        )
-        let id = ObjectIdentifier(connection)
-        lock.lock()
-        guard !stopping else {
-            lock.unlock()
-            return false
-        }
-        connections[id] = (connection, endpoint.operations)
-        connection.setCodeSigningRequirement(pin.requirement)
-        connection.exportedInterface = NSXPCInterface(with: AgentRPC.self)
-        connection.exportedObject = endpoint
-        connection.remoteObjectInterface = NSXPCInterface(with: AgentChangeReceiver.self)
-        connection.invalidationHandler = { [weak self] in
-            endpoint.unsubscribeAll()
-            Task {
-                await endpoint.operations.closeAndWait()
-                self?.remove(id)
-            }
-        }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.resume()
-        lock.unlock()
-        return true
+            coordinator: coordinator, binding: binding, actor: actor, history: history, configuration: configuration, traffic: traffic,
+            subscriptions: subscriptions, changes: changes, dns: dns, connection: connection)
+        let gate = endpoint.operations
+        return connections.accept(connection, exported: endpoint, entry: gate, invalidated: { endpoint.unsubscribeAll() }, ended: { await gate.closeAndWait() })
     }
 }

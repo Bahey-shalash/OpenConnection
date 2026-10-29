@@ -2,6 +2,7 @@ import Clocks
 import CryptoKit
 import FileSystemPort
 import Foundation
+import GroupMembershipPort
 import HTTPTransport
 
 /// A contract the adapter and its fake must both meet. Each suite throws the first broken clause; a test calls it once with
@@ -180,5 +181,15 @@ public enum HTTPTransportContract {
         try require(
             download.byteCount == 1_000 && written.count == 1_000 && download.sha256 == digest,
             "download streams the body to the file with its size and SHA-256")
+    }
+}
+
+public enum GroupMembershipContract {
+    /// The accounts every macOS has: root (0) is in `admin`, `nobody` (4294967294) is not, and an unknown group answers nil.
+    /// Seed a fake with `FixedGroupMembership.admins([0])` to meet it.
+    public static func verify(_ membership: some GroupMembership) throws {
+        try require(membership.isMember(userID: 0, ofGroup: "admin") == true, "root is a member of admin")
+        try require(membership.isMember(userID: 4_294_967_294, ofGroup: "admin") == false, "nobody is not a member of admin")
+        try require(membership.isMember(userID: 0, ofGroup: "openconnection-no-such-group") == nil, "an unknown group answers nil")
     }
 }

@@ -61,11 +61,13 @@ final class TestClock: Sendable {
 }
 
 extension HostEnvironment {
-    /// The four ports of a host under test: `clock`, the real file system (the tests work in real folders), `network`'s scripted
-    /// transport and the live code-signing adapter (the tests admit their own process over real XPC). Every other seam is left to
-    /// the host, as in production, unless a test sets it.
-    static func testing(clock: TestClock = TestClock(), network: StubNetwork = StubNetwork()) -> HostEnvironment {
-        HostEnvironment(clock: clock.manual, fileSystem: LiveFileSystem(), transport: network.transport, codeSigning: SecurityCodeSigning.shared)
+    /// The five ports of a host under test: `clock`, the real file system (the tests work in real folders), `network`'s scripted
+    /// transport, the live code-signing adapter (the tests admit their own process over real XPC) and an `admin` group of `admins`
+    /// (the test's own user unless a test says otherwise). Every other seam is left to the host, as in production, unless a test sets it.
+    static func testing(clock: TestClock = TestClock(), network: StubNetwork = StubNetwork(), admins: Set<UInt32> = [geteuid()]) -> HostEnvironment {
+        HostEnvironment(
+            clock: clock.manual, fileSystem: LiveFileSystem(), transport: network.transport, codeSigning: SecurityCodeSigning.shared,
+            groupMembership: FixedGroupMembership.admins(admins))
     }
 }
 
@@ -138,15 +140,15 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         var network: StubNetwork
         var keys: KeychainKeyProvider
     }
-    private func fixture(rules: [Rule] = []) async throws -> Fixture {
+    private func fixture(rules: [Rule] = [], writers: [UInt32]? = nil, admins: Set<UInt32> = [geteuid()]) async throws -> Fixture {
         let folder = try folder()
-        let opts = settings(folder)
+        let opts = settings(folder, writers: writers)
         let provider = try keys(opts)
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: provider)
         _ = try await store.save(Configuration(policy: Policy(rules: rules)), keyIdentifier: opts.keyIdentifier, expectedRevision: nil)
         let clock = TestClock()
         let network = StubNetwork()
-        var environment = HostEnvironment.testing(clock: clock, network: network)
+        var environment = HostEnvironment.testing(clock: clock, network: network, admins: admins)
         environment.networkSource = FakePathSource()
         environment.wifiNames = NoWiFiNames()
         environment.generationCounter = InMemoryGenerationCounter()
@@ -197,7 +199,8 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(f.network.requestCount, 1)
         // The person disables one entry. A later update with unchanged validators leaves everything alone (304).
         let disabledID = try XCTUnwrap(snapshot.configuration.policy.rules.first { $0.groupID == "ads-group" }?.id)
-        _ = try await f.runtime.configuration.apply(ConfigurationChange(expectedRevision: 2, operations: [.setRuleEnabled(id: disabledID, enabled: false)]))
+        _ = try await f.runtime.configuration.apply(
+            ConfigurationChange(expectedRevision: 2, operations: [.setRuleEnabled(id: disabledID, enabled: false)]), as: .internal)
         f.network.reset { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "If-None-Match"), "\"v1\"")
             return .init(status: 304)
@@ -308,31 +311,46 @@ final class HostIntegrationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(f.clock.manual.sleeperCount, 0)
     }
 
+    /// Owner decision 2 through the host: with no `configurationWriterUserIDs` the members of `admin` are the writers; a list names
+    /// them instead, whatever the group says.
     func testConfigurationOverRealXPCThroughTheHostAndWriterList() async throws {
-        let f = try await fixture()
-        defer { try? FileManager.default.removeItem(at: f.folder) }
-        let listeners = try overrideListeners()
-        try await f.runtime.start(listeners: listeners)
-        let connection = NSXPCConnection(listenerEndpoint: listeners.agent.endpoint)
-        connection.setCodeSigningRequirement(listeners.agentPin.requirement)
-        connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self)
-        connection.resume()
-        defer { connection.invalidate() }
-        let body = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
-        let reply: Data = try await withCheckedThrowingContinuation { continuation in
-            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ continuation.resume(throwing: $0) }) as? AgentRPC else {
-                return continuation.resume(throwing: ServiceReplyError.unavailable)
+        let me = geteuid()
+        let cases: [(writers: [UInt32]?, admins: Set<UInt32>, allowed: Bool)] = [
+            (nil, [me], true), (nil, [me &+ 1], false), ([me], [], true), ([me &+ 1], [me], false)
+        ]
+        for (writers, admins, allowed) in cases {
+            let f = try await fixture(writers: writers, admins: admins)
+            defer { try? FileManager.default.removeItem(at: f.folder) }
+            let listeners = try overrideListeners()
+            try await f.runtime.start(listeners: listeners)
+            let connection = NSXPCConnection(listenerEndpoint: listeners.agent.endpoint)
+            connection.setCodeSigningRequirement(listeners.agentPin.requirement)
+            connection.remoteObjectInterface = NSXPCInterface(with: AgentRPC.self)
+            connection.resume()
+            defer { connection.invalidate() }
+            let body = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
+            let reply: Result<Data, ServiceReplyError> = try await withCheckedThrowingContinuation { continuation in
+                guard let proxy = connection.remoteObjectProxyWithErrorHandler({ continuation.resume(throwing: $0) }) as? AgentRPC else {
+                    return continuation.resume(throwing: ServiceReplyError.unavailable)
+                }
+                proxy.updateConfiguration(payload: body) { data, error in
+                    continuation.resume(returning: data.map { .success($0) } ?? .failure(ServiceReplyError(wire: error ?? "none")))
+                }
             }
-            proxy.updateConfiguration(payload: body) { data, error in
-                if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: ServiceReplyError(wire: error ?? "none")) }
+            let label = "writers \(String(describing: writers)), admins \(admins)"
+            if allowed {
+                let result = try WireCoding.decoder.decode(ConfigurationChangeResult.self, from: try reply.get())
+                XCTAssertEqual(result.revision, 2, label)
+                XCTAssertEqual(result.effectiveMode, .silentDeny, label)
+            } else if case .failure(let refusal) = reply {
+                XCTAssertEqual(refusal, .unauthorized, label)
+            } else {
+                XCTFail("a write that should be refused was applied: \(label)")
             }
+            let status = await f.runtime.status()
+            XCTAssertEqual(status.configurationRevision, allowed ? 2 : 1, label)
+            try await f.runtime.stop()
         }
-        let result = try WireCoding.decoder.decode(ConfigurationChangeResult.self, from: reply)
-        XCTAssertEqual(result.revision, 2)
-        XCTAssertEqual(result.effectiveMode, .silentDeny)
-        let status = await f.runtime.status()
-        XCTAssertEqual(status.configurationRevision, 2)
-        try await f.runtime.stop()
     }
 
     func testOptionalSettingsKeepOldFilesWorkingAndValidate() throws {

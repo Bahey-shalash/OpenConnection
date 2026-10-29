@@ -8,8 +8,8 @@ import PolicyCore
 /// Privacy" and "Advanced") and `private research notes` (Settings > Security, `LSUserDefaults`):
 ///
 /// - `allowGlobalRuleEditing` (vendor `allowGlobalEditing`): rules that apply to everyone ("Anyone"/"System" owner) can
-///   only be edited with administrator authority unless this is on. Here: an administrator is a user the host listed in
-///   `configurationWriterUserIDs`; without that list every pinned user counts as one.
+///   only be edited with administrator authority unless this is on. Here: an administrator is a configuration writer, a user the
+///   host listed in `configurationWriterUserIDs` or, without that list, a member of the macOS `admin` group (`ServiceAuthorization`).
 /// - `allowTerminalAccess` (vendor `allowCommandLineAccess`, "Allow access via Terminal"): the command line client may
 ///   only change things when this is on. Here: a client that runs under a terminal emulator is refused configuration
 ///   writes unless it is on.
@@ -27,6 +27,9 @@ import PolicyCore
 /// - `blockAllTraffic` (LuLu's block mode / a kill switch, `settings.general.blockAllTraffic`, default off): every flow is denied without a prompt,
 ///   rules notwithstanding, except loopback, the product's own processes and the DNS proxy's upstream traffic (`BlockAllExemptions`).
 ///   Takes effect when the setting is saved; nothing is stored as a rule.
+/// - `filterFailMode` (clone only, `settings.general.filterFailMode`, default `allow`, owner decision 1): what the filter does with a
+///   flow that ends without a policy decision (`FilterFailMode`). The filter fetches it (`ProviderRPC.filterAvailability`) and keeps the
+///   last value it learned, because the cases it governs include a service that can no longer answer.
 /// - `additionalLocalRanges` (vendor `additionalLocalnetAddresses`): extra addresses, ranges or CIDR blocks that count
 ///   as the local network, on top of RFC 1918 and the other built-in ranges.
 ///
@@ -53,6 +56,8 @@ public struct ServiceSettings: Equatable, Sendable {
     public var allowApplePrograms = true
     /// See `blockAllTraffic` above. Off by default.
     public var blockAllTraffic = false
+    /// See `filterFailMode` above. `allow` by default.
+    public var filterFailMode = FilterFailMode.allow
     public init() {}
 
     public init(json: Data) {
@@ -77,11 +82,36 @@ public struct ServiceSettings: Equatable, Sendable {
         let general = inner?["general"] as? [String: Any]
         allowApplePrograms = flag(general, "allowApplePrograms", "allowApplePrograms", true)
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
+        filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
         dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty || $0.utf8.count > 65_536 ? nil : Data($0.utf8) }
         additionalLocalRanges = ((monitor?["additionalLocalRanges"] ?? root["additionalLocalnetAddresses"]) as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
+}
+
+/// What the filter does with a flow that ends without a policy decision: no service, a service that failed or stayed silent, a reply
+/// it cannot use, a flow it cannot describe, or a full table (owner decision 1, 29 October 2026). The filter's `FailMode` maps each
+/// situation to allow or deny from this value; a value this build does not know, and a filter that never learned one, mean `allow`.
+public enum FilterFailMode: WireVocabulary {
+    /// Every such flow is allowed: the behaviour before the setting, chosen after a live outage on 27 October 2026, when failing
+    /// closed blocked every connection on the machine while the service was down.
+    case allow
+    /// Only overload is denied: a flow that meets a full table (256 flows already waiting for a decision, or 10,000 tracked), so a
+    /// process cannot open its way past the filter. Everything else is allowed.
+    case denyOnOverload
+    /// Every such flow the filter can deny is denied, including all traffic while the service is down.
+    case denyAll
+    case unknown(String)
+    public static let known: [FilterFailMode] = [.allow, .denyOnOverload, .denyAll]
+    public var rawValue: String {
+        switch self {
+        case .allow: "allow"
+        case .denyOnOverload: "denyOnOverload"
+        case .denyAll: "denyAll"
+        case .unknown(let text): text
+        }
+    }
 }
 
 /// What network discovery does on a network no profile matches (`settings.profiles.unknownNetwork`).

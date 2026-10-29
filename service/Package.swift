@@ -12,7 +12,7 @@ let package = Package(
                 .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "ConnectionHistory", package: "monitor"),
                 .product(name: "TrafficStats", package: "monitor"), .product(name: "Clocks", package: "ports"),
-                .product(name: "FileSystemPort", package: "ports")
+                .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports")
             ]),
         .testTarget(
             name: "PolicyServiceTests",
@@ -21,6 +21,7 @@ let package = Package(
                 .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
                 .product(name: "ProcessIdentityTestSupport", package: "identity"), .product(name: "ConnectionHistory", package: "monitor"),
                 .product(name: "TrafficStats", package: "monitor"), .product(name: "Clocks", package: "ports"),
-                .product(name: "FileSystemPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports"),
+                .product(name: "PortsTestSupport", package: "ports")
             ])
     ])

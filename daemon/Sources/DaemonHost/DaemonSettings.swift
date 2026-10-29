@@ -26,7 +26,9 @@ public struct DaemonSettings: Codable, Sendable {
     public let subscriptionsPath: String?
     /// false turns the subscription scheduler off. Default true.
     public let subscriptionsEnabled: Bool?
-    /// User IDs allowed to change the configuration, settings and rules from the agent. nil = any pinned agent connection.
+    /// User IDs allowed to change the configuration, settings and rules for everyone from the agent (the configuration writers).
+    /// nil, the default and what the shipped template leaves out, makes the members of the macOS `admin` group the writers
+    /// (owner decision 2); other pinned users may read and answer their own alerts. An empty list makes nobody a writer.
     public let configurationWriterUserIDs: [UInt32]?
     /// How often prompt deadlines are checked without any RPC. 1...60, default 1.
     public let expiryIntervalSeconds: UInt32?

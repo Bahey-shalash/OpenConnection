@@ -1,0 +1,131 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// The one place a flow's verdict is assembled (SRP-SVC-02). A new admission and every re-decision of a waiting flow (the switches
+/// saved, the policy replaced, an application change resolved) run the same stages in the same order: Block All Traffic, own
+/// traffic, Apple programs, then the engine's answer, with the pending-prompt limit at admission only. The end of a prompt (an
+/// answer, the deadline, a replaced policy, the service stopping, a cancel) is built here too. The coordinator's paths differ only
+/// in what they do with the result: record it, finish a prompt, or keep the prompt waiting.
+struct ConnectionVerdictPipeline: Sendable {
+    /// What brings the flow to the pipeline. It decides whether the pending limit applies and the text in front of an engine reason.
+    enum Occasion: Sendable, Equatable {
+        /// A new flow. `pendingFull` when the coordinator already holds its maximum of waiting prompts.
+        case admission(pendingFull: Bool)
+        /// The saved switches changed. The engine's answer is the prompt's stored evidence.
+        case controlsChanged
+        /// The policy was replaced and waiting flows are evaluated again (`PendingPolicyChange.reevaluate`).
+        case policyChanged
+        /// The identity guard accepted a modification or disabled the check, so the flow is evaluated with its new requirement state.
+        case identityResolved
+
+        /// Put in front of the engine's reason when the engine decides a flow that was waiting.
+        var reasonPrefix: String {
+            switch self {
+            case .admission, .controlsChanged: ""
+            case .policyChanged: "Policy changed: "
+            case .identityResolved: "Application change resolved: "
+            }
+        }
+    }
+    /// The stage that decided.
+    enum Stage: Sendable, Equatable { case blockAll, ownTraffic, applePrograms, pendingLimit, policy }
+    enum Verdict: Sendable {
+        case decided(ServiceDecision, by: Stage)
+        /// No stage decided: the flow asks (or keeps asking) with this evidence.
+        case ask(Decision)
+    }
+    /// How a waiting prompt ends without a new evaluation.
+    enum PromptEnd: Sendable, Equatable {
+        /// The person answered. `ruleID` is the rule the answer stored, nil for an answer without one (the prompt's rule stays).
+        case answered(Action, ruleID: String?)
+        case expired
+        /// The policy was replaced with `PendingPolicyChange.deny`.
+        case policyReplaced
+        case serviceStopped
+        /// The process ended and the person cancelled the prompt: no verdict was chosen.
+        case cancelled
+    }
+
+    let controls: TrafficControls
+    let exemptions: BlockAllExemptions
+    let appleVerifier: any ApplePlatformVerifying
+
+    /// The verdict for `flow`. `policy` gives the engine's answer and is called only when Block All does not decide, so a blocked
+    /// flow consults no rule.
+    func verdict(for flow: Flow, identityChange: IdentityChange?, occasion: Occasion, policy: () -> Decision) -> Verdict {
+        if controls.blockAllTraffic, !exemptions.exempts(flow) {
+            return .decided(
+                ServiceDecision(flowID: flow.id, action: .deny, ruleID: nil, reason: TrafficControls.blockedReason, hideFromMonitor: false), by: .blockAll)
+        }
+        let decision = policy()
+        if let allowed = ownAllowance(decision, flow: flow, identityChange: identityChange) { return .decided(allowed, by: .ownTraffic) }
+        if let allowed = appleAllowance(decision, flow: flow, identityChange: identityChange) { return .decided(allowed, by: .applePrograms) }
+        guard decision.action == .ask else {
+            let decided = ServiceDecision(
+                flowID: flow.id, action: decision.action, ruleID: decision.ruleID, reason: occasion.reasonPrefix + decision.reason,
+                hideFromMonitor: decision.hideFromMonitor, policyEvidence: decision)
+            return .decided(decided, by: .policy)
+        }
+        // Overload has an explicit denied result; it does not silently become an allow.
+        if case .admission(pendingFull: true) = occasion {
+            let denied = ServiceDecision(
+                flowID: flow.id, action: .deny, ruleID: decision.ruleID, reason: "Pending prompt limit reached", hideFromMonitor: decision.hideFromMonitor,
+                policyEvidence: decision)
+            return .decided(denied, by: .pendingLimit)
+        }
+        return .ask(decision)
+    }
+
+    /// The final decision of a waiting prompt that ends without a new evaluation. The prompt's rule, monitor flag and evidence stay,
+    /// except that an answer which stored a rule names that rule.
+    func ending(_ prompt: Prompt, _ end: PromptEnd) -> ServiceDecision {
+        let action: Action
+        let reason: String
+        var ruleID = prompt.ruleID
+        switch end {
+        case .answered(let answer, let stored):
+            action = answer
+            reason = stored == nil ? "Authenticated user response" : "Authenticated user response with new rule"
+            if let stored { ruleID = stored }
+        case .expired: (action, reason) = (.deny, "Prompt deadline expired")
+        case .policyReplaced: (action, reason) = (.deny, "Policy changed while awaiting response")
+        case .serviceStopped: (action, reason) = (.deny, "Policy service stopped")
+        case .cancelled:
+            (action, reason) = (.deny, "Cancelled: the process ended")
+            ruleID = nil
+        }
+        return ServiceDecision(
+            flowID: prompt.flow.id, action: action, ruleID: ruleID, reason: reason, hideFromMonitor: prompt.hideFromMonitor,
+            policyEvidence: prompt.policyEvidence)
+    }
+
+    /// OpenConnection's own connections that no rule covers (its location lookup, map tiles fetched by the app, list
+    /// downloads, the DNS proxy's resolvers) are allowed whatever the mode, as the reference treats its own processes. A rule
+    /// written for them still wins, and the processes are recognised only by validated signature facts (`BlockAllExemptions`).
+    /// Like the Apple overlay, it steps aside for an application change: an identity change or an unsatisfied stored requirement.
+    private func ownAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
+        guard decision.noRuleMatched == true, decision.action != .allow, Self.identityUnchanged(decision, flow: flow, identityChange: identityChange),
+            ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy(exemptions.exempts)
+        else { return nil }
+        return ServiceDecision(
+            flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.ownTrafficReason, hideFromMonitor: decision.hideFromMonitor,
+            policyEvidence: decision)
+    }
+    /// The allow for a flow that no rule matched when "allow Apple programs" is on and the process (and helper) is Apple's. Rules, blocklists, an
+    /// identity change and an unsatisfied stored requirement all keep their outcome: the engine says no rule matched only when none did.
+    private func appleAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
+        guard controls.allowApplePrograms, decision.noRuleMatched == true, decision.action != .allow,
+            Self.identityUnchanged(decision, flow: flow, identityChange: identityChange)
+        else { return nil }
+        guard ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy({ $0.instanceID.map(appleVerifier.isAppleProgram) ?? false }) else { return nil }
+        return ServiceDecision(
+            flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.appleAllowedReason, hideFromMonitor: decision.hideFromMonitor,
+            policyEvidence: decision)
+    }
+    /// No identity change and no unsatisfied stored requirement, so an overlay may allow the flow.
+    private static func identityUnchanged(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> Bool {
+        identityChange == nil && decision.warnings?.contains(.identityRequirementUnsatisfied) != true
+            && flow.process.storedRequirement != .unsatisfied && flow.helper?.storedRequirement != .unsatisfied
+    }
+}

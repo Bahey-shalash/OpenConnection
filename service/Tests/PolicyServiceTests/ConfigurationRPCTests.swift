@@ -296,7 +296,8 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         let loaded = try XCTUnwrap(storedConfiguration)
         let config = try await ConfigurationService(store: store, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: service)
         let server = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: try .codeDirectoryHash(Data(repeating: 0, count: 20)), coordinator: service, configuration: config)
+            listener: NSXPCListener.anonymous(), pin: try .codeDirectoryHash(Data(repeating: 0, count: 20)), coordinator: service, configuration: config,
+            writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)
@@ -318,7 +319,7 @@ final class ConfigurationRPCTests: XCTestCase, @unchecked Sendable {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []))
-        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
+        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)

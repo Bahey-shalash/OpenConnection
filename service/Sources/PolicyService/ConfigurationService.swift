@@ -39,20 +39,6 @@ public enum BootIdentity {
     }
 }
 
-/// Who is asking for a change, as far as the service can tell from the kernel-checked connection. nil in the
-/// service's own calls (schedulers, tests) means "internal": no authorization checks.
-public struct ConfigurationActor: Sendable {
-    public let userID: UInt32
-    /// In `configurationWriterUserIDs`, or any pinned user when the host set no list.
-    public let isAdministrator: Bool
-    public let origin: ClientOrigin
-    public init(userID: UInt32, isAdministrator: Bool, origin: ClientOrigin = .direct) {
-        self.userID = userID
-        self.isAdministrator = isAdministrator
-        self.origin = origin
-    }
-}
-
 /// Owns the live configuration: the saved rules, groups, profiles and mode (through `EncryptedConfigurationStore`),
 /// the opaque app settings (through `EncryptedSettingsStore`) and the active profile. Every change is validated
 /// with `PolicyEngine`, saved, and only then given to the `PolicyCoordinator`. Changes are serialized; a caller's
@@ -186,62 +172,28 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     // MARK: authorization
 
-    private func mayEditGlobal(_ actor: ConfigurationActor) -> Bool { actor.isAdministrator || serviceSettings.allowGlobalRuleEditing }
-
-    /// Terminal and GUI-scripting origins need their setting. Applies to every write, whoever the user is.
-    private func authorizeOrigin(_ actor: ConfigurationActor) throws {
-        switch actor.origin {
-        case .direct: return
-        case .terminal: guard serviceSettings.allowTerminalAccess else { throw ServiceError.unauthorized }
-        case .guiScripting: guard serviceSettings.allowGUIScripting else { throw ServiceError.unauthorized }
-        }
-    }
-    /// A rule is the user's own, or global (applies to everyone). Own rules never need more than the pinned connection;
-    /// global rules need an administrator unless "Allow Global Rule Editing" is on. Rules of another user, and rules
-    /// that belong to a (shared) group, are the administrator's.
-    private func mayEdit(_ rule: Rule, _ actor: ConfigurationActor) -> Bool {
-        if actor.isAdministrator { return true }
-        if let owner = rule.userID { return owner == actor.userID && rule.groupID == nil }
-        return serviceSettings.allowGlobalRuleEditing
-    }
-    private func authorize(_ operations: [ConfigurationOperation], as actor: ConfigurationActor?) throws {
-        guard let actor else { return }
-        try authorizeOrigin(actor)
-        guard !actor.isAdministrator else { return }
-        for operation in operations {
-            let allowed: Bool
-            switch operation {
-            case .upsertRule(let rule):
-                allowed = mayEdit(rule, actor) && (configuration.policy.rules.first { $0.id == rule.id }.map { mayEdit($0, actor) } ?? true)
-            case .deleteRule(let id), .setRuleEnabled(let id, _):
-                allowed = configuration.policy.rules.first { $0.id == id }.map { mayEdit($0, actor) } ?? true
-            case .upsertGroup, .deleteGroup, .replaceConfiguration: allowed = mayEditGlobal(actor)
-            case .upsertProfile, .deleteProfile, .setOperationMode: allowed = false
-            case .setActiveProfile: allowed = serviceSettings.allowProfileSwitching
-            }
-            guard allowed else { throw ServiceError.unauthorized }
-        }
-    }
-    /// Origin check alone (terminal and GUI scripting settings), for administrator-only calls that store nothing.
-    public func authorizeSubscriptionWriteOrigin(as actor: ConfigurationActor?) throws { if let actor { try authorizeOrigin(actor) } }
-    /// Subscriptions are global rule groups.
-    public func authorizeSubscriptionWrite(as actor: ConfigurationActor?) throws {
-        guard let actor else { return }
-        try authorizeOrigin(actor)
-        guard mayEditGlobal(actor) else { throw ServiceError.unauthorized }
-    }
+    /// The authorization table answered against the settings in force now (`RequestAuthorizer`).
+    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: serviceSettings) }
+    /// For the endpoint's own operations (log levels, other users' rows); the service's methods check their own.
+    public func authorize(_ operation: AgentOperation, as actor: ConfigurationActor) throws { try authorizer.authorize(operation, as: actor) }
+    public func mayShowOtherUsers(as actor: ConfigurationActor) -> Bool { authorizer.mayShowOtherUsers(actor) }
+    /// Subscriptions are global rule groups: a writer or "Allow Global Rule Editing", and the origin gate.
+    public func authorizeSubscriptionWrite(as actor: ConfigurationActor) throws { try authorize(.addSubscription, as: actor) }
+    /// Log-level calls: a writer and the origin gate.
+    public func authorizeSubscriptionWriteOrigin(as actor: ConfigurationActor) throws { try authorize(.setLogCategory, as: actor) }
 
     // MARK: configuration changes
 
     @discardableResult
-    public func apply(_ change: ConfigurationChange, as actor: ConfigurationActor? = nil) async throws -> ConfigurationChangeResult {
+    public func apply(_ change: ConfigurationChange, as actor: ConfigurationActor) async throws -> ConfigurationChangeResult {
         await acquire()
         defer { release() }
         guard change.expectedRevision == revision else { throw ServiceError.revisionConflict(current: revision) }
         guard !change.operations.isEmpty, change.operations.count <= ConfigurationWire.maximumOperations else {
             throw ServiceError.invalidConfiguration("1 to \(ConfigurationWire.maximumOperations) operations required")
         }
-        try authorize(change.operations, as: actor)
+        let saved = configuration.policy.rules
+        try authorizer.authorize(change.operations, existing: { id in saved.first { $0.id == id } }, as: actor)
         var candidate = configuration
         var active = activeProfileID
         var persist = false
@@ -306,14 +258,11 @@ public actor ConfigurationService: ActiveProfileProviding {
     // MARK: settings
 
     @discardableResult
-    public func updateSettings(_ change: SettingsChange, as actor: ConfigurationActor? = nil) async throws -> UInt64 {
+    public func updateSettings(_ change: SettingsChange, as actor: ConfigurationActor) async throws -> UInt64 {
         await acquire()
         defer { release() }
         guard let settingsStore else { throw ServiceReplyError.unavailable }
-        if let actor {
-            try authorizeOrigin(actor)
-            guard actor.isAdministrator else { throw ServiceError.unauthorized }
-        }
+        try authorizer.authorize(.updateSettings, as: actor)
         guard change.expectedRevision == settingsRevision else { throw ServiceError.revisionConflict(current: settingsRevision) }
         guard change.data.count <= ConfigurationWire.maximumSettingsBytes,
             (try? JSONSerialization.jsonObject(with: change.data)) is [String: Any]
@@ -353,13 +302,10 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// Switches the active profile and keeps it across restarts. nil clears it. A person's choice: the next network
     /// change may switch again when automatic switching is on.
     @discardableResult
-    public func setActiveProfile(_ id: String?, as actor: ConfigurationActor? = nil) async throws -> ActiveProfileState {
+    public func setActiveProfile(_ id: String?, as actor: ConfigurationActor) async throws -> ActiveProfileState {
         await acquire()
         defer { release() }
-        if let actor {
-            try authorizeOrigin(actor)
-            guard actor.isAdministrator || serviceSettings.allowProfileSwitching else { throw ServiceError.unauthorized }
-        }
+        try authorizer.authorize(.setActiveProfile, as: actor)
         if let id, !configuration.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
         if id != activeProfileID {
             let effective = try project(configuration, id)
@@ -452,35 +398,31 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// Answers a prompt, optionally storing the rule that came with the answer. The user's answer for this flow is
     /// final even when the rule cannot be saved (`ruleError`). An invalid rule rejects the whole reply and the
     /// prompt stays pending, so the person can correct it.
-    public func respond(_ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor? = nil) async throws -> PromptReplyResult {
+    public func respond(_ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws -> PromptReplyResult {
         guard reply.action != .ask else { throw ServiceError.invalidResponse }
         guard var rule = reply.rule else {
+            // A bare answer is the prompt owner's (the coordinator checks the owner) and passes no origin gate (invariants.md F32).
+            try authorizer.authorizeReply(rule: nil, as: actor)
             let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal)
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil)
         }
         await acquire()
         defer { release() }
-        if let actor {
-            try authorizeOrigin(actor)
-            if rule.lifetime?.kind != .once { guard mayEdit(rule, actor) else { throw ServiceError.unauthorized } }
-        }
+        try authorizer.authorizeReply(rule: rule, as: actor)
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
         guard rule.action == reply.action else { throw ServiceError.invalidConfiguration("Rule action must match the reply") }
         if rule.id.isEmpty { rule.id = "prompt-\(UUID().uuidString.lowercased())" }
         var storeIt = true
         if let lifetime = rule.lifetime {
-            let expected: String?
-            switch lifetime.kind {
-            case .forever, .untilDate: expected = lifetime.token
-            case .once:
-                storeIt = false
-                expected = lifetime.token
-            case .untilProcessExit: expected = prompt.flow.process.instanceID
-            case .untilLogout, .untilLogin: expected = prompt.flow.loginSessionID
-            case .untilRestart: expected = prompt.flow.bootID
-            }
-            if [.untilProcessExit, .untilLogout, .untilLogin, .untilRestart].contains(lifetime.kind) {
+            if lifetime.kind == .once { storeIt = false }
+            if let binding = lifetime.kind.tokenBinding {
                 // The token comes from the service's own view of the prompted flow, never from the caller.
+                let expected: String? =
+                    switch binding {
+                    case .processInstance: prompt.flow.process.instanceID
+                    case .loginSession: prompt.flow.loginSessionID
+                    case .boot: prompt.flow.bootID
+                    }
                 guard let expected, lifetime.token == nil || lifetime.token == expected else {
                     throw ServiceError.invalidConfiguration("Lifetime token does not belong to this connection")
                 }
@@ -527,17 +469,17 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// The alert's code-signature issue sub-panel (private research notes section 4.4). The prompt must carry an application
     /// change. Accepting a modification or disabling the check changes machine-wide trust data, so it needs an administrator (or
     /// "Allow Global Rule Editing"); denying only adds a deny rule and follows the ordinary rule authorization.
-    public func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal, as actor: ConfigurationActor? = nil) async throws
+    public func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws
         -> IdentityChangeResult
     {
         guard let guardian = coordinator.identityGuard else { throw ServiceReplyError.unavailable }
-        if let actor { try authorizeOrigin(actor) }
+        try authorizer.authorize(.resolveIdentityChange, as: actor)
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
         guard let change = prompt.identityChange else { throw ServiceError.invalidConfiguration("The prompt has no application change") }
         let flowID = prompt.flow.id
         switch reply.action {
         case .acceptModification, .disableIdentityCheck:
-            if let actor { guard mayEditGlobal(actor) else { throw ServiceError.unauthorized } }
+            try authorizer.authorizeIdentityChange(reply.action, as: actor)
             var records: [CodeRequirementRecord] = []
             var removed: [String] = []
             do {
@@ -565,7 +507,7 @@ public actor ConfigurationService: ActiveProfileProviding {
             rule.notes = "Deny Any Connection after an application change"
             let pattern = IdentityPattern(path: subject.path)
             if subject.role == .process { rule.process = pattern } else { rule.helper = pattern }
-            if let actor, !actor.isAdministrator { rule.userID = actor.userID }
+            if actor.standing == .user { rule.userID = actor.userID }
             let answered = try await respond(
                 PromptReply(token: reply.token, action: .deny, rule: rule, rememberIdentity: false), principal: principal, as: actor)
             return IdentityChangeResult(
@@ -575,12 +517,9 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
 
     /// Removes a stored requirement without a prompt (the identity check of that executable is off from now on).
-    public func removeCodeRequirement(key: String, as actor: ConfigurationActor? = nil) async throws -> [CodeRequirementRecord] {
+    public func removeCodeRequirement(key: String, as actor: ConfigurationActor) async throws -> [CodeRequirementRecord] {
         guard let guardian = coordinator.identityGuard else { throw ServiceReplyError.unavailable }
-        if let actor {
-            try authorizeOrigin(actor)
-            guard mayEditGlobal(actor) else { throw ServiceError.unauthorized }
-        }
+        try authorizer.authorize(.removeCodeRequirement, as: actor)
         do { guard try await guardian.store.remove(key: key) else { throw ServiceError.invalidConfiguration("Unknown code requirement") } } catch let error
             as CodeRequirementStoreError
         { throw error == .storageFailure ? ServiceError.storageFailure : ServiceError.invalidConfiguration("Code requirement rejected") }
@@ -600,13 +539,10 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// host's key provider must already know (nothing is created here). Administrator only, and `expectedRevision` must be the
     /// current configuration revision. Each file is replaced atomically; the old key stays usable until its file is written. If a
     /// later store fails, the ones already rewritten are rewritten back under the old key.
-    public func recrypt(_ request: RecryptRequest, as actor: ConfigurationActor? = nil) async throws -> RecryptResult {
+    public func recrypt(_ request: RecryptRequest, as actor: ConfigurationActor) async throws -> RecryptResult {
         await acquire()
         defer { release() }
-        if let actor {
-            try authorizeOrigin(actor)
-            guard actor.isAdministrator else { throw ServiceError.unauthorized }
-        }
+        try authorizer.authorize(.recryptConfiguration, as: actor)
         guard request.expectedRevision == revision else { throw ServiceError.revisionConflict(current: revision) }
         let new = request.newKeyIdentifier
         let old = keyIdentifier

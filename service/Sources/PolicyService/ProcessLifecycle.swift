@@ -169,19 +169,14 @@ public struct LifecycleBackedLiveness: ProcessLivenessChecking {
 private final class LifecycleEndpoint: NSObject, LifecycleRPC, @unchecked Sendable {
     static let maximumPayloadBytes = 1_048_576
     let tracker: ProcessLifecycleTracker
-    let userID: UInt32
-    let sessionID: Int32
+    let binding: ConnectionBinding
     let onBatch: (@Sendable () -> Void)?
-    init(tracker: ProcessLifecycleTracker, userID: UInt32, sessionID: Int32, onBatch: (@Sendable () -> Void)?) {
+    init(tracker: ProcessLifecycleTracker, binding: ConnectionBinding, onBatch: (@Sendable () -> Void)?) {
         self.tracker = tracker
-        self.userID = userID
-        self.sessionID = sessionID
+        self.binding = binding
         self.onBatch = onBatch
     }
-    private func bound() -> Bool {
-        guard let current = NSXPCConnection.current() else { return false }
-        return current.effectiveUserIdentifier == userID && current.auditSessionIdentifier == sessionID
-    }
+    private func bound() -> Bool { binding.holdsForCurrentMessage() }
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(bound()) }
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
         guard bound(), payload.count <= Self.maximumPayloadBytes, let batch = try? WireCoding.decoder.decode(ProcessLifecycleBatch.self, from: payload),
@@ -199,55 +194,22 @@ private final class LifecycleEndpoint: NSObject, LifecycleRPC, @unchecked Sendab
 /// Separately pinned role for the Endpoint Security extension. Pin it to the extension's own identity, never to the filter's.
 public final class AuthenticatedLifecycleListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     public let listener: NSXPCListener
-    private let pin: PeerCodePin
+    private let connections: PinnedConnections<Void>
     private let tracker: ProcessLifecycleTracker
     private let onBatch: (@Sendable () -> Void)?
-    private let lock = NSLock()
-    private var stopping = false
-    private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
     /// - Parameter onBatch: called after each accepted batch; the daemon uses it to refresh prompt liveness at once.
     public init(listener: NSXPCListener, pin: PeerCodePin, tracker: ProcessLifecycleTracker, onBatch: (@Sendable () -> Void)? = nil) {
         self.listener = listener
-        self.pin = pin
+        self.connections = PinnedConnections(role: .lifecycle, pin: pin)
         self.tracker = tracker
         self.onBatch = onBatch
         super.init()
         listener.delegate = self
     }
-    public func activate() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !stopping else { return }
-        listener.activate()
-    }
-    public func invalidate() {
-        lock.lock()
-        stopping = true
-        let all = Array(connections.values)
-        lock.unlock()
-        listener.invalidate()
-        for connection in all { connection.invalidate() }
-    }
+    public func activate() { connections.activate(listener) }
+    public func invalidate() { _ = connections.beginShutdown(listener) }
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        let id = ObjectIdentifier(connection)
-        lock.lock()
-        guard !stopping else {
-            lock.unlock()
-            return false
-        }
-        connections[id] = connection
-        connection.setCodeSigningRequirement(pin.requirement)
-        connection.exportedInterface = NSXPCInterface(with: LifecycleRPC.self)
-        connection.exportedObject = LifecycleEndpoint(
-            tracker: tracker, userID: connection.effectiveUserIdentifier, sessionID: connection.auditSessionIdentifier, onBatch: onBatch)
-        connection.invalidationHandler = { [weak self] in
-            self?.lock.lock()
-            self?.connections.removeValue(forKey: id)
-            self?.lock.unlock()
-        }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.resume()
-        lock.unlock()
-        return true
+        let endpoint = LifecycleEndpoint(tracker: tracker, binding: ConnectionBinding(connection), onBatch: onBatch)
+        return connections.accept(connection, exported: endpoint, entry: ())
     }
 }

@@ -96,8 +96,9 @@ enum SettingsCommands {
         "restrictions", summary: "Show what this caller may do with the service.",
         options: [OptionSpec("j", "json", help: "Output JSON.")],
         notes: [
-            "Reads are open to the pinned user. Writes are checked by the service against its settings and writer list; this command reports the "
-                + "settings it can read and how this client would be classified, but it never tries a write."
+            "Reads are open to the pinned user. Writes are checked by the service against its settings and writers; this command reports the "
+                + "settings it can read, how this client would be classified and what the service's authorization table says, but it never tries "
+                + "a write."
         ])
     struct Report: Codable {
         var userID: UInt32
@@ -111,12 +112,9 @@ enum SettingsCommands {
         var writesBlockedByOrigin: Bool
         var notes: [String]
     }
-    static func restrictions(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
-        let service = try ctx.service()
-        let snapshot = try await service.settings()
-        let s = snapshot.data.isEmpty ? ServiceSettings() : ServiceSettings(json: snapshot.data)
-        let origin = ctx.env.clientOrigin()
-        let blocked = (origin == .terminal && !s.allowTerminalAccess) || (origin == .guiScripting && !s.allowGUIScripting)
+    /// What the service's authorization table (`ServiceAuthorization`, `AgentOperation.authority`) says for these settings and this
+    /// client, read from the table rather than a copy of its rules (SRP-CLI-05).
+    static func restrictionNotes(_ s: ServiceSettings, origin: ClientOrigin, blocked: Bool) -> [String] {
         var notes: [String] = []
         if blocked {
             notes.append(
@@ -124,12 +122,32 @@ enum SettingsCommands {
                     + "refuses its writes."
             )
         }
+        let globalEditing = AuthorityPermission.globalRuleEditing.isGranted(by: s)
         notes.append(
-            s.allowGlobalRuleEditing
+            globalEditing
                 ? "Standard users may edit global rules, groups, online lists and imports."
-                : "Global rules, groups, online lists and whole-model restores need an administrator (a user in the service's writer list).")
-        notes.append("Mode, profile definitions and settings changes are always administrator-only.")
-        notes.append("Whether this user is in the writer list cannot be queried; a refused write answers 'not authorised'.")
+                : "Global rules, groups, online lists and whole-model restores need an administrator (a configuration writer).")
+        let writerOnly = [
+            (ConfigurationOperation.setOperationMode(.interactive).requirement, "mode"),
+            (ConfigurationOperation.deleteProfile(id: "").requirement, "profile definitions"),
+            (AgentOperation.updateSettings.authority.requirement, "settings changes")
+        ].filter { $0.0 == .writer }.map(\.1)
+        if !writerOnly.isEmpty { notes.append("Always administrator-only: \(writerOnly.joined(separator: ", ")).") }
+        if case .writerOr(let permission) = AgentOperation.setActiveProfile.authority.requirement, !permission.isGranted(by: s) {
+            notes.append("Switching the active profile needs an administrator while profile switching is off.")
+        }
+        notes.append(
+            "Administrators are the users in the daemon settings' configurationWriterUserIDs or, without that list, the members of the "
+                + "'\(ServiceAuthorization.administratorGroup)' group. Whether this user is one cannot be queried; a refused write answers 'not authorised'.")
+        return notes
+    }
+    static func restrictions(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let service = try ctx.service()
+        let snapshot = try await service.settings()
+        let s = snapshot.data.isEmpty ? ServiceSettings() : ServiceSettings(json: snapshot.data)
+        let origin = ctx.env.clientOrigin()
+        let blocked = !ServiceAuthorization.originPermitted(origin, by: s)
+        let notes = restrictionNotes(s, origin: origin, blocked: blocked)
         let report = Report(
             userID: service.principal.userID, session: service.principal.sessionID, clientOrigin: origin.rawValue,
             allowTerminalAccess: s.allowTerminalAccess, allowGUIScripting: s.allowGUIScripting, allowGlobalRuleEditing: s.allowGlobalRuleEditing,

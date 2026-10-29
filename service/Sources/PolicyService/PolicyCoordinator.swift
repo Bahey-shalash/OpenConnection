@@ -40,7 +40,6 @@ public protocol DecisionObserver: Sendable { func decisionMade(_ event: Decision
 public protocol ActiveProfileProviding: Sendable {
     func activeProfileState() async -> ActiveProfileState
 }
-private enum RuleAttribution { case keep, set(String?) }
 /// What happens to prompts that are still waiting when the policy is replaced.
 public enum PendingPolicyChange: Sendable {
     /// Existing behaviour: every waiting prompt is denied.
@@ -147,50 +146,32 @@ public actor PolicyCoordinator {
             return existing.evaluation
         }
         guard records.count < maximumFlows else { throw ServiceError.promptLimit }
-        if let denied = blockAllDecision(for: flow) {
-            // Block everything: no rule is consulted and nothing is stored as a rule.
-            observer?.decisionMade(DecisionEvent(flow: flow, decision: denied, source: .policy, at: now))
-            Log.debug(
-                .policy, "Decision deny (Block All Traffic)", detail: "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")"
-            )
-            records[flow.id] = Record(fingerprint: fingerprint, evaluation: .decided(denied))
-            return .decided(denied)
-        }
-        let decision = engine.evaluate(flow)
         let evaluation: Evaluation
-        if let allowed = overlayAllowance(decision, flow: flow, identityChange: identityChange) {
-            evaluation = .decided(allowed)
-            observer?.decisionMade(DecisionEvent(flow: flow, decision: allowed, source: .policy, at: now))
-            Log.debug(
-                .policy, "Decision allow (Apple program)", detail: "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")")
-        } else if decision.action == .ask {
-            // Overload has an explicit denied result; it does not silently become an allow.
-            if pending.count >= maximumPending {
-                let denied = ServiceDecision(
-                    flowID: flow.id, action: .deny, ruleID: decision.ruleID, reason: "Pending prompt limit reached", hideFromMonitor: decision.hideFromMonitor,
-                    policyEvidence: decision)
-                evaluation = .decided(denied)
-                observer?.decisionMade(DecisionEvent(flow: flow, decision: denied, source: .policy, at: now))
-            } else {
-                let prompt = Prompt(
-                    token: UUID(), flow: flow, principal: principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
-                    policyEvidence: decision, identityChange: identityChange,
-                    ancestry: ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
-                pending[prompt.token] = flow.id
-                deadlines[prompt.token] = now.addingTimeInterval(askDuration)
-                evaluation = .pending(prompt)
-                changes?.publish(.prompts)
-                Log.info(.prompts, "Prompt created", detail: "\(flow.process.path) -> \(flow.remoteAddress)")
-            }
-        } else {
-            let decided = ServiceDecision(
-                flowID: flow.id, action: decision.action, ruleID: decision.ruleID, reason: decision.reason, hideFromMonitor: decision.hideFromMonitor,
-                policyEvidence: decision)
+        let route = "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")"
+        switch verdicts.verdict(
+            for: flow, identityChange: identityChange, occasion: .admission(pendingFull: pending.count >= maximumPending), policy: { engine.evaluate(flow) })
+        {
+        case .decided(let decided, let stage):
             evaluation = .decided(decided)
             observer?.decisionMade(DecisionEvent(flow: flow, decision: decided, source: .policy, at: now))
-            Log.debug(
-                .policy, "Decision \(decision.action.rawValue)",
-                detail: "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-") rule \(decision.ruleID ?? "-")")
+            switch stage {
+            // Block everything: no rule is consulted and nothing is stored as a rule.
+            case .blockAll: Log.debug(.policy, "Decision deny (Block All Traffic)", detail: route)
+            case .ownTraffic: Log.debug(.policy, "Decision allow (own traffic)", detail: route)
+            case .applePrograms: Log.debug(.policy, "Decision allow (Apple program)", detail: route)
+            case .pendingLimit: Log.info(.prompts, "Decision deny (pending prompt limit)", detail: route)
+            case .policy: Log.debug(.policy, "Decision \(decided.action.rawValue)", detail: "\(route) rule \(decided.ruleID ?? "-")")
+            }
+        case .ask(let decision):
+            let prompt = Prompt(
+                token: UUID(), flow: flow, principal: principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
+                policyEvidence: decision, identityChange: identityChange,
+                ancestry: ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
+            pending[prompt.token] = flow.id
+            deadlines[prompt.token] = now.addingTimeInterval(askDuration)
+            evaluation = .pending(prompt)
+            changes?.publish(.prompts)
+            Log.info(.prompts, "Prompt created", detail: "\(flow.process.path) -> \(flow.remoteAddress)")
         }
         records[flow.id] = Record(fingerprint: fingerprint, evaluation: evaluation)
         return evaluation
@@ -229,60 +210,21 @@ public actor PolicyCoordinator {
         controls = new
         guard !stopped else { return }
         let now = clock.now()
+        let pipeline = verdicts
         for token in pending.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
-            guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { continue }
-            if let denied = blockAllDecision(for: prompt.flow) {
-                _ = finish(
-                    token: token, action: .deny, reason: denied.reason, source: .policyChanged, now: now, ruleID: .set(nil),
-                    hideFromMonitor: denied.hideFromMonitor)
-            } else if let evidence = prompt.policyEvidence, let allowed = appleAllowance(evidence, flow: prompt.flow, identityChange: prompt.identityChange) {
-                _ = finish(
-                    token: token, action: .allow, reason: allowed.reason, source: .policyChanged, now: now, ruleID: .set(nil),
-                    hideFromMonitor: allowed.hideFromMonitor, evidence: evidence)
-            }
+            // Every prompt the coordinator raises carries the engine's answer as its evidence.
+            guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation, let evidence = prompt.policyEvidence else { continue }
+            let verdict = pipeline.verdict(for: prompt.flow, identityChange: prompt.identityChange, occasion: .controlsChanged) { evidence }
+            if case .decided(let decided, _) = verdict { _ = finish(token: token, source: .policyChanged, now: now) { _ in decided } }
         }
         Log.notice(
             .policy, "Traffic controls: allow Apple programs \(new.allowApplePrograms ? "on" : "off"), block all traffic \(new.blockAllTraffic ? "on" : "off")")
     }
     public func currentControls() -> TrafficControls { controls }
 
-    /// The deny for a flow while "block everything" is on, nil when it is off or the flow is exempt (`BlockAllExemptions`).
-    private func blockAllDecision(for flow: Flow) -> ServiceDecision? {
-        guard controls.blockAllTraffic, !blockAllExemptions.exempts(flow) else { return nil }
-        return ServiceDecision(flowID: flow.id, action: .deny, ruleID: nil, reason: TrafficControls.blockedReason, hideFromMonitor: false)
-    }
-    /// OpenConnection's own connections that no rule covers (its location lookup, map tiles fetched by the app, list
-    /// downloads, the DNS proxy's resolvers) are allowed whatever the mode, as the reference treats its own processes. A rule
-    /// written for them still wins, and the processes are recognised only by validated signature facts (`BlockAllExemptions`).
-    /// Like the Apple overlay, it steps aside for an application change: an identity change or an unsatisfied stored requirement.
-    private func ownAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
-        guard decision.noRuleMatched == true, decision.action != .allow, Self.identityUnchanged(decision, flow: flow, identityChange: identityChange),
-            ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy(blockAllExemptions.exempts)
-        else { return nil }
-        return ServiceDecision(
-            flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.ownTrafficReason, hideFromMonitor: decision.hideFromMonitor,
-            policyEvidence: decision)
-    }
-    /// The allow for a flow that no rule matched when "allow Apple programs" is on and the process (and helper) is Apple's. Rules, blocklists, an
-    /// identity change and an unsatisfied stored requirement all keep their outcome: the engine says no rule matched only when none did.
-    private func appleAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
-        guard controls.allowApplePrograms, decision.noRuleMatched == true, decision.action != .allow,
-            Self.identityUnchanged(decision, flow: flow, identityChange: identityChange)
-        else { return nil }
-        guard ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy({ $0.instanceID.map(appleVerifier.isAppleProgram) ?? false }) else { return nil }
-        return ServiceDecision(
-            flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.appleAllowedReason, hideFromMonitor: decision.hideFromMonitor,
-            policyEvidence: decision)
-    }
-    /// No identity change and no unsatisfied stored requirement, so an overlay may allow the flow.
-    private static func identityUnchanged(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> Bool {
-        identityChange == nil && decision.warnings?.contains(.identityRequirementUnsatisfied) != true
-            && flow.process.storedRequirement != .unsatisfied && flow.helper?.storedRequirement != .unsatisfied
-    }
-    /// The overlays a new admission applies after Block All, in the same order (own traffic, then Apple programs), so a re-decision
-    /// of a waiting flow gives the verdict a fresh admission gives (BUG-SVC-02).
-    private func overlayAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
-        ownAllowance(decision, flow: flow, identityChange: identityChange) ?? appleAllowance(decision, flow: flow, identityChange: identityChange)
+    /// The verdict pipeline over the switches in force now.
+    private var verdicts: ConnectionVerdictPipeline {
+        ConnectionVerdictPipeline(controls: controls, exemptions: blockAllExemptions, appleVerifier: appleVerifier)
     }
 
     public func outstandingPrompts(for principal: AgentPrincipal, now: Date? = nil) -> [Prompt] {
@@ -360,7 +302,8 @@ public actor PolicyCoordinator {
         return cancel(targets, now: now)
     }
     private func cancel(_ tokens: [UUID], now: Date) -> [UUID] {
-        tokens.filter { finish(token: $0, action: .deny, reason: "Cancelled: the process ended", source: .cancelled, now: now, ruleID: .set(nil)) != nil }
+        let pipeline = verdicts
+        return tokens.filter { finish(token: $0, source: .cancelled, now: now) { pipeline.ending($0, .cancelled) } != nil }
     }
 
     /// The pending prompt behind `token`, if it is still waiting and belongs to `principal`.
@@ -382,11 +325,10 @@ public actor PolicyCoordinator {
         guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
         guard prompt.principal == principal else { throw ServiceError.unauthorized }
         if prompt.identityChange != nil, action == .allow { throw ServiceError.identityChangePending }
-        guard
-            let result = finish(
-                token: token, action: action, reason: ruleID == nil ? "Authenticated user response" : "Authenticated user response with new rule",
-                source: .userResponse, now: now, ruleID: ruleID.map { .set($0) } ?? .keep)
-        else { throw ServiceError.stalePrompt }
+        let pipeline = verdicts
+        guard let result = finish(token: token, source: .userResponse, now: now, { pipeline.ending($0, .answered(action, ruleID: ruleID)) }) else {
+            throw ServiceError.stalePrompt
+        }
         return result
     }
 
@@ -408,39 +350,28 @@ public actor PolicyCoordinator {
         var flow = prompt.flow
         flow.process.storedRequirement = assessment.process
         if flow.helper != nil { flow.helper?.storedRequirement = assessment.helper }
-        let decision = engine.evaluate(flow)
-        if let allowed = overlayAllowance(decision, flow: flow, identityChange: nil) {
-            guard
-                let result = finish(
-                    token: token, action: .allow, reason: allowed.reason, source: .policyChanged, now: now, ruleID: .set(nil),
-                    hideFromMonitor: allowed.hideFromMonitor, evidence: decision)
-            else { throw ServiceError.stalePrompt }
-            records[id]?.fingerprint = try encoder.encode(flow)
-            return .decided(result)
-        }
-        if decision.action != .ask {
-            guard
-                let result = finish(
-                    token: token, action: decision.action, reason: "Application change resolved: " + decision.reason, source: .policyChanged, now: now,
-                    ruleID: .set(decision.ruleID), hideFromMonitor: decision.hideFromMonitor, evidence: decision)
-            else { throw ServiceError.stalePrompt }
+        switch verdicts.verdict(for: flow, identityChange: nil, occasion: .identityResolved, policy: { engine.evaluate(flow) }) {
+        case .decided(let decided, _):
+            guard let result = finish(token: token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
             // The flow now carries the resolved requirement state; a repeated admission by the provider presents that state.
             records[id]?.fingerprint = try encoder.encode(flow)
             return .decided(result)
+        case .ask(let decision):
+            let replaced = Prompt(
+                token: prompt.token, flow: flow, principal: prompt.principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
+                policyEvidence: decision, processEnded: prompt.processEnded, identityChange: nil, ancestry: prompt.ancestry)
+            records[id] = Record(fingerprint: try encoder.encode(flow), evaluation: .pending(replaced))
+            changes?.publish(.prompts)
+            return .pending(replaced)
         }
-        let replaced = Prompt(
-            token: prompt.token, flow: flow, principal: prompt.principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
-            policyEvidence: decision, processEnded: prompt.processEnded, identityChange: nil, ancestry: prompt.ancestry)
-        records[id] = Record(fingerprint: try encoder.encode(flow), evaluation: .pending(replaced))
-        changes?.publish(.prompts)
-        return .pending(replaced)
     }
 
     /// Denies every prompt whose deadline has passed. A platform scheduler (`ServiceTicker`) calls this even when
     /// no RPC arrives; getters and evaluation call it too.
     public func expire(at now: Date) {
         let expired = deadlines.filter { $0.value <= now }.map(\.key)
-        for token in expired { _ = finish(token: token, action: .deny, reason: "Prompt deadline expired", source: .promptExpired, now: now) }
+        let pipeline = verdicts
+        for token in expired { _ = finish(token: token, source: .promptExpired, now: now) { pipeline.ending($0, .expired) } }
     }
     /// Earliest outstanding prompt deadline, for schedulers that sleep until the next expiry.
     public func nextDeadline() -> Date? { deadlines.values.min() }
@@ -469,25 +400,17 @@ public actor PolicyCoordinator {
         guard !stopped else { throw ServiceError.stopped }
         var replacement = try PolicyEngine(policy: policy, options: Self.engineOptions(guarded: identityGuard != nil))
         let now = clock.now()
+        let pipeline = verdicts
         switch behavior {
         case .deny:
-            for token in Array(pending.keys) {
-                _ = finish(token: token, action: .deny, reason: "Policy changed while awaiting response", source: .policyChanged, now: now)
-            }
+            for token in Array(pending.keys) { _ = finish(token: token, source: .policyChanged, now: now) { pipeline.ending($0, .policyReplaced) } }
         case .reevaluate:
             for token in pending.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
                 guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { continue }
-                let decision = replacement.evaluate(prompt.flow)
-                if let allowed = overlayAllowance(decision, flow: prompt.flow, identityChange: prompt.identityChange) {
-                    _ = finish(
-                        token: token, action: .allow, reason: allowed.reason, source: .policyChanged, now: now, ruleID: .set(nil),
-                        hideFromMonitor: allowed.hideFromMonitor, evidence: decision)
-                    continue
+                let verdict = pipeline.verdict(for: prompt.flow, identityChange: prompt.identityChange, occasion: .policyChanged) {
+                    replacement.evaluate(prompt.flow)
                 }
-                guard decision.action != .ask else { continue }
-                _ = finish(
-                    token: token, action: decision.action, reason: "Policy changed: " + decision.reason, source: .policyChanged, now: now,
-                    ruleID: .set(decision.ruleID), hideFromMonitor: decision.hideFromMonitor, evidence: decision)
+                if case .decided(let decided, _) = verdict { _ = finish(token: token, source: .policyChanged, now: now) { _ in decided } }
             }
         }
         // Existing flow verdicts remain historical facts. Only newly admitted flows use new policy.
@@ -499,28 +422,24 @@ public actor PolicyCoordinator {
     public func stop() {
         Log.notice(.policy, "Policy service stopping with \(pending.count) prompt(s) waiting")
         let now = clock.now()
-        for token in Array(pending.keys) { _ = finish(token: token, action: .deny, reason: "Policy service stopped", source: .serviceStopped, now: now) }
+        let pipeline = verdicts
+        for token in Array(pending.keys) { _ = finish(token: token, source: .serviceStopped, now: now) { pipeline.ending($0, .serviceStopped) } }
         stopped = true
     }
 
-    private func finish(
-        token: UUID, action: Action, reason: String, source: DecisionSource, now: Date, ruleID: RuleAttribution = .keep,
-        hideFromMonitor: Bool? = nil, evidence: Decision? = nil
-    ) -> ServiceDecision? {
+    /// Ends a waiting prompt with the decision `decide` builds from it (always through `ConnectionVerdictPipeline`). A decision
+    /// without evidence keeps the prompt's own, so the original ask stays on record.
+    private func finish(token: UUID, source: DecisionSource, now: Date, _ decide: (Prompt) -> ServiceDecision) -> ServiceDecision? {
         guard let id = pending.removeValue(forKey: token), var record = records[id], case .pending(let prompt) = record.evaluation else { return nil }
         deadlines.removeValue(forKey: token)
         endedProcessPrompts.remove(token)
-        let result = ServiceDecision(
-            flowID: id, action: action,
-            ruleID: {
-                if case .set(let value) = ruleID { return value }
-                return prompt.ruleID
-            }(), reason: reason,
-            hideFromMonitor: hideFromMonitor ?? prompt.hideFromMonitor, policyEvidence: evidence ?? prompt.policyEvidence)
+        var result = decide(prompt)
+        if result.policyEvidence == nil { result.policyEvidence = prompt.policyEvidence }
         record.evaluation = .decided(result)
         records[id] = record
         observer?.decisionMade(DecisionEvent(flow: prompt.flow, decision: result, source: source, at: now))
-        Log.info(.prompts, "Prompt finished: \(source.rawValue) \(action.rawValue)", detail: "\(prompt.flow.process.path) -> \(prompt.flow.remoteAddress)")
+        Log.info(
+            .prompts, "Prompt finished: \(source.rawValue) \(result.action.rawValue)", detail: "\(prompt.flow.process.path) -> \(prompt.flow.remoteAddress)")
         changes?.publish(.prompts)
         return result
     }

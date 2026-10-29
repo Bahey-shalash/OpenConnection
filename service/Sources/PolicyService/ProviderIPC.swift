@@ -16,6 +16,7 @@ actor ProviderSession {
     let processResolver: any DNSProcessResolving
     let proxySettings: (@Sendable () async -> Data?)?
     let dnsBlockingEnabled: (@Sendable () async -> Bool)?
+    let failMode: (@Sendable () async -> FilterFailMode)?
     let queryIdentity: any DNSQueryIdentityResolving
     let flowResolver: TrustedFlowResolver
     let owner = UUID()
@@ -49,9 +50,11 @@ actor ProviderSession {
         coordinator: PolicyCoordinator, history: ConnectionHistoryStore?, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
         traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil, dnsTelemetry: DNSTelemetryHub? = nil,
         processResolver: any DNSProcessResolving, proxySettings: (@Sendable () async -> Data?)? = nil,
-        dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil, queryIdentity: any DNSQueryIdentityResolving
+        dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil, failMode: (@Sendable () async -> FilterFailMode)? = nil,
+        queryIdentity: any DNSQueryIdentityResolving
     ) {
         self.flowResolver = flowResolver
+        self.failMode = failMode
         self.coordinator = coordinator
         self.history = history
         self.dns = dns
@@ -92,6 +95,16 @@ actor ProviderSession {
             answers.append(DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID))
         }
         return DNSBlockReply(answers: answers)
+    }
+    /// The filter's report of flows without a decision, kept with the filter verification status, and the fail mode in force. A host
+    /// that wires no setting answers `allow`, the default.
+    func filterAvailability(_ report: FilterAvailabilityReport) async throws -> FilterAvailabilityReply {
+        try beginOperation()
+        defer { endOperation() }
+        guard !closed else { throw ServiceError.stopped }
+        let mode = await failMode?() ?? .allow
+        verifier?.recordAvailability(report, failMode: mode, at: coordinator.currentTime)
+        return FilterAvailabilityReply(failMode: mode)
     }
     func dnsProxySettings() async throws -> Data {
         try beginOperation()
@@ -287,18 +300,14 @@ actor ProviderSession {
 
 private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable {
     let session: ProviderSession
-    let principal: AgentPrincipal
-    init(session: ProviderSession, principal: AgentPrincipal) {
+    let binding: ConnectionBinding
+    init(session: ProviderSession, binding: ConnectionBinding) {
         self.session = session
-        self.principal = principal
+        self.binding = binding
     }
-    private func messageIsBound() -> Bool {
-        guard let current = NSXPCConnection.current() else { return false }
-        return current.effectiveUserIdentifier == principal.userID && "audit-session:\(current.auditSessionIdentifier)" == principal.sessionID
-    }
-    func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(messageIsBound()) }
+    func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(binding.holdsForCurrentMessage()) }
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), payload.count <= 65_536, let value = try? WireCoding.decoder.decode(ProviderReport.self, from: payload) else {
+        guard binding.holdsForCurrentMessage(), payload.count <= 65_536, let value = try? WireCoding.decoder.decode(ProviderReport.self, from: payload) else {
             reply(false)
             return
         }
@@ -310,7 +319,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func evaluate(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound(), payload.count <= 65_536 else {
+        guard binding.holdsForCurrentMessage(), payload.count <= 65_536 else {
             reply(nil, "Invalid provider request")
             return
         }
@@ -327,7 +336,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound(), let id = UUID(uuidString: flowID), id.uuidString == flowID else {
+        guard binding.holdsForCurrentMessage(), let id = UUID(uuidString: flowID), id.uuidString == flowID else {
             reply(nil, "Invalid flow identifier")
             return
         }
@@ -336,14 +345,14 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), let id = UUID(uuidString: flowID), id.uuidString == flowID else {
+        guard binding.holdsForCurrentMessage(), let id = UUID(uuidString: flowID), id.uuidString == flowID else {
             reply(false)
             return
         }
         Task { reply(await session.retire(flowID)) }
     }
     func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
@@ -352,7 +361,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
@@ -360,8 +369,21 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             do { reply(try await session.dnsProxySettings(), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
     }
+    func filterAvailability(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard binding.holdsForCurrentMessage() else {
+            reply(nil, ServiceReplyError.unauthorized.wire)
+            return
+        }
+        guard payload.count <= 65_536, let report = try? WireCoding.decoder.decode(FilterAvailabilityReport.self, from: payload) else {
+            reply(nil, ServiceReplyError.invalid("Malformed availability report").wire)
+            return
+        }
+        Task {
+            do { reply(try WireCoding.encoder.encode(await session.filterAvailability(report)), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
+        }
+    }
     func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
@@ -376,7 +398,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
@@ -391,7 +413,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard messageIsBound() else {
+        guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
@@ -406,7 +428,9 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
     }
     func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard messageIsBound(), payload.count <= 262_144, let envelope = try? WireCoding.decoder.decode(DNSObservationEnvelope.self, from: payload) else {
+        guard binding.holdsForCurrentMessage(), payload.count <= 262_144,
+            let envelope = try? WireCoding.decoder.decode(DNSObservationEnvelope.self, from: payload)
+        else {
             reply(false)
             return
         }
@@ -422,7 +446,6 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
 /// Separate provider role; never expose this interface to the user-agent role.
 public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     public let listener: NSXPCListener
-    private let pin: PeerCodePin
     private let coordinator: PolicyCoordinator
     private let history: ConnectionHistoryStore?
     private let dns: DNSAttributionService?
@@ -433,14 +456,15 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     private let processResolver: any DNSProcessResolving
     private let proxySettings: (@Sendable () async -> Data?)?
     private let dnsBlockingEnabled: (@Sendable () async -> Bool)?
+    private let failMode: (@Sendable () async -> FilterFailMode)?
     private let queryIdentity: any DNSQueryIdentityResolving
     private let flowResolver: TrustedFlowResolver
-    private let lock = NSLock()
-    private var stopping = false
-    private var connections: [ObjectIdentifier: (NSXPCConnection, ProviderSession)] = [:]
+    private let connections: PinnedConnections<ProviderSession>
     /// - Parameter verifier: pass `ConfigurationService.filterVerifier` so the filter-verification setting takes effect.
     /// - Parameter proxySettings: the DNS proxy's stored settings (`ConfigurationService.dnsProxySettings`), served to the proxy at start.
     /// - Parameter dnsBlockingEnabled: the `dnsBlocking` setting (`{ await configuration.enforcedSettings().dnsBlocking }`); nil means on.
+    /// - Parameter failMode: the `filterFailMode` setting (`{ await configuration.enforcedSettings().filterFailMode }`) the filter fetches
+    ///   with `filterAvailability`; nil means `allow`.
     /// - Parameter flowResolver, dns, processResolver, queryIdentity: who is behind a flow, a DNS observation and a DNS query. The
     ///   defaults are the live adapters on the system clock, for the client packages' tests; the daemon passes every one of them.
     public init(
@@ -451,13 +475,15 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         dnsTelemetry: DNSTelemetryHub? = nil,
         processResolver: any DNSProcessResolving = AuditDNSProcessResolver(identity: ProcessIdentityResolver.live, clock: SystemClock()),
         proxySettings: (@Sendable () async -> Data?)? = nil, dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil,
+        failMode: (@Sendable () async -> FilterFailMode)? = nil,
         queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
     ) {
         self.flowResolver = flowResolver
         self.dnsBlockingEnabled = dnsBlockingEnabled
+        self.failMode = failMode
         self.queryIdentity = queryIdentity
         self.listener = listener
-        self.pin = pin
+        self.connections = PinnedConnections(role: .provider, pin: pin)
         self.coordinator = coordinator
         self.history = history
         self.dns = dns
@@ -470,63 +496,20 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         super.init()
         listener.delegate = self
     }
-    public func activate() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !stopping else { return }
-        listener.activate()
-    }
+    public func activate() { connections.activate(listener) }
     /// Initiates shutdown. Use awaited stop() to drain asynchronous reports before saving history.
     public func invalidate() {
-        let entries = beginShutdown()
-        for entry in entries {
-            let session = entry.1
-            Task { await session.close() }
-        }
+        for session in connections.beginShutdown(listener) { Task { await session.close() } }
     }
     public func stop() async {
-        let entries = beginShutdown()
-        for entry in entries { await entry.1.close() }
-    }
-    private func beginShutdown() -> [(NSXPCConnection, ProviderSession)] {
-        lock.lock()
-        stopping = true
-        let entries = Array(connections.values)
-        lock.unlock()
-        listener.invalidate()
-        for entry in entries { entry.0.invalidate() }
-        return entries
-    }
-    private func remove(_ id: ObjectIdentifier) {
-        lock.lock()
-        connections.removeValue(forKey: id)
-        lock.unlock()
+        for session in connections.beginShutdown(listener) { await session.close() }
     }
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let session = ProviderSession(
             coordinator: coordinator, history: history, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
             dnsTelemetry: dnsTelemetry, processResolver: processResolver, proxySettings: proxySettings,
-            dnsBlockingEnabled: dnsBlockingEnabled, queryIdentity: queryIdentity)
-        let id = ObjectIdentifier(connection)
-        lock.lock()
-        guard !stopping else {
-            lock.unlock()
-            return false
-        }
-        connections[id] = (connection, session)
-        connection.setCodeSigningRequirement(pin.requirement)
-        let principal = AgentPrincipal(userID: connection.effectiveUserIdentifier, sessionID: "audit-session:\(connection.auditSessionIdentifier)")
-        connection.exportedInterface = NSXPCInterface(with: ProviderRPC.self)
-        connection.exportedObject = ProviderEndpoint(session: session, principal: principal)
-        connection.invalidationHandler = { [weak self] in
-            Task {
-                await session.close()
-                self?.remove(id)
-            }
-        }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.resume()
-        lock.unlock()
-        return true
+            dnsBlockingEnabled: dnsBlockingEnabled, failMode: failMode, queryIdentity: queryIdentity)
+        let endpoint = ProviderEndpoint(session: session, binding: ConnectionBinding(connection))
+        return connections.accept(connection, exported: endpoint, entry: session, ended: { await session.close() })
     }
 }

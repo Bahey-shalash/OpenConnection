@@ -1,6 +1,7 @@
 import Clocks
 import FileSystemPort
 import Foundation
+import GroupMembershipPort
 @testable import HTTPTransport
 import PortsTestSupport
 import XCTest
@@ -43,6 +44,12 @@ final class ClockContractTests: XCTestCase {
             clock.advance(by: seconds)
         }
     }
+}
+
+final class GroupMembershipContractTests: XCTestCase {
+    func testTheDirectoryGroupMembershipMeetsTheContract() throws { XCTAssertNoThrow(try GroupMembershipContract.verify(DirectoryGroupMembership())) }
+
+    func testTheFixedGroupMembershipMeetsTheContract() throws { XCTAssertNoThrow(try GroupMembershipContract.verify(FixedGroupMembership.admins([0]))) }
 }
 
 final class HTTPTransportContractTests: XCTestCase {

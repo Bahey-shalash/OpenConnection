@@ -65,7 +65,7 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []))
         let pin = try PeerCodePin.developer(team: "A1B2C3D4E5", bundleIdentifier: "local.openconnection.provider")
         let provider = AuthenticatedProviderListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, flowResolver: .ownProcess)
-        let agent = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
+        let agent = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, writers: .listed([]))
         await provider.stop()
         await agent.stop()
         provider.activate()

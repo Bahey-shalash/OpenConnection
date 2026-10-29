@@ -47,8 +47,10 @@ public actor SubscriptionManager: SubscriptionManaging {
             if deleteRules {
                 let current = await configuration.currentConfiguration()
                 if (current.configuration.policy.groups ?? []).contains(where: { $0.id == record.config.groupID }) {
+                    // The agent endpoint authorized the caller for `removeSubscription`; the group goes as the service's own change.
                     try await configuration.apply(
-                        ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]))
+                        ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]),
+                        as: .internal)
                     rulesDeleted = true
                 }
             }

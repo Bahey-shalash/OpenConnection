@@ -96,10 +96,16 @@ final class WireContractTests: XCTestCase {
         try assertVocabulary(DNSResolverTransport.self, ["udp", "tcp", "tls", "https", "quic"])
         try assertVocabulary(DNSQueryChannel.self, ["udp", "tcp"])
         try assertVocabulary(DNSQueryRoute.self, ["exception", "profile", "base"])
+        try assertVocabulary(FilterFailMode.self, ["allow", "denyOnOverload", "denyAll"])
         // A statistics row without a recorded verdict says "unknown"; it is a known value, not an unknown one.
         XCTAssertEqual(TrafficOutcome(rawValue: "unknown"), .unrecorded)
         XCTAssertEqual(ServiceSettings(json: Data(#"{"settings":{"profiles":{"unknownNetwork":"activate"}}}"#.utf8)).unknownNetwork, .activate)
         XCTAssertEqual(ServiceSettings(json: Data("{}".utf8)).unknownNetwork, .ask)
+        // The fail mode (owner decision 1): an absent key, a value of another type and the app's own value.
+        XCTAssertEqual(ServiceSettings(json: Data("{}".utf8)).filterFailMode, .allow)
+        XCTAssertEqual(ServiceSettings(json: Data(#"{"settings":{"general":{"filterFailMode":true}}}"#.utf8)).filterFailMode, .allow)
+        XCTAssertEqual(ServiceSettings(json: Data(#"{"settings":{"general":{"filterFailMode":"denyAll"}}}"#.utf8)).filterFailMode, .denyAll)
+        XCTAssertEqual(ServiceSettings(json: Data(#"{"settings":{"general":{"filterFailMode":"later"}}}"#.utf8)).filterFailMode, .unknown("later"))
     }
 
     /// Pins CC-MDL-05: the refusals a client acts on are typed; their wire text is unchanged (`invalid:<code>`).

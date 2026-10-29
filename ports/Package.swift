@@ -10,13 +10,15 @@ let package = Package(
         .library(name: "Clocks", targets: ["Clocks"]),
         .library(name: "FileSystemPort", targets: ["FileSystemPort"]),
         .library(name: "HTTPTransport", targets: ["HTTPTransport"]),
+        .library(name: "GroupMembershipPort", targets: ["GroupMembershipPort"]),
         .library(name: "PortsTestSupport", targets: ["PortsTestSupport"])
     ],
     targets: [
         .target(name: "Clocks"),
         .target(name: "FileSystemPort"),
         .target(name: "HTTPTransport"),
-        .target(name: "PortsTestSupport", dependencies: ["Clocks", "FileSystemPort", "HTTPTransport"]),
-        .testTarget(name: "PortsTests", dependencies: ["Clocks", "FileSystemPort", "HTTPTransport", "PortsTestSupport"])
+        .target(name: "GroupMembershipPort"),
+        .target(name: "PortsTestSupport", dependencies: ["Clocks", "FileSystemPort", "HTTPTransport", "GroupMembershipPort"]),
+        .testTarget(name: "PortsTests", dependencies: ["Clocks", "FileSystemPort", "HTTPTransport", "GroupMembershipPort", "PortsTestSupport"])
     ]
 )

@@ -58,7 +58,7 @@ DAEMON_SETTINGS_ARGUMENTS = ['--settings', DAEMON_SETTINGS_PATH]
 BUILD_DIRECTORY_FRAMEWORK_REFERENCE = re.compile(
     r'@rpath/(?:PolicyCore|PolicyWire|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport'
     r'|DNSResolver|GeoLookup|OpenConnectionUpdater|TrafficStats|SubscriptionUpdater|OpenConnectionKit|OpenConnectionCLI|Clocks|FileSystemPort'
-    r'|HTTPTransport)\.framework')
+    r'|HTTPTransport|GroupMembershipPort)\.framework')
 
 # The signing identifier each binary must carry, keyed by the names used in the JSON "artifacts" section.
 SIGNING_IDENTIFIERS = {

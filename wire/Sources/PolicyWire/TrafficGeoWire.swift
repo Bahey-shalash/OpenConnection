@@ -41,29 +41,10 @@ public struct TrafficLocation: Codable, Equatable, Hashable, Sendable {
 }
 
 /// Addresses the map and the connection rows label "Local Network": exactly the addresses a "Local Network" rule matches by its
-/// built-in set (BUG-SVC-04). The answer comes from `PolicyEngine` itself, so the label cannot drift from the engine's definition.
-/// The user's additional local ranges are not part of it.
+/// built-in set (BUG-SVC-04). The answer comes from `PolicyCore.LocalNetwork`, the type the engine itself matches with, so the label cannot
+/// drift from the engine's definition. The user's additional local ranges are not part of it.
 public enum LocalAddress {
-    /// One engine with a single "Local Network" rule. `evaluate` is mutating (Once rules), so calls are serialized.
-    private final class Classifier: @unchecked Sendable {
-        private let lock = NSLock()
-        private var engine: PolicyEngine?
-        init() {
-            engine = try? PolicyEngine(policy: Policy(rules: [Rule(id: "local-network", action: .allow, destination: Destination(.localNetwork))]))
-        }
-        func isLocal(_ address: String) -> Bool {
-            // The one rule has no lifetime, so the time is never read.
-            let flow = Flow(
-                id: "", process: ProcessIdentity(path: "/"), userID: 0, direction: .outgoing, transport: .tcp, remoteAddress: address,
-                timestamp: .distantPast)
-            return lock.withLock { engine?.evaluate(flow).ruleID == "local-network" }
-        }
-    }
-    private static let classifier = Classifier()
-    public static func isLocal(_ text: String) -> Bool {
-        guard !text.isEmpty else { return false }
-        return classifier.isLocal(text)
-    }
+    public static func isLocal(_ text: String) -> Bool { LocalNetwork.builtIn.contains(text) }
 }
 
 public struct TrafficGeoSummaryQuery: Codable, Equatable, Sendable {

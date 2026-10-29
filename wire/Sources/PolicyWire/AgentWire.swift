@@ -47,8 +47,8 @@ public struct PeerCodePin: Sendable {
     func respond(token: String, action: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
     // Added 27 October 2026. Failures come back in the
-    // String slot as `ServiceReplyError` wire codes. Reads need the pinned agent connection; writes also need the
-    // configured writer user (see `AuthenticatedAgentListener.configurationWriters`).
+    // String slot as `ServiceReplyError` wire codes. What each call needs is one table, `AgentOperation.authority`: reads need
+    // the pinned agent connection, writes also a configuration writer or an opening setting (see `ServiceAuthorization`).
 
     /// `PromptReply` -> `PromptReplyResult`. With a rule: validated, stored, then the answer is applied.
     func respondWithRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)

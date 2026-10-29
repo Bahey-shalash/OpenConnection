@@ -62,7 +62,8 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
     func testOptionalAndSubsystemCallsAnswerUnavailable() async throws {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
-        let server = AuthenticatedAgentListener(listener: .anonymous(), pin: pin, coordinator: try PolicyCoordinator(policy: Policy(rules: [])))
+        let server = AuthenticatedAgentListener(
+            listener: .anonymous(), pin: pin, coordinator: try PolicyCoordinator(policy: Policy(rules: [])), writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)
@@ -134,17 +135,39 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         await h.shutdown()
     }
 
-    /// Pins invariants.md X24 (decision pending): with no writer list every pinned user is an administrator.
-    func testWithoutAWriterListEveryPinnedUserIsAnAdministrator() async throws {
-        let h = try await ServiceHarness.make(writers: nil)
-        defer { Task { await h.shutdown() } }
-        let agent = h.connectAgent()
-        let change = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
-        let result = try await h.agentDecode(ConfigurationChangeResult.self, agent) { $0.updateConfiguration(payload: change, withReply: $1) }
-        XCTAssertEqual(result.effectiveMode, .silentDeny, "an administrator-only operation")
-        let settings = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
-        _ = try await h.agentCall(agent) { $0.updateSettings(payload: settings, withReply: $1) }
-        await h.shutdown()
+    /// Pins invariants.md X24 (owner decision 2): without a writer list the writers are the members of the `admin` group. A member
+    /// may make a writer-only change and change the settings; a pinned user outside the group is refused both, yet still reads and
+    /// answers their own prompt.
+    func testWithoutAWriterListTheAdminGroupMembersAreTheWriters() async throws {
+        for admin in [true, false] {
+            let h = try await ServiceHarness.make(writers: nil, admins: admin ? [me] : [me &+ 1])
+            let provider = h.connectProvider()
+            let agent = h.connectAgent()
+            let change = try WireCoding.encoder.encode(ConfigurationChange(expectedRevision: 1, operations: [.setOperationMode(.silentDeny)]))
+            let settings = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data("{}".utf8)))
+            if admin {
+                let result = try await h.agentDecode(ConfigurationChangeResult.self, agent) { $0.updateConfiguration(payload: change, withReply: $1) }
+                XCTAssertEqual(result.effectiveMode, .silentDeny, "a writer-only operation")
+                _ = try await h.agentCall(agent) { $0.updateSettings(payload: settings, withReply: $1) }
+            } else {
+                for (name, write) in [("mode", change), ("settings", settings)] {
+                    do {
+                        _ = try await h.agentCall(agent) {
+                            name == "mode" ? $0.updateConfiguration(payload: write, withReply: $1) : $0.updateSettings(payload: write, withReply: $1)
+                        }
+                        XCTFail("a user outside admin changed the \(name)")
+                    } catch { XCTAssertEqual(error as? ServiceReplyError, .unauthorized, name) }
+                }
+                _ = try await h.agentCall(agent) { $0.configuration(includeBlocklistRules: true, withReply: $1) }
+                _ = try await h.admit(provider, address: "192.0.2.60")
+                let prompts = try await h.prompts(agent)
+                let prompt = try XCTUnwrap(prompts.first)
+                let bare = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .deny))
+                let answered = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: bare, withReply: $1) }
+                XCTAssertEqual(answered.decision.action, .deny)
+            }
+            await h.shutdown()
+        }
     }
 
     /// Pins invariants.md X16: lower-case flow IDs are refused on every flow call.
@@ -221,18 +244,24 @@ final class AgentEndpointContractTests: XCTestCase, @unchecked Sendable {
         await h.shutdown()
     }
 
-    /// Pins invariants.md X27: `ruleUsage` merges every user for an administrator even while "Hide my connections" is on (the default).
-    func testRuleUsageForAnAdministratorIgnoresTheHideSetting() async throws {
-        let h = try await ServiceHarness.make(writers: nil)
-        defer { Task { await h.shutdown() } }
-        let hidden = await h.configuration.enforcedSettings().hideConnectionsFromOtherUsers
-        XCTAssertTrue(hidden)
-        h.hub.recordRuleMatch(ruleID: "r1", userID: me)
-        h.hub.recordRuleMatch(ruleID: "r1", userID: me &+ 1)
-        await h.hub.drain()
-        let usage = try await h.agentDecode([RuleUsageEntry].self, h.connectAgent()) { $0.ruleUsage(withReply: $1) }
-        XCTAssertEqual(usage.first { $0.ruleID == "r1" }?.matchCount, 2)
-        await h.shutdown()
+    /// Pins invariants.md X27 (SRP-SVC-06): `ruleUsage` follows the rule of every other per-user read. A writer sees every user's counts
+    /// only while "Hide my connections from other users" is off (it is on by default); a user who is not a writer sees their own.
+    func testRuleUsageMergesOtherUsersOnlyForAWriterWhileTheHideSettingIsOff() async throws {
+        let cases: [(writer: Bool, hide: Bool, expected: UInt64)] = [(true, true, 1), (true, false, 2), (false, false, 1)]
+        for (writer, hide, expected) in cases {
+            let h = try await ServiceHarness.make(admins: writer ? [me] : [])
+            if !hide {
+                let current = await h.configuration.settings().revision
+                _ = try await h.configuration.updateSettings(
+                    SettingsChange(expectedRevision: current, data: Data(#"{"settings":{"security":{"hideConnectionsFromOtherUsers":false}}}"#.utf8)))
+            }
+            h.hub.recordRuleMatch(ruleID: "r1", userID: me)
+            h.hub.recordRuleMatch(ruleID: "r1", userID: me &+ 1)
+            await h.hub.drain()
+            let usage = try await h.agentDecode([RuleUsageEntry].self, h.connectAgent()) { $0.ruleUsage(withReply: $1) }
+            XCTAssertEqual(usage.first { $0.ruleID == "r1" }?.matchCount, expected, "writer \(writer), hide \(hide)")
+            await h.shutdown()
+        }
     }
 
     /// Pins invariants.md X28 and X31 (BUG-SVC-09): a connection holds at most one change subscription.

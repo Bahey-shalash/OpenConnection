@@ -4,6 +4,7 @@ import CryptoKit
 import FileSystemPort
 import Foundation
 import GeoLookup
+import GroupMembershipPort
 import HTTPTransport
 import PolicyCore
 import PolicyService
@@ -57,7 +58,7 @@ public struct ListenerOverride: @unchecked Sendable {
     }
 }
 
-/// The host's ports and seams. The process's composition root (`main.swift`) builds the four live adapters once and passes them here;
+/// The host's ports and seams. The process's composition root (`main.swift`) builds the five live adapters once and passes them here;
 /// tests pass fakes. `prepare` builds every collaborator on these and passes them explicitly: no constructor on the host's path falls back
 /// to a live default of its own.
 public struct HostEnvironment: Sendable {
@@ -71,6 +72,8 @@ public struct HostEnvironment: Sendable {
     public var transport: any HTTPTransport
     /// The Security boundary behind every decision about who a process is.
     public var codeSigning: any CodeSigningInspecting
+    /// Who is in the macOS `admin` group: the configuration writers when the settings list no `configurationWriterUserIDs`.
+    public var groupMembership: any GroupMembership
     /// The online-list fetcher. Default: `HTTPSFetcher` over `transport`.
     public var fetcher: (any SubscriptionFetching)?
     /// Network discovery seams. Default: `NWPathMonitor` and CoreWLAN.
@@ -94,7 +97,7 @@ public struct HostEnvironment: Sendable {
     public var geoPolicy: GeoUpdatePolicy?
     public init(
         clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
-        fetcher: (any SubscriptionFetching)? = nil,
+        groupMembership: any GroupMembership, fetcher: (any SubscriptionFetching)? = nil,
         networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, liveness: (any ProcessLivenessChecking)? = nil,
         generationCounter: (any GenerationCounterStore)? = nil, originClassifier: (any ClientOriginClassifying)? = nil,
         persistConfigurationKey: (@Sendable (String) async throws -> Void)? = nil,
@@ -104,6 +107,7 @@ public struct HostEnvironment: Sendable {
         self.fileSystem = fileSystem
         self.transport = transport
         self.codeSigning = codeSigning
+        self.groupMembership = groupMembership
         self.geoDownloader = geoDownloader
         self.geoStartDelay = geoStartDelay
         self.geoCheckInterval = geoCheckInterval
@@ -348,10 +352,12 @@ public actor DaemonRuntime {
             dnsTelemetry: dnsTelemetry, processResolver: AuditDNSProcessResolver(identity: identity, clock: clock),
             proxySettings: { [configuration] in await configuration.dnsProxySettings() },
             dnsBlockingEnabled: { [configuration] in await configuration.enforcedSettings().dnsBlocking },
+            failMode: { [configuration] in await configuration.enforcedSettings().filterFailMode },
             queryIdentity: TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: clock))
         let agent = AuthenticatedAgentListener(
             listener: agentSource, pin: agentPin, coordinator: coordinator, history: history, configuration: configuration, traffic: traffic,
-            configurationWriters: settings.configurationWriterUserIDs.map(Set.init), subscriptions: subscriptionManager, changes: changes,
+            writers: ConfigurationWriters(listed: settings.configurationWriterUserIDs, membership: environment.groupMembership),
+            subscriptions: subscriptionManager, changes: changes,
             originClassifier: environment.originClassifier ?? ProcessAncestryClassifier(), dnsTelemetry: dnsTelemetry)
         providerListener = provider
         agentListener = agent

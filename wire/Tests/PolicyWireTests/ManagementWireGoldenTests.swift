@@ -41,5 +41,9 @@ final class ManagementWireGoldenTests: XCTestCase {
             enabled: true, reportsChecked: 4, mismatchCount: 1,
             recent: [FilterMismatch(flowID: F.flowUUID.uuidString, kind: .allowedWithoutAllowDecision, decided: nil, reported: .allow, at: F.date)])
         try assertGolden(status, "FilterVerificationStatus")
+        // With the filter's availability totals (added 29 October 2026); without them the key is left out, as in the file above.
+        var reported = status
+        reported.availability = FilterAvailabilityTotals(failMode: .denyAll, withoutDecision: 12, overloaded: 7, denied: 9, lastReportAt: F.date)
+        try assertGolden(reported, "FilterVerificationStatusWithAvailability")
     }
 }

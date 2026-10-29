@@ -16,15 +16,16 @@ let package = Package(
                 .product(name: "TrafficStats", package: "monitor"), .product(name: "SubscriptionUpdater", package: "subscriptions"),
                 .product(name: "GeoLookup", package: "geo"), .product(name: "ProcessIdentityBoundary", package: "identity"),
                 .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
-                .product(name: "HTTPTransport", package: "ports")
+                .product(name: "HTTPTransport", package: "ports"), .product(name: "GroupMembershipPort", package: "ports")
             ],
             linkerSettings: [.linkedFramework("Security"), .linkedFramework("LocalAuthentication"), .linkedFramework("Network"), .linkedFramework("CoreWLAN")]),
-        // The composition root: the one place that builds the live clock, file system, HTTP transport and code-signing adapter.
+        // The composition root: the one place that builds the live clock, file system, HTTP transport, code-signing and group-membership adapters.
         .executableTarget(
             name: "OpenConnectionDaemon",
             dependencies: [
                 "DaemonHost", .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
-                .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports")
+                .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),
+                .product(name: "GroupMembershipPort", package: "ports")
             ]),
         .testTarget(
             name: "DaemonHostTests",
@@ -35,6 +36,6 @@ let package = Package(
                 .product(name: "SubscriptionUpdater", package: "subscriptions"), .product(name: "GeoLookup", package: "geo"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "GroupMembershipPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
             ])
     ])

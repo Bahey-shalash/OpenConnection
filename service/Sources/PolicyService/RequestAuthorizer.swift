@@ -1,0 +1,129 @@
+import Foundation
+import GroupMembershipPort
+import PolicyCore
+import PolicyWire
+
+/// Who is asking, as far as the service can tell from the kernel-checked connection. An agent caller is a writer or a user
+/// (`ConfigurationWriters`); the service's own work (schedulers, start-up, subscription refreshes) is `.internal`, which passes
+/// every check. Every authorized method takes one of these: there is no default that skips the checks (SRP-SVC-07).
+public struct ConfigurationActor: Equatable, Sendable {
+    public enum Standing: Equatable, Sendable {
+        /// The service itself, never a connection.
+        case `internal`
+        /// A configuration writer (`ConfigurationWriters`).
+        case writer
+        /// Any other pinned user: may read, answer and cancel their own prompts and change their own rules.
+        case user
+    }
+    public let standing: Standing
+    /// The caller's kernel-checked user ID; nil for `.internal`.
+    public let userID: UInt32?
+    public let origin: ClientOrigin
+    /// A pinned agent caller. `isAdministrator` means a configuration writer.
+    public init(userID: UInt32, isAdministrator: Bool, origin: ClientOrigin = .direct) {
+        standing = isAdministrator ? .writer : .user
+        self.userID = userID
+        self.origin = origin
+    }
+    private init(internalCall: Void) {
+        standing = .internal
+        userID = nil
+        origin = .direct
+    }
+    /// The service's own calls.
+    public static let `internal` = ConfigurationActor(internalCall: ())
+    /// A writer or the service itself: what the table's `.writer` requirement accepts.
+    public var isAdministrator: Bool { standing != .user }
+}
+
+/// Who may change the configuration (owner decision 2). The daemon builds it from `DaemonSettings.configurationWriterUserIDs`.
+public enum ConfigurationWriters: Sendable {
+    /// The users the daemon settings list.
+    case listed(Set<UInt32>)
+    /// No list: the members of the macOS `admin` group (`ServiceAuthorization.administratorGroup`), asked through the port.
+    case administratorGroup(any GroupMembership)
+
+    /// A list when the settings name one, else the `admin` group.
+    public init(listed: [UInt32]?, membership: any GroupMembership) {
+        self = listed.map { .listed(Set($0)) } ?? .administratorGroup(membership)
+    }
+    /// A user the directory cannot resolve is not a writer.
+    public func includes(_ userID: UInt32) -> Bool {
+        switch self {
+        case .listed(let users): users.contains(userID)
+        case .administratorGroup(let membership): membership.isMember(userID: userID, ofGroup: ServiceAuthorization.administratorGroup) == true
+        }
+    }
+}
+
+/// Answers the authorization table (`AgentOperation.authority`, `ConfigurationOperation.requirement`) for one caller against the
+/// enforced settings: the one place the service decides whether a caller may perform an operation (SRP-SVC-06). The agent
+/// endpoint and the configuration service both ask it; the prompt owner is checked by the coordinator and the flow owner by the
+/// provider session. A refusal is `ServiceError.unauthorized` (`unauthorized` on the wire).
+public struct RequestAuthorizer: Sendable {
+    public let settings: ServiceSettings
+    public init(settings: ServiceSettings) { self.settings = settings }
+
+    /// The origin gate and the operation's own requirement. A `.ruleOwnership` operation checks its rules with `authorize(_:existing:as:)`
+    /// or `authorizeReply(rule:as:)`.
+    public func authorize(_ operation: AgentOperation, as actor: ConfigurationActor, carryingRule: Bool = false) throws {
+        let authority = operation.authority
+        switch authority.originCheck {
+        case .none: break
+        case .always: try authorizeOrigin(actor)
+        case .whenCarryingARule: if carryingRule { try authorizeOrigin(actor) }
+        }
+        guard permits(authority.requirement, actor) else { throw ServiceError.unauthorized }
+    }
+
+    /// An `updateConfiguration` change: the origin, then every operation. A rule operation checks the rule as sent and the saved
+    /// rule with the same ID (`existing`), so a rule cannot be taken over by sending it with a new owner.
+    public func authorize(_ operations: [ConfigurationOperation], existing: (String) -> Rule?, as actor: ConfigurationActor) throws {
+        try authorize(.updateConfiguration, as: actor)
+        for operation in operations {
+            let allowed: Bool
+            switch operation {
+            case .upsertRule(let rule): allowed = mayEdit(rule, actor) && (existing(rule.id).map { mayEdit($0, actor) } ?? true)
+            case .deleteRule(let id), .setRuleEnabled(let id, _): allowed = existing(id).map { mayEdit($0, actor) } ?? true
+            default: allowed = permits(operation.requirement, actor)
+            }
+            guard allowed else { throw ServiceError.unauthorized }
+        }
+    }
+
+    /// A prompt reply (`respondWithRule`). With a rule the origin is checked; a lasting rule also needs what any stored rule needs.
+    /// A `once` rule stores nothing, so it needs no more than the bare answer.
+    public func authorizeReply(rule: Rule?, as actor: ConfigurationActor) throws {
+        try authorize(.respondWithRule, as: actor, carryingRule: rule != nil)
+        if let rule, rule.lifetime?.kind != .once, !mayEdit(rule, actor) { throw ServiceError.unauthorized }
+    }
+
+    /// An answer to the code-signature panel: the origin, then what the action needs. "Deny Any Connection" goes on to store its
+    /// rule as a reply (`authorizeReply`).
+    public func authorizeIdentityChange(_ action: IdentityChangeAction, as actor: ConfigurationActor) throws {
+        try authorize(.resolveIdentityChange, as: actor)
+        guard permits(action.requirement, actor) else { throw ServiceError.unauthorized }
+    }
+
+    /// Whether the caller may change or store `rule` (`ServiceAuthorization.ruleRequirement`).
+    public func mayEdit(_ rule: Rule, _ actor: ConfigurationActor) -> Bool {
+        permits(ServiceAuthorization.ruleRequirement(rule, callerUserID: actor.userID), actor)
+    }
+
+    /// Whether the caller may see other users' rows (connections, DNS entries, rule counts).
+    public func mayShowOtherUsers(_ actor: ConfigurationActor) -> Bool {
+        ServiceAuthorization.mayShowOtherUsers(isWriter: actor.isAdministrator, settings: settings)
+    }
+
+    private func authorizeOrigin(_ actor: ConfigurationActor) throws {
+        guard actor.standing == .internal || ServiceAuthorization.originPermitted(actor.origin, by: settings) else { throw ServiceError.unauthorized }
+    }
+    /// The requirements the authorizer itself decides. The prompt and flow owners are checked where the prompt and the flow live.
+    private func permits(_ requirement: AuthorityRequirement, _ actor: ConfigurationActor) -> Bool {
+        switch requirement {
+        case .boundConnection, .ownPrompt, .ownFlow, .ruleOwnership: true
+        case .writer: actor.isAdministrator
+        case .writerOr(let permission): actor.isAdministrator || permission.isGranted(by: settings)
+        }
+    }
+}

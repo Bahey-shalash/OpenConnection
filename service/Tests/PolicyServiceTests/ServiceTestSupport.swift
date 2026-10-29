@@ -134,7 +134,8 @@ final class ServiceHarness: @unchecked Sendable {
     var guardian: ApplicationIdentityGuard?
 
     static func make(
-        rules: [Rule] = [], groups: [RuleGroup] = [], profiles: [Profile] = [], writers: Set<UInt32>? = nil, bootID: String = "boot:test",
+        rules: [Rule] = [], groups: [RuleGroup] = [], profiles: [Profile] = [], writers: Set<UInt32>? = nil, admins: Set<UInt32> = [geteuid()],
+        bootID: String = "boot:test",
         askDuration: TimeInterval = 30, withSettings: Bool = true, origin: ClientOrigin = .direct, liveness: (any ProcessLivenessChecking)? = nil,
         subscriptions: (any SubscriptionManaging)? = nil, directory existing: URL? = nil, activeProfileID: String? = nil, clock: (any WallClock)? = nil,
         identityGuard: ApplicationIdentityGuard? = nil, keys keyProvider: (any ConfigurationKeyProvider)? = nil, keyID: String = "k1",
@@ -190,10 +191,11 @@ final class ServiceHarness: @unchecked Sendable {
             verifier: configuration.filterVerifier, dnsTelemetry: dns,
             processResolver: processResolver ?? AuditDNSProcessResolver(identity: resolver, clock: wallClock),
             dnsBlockingEnabled: { await configuration.enforcedSettings().dnsBlocking },
+            failMode: { await configuration.enforcedSettings().filterFailMode },
             queryIdentity: queryIdentity ?? TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: wallClock))
         let agent = AuthenticatedAgentListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
-            configurationWriters: writers,
+            writers: ConfigurationWriters(listed: writers.map { Array($0) }, membership: FixedGroupMembership.admins(admins)),
             subscriptions: subscriptions, changes: changes, originClassifier: FixedClientOrigin(origin), dnsTelemetry: dns)
         provider.activate()
         agent.activate()
@@ -398,4 +400,23 @@ actor FakeSubscriptions: SubscriptionManaging {
         items[id] = info
         return SubscriptionUpdateResult(info: info, outcome: .updated, applied: true, revision: 2)
     }
+}
+
+/// The service's own calls, for tests that act as a scheduler or set up state: they say `.internal` once here instead of at every
+/// call. The service itself has no default authority (SRP-SVC-07).
+extension ConfigurationService {
+    @discardableResult
+    func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await apply(change, as: .internal) }
+    @discardableResult
+    func updateSettings(_ change: SettingsChange) async throws -> UInt64 { try await updateSettings(change, as: .internal) }
+    @discardableResult
+    func setActiveProfile(_ id: String?) async throws -> ActiveProfileState { try await setActiveProfile(id, as: .internal) }
+    func respond(_ reply: PromptReply, principal: AgentPrincipal) async throws -> PromptReplyResult {
+        try await respond(reply, principal: principal, as: .internal)
+    }
+    func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal) async throws -> IdentityChangeResult {
+        try await resolveIdentityChange(reply, principal: principal, as: .internal)
+    }
+    func removeCodeRequirement(key: String) async throws -> [CodeRequirementRecord] { try await removeCodeRequirement(key: key, as: .internal) }
+    func recrypt(_ request: RecryptRequest) async throws -> RecryptResult { try await recrypt(request, as: .internal) }
 }

@@ -211,7 +211,7 @@ final class CancelAndPushTests: XCTestCase, @unchecked Sendable {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
         let coordinator = try PolicyCoordinator(policy: Policy(rules: []))
-        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator)
+        let server = AuthenticatedAgentListener(listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let connection = NSXPCConnection(listenerEndpoint: server.listener.endpoint)

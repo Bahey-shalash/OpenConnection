@@ -314,7 +314,10 @@ def daemon_settings_template(team):
     return {
         '_note': 'Template. Replace the team ID with the actual signing team, then install as '
                  + DATA_DIRECTORY + '/settings.json (owner root, mode 0600). '
-                 'The Keychain items it names must be provisioned first; the daemon never creates keys.',
+                 'The Keychain items it names must be provisioned first; the daemon never creates keys. '
+                 'With no configurationWriterUserIDs (the default here) the members of the macOS admin group may change the '
+                 'configuration and every other user may read it and answer their own alerts; add the key with user IDs to '
+                 'name the writers instead.',
         # Role 1: the filter extension (provider).
         'providerTeam': team,
         'providerBundleIdentifier': FILTER_BUNDLE_IDENTIFIER,
@@ -384,6 +387,7 @@ MODULES = [
     ('Clocks', '../ports/Sources/Clocks', []),
     ('FileSystemPort', '../ports/Sources/FileSystemPort', []),
     ('HTTPTransport', '../ports/Sources/HTTPTransport', []),
+    ('GroupMembershipPort', '../ports/Sources/GroupMembershipPort', []),
     ('AuditTokenSupport', '../identity/Sources/AuditTokenSupport', []),
     ('PolicyCore', '../clone/Sources/PolicyCore', []),
     ('ProcessIdentityBoundary', '../identity/Sources/ProcessIdentityBoundary', ['AuditTokenSupport', 'Clocks']),
@@ -393,6 +397,7 @@ MODULES = [
     ('PolicyWire', '../wire/Sources/PolicyWire', ['PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory']),
     ('PolicyService', '../service/Sources/PolicyService', [
         'PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'Clocks', 'FileSystemPort',
+        'GroupMembershipPort',
     ]),
     ('AgentClient', '../wire/Sources/AgentClient', ['PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory']),
     ('OpenConnectionUpdater', '../updater/Sources/OpenConnectionUpdater', ['Clocks', 'FileSystemPort', 'HTTPTransport']),
@@ -403,7 +408,7 @@ MODULES = [
     ('GeoLookup', '../geo/Sources/GeoLookup', ['Clocks', 'FileSystemPort']),
     ('DaemonHost', '../daemon/Sources/DaemonHost', [
         'PolicyCore', 'PolicyWire', 'PolicyService', 'ConnectionHistory', 'SubscriptionUpdater', 'GeoLookup', 'ProcessIdentityBoundary',
-        'TrafficStats', 'Clocks', 'FileSystemPort', 'HTTPTransport',
+        'TrafficStats', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
     ]),
     ('DNSResolver', '../resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
     ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'ConnectionHistory', 'Clocks']),
@@ -430,7 +435,7 @@ FILTER_MODULES = [
 ]
 DAEMON_MODULES = [
     'DaemonHost', 'PolicyCore', 'PolicyWire', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats',
-    'SubscriptionUpdater', 'AuditTokenSupport', 'GeoLookup', 'Clocks', 'FileSystemPort', 'HTTPTransport',
+    'SubscriptionUpdater', 'AuditTokenSupport', 'GeoLookup', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
 ]
 ENDPOINT_SECURITY_MODULES = [
     'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport', 'Clocks', 'FileSystemPort',

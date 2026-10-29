@@ -27,6 +27,8 @@ public final class FilterVerifier: @unchecked Sendable {
     private var changes: ServiceChangeHub?
     /// One flag per flow and kind, so a provider that repeats a report does not inflate the count.
     private var flagged = Set<String>()
+    /// The filter's reports of flows without a policy decision (`recordAvailability`), kept whether checking is on or off.
+    private var availability: FilterAvailabilityTotals?
     public init(changes: ServiceChangeHub? = nil) { self.changes = changes }
     public func setChangeHub(_ hub: ServiceChangeHub?) {
         lock.lock()
@@ -51,7 +53,30 @@ public final class FilterVerifier: @unchecked Sendable {
     public func status() -> FilterVerificationStatus {
         lock.lock()
         defer { lock.unlock() }
-        return FilterVerificationStatus(enabled: enabled, reportsChecked: checked, mismatchCount: mismatches, recent: recent)
+        return FilterVerificationStatus(enabled: enabled, reportsChecked: checked, mismatchCount: mismatches, recent: recent, availability: availability)
+    }
+    /// One `FilterAvailabilityReport`: adds its counts and remembers the mode the filter was told. Overload is logged and announced
+    /// (`.filterVerification`), so the app can show it; a report that changes nothing but the time is not announced.
+    func recordAvailability(_ report: FilterAvailabilityReport, failMode: FilterFailMode, at: Date) {
+        lock.lock()
+        var totals = availability ?? FilterAvailabilityTotals(failMode: failMode)
+        let changed = availability == nil || totals.failMode != failMode || report.withoutDecision > 0 || report.overloaded > 0 || report.denied > 0
+        totals.failMode = failMode
+        func add(_ total: UInt64, _ more: UInt64) -> UInt64 {
+            let (sum, overflow) = total.addingReportingOverflow(more)
+            return overflow ? .max : sum
+        }
+        totals.withoutDecision = add(totals.withoutDecision, report.withoutDecision)
+        totals.overloaded = add(totals.overloaded, report.overloaded)
+        totals.denied = add(totals.denied, report.denied)
+        totals.lastReportAt = at
+        availability = totals
+        let hub = changed ? changes : nil
+        lock.unlock()
+        if report.overloaded > 0 {
+            Log.error(.filter, "Filter overloaded: \(report.overloaded) flow(s) met a full table (fail mode \(failMode.rawValue))")
+        }
+        hub?.publish(.filterVerification)
     }
     /// One provider report: what the service had decided (nil while pending or unknown) against what was reported.
     func check(flowID: String, admitted: Bool, decided: Action?, reported: Action, at: Date) {

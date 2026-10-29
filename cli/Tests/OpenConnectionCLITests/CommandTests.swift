@@ -341,6 +341,19 @@ final class CommandTests: XCTestCase {
         let both2 = v34
         XCTAssertEqual(both2.status, 2)
     }
+    /// The fail mode (owner decision 1) is a preference like any other: `settings.general.filterFailMode`, read by the service.
+    func testTheFailModeIsWrittenAndReadAsAPreference() async throws {
+        let s = service()
+        s.settingsData = Data(#"{"schema":1,"settings":{"general":{"filterEnabled":true}}}"#.utf8)
+        let written = await invoke(["write-preference", "settings.general.filterFailMode", "denyOnOverload"], service: s)
+        XCTAssertEqual(written.status, 0, written.err)
+        XCTAssertEqual(ServiceSettings(json: s.settingsData).filterFailMode, .denyOnOverload)
+        let read = await invoke(["read-preference", "settings.general.filterFailMode"], service: s)
+        XCTAssertEqual(read.out, "denyOnOverload\n")
+        let removed = await invoke(["write-preference", "-r", "settings.general.filterFailMode"], service: s)
+        XCTAssertEqual(removed.status, 0, removed.err)
+        XCTAssertEqual(ServiceSettings(json: s.settingsData).filterFailMode, .allow, "without the key the mode is allow")
+    }
     func testWritePreferenceSurfacesRevisionConflict() async {
         let s = service()
         s.settingsRevision = 0
@@ -487,6 +500,7 @@ final class CommandTests: XCTestCase {
         XCTAssertTrue(
             direct.out.contains("Writing from this client:      allowed by settings") && direct.out.contains("Allow terminal access:         off")
                 && direct.out.contains("Allow global rule editing:     on"), direct.out)
+        XCTAssertTrue(direct.out.contains("members of the 'admin' group"), "the default writers come from the service's table")
         let terminal = await invoke(["restrictions"], service: s, origin: .terminal)
         XCTAssertTrue(terminal.out.contains("refused by the service") && terminal.out.contains("matching setting is off"), terminal.out)
         let json = await invoke(["restrictions", "-j"], service: s, origin: .terminal)
