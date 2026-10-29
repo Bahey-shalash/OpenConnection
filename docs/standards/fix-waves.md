@@ -243,6 +243,14 @@ Behaviour changes, each deliberate:
 - Geo installs fall back to copy and rename where the volume cannot swap two files in one step.
 - Encrypted DNS connections are pooled per DNS proxy start.
 
+**VM smoke test, 29 October 2026** (development build `29887963`): the new filter replaced `29887167` without a
+prompt. In Silent Deny a connection with no rule was dropped, its IPv4-mapped form too, and both are listed as
+`1.0.0.1`. DNS answered through the proxy. Rules, history and statistics survived a daemon restart. With the daemon
+killed, connections were answered within 30 ms (the unchanged fail mode). An alert raised with the app hidden brought it
+to the front, Allow let the connection through and stored the rule, and an alert nobody answered was denied after the
+29 s TCP limit as before. The CLI (export, rule groups, log, traffic, DNS metrics, restrictions) and the activity
+window with the map worked, and no "no envelope" line was logged.
+
 Found and fixed during the wave: the restore wizard greyed out every `.lsbackup` file on a Mac with the vendor's app
 installed (now in [defects.md](defects.md#status-after-the-defect-fixes)), resolver timeouts briefly measured wall time
 during the wave, and a crash could leave temporary files behind (one fixed temporary name per file now).
