@@ -2,6 +2,7 @@ import Clocks
 import Foundation
 import ProcessIdentityBoundary
 import PolicyWire
+import Synchronization
 
 // Process lifecycle events from the Endpoint Security system extension (27 October 2026). Original design.
 //
@@ -51,19 +52,21 @@ public struct ProcessInstanceKey: Hashable, Sendable {
 }
 
 /// Thread-safe, bounded record of executed and exited process instances. Synchronous so it can answer `ProcessLivenessChecking`.
-public final class ProcessLifecycleTracker: @unchecked Sendable {
+public final class ProcessLifecycleTracker: Sendable {
     private struct Entry {
         var image: ExecutedImage?
         var endedAt: Date?
         var exitStatus: Int32?
         var serial: UInt64
     }
-    private let lock = NSLock()
+    private struct State {
+        var entries: [ProcessInstanceKey: Entry] = [:]
+        var serial: UInt64 = 0
+        var counters = LifecycleStatistics()
+    }
+    private let state = Mutex(State())
     private let capacity: Int
     private let clock: any WallClock
-    private var entries: [ProcessInstanceKey: Entry] = [:]
-    private var serial: UInt64 = 0
-    private var counters = LifecycleStatistics()
 
     /// `clock` defaults to the live one for the client packages' tests; the daemon passes its own.
     public init(capacity: Int = 65_536, clock: any WallClock = SystemClock()) {
@@ -72,11 +75,11 @@ public final class ProcessLifecycleTracker: @unchecked Sendable {
     }
 
     public var statistics: LifecycleStatistics {
-        lock.lock()
-        defer { lock.unlock() }
-        var copy = counters
-        copy.tracked = entries.count
-        return copy
+        state.withLock { state in
+            var copy = state.counters
+            copy.tracked = state.entries.count
+            return copy
+        }
     }
 
     /// Records a batch from the pinned extension. Malformed events (bad token, exec without a path, absurd path) are counted and
@@ -84,68 +87,60 @@ public final class ProcessLifecycleTracker: @unchecked Sendable {
     @discardableResult
     public func ingest(_ batch: ProcessLifecycleBatch) -> Int {
         let now = clock.now()
-        var accepted = 0
-        lock.lock()
-        defer { lock.unlock() }
-        counters.droppedByExtension &+= batch.droppedEvents
-        for event in batch.events.prefix(ProcessLifecycleBatch.maximumEvents) {
-            guard let key = ProcessInstanceKey(token: event.auditToken) else {
-                counters.rejected += 1
-                continue
-            }
-            serial += 1
-            switch event.kind {
-            case .exec:
-                guard let path = event.path, path.hasPrefix("/"), path.utf8.count <= 4096, (event.cdHash?.count ?? 20) == 20 else {
-                    counters.rejected += 1
+        return state.withLock { state in
+            var accepted = 0
+            state.counters.droppedByExtension &+= batch.droppedEvents
+            for event in batch.events.prefix(ProcessLifecycleBatch.maximumEvents) {
+                guard let key = ProcessInstanceKey(token: event.auditToken) else {
+                    state.counters.rejected += 1
                     continue
                 }
-                var entry = entries[key] ?? Entry(image: nil, endedAt: nil, exitStatus: nil, serial: serial)
-                entry.image = ExecutedImage(
-                    path: path, signingID: event.signingID, teamID: event.teamID, cdHash: event.cdHash,
-                    isPlatformBinary: event.isPlatformBinary ?? false, executedAt: now)
-                entry.serial = serial
-                entries[key] = entry
-                counters.execs += 1
-            case .exit:
-                var entry = entries[key] ?? Entry(image: nil, endedAt: nil, exitStatus: nil, serial: serial)
-                entry.endedAt = entry.endedAt ?? now
-                entry.exitStatus = event.exitStatus
-                entry.serial = serial
-                entries[key] = entry
-                counters.exits += 1
+                state.serial += 1
+                switch event.kind {
+                case .exec:
+                    guard let path = event.path, path.hasPrefix("/"), path.utf8.count <= 4096, (event.cdHash?.count ?? 20) == 20 else {
+                        state.counters.rejected += 1
+                        continue
+                    }
+                    var entry = state.entries[key] ?? Entry(image: nil, endedAt: nil, exitStatus: nil, serial: state.serial)
+                    entry.image = ExecutedImage(
+                        path: path, signingID: event.signingID, teamID: event.teamID, cdHash: event.cdHash,
+                        isPlatformBinary: event.isPlatformBinary ?? false, executedAt: now)
+                    entry.serial = state.serial
+                    state.entries[key] = entry
+                    state.counters.execs += 1
+                case .exit:
+                    var entry = state.entries[key] ?? Entry(image: nil, endedAt: nil, exitStatus: nil, serial: state.serial)
+                    entry.endedAt = entry.endedAt ?? now
+                    entry.exitStatus = event.exitStatus
+                    entry.serial = state.serial
+                    state.entries[key] = entry
+                    state.counters.exits += 1
+                }
+                accepted += 1
             }
-            accepted += 1
+            if state.entries.count > capacity { Self.evict(&state, capacity: capacity) }
+            return accepted
         }
-        if entries.count > capacity { evict() }
-        return accepted
     }
 
     /// True once an exit event for this exact process instance arrived. nil otherwise: "not seen to end" is not "alive".
-    public func hasEnded(_ key: ProcessInstanceKey) -> Bool? {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries[key]?.endedAt == nil ? nil : true
-    }
+    public func hasEnded(_ key: ProcessInstanceKey) -> Bool? { state.withLock { $0.entries[key]?.endedAt == nil ? nil : true } }
     public func hasEnded(instanceID: String) -> Bool? { ProcessInstanceKey(instanceID: instanceID).flatMap(hasEnded) }
     /// The image the kernel reported at exec, for a process instance that is (or was) tracked.
-    public func image(for key: ProcessInstanceKey) -> ExecutedImage? {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries[key]?.image
-    }
+    public func image(for key: ProcessInstanceKey) -> ExecutedImage? { state.withLock { $0.entries[key]?.image } }
 
     /// Ended entries go first (oldest first), then the oldest others.
-    private func evict() {
-        let overflow = entries.count - capacity + capacity / 8
-        let ordered = entries.sorted { lhs, rhs in
+    private static func evict(_ state: inout State, capacity: Int) {
+        let overflow = state.entries.count - capacity + capacity / 8
+        let ordered = state.entries.sorted { lhs, rhs in
             let l = lhs.value.endedAt != nil
             let r = rhs.value.endedAt != nil
             return l != r ? l : lhs.value.serial < rhs.value.serial
         }
         for (key, _) in ordered.prefix(max(0, overflow)) {
-            entries.removeValue(forKey: key)
-            counters.evicted += 1
+            state.entries.removeValue(forKey: key)
+            state.counters.evicted += 1
         }
     }
 }
@@ -166,7 +161,7 @@ public struct LifecycleBackedLiveness: ProcessLivenessChecking {
 
 // MARK: IPC
 
-private final class LifecycleEndpoint: NSObject, LifecycleRPC, @unchecked Sendable {
+private final class LifecycleEndpoint: NSObject, LifecycleRPC, Sendable {
     static let maximumPayloadBytes = 1_048_576
     let tracker: ProcessLifecycleTracker
     let binding: ConnectionBinding
@@ -192,14 +187,15 @@ private final class LifecycleEndpoint: NSObject, LifecycleRPC, @unchecked Sendab
 }
 
 /// Separately pinned role for the Endpoint Security extension. Pin it to the extension's own identity, never to the filter's.
-public final class AuthenticatedLifecycleListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
-    public let listener: NSXPCListener
+public final class AuthenticatedLifecycleListener: NSObject, NSXPCListenerDelegate, Sendable {
+    private let reference: XPCListenerReference
+    public var listener: NSXPCListener { reference.listener }
     private let connections: PinnedConnections<Void>
     private let tracker: ProcessLifecycleTracker
     private let onBatch: (@Sendable () -> Void)?
     /// - Parameter onBatch: called after each accepted batch; the daemon uses it to refresh prompt liveness at once.
     public init(listener: NSXPCListener, pin: PeerCodePin, tracker: ProcessLifecycleTracker, onBatch: (@Sendable () -> Void)? = nil) {
-        self.listener = listener
+        self.reference = XPCListenerReference(listener: listener)
         self.connections = PinnedConnections(role: .lifecycle, pin: pin)
         self.tracker = tracker
         self.onBatch = onBatch

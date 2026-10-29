@@ -5,304 +5,15 @@ import ConnectionHistory
 import ProcessIdentityBoundary
 import PolicyWire
 
-actor ProviderSession {
-    let coordinator: PolicyCoordinator
-    let history: ConnectionHistoryStore?
-    let dns: DNSAttributionService?
-    let traffic: TrafficStatsHub?
-    let bootID: String?
-    let verifier: FilterVerifier?
-    let dnsTelemetry: DNSTelemetryHub?
-    let processResolver: any DNSProcessResolving
-    let proxySettings: (@Sendable () async -> Data?)?
-    let dnsBlockingEnabled: (@Sendable () async -> Bool)?
-    let failMode: (@Sendable () async -> FilterFailMode)?
-    let queryIdentity: any DNSQueryIdentityResolving
-    let flowResolver: TrustedFlowResolver
-    let owner = UUID()
-    /// Last accepted cumulative counters per flow, to turn reports into byte deltas for the traffic statistics.
-    var cumulative: [String: TrafficCounter] = [:]
-    var resolvedFlows: [String: ResolvedFlow] = [:]
-    /// Per admitted flow: the time the filter observed it (a measurement for reports and history) and the service's own time of the
-    /// first admission, which is the flow's `timestamp` for rule lifetimes (BUG-SVC-03). Set before the first suspension point, so a
-    /// repeated or concurrent admission of the same flow presents the same timestamp.
-    var admissionTimes: [String: (observed: Date, trusted: Date)] = [:]
-    var reported: [String: ConnectionDescriptor] = [:]
-    var admitted = Set<String>()
-    var closed = false
-    private var fullyClosed = false
-    private var activeOperations = 0
-    private var operationWaiters: [CheckedContinuation<Void, Never>] = []
-    private var closeWaiters: [CheckedContinuation<Void, Never>] = []
-    private func beginOperation() throws {
-        guard !closed else { throw ServiceError.stopped }
-        activeOperations += 1
-    }
-    private func endOperation() {
-        activeOperations -= 1
-        if activeOperations == 0 {
-            let ready = operationWaiters
-            operationWaiters.removeAll()
-            for continuation in ready { continuation.resume() }
-        }
-    }
-    init(
-        coordinator: PolicyCoordinator, history: ConnectionHistoryStore?, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
-        traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil, dnsTelemetry: DNSTelemetryHub? = nil,
-        processResolver: any DNSProcessResolving, proxySettings: (@Sendable () async -> Data?)? = nil,
-        dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil, failMode: (@Sendable () async -> FilterFailMode)? = nil,
-        queryIdentity: any DNSQueryIdentityResolving
-    ) {
-        self.flowResolver = flowResolver
-        self.failMode = failMode
-        self.coordinator = coordinator
-        self.history = history
-        self.dns = dns
-        self.traffic = traffic
-        self.bootID = bootID
-        self.verifier = verifier
-        self.dnsTelemetry = dnsTelemetry
-        self.processResolver = processResolver
-        self.proxySettings = proxySettings
-        self.dnsBlockingEnabled = dnsBlockingEnabled
-        self.queryIdentity = queryIdentity
-    }
-    /// One decision per query. The asking process is resolved here from its audit token with the filter's own resolver; a token that
-    /// cannot be resolved is treated as an unknown process, so only rules that name no process apply. Blocked answers count once in the
-    /// rule usage. Names that are not plain hostnames are never blocked.
-    func dnsBlockDecisions(_ request: DNSBlockRequest) async throws -> DNSBlockReply {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed else { throw ServiceError.stopped }
-        guard (1...DNSBlockRequest.maximumQueries).contains(request.queries.count) else { throw ServiceReplyError.invalid("Query count") }
-        guard await dnsBlockingEnabled?() ?? true else { return DNSBlockReply(answers: request.queries.map { _ in .allowed }, blockingEnabled: false) }
-        var answers: [DNSBlockAnswer] = []
-        for query in request.queries {
-            guard !query.name.isEmpty, query.name.utf8.count <= 253 else {
-                answers.append(.allowed)
-                continue
-            }
-            let identity = queryIdentity.identity(forAuditToken: query.appAuditToken)
-            guard
-                let hit = await coordinator.dnsBlockDecision(
-                    name: query.name, process: identity?.process, userID: identity?.userID,
-                    loginSessionID: identity?.loginSessionID, bootID: bootID)
-            else {
-                answers.append(.allowed)
-                continue
-            }
-            traffic?.recordRuleMatch(ruleID: hit.ruleID, userID: identity?.userID ?? 0)
-            answers.append(DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID))
-        }
-        return DNSBlockReply(answers: answers)
-    }
-    /// The filter's report of flows without a decision, kept with the filter verification status, and the fail mode in force. A host
-    /// that wires no setting answers `allow`, the default.
-    func filterAvailability(_ report: FilterAvailabilityReport) async throws -> FilterAvailabilityReply {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed else { throw ServiceError.stopped }
-        let mode = await failMode?() ?? .allow
-        verifier?.recordAvailability(report, failMode: mode, at: coordinator.currentTime)
-        return FilterAvailabilityReply(failMode: mode)
-    }
-    func dnsProxySettings() async throws -> Data {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed, let proxySettings, let data = await proxySettings() else { throw ServiceReplyError.unavailable }
-        return data
-    }
-    func sendDNSMetrics(_ report: DNSMetricsReport) async throws -> DNSTelemetryAck {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed, let dnsTelemetry else { throw ServiceReplyError.unavailable }
-        return await dnsTelemetry.ingestMetrics(report)
-    }
-    func sendDNSLogEntries(_ batch: DNSLogBatch) async throws -> DNSTelemetryAck {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed, let dnsTelemetry else { throw ServiceReplyError.unavailable }
-        guard batch.entries.count <= DNSLogBatch.maximumEntries else { throw ServiceReplyError.invalid("Too many entries") }
-        return await dnsTelemetry.ingest(batch.entries, resolver: processResolver)
-    }
-    func observeDNS(_ envelope: DNSObservationEnvelope) async throws {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed, let dns else { throw ServiceError.unauthorized }
-        try await dns.record(envelope)
-    }
-    func activeDNSProfile() async throws -> ActiveDNSProfileReply {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed else { throw ServiceError.stopped }
-        guard let source = await coordinator.activeProfileProvider() else { throw ServiceReplyError.unavailable }
-        let state = await source.activeProfileState()
-        return ActiveDNSProfileReply(profileID: state.profileID, changedAt: state.changedAt)
-    }
-    func evaluate(_ envelope: ProviderFlowEnvelope) async throws -> ProviderEvaluation {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed else { throw ServiceError.stopped }
-        guard admitted.contains(envelope.id.uuidString) || admitted.count < 10_000 else { throw ServiceError.promptLimit }
-        // Rule lifetimes are judged against the service's clock, never the filter's claim. The filter's time stays a measurement.
-        let times = admissionTimes[envelope.id.uuidString] ?? (observed: envelope.observedAt, trusted: coordinator.currentTime)
-        guard times.observed == envelope.observedAt else { throw ServiceError.flowIdentityConflict }
-        let firstAdmission = admissionTimes[envelope.id.uuidString] == nil
-        admissionTimes[envelope.id.uuidString] = times
-        var resolved: ResolvedFlow
-        do {
-            resolved = try flowResolver.resolve(
-                AuditFlowInput(
-                    id: envelope.id.uuidString, sourceAppAuditToken: envelope.sourceAppAuditToken,
-                    sourceProcessAuditToken: envelope.sourceProcessAuditToken, direction: envelope.direction, transport: envelope.transport,
-                    remoteAddress: envelope.remoteAddress, remotePort: envelope.remotePort, assertedHostname: envelope.assertedHostname,
-                    timestamp: times.trusted))
-        } catch {
-            if firstAdmission { admissionTimes.removeValue(forKey: envelope.id.uuidString) }
-            throw error
-        }
-        // DNS-correlated names are looked up by the service from the observing process's own cache scope.
-        // A repeated admission reuses the first lookup so late DNS observations cannot change an admitted flow.
-        if let previous = resolvedFlows[envelope.id.uuidString] {
-            resolved.flow.verifiedHostnames = previous.flow.verifiedHostnames
-        } else if let dns, let instance = resolved.flow.process.instanceID {
-            resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
-                forAddress: resolved.flow.remoteAddress, processInstanceID: instance, userID: resolved.flow.userID)
-        }
-        // Token source for "until restart" rules; the service's own boot identity, never a provider claim.
-        resolved.flow.bootID = bootID
-        // Application change protection. The guard returns the same answer for a repeated admission of this flow.
-        var assessment: ApplicationIdentityGuard.Assessment?
-        if let guardian = coordinator.identityGuard {
-            let helperToken = envelope.sourceProcessAuditToken.flatMap { $0 == envelope.sourceAppAuditToken ? nil : $0 }
-            let found = await guardian.assess(
-                flowID: envelope.id.uuidString, processToken: envelope.sourceAppAuditToken, processPath: resolved.flow.process.path,
-                helperToken: helperToken, helperPath: resolved.flow.helper?.path)
-            resolved.flow.process.storedRequirement = found.process
-            if resolved.flow.helper != nil { resolved.flow.helper?.storedRequirement = found.helper }
-            assessment = found
-        }
-        let evaluation: Evaluation
-        do {
-            evaluation = try await coordinator.evaluateProvider(resolved.flow, principal: resolved.principal, owner: owner, identityChange: assessment?.change)
-        } catch {
-            if !admitted.contains(envelope.id.uuidString) {
-                if firstAdmission { admissionTimes.removeValue(forKey: envelope.id.uuidString) }
-                await coordinator.identityGuard?.forget(flowID: envelope.id.uuidString)
-            }
-            throw error
-        }
-        guard !closed else {
-            admissionTimes.removeValue(forKey: envelope.id.uuidString)
-            await coordinator.retireProvider(flowID: envelope.id.uuidString, owner: owner)
-            throw ServiceError.stopped
-        }
-        if case .pending = evaluation, let guardian = coordinator.identityGuard { await guardian.capture(flowID: envelope.id.uuidString) }
-        admitted.insert(envelope.id.uuidString)
-        resolvedFlows[envelope.id.uuidString] = resolved
-        switch evaluation {
-        case .pending: return ProviderEvaluation(state: .pending, decision: nil)
-        case .decided(let result): return ProviderEvaluation(state: .decided, decision: result)
-        }
-    }
-    func poll(_ id: String) async throws -> ProviderEvaluation {
-        try beginOperation()
-        defer { endOperation() }
-        guard !closed, admitted.contains(id) else { throw ServiceError.unauthorized }
-        let result = try await coordinator.providerDecision(for: id, owner: owner)
-        guard !closed else { throw ServiceError.stopped }
-        return ProviderEvaluation(state: result == nil ? .pending : .decided, decision: result)
-    }
-    func retire(_ id: String) async -> Bool {
-        guard !closed else { return false }
-        activeOperations += 1
-        defer { endOperation() }
-        guard admitted.remove(id) != nil else { return false }
-        resolvedFlows.removeValue(forKey: id)
-        admissionTimes.removeValue(forKey: id)
-        reported.removeValue(forKey: id)
-        cumulative.removeValue(forKey: id)
-        await coordinator.retireProvider(flowID: id, owner: owner)
-        return true
-    }
-    func report(_ report: ProviderReport) async throws {
-        try beginOperation()
-        defer { endOperation() }
-        let id = report.flowID.uuidString
-        let now = coordinator.currentTime
-        guard !closed else { throw ServiceError.unauthorized }
-        guard admitted.contains(id), let resolved = resolvedFlows[id], let observedAt = admissionTimes[id]?.observed else {
-            verifier?.check(flowID: id, admitted: false, decided: nil, reported: report.disposition, at: now)
-            Log.notice(.filter, "Provider report for an unknown flow refused")
-            throw ServiceError.unauthorized
-        }
-        guard let history, report.disposition != .ask, report.observation.observedAt <= now,
-            report.observation.observedAt >= observedAt
-        else { throw ServiceError.unauthorized }
-        let decision = try await coordinator.providerDecision(for: id, owner: owner)
-        // Filter verification (setting): compare what the provider says it did with what the service decided.
-        verifier?.check(flowID: id, admitted: true, decided: decision?.action, reported: report.disposition, at: now)
-        // An allow report requires an actual allow decision; provider-side timeout/failure may deny.
-        if report.disposition == .allow && decision?.action != .allow {
-            Log.error(.filter, "Provider reported an allow without an allow decision")
-            throw ServiceError.unauthorized
-        }
-        let descriptor: ConnectionDescriptor
-        if let previous = reported[id] {
-            guard previous.historicalVerdict == (report.disposition == .allow ? .allowed : .denied) else { throw ServiceError.flowIdentityConflict }
-            descriptor = previous
-        } else {
-            let flow = resolved.flow
-            descriptor = ConnectionDescriptor(
-                flowID: id, userID: flow.userID, processInstanceID: flow.process.instanceID ?? resolved.primaryEvidence.subject.instanceID,
-                executablePath: flow.process.path, remoteAddress: flow.remoteAddress, remotePort: flow.remotePort,
-                verifiedHostnames: flow.verifiedHostnames ?? [], assertedHostname: flow.assertedHostname,
-                transport: HistoryTransport(rawValue: flow.transport.rawValue) ?? .other,
-                direction: flow.direction == .incoming ? .incoming : .outgoing, startedAt: observedAt,
-                historicalVerdict: report.disposition == .allow ? .allowed : .denied,
-                historicalRuleID: decision?.action == report.disposition ? decision?.ruleID : nil)
-        }
-        try await history.open(descriptor, now: now)
-        reported[id] = descriptor
-        try await history.observe(flowID: id, userID: resolved.flow.userID, report.observation, now: now)
-        // Accepted by the history store, so counters did not regress. Feed the monitor statistics with the delta.
-        let previous = cumulative[id] ?? TrafficCounter()
-        let latest = report.observation.cumulative
-        if latest.sent >= previous.sent, latest.received >= previous.received {
-            cumulative[id] = latest
-            traffic?.recordTraffic(
-                userID: resolved.flow.userID, flowID: id, bytesIn: latest.received - previous.received,
-                bytesOut: latest.sent - previous.sent, closed: report.observation.closed)
-        }
-        if decision?.hideFromMonitor == true { try await history.hide(flowID: id, userID: resolved.flow.userID, now: now) }
-    }
-    func close() async {
-        guard !fullyClosed else { return }
-        if closed {
-            await withCheckedContinuation { closeWaiters.append($0) }
-            return
-        }
-        closed = true
-        if activeOperations > 0 { await withCheckedContinuation { operationWaiters.append($0) } }
-        let ids = admitted
-        admitted.removeAll()
-        resolvedFlows.removeAll()
-        admissionTimes.removeAll()
-        reported.removeAll()
-        cumulative.removeAll()
-        for id in ids { await coordinator.retireProvider(flowID: id, owner: owner) }
-        fullyClosed = true
-        let ready = closeWaiters
-        closeWaiters.removeAll()
-        for continuation in ready { continuation.resume() }
-    }
-}
-
-private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable {
-    let session: ProviderSession
+/// Per-connection object of the provider role: checks each message against the connection, bounds and decodes it, and hands it
+/// to the connection's flow session (the filter's calls) or DNS handler (the DNS proxy's calls).
+private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
+    let session: ProviderFlowSession
+    let dns: ProviderDNSHandler
     let binding: ConnectionBinding
-    init(session: ProviderSession, binding: ConnectionBinding) {
+    init(session: ProviderFlowSession, dns: ProviderDNSHandler, binding: ConnectionBinding) {
         self.session = session
+        self.dns = dns
         self.binding = binding
     }
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(binding.holdsForCurrentMessage()) }
@@ -357,7 +68,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try WireCoding.encoder.encode(await session.activeDNSProfile()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
+            do { reply(try WireCoding.encoder.encode(await dns.activeDNSProfile()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
     }
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -366,7 +77,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try await session.dnsProxySettings(), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
+            do { reply(try await dns.dnsProxySettings(), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
     }
     func filterAvailability(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -392,7 +103,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try WireCoding.encoder.encode(await session.dnsBlockDecisions(request)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await dns.dnsBlockDecisions(request)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
             }
         }
@@ -407,7 +118,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try WireCoding.encoder.encode(await session.sendDNSMetrics(report)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await dns.sendDNSMetrics(report)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
             }
         }
@@ -422,7 +133,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
             return
         }
         Task {
-            do { reply(try WireCoding.encoder.encode(await session.sendDNSLogEntries(batch)), nil) } catch {
+            do { reply(try WireCoding.encoder.encode(await dns.sendDNSLogEntries(batch)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
             }
         }
@@ -436,7 +147,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
         }
         Task {
             do {
-                try await session.observeDNS(envelope)
+                try await dns.observeDNS(envelope)
                 reply(true)
             } catch { reply(false) }
         }
@@ -444,22 +155,19 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, @unchecked Sendable
 }
 
 /// Separate provider role; never expose this interface to the user-agent role.
-public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
-    public let listener: NSXPCListener
+public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegate, Sendable {
+    private let reference: XPCListenerReference
+    public var listener: NSXPCListener { reference.listener }
     private let coordinator: PolicyCoordinator
     private let history: ConnectionHistoryStore?
+    private let flowResolver: TrustedFlowResolver
     private let dns: DNSAttributionService?
     private let traffic: TrafficStatsHub?
     private let bootID: String?
     private let verifier: FilterVerifier?
-    private let dnsTelemetry: DNSTelemetryHub?
-    private let processResolver: any DNSProcessResolving
-    private let proxySettings: (@Sendable () async -> Data?)?
-    private let dnsBlockingEnabled: (@Sendable () async -> Bool)?
     private let failMode: (@Sendable () async -> FilterFailMode)?
-    private let queryIdentity: any DNSQueryIdentityResolving
-    private let flowResolver: TrustedFlowResolver
-    private let connections: PinnedConnections<ProviderSession>
+    private let dnsServices: ProviderDNSHandler.Services
+    private let connections: PinnedConnections<ProviderFlowSession>
     /// - Parameter verifier: pass `ConfigurationService.filterVerifier` so the filter-verification setting takes effect.
     /// - Parameter proxySettings: the DNS proxy's stored settings (`ConfigurationService.dnsProxySettings`), served to the proxy at start.
     /// - Parameter dnsBlockingEnabled: the `dnsBlocking` setting (`{ await configuration.enforcedSettings().dnsBlocking }`); nil means on.
@@ -478,21 +186,19 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         failMode: (@Sendable () async -> FilterFailMode)? = nil,
         queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
     ) {
-        self.flowResolver = flowResolver
-        self.dnsBlockingEnabled = dnsBlockingEnabled
-        self.failMode = failMode
-        self.queryIdentity = queryIdentity
-        self.listener = listener
+        self.reference = XPCListenerReference(listener: listener)
         self.connections = PinnedConnections(role: .provider, pin: pin)
         self.coordinator = coordinator
         self.history = history
+        self.flowResolver = flowResolver
         self.dns = dns
         self.traffic = traffic
         self.bootID = bootID
         self.verifier = verifier
-        self.dnsTelemetry = dnsTelemetry
-        self.processResolver = processResolver
-        self.proxySettings = proxySettings
+        self.failMode = failMode
+        self.dnsServices = ProviderDNSHandler.Services(
+            policy: coordinator, attribution: dns, telemetry: dnsTelemetry, traffic: traffic, bootID: bootID, processResolver: processResolver,
+            queryIdentity: queryIdentity, proxySettings: proxySettings, dnsBlockingEnabled: dnsBlockingEnabled)
         super.init()
         listener.delegate = self
     }
@@ -504,12 +210,13 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     public func stop() async {
         for session in connections.beginShutdown(listener) { await session.close() }
     }
+    /// One gate per connection: the flow session and the DNS handler share it, so the connection's close drains both.
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        let session = ProviderSession(
-            coordinator: coordinator, history: history, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
-            dnsTelemetry: dnsTelemetry, processResolver: processResolver, proxySettings: proxySettings,
-            dnsBlockingEnabled: dnsBlockingEnabled, failMode: failMode, queryIdentity: queryIdentity)
-        let endpoint = ProviderEndpoint(session: session, binding: ConnectionBinding(connection))
+        let gate = ListenerOperationGate()
+        let session = ProviderFlowSession(
+            admission: coordinator, history: history, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
+            failMode: failMode, gate: gate)
+        let endpoint = ProviderEndpoint(session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate), binding: ConnectionBinding(connection))
         return connections.accept(connection, exported: endpoint, entry: session, ended: { await session.close() })
     }
 }

@@ -62,7 +62,7 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         return .pending
     }
     private func decisionNow(_ service: PolicyCoordinator, _ id: String) async -> Outcome {
-        guard let decided = await service.decision(for: id, now: now) else { return .pending }
+        guard let decided = await service.decision(for: id) else { return .pending }
         return .event(decided.action, decided.reason)
     }
 
@@ -74,11 +74,11 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         switch path {
         case .evaluate:
             let service = try await coordinator(scenario.policy, scenario.controls)
-            return outcome(try await service.evaluate(final, principal: principal, now: now), atAdmission: true)
+            return outcome(try await service.evaluate(final, principal: principal), atAdmission: true)
         case .setControls:
             // Admitted with both switches off, then the scenario's switches are saved.
             let service = try await coordinator(scenario.policy, neutral)
-            let admitted = try await service.evaluate(final, principal: principal, now: now)
+            let admitted = try await service.evaluate(final, principal: principal)
             guard case .pending = admitted else { return outcome(admitted, atAdmission: true) }
             await service.setControls(scenario.controls)
             return await decisionNow(service, final.id)
@@ -86,7 +86,7 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
             // Admitted while an Ask rule covered everything, then the scenario's policy replaces it.
             let askAll = Policy(rules: [Rule(id: "ask-all", action: .ask)])
             let service = try await coordinator(askAll, scenario.controls)
-            let admitted = try await service.evaluate(final, principal: principal, now: now)
+            let admitted = try await service.evaluate(final, principal: principal)
             guard case .pending = admitted else { return outcome(admitted, atAdmission: true) }
             try await service.replacePolicy(scenario.policy, pending: .reevaluate)
             return await decisionNow(service, final.id)
@@ -96,10 +96,10 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
             changed.process.storedRequirement = .unsatisfied
             let service = try await coordinator(scenario.policy, scenario.controls)
             let change = IdentityChange(severity: .modified, subjects: [])
-            let admitted = try await service.evaluate(changed, principal: principal, now: now, identityChange: change)
+            let admitted = try await service.evaluate(changed, principal: principal, identityChange: change)
             guard case .pending(let prompt) = admitted else { return outcome(admitted, atAdmission: true) }
             let assessment = ApplicationIdentityGuard.Assessment(process: .satisfied, helper: nil, change: nil)
-            let resolved = try await service.resolveIdentityPrompt(token: prompt.token, principal: principal, assessment: assessment, now: now)
+            let resolved = try await service.resolveIdentityPrompt(token: prompt.token, principal: principal, assessment: assessment)
             return outcome(resolved, atAdmission: false)
         }
     }
@@ -200,20 +200,20 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         let service = try await coordinator(Policy(rules: []), neutral)
         var unsatisfied = flow("own-unsatisfied", instance: ownID, own: true)
         unsatisfied.process.storedRequirement = .unsatisfied
-        let first = try await service.evaluate(unsatisfied, principal: principal, now: now)
+        let first = try await service.evaluate(unsatisfied, principal: principal)
         XCTAssertEqual(outcome(first, atAdmission: true), .pending)
         var helperChanged = flow("own-helper-unsatisfied", instance: ownID, own: true)
         helperChanged.helper = helperChanged.process
         helperChanged.helper?.storedRequirement = .unsatisfied
-        let second = try await service.evaluate(helperChanged, principal: principal, now: now)
+        let second = try await service.evaluate(helperChanged, principal: principal)
         XCTAssertEqual(outcome(second, atAdmission: true), .pending)
         let change = IdentityChange(severity: .modified, subjects: [])
-        let third = try await service.evaluate(flow("own-changed", instance: ownID, own: true), principal: principal, now: now, identityChange: change)
+        let third = try await service.evaluate(flow("own-changed", instance: ownID, own: true), principal: principal, identityChange: change)
         XCTAssertEqual(outcome(third, atAdmission: true), .pending)
         // Without a change the exemption is as before.
         var satisfied = flow("own-satisfied", instance: ownID, own: true)
         satisfied.process.storedRequirement = .satisfied
-        let fourth = try await service.evaluate(satisfied, principal: principal, now: now)
+        let fourth = try await service.evaluate(satisfied, principal: principal)
         XCTAssertEqual(outcome(fourth, atAdmission: true), .admitted(.allow, TrafficControls.ownTrafficReason))
     }
 
@@ -224,18 +224,18 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         both.remoteAddress = "198.51.100.1"
         let blocking = try await coordinator(Policy(rules: [], mode: .silentDeny), TrafficControls(allowApplePrograms: true, blockAllTraffic: true))
         // Own processes are exempt from Block All, so the next overlay decides: own before Apple.
-        let first = try await blocking.evaluate(both, principal: principal, now: now)
+        let first = try await blocking.evaluate(both, principal: principal)
         XCTAssertEqual(outcome(first, atAdmission: true), .admitted(.allow, TrafficControls.ownTrafficReason))
         // An Apple program that is not own is blocked: Block All before Apple.
-        let appleOnly = try await blocking.evaluate(flow("apple", instance: appleID), principal: principal, now: now)
+        let appleOnly = try await blocking.evaluate(flow("apple", instance: appleID), principal: principal)
         XCTAssertEqual(outcome(appleOnly, atAdmission: true), .admitted(.deny, TrafficControls.blockedReason))
         // A repeated admission returns the first answer, and the same ID with another fingerprint is refused.
-        let again = try await blocking.evaluate(both, principal: principal, now: now)
+        let again = try await blocking.evaluate(both, principal: principal)
         XCTAssertEqual(outcome(again, atAdmission: true), .admitted(.allow, TrafficControls.ownTrafficReason))
         var moved = both
         moved.remoteAddress = "198.51.100.2"
         do {
-            _ = try await blocking.evaluate(moved, principal: principal, now: now)
+            _ = try await blocking.evaluate(moved, principal: principal)
             XCTFail("a changed flow under the same ID must be refused")
         } catch { XCTAssertEqual(error as? ServiceError, .flowIdentityConflict) }
     }
@@ -244,7 +244,7 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
     func testOwnTrafficInEveryModeAndARuleForItWins() async throws {
         for mode in [OperationMode.interactive, .silentDeny, .silentAllow] {
             let service = try await coordinator(Policy(rules: [], mode: mode), neutral)
-            let result = try await service.evaluate(flow("own-\(mode.rawValue)", instance: ownID, own: true), principal: principal, now: now)
+            let result = try await service.evaluate(flow("own-\(mode.rawValue)", instance: ownID, own: true), principal: principal)
             // Silent Allow already allows, so the engine's own reason stays.
             let reason = mode == .silentAllow ? "No matching rule; operation mode applies" : TrafficControls.ownTrafficReason
             XCTAssertEqual(outcome(result, atAdmission: true), .admitted(.allow, reason), mode.rawValue)
@@ -252,7 +252,7 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         var rule = Rule(id: "deny-own", action: .deny)
         rule.process = IdentityPattern(path: "/usr/bin/curl")
         let ruled = try await coordinator(Policy(rules: [rule], mode: .silentAllow), neutral)
-        let denied = try await ruled.evaluate(flow("own-ruled", instance: ownID, own: true), principal: principal, now: now)
+        let denied = try await ruled.evaluate(flow("own-ruled", instance: ownID, own: true), principal: principal)
         guard case .decided(let decision) = denied else { return XCTFail("a deny rule decides") }
         XCTAssertEqual(decision.action, .deny)
         XCTAssertEqual(decision.ruleID, "deny-own")
@@ -282,11 +282,11 @@ final class PolicyCoordinatorVerdictTests: XCTestCase, @unchecked Sendable {
         let deadline = await timed.nextDeadline()
         XCTAssertEqual(deadline, now.addingTimeInterval(30))
         clock.advance(29)
-        let early = await timed.decision(for: "t", now: clock.now)
+        let early = await timed.decision(for: "t")
         XCTAssertNil(early)
         clock.advance(1)
         await timed.expire(at: clock.now)
-        let expired = await timed.decision(for: "t", now: clock.now)
+        let expired = await timed.decision(for: "t")
         XCTAssertEqual(expired?.reason, "Prompt deadline expired")
         XCTAssertEqual(recorder.events.last?.source, .promptExpired)
         // A replacement with the deny behaviour, and a stop.

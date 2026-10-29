@@ -1,9 +1,10 @@
 import Foundation
 import PolicyWire
+import Synchronization
 
 /// Collects change events from any thread or actor and delivers them, coalesced, to the subscribed connections.
 /// `publish` never blocks and never calls back into the caller's actor.
-public final class ServiceChangeHub: @unchecked Sendable {
+public final class ServiceChangeHub: Sendable {
     public typealias Deliver = @Sendable (Data) -> Void
     /// Builds the per-user summary at delivery time. Set once by the host. `nil` sends notifications without state.
     public typealias StateProvider = @Sendable (AgentPrincipal) async -> ChangeState
@@ -11,58 +12,43 @@ public final class ServiceChangeHub: @unchecked Sendable {
         let principal: AgentPrincipal
         let deliver: Deliver
     }
-    private let lock = NSLock()
-    private var subscribers: [UUID: Subscriber] = [:]
-    private var pending = Set<ChangeKind>()
-    private var delivering = false
-    private var sequence: UInt64 = 0
-    private var stateProvider: StateProvider?
-    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    private struct State {
+        var subscribers: [UUID: Subscriber] = [:]
+        var pending = Set<ChangeKind>()
+        var delivering = false
+        var sequence: UInt64 = 0
+        var stateProvider: StateProvider?
+        var idleWaiters: [CheckedContinuation<Void, Never>] = []
+        var isIdle: Bool { !delivering && (pending.isEmpty || subscribers.isEmpty) }
+    }
+    private let state = Mutex(State())
     public init() {}
 
-    public func setStateProvider(_ provider: StateProvider?) {
-        lock.lock()
-        stateProvider = provider
-        lock.unlock()
-    }
-    public var subscriberCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return subscribers.count
-    }
+    public func setStateProvider(_ provider: StateProvider?) { state.withLock { $0.stateProvider = provider } }
+    public var subscriberCount: Int { state.withLock { $0.subscribers.count } }
     /// Notifications sent so far (the last `sequence`).
-    public var lastSequence: UInt64 {
-        lock.lock()
-        defer { lock.unlock() }
-        return sequence
-    }
+    public var lastSequence: UInt64 { state.withLock { $0.sequence } }
 
     @discardableResult
     public func subscribe(principal: AgentPrincipal, deliver: @escaping Deliver) -> UUID {
         let id = UUID()
-        lock.lock()
-        subscribers[id] = Subscriber(principal: principal, deliver: deliver)
-        lock.unlock()
+        state.withLock { $0.subscribers[id] = Subscriber(principal: principal, deliver: deliver) }
         return id
     }
-    public func unsubscribe(_ id: UUID) {
-        lock.lock()
-        subscribers.removeValue(forKey: id)
-        lock.unlock()
-    }
+    public func unsubscribe(_ id: UUID) { state.withLock { _ = $0.subscribers.removeValue(forKey: id) } }
 
     /// The current state for a user, as the reply to a subscription request (sequence 0 = nothing missed).
     public func snapshot(for principal: AgentPrincipal) async -> ChangeNotification {
-        let provider = currentProvider()
+        let provider = state.withLock { $0.stateProvider }
         return ChangeNotification(sequence: 0, kinds: [], state: await provider?(principal))
     }
 
     public func publish(_ kinds: Set<ChangeKind>) {
         guard !kinds.isEmpty else { return }
-        let start = lock.withLock { () -> Bool in
-            pending.formUnion(kinds)
-            let start = !delivering && !subscribers.isEmpty
-            if start { delivering = true }
+        let start = state.withLock { state -> Bool in
+            state.pending.formUnion(kinds)
+            let start = !state.delivering && !state.subscribers.isEmpty
+            if start { state.delivering = true }
             return start
         }
         if start { Task { await self.drain() } }
@@ -71,17 +57,15 @@ public final class ServiceChangeHub: @unchecked Sendable {
 
     /// Returns when everything published so far has been handed to the subscribers (tests, orderly shutdown).
     public func flush() async {
-        while !isIdle() {
+        while !state.withLock({ $0.isIdle }) {
             await withCheckedContinuation { continuation in waitForIdle(continuation) }
         }
     }
 
-    private func currentProvider() -> StateProvider? { lock.withLock { stateProvider } }
-    private func isIdle() -> Bool { lock.withLock { !delivering && (pending.isEmpty || subscribers.isEmpty) } }
     private func waitForIdle(_ continuation: CheckedContinuation<Void, Never>) {
-        let resumeNow = lock.withLock { () -> Bool in
-            if !delivering && (pending.isEmpty || subscribers.isEmpty) { return true }
-            idleWaiters.append(continuation)
+        let resumeNow = state.withLock { state -> Bool in
+            if state.isIdle { return true }
+            state.idleWaiters.append(continuation)
             return false
         }
         if resumeNow { continuation.resume() }
@@ -94,18 +78,17 @@ public final class ServiceChangeHub: @unchecked Sendable {
     }
     /// The next batch to deliver, or nil (and the delivering flag cleared, waiters released) when there is none.
     private func nextBatch() -> Batch? {
-        let (batch, waiters) = lock.withLock { () -> (Batch?, [CheckedContinuation<Void, Never>]) in
-            guard !pending.isEmpty, !subscribers.isEmpty else {
-                pending.removeAll()
-                delivering = false
-                let ready = idleWaiters
-                idleWaiters.removeAll()
-                return (nil, ready)
+        let (batch, waiters) = state.withLock { state -> (Batch?, [CheckedContinuation<Void, Never>]) in
+            guard !state.pending.isEmpty, !state.subscribers.isEmpty else {
+                state.pending.removeAll()
+                state.delivering = false
+                defer { state.idleWaiters.removeAll() }
+                return (nil, state.idleWaiters)
             }
-            let kinds = pending.sorted()
-            pending.removeAll()
-            sequence += 1
-            return (Batch(kinds: kinds, sequence: sequence, targets: subscribers.values.map { $0 }, provider: stateProvider), [])
+            let kinds = state.pending.sorted()
+            state.pending.removeAll()
+            state.sequence += 1
+            return (Batch(kinds: kinds, sequence: state.sequence, targets: state.subscribers.values.map { $0 }, provider: state.stateProvider), [])
         }
         for waiter in waiters { waiter.resume() }
         return batch

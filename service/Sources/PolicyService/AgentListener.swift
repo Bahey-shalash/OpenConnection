@@ -1,0 +1,68 @@
+import ConnectionHistory
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// Configures an XPC listener with mandatory per-message code identity checks before activation.
+/// Passing an anonymous listener permits local transport tests without launchd or system changes.
+public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, Sendable {
+    private let reference: XPCListenerReference
+    public var listener: NSXPCListener { reference.listener }
+    private let connections: PinnedConnections<ListenerOperationGate>
+    private let coordinator: PolicyCoordinator
+    private let history: ConnectionHistoryStore?
+    private let configuration: ConfigurationService?
+    private let traffic: TrafficStatsHub?
+    private let writers: ConfigurationWriters
+    private let subscriptions: (any SubscriptionManaging)?
+    private let changes: ServiceChangeHub?
+    private let dns: DNSTelemetryHub?
+    private let classifier: any ClientOriginClassifying
+    /// - Parameter writers: who may change the configuration and settings, store a rule for everyone with a reply, or see other
+    ///   users' rows (owner decision 2): the users the daemon settings list, or the members of the `admin` group when they list none.
+    ///   Everyone else whose connection passed the code pin may read and answer and cancel their own prompts. Decided once per
+    ///   connection, when it is accepted.
+    /// - Parameter subscriptions: the host's subscription manager; without one the subscription calls answer `unavailable`.
+    /// - Parameter changes: the hub that feeds `AgentChangeReceiver`; without one `subscribeToChanges` answers `unavailable`.
+    /// - Parameter originClassifier: decides once per connection whether the client runs under a terminal or a scripting host.
+    public init(
+        listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
+        configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil, writers: ConfigurationWriters,
+        subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil,
+        originClassifier: any ClientOriginClassifying = ProcessAncestryClassifier(),
+        dnsTelemetry: DNSTelemetryHub? = nil
+    ) {
+        self.dns = dnsTelemetry
+        self.reference = XPCListenerReference(listener: listener)
+        self.connections = PinnedConnections(role: .agent, pin: pin)
+        self.coordinator = coordinator
+        self.history = history
+        self.configuration = configuration
+        self.traffic = traffic
+        self.writers = writers
+        self.subscriptions = subscriptions
+        self.changes = changes
+        self.classifier = originClassifier
+        super.init()
+        listener.delegate = self
+    }
+    public func activate() { connections.activate(listener) }
+    /// Initiates shutdown. Use awaited stop() before a final persistent history checkpoint.
+    public func invalidate() {
+        for gate in connections.beginShutdown(listener) { Task { await gate.closeAndWait() } }
+    }
+    public func stop() async {
+        for gate in connections.beginShutdown(listener) { await gate.closeAndWait() }
+    }
+    public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        let binding = ConnectionBinding(connection)
+        let actor = ConfigurationActor(
+            userID: binding.userID, isAdministrator: writers.includes(binding.userID), origin: classifier.origin(ofProcess: connection.processIdentifier))
+        let pushes = AgentPushSubscriptions(connection: connection, changes: changes, dns: dns)
+        let endpoint = AgentEndpoint(
+            binding: binding, authority: AgentAuthority(principal: binding.principal, actor: actor, configuration: configuration), coordinator: coordinator,
+            history: history, traffic: traffic, subscriptions: subscriptions, pushes: pushes)
+        let gate = endpoint.operations
+        return connections.accept(connection, exported: endpoint, entry: gate, invalidated: { pushes.unsubscribeAll() }, ended: { await gate.closeAndWait() })
+    }
+}

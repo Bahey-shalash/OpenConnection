@@ -2,6 +2,7 @@ import Clocks
 import Foundation
 import ProcessIdentityBoundary
 import PolicyWire
+import Synchronization
 
 // DNS dashboard and log backend: process resolution and the memory-only hub. The messages, and how their fields follow the
 // vendor's, are in PolicyWire (`DNSTelemetryWire.swift`).
@@ -22,9 +23,8 @@ public protocol DNSProcessResolving: Sendable {
 }
 
 /// Production resolver: the kernel-attested identity of the token, cached briefly because one process asks many questions.
-public final class AuditDNSProcessResolver: DNSProcessResolving, @unchecked Sendable {
-    private let lock = NSLock()
-    private var cache: [Data: (info: DNSProcessInfo?, at: Date)] = [:]
+public final class AuditDNSProcessResolver: DNSProcessResolving, Sendable {
+    private let cache = Mutex<[Data: (info: DNSProcessInfo?, at: Date)]>([:])
     private let lifetime: TimeInterval, limit: Int
     private let identity: any ProcessIdentityResolving
     private let clock: any WallClock
@@ -37,10 +37,10 @@ public final class AuditDNSProcessResolver: DNSProcessResolving, @unchecked Send
     public func resolve(_ token: Data) -> DNSProcessInfo? {
         guard token.count == AuditProcessIdentity.auditTokenByteCount else { return nil }
         let now = clock.now()
-        if let hit = lock.withLock({ cache[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.info }
+        if let hit = cache.withLock({ $0[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.info }
         let identity = try? identity.resolve(auditToken: token)
         let info = identity.map { DNSProcessInfo(path: $0.executablePath, userID: $0.subject.effectiveUserID) }
-        lock.withLock {
+        cache.withLock { cache in
             if cache.count >= limit { cache.removeAll() }
             cache[token] = (info, now)
         }
@@ -51,7 +51,7 @@ public final class AuditDNSProcessResolver: DNSProcessResolving, @unchecked Send
 // MARK: Hub
 
 /// Memory-only holder of the latest metrics and a bounded ring of log entries. Nothing is written anywhere; a restart empties it.
-public final class DNSTelemetryHub: @unchecked Sendable {
+public final class DNSTelemetryHub: Sendable {
     public static let defaultCapacity = 2_000
     public typealias Deliver = @Sendable (Data) -> Void
     private struct Subscriber {
@@ -61,24 +61,34 @@ public final class DNSTelemetryHub: @unchecked Sendable {
         let deliver: Deliver
     }
 
-    private let lock = NSLock()
+    /// Everything that changes, behind one lock.
+    private struct State {
+        var ring: [DNSLogEntry] = []
+        var nextSequence: UInt64 = 1
+        var report: DNSMetricsReport?
+        var reportAt: Date?
+        var subscribers: [UUID: Subscriber] = [:]
+        var lastLogRequest: Date?
+        var pushCount: UInt64 = 0
+        var othersHidden: @Sendable () async -> Bool = { true }
+        /// Entries dropped because a record was invalid (too long, bad name) (BUG-SVC-05).
+        var rejectedRecordCount = 0
+        var lastLogSequence: UInt64 { nextSequence - 1 }
+
+        func loggingActive(_ now: Date, keepAlive: TimeInterval) -> Bool {
+            if subscribers.values.contains(where: { $0.interest.log }) { return true }
+            guard let last = lastLogRequest else { return false }
+            return now.timeIntervalSince(last) < keepAlive
+        }
+    }
+    private let state = Mutex(State())
     private let clock: any WallClock
     public let capacity: Int
     /// A report older than this is flagged stale.
     public let staleAfter: TimeInterval
     /// Logging stays on this long after the last `dnsLog` request, so a one-shot query can see the next entries.
     public let loggingKeepAlive: TimeInterval
-    private var ring: [DNSLogEntry] = []
-    private var nextSequence: UInt64 = 1
-    private var report: DNSMetricsReport?
-    private var reportAt: Date?
-    private var subscribers: [UUID: Subscriber] = [:]
-    private var lastLogRequest: Date?
-    private var pushCount: UInt64 = 0
-    private var othersHidden: @Sendable () async -> Bool = { true }
-    /// Entries dropped because a record was invalid (too long, bad name). Written and read under `lock` (BUG-SVC-05).
-    private var rejectedRecordCount = 0
-    public var rejectedRecords: Int { lock.withLock { rejectedRecordCount } }
+    public var rejectedRecords: Int { state.withLock { $0.rejectedRecordCount } }
 
     /// `clock` defaults to the live one for the client packages' tests; the daemon passes its own.
     public init(
@@ -93,28 +103,26 @@ public final class DNSTelemetryHub: @unchecked Sendable {
     }
 
     /// Whether "Hide my connections from other users" is on. Default: hidden (the safe answer) until the host sets it.
-    public func setOthersHiddenProvider(_ provider: @escaping @Sendable () async -> Bool) { lock.withLock { othersHidden = provider } }
+    public func setOthersHiddenProvider(_ provider: @escaping @Sendable () async -> Bool) { state.withLock { $0.othersHidden = provider } }
 
-    public var subscriberCount: Int { lock.withLock { subscribers.count } }
-    public var lastLogSequence: UInt64 { lock.withLock { nextSequence - 1 } }
-    public var entryCount: Int { lock.withLock { ring.count } }
+    public var subscriberCount: Int { state.withLock { $0.subscribers.count } }
+    public var lastLogSequence: UInt64 { state.withLock { $0.lastLogSequence } }
+    public var entryCount: Int { state.withLock { $0.ring.count } }
 
     /// On while a client is subscribed to the log or asked for it recently.
-    public var loggingActive: Bool { lock.withLock { loggingActiveLocked(clock.now()) } }
-    private func loggingActiveLocked(_ now: Date) -> Bool {
-        if subscribers.values.contains(where: { $0.interest.log }) { return true }
-        guard let last = lastLogRequest else { return false }
-        return now.timeIntervalSince(last) < loggingKeepAlive
+    public var loggingActive: Bool {
+        let now = clock.now()
+        return state.withLock { $0.loggingActive(now, keepAlive: loggingKeepAlive) }
     }
 
     // MARK: Ingest
 
     public func ingestMetrics(_ value: DNSMetricsReport) async -> DNSTelemetryAck {
         let now = clock.now()
-        let targets = lock.withLock { () -> (active: Bool, subscribers: [Subscriber]) in
-            report = value
-            reportAt = now
-            return (loggingActiveLocked(now), subscribers.values.filter { $0.interest.metrics })
+        let targets = state.withLock { state -> (active: Bool, subscribers: [Subscriber]) in
+            state.report = value
+            state.reportAt = now
+            return (state.loggingActive(now, keepAlive: loggingKeepAlive), state.subscribers.values.filter { $0.interest.metrics })
         }
         if !targets.subscribers.isEmpty {
             let snapshot = metricsSnapshot()
@@ -131,22 +139,27 @@ public final class DNSTelemetryHub: @unchecked Sendable {
     /// Adds entries (already resolved by `makeEntries`) and pushes them to the subscribers allowed to see them.
     @discardableResult
     public func ingest(_ resolved: [(record: DNSLogRecord, process: DNSProcessInfo?)]) async -> DNSTelemetryAck {
-        let hiddenProvider = lock.withLock { othersHidden }
+        let hiddenProvider = state.withLock { $0.othersHidden }
         let hidden = await hiddenProvider()
         let now = clock.now()
-        let (added, previous, last, targets, active) = lock.withLock { () -> ([DNSLogEntry], UInt64, UInt64, [Subscriber], Bool) in
-            let previous = nextSequence - 1
+        let (added, previous, last, targets, active) = state.withLock { state -> ([DNSLogEntry], UInt64, UInt64, [Subscriber], Bool) in
+            let previous = state.lastLogSequence
             var added: [DNSLogEntry] = []
             for (record, process) in resolved {
-                guard let entry = makeEntry(record, process: process, now: now) else {
-                    rejectedRecordCount += 1
+                guard var entry = Self.makeEntry(record, process: process, now: now) else {
+                    state.rejectedRecordCount += 1
                     continue
                 }
-                ring.append(entry)
+                entry.sequence = state.nextSequence
+                state.nextSequence += 1
+                state.ring.append(entry)
                 added.append(entry)
             }
-            if ring.count > capacity { ring.removeFirst(ring.count - capacity) }
-            return (added, previous, nextSequence - 1, subscribers.values.filter { $0.interest.log }, loggingActiveLocked(now))
+            if state.ring.count > capacity { state.ring.removeFirst(state.ring.count - capacity) }
+            return (
+                added, previous, state.lastLogSequence, state.subscribers.values.filter { $0.interest.log },
+                state.loggingActive(now, keepAlive: loggingKeepAlive)
+            )
         }
         for subscriber in targets {
             let visible = added.filter { Self.visible($0, to: subscriber.principal.userID, includeOthers: subscriber.othersAllowed && !hidden) }
@@ -167,14 +180,15 @@ public final class DNSTelemetryHub: @unchecked Sendable {
         let scalars = text.unicodeScalars.map { $0.value < 0x20 || $0.value == 0x7f ? "?" : String($0) }.joined()
         return scalars.count <= limit ? scalars : String(scalars.prefix(limit))
     }
-    private func makeEntry(_ record: DNSLogRecord, process: DNSProcessInfo?, now: Date) -> DNSLogEntry? {
+    /// The entry for one record, without its sequence number (the caller numbers it under the lock), or nil when the record is invalid.
+    private static func makeEntry(_ record: DNSLogRecord, process: DNSProcessInfo?, now: Date) -> DNSLogEntry? {
         guard !record.name.isEmpty, record.name.utf8.count <= 1_024, record.queryType.utf8.count <= 16, record.channel.rawValue.utf8.count <= 8,
             record.route.rawValue.utf8.count <= 16
         else { return nil }
         // The provider is trusted for facts about DNS, not for time: an entry cannot be dated in the future or long ago.
         let time = min(now, max(record.time, now.addingTimeInterval(-3_600)))
-        var entry = DNSLogEntry(
-            sequence: nextSequence, time: time, name: Self.clip(record.name, 253) ?? "", queryType: Self.clip(record.queryType, 16) ?? "?",
+        return DNSLogEntry(
+            sequence: 0, time: time, name: Self.clip(record.name, 253) ?? "", queryType: Self.clip(record.queryType, 16) ?? "?",
             outcome: record.outcome,
             resolverRole: record.resolverRole, resolver: Self.clip(record.resolver, 300),
             dnsProtocol: Self.clip(record.dnsProtocol?.rawValue, 8).map(DNSResolverTransport.init(rawValue:)),
@@ -187,19 +201,16 @@ public final class DNSTelemetryHub: @unchecked Sendable {
             usedSecondary: record.usedSecondary, process: Self.clip(process?.path, 1_024), userID: process?.userID,
             ruleID: record.outcome == .blocked ? Self.clip(record.ruleID, 200) : nil, groupID: record.outcome == .blocked ? Self.clip(record.groupID, 200) : nil
         )
-        entry.sequence = nextSequence
-        nextSequence += 1
-        return entry
     }
 
     // MARK: Queries
 
     public func metricsSnapshot() -> DNSMetricsSnapshot {
         let now = clock.now()
-        return lock.withLock {
+        return state.withLock { state in
             DNSMetricsSnapshot(
-                report: report, receivedAt: reportAt, stale: reportAt.map { now.timeIntervalSince($0) > staleAfter } ?? true,
-                loggingActive: loggingActiveLocked(now))
+                report: state.report, receivedAt: state.reportAt, stale: state.reportAt.map { now.timeIntervalSince($0) > staleAfter } ?? true,
+                loggingActive: state.loggingActive(now, keepAlive: loggingKeepAlive))
         }
     }
 
@@ -217,14 +228,14 @@ public final class DNSTelemetryHub: @unchecked Sendable {
         let name = filter.nameContains?.lowercased()
         let process = filter.processContains?.lowercased()
         let resolver = filter.resolverContains?.lowercased()
-        return lock.withLock {
-            if noteRequest { lastLogRequest = now }
+        return state.withLock { state in
+            if noteRequest { state.lastLogRequest = now }
             let cursor = filter.afterSequence ?? 0
-            let oldest = ring.first?.sequence ?? nextSequence
+            let oldest = state.ring.first?.sequence ?? state.nextSequence
             var matches: [DNSLogEntry] = []
             let wantsOldestFirst = filter.afterSequence != nil
             // Walked in place: a copy of the whole ring (up to the capacity of entries) per request is not needed to read it backwards.
-            let source = wantsOldestFirst ? AnySequence(ring) : AnySequence(ring.reversed())
+            let source = wantsOldestFirst ? AnySequence(state.ring) : AnySequence(state.ring.reversed())
             for entry in source {
                 if entry.sequence <= cursor { if wantsOldestFirst { continue } else { break } }
                 guard Self.visible(entry, to: viewer, includeOthers: includeOthers) else { continue }
@@ -247,28 +258,28 @@ public final class DNSTelemetryHub: @unchecked Sendable {
             if !wantsOldestFirst { matches.reverse() }
             let missed: UInt64 = cursor + 1 < oldest ? oldest - cursor - 1 : 0
             return DNSLogResult(
-                entries: matches, lastSequence: nextSequence - 1, missed: filter.afterSequence == nil ? 0 : missed, loggingActive: loggingActiveLocked(now),
-                capacity: capacity)
+                entries: matches, lastSequence: state.lastLogSequence, missed: filter.afterSequence == nil ? 0 : missed,
+                loggingActive: state.loggingActive(now, keepAlive: loggingKeepAlive), capacity: capacity)
         }
     }
 
     /// Empties the ring (tests; a restart does the same).
-    public func clear() { lock.withLock { ring.removeAll() } }
+    public func clear() { state.withLock { $0.ring.removeAll() } }
 
     // MARK: Push
 
     @discardableResult
     public func subscribe(principal: AgentPrincipal, interest: DNSSubscription, othersAllowed: Bool, deliver: @escaping Deliver) -> UUID {
         let id = UUID()
-        lock.withLock { subscribers[id] = Subscriber(principal: principal, interest: interest, othersAllowed: othersAllowed, deliver: deliver) }
+        state.withLock { $0.subscribers[id] = Subscriber(principal: principal, interest: interest, othersAllowed: othersAllowed, deliver: deliver) }
         return id
     }
-    public func unsubscribe(_ id: UUID) { lock.withLock { _ = subscribers.removeValue(forKey: id) } }
+    public func unsubscribe(_ id: UUID) { state.withLock { _ = $0.subscribers.removeValue(forKey: id) } }
 
     private func nextPushSequence() -> UInt64 {
-        lock.withLock {
-            pushCount += 1
-            return pushCount
+        state.withLock { state in
+            state.pushCount += 1
+            return state.pushCount
         }
     }
     private func deliver(_ push: DNSPush, to subscriber: Subscriber) {

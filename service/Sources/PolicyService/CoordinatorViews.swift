@@ -1,0 +1,26 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+// The narrow views of `PolicyCoordinator` the provider role sees (ISP-SVC-02): a provider connection reaches the coordinator only
+// through these, so a reader can tell which calls the filter and the DNS proxy make, and a test can stand in for either.
+
+/// What a provider connection's flow session may ask: admit the flows it owns, poll and retire them, and the service's time.
+protocol FlowAdmission: Sendable {
+    /// The service's trusted time.
+    var currentTime: Date { get }
+    /// Application change protection, nil when it is off.
+    var identityGuard: ApplicationIdentityGuard? { get }
+    func evaluateProvider(_ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange?) async throws -> Evaluation
+    func providerDecision(for flowID: String, owner: UUID) async throws -> ServiceDecision?
+    @discardableResult func retireProvider(flowID: String, owner: UUID) async -> Bool
+}
+
+/// What the DNS proxy's calls may ask: whether a name is blocked for a process, and who knows the active profile.
+protocol DNSPolicyReading: Sendable {
+    func dnsBlockDecision(name: String, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?) async
+        -> DNSBlockDecision?
+    func activeProfileProvider() async -> (any ActiveProfileProviding)?
+}
+
+extension PolicyCoordinator: FlowAdmission, DNSPolicyReading {}

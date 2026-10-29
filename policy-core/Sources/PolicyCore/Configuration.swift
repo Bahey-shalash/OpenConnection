@@ -104,3 +104,17 @@ public struct Configuration: Codable, Sendable {
         return result
     }
 }
+
+extension Policy {
+    /// The rules one profile evaluates: the unscoped rules and that profile's own (only the unscoped ones for nil), with the scope
+    /// cleared, because the engine evaluates one profile at a time and does not look at it.
+    public func scoped(toProfile id: String?) -> Policy {
+        var result = self
+        result.rules = rules.filter { $0.profileID == nil || $0.profileID == id }.map { rule in
+            var scoped = rule
+            scoped.profileID = nil
+            return scoped
+        }
+        return result
+    }
+}

@@ -1,5 +1,6 @@
 import Foundation
 import PolicyWire
+import Synchronization
 
 /// The kernel-checked caller of one connection: its effective user and audit session when the listener accepted it. Every
 /// message is checked against it, so a connection handed to another process or session is refused (invariants.md X06). The
@@ -23,32 +24,34 @@ struct ConnectionBinding: Equatable, Sendable {
 /// What every pinned listener shares (DIP-SVC-04): the lock, the stopping flag, the map of live connections, the role's code pin
 /// set before a connection resumes, its exported interface, and the handlers. A role supplies its exported object, the state it
 /// keeps per connection (`Entry`) and what to do when a connection ends.
-final class PinnedConnections<Entry: Sendable>: @unchecked Sendable {
+final class PinnedConnections<Entry: Sendable>: Sendable {
+    private struct State {
+        var stopping = false
+        var connections: [ObjectIdentifier: (XPCConnectionReference, Entry)] = [:]
+    }
     let role: ServiceRole
     let pin: PeerCodePin
-    private let lock = NSLock()
-    private var stopping = false
-    private var connections: [ObjectIdentifier: (NSXPCConnection, Entry)] = [:]
+    private let state = Mutex(State())
 
     init(role: ServiceRole, pin: PeerCodePin) {
         self.role = role
         self.pin = pin
     }
     func activate(_ listener: NSXPCListener) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !stopping else { return }
-        listener.activate()
+        state.withLock { state in
+            guard !state.stopping else { return }
+            listener.activate()
+        }
     }
     /// Accepts no new connection from now on, invalidates the listener and every live connection, and returns their entries so the
     /// role can drain them.
     func beginShutdown(_ listener: NSXPCListener) -> [Entry] {
-        lock.lock()
-        stopping = true
-        let entries = Array(connections.values)
-        lock.unlock()
+        let entries = state.withLock { state in
+            state.stopping = true
+            return Array(state.connections.values)
+        }
         listener.invalidate()
-        for entry in entries { entry.0.invalidate() }
+        for entry in entries { entry.0.connection.invalidate() }
         return entries.map(\.1)
     }
     /// Pins and resumes `connection` with `exported` as its object. Refused (false) once shutdown began. When the connection is
@@ -58,34 +61,30 @@ final class PinnedConnections<Entry: Sendable>: @unchecked Sendable {
         ended: (@Sendable () async -> Void)? = nil
     ) -> Bool {
         let id = ObjectIdentifier(connection)
-        lock.lock()
-        defer { lock.unlock() }
-        guard !stopping else { return false }
-        connections[id] = (connection, entry)
-        connection.setCodeSigningRequirement(pin.requirement)
-        switch role {
-        case .agent:
-            connection.exportedInterface = NSXPCInterface(with: AgentRPC.self)
-            connection.remoteObjectInterface = NSXPCInterface(with: AgentChangeReceiver.self)
-        case .provider: connection.exportedInterface = NSXPCInterface(with: ProviderRPC.self)
-        case .lifecycle: connection.exportedInterface = NSXPCInterface(with: LifecycleRPC.self)
-        }
-        connection.exportedObject = exported
-        connection.invalidationHandler = { [weak self] in
-            invalidated?()
-            guard let ended else { return self?.forget(id) ?? () }
-            Task {
-                await ended()
-                self?.forget(id)
+        return state.withLock { state in
+            guard !state.stopping else { return false }
+            state.connections[id] = (XPCConnectionReference(connection: connection), entry)
+            connection.setCodeSigningRequirement(pin.requirement)
+            switch role {
+            case .agent:
+                connection.exportedInterface = NSXPCInterface(with: AgentRPC.self)
+                connection.remoteObjectInterface = NSXPCInterface(with: AgentChangeReceiver.self)
+            case .provider: connection.exportedInterface = NSXPCInterface(with: ProviderRPC.self)
+            case .lifecycle: connection.exportedInterface = NSXPCInterface(with: LifecycleRPC.self)
             }
+            connection.exportedObject = exported
+            connection.invalidationHandler = { [weak self] in
+                invalidated?()
+                guard let ended else { return self?.forget(id) ?? () }
+                Task {
+                    await ended()
+                    self?.forget(id)
+                }
+            }
+            connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
+            connection.resume()
+            return true
         }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.resume()
-        return true
     }
-    private func forget(_ id: ObjectIdentifier) {
-        lock.lock()
-        connections.removeValue(forKey: id)
-        lock.unlock()
-    }
+    private func forget(_ id: ObjectIdentifier) { state.withLock { _ = $0.connections.removeValue(forKey: id) } }
 }

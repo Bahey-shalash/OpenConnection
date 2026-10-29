@@ -69,6 +69,25 @@ final class ProfileAndSubscriptionTests: XCTestCase, @unchecked Sendable {
         await third.shutdown()
     }
 
+    /// A state file that cannot be written does not undo or refuse a switch: the profile is in force and reported as not persisted.
+    func testASwitchWhoseStateCannotBeSavedStillAppliesAndSaysItIsNotPersisted() async throws {
+        let h = try await ServiceHarness.make(profiles: [work, home])
+        let saved = try await h.configuration.setActiveProfile("work")
+        XCTAssertTrue(saved.persisted)
+        let file = h.directory.appendingPathComponent("state.enc")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let unsaved = try await h.configuration.setActiveProfile("home")
+        XCTAssertEqual(unsaved.profileID, "home")
+        XCTAssertEqual(unsaved.source, .manual)
+        XCTAssertFalse(unsaved.persisted)
+        let reported = await h.configuration.activeProfileState()
+        XCTAssertFalse(reported.persisted)
+        let snapshot = await h.configuration.snapshot()
+        XCTAssertEqual(snapshot.effectiveMode, .silentAllow, "the home profile's mode is in force")
+        await h.shutdown()
+    }
+
     func testDeletedProfileIsNotRestoredAndTheConfigurationOperationIsSavedToo() async throws {
         let first = try await ServiceHarness.make(profiles: [work, home])
         let agent = first.connectAgent()

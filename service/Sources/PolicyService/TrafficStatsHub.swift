@@ -5,6 +5,7 @@ import Foundation
 import PolicyCore
 import TrafficStats
 import PolicyWire
+import Synchronization
 
 /// Connects the service to the monitor's multi-resolution history (`TrafficStats`). Original design.
 ///
@@ -40,24 +41,13 @@ public actor TrafficStatsHub: DecisionObserver {
         /// The store could not be opened (wrong key, corruption, I/O). The message names the category only.
         case unavailable(String)
     }
-    private final class Queue: @unchecked Sendable {
-        private let lock = NSLock()
-        private var jobs: [Job] = []
-        func push(_ job: Job) {
-            lock.lock()
-            jobs.append(job)
-            lock.unlock()
-        }
-        func pop() -> Job? {
-            lock.lock()
-            defer { lock.unlock() }
-            return jobs.isEmpty ? nil : jobs.removeFirst()
-        }
-        var isEmpty: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return jobs.isEmpty
-        }
+    /// The jobs in arrival order. A lock rather than actor state, so `decisionMade` can enqueue from inside the coordinator without
+    /// waiting for this actor.
+    private final class Queue: Sendable {
+        private let jobs = Mutex<[Job]>([])
+        func push(_ job: Job) { jobs.withLock { $0.append(job) } }
+        func pop() -> Job? { jobs.withLock { $0.isEmpty ? nil : $0.removeFirst() } }
+        var isEmpty: Bool { jobs.withLock { $0.isEmpty } }
     }
 
     private let key: SymmetricKey

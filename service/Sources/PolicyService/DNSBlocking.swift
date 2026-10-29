@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire
+import Synchronization
 
 // DNS blocking (Pi-hole style, clone only): the DNS proxy asks the service before it forwards a query upstream, and answers a blocked name
 // itself. The decision is `PolicyCoordinator.dnsBlockDecision` (a `DNSBlockMatcher` rebuilt with every policy change); this file is the
@@ -25,9 +26,8 @@ public protocol DNSQueryIdentityResolving: Sendable {
 
 /// Production resolver: the same trusted flow resolution as filter flows (`TrustedFlowResolver`, so a helper process is attributed to
 /// its responsible application exactly like its connections are), cached briefly because one process asks many questions.
-public final class TrustedDNSQueryIdentityResolver: DNSQueryIdentityResolving, @unchecked Sendable {
-    private let lock = NSLock()
-    private var cache: [Data: (identity: DNSQueryIdentity?, at: Date)] = [:]
+public final class TrustedDNSQueryIdentityResolver: DNSQueryIdentityResolving, Sendable {
+    private let cache = Mutex<[Data: (identity: DNSQueryIdentity?, at: Date)]>([:])
     private let lifetime: TimeInterval, limit: Int
     private let resolver: TrustedFlowResolver
     private let clock: any WallClock
@@ -40,12 +40,12 @@ public final class TrustedDNSQueryIdentityResolver: DNSQueryIdentityResolving, @
     public func identity(forAuditToken token: Data) -> DNSQueryIdentity? {
         guard token.count == AuditProcessIdentity.auditTokenByteCount else { return nil }
         let now = clock.now()
-        if let hit = lock.withLock({ cache[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.identity }
+        if let hit = cache.withLock({ $0[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.identity }
         // Only the process facts are used; the destination is a placeholder the resolver needs to build a flow.
         let resolved = try? resolver.resolve(
             AuditFlowInput(id: "dns-query", sourceAppAuditToken: token, direction: .outgoing, transport: .udp, remoteAddress: "127.0.0.1", timestamp: now))
         let identity = resolved.map { DNSQueryIdentity(process: $0.flow.process, userID: $0.flow.userID, loginSessionID: $0.flow.loginSessionID) }
-        lock.withLock {
+        cache.withLock { cache in
             if cache.count >= limit { cache.removeAll() }
             cache[token] = (identity, now)
         }

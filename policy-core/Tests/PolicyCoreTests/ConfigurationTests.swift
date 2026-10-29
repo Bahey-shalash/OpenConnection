@@ -90,6 +90,18 @@ final class ConfigurationTests: XCTestCase {
 
     /// BUG-CORE-08: the file is created with mode 0600 from the start. With an open umask the temporary file would be world-readable
     /// if its mode came from the umask, so the mode is read on the finished temporary file just before the rename.
+    func testScopingToAProfileKeepsTheUnscopedRulesAndThatProfilesOwn() {
+        var work = Rule(id: "work", action: .allow)
+        work.profileID = "work"
+        var home = Rule(id: "home", action: .deny)
+        home.profileID = "home"
+        let policy = Policy(rules: [Rule(id: "everywhere", action: .deny), work, home])
+        let scoped = policy.scoped(toProfile: "work")
+        XCTAssertEqual(scoped.rules.map(\.id), ["everywhere", "work"])
+        XCTAssertTrue(scoped.rules.allSatisfy { $0.profileID == nil })
+        XCTAssertEqual(policy.scoped(toProfile: nil).rules.map(\.id), ["everywhere"])
+    }
+
     func testTheFileNeverExistsWiderThan0600() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

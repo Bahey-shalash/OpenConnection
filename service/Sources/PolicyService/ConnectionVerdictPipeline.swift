@@ -47,7 +47,7 @@ struct ConnectionVerdictPipeline: Sendable {
         case cancelled
     }
 
-    let controls: TrafficControls
+    var controls: TrafficControls
     let exemptions: BlockAllExemptions
     let appleVerifier: any ApplePlatformVerifying
 

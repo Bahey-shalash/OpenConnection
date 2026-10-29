@@ -1,0 +1,58 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// The agent calls that read and change the configuration, the settings, the active profile and the network state, and re-encrypt
+/// the stores (SRP-SVC-04). The configuration service authorizes each change itself, under its lock.
+struct AgentConfigurationCalls: Sendable {
+    let authority: AgentAuthority
+    var service: ConfigurationService { get throws { try available(authority.configuration) } }
+
+    func revisions() async throws -> Data { try AgentPayload.encode(await service.revisions()) }
+    func configuration(includeBlocklistRules: Bool) async throws -> Data {
+        try AgentPayload.encode(await service.snapshot(includeBlocklistRules: includeBlocklistRules))
+    }
+    func update(_ payload: Data) async throws -> Data {
+        let change = try AgentPayload.decode(ConfigurationChange.self, payload)
+        return try AgentPayload.encode(try await service.apply(change, as: authority.actor))
+    }
+    func settings() async throws -> Data {
+        var snapshot = try await service.settings()
+        snapshot.callerIsWriter = authority.actor.isAdministrator
+        return try AgentPayload.encode(snapshot)
+    }
+    func updateSettings(_ payload: Data) async throws -> Data {
+        let change = try AgentPayload.decode(SettingsChange.self, payload)
+        let service = try service
+        _ = try await service.updateSettings(change, as: authority.actor)
+        return try AgentPayload.encode(await service.revisions())
+    }
+    func activeProfile() async throws -> Data { try AgentPayload.encode(await service.activeProfileState()) }
+    func setActiveProfile(_ payload: Data) async throws -> Data {
+        let change = try AgentPayload.decode(ActiveProfileChange.self, payload)
+        return try AgentPayload.encode(try await service.setActiveProfile(change.profileID, as: authority.actor))
+    }
+    func networkStatus() async throws -> Data { try AgentPayload.encode(await service.networkStatus()) }
+    func filterVerification() throws -> Data { try AgentPayload.encode(try service.filterVerifier.status()) }
+    func recrypt(_ payload: Data) async throws -> Data {
+        let request = try AgentPayload.decode(RecryptRequest.self, payload)
+        return try AgentPayload.encode(try await service.recrypt(request, as: authority.actor))
+    }
+}
+
+/// The agent calls that inspect and change the service's log levels (SRP-SVC-04): a writer and the origin gate.
+struct AgentAdministrationCalls: Sendable {
+    let authority: AgentAuthority
+
+    func logCategories() async throws -> Data {
+        try await authority.authorize(.logCategories)
+        return try AgentPayload.encode(ServiceLog.shared.categories())
+    }
+    func setLogCategory(_ payload: Data) async throws -> Data {
+        try await authority.authorize(.setLogCategory)
+        let change = try AgentPayload.decode(LogCategoryChange.self, payload)
+        let state = try ServiceLog.shared.apply(change)
+        Log.notice(.ipc, "Log category changed", detail: "\(change.name)=\(change.level.rawValue)")
+        return try AgentPayload.encode(state)
+    }
+}

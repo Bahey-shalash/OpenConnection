@@ -360,6 +360,21 @@ Package by package, in this order. Each one finishes its strict-concurrency move
 
 **Exit:** every package in Swift 6 mode, the service and daemon size items closed or recorded as one concept.
 
+**Progress on branch `wave-5-restructure-root-processes`:**
+
+- **service** (item 1). `PolicyCoordinator` keeps flows, prompts and leases in a `FlowLedger` value (13 stored
+  properties, was 21) and takes its time from the injected clock only (the ten `now:` parameters are gone); the provider
+  role sees it through `FlowAdmission` and `DNSPolicyReading`. `ConfigurationService` keeps the lock and the one writer
+  and calls `EnforcedSettingsStore`, `ActiveProfileTracker`, `StoreRekeyer`, `ConfigurationEdits` and
+  `ApplicationChangeProtection`; the profile projection is `Policy.scoped(toProfile:)` in PolicyCore. `AgentEndpoint`
+  (416 code lines to 177) dispatches to capability handlers (configuration, prompts, traffic, subscriptions, push) that
+  receive an `AgentAuthority`. `ProviderSession` is `ProviderFlowSession` (admission, poll, retire, report) and the
+  stateless `ProviderDNSHandler`, which share the connection's `ListenerOperationGate`, now the service's one drain
+  primitive (DIP-SVC-04). The package was already in Swift 6 mode; its 17 `@unchecked Sendable` are 3 XPC holders in
+  `ReviewedSendables.swift`, the rest moved to `Mutex` or actors. No behaviour or wire change; three tests added.
+  Open: the four legacy agent calls still answer with plain-text errors (changing them changes the wire), the code links
+  in invariants.md and areas/service.md name the old files, and `ProviderFlowSession` has 16 stored properties.
+
 ## Wave 6: the app
 
 The largest wave. Do it after the wire contract, because most app findings come from reaching through `AppModel` to

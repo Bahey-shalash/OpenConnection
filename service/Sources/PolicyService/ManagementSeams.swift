@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import Synchronization
 
 // Seams for subscription management and filter verification. Original design. Their wire types are in PolicyWire
 // (`ManagementWire.swift`).
@@ -18,61 +19,50 @@ public protocol SubscriptionManaging: Sendable {
 
 /// Cross-checks provider reports against the service's own decisions when the setting is on. It only observes: the
 /// refusals that already existed stay, the verifier never turns a refused report into an accepted one.
-public final class FilterVerifier: @unchecked Sendable {
-    private let lock = NSLock()
-    private var enabled = false
-    private var checked: UInt64 = 0
-    private var mismatches: UInt64 = 0
-    private var recent: [FilterMismatch] = []
-    private var changes: ServiceChangeHub?
-    /// One flag per flow and kind, so a provider that repeats a report does not inflate the count.
-    private var flagged = Set<String>()
-    /// The filter's reports of flows without a policy decision (`recordAvailability`), kept whether checking is on or off.
-    private var availability: FilterAvailabilityTotals?
-    public init(changes: ServiceChangeHub? = nil) { self.changes = changes }
-    public func setChangeHub(_ hub: ServiceChangeHub?) {
-        lock.lock()
-        changes = hub
-        lock.unlock()
+public final class FilterVerifier: Sendable {
+    private struct State {
+        var enabled = false
+        var checked: UInt64 = 0
+        var mismatches: UInt64 = 0
+        var recent: [FilterMismatch] = []
+        var changes: ServiceChangeHub?
+        /// One flag per flow and kind, so a provider that repeats a report does not inflate the count.
+        var flagged = Set<String>()
+        /// The filter's reports of flows without a policy decision (`recordAvailability`), kept whether checking is on or off.
+        var availability: FilterAvailabilityTotals?
     }
-    public func setEnabled(_ value: Bool) {
-        lock.lock()
-        enabled = value
-        lock.unlock()
-    }
-    public var isEnabled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return enabled
-    }
-    public var mismatchCount: UInt64 {
-        lock.lock()
-        defer { lock.unlock() }
-        return mismatches
-    }
+    private let state: Mutex<State>
+    public init(changes: ServiceChangeHub? = nil) { state = Mutex(State(changes: changes)) }
+    public func setChangeHub(_ hub: ServiceChangeHub?) { state.withLock { $0.changes = hub } }
+    public func setEnabled(_ value: Bool) { state.withLock { $0.enabled = value } }
+    public var isEnabled: Bool { state.withLock { $0.enabled } }
+    public var mismatchCount: UInt64 { state.withLock { $0.mismatches } }
     public func status() -> FilterVerificationStatus {
-        lock.lock()
-        defer { lock.unlock() }
-        return FilterVerificationStatus(enabled: enabled, reportsChecked: checked, mismatchCount: mismatches, recent: recent, availability: availability)
+        state.withLock { state in
+            FilterVerificationStatus(
+                enabled: state.enabled, reportsChecked: state.checked, mismatchCount: state.mismatches, recent: state.recent,
+                availability: state.availability)
+        }
     }
     /// One `FilterAvailabilityReport`: adds its counts and remembers the mode the filter was told. Overload is logged and announced
     /// (`.filterVerification`), so the app can show it; a report that changes nothing but the time is not announced.
     func recordAvailability(_ report: FilterAvailabilityReport, failMode: FilterFailMode, at: Date) {
-        lock.lock()
-        var totals = availability ?? FilterAvailabilityTotals(failMode: failMode)
-        let changed = availability == nil || totals.failMode != failMode || report.withoutDecision > 0 || report.overloaded > 0 || report.denied > 0
-        totals.failMode = failMode
-        func add(_ total: UInt64, _ more: UInt64) -> UInt64 {
-            let (sum, overflow) = total.addingReportingOverflow(more)
-            return overflow ? .max : sum
+        let hub = state.withLock { state -> ServiceChangeHub? in
+            var totals = state.availability ?? FilterAvailabilityTotals(failMode: failMode)
+            let changed =
+                state.availability == nil || totals.failMode != failMode || report.withoutDecision > 0 || report.overloaded > 0 || report.denied > 0
+            totals.failMode = failMode
+            func add(_ total: UInt64, _ more: UInt64) -> UInt64 {
+                let (sum, overflow) = total.addingReportingOverflow(more)
+                return overflow ? .max : sum
+            }
+            totals.withoutDecision = add(totals.withoutDecision, report.withoutDecision)
+            totals.overloaded = add(totals.overloaded, report.overloaded)
+            totals.denied = add(totals.denied, report.denied)
+            totals.lastReportAt = at
+            state.availability = totals
+            return changed ? state.changes : nil
         }
-        totals.withoutDecision = add(totals.withoutDecision, report.withoutDecision)
-        totals.overloaded = add(totals.overloaded, report.overloaded)
-        totals.denied = add(totals.denied, report.denied)
-        totals.lastReportAt = at
-        availability = totals
-        let hub = changed ? changes : nil
-        lock.unlock()
         if report.overloaded > 0 {
             Log.error(.filter, "Filter overloaded: \(report.overloaded) flow(s) met a full table (fail mode \(failMode.rawValue))")
         }
@@ -80,12 +70,6 @@ public final class FilterVerifier: @unchecked Sendable {
     }
     /// One provider report: what the service had decided (nil while pending or unknown) against what was reported.
     func check(flowID: String, admitted: Bool, decided: Action?, reported: Action, at: Date) {
-        lock.lock()
-        guard enabled else {
-            lock.unlock()
-            return
-        }
-        checked += 1
         let kind: FilterMismatchKind?
         if !admitted {
             kind = .unknownFlow
@@ -96,18 +80,19 @@ public final class FilterVerifier: @unchecked Sendable {
         } else {
             kind = nil
         }
-        var hub: ServiceChangeHub?
-        if let kind, flagged.insert(flowID + "|" + kind.rawValue).inserted {
-            if flagged.count > 20_000 {
-                flagged.removeAll()
-                flagged.insert(flowID + "|" + kind.rawValue)
+        let hub = state.withLock { state -> ServiceChangeHub? in
+            guard state.enabled else { return nil }
+            state.checked += 1
+            guard let kind, state.flagged.insert(flowID + "|" + kind.rawValue).inserted else { return nil }
+            if state.flagged.count > 20_000 {
+                state.flagged.removeAll()
+                state.flagged.insert(flowID + "|" + kind.rawValue)
             }
-            mismatches += 1
-            recent.append(FilterMismatch(flowID: flowID, kind: kind, decided: decided, reported: reported, at: at))
-            if recent.count > 20 { recent.removeFirst(recent.count - 20) }
-            hub = changes
+            state.mismatches += 1
+            state.recent.append(FilterMismatch(flowID: flowID, kind: kind, decided: decided, reported: reported, at: at))
+            if state.recent.count > 20 { state.recent.removeFirst(state.recent.count - 20) }
+            return state.changes
         }
-        lock.unlock()
         if hub != nil, let kind { Log.error(.filter, "Filter verification mismatch: \(kind.rawValue)") }
         hub?.publish(.filterVerification)
     }

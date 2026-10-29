@@ -1,0 +1,149 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// The pure edits of a configuration (SRP-SVC-03): what one change's operations make of it, a subscription's group replacement,
+/// which rules an edit removed, what a client sees without the blocklists, and the rule an answer to a prompt stores. Nothing
+/// here saves, authorizes or applies; `ConfigurationService` does that around these.
+enum ConfigurationEdits {
+    /// The configuration and active profile after `operations`, and whether anything but the active profile changed (and so must
+    /// be saved). Fails on the first invalid operation; nothing is half applied, since the caller keeps its own copy.
+    static func applying(_ operations: [ConfigurationOperation], to configuration: Configuration, active: String?) throws
+        -> (configuration: Configuration, active: String?, persist: Bool)
+    {
+        var candidate = configuration
+        var active = active
+        var persist = false
+        for operation in operations {
+            if case .setActiveProfile = operation {} else { persist = true }
+            try mutate(&candidate, &active, operation)
+        }
+        if let id = active, !candidate.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
+        return (candidate, active, persist)
+    }
+
+    /// The configuration with the rules of one group replaced, for subscription updates. An existing group keeps its own flags; a
+    /// missing one is created from `creating`. A rule the user disabled stays disabled when the same rule ID comes back.
+    static func replacingGroupRules(of groupID: String, with rules: [Rule], creating group: RuleGroup?, in configuration: Configuration) throws
+        -> Configuration
+    {
+        var candidate = configuration
+        var groups = candidate.policy.groups ?? []
+        if !groups.contains(where: { $0.id == groupID }) {
+            guard let group, group.id == groupID else { throw ServiceError.invalidConfiguration("Unknown group") }
+            groups.append(group)
+        }
+        let previous = Dictionary(candidate.policy.rules.filter { $0.groupID == groupID }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        candidate.policy.groups = groups
+        candidate.policy.rules.removeAll { $0.groupID == groupID }
+        for var rule in rules {
+            rule.groupID = groupID
+            if previous[rule.id]?.enabled == false { rule.enabled = false }
+            candidate.policy.rules.append(rule)
+        }
+        return candidate
+    }
+
+    static func removedRuleIDs(from old: Configuration, to new: Configuration) -> [String] {
+        let remaining = Set(new.policy.rules.map(\.id))
+        return old.policy.rules.map(\.id).filter { !remaining.contains($0) }
+    }
+
+    /// The configuration without the rules of blocklist groups, and how many each group lost, for a client that asked without them.
+    static func withoutBlocklistRules(_ configuration: Configuration) -> (configuration: Configuration, omitted: [String: Int]) {
+        var shown = configuration
+        var omitted: [String: Int] = [:]
+        let blocklists = Set((configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
+        shown.policy.rules = configuration.policy.rules.filter { rule in
+            guard let group = rule.groupID, blocklists.contains(group) else { return true }
+            omitted[group, default: 0] += 1
+            return false
+        }
+        return (shown, omitted)
+    }
+
+    /// The rule a reply to `prompt` stores, and whether it is stored at all (a `once` lifetime is not). A lifetime bound to a
+    /// process, a login session or the boot gets its token from the service's own view of the prompted flow, never from the caller.
+    static func replyRule(_ rule: Rule, for prompt: Prompt, action: Action) throws -> (rule: Rule, store: Bool) {
+        guard rule.action == action else { throw ServiceError.invalidConfiguration("Rule action must match the reply") }
+        var rule = rule
+        if rule.id.isEmpty { rule.id = "prompt-\(UUID().uuidString.lowercased())" }
+        guard let lifetime = rule.lifetime else { return (rule, true) }
+        if let binding = lifetime.kind.tokenBinding {
+            let expected: String? =
+                switch binding {
+                case .processInstance: prompt.flow.process.instanceID
+                case .loginSession: prompt.flow.loginSessionID
+                case .boot: prompt.flow.bootID
+                }
+            guard let expected, lifetime.token == nil || lifetime.token == expected else {
+                throw ServiceError.invalidConfiguration("Lifetime token does not belong to this connection")
+            }
+            rule.lifetime?.token = expected
+        }
+        return (rule, lifetime.kind != .once)
+    }
+
+    /// The configuration with a reply's rule added. Its ID must be new.
+    static func adding(_ rule: Rule, to configuration: Configuration) throws -> Configuration {
+        guard !configuration.policy.rules.contains(where: { $0.id == rule.id }) else {
+            throw ServiceError.invalidConfiguration("A rule with this ID already exists")
+        }
+        var candidate = configuration
+        candidate.policy.rules.append(rule)
+        return candidate
+    }
+
+    /// The deny rule of "Deny Any Connection" after an application change: the changed program, for this user unless a writer
+    /// or the service asks.
+    static func identityDenyRule(for change: IdentityChange, as actor: ConfigurationActor) throws -> Rule {
+        guard let subject = change.subjects.first else { throw ServiceError.invalidConfiguration("The prompt has no changed program") }
+        var rule = Rule(id: "identity-deny-\(UUID().uuidString.lowercased())", action: .deny, priority: 2)
+        rule.notes = "Deny Any Connection after an application change"
+        let pattern = IdentityPattern(path: subject.path)
+        if subject.role == .process { rule.process = pattern } else { rule.helper = pattern }
+        if actor.standing == .user { rule.userID = actor.userID }
+        return rule
+    }
+
+    private static func mutate(_ configuration: inout Configuration, _ active: inout String?, _ operation: ConfigurationOperation) throws {
+        switch operation {
+        case .upsertRule(let rule):
+            guard !rule.id.isEmpty else { throw ServiceError.invalidConfiguration("Rule ID is empty") }
+            if let index = configuration.policy.rules.firstIndex(where: { $0.id == rule.id }) {
+                configuration.policy.rules[index] = rule
+            } else {
+                configuration.policy.rules.append(rule)
+            }
+        case .deleteRule(let id):
+            guard configuration.policy.rules.contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown rule") }
+            configuration.policy.rules.removeAll { $0.id == id }
+        case .setRuleEnabled(let id, let enabled):
+            guard let index = configuration.policy.rules.firstIndex(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown rule") }
+            configuration.policy.rules[index].enabled = enabled
+        case .upsertGroup(let group):
+            var groups = configuration.policy.groups ?? []
+            if let index = groups.firstIndex(where: { $0.id == group.id }) { groups[index] = group } else { groups.append(group) }
+            configuration.policy.groups = groups
+        case .deleteGroup(let id, let deleteRules):
+            guard (configuration.policy.groups ?? []).contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown group") }
+            if deleteRules { configuration.policy.rules.removeAll { $0.groupID == id } }
+            configuration.policy.groups?.removeAll { $0.id == id }
+        case .upsertProfile(let profile):
+            if let index = configuration.profiles.firstIndex(where: { $0.id == profile.id }) {
+                configuration.profiles[index] = profile
+            } else {
+                configuration.profiles.append(profile)
+            }
+        case .deleteProfile(let id):
+            guard configuration.profiles.contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown profile") }
+            configuration.profiles.removeAll { $0.id == id }
+            if active == id { active = nil }
+        case .setOperationMode(let mode): configuration.policy.mode = mode
+        case .setActiveProfile(let id): active = id
+        case .replaceConfiguration(let replacement):
+            configuration = replacement
+            if let id = active, !replacement.profiles.contains(where: { $0.id == id }) { active = nil }
+        }
+    }
+}

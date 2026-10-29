@@ -1,0 +1,94 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// The active profile and the last network, and their encrypted state file (SRP-SVC-03). It restores them at start, records each
+/// switch with its source and time, and decides what a network change means under the switching settings. Owned by
+/// `ConfigurationService`, which calls it with its lock held and applies a switch to the coordinator; never shared.
+final class ActiveProfileTracker {
+    /// What a network change asks for: the status to record and, when switching applies, the profile to activate.
+    struct NetworkPlan {
+        var status: NetworkStatus
+        var target: (id: String, outcome: NetworkSwitchOutcome)?
+    }
+    /// nil when the host keeps no state file: every save then counts as done.
+    let store: EncryptedSettingsStore?
+    private(set) var state = ServiceState()
+    private(set) var revision: UInt64 = 0
+    /// True after a save failed, until one succeeds (`ActiveProfileState.persisted`).
+    private(set) var dirty = false
+
+    init(store: EncryptedSettingsStore?, activeProfileID: String?) {
+        self.store = store
+        state.activeProfileID = activeProfileID
+    }
+
+    var activeProfileID: String? { state.activeProfileID }
+    var network: NetworkStatus { state.network ?? NetworkStatus() }
+    var profileState: ActiveProfileState {
+        ActiveProfileState(profileID: state.activeProfileID, source: state.source, changedAt: state.changedAt, persisted: !dirty)
+    }
+
+    /// Restores the saved state. A profile deleted since the state was written cannot be restored, and the start-up profile is
+    /// dropped too, as the saved state is the newer word.
+    nonisolated(nonsending) func load(knownProfiles profiles: [Profile]) async throws {
+        guard let store, let stored = try await store.load() else { return }
+        guard let saved = try? WireCoding.decoder.decode(ServiceState.self, from: stored.data), saved.schema == ServiceState.schemaVersion else {
+            throw ServiceError.invalidConfiguration("Stored service state is not readable")
+        }
+        revision = stored.revision
+        state = saved
+        let restored = saved.activeProfileID.flatMap { id in profiles.contains { $0.id == id } ? id : nil }
+        state.activeProfileID = restored
+        state.source = restored == saved.activeProfileID ? .restored : .startup
+    }
+
+    /// Records the new active profile and writes the state.
+    nonisolated(nonsending) func record(_ id: String?, source: ActiveProfileSource, at time: Date) async {
+        state.activeProfileID = id
+        state.source = source
+        state.changedAt = time
+        _ = await persist()
+    }
+    func setNetwork(_ status: NetworkStatus) { state.network = status }
+    /// Writes the state. A failure is remembered (`dirty`) and reported as not persisted; it is not an error of the change.
+    @discardableResult
+    nonisolated(nonsending) func persist() async -> Bool {
+        guard let store else {
+            dirty = false
+            return true
+        }
+        do {
+            let data = try WireCoding.encoder.encode(state)
+            revision = try await store.save(data, expectedRevision: revision == 0 ? nil : revision)
+            dirty = false
+            return true
+        } catch {
+            dirty = true
+            return false
+        }
+    }
+    /// The revision of the file after `StoreRekeyer` rewrote it.
+    func adopt(revision: UInt64) { self.revision = revision }
+
+    /// What `snapshot` means. Offline and switching off record the network only. Otherwise the profile
+    /// `Configuration.automaticProfile(for:)` picks (our clone-specific selection: priority, then most specific match, then ID), or
+    /// for an unmatched network the unknown-network setting's profile, is the target.
+    func plan(for snapshot: NetworkSnapshot, configuration: Configuration, settings: ServiceSettings) -> NetworkPlan {
+        var plan = NetworkPlan(status: NetworkStatus(snapshot: snapshot, matchedProfileID: nil, outcome: nil, switchedAt: state.network?.switchedAt))
+        if !snapshot.satisfied {
+            plan.status.outcome = .offline
+        } else if !settings.automaticProfileSwitching {
+            plan.status.outcome = .disabled
+        } else if let profile = configuration.automaticProfile(for: snapshot.context) {
+            plan.status.matchedProfileID = profile.id
+            plan.target = (profile.id, .switched)
+        } else if settings.unknownNetwork == .activate, let id = settings.unknownNetworkProfileID, configuration.profiles.contains(where: { $0.id == id }) {
+            plan.status.matchedProfileID = id
+            plan.target = (id, .unknownNetworkProfile)
+        } else {
+            plan.status.outcome = .noMatch
+        }
+        return plan
+    }
+}

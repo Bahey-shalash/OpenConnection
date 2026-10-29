@@ -4,6 +4,7 @@ import Darwin
 import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire
+import Synchronization
 
 // LuLu-style switches the coordinator applies around the rule engine (28 October 2026). Original design:
 // - "Allow Apple programs" (`settings.general.allowApplePrograms`, default on) lets a flow no rule matched through when the program is Apple's.
@@ -37,13 +38,12 @@ public protocol ApplePlatformVerifying: Sendable {
 /// Production check: `CodeSignatureChecker.isAppleProgram`, which validates the running code dynamically and then requires
 /// `anchor apple` or the kernel's platform-binary flag. An id that is not a full audit token, or a process that ended, is not Apple's.
 /// Answers are remembered for a minute (a process instance never comes back, and SecCode validation is not free).
-public final class AuditTokenAppleVerifier: ApplePlatformVerifying, @unchecked Sendable {
+public final class AuditTokenAppleVerifier: ApplePlatformVerifying, Sendable {
     private let checker: CodeSignatureChecker
     private let timeToLive: TimeInterval
     private let capacity: Int
     private let clock: any WallClock
-    private let lock = NSLock()
-    private var answers: [String: (value: Bool, at: Date)] = [:]
+    private let answers = Mutex<[String: (value: Bool, at: Date)]>([:])
     public init(checker: CodeSignatureChecker, timeToLive: TimeInterval = 60, capacity: Int = 2048, clock: any WallClock) {
         self.checker = checker
         self.timeToLive = timeToLive
@@ -53,20 +53,15 @@ public final class AuditTokenAppleVerifier: ApplePlatformVerifying, @unchecked S
     public func isAppleProgram(instanceID: String) -> Bool {
         guard let token = InstanceToken.data(instanceID) else { return false }
         let now = clock.now()
-        lock.lock()
-        if let hit = answers[instanceID], now.timeIntervalSince(hit.at) < timeToLive {
-            lock.unlock()
-            return hit.value
-        }
-        lock.unlock()
+        if let hit = answers.withLock({ $0[instanceID] }), now.timeIntervalSince(hit.at) < timeToLive { return hit.value }
         let value = checker.isAppleProgram(auditToken: token)
-        lock.lock()
-        if answers.count >= capacity {
-            answers = answers.filter { now.timeIntervalSince($0.value.at) < timeToLive }
-            if answers.count >= capacity { answers.removeAll() }
+        answers.withLock { answers in
+            if answers.count >= capacity {
+                answers = answers.filter { now.timeIntervalSince($0.value.at) < timeToLive }
+                if answers.count >= capacity { answers.removeAll() }
+            }
+            answers[instanceID] = (value, now)
         }
-        answers[instanceID] = (value, now)
-        lock.unlock()
         return value
     }
 }

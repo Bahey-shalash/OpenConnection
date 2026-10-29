@@ -4,70 +4,22 @@ import PolicyCore
 import PolicyWire
 import ProcessIdentityBoundary
 
-public enum ServiceError: Error, Equatable {
-    case stopped, flowIdentityConflict, promptLimit, unauthorized, invalidResponse, stalePrompt
-    /// Optimistic-concurrency failure; `current` is the revision the caller should re-read.
-    case revisionConflict(current: UInt64)
-    /// A configuration change or reply rule failed validation. The message is safe to show to the user.
-    case invalidConfiguration(String)
-    /// The change was valid but could not be saved; nothing was applied.
-    case storageFailure
-    /// A prompt can only be cancelled once the service has seen its process end.
-    case processStillRunning
-    /// The traffic statistics store is not usable. `rollback` when an older copy of it was detected.
-    case statisticsUnavailable(rollback: Bool)
-    /// A prompt that carries an application change cannot be allowed until the change is resolved (accepted or the check disabled).
-    case identityChangePending
-}
-/// Why a flow reached its final decision.
-public enum DecisionSource: String, Codable, Sendable {
-    case policy, userResponse, promptExpired, policyChanged, serviceStopped
-    /// The user cancelled a prompt whose process had already ended. The flow is dead; no verdict was ever chosen.
-    case cancelled
-}
-/// A flow's final decision, delivered once per flow in the order the coordinator made them.
-public struct DecisionEvent: Sendable {
-    public let flow: Flow
-    public let decision: ServiceDecision
-    public let source: DecisionSource
-    public let at: Date
-}
-/// Receives final decisions synchronously from inside the coordinator actor. Implementations must not block
-/// and must not call back into the coordinator; hand the event to a queue.
-public protocol DecisionObserver: Sendable { func decisionMade(_ event: DecisionEvent) }
-
-/// What a provider-role call may learn about the active profile (see `ProviderRPC.activeDNSProfile`).
-public protocol ActiveProfileProviding: Sendable {
-    func activeProfileState() async -> ActiveProfileState
-}
-/// What happens to prompts that are still waiting when the policy is replaced.
-public enum PendingPolicyChange: Sendable {
-    /// Existing behaviour: every waiting prompt is denied.
-    case deny
-    /// Re-evaluate each waiting flow against the new policy. Flows the new policy decides are finished with that
-    /// decision; flows that still ask stay pending with their original deadline.
-    case reevaluate
-}
-public enum Evaluation: Sendable { case decided(ServiceDecision), pending(Prompt) }
-
 /// Original service state machine. IPC authentication and OS identity resolution are platform duties.
-/// Each flow is immutable after admission; an identifier cannot be reused to change identity/destination.
+/// Each flow is immutable after admission; an identifier cannot be reused to change identity/destination. The actor owns the
+/// flows, the prompts and the provider leases (`FlowLedger`), runs every verdict through `ConnectionVerdictPipeline`, and
+/// announces each final decision. Time is always the injected clock's.
 public actor PolicyCoordinator {
-    private struct Record {
-        var fingerprint: Data
-        var evaluation: Evaluation
+    private struct Limits {
+        let maximumFlows: Int
+        let maximumPending: Int
+        let askDuration: TimeInterval
     }
     private var engine: PolicyEngine
     /// Rebuilt with the engine at every policy change (profile switch, rule edit, subscription update), so it always matches `engine`.
     private var dnsBlocker: DNSBlockMatcher
-    private var records: [String: Record] = [:]
-    private var pending: [UUID: String] = [:]
-    private var deadlines: [UUID: Date] = [:]
-    private var providerOwners: [String: UUID] = [:]
+    private var ledger = FlowLedger()
     private var stopped = false
-    private let maximumFlows: Int
-    private let maximumPending: Int
-    private let askDuration: TimeInterval
+    private let limits: Limits
     private let clock: any WallClock
     private let observer: (any DecisionObserver)?
     private let liveness: any ProcessLivenessChecking
@@ -75,14 +27,9 @@ public actor PolicyCoordinator {
     /// Application change protection. nil switches it off (existing behaviour).
     public nonisolated let identityGuard: ApplicationIdentityGuard?
     private var profileProvider: (any ActiveProfileProviding)?
-    /// Prompts whose process the service has seen end. A process instance never comes back, so this only grows
-    /// until the prompt is finished.
-    private var endedProcessPrompts = Set<UUID>()
-    /// LuLu-style switches (`TrafficControls`); the configuration service pushes the saved settings with `setControls`.
-    private var controls = TrafficControls()
-    private let appleVerifier: any ApplePlatformVerifying
+    /// The overlays over the switches in force now. The configuration service pushes the saved switches with `setControls`.
+    private var verdicts: ConnectionVerdictPipeline
     private let ancestryProvider: any ProcessAncestryProviding
-    private let blockAllExemptions: BlockAllExemptions
 
     /// - Parameters:
     ///   - clock: the service's trusted time. Prompt deadlines, rule lifetimes and decision times come from here.
@@ -104,16 +51,13 @@ public actor PolicyCoordinator {
         engine = built
         dnsBlocker = DNSBlockMatcher(engine: built)
         self.identityGuard = identityGuard
-        self.maximumFlows = maximumFlows
-        self.maximumPending = maximumPending
-        self.askDuration = askDuration
+        limits = Limits(maximumFlows: maximumFlows, maximumPending: maximumPending, askDuration: askDuration)
         self.clock = clock
         self.observer = observer
         self.liveness = liveness
         self.changes = changes
-        self.appleVerifier = appleVerifier
+        verdicts = ConnectionVerdictPipeline(controls: TrafficControls(), exemptions: blockAllExemptions, appleVerifier: appleVerifier)
         self.ancestryProvider = ancestry
-        self.blockAllExemptions = blockAllExemptions
     }
 
     private static func engineOptions(guarded: Bool) -> PolicyEngine.Options {
@@ -129,71 +73,40 @@ public actor PolicyCoordinator {
     /// Where prompt changes (new, answered, expired, cancelled, process ended) are announced.
     public func setChangeHub(_ hub: ServiceChangeHub?) { changes = hub }
 
-    /// The service's trusted time. Every default `now` below comes from here, not from a caller.
+    /// The service's trusted time. Every decision, deadline and expiry below is judged against it, never a caller's.
     public nonisolated var currentTime: Date { clock.now() }
 
-    public func evaluate(_ flow: Flow, principal: AgentPrincipal, now: Date? = nil, identityChange: IdentityChange? = nil) throws -> Evaluation {
-        let now = now ?? clock.now()
+    // MARK: admission
+
+    public func evaluate(_ flow: Flow, principal: AgentPrincipal, identityChange: IdentityChange? = nil) throws -> Evaluation {
+        let now = clock.now()
         guard !stopped else { throw ServiceError.stopped }
         guard principal.userID == flow.userID, flow.loginSessionID == principal.sessionID else { throw ServiceError.unauthorized }
         expire(at: now)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .millisecondsSince1970
-        let fingerprint = try encoder.encode(flow)
-        if let existing = records[flow.id] {
+        let fingerprint = try FlowLedger.fingerprint(of: flow)
+        if let existing = ledger.records[flow.id] {
             guard existing.fingerprint == fingerprint else { throw ServiceError.flowIdentityConflict }
             return existing.evaluation
         }
-        guard records.count < maximumFlows else { throw ServiceError.promptLimit }
+        guard ledger.records.count < limits.maximumFlows else { throw ServiceError.promptLimit }
         let evaluation: Evaluation
-        let route = "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")"
-        switch verdicts.verdict(
-            for: flow, identityChange: identityChange, occasion: .admission(pendingFull: pending.count >= maximumPending), policy: { engine.evaluate(flow) })
-        {
+        let occasion = ConnectionVerdictPipeline.Occasion.admission(pendingFull: ledger.waiting.count >= limits.maximumPending)
+        switch verdicts.verdict(for: flow, identityChange: identityChange, occasion: occasion, policy: { engine.evaluate(flow) }) {
         case .decided(let decided, let stage):
             evaluation = .decided(decided)
             observer?.decisionMade(DecisionEvent(flow: flow, decision: decided, source: .policy, at: now))
-            switch stage {
-            // Block everything: no rule is consulted and nothing is stored as a rule.
-            case .blockAll: Log.debug(.policy, "Decision deny (Block All Traffic)", detail: route)
-            case .ownTraffic: Log.debug(.policy, "Decision allow (own traffic)", detail: route)
-            case .applePrograms: Log.debug(.policy, "Decision allow (Apple program)", detail: route)
-            case .pendingLimit: Log.info(.prompts, "Decision deny (pending prompt limit)", detail: route)
-            case .policy: Log.debug(.policy, "Decision \(decided.action.rawValue)", detail: "\(route) rule \(decided.ruleID ?? "-")")
-            }
+            stage.log(decided, flow: flow)
         case .ask(let decision):
             let prompt = Prompt(
                 token: UUID(), flow: flow, principal: principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
                 policyEvidence: decision, identityChange: identityChange,
                 ancestry: ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
-            pending[prompt.token] = flow.id
-            deadlines[prompt.token] = now.addingTimeInterval(askDuration)
             evaluation = .pending(prompt)
             changes?.publish(.prompts)
             Log.info(.prompts, "Prompt created", detail: "\(flow.process.path) -> \(flow.remoteAddress)")
         }
-        records[flow.id] = Record(fingerprint: fingerprint, evaluation: evaluation)
+        ledger.admit(flow.id, fingerprint: fingerprint, evaluation: evaluation, deadline: now.addingTimeInterval(limits.askDuration))
         return evaluation
-    }
-
-    /// Atomically binds a flow to one authenticated provider connection generation.
-    public func evaluateProvider(_ flow: Flow, principal: AgentPrincipal, owner: UUID, now: Date? = nil, identityChange: IdentityChange? = nil) throws
-        -> Evaluation
-    {
-        guard providerOwners[flow.id] == nil || providerOwners[flow.id] == owner else { throw ServiceError.flowIdentityConflict }
-        let result = try evaluate(flow, principal: principal, now: now, identityChange: identityChange)
-        providerOwners[flow.id] = owner
-        return result
-    }
-    public func providerDecision(for flowID: String, owner: UUID, now: Date? = nil) throws -> ServiceDecision? {
-        guard providerOwners[flowID] == owner else { throw ServiceError.unauthorized }
-        return decision(for: flowID, now: now)
-    }
-    @discardableResult public func retireProvider(flowID: String, owner: UUID) -> Bool {
-        guard providerOwners[flowID] == owner else { return false }
-        retire(flowID: flowID)
-        return true
     }
 
     /// Whether the DNS proxy may answer `name` itself for this process (see `DNSBlockMatcher`). Uses the policy in force now.
@@ -201,64 +114,64 @@ public actor PolicyCoordinator {
         dnsBlocker.decision(name: name, process: process, userID: userID, now: clock.now(), bootID: bootID, loginSessionID: loginSessionID)
     }
 
+    // MARK: provider leases
+
+    /// Atomically binds a flow to one authenticated provider connection generation.
+    public func evaluateProvider(_ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange? = nil) throws -> Evaluation {
+        guard ledger.mayLease(flow.id, to: owner) else { throw ServiceError.flowIdentityConflict }
+        let result = try evaluate(flow, principal: principal, identityChange: identityChange)
+        ledger.lease(flow.id, to: owner)
+        return result
+    }
+    public func providerDecision(for flowID: String, owner: UUID) throws -> ServiceDecision? {
+        guard ledger.isLeased(flowID, to: owner) else { throw ServiceError.unauthorized }
+        return decision(for: flowID)
+    }
+    /// The flow-close lifecycle of the provider connection that owns the flow; the only way a flow is retired.
+    @discardableResult public func retireProvider(flowID: String, owner: UUID) -> Bool {
+        guard ledger.isLeased(flowID, to: owner) else { return false }
+        if ledger.retire(flowID) { changes?.publish(.prompts) }
+        if let identityGuard { Task { await identityGuard.forget(flowID: flowID) } }
+        return true
+    }
+
     // MARK: LuLu-style switches
 
     /// The enforced settings. Applies at once: with block-everything on, waiting prompts that are not exempt are denied; with Apple programs
     /// allowed, waiting prompts of Apple programs that no rule matched are allowed. Decisions already made stay as they were.
     public func setControls(_ new: TrafficControls) {
-        guard new != controls else { return }
-        controls = new
+        guard new != verdicts.controls else { return }
+        verdicts.controls = new
         guard !stopped else { return }
         let now = clock.now()
         let pipeline = verdicts
-        for token in pending.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
+        for token in ledger.waiting.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
             // Every prompt the coordinator raises carries the engine's answer as its evidence.
-            guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation, let evidence = prompt.policyEvidence else { continue }
+            guard let prompt = ledger.waitingPrompt(token)?.prompt, let evidence = prompt.policyEvidence else { continue }
             let verdict = pipeline.verdict(for: prompt.flow, identityChange: prompt.identityChange, occasion: .controlsChanged) { evidence }
             if case .decided(let decided, _) = verdict { _ = finish(token: token, source: .policyChanged, now: now) { _ in decided } }
         }
         Log.notice(
             .policy, "Traffic controls: allow Apple programs \(new.allowApplePrograms ? "on" : "off"), block all traffic \(new.blockAllTraffic ? "on" : "off")")
     }
-    public func currentControls() -> TrafficControls { controls }
+    public func currentControls() -> TrafficControls { verdicts.controls }
 
-    /// The verdict pipeline over the switches in force now.
-    private var verdicts: ConnectionVerdictPipeline {
-        ConnectionVerdictPipeline(controls: controls, exemptions: blockAllExemptions, appleVerifier: appleVerifier)
-    }
+    // MARK: prompts
 
-    public func outstandingPrompts(for principal: AgentPrincipal, now: Date? = nil) -> [Prompt] {
-        expire(at: now ?? clock.now())
+    public func outstandingPrompts(for principal: AgentPrincipal) -> [Prompt] {
+        expire(at: clock.now())
         refreshProcessLiveness(for: principal)
-        return pending.values.compactMap { id in
-            guard case .pending(var prompt) = records[id]?.evaluation, prompt.principal == principal else { return nil }
-            prompt.processEnded = endedProcessPrompts.contains(prompt.token)
-            return prompt
-        }.sorted { $0.token.uuidString < $1.token.uuidString }
+        return ledger.prompts(of: principal).sorted { $0.token.uuidString < $1.token.uuidString }
     }
     /// How many prompts wait for this user.
-    public func pendingPromptCount(for principal: AgentPrincipal) -> Int {
-        pending.values.reduce(0) { count, id in
-            if case .pending(let prompt) = records[id]?.evaluation, prompt.principal == principal { return count + 1 }
-            return count
-        }
-    }
-
-    // MARK: ended processes
+    public func pendingPromptCount(for principal: AgentPrincipal) -> Int { ledger.prompts(of: principal).count }
 
     /// Asks the liveness checker about every waiting prompt (of one user, or all) and remembers the ones whose process
     /// has ended. Returns the number newly found. Announces a prompt change when there is one. The ticker calls this
     /// without any RPC; the prompt list and the cancel calls call it too, so an answer is never older than the call.
     @discardableResult
     public func refreshProcessLiveness(for principal: AgentPrincipal? = nil) -> Int {
-        var found = 0
-        for (token, id) in pending where !endedProcessPrompts.contains(token) {
-            guard case .pending(let prompt) = records[id]?.evaluation, principal == nil || prompt.principal == principal,
-                let instance = prompt.flow.process.instanceID, liveness.isAlive(instanceID: instance) == false
-            else { continue }
-            endedProcessPrompts.insert(token)
-            found += 1
-        }
+        let found = ledger.noteEndedProcesses(of: principal) { liveness.isAlive(instanceID: $0) }
         if found > 0 { changes?.publish(.prompts) }
         return found
     }
@@ -268,38 +181,24 @@ public actor PolicyCoordinator {
     /// has also ended are cancelled too ("Cancel All"). A prompt of a process that still runs is refused:
     /// `ServiceError.processStillRunning`. The flow itself is finished with a deny, reason "Cancelled: the process
     /// ended", source `.cancelled`; nothing is stored and the monitor does not count it as a denied connection.
-    public func cancelPrompt(token: UUID, principal: AgentPrincipal, includeOtherTerminatedOfSameExecutable: Bool = false, now: Date? = nil) throws -> [UUID] {
-        guard !stopped else { throw ServiceError.stopped }
-        let now = now ?? clock.now()
-        expire(at: now)
-        guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
-        guard prompt.principal == principal else { throw ServiceError.unauthorized }
+    public func cancelPrompt(token: UUID, principal: AgentPrincipal, includeOtherTerminatedOfSameExecutable: Bool = false) throws -> [UUID] {
+        let now = clock.now()
+        let prompt = try waitingPrompt(token, of: principal, at: now)
         refreshProcessLiveness(for: principal)
-        guard endedProcessPrompts.contains(token) else { throw ServiceError.processStillRunning }
+        guard ledger.hasEnded(token) else { throw ServiceError.processStillRunning }
         var targets = [token]
         if includeOtherTerminatedOfSameExecutable {
-            for (other, flowID) in pending where other != token && endedProcessPrompts.contains(other) {
-                guard case .pending(let candidate) = records[flowID]?.evaluation, candidate.principal == principal,
-                    candidate.flow.process.path == prompt.flow.process.path
-                else { continue }
-                targets.append(other)
-            }
+            targets += ledger.endedPrompts(of: principal).filter { $0.token != token && $0.flow.process.path == prompt.flow.process.path }.map(\.token)
         }
         return cancel(targets.sorted { $0.uuidString < $1.uuidString }, now: now)
     }
     /// Cancels every waiting prompt of this user whose process has ended.
-    public func cancelTerminatedPrompts(principal: AgentPrincipal, now: Date? = nil) throws -> [UUID] {
+    public func cancelTerminatedPrompts(principal: AgentPrincipal) throws -> [UUID] {
         guard !stopped else { throw ServiceError.stopped }
-        let now = now ?? clock.now()
+        let now = clock.now()
         expire(at: now)
         refreshProcessLiveness(for: principal)
-        let targets = pending.compactMap { token, flowID -> UUID? in
-            guard endedProcessPrompts.contains(token), case .pending(let prompt) = records[flowID]?.evaluation, prompt.principal == principal else {
-                return nil
-            }
-            return token
-        }.sorted { $0.uuidString < $1.uuidString }
-        return cancel(targets, now: now)
+        return cancel(ledger.endedPrompts(of: principal).map(\.token).sorted { $0.uuidString < $1.uuidString }, now: now)
     }
     private func cancel(_ tokens: [UUID], now: Date) -> [UUID] {
         let pipeline = verdicts
@@ -307,46 +206,29 @@ public actor PolicyCoordinator {
     }
 
     /// The pending prompt behind `token`, if it is still waiting and belongs to `principal`.
-    public func pendingPrompt(token: UUID, principal: AgentPrincipal, now: Date? = nil) throws -> Prompt {
-        guard !stopped else { throw ServiceError.stopped }
-        expire(at: now ?? clock.now())
-        guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
-        guard prompt.principal == principal else { throw ServiceError.unauthorized }
-        return prompt
-    }
+    public func pendingPrompt(token: UUID, principal: AgentPrincipal) throws -> Prompt { try waitingPrompt(token, of: principal, at: clock.now()) }
 
     /// `ruleID` replaces the attribution of the final decision, for a reply that created a rule. The original
     /// ask decision stays in `policyEvidence`.
-    public func respond(token: UUID, action: Action, principal: AgentPrincipal, ruleID: String? = nil, now: Date? = nil) throws -> ServiceDecision {
+    public func respond(token: UUID, action: Action, principal: AgentPrincipal, ruleID: String? = nil) throws -> ServiceDecision {
         guard !stopped else { throw ServiceError.stopped }
         guard action != .ask else { throw ServiceError.invalidResponse }
-        let now = now ?? clock.now()
-        expire(at: now)
-        guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
-        guard prompt.principal == principal else { throw ServiceError.unauthorized }
+        let now = clock.now()
+        let prompt = try waitingPrompt(token, of: principal, at: now)
         if prompt.identityChange != nil, action == .allow { throw ServiceError.identityChangePending }
         let pipeline = verdicts
-        guard let result = finish(token: token, source: .userResponse, now: now, { pipeline.ending($0, .answered(action, ruleID: ruleID)) }) else {
-            throw ServiceError.stalePrompt
-        }
+        guard let result = finish(token: token, source: .userResponse, now: now, { pipeline.ending($0, .answered(action, ruleID: ruleID)) })
+        else { throw ServiceError.stalePrompt }
         return result
     }
 
     /// After the identity guard accepted a modification or disabled the check for this prompt's flow: evaluates the flow again with
     /// the changed processes' requirement states set to satisfied (or removed). A flow the normal policy decides is finished with
     /// that decision; one that still asks stays pending with the same token and deadline, now without `identityChange`.
-    public func resolveIdentityPrompt(token: UUID, principal: AgentPrincipal, assessment: ApplicationIdentityGuard.Assessment, now: Date? = nil) throws
-        -> Evaluation
-    {
-        guard !stopped else { throw ServiceError.stopped }
-        let now = now ?? clock.now()
-        expire(at: now)
-        guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { throw ServiceError.stalePrompt }
-        guard prompt.principal == principal else { throw ServiceError.unauthorized }
+    public func resolveIdentityPrompt(token: UUID, principal: AgentPrincipal, assessment: ApplicationIdentityGuard.Assessment) throws -> Evaluation {
+        let now = clock.now()
+        let prompt = try waitingPrompt(token, of: principal, at: now)
         guard prompt.identityChange != nil else { throw ServiceError.invalidResponse }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .millisecondsSince1970
         var flow = prompt.flow
         flow.process.storedRequirement = assessment.process
         if flow.helper != nil { flow.helper?.storedRequirement = assessment.helper }
@@ -354,47 +236,46 @@ public actor PolicyCoordinator {
         case .decided(let decided, _):
             guard let result = finish(token: token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
             // The flow now carries the resolved requirement state; a repeated admission by the provider presents that state.
-            records[id]?.fingerprint = try encoder.encode(flow)
+            ledger.setFingerprint(try FlowLedger.fingerprint(of: flow), of: flow.id)
             return .decided(result)
         case .ask(let decision):
             let replaced = Prompt(
                 token: prompt.token, flow: flow, principal: prompt.principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
                 policyEvidence: decision, processEnded: prompt.processEnded, identityChange: nil, ancestry: prompt.ancestry)
-            records[id] = Record(fingerprint: try encoder.encode(flow), evaluation: .pending(replaced))
+            ledger.replace(flow.id, with: FlowLedger.Record(fingerprint: try FlowLedger.fingerprint(of: flow), evaluation: .pending(replaced)))
             changes?.publish(.prompts)
             return .pending(replaced)
         }
     }
 
+    /// The waiting prompt behind `token` for a caller's call: the service runs, prompts expired at `now` are gone first, and the
+    /// prompt belongs to `principal`.
+    private func waitingPrompt(_ token: UUID, of principal: AgentPrincipal, at now: Date) throws -> Prompt {
+        guard !stopped else { throw ServiceError.stopped }
+        expire(at: now)
+        guard let prompt = ledger.waitingPrompt(token)?.prompt else { throw ServiceError.stalePrompt }
+        guard prompt.principal == principal else { throw ServiceError.unauthorized }
+        return prompt
+    }
+
+    // MARK: expiry and decisions
+
     /// Denies every prompt whose deadline has passed. A platform scheduler (`ServiceTicker`) calls this even when
     /// no RPC arrives; getters and evaluation call it too.
     public func expire(at now: Date) {
-        let expired = deadlines.filter { $0.value <= now }.map(\.key)
         let pipeline = verdicts
-        for token in expired { _ = finish(token: token, source: .promptExpired, now: now) { pipeline.ending($0, .expired) } }
+        for token in ledger.expired(at: now) { _ = finish(token: token, source: .promptExpired, now: now) { pipeline.ending($0, .expired) } }
     }
     /// Earliest outstanding prompt deadline, for schedulers that sleep until the next expiry.
-    public func nextDeadline() -> Date? { deadlines.values.min() }
-    public var pendingCount: Int { pending.count }
+    public func nextDeadline() -> Date? { ledger.nextDeadline }
+    public var pendingCount: Int { ledger.waiting.count }
 
-    public func decision(for flowID: String, now: Date? = nil) -> ServiceDecision? {
-        expire(at: now ?? clock.now())
-        guard case .decided(let result) = records[flowID]?.evaluation else { return nil }
-        return result
+    public func decision(for flowID: String) -> ServiceDecision? {
+        expire(at: clock.now())
+        return ledger.decision(for: flowID)
     }
 
-    /// Called by trusted flow-close lifecycle only. Do not expose arbitrary retirement to UI clients.
-    public func retire(flowID: String) {
-        providerOwners.removeValue(forKey: flowID)
-        if case .pending(let prompt) = records[flowID]?.evaluation {
-            pending.removeValue(forKey: prompt.token)
-            deadlines.removeValue(forKey: prompt.token)
-            endedProcessPrompts.remove(prompt.token)
-            changes?.publish(.prompts)
-        }
-        records.removeValue(forKey: flowID)
-        if let identityGuard { Task { await identityGuard.forget(flowID: flowID) } }
-    }
+    // MARK: policy swap and stop
 
     public func replacePolicy(_ policy: Policy, pending behavior: PendingPolicyChange = .deny) throws {
         guard !stopped else { throw ServiceError.stopped }
@@ -403,10 +284,12 @@ public actor PolicyCoordinator {
         let pipeline = verdicts
         switch behavior {
         case .deny:
-            for token in Array(pending.keys) { _ = finish(token: token, source: .policyChanged, now: now) { pipeline.ending($0, .policyReplaced) } }
+            for token in Array(ledger.waiting.keys) {
+                _ = finish(token: token, source: .policyChanged, now: now) { pipeline.ending($0, .policyReplaced) }
+            }
         case .reevaluate:
-            for token in pending.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
-                guard let id = pending[token], case .pending(let prompt) = records[id]?.evaluation else { continue }
+            for token in ledger.waiting.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
+                guard let prompt = ledger.waitingPrompt(token)?.prompt else { continue }
                 let verdict = pipeline.verdict(for: prompt.flow, identityChange: prompt.identityChange, occasion: .policyChanged) {
                     replacement.evaluate(prompt.flow)
                 }
@@ -420,27 +303,34 @@ public actor PolicyCoordinator {
     }
 
     public func stop() {
-        Log.notice(.policy, "Policy service stopping with \(pending.count) prompt(s) waiting")
+        Log.notice(.policy, "Policy service stopping with \(ledger.waiting.count) prompt(s) waiting")
         let now = clock.now()
         let pipeline = verdicts
-        for token in Array(pending.keys) { _ = finish(token: token, source: .serviceStopped, now: now) { pipeline.ending($0, .serviceStopped) } }
+        for token in Array(ledger.waiting.keys) { _ = finish(token: token, source: .serviceStopped, now: now) { pipeline.ending($0, .serviceStopped) } }
         stopped = true
     }
 
-    /// Ends a waiting prompt with the decision `decide` builds from it (always through `ConnectionVerdictPipeline`). A decision
-    /// without evidence keeps the prompt's own, so the original ask stays on record.
+    /// Ends a waiting prompt with the decision `decide` builds from it (always through `ConnectionVerdictPipeline`) and announces it.
     private func finish(token: UUID, source: DecisionSource, now: Date, _ decide: (Prompt) -> ServiceDecision) -> ServiceDecision? {
-        guard let id = pending.removeValue(forKey: token), var record = records[id], case .pending(let prompt) = record.evaluation else { return nil }
-        deadlines.removeValue(forKey: token)
-        endedProcessPrompts.remove(token)
-        var result = decide(prompt)
-        if result.policyEvidence == nil { result.policyEvidence = prompt.policyEvidence }
-        record.evaluation = .decided(result)
-        records[id] = record
+        guard let (prompt, result) = ledger.finish(token, decide) else { return nil }
         observer?.decisionMade(DecisionEvent(flow: prompt.flow, decision: result, source: source, at: now))
         Log.info(
             .prompts, "Prompt finished: \(source.rawValue) \(result.action.rawValue)", detail: "\(prompt.flow.process.path) -> \(prompt.flow.remoteAddress)")
         changes?.publish(.prompts)
         return result
+    }
+}
+
+extension ConnectionVerdictPipeline.Stage {
+    /// The log line of a decision made at admission. Block All decides without a rule and stores nothing as a rule.
+    fileprivate func log(_ decided: ServiceDecision, flow: Flow) {
+        let route = "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")"
+        switch self {
+        case .blockAll: Log.debug(.policy, "Decision deny (Block All Traffic)", detail: route)
+        case .ownTraffic: Log.debug(.policy, "Decision allow (own traffic)", detail: route)
+        case .applePrograms: Log.debug(.policy, "Decision allow (Apple program)", detail: route)
+        case .pendingLimit: Log.info(.prompts, "Decision deny (pending prompt limit)", detail: route)
+        case .policy: Log.debug(.policy, "Decision \(decided.action.rawValue)", detail: "\(route) rule \(decided.ruleID ?? "-")")
+        }
     }
 }

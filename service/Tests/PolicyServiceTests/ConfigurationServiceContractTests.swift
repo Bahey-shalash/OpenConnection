@@ -118,7 +118,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(refreshed, 3)
         try await expect(3, "replaceGroupRules")
         // A prompt reply that stores a rule.
-        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("asked"), principal: principal, now: now) else {
+        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("asked"), principal: principal) else {
             return XCTFail("expected a prompt")
         }
         let reply = try await f.service.respond(
@@ -267,7 +267,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         let f = try await fixture()
         var once = Rule(id: "", action: .allow, destination: Destination(.ip, "203.0.113.9"))
         once.lifetime = Lifetime(.once)
-        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("p1"), principal: principal, now: now) else { return XCTFail("prompt") }
+        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("p1"), principal: principal) else { return XCTFail("prompt") }
         // From a terminal without the setting: refused, even though nothing would be stored.
         let terminal = await error {
             _ = try await f.service.respond(
@@ -279,7 +279,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(answered.ruleStored)
         XCTAssertEqual(answered.decision.action, .allow)
         // The same rule with a lasting lifetime needs global editing.
-        guard case .pending(let next) = try await f.coordinator.evaluate(flow("p2"), principal: principal, now: now) else { return XCTFail("prompt") }
+        guard case .pending(let next) = try await f.coordinator.evaluate(flow("p2"), principal: principal) else { return XCTFail("prompt") }
         let lasting = await error {
             _ = try await f.service.respond(
                 PromptReply(token: next.token, action: .allow, rule: Rule(id: "", action: .allow, destination: Destination(.ip, "203.0.113.9"))),
@@ -332,7 +332,7 @@ final class ConfigurationServiceContractTests: XCTestCase, @unchecked Sendable {
         let stopper = StopOnUserResponse()
         let f = try await fixture(observer: stopper)
         stopper.coordinator = f.coordinator
-        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("asked"), principal: principal, now: now) else {
+        guard case .pending(let prompt) = try await f.coordinator.evaluate(flow("asked"), principal: principal) else {
             return XCTFail("expected a prompt")
         }
         let rule = Rule(id: "saved", action: .allow, destination: Destination(.ip, "203.0.113.9"))

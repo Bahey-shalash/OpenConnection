@@ -6,6 +6,7 @@ import ConnectionHistory
 import ProcessIdentityBoundary
 @testable import PolicyService
 import PolicyWire
+import Synchronization
 
 final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     func testOperationGateWaitsForAdmittedWorkAndRejectsAfterClose() async {
@@ -28,10 +29,7 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     func testProviderCloseDrainsReportsAndIsIdempotent() async throws {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .silentAllow))
         let history = try ConnectionHistoryStore()
-        let session = ProviderSession(
-            coordinator: coordinator, history: history, flowResolver: .ownProcess,
-            processResolver: AuditDNSProcessResolver(identity: ProcessIdentityResolver.live, clock: SystemClock()),
-            queryIdentity: TrustedDNSQueryIdentityResolver(resolver: .ownProcess, clock: SystemClock()))
+        let session = ProviderFlowSession(admission: coordinator, history: history, flowResolver: .ownProcess)
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let owner = try AuditProcessIdentity.inspectToken(token)
         let id = UUID()
@@ -58,6 +56,45 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
         do {
             _ = try await session.evaluate(envelope)
             XCTFail("Closed provider admitted work")
+        } catch { XCTAssertEqual(error as? ServiceError, .stopped) }
+    }
+
+    /// The flow session and the DNS handler of one provider connection share its operation gate: closing the connection waits for a
+    /// DNS call in flight, and a DNS call after the close is refused with `stopped`, as it was when both lived in one session.
+    func testProviderCloseWaitsForDNSCallsAndRefusesThemAfterwards() async throws {
+        let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .silentAllow))
+        let gate = ListenerOperationGate()
+        let session = ProviderFlowSession(admission: coordinator, history: nil, flowResolver: .ownProcess, gate: gate)
+        let release = AsyncStream<Void>.makeStream()
+        let entered = AsyncStream<Void>.makeStream()
+        let services = ProviderDNSHandler.Services(
+            policy: coordinator, attribution: nil, telemetry: nil, traffic: nil, bootID: nil,
+            processResolver: AuditDNSProcessResolver(identity: ProcessIdentityResolver.live, clock: SystemClock()),
+            queryIdentity: TrustedDNSQueryIdentityResolver(resolver: .ownProcess, clock: SystemClock()),
+            proxySettings: {
+                entered.continuation.yield()
+                for await _ in release.stream { break }
+                return Data("{}".utf8)
+            }, dnsBlockingEnabled: nil)
+        let dns = ProviderDNSHandler(services: services, gate: gate)
+        let inFlight = Task { try await dns.dnsProxySettings() }
+        for await _ in entered.stream { break }
+        let closed = Mutex(false)
+        let closing = Task {
+            await session.close()
+            closed.withLock { $0 = true }
+        }
+        // Let the close task reach the gate while the DNS call is held.
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(gate.isClosed)
+        XCTAssertFalse(closed.withLock { $0 }, "close returned while a DNS call was in flight")
+        release.continuation.yield()
+        let settings = try await inFlight.value
+        XCTAssertEqual(settings, Data("{}".utf8))
+        await closing.value
+        do {
+            _ = try await dns.dnsProxySettings()
+            XCTFail("A closed connection answered a DNS call")
         } catch { XCTAssertEqual(error as? ServiceError, .stopped) }
     }
 

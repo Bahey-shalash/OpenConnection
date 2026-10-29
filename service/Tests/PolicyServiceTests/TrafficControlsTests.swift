@@ -1,5 +1,6 @@
 import XCTest
 import Clocks
+import PortsTestSupport
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
@@ -72,7 +73,8 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         ancestry: any ProcessAncestryProviding = ScriptedAncestry(chains: [:]), recorder: DecisionRecorder? = nil
     ) async throws -> PolicyCoordinator {
         let service = try PolicyCoordinator(
-            policy: policy, observer: recorder, appleVerifier: apple ?? ScriptedApple([appleID, helperID]), ancestry: ancestry, blockAllExemptions: exemptions)
+            policy: policy, clock: ManualClock(now: now), observer: recorder, appleVerifier: apple ?? ScriptedApple([appleID, helperID]), ancestry: ancestry,
+            blockAllExemptions: exemptions)
         await service.setControls(controls)
         return service
     }
@@ -111,7 +113,7 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
     func testAppleProgramWithNoMatchingRuleIsAllowedWithoutAPrompt() async throws {
         let recorder = DecisionRecorder()
         let service = try await coordinator(recorder: recorder)
-        let result = try decided(await service.evaluate(flow(), principal: principal, now: now))
+        let result = try decided(await service.evaluate(flow(), principal: principal))
         XCTAssertEqual(result?.action, .allow)
         XCTAssertEqual(result?.reason, "Apple program allowed by setting")
         XCTAssertNil(result?.ruleID)
@@ -121,24 +123,24 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(recorder.events.map(\.decision.reason), ["Apple program allowed by setting"])
         XCTAssertEqual(recorder.events.first?.source, .policy)
         // The same flow again returns the same decision.
-        let again = try decided(await service.evaluate(flow(), principal: principal, now: now))
+        let again = try decided(await service.evaluate(flow(), principal: principal))
         XCTAssertEqual(again?.reason, "Apple program allowed by setting")
         XCTAssertEqual(recorder.events.count, 1)
         // A program that is not Apple's still asks.
-        guard case .pending = try await service.evaluate(flow("f2", instance: otherID), principal: principal, now: now) else {
+        guard case .pending = try await service.evaluate(flow("f2", instance: otherID), principal: principal) else {
             return XCTFail("Non-Apple program must ask")
         }
     }
 
     func testAppleProgramIsAllowedInSilentDenyAndSilentAllowKeepsItsOwnReason() async throws {
         let deny = try await coordinator(Policy(rules: [], mode: .silentDeny))
-        let verdict1 = try decided(await deny.evaluate(flow(), principal: principal, now: now))
+        let verdict1 = try decided(await deny.evaluate(flow(), principal: principal))
         XCTAssertEqual(verdict1?.reason, "Apple program allowed by setting")
-        let verdict2 = try decided(await deny.evaluate(flow("f2", instance: otherID), principal: principal, now: now))
+        let verdict2 = try decided(await deny.evaluate(flow("f2", instance: otherID), principal: principal))
         XCTAssertEqual(verdict2?.action, .deny)
         // Silent Allow already allows: the engine's own reason stays.
         let allow = try await coordinator(Policy(rules: [], mode: .silentAllow))
-        let verdict3 = try decided(await allow.evaluate(flow(), principal: principal, now: now))
+        let verdict3 = try decided(await allow.evaluate(flow(), principal: principal))
         XCTAssertEqual(verdict3?.reason, "No matching rule; operation mode applies")
     }
 
@@ -152,25 +154,25 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         ]
         let apple = ScriptedApple([appleID])
         let service = try await coordinator(Policy(rules: rules, groups: [RuleGroup(id: "list", isBlocklist: true)]), apple: apple)
-        let denied = try decided(await service.evaluate(flow("a", address: "203.0.113.10"), principal: principal, now: now))
+        let denied = try decided(await service.evaluate(flow("a", address: "203.0.113.10"), principal: principal))
         XCTAssertEqual(denied?.action, .deny)
         XCTAssertEqual(denied?.ruleID, "deny-ip")
-        guard case .pending(let asked) = try await service.evaluate(flow("b", address: "203.0.113.11"), principal: principal, now: now) else {
+        guard case .pending(let asked) = try await service.evaluate(flow("b", address: "203.0.113.11"), principal: principal) else {
             return XCTFail("An Ask rule still asks")
         }
         XCTAssertEqual(asked.ruleID, "ask-ip")
-        let allowed = try decided(await service.evaluate(flow("c", address: "203.0.113.12"), principal: principal, now: now))
+        let allowed = try decided(await service.evaluate(flow("c", address: "203.0.113.12"), principal: principal))
         XCTAssertEqual(allowed?.ruleID, "allow-ip")
         var blocked = flow("d", address: "203.0.113.13")
         blocked.verifiedHostnames = ["tracker.example"]
-        let hit = try decided(await service.evaluate(blocked, principal: principal, now: now))
+        let hit = try decided(await service.evaluate(blocked, principal: principal))
         XCTAssertEqual(hit?.action, .deny)
         XCTAssertEqual(hit?.ruleID, "listed")
         XCTAssertEqual(hit?.policyEvidence?.blocklistHit?.kind, .domain)
         XCTAssertEqual(apple.questions, 0, "a flow a rule decided never reaches the signature check")
         // The same rules in Silent Deny: still the rule's verdicts.
         let silent = try await coordinator(Policy(rules: rules, groups: [RuleGroup(id: "list", isBlocklist: true)], mode: .silentDeny), apple: apple)
-        let verdict4 = try decided(await silent.evaluate(flow("e", address: "203.0.113.10"), principal: principal, now: now))
+        let verdict4 = try decided(await silent.evaluate(flow("e", address: "203.0.113.10"), principal: principal))
         XCTAssertEqual(verdict4?.ruleID, "deny-ip")
     }
 
@@ -178,16 +180,16 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         let service = try await coordinator(apple: ScriptedApple([appleID, helperID]))
         var viaApple = flow("v1")
         viaApple.helper = ProcessIdentity(path: "/usr/libexec/helper", instanceID: helperID)
-        let verdict5 = try decided(await service.evaluate(viaApple, principal: principal, now: now))
+        let verdict5 = try decided(await service.evaluate(viaApple, principal: principal))
         XCTAssertEqual(verdict5?.reason, "Apple program allowed by setting")
         var viaOther = flow("v2")
         viaOther.helper = ProcessIdentity(path: "/tmp/helper", instanceID: otherID)
-        guard case .pending = try await service.evaluate(viaOther, principal: principal, now: now) else {
+        guard case .pending = try await service.evaluate(viaOther, principal: principal) else {
             return XCTFail("An Apple app via a third-party helper must ask")
         }
         var otherViaApple = flow("v3", instance: otherID)
         otherViaApple.helper = ProcessIdentity(path: "/usr/libexec/helper", instanceID: helperID)
-        guard case .pending = try await service.evaluate(otherViaApple, principal: principal, now: now) else {
+        guard case .pending = try await service.evaluate(otherViaApple, principal: principal) else {
             return XCTFail("A third-party app via an Apple helper must ask")
         }
     }
@@ -197,27 +199,27 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         let service = try await coordinator(apple: apple)
         var lookalike = flow("l1", instance: otherID, path: "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder")
         lookalike.process.codeIdentifier = "com.apple.finder"
-        guard case .pending = try await service.evaluate(lookalike, principal: principal, now: now) else {
+        guard case .pending = try await service.evaluate(lookalike, principal: principal) else {
             return XCTFail("An Apple-looking path and identifier prove nothing")
         }
         var anonymous = flow("l2")
         anonymous.process.instanceID = nil
-        guard case .pending = try await service.evaluate(anonymous, principal: principal, now: now) else { return XCTFail("No process instance, no Apple") }
+        guard case .pending = try await service.evaluate(anonymous, principal: principal) else { return XCTFail("No process instance, no Apple") }
         XCTAssertEqual(apple.questions, 1)
     }
 
     func testSettingOffKeepsPromptingAndAnIdentityChangeIsNeverOverridden() async throws {
         let off = try await coordinator(controls: TrafficControls(allowApplePrograms: false))
-        guard case .pending = try await off.evaluate(flow(), principal: principal, now: now) else { return XCTFail("Setting off must ask") }
+        guard case .pending = try await off.evaluate(flow(), principal: principal) else { return XCTFail("Setting off must ask") }
         let on = try await coordinator()
         let change = IdentityChange(severity: .modified, subjects: [])
-        guard case .pending(let prompt) = try await on.evaluate(flow("g"), principal: principal, now: now, identityChange: change) else {
+        guard case .pending(let prompt) = try await on.evaluate(flow("g"), principal: principal, identityChange: change) else {
             return XCTFail("A code-signature issue must ask")
         }
         XCTAssertNotNil(prompt.identityChange)
         var unsatisfied = flow("h")
         unsatisfied.process.storedRequirement = .unsatisfied
-        guard case .pending = try await on.evaluate(unsatisfied, principal: principal, now: now) else {
+        guard case .pending = try await on.evaluate(unsatisfied, principal: principal) else {
             return XCTFail("An unsatisfied stored requirement must ask")
         }
     }
@@ -225,13 +227,13 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
     func testTurningTheAppleSettingOnResolvesWaitingApplePrompts() async throws {
         let recorder = DecisionRecorder()
         let service = try await coordinator(controls: TrafficControls(allowApplePrograms: false), recorder: recorder)
-        _ = try await service.evaluate(flow("apple"), principal: principal, now: now)
-        _ = try await service.evaluate(flow("other", instance: otherID), principal: principal, now: now)
+        _ = try await service.evaluate(flow("apple"), principal: principal)
+        _ = try await service.evaluate(flow("other", instance: otherID), principal: principal)
         await service.setControls(TrafficControls(allowApplePrograms: true))
-        let resolved = await service.decision(for: "apple", now: now)
+        let resolved = await service.decision(for: "apple")
         XCTAssertEqual(resolved?.action, .allow)
         XCTAssertEqual(resolved?.reason, "Apple program allowed by setting")
-        let remaining = await service.decision(for: "other", now: now)
+        let remaining = await service.decision(for: "other")
         XCTAssertNil(remaining, "the third-party prompt keeps waiting")
         let count = await service.pendingCount
         XCTAssertEqual(count, 1)
@@ -241,12 +243,12 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
     func testPolicyReevaluationHonoursTheAppleSetting() async throws {
         let service = try await coordinator()
         await service.setControls(TrafficControls(allowApplePrograms: false))
-        _ = try await service.evaluate(flow("apple"), principal: principal, now: now)
+        _ = try await service.evaluate(flow("apple"), principal: principal)
         await service.setControls(TrafficControls(allowApplePrograms: true))
         // Already resolved by setControls; a prompt raised with the setting off and a policy change to Silent Deny with it on:
-        _ = try await service.evaluate(flow("x", instance: otherID), principal: principal, now: now)
+        _ = try await service.evaluate(flow("x", instance: otherID), principal: principal)
         try await service.replacePolicy(Policy(rules: [], mode: .silentDeny), pending: .reevaluate)
-        let x = await service.decision(for: "x", now: now)
+        let x = await service.decision(for: "x")
         XCTAssertEqual(x?.action, .deny)
     }
 
@@ -305,15 +307,15 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         let rules = [Rule(id: "allow-all", action: .allow)]
         let service = try await coordinator(Policy(rules: rules, mode: .silentAllow), controls: TrafficControls(blockAllTraffic: true), recorder: recorder)
         for (index, direction) in [Direction.outgoing, .incoming].enumerated() {
-            let result = try decided(await service.evaluate(flow("b\(index)", instance: otherID, direction: direction), principal: principal, now: now))
+            let result = try decided(await service.evaluate(flow("b\(index)", instance: otherID, direction: direction), principal: principal))
             XCTAssertEqual(result?.action, .deny)
             XCTAssertEqual(result?.reason, "Blocked: Block All Traffic is on")
             XCTAssertNil(result?.ruleID)
         }
         // Apple programs do not get through either, and a repeated flow keeps its decision.
-        let verdict6 = try decided(await service.evaluate(flow("apple"), principal: principal, now: now))
+        let verdict6 = try decided(await service.evaluate(flow("apple"), principal: principal))
         XCTAssertEqual(verdict6?.reason, "Blocked: Block All Traffic is on")
-        let verdict7 = try decided(await service.evaluate(flow("apple"), principal: principal, now: now))
+        let verdict7 = try decided(await service.evaluate(flow("apple"), principal: principal))
         XCTAssertEqual(verdict7?.action, .deny)
         let pending = await service.pendingCount
         XCTAssertEqual(pending, 0)
@@ -321,28 +323,28 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(recorder.events.allSatisfy { $0.decision.action == .deny && $0.source == .policy })
         // The filter being off does not open the switch either.
         let off = try await coordinator(Policy(rules: [], filterEnabled: false), controls: TrafficControls(blockAllTraffic: true))
-        let verdict8 = try decided(await off.evaluate(flow("z", instance: otherID), principal: principal, now: now))
+        let verdict8 = try decided(await off.evaluate(flow("z", instance: otherID), principal: principal))
         XCTAssertEqual(verdict8?.action, .deny)
     }
 
     func testBlockAllTakesEffectAtOnceAndEndsAtOnce() async throws {
         let service = try await coordinator()
-        _ = try await service.evaluate(flow("waiting", instance: otherID), principal: principal, now: now)
-        let allowedBefore = try decided(await service.evaluate(flow("apple"), principal: principal, now: now))
+        _ = try await service.evaluate(flow("waiting", instance: otherID), principal: principal)
+        let allowedBefore = try decided(await service.evaluate(flow("apple"), principal: principal))
         XCTAssertEqual(allowedBefore?.action, .allow)
         await service.setControls(TrafficControls(blockAllTraffic: true))
-        let waiting = await service.decision(for: "waiting", now: now)
+        let waiting = await service.decision(for: "waiting")
         XCTAssertEqual(waiting?.action, .deny)
         XCTAssertEqual(waiting?.reason, "Blocked: Block All Traffic is on")
-        let blocked = try decided(await service.evaluate(flow("next", instance: otherID), principal: principal, now: now))
+        let blocked = try decided(await service.evaluate(flow("next", instance: otherID), principal: principal))
         XCTAssertEqual(blocked?.reason, "Blocked: Block All Traffic is on")
-        let previous = await service.decision(for: "apple", now: now)
+        let previous = await service.decision(for: "apple")
         XCTAssertEqual(previous?.action, .allow, "decisions already made stay as they were")
         await service.setControls(TrafficControls(blockAllTraffic: false))
-        guard case .pending = try await service.evaluate(flow("later", instance: otherID), principal: principal, now: now) else {
+        guard case .pending = try await service.evaluate(flow("later", instance: otherID), principal: principal) else {
             return XCTFail("Prompts come back when the switch is off")
         }
-        let stillBlocked = await service.decision(for: "next", now: now)
+        let stillBlocked = await service.decision(for: "next")
         XCTAssertEqual(stillBlocked?.action, .deny)
     }
 
@@ -354,8 +356,8 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
             var value = flow(id, instance: otherID)
             value.remoteAddress = "1.1.1.1"
             build(&value)
-            if case .pending = try await service.evaluate(value, principal: principal, now: now) { return nil }
-            return await service.decision(for: id, now: now)
+            if case .pending = try await service.evaluate(value, principal: principal) { return nil }
+            return await service.decision(for: id)
         }
         let own = try await verdict("own") {
             $0.process.teamIdentifier = "TEAM123456"
@@ -381,8 +383,8 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         func verdict(_ id: String, _ build: (inout Flow) -> Void = { _ in }) async throws -> ServiceDecision? {
             var value = flow(id, instance: otherID)
             build(&value)
-            if case .pending = try await service.evaluate(value, principal: principal, now: now) { return nil }
-            return await service.decision(for: id, now: now)
+            if case .pending = try await service.evaluate(value, principal: principal) { return nil }
+            return await service.decision(for: id)
         }
         // Loopback, every spelling.
         for (index, address) in ["127.0.0.1", "127.8.9.10", "::1", "::ffff:127.0.0.1"].enumerated() {
@@ -526,22 +528,22 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         let helperChain = [ProcessAncestor(pid: 1, path: "/sbin/launchd")]
         let service = try await coordinator(
             controls: TrafficControls(allowApplePrograms: false), ancestry: ScriptedAncestry(chains: [otherID: chain, helperID: helperChain]))
-        guard case .pending(let prompt) = try await service.evaluate(flow("p1", instance: otherID), principal: principal, now: now) else { return XCTFail() }
+        guard case .pending(let prompt) = try await service.evaluate(flow("p1", instance: otherID), principal: principal) else { return XCTFail() }
         XCTAssertEqual(prompt.ancestry, chain)
         // With a helper, the helper is the socket owner.
         var viaHelper = flow("p2", instance: otherID)
         viaHelper.helper = ProcessIdentity(path: "/usr/libexec/helper", instanceID: helperID)
-        guard case .pending(let helperPrompt) = try await service.evaluate(viaHelper, principal: principal, now: now) else { return XCTFail() }
+        guard case .pending(let helperPrompt) = try await service.evaluate(viaHelper, principal: principal) else { return XCTFail() }
         XCTAssertEqual(helperPrompt.ancestry, helperChain)
         // A process nobody can walk gives nil, and the prompt still works.
-        guard case .pending(let unknown) = try await service.evaluate(flow("p3", instance: "audit-token:unknown"), principal: principal, now: now) else {
+        guard case .pending(let unknown) = try await service.evaluate(flow("p3", instance: "audit-token:unknown"), principal: principal) else {
             return XCTFail()
         }
         XCTAssertNil(unknown.ancestry)
         // The list the app reads, and a repeated admission, carry the same chain.
-        let listed = await service.outstandingPrompts(for: principal, now: now)
+        let listed = await service.outstandingPrompts(for: principal)
         XCTAssertEqual(listed.first { $0.flow.id == "p1" }?.ancestry, chain)
-        guard case .pending(let repeated) = try await service.evaluate(flow("p1", instance: otherID), principal: principal, now: now) else { return XCTFail() }
+        guard case .pending(let repeated) = try await service.evaluate(flow("p1", instance: otherID), principal: principal) else { return XCTFail() }
         XCTAssertEqual(repeated.ancestry, chain)
     }
 
@@ -563,14 +565,14 @@ final class TrafficControlsTests: XCTestCase, @unchecked Sendable {
         }
         let counting = Counting()
         let service = try await coordinator(Policy(rules: [Rule(id: "allow", action: .allow)]), ancestry: counting)
-        _ = try await service.evaluate(flow("a", instance: otherID), principal: principal, now: now)
+        _ = try await service.evaluate(flow("a", instance: otherID), principal: principal)
         XCTAssertEqual(counting.calls, 0)
     }
 
     func testAncestryWireFieldIsOptionalForOlderPeers() async throws {
         let chain = [ProcessAncestor(pid: 300, path: "/bin/zsh"), ProcessAncestor(pid: 1, path: nil)]
         let service = try await coordinator(controls: TrafficControls(allowApplePrograms: false), ancestry: ScriptedAncestry(chains: [otherID: chain]))
-        guard case .pending(let prompt) = try await service.evaluate(flow("w", instance: otherID), principal: principal, now: now) else { return XCTFail() }
+        guard case .pending(let prompt) = try await service.evaluate(flow("w", instance: otherID), principal: principal) else { return XCTFail() }
         let data = try WireCoding.encoder.encode(prompt)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let wire = try XCTUnwrap(object["ancestry"] as? [[String: Any]])
