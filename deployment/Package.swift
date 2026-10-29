@@ -5,13 +5,15 @@ import PackageDescription
 // with SwiftPM. It builds nothing that ships.
 let package = Package(
     name: "OpenConnectionDeploymentChecks", platforms: [.macOS("15.4")],
-    dependencies: [.package(path: "../app"), .package(path: "../platform"), .package(path: "../resolver")],
+    dependencies: [
+        .package(path: "../app"), .package(path: "../wire"), .package(path: "../platform"), .package(path: "../resolver"), .package(path: "../ports")
+    ],
     targets: [
         .target(
             name: "DNSSettingsConversion",
             dependencies: [
                 .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
-                .product(name: "DNSResolver", package: "resolver")
+                .product(name: "PolicyWire", package: "wire"), .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports")
             ],
             path: "Sources",
             exclude: [
@@ -21,7 +23,8 @@ let package = Package(
             name: "DNSSettingsConversionTests",
             dependencies: [
                 "DNSSettingsConversion", .product(name: "FilterPlatform", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
-                .product(name: "DNSResolver", package: "resolver")
+                .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports"),
+                .product(name: "PortsTestSupport", package: "ports")
             ])
     ], swiftLanguageModes: [.v5]
 )

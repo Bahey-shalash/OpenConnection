@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import Foundation
 import Observation
 
@@ -45,7 +47,8 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private var savingBlocked = false
     /// Set while loading found an unreadable CSV. `saveIfNeeded` keeps showing it after later saves succeed.
     private var loadProblem: String?
-    private let clock: () -> Date
+    private let clock: any WallClock
+    private let fileSystem: any FileSystem
 
     struct Counted: Codable, Equatable {
         var key: String
@@ -64,9 +67,10 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     }
     private var stateURL: URL? { fileURL?.deletingPathExtension().appendingPathExtension("state.json") }
 
-    public init(fileURL: URL?, clock: @escaping () -> Date = { Date() }) {
+    public init(fileURL: URL?, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()) {
         self.fileURL = fileURL
         self.clock = clock
+        self.fileSystem = fileSystem
         load()
     }
 
@@ -139,15 +143,13 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     public func saveIfNeeded() {
         guard dirty, !savingBlocked, let fileURL, let stateURL else { return }
         do {
-            try FileManager.default.createDirectory(
-                at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try Data(Self.csv(records).utf8).write(to: fileURL, options: .atomic)
-            try JSONEncoder().encode(State(counted: counted, order: countedOrder)).write(to: stateURL, options: .atomic)
-            for url in [fileURL, stateURL] { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+            try fileSystem.createDirectory(fileURL.deletingLastPathComponent(), mode: 0o700)
+            try fileSystem.replace(fileURL, with: Data(Self.csv(records).utf8), mode: 0o600, durable: false)
+            try fileSystem.replace(stateURL, with: JSONEncoder().encode(State(counted: counted, order: countedOrder)), mode: 0o600, durable: false)
             dirty = false
-            lastSaved = clock()
+            lastSaved = clock.now()
             lastError = loadProblem
-        } catch { lastError = "Could not write \(fileURL.lastPathComponent): \(error.localizedDescription)" }
+        } catch { lastError = "Could not write \(fileURL.lastPathComponent): \(fileFailureText(error))" }
     }
     /// Forgets every row and deletes nothing else. The next save writes an empty file.
     public func clear() {
@@ -272,9 +274,9 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private func load() {
         guard let fileURL, let stateURL else { return }
         // A missing file is a first run. A file that exists but cannot be read is kept, never replaced by an empty log.
-        if FileManager.default.fileExists(atPath: fileURL.path) {
+        if fileSystem.exists(fileURL) {
             do {
-                let text = try String(contentsOf: fileURL, encoding: .utf8)
+                guard let text = String(data: try fileSystem.read(fileURL), encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
                 if let parsed = Self.parseStrict(text) {
                     records = parsed
                     byKey = Dictionary(records.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -283,7 +285,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                 }
             } catch { keepUnreadable(fileURL, error) }
         }
-        if let data = try? Data(contentsOf: stateURL), let state = try? JSONDecoder().decode(State.self, from: data) {
+        if let data = try? fileSystem.read(stateURL), let state = try? JSONDecoder().decode(State.self, from: data) {
             counted = state.counted
             countedOrder = state.order.filter { state.counted[$0] != nil }
         }
@@ -291,14 +293,14 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private func keepUnreadable(_ url: URL, _ error: any Error) {
         let name = url.lastPathComponent
         do {
-            let kept = try UnreadableFile.setAside(url, at: clock())
+            let kept = try UnreadableFile.setAside(url, at: clock.now(), fileSystem: fileSystem)
             loadProblem =
-                "\(name) could not be read (\(error.localizedDescription)). "
+                "\(name) could not be read (\(fileFailureText(error))). "
                 + "It was kept as \(kept.lastPathComponent), and the destination history starts empty."
         } catch {
             savingBlocked = true
             loadProblem =
-                "\(name) could not be read and could not be moved aside (\(error.localizedDescription)). "
+                "\(name) could not be read and could not be moved aside (\(fileFailureText(error))). "
                 + "Destinations are not saved, so the file is not overwritten."
         }
         lastError = loadProblem

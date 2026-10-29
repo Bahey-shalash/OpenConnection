@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 import AgentClient
+import Clocks
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 /// Configuration and connection state for the pinned policy service. Replaces the earlier prompt-owning workspace:
 /// prompts now go to `AlertCoordinator` and history to `MonitorModel` through the clients this object publishes.
@@ -32,18 +33,19 @@ import PolicyService
 
     /// After a failed request, connect again every few seconds (the service restarts after an update). Set by `useInstalledService`.
     public var reconnectAutomatically = false
-    public var retryDelay: Duration = .seconds(3)
+    public var retryDelay: TimeInterval = 3
+    private let clock: any WallClock
 
-    public init() {}
+    public init(clock: any WallClock = SystemClock()) { self.clock = clock }
     public var configured: Bool { (try? configuration()) != nil }
 
     /// The policy service an installer registers next to this app (`deployment/Config/DaemonSettings.template.json`), pinned to
     /// `team`, the team that signed this app. Returns false and changes nothing for a missing or malformed team.
     @discardableResult public func useInstalledService(team: String) -> Bool {
         guard team.utf8.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) else { return false }
-        serviceName = "local.openconnection.policy.agent"
+        serviceName = ServiceNames.agentMachService
         developerTeam = team
-        serviceBundleIdentifier = "local.openconnection.daemon"
+        serviceBundleIdentifier = ServiceNames.daemonBundleIdentifier
         useExactDevelopmentHash = false
         privilegedService = true
         reconnectAutomatically = true
@@ -89,7 +91,7 @@ import PolicyService
             let activeGeneration = generation
             status = "Connecting to configured service…"
             busy = true
-            polling = Task { [weak self] in
+            polling = Task { [weak self, clock] in
                 var first = true
                 while !Task.isCancelled {
                     guard let self, self.generation == activeGeneration else { return }
@@ -119,14 +121,14 @@ import PolicyService
                             return
                         }
                         self.status = was ? "Lost the policy service; reconnecting…" : "Policy service not reachable (\(error)); retrying…"
-                        do { try await Task.sleep(for: self.retryDelay) } catch { return }
+                        do { try await clock.sleep(for: self.retryDelay) } catch { return }
                         guard self.generation == activeGeneration else { return }
                         self.tearDown()
                         self.start()
                         return
                     }
                     first = false
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    do { try await clock.sleep(for: 2) } catch { return }
                 }
                 _ = first
             }

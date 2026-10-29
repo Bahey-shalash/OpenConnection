@@ -1,6 +1,6 @@
 import SwiftUI
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 private enum InfoTab: String, CaseIterable, Identifiable {
     case details = "Details", origin = "Origin", notes = "Notes", warnings = "Warnings"

@@ -1,6 +1,7 @@
+import Clocks
 import Foundation
 import Observation
-import PolicyService
+import PolicyWire
 import AgentClient
 
 /// Attribution the licence of the location data requires wherever the data is shown (CC BY 4.0).
@@ -40,9 +41,9 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     public private(set) var selection: Set<String> = []
     /// The map panel is shown.
     public var visible = false
-    public var clock: () -> Date = { Date() }
+    public var clock: any WallClock
 
-    public init() {}
+    public init(clock: any WallClock = SystemClock()) { self.clock = clock }
 
     public var attribution: String { summary?.attribution ?? GeoAttribution.text }
     public var attributionURL: URL { summary?.attributionURL.flatMap(URL.init(string:)) ?? GeoAttribution.url }

@@ -1,6 +1,6 @@
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 enum ManagementCommands {
     // MARK: profile
@@ -243,9 +243,9 @@ enum ManagementCommands {
         for info in selected {
             do {
                 let r = try await service.updateSubscription(id: info.descriptor.id, force: args.flag("force"))
-                if r.outcome == "failed" || r.applyError != nil { failed += 1 }
+                if r.outcome == .failed || r.applyError != nil { failed += 1 }
                 ctx.out(
-                    "\(info.descriptor.id): " + "\(r.outcome)\(r.detail.map { " - \($0)" } ?? "")"
+                    "\(info.descriptor.id): " + "\(r.outcome.rawValue)\(r.detail.map { " - \($0)" } ?? "")"
                         + "\(r.applied ? ", applied (revision \(r.revision.map(String.init) ?? "?"))" : "")"
                         + "\(r.applyError.map { ", not applied: \($0)" } ?? "")"
                 )

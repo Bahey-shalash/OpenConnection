@@ -1,6 +1,6 @@
 import SwiftUI
 import Charts
-import PolicyService
+import PolicyWire
 import PolicyCore
 
 /// "DNS Encryption Dashboard": what the DNS proxy did in its last two minutes.
@@ -299,7 +299,7 @@ struct DNSLogView: View {
                     }.width(min: 90, ideal: 130)
                     TableColumn("Protocol") { r in
                         let e = r.entry
-                        Text(e.dnsProtocol?.uppercased() ?? "–")
+                        Text(e.dnsProtocol?.rawValue.uppercased() ?? "–")
                     }.width(70)
                     TableColumn("Connection") { r in
                         let e = r.entry
@@ -371,7 +371,7 @@ struct DNSLogView: View {
         return d < 1 ? String(format: "+%.0f ms", d * 1000) : String(format: "+%.1f s", d)
     }
     private func connection(_ e: DNSLogEntry) -> String {
-        var parts = [e.process.map { ($0 as NSString).lastPathComponent }, e.route]
+        var parts = [e.process.map { ($0 as NSString).lastPathComponent }, e.route.rawValue]
         if showUser, let u = e.userID { parts.append("uid \(u)") }
         return parts.compactMap { $0 }.joined(separator: " · ")
     }
@@ -383,7 +383,7 @@ struct DNSLogView: View {
     }
     private func copy(_ ids: Set<UInt64>, in entries: [DNSLogEntry]) {
         let rows = entries.filter { ids.contains($0.sequence) }.map {
-            "\($0.time.formatted(.iso8601))\t\($0.name) \($0.queryType)\t\($0.resolver ?? "")\t\($0.dnsProtocol ?? "")"
+            "\($0.time.formatted(.iso8601))\t\($0.name) \($0.queryType)\t\($0.resolver ?? "")\t\($0.dnsProtocol?.rawValue ?? "")"
                 + "\t\($0.outcome.rawValue)\t\($0.message ?? "")"
         }
         NSPasteboard.general.clearContents()

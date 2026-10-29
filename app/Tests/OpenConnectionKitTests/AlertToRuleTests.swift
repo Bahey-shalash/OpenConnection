@@ -5,6 +5,7 @@ import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: alert to rule
 

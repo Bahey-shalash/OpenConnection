@@ -1,8 +1,10 @@
+import PortsTestSupport
 import XCTest
 import TrafficStats
 import PolicyCore
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 /// The monitor's list as in the reference: program › "App via helper" › domain › host, rules from via rows naming the helper,
 /// per-row activity over the range, Private Relay connections and a My Location set by hand.
@@ -71,7 +73,7 @@ import PolicyService
         XCTAssertFalse(PrivateRelay.isIngress("notmask.icloud.com"))
         XCTAssertFalse(PrivateRelay.isIngress("icloud.com"))
         let m = MonitorModel()
-        m.clock = { self.t0 }
+        m.clock = ManualClock(now: self.t0)
         XCTAssertEqual(m.privateRelayCount, 0)
     }
 

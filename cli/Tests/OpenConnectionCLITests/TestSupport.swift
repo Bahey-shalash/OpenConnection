@@ -5,15 +5,16 @@ import PolicyService
 import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionCLI
+import PolicyWire
 
 /// Builds wire types that have no public initialiser by decoding JSON, the way the real client receives them.
 enum Wire {
     static func make<T: Decodable>(_ object: Any) -> T {
         let data = try! JSONSerialization.data(withJSONObject: object)
-        return try! ConfigurationWire.decoder.decode(T.self, from: data)
+        return try! WireCoding.decoder.decode(T.self, from: data)
     }
     static func object<T: Encodable>(_ value: T) -> Any {
-        try! JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(value))
+        try! JSONSerialization.jsonObject(with: WireCoding.encoder.encode(value))
     }
     static func dnsEntry(
         _ sequence: UInt64, _ name: String, outcome: String = "answered", time: Int64 = 1_800_000_000, resolver: String? = "9.9.9.9:853",
@@ -94,7 +95,7 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     var rows: [TrafficConnectionRow] = []
     var ranks: [TrafficRank] = []
     var subs: [SubscriptionInfo] = []
-    var updateOutcomes: [String: String] = [:]
+    var updateOutcomes: [String: SubscriptionUpdateOutcome] = [:]
     var failNextUpdateWith: ServiceReplyError?
     /// Fails the next `updateSettings` only (the configuration write before it still succeeds).
     var failNextSettingsUpdateWith: ServiceReplyError?
@@ -220,10 +221,10 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
         lock.withLock {
             log.append("updateSubscription(\(id),\(force))")
             let info = subs.first { $0.descriptor.id == id }!
-            let outcome = updateOutcomes[id] ?? "updated"
+            let outcome = updateOutcomes[id] ?? .updated
             return SubscriptionUpdateResult(
-                info: info, outcome: outcome, detail: outcome == "failed" ? "HTTP 500" : nil, applied: outcome == "updated",
-                revision: outcome == "updated" ? 99 : nil)
+                info: info, outcome: outcome, detail: outcome == .failed ? "HTTP 500" : nil, applied: outcome == .updated,
+                revision: outcome == .updated ? 99 : nil)
         }
     }
     // Re-encryption, log categories, DNS (added 27 October 2026).

@@ -1102,7 +1102,7 @@ private struct TrafficChart: View {
     static func install(in model: AppModel) async {
         do {
             let store = try ConnectionHistoryStore()
-            let now = Date()
+            let now = model.clock.now()
             let apps = ["/Applications/Example.app/Contents/MacOS/Example", "/usr/bin/curl", "/System/Library/example-daemon"]
             let hosts = [["api.example.com", "cdn.example.com"], ["example.org"], ["tracker.example.net", "ads.example.net"]]
             var seq: UInt64 = 1
@@ -1127,7 +1127,7 @@ private struct TrafficChart: View {
                     }
                 }
             }
-            model.monitor.source = StoreHistorySource(store: store, uid: 501)
+            model.monitor.source = StoreHistorySource(store: store, uid: 501, clock: model.clock)
             await model.monitor.refresh()
         } catch { model.notice = "Demonstration history failed: \(error)" }
     }

@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import Foundation
 import Observation
 import Security
@@ -51,9 +53,11 @@ public protocol BackupVaulting: Sendable {
 public struct DirectoryBackupVault: BackupVaulting {
     public let directory: URL
     public let keep: Int
-    public init(directory: URL, keep: Int = 8) {
+    private let fileSystem: any FileSystem
+    public init(directory: URL, keep: Int = 8, fileSystem: any FileSystem = LiveFileSystem()) {
         self.directory = directory
         self.keep = keep
+        self.fileSystem = fileSystem
     }
     private static func stamp(_ now: Date) -> String {
         let f = DateFormatter()
@@ -63,28 +67,25 @@ public struct DirectoryBackupVault: BackupVaulting {
         return f.string(from: now)
     }
     public func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL {
-        let fm = FileManager.default
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fileSystem.createDirectory(directory, mode: 0o700)
         var base = "before-restore-" + Self.stamp(now)
         var n = 1
-        while fm.fileExists(atPath: directory.appendingPathComponent(base + ".lsbackup").path) {
+        while fileSystem.exists(directory.appendingPathComponent(base + ".lsbackup")) {
             n += 1
             base = "before-restore-" + Self.stamp(now) + "-\(n)"
         }
         let main = directory.appendingPathComponent(base + ".lsbackup")
-        try lsbackup.write(to: main, options: .atomic)
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: main.path)
+        try fileSystem.replace(main, with: lsbackup, mode: 0o600, durable: false)
         let state = directory.appendingPathComponent(base + ".app-state.json")
-        try appState.write(to: state, options: .atomic)
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: state.path)
+        try fileSystem.replace(state, with: appState, mode: 0o600, durable: false)
         for suffix in [".lsbackup", ".app-state.json"] {
             let old = copiesWithSuffix(suffix)
-            for url in old.dropFirst(keep) { try? fm.removeItem(at: url) }
+            for url in old.dropFirst(keep) { try? fileSystem.remove(url) }
         }
         return main
     }
     private func copiesWithSuffix(_ suffix: String) -> [URL] {
-        let all = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let all = (try? fileSystem.list(directory)) ?? []
         return all.filter { $0.lastPathComponent.hasPrefix("before-restore-") && $0.lastPathComponent.hasSuffix(suffix) }.sorted {
             $0.lastPathComponent > $1.lastPathComponent
         }
@@ -171,10 +172,10 @@ public struct BackupOutcome: Equatable, Sendable {
     public var vault: any BackupVaulting
     private var fileData: Data?
     private var reviewedRevision: UInt64 = 0
-    private let clock: () -> Date
+    private let clock: any WallClock
 
     public init(
-        store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: @escaping () -> Date = { Date() }
+        store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: any WallClock = SystemClock()
     ) {
         self.store = store
         self.authorizer = authorizer
@@ -195,7 +196,7 @@ public struct BackupOutcome: Equatable, Sendable {
             throw BackupError.refused(tr("The service sent only part of its blocklists, so a complete backup cannot be made from here."))
         }
         let options = LSBackupExportOptions(
-            exportDate: clock(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
+            exportDate: clock.now(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
         let result = try LSBackup.export(store.configuration, options: options)
         lastExport = result.report
         lastExportMessage =
@@ -254,7 +255,7 @@ public struct BackupOutcome: Equatable, Sendable {
             return
         }
         do {
-            let imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock()))
+            let imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock.now()))
             preview = imported
             compareSettings(of: imported)
             fileData = data
@@ -306,7 +307,7 @@ public struct BackupOutcome: Equatable, Sendable {
         do {
             let current = try exportBackup(lossless: true)
             let state = try store.exportBackup()
-            copyPath = try vault.saveCopy(lsbackup: current.data, appState: state, now: clock()).path
+            copyPath = try vault.saveCopy(lsbackup: current.data, appState: state, now: clock.now()).path
         } catch {
             self.error = tr("A copy of the current configuration could not be made, so nothing was restored.") + " (\(error))"
             return

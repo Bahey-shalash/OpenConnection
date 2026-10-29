@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 @testable import OpenConnectionKit
 
@@ -16,7 +17,7 @@ import XCTest
         XCTAssertTrue(r.id.hasPrefix(TemporaryVerdicts.originPrefix))
         XCTAssertEqual(r.action, .allow)
         XCTAssertEqual(r.lifetime?.kind, .untilDate)
-        XCTAssertEqual(r.lifetime?.deadline, clock.now.addingTimeInterval(300))
+        XCTAssertEqual(r.lifetime?.deadline, clock.now().addingTimeInterval(300))
         XCTAssertEqual(r.destination?.kind, .host)
         XCTAssertEqual(r.destination?.value, "tracker.example.net")
         XCTAssertEqual(r.process?.path, "/usr/bin/curl")
@@ -24,10 +25,10 @@ import XCTest
         XCTAssertNoThrow(try store.configuration.validate())
         XCTAssertEqual(v.active.count, 1)
         XCTAssertEqual(v.active[0].action, .allow)
-        XCTAssertEqual(v.active[0].remaining(at: clock.now), 300)
-        clock.advance(120)
-        XCTAssertEqual(v.active[0].remaining(at: clock.now), 180)
-        clock.advance(181)
+        XCTAssertEqual(v.active[0].remaining(at: clock.now()), 300)
+        clock.advance(by: 120)
+        XCTAssertEqual(v.active[0].remaining(at: clock.now()), 180)
+        clock.advance(by: 181)
         XCTAssertTrue(v.active.isEmpty, "an expired verdict leaves the list")
     }
     func testDenyForFiveMinutesOnAnApplicationAndCancelTimer() throws {
@@ -88,7 +89,7 @@ import XCTest
         m.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         let ts = Date(timeIntervalSince1970: 1_800_000_000)
-        m.clock = { ts }
+        m.clock = ManualClock(now: ts)
         let t = FakeTraffic()
         m.trafficSource = t
         t.rows = [try FakeTraffic.row("1", process: "/usr/bin/curl", host: "a.example.org", domain: "example.org", lastSeen: Int64(ts.timeIntervalSince1970))]

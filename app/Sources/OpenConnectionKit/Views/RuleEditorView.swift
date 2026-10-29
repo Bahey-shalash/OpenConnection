@@ -72,10 +72,10 @@ struct RuleEditorView: View {
         self.style = style
         let start: RuleDraft
         if let rule {
-            start = RuleDraft(rule: rule)
+            start = RuleDraft(rule: rule, now: store.now)
             isNew = false
         } else {
-            var d = RuleDraft()
+            var d = RuleDraft(now: store.now)
             d.groupID = group
             d.profileID = profile
             start = d
@@ -86,7 +86,7 @@ struct RuleEditorView: View {
         _showRestrictions = State(initialValue: start.transport != nil || !start.ports.isEmpty || !start.customProtocolNumber.isEmpty)
         _showOptions = State(initialValue: style == .inspector)
     }
-    private var issues: [ValidationIssue] { draft.validate() }
+    private var issues: [ValidationIssue] { draft.validate(now: store.now) }
     private var locked: Bool { store.editingLocked }
     private var changed: Bool { isNew || draft != original }
     /// New rules offer the vendor's menu lifetimes plus a date. A rule that already has Until Login still shows it.
@@ -249,7 +249,7 @@ struct RuleEditorView: View {
         if isNew {
             onDone?()
         } else if let r = store.rule(draft.id) {
-            draft = RuleDraft(rule: r)
+            draft = RuleDraft(rule: r, now: store.now)
             original = draft
             error = nil
         }

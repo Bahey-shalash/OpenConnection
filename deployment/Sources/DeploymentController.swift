@@ -1,8 +1,10 @@
+import Clocks
 import Foundation
 import SwiftUI
 import NetworkExtension
 import SystemExtensions
 import ServiceManagement
+import PolicyWire
 
 /// Explicit user-action entry points. No method is invoked on application startup.
 /// The existing app UI must wire these actions only after reviewing installed product identities.
@@ -28,14 +30,20 @@ import ServiceManagement
     /// Deactivation requests in flight (uninstall); their delegate callbacks must not run the activation follow-ups.
     private var deactivations: [OSSystemExtensionRequest] = []
     /// The same requests by identity: uninstall waits on this until every one has completed or failed.
-    private let pendingDeactivations = PendingRequests<ObjectIdentifier>()
+    private let pendingDeactivations: PendingRequests<ObjectIdentifier>
     /// How long uninstall waits for the extensions to answer (macOS asks the user to approve their removal) before it leaves the daemon alone.
     private static let deactivationWaitLimit: TimeInterval = 300
     @Published private(set) var uninstallStatus = "Not uninstalled."
     private let filterManager = NEFilterManager.shared()
     private let dnsProxyManager = NEDNSProxyManager.shared()
-    private let extensionIdentifier = "local.openconnection.filter"
-    private let endpointSecurityIdentifier = "local.openconnection.endpointsecurity"
+    private let extensionIdentifier = ServiceNames.filterBundleIdentifier
+    private let endpointSecurityIdentifier = ServiceNames.endpointSecurityBundleIdentifier
+
+    /// `clock` is the process's, from the app's composition root: uninstall's bounded wait for the extensions runs on it.
+    init(clock: any WallClock) {
+        pendingDeactivations = PendingRequests(clock: clock)
+        super.init()
+    }
 
     /// Learns what is already installed (after an app relaunch every step starts idle): the extension's state from macOS, whether
     /// the saved filter and DNS proxy configurations exist and are enabled, and the daemon's registration. Only idle steps change,
@@ -66,7 +74,7 @@ import ServiceManagement
         }
         // An approval that is still pending can have been given since: look again. Other steps are requests in flight or finished.
         if daemonStep == .idle || daemonStep == .awaitingApproval,
-            let found = DeploymentStep.daemon(SMAppService.daemon(plistName: "local.openconnection.policy.plist").status)
+            let found = DeploymentStep.daemon(SMAppService.daemon(plistName: ServiceNames.launchdPlistName).status)
         {
             daemonStep = found
         }
@@ -95,7 +103,7 @@ import ServiceManagement
 
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
-        let service = SMAppService.daemon(plistName: "local.openconnection.policy.plist")
+        let service = SMAppService.daemon(plistName: ServiceNames.launchdPlistName)
         try service.register()
         // register() returns without throwing while the user's approval is still pending: the step follows what macOS reports now.
         switch DeploymentStep.daemon(service.status) {
@@ -319,7 +327,7 @@ import ServiceManagement
         let extensionsAnswered = await pendingDeactivations.waitUntilEmpty(limit: Self.deactivationWaitLimit)
         var daemonError: String?
         if extensionsAnswered {
-            do { try await SMAppService.daemon(plistName: "local.openconnection.policy.plist").unregister() } catch { daemonError = error.localizedDescription }
+            do { try await SMAppService.daemon(plistName: ServiceNames.launchdPlistName).unregister() } catch { daemonError = error.localizedDescription }
             daemonStep = .idle
         } else {
             daemonError = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"

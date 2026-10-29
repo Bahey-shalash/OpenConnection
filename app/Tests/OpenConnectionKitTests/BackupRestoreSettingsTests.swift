@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 @testable import OpenConnectionKit
@@ -10,7 +11,7 @@ private struct NoVault: BackupVaulting {
 /// The app's settings inside a lossless `.lsbackup` (`globalDefaults["openconnection-settings"]`) and what a restore does with them.
 @MainActor final class BackupRestoreSettingsTests: XCTestCase {
     private func controller(_ store: RuleStore) -> BackupController {
-        BackupController(store: store, authorizer: FixedAuthorizer(true), vault: NoVault(), clock: { FixedAppState.created })
+        BackupController(store: store, authorizer: FixedAuthorizer(true), vault: NoVault(), clock: ManualClock(now: FixedAppState.created))
     }
     private func export(_ store: RuleStore) throws -> Data { try controller(store).exportBackup(lossless: true).data }
     private func restore(_ data: Data, into store: RuleStore) throws {

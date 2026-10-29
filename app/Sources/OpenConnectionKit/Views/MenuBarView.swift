@@ -26,7 +26,7 @@ public struct MenuBarLabel: View {
                 if symbol != "shield" && symbol != "shield.lefthalf.filled" && symbol != "shield.checkered" || flashing {
                     Image(systemName: symbol).foregroundStyle(flashing ? .red : .primary)
                 }
-                let r = MenuBarRates.current(model.monitor.recent)
+                let r = MenuBarRates.current(model.monitor.recent, now: model.store.now)
                 Image(nsImage: MenuBarRates.image(sent: r.sent, received: r.received, bits: cc.rateUnit == .bits))
             } else {
                 Image(systemName: symbol).foregroundStyle(flashing ? .red : .primary)
@@ -45,7 +45,7 @@ public struct MenuBarLabel: View {
         return "OpenConnection, " + model.operationMode.title
     }
     private var rateText: String {
-        let r = MenuBarRates.current(model.monitor.recent)
+        let r = MenuBarRates.current(model.monitor.recent, now: model.store.now)
         return ByteFormat.string(r.sent + r.received, bits: model.store.settings.controlCenter.rateUnit == .bits) + "/s"
     }
 }
@@ -54,7 +54,7 @@ public struct MenuBarLabel: View {
 @MainActor enum MenuBarRates {
     /// Bytes per second in the newest complete bucket of the five-minute series (the last one is still filling while `now`
     /// is inside it).
-    static func current(_ points: [ChartPoint], now: Date = Date()) -> (sent: UInt64, received: UInt64) {
+    static func current(_ points: [ChartPoint], now: Date) -> (sent: UInt64, received: UInt64) {
         guard let last = points.last else { return (0, 0) }
         let step = points.count > 1 ? max(1, last.date.timeIntervalSince(points[points.count - 2].date)) : 10
         let bucket = points.count > 1 && now.timeIntervalSince(last.date) < step ? points[points.count - 2] : last
@@ -115,7 +115,8 @@ public struct MenuBarContent: View {
     var detached = false
     @Environment(\.openWindow) private var openWindow
     @State private var page: ControlPage = .home
-    @State private var now = Date()
+    /// Changes every second so the panel redraws; the figures themselves read the store's time.
+    @State private var now = Date.distantPast
     @State private var editingWidgets = false
     public init(model: AppModel, detached: Bool = false) {
         self.model = model
@@ -168,7 +169,12 @@ public struct MenuBarContent: View {
             model.monitor.watch()
             Task { await model.monitor.refresh() }
         }.onDisappear { model.monitor.unwatch() }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { now = $0 }
+        .task {
+            while !Task.isCancelled {
+                now = model.clock.now()
+                try? await model.clock.sleep(for: 1)
+            }
+        }
     }
 
     private static func modeSymbol(_ mode: OperationMode) -> String {
@@ -374,7 +380,7 @@ public struct MenuBarContent: View {
         let points = Array(model.monitor.recent.suffix(30))
         let showRates = cc.ratesAboveChart
         if showRates == .always || (showRates == .automatic && cc.menuBarStyle == .symbol && !cc.numericRates), points.last != nil {
-            let r = MenuBarRates.current(model.monitor.recent)
+            let r = MenuBarRates.current(model.monitor.recent, now: model.store.now)
             HStack(spacing: 10) {
                 Label {
                     Text(verbatim: ByteFormat.string(r.sent, bits: bits) + "/s").monospacedDigit()

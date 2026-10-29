@@ -1,9 +1,11 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 import PolicyService
 import AgentClient
 import TrafficStats
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: cancel through the service, monitor scope and statistics problems
 
@@ -81,7 +83,7 @@ actor CancelSource: PromptSource {
         let t = FakeTraffic()
         let m = MonitorModel()
         m.trafficSource = t
-        m.clock = { Date(timeIntervalSince1970: 1_800_000_000) }
+        m.clock = ManualClock()
         var prefs = AppSettings.Monitor()
         prefs.range = .all
         m.readPreferences = { prefs }

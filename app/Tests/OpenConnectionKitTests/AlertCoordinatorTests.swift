@@ -1,8 +1,10 @@
+import PortsTestSupport
 import XCTest
 import TrafficStats
 import PolicyCore
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 @MainActor final class AlertCoordinatorTests: XCTestCase {
     override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
@@ -14,7 +16,7 @@ import PolicyService
         let c = AlertCoordinator()
         c.source = source
         c.authoring = store
-        c.clock = { clock.now }
+        c.clock = clock
         c.settings = { store.settings.alert }
         c.activeProfileID = { store.activeProfileID }
         await c.refresh()
@@ -171,7 +173,8 @@ import PolicyService
     func testPromptConversionKeepsVerifiedAndAssertedNamesSeparate() throws {
         var flow = Flow(
             id: "f1", process: ProcessIdentity(path: "/usr/bin/curl", codeIdentifier: "com.example.curl", teamIdentifier: "T123456789", instanceID: "i"),
-            userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.4", remotePort: 8443, verifiedHostnames: nil)
+            userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.4", remotePort: 8443, verifiedHostnames: nil,
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.assertedHostname = "claimed.example.com"
         flow.loginSessionID = "audit-session:7"
         let principal = AgentPrincipal(userID: 501, sessionID: "audit-session:7")

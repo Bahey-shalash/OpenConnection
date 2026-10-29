@@ -1,5 +1,6 @@
 import XCTest
 import PolicyCore
+import PortsTestSupport
 @testable import OpenConnectionKit
 
 /// BUG-ACT-01, BUG-ACT-02, BUG-MDL-11: the background work starts at launch from the model, not from a window or the menu bar
@@ -16,17 +17,13 @@ import PolicyCore
     }
     private let cmdOpt = UInt32(0x100 | 0x800)  // cmdKey | optionKey
 
-    private func makeModel(_ registrar: Registrar = Registrar()) -> AppModel {
-        AppModel(notifier: RecordingNotifier(), hotKeyRegistrar: registrar)
-    }
-    /// Waits for main-actor work the model scheduled (observation callbacks, the one-second ticker).
-    private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) async {
-        let end = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < end { try? await Task.sleep(for: .milliseconds(20)) }
+    private func makeModel(_ registrar: Registrar = Registrar(), clock: ManualClock = ManualClock()) -> AppModel {
+        AppModel(notifier: RecordingNotifier(), hotKeyRegistrar: registrar, clock: clock)
     }
 
     func testStartRunsTheTickerSoAlertCountdownsAdvanceWithNoWindowOpen() async {
-        let model = makeModel()
+        let clock = ManualClock()
+        let model = makeModel(clock: clock)
         model.store.settings.alert.timeoutEnabled = true
         model.store.settings.alert.timeoutSeconds = 30
         model.alerts.enqueue(sampleRequest())
@@ -34,7 +31,9 @@ import PolicyCore
         XCTAssertFalse(model.backgroundTasksRunning, "nothing runs before launch")
         model.start()
         XCTAssertTrue(model.backgroundTasksRunning)
-        await waitUntil { (model.alerts.remainingSeconds ?? 30) < 30 }
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        await until("the ticker counts the alert down") { (model.alerts.remainingSeconds ?? 30) < 30 }
         XCTAssertLessThan(model.alerts.remainingSeconds ?? 30, 30, "the ticker counts the alert down without any view")
     }
 
@@ -68,14 +67,15 @@ import PolicyCore
         XCTAssertEqual(opened, [], "no alert, no window")
         let general = GeneralAlert(title: "Subscription", message: "Updated")
         model.alerts.postGeneral(general)
-        await waitUntil { !opened.isEmpty }
+        await until("the alert window opens") { !opened.isEmpty }
         XCTAssertEqual(opened, ["alert"])
         model.alerts.enqueue(sampleRequest())
-        try? await Task.sleep(for: .milliseconds(100))
+        // The presenter reacts to the change in a task of its own; nothing reports that it has looked, so let the main actor drain.
+        for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(opened, ["alert"], "a second alert behind the first does not reopen the window")
         model.alerts.dismissGeneral(general.id)
         model.alerts.dismissCurrent()
-        await waitUntil { !dismissed.isEmpty }
+        await until("the alert window closes") { !dismissed.isEmpty }
         XCTAssertEqual(dismissed, ["alert"], "the window closes when no alert is left")
     }
 

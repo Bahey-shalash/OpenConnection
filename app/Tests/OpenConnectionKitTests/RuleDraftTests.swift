@@ -21,7 +21,7 @@ final class RuleDraftTests: XCTestCase {
         rule.notify = true
         rule.playSound = true
         rule.requiresLocalIdentityBaseline = true
-        let back = try RuleDraft(rule: rule).makeRule()
+        let back = try RuleDraft(rule: rule, now: Date(timeIntervalSince1970: 1_800_000_000)).makeRule()
         XCTAssertEqual(back.id, "r1")
         XCTAssertEqual(back.action, .deny)
         XCTAssertEqual(back.enabled, false)
@@ -51,7 +51,7 @@ final class RuleDraftTests: XCTestCase {
         XCTAssertTrue(try RuleDraft.parsePorts("").isEmpty)
     }
     func testValidationBlocksBadInput() {
-        var d = RuleDraft()
+        var d = RuleDraft(now: Date(timeIntervalSince1970: 1_800_000_000))
         d.destinationKind = .domain
         d.destinationText = "not a domain!"
         XCTAssertTrue(d.hasErrors)
@@ -88,14 +88,14 @@ final class RuleDraftTests: XCTestCase {
         XCTAssertTrue(d.hasErrors)
     }
     func testListDestinationKeepsOneLogicalEndpointAndWarns() throws {
-        var d = RuleDraft()
+        var d = RuleDraft(now: Date(timeIntervalSince1970: 1_800_000_000))
         d.destinationKind = .host
         d.destinationText = "a.example.com, b.example.com"
         let rule = try d.makeRule()
         XCTAssertEqual(rule.destination?.values, ["a.example.com", "b.example.com"])
         XCTAssertNil(rule.destination?.value, "the engine requires value to be empty when a list is given")
         XCTAssertFalse(d.hasErrors)
-        XCTAssertTrue(d.validate().isEmpty, "the engine now evaluates every list entry, so there is no warning")
+        XCTAssertTrue(d.validate(now: Date(timeIntervalSince1970: 1_800_000_000)).isEmpty, "the engine now evaluates every list entry, so there is no warning")
         _ = try PolicyEngine(policy: Policy(rules: [rule]))
         d.destinationKind = .ip
         d.destinationText = "192.0.2.1, 192.0.2.2"
@@ -108,7 +108,7 @@ final class RuleDraftTests: XCTestCase {
         XCTAssertEqual(try d.makeRule().destination?.value, "10.0.0.0/8")
     }
     func testMakeRuleThrowsWithFirstError() {
-        var d = RuleDraft()
+        var d = RuleDraft(now: Date(timeIntervalSince1970: 1_800_000_000))
         d.process.mode = .codeID
         XCTAssertThrowsError(try d.makeRule())
     }

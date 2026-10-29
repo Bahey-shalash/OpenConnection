@@ -1,8 +1,9 @@
+import Clocks
 import Foundation
 import Observation
 import PolicyCore
 import AgentClient
-import PolicyService
+import PolicyWire
 
 /// What the user picked in a connection alert.
 public struct AlertChoice: Equatable, Sendable {
@@ -287,7 +288,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public var sessionUserID: () -> UInt32? = { nil }
     /// Whether a Forever rule made here starts out unapproved (Settings > Advanced).
     public var markNewRulesUnapproved: () -> Bool = { false }
-    public var clock: () -> Date = { Date() }
+    public var clock: any WallClock
     public var notifier: (any UserNotifying)?
     public var notificationsEnabled: (NotificationKind) -> Bool = { _ in true }
     /// True while this app is frontmost. Pending-alert notifications are only posted when it is not.
@@ -304,7 +305,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public private(set) var identityCheckDisabled: Set<UUID> = []
     private var lastCurrent: UUID?
 
-    public init() {}
+    public init(clock: any WallClock = SystemClock()) { self.clock = clock }
     public var current: AlertRequest? { pending.first }
     public var queuedBehind: Int { max(0, pending.count - 1) }
     public var currentGeneral: GeneralAlert? { generalAlerts.first }
@@ -357,7 +358,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
             return
         }
         if !keepMinimized { isMinimized = false }
-        shownAt = clock()
+        shownAt = clock.now()
         let s = settings()
         var next = AlertChoice(defaults: s)
         let lifetimes = AlertRuleBuilder.lifetimes(for: current)
@@ -393,7 +394,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
 
     /// Keyboard confirmation is ignored for the first second so a key pressed for something else cannot answer an alert.
     public func keyboardConfirm(_ action: Action) async {
-        guard let shownAt, clock().timeIntervalSince(shownAt) >= 1 else { return }
+        guard let shownAt, clock.now().timeIntervalSince(shownAt) >= 1 else { return }
         await submit(action)
     }
 
@@ -412,7 +413,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         do {
             if !(automaticAnswer && automaticFailures > 0) {
                 rule = try AlertRuleBuilder.rule(
-                    for: request, action: action, choice: choice, activeProfileID: activeProfileID(), now: clock(), priority: priority, pathOnly: pathOnly,
+                    for: request, action: action, choice: choice, activeProfileID: activeProfileID(), now: clock.now(), priority: priority, pathOnly: pathOnly,
                     automatic: automaticAnswer, ownerUserID: sessionUserID())
             }
         } catch {
@@ -548,7 +549,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     static func describeCancel(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error {
             switch reply {
-            case .invalid(let why) where why.contains("process-running"):
+            case _ where reply.failure == .processRunning:
                 return "The service says this process is still running, so its attempt cannot be cancelled."
             case .unauthorized: return "The service refused to cancel this attempt."
             default: return "The service did not cancel the attempt (\(reply.wire))."
@@ -594,7 +595,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     }
     static func describeIdentity(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error {
-            if case .invalid(let why) = reply, why.contains("identity-change-pending") {
+            if reply.failure == .identityChangePending {
                 return tr("This connection is waiting for a decision about the changed program. Use the signature panel first.")
             }
             return ServiceText.describe(reply)

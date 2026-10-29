@@ -1,8 +1,10 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 import PolicyService
 import AgentClient
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: fakes
 
@@ -98,12 +100,12 @@ actor FakeBackend: ConfigurationBackend {
         subs[i].ruleCount = 1
         subs[i].lastSuccess = Date(timeIntervalSince1970: 1_800_000_000)
         subs[i].parseCounts = ["cosmeticRulesIgnored": 12, "unsupportedRules": 3]
-        return SubscriptionUpdateResult(info: subs[i], outcome: "updated", applied: true, revision: revision)
+        return SubscriptionUpdateResult(info: subs[i], outcome: .updated, applied: true, revision: revision)
     }
     func subscribeToChanges() async throws -> ChangeNotification {
         subscribeCalls += 1
         guard supportsPush else { throw AgentClientError.service(.unavailable) }
-        return try ConfigurationWire.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":0,\"kinds\":[]}".utf8))
+        return try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":0,\"kinds\":[]}".utf8))
     }
     func unsubscribeFromChanges() async throws -> Bool { true }
     // change protection, re-encryption and logging
@@ -164,11 +166,11 @@ actor FakeBackend: ConfigurationBackend {
         }
         let json: [String: Any] = [
             "revision": Int(revision), "settingsRevision": Int(settingsRevision),
-            "configuration": try JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(c)),
+            "configuration": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(c)),
             "effectiveMode": (activeProfileID.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
             "omittedRuleCounts": omitted
         ].merging(activeProfileID.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a }
-        return try ConfigurationWire.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        return try WireCoding.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
     }
     func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
         guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
@@ -212,7 +214,7 @@ actor FakeBackend: ConfigurationBackend {
             ].merging(active.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a })
     }
     func settingsSnapshot() async throws -> SettingsSnapshot {
-        try ConfigurationWire.decoder.decode(
+        try WireCoding.decoder.decode(
             SettingsSnapshot.self, from: JSONSerialization.data(withJSONObject: ["revision": Int(settingsRevision), "data": settingsData.base64EncodedString()])
         )
     }
@@ -226,14 +228,14 @@ actor FakeBackend: ConfigurationBackend {
     }
     func ruleUsage() async throws -> [RuleUsageEntry] { usage }
     static func decode<T: Decodable>(_ json: [String: Any]) throws -> T {
-        try ConfigurationWire.decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: json))
+        try WireCoding.decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: json))
     }
 }
 
 @MainActor final class RemoteStoreTests: XCTestCase {
-    func attached(_ backend: FakeBackend) async -> RuleStore {
+    func attached(_ backend: FakeBackend, clock: ManualClock = ManualClock()) async -> RuleStore {
         await backend.setPush(false)
-        let store = makeStore()
+        let store = makeStore(clock)
         await store.attach(backend)
         return store
     }
@@ -339,11 +341,15 @@ actor FakeBackend: ConfigurationBackend {
     }
     func testScheduledSettingsPushReachesTheService() async throws {
         // Regression: the scheduled push used to cancel its own task and fail with CancellationError.
+        let clock = ManualClock()
         let backend = FakeBackend()
-        let store = await attached(backend)
+        let store = await attached(backend, clock: clock)
         store.settings.alert.timeoutSeconds = 45
         store.scheduleSettingsPush()
-        try await Task.sleep(nanoseconds: 900_000_000)
+        await clock.waitForSleepers()
+        let push = try XCTUnwrap(store.settingsPushTask)
+        clock.advance(by: 0.4)
+        await push.value
         let revision = await backend.settingsRevision
         XCTAssertGreaterThan(revision, 0, "the scheduled push did not reach the service")
         XCTAssertNil(store.syncMessage)
@@ -577,11 +583,13 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         return try FakeBackend.decode(["hiddenInTraffic": flowIDs.count, "hiddenInHistory": 0])
     }
     static func row(
-        _ id: String, process: String, host: String?, domain: String?, outcome: String = "allowed", rule: String? = nil, lastSeen: Int64, bytesIn: UInt64 = 0,
+        _ id: String, process: String, host: String?, domain: String?, outcome: TrafficOutcome = .allowed, rule: String? = nil, lastSeen: Int64,
+        bytesIn: UInt64 = 0,
         bytesOut: UInt64 = 0, location: [String: Any]? = nil, address: String = "203.0.113.5"
     ) throws -> TrafficConnectionRow {
         var json: [String: Any] = [
-            "connectionID": id, "process": process, "remotePort": 443, "outcome": outcome, "firstSeen": lastSeen - 5, "lastSeen": lastSeen, "bytesIn": bytesIn,
+            "connectionID": id, "process": process, "remotePort": 443, "outcome": outcome.rawValue, "firstSeen": lastSeen - 5, "lastSeen": lastSeen,
+            "bytesIn": bytesIn,
             "bytesOut": bytesOut, "remoteAddress": address
         ]
         if let location { json["location"] = location }
@@ -597,7 +605,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     func make(_ traffic: FakeTraffic) -> MonitorModel {
         let m = MonitorModel()
         m.trafficSource = traffic
-        m.clock = { [now] in now }
+        m.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
         m.readPreferences = { prefs }
@@ -611,7 +619,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             try FakeTraffic.row(
                 "1", process: "/Applications/A.app/Contents/MacOS/A", host: "api.example.com", domain: "example.com", rule: "r1", lastSeen: ts - 30,
                 bytesIn: 1000, bytesOut: 100),
-            try FakeTraffic.row("2", process: "/usr/bin/curl", host: "tracker.example.net", domain: "example.net", outcome: "denied", lastSeen: ts - 60)
+            try FakeTraffic.row("2", process: "/usr/bin/curl", host: "tracker.example.net", domain: "example.net", outcome: .denied, lastSeen: ts - 60)
         ]
         let m = make(t)
         await m.refresh()

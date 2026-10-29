@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 @testable import OpenConnectionKit
 
@@ -38,16 +39,16 @@ final class DashboardLayoutTests: XCTestCase {
         let t = FakeTraffic()
         let m = MonitorModel()
         m.trafficSource = t
-        m.clock = { now }
+        m.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .all
         m.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         m.blocklistRuleIDs = { ["bl-1"] }
         t.rows = [
-            try FakeTraffic.row("a", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: "denied", rule: "bl-1", lastSeen: ts - 100),
-            try FakeTraffic.row("b", process: "/bin/b", host: "x.example.net", domain: "example.net", outcome: "denied", rule: "user-rule", lastSeen: ts - 100),
-            try FakeTraffic.row("c", process: "/bin/c", host: "old.example.net", domain: "example.net", outcome: "denied", rule: "bl-1", lastSeen: ts - 200_000)
+            try FakeTraffic.row("a", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 100),
+            try FakeTraffic.row("b", process: "/bin/b", host: "x.example.net", domain: "example.net", outcome: .denied, rule: "user-rule", lastSeen: ts - 100),
+            try FakeTraffic.row("c", process: "/bin/c", host: "old.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 200_000)
         ]
         await m.refresh()
         XCTAssertEqual(m.daily.blocked, 1, "only the blocklist denial of the last 24 hours")

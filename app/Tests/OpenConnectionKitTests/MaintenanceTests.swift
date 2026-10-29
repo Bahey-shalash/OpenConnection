@@ -1,9 +1,11 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 import PolicyService
 import AgentClient
 import TrafficStats
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: maintenance and suggestions
 
@@ -18,7 +20,7 @@ import TrafficStats
         signed.process = IdentityPattern(codeIdentifier: "com.example.b", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
         try store.add(signed)
         try store.add(domainRule(.allow, "dup.example.com", id: "dup1"))
-        clock.advance(10)
+        clock.advance(by: 10)
         try store.add(domainRule(.allow, "dup.example.com", id: "dup2"))
         func ids(_ k: MaintenanceKind, period: UnusedPeriod = .week) -> [String] {
             RuleQuery.rules(in: store, item: .maintenance(k), unusedPeriod: period, fileExists: { $0.contains("Present") }).map(\.id).sorted()
@@ -27,7 +29,7 @@ import TrafficStats
         XCTAssertEqual(ids(.noIdentityCheck), ["gone"], "path-only rules")
         XCTAssertEqual(ids(.redundant), ["dup2"], "the newer of two identical rules")
         XCTAssertEqual(ids(.unused), [], "all created just now")
-        clock.advance(40 * 86_400)
+        clock.advance(by: 40 * 86_400)
         store.recordUse(ruleID: "signed")
         XCTAssertEqual(Set(ids(.unused, period: .month)), ["gone", "dup1", "dup2"], "a month without use; the signed rule was just used")
         XCTAssertEqual(ids(.unused, period: .threeMonths), [])
@@ -37,10 +39,10 @@ import TrafficStats
         let clock = ManualClock()
         let store = makeStore(clock)
         var r = domainRule(.allow, "temp.example.com", id: "t")
-        r.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(60))
+        r.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
         try store.add(r)
         XCTAssertTrue(RuleQuery.rules(in: store, item: .suggestion(.expiredTemporary)).isEmpty)
-        clock.advance(120)
+        clock.advance(by: 120)
         XCTAssertEqual(try store.removeExpiredRules(), 1)
         XCTAssertEqual(RuleQuery.rules(in: store, item: .suggestion(.expiredTemporary)).map(\.id), ["t"])
         XCTAssertTrue(store.rules.isEmpty)
@@ -51,9 +53,9 @@ import TrafficStats
         XCTAssertTrue(store.expiredTemporary.isEmpty)
         XCTAssertThrowsError(try store.makeExpiredPermanent("t"))
         var r2 = domainRule(.deny, "x.example.com", id: "u")
-        r2.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(1))
+        r2.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(1))
         try store.add(r2)
-        clock.advance(5)
+        clock.advance(by: 5)
         _ = try store.removeExpiredRules()
         store.dismissExpired("u")
         XCTAssertTrue(store.expiredTemporary.isEmpty)

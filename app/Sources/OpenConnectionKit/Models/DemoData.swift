@@ -1,6 +1,7 @@
 import Foundation
-import PolicyService
+import PolicyWire
 import AgentClient
+import Clocks
 
 /// Made-up locations and DNS activity for screenshots and exploration (OPENCONNECTION_DEMO=1). Nothing here is real data.
 enum DemoData {
@@ -17,12 +18,14 @@ enum DemoData {
 
     @MainActor static func installGeoAndDNS(in model: AppModel) {
         model.monitor.locate = { location(for: $0) }
-        model.monitor.geo.source = DemoTrafficSource()
-        model.dns.source = DemoDNSSource()
+        model.monitor.geo.source = DemoTrafficSource(clock: model.clock)
+        model.dns.source = DemoDNSSource(clock: model.clock)
     }
 }
 
 struct DemoTrafficSource: TrafficSource {
+    let clock: any WallClock
+    init(clock: any WallClock = SystemClock()) { self.clock = clock }
     func overview() async throws -> TrafficOverview { throw StoreError.invalid("demonstration") }
     func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] { [] }
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] { [] }
@@ -36,7 +39,7 @@ struct DemoTrafficSource: TrafficSource {
             if let v = loc.longitude { l["longitude"] = v }
             return [
                 "key": key, "location": l, "connections": n, "activeConnections": n / 2, "allowed": n - denied, "denied": denied, "bytesIn": bytes,
-                "bytesOut": bytes / 9, "lastSeen": Int64(Date().timeIntervalSince1970) - 30
+                "bytesOut": bytes / 9, "lastSeen": Int64(clock.now().timeIntervalSince1970) - 30
             ]
         }
         var groups: [[String: Any]] = []
@@ -52,7 +55,7 @@ struct DemoTrafficSource: TrafficSource {
             "databaseAvailable": true,
             "attribution": GeoAttribution.text, "attributionURL": GeoAttribution.url.absoluteString
         ]
-        return try ConfigurationWire.decoder.decode(TrafficGeoSummary.self, from: JSONSerialization.data(withJSONObject: json))
+        return try WireCoding.decoder.decode(TrafficGeoSummary.self, from: JSONSerialization.data(withJSONObject: json))
     }
 }
 
@@ -67,6 +70,8 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
     }
     private let state = NSLock()
     private var s = State()
+    private let clock: any WallClock
+    init(clock: any WallClock = SystemClock()) { self.clock = clock }
     private static let names = ["api.example.com", "cdn.example.org", "tracker.example.net", "mail.example.com", "updates.example.org", "www.example.net"]
     private func with<T>(_ body: (inout State) -> T) -> T { state.withLock { body(&s) } }
 
@@ -74,7 +79,7 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
         let name = Self.names[Int(n) % Self.names.count]
         let failed = n % 7 == 0
         let json: [String: Any] = [
-            "sequence": n, "time": ISO8601DateFormatter().string(from: Date()), "name": name, "queryType": n % 3 == 0 ? "AAAA" : "A",
+            "sequence": n, "time": ISO8601DateFormatter().string(from: clock.now()), "name": name, "queryType": n % 3 == 0 ? "AAAA" : "A",
             "outcome": failed ? "timeout" : "answered",
             "resolverRole": failed ? "secondary" : "primary", "resolver": failed ? "dns.example.net" : "dns.example.org",
             "dnsProtocol": failed ? "tls" : "https", "channel": "udp", "route": failed ? "secondary" : "base",
@@ -82,7 +87,7 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
             "latencyMilliseconds": failed ? 240.0 : Double(12 + n % 30), "usedSecondary": failed,
             "process": ["/usr/bin/curl", "/Applications/Example.app/Contents/MacOS/Example"][Int(n) % 2], "userID": 501
         ]
-        return try! ConfigurationWire.decoder.decode(DNSLogEntry.self, from: JSONSerialization.data(withJSONObject: json))
+        return try! WireCoding.decoder.decode(DNSLogEntry.self, from: JSONSerialization.data(withJSONObject: json))
     }
     private func append() -> (entry: DNSLogEntry, previous: UInt64) {
         with { s in
@@ -95,8 +100,10 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
     }
     private func ensureLog() { if with({ $0.log.isEmpty }) { for _ in 0..<40 { _ = append() } } }
     private func snapshot() -> DNSMetricsSnapshot {
-        let now = Date()
-        func resolver(_ proto: String, _ server: String, _ done: Int, _ ok: Int, _ avg: Double, _ max: Double, secondary: Int = 0) -> DNSResolverMetrics {
+        let now = clock.now()
+        func resolver(_ proto: DNSResolverTransport, _ server: String, _ done: Int, _ ok: Int, _ avg: Double, _ max: Double, secondary: Int = 0)
+            -> DNSResolverMetrics
+        {
             DNSResolverMetrics(
                 creationDate: now.addingTimeInterval(-600), endpoint: server, dnsProtocol: proto, serverName: server, completionCount: done, successCount: ok,
                 failureCount: done - ok, secondaryUsageCount: secondary,
@@ -109,28 +116,28 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
                 droppedCount: 2, runningCount: 1, averageResponseTime: 0.026,
                 exceptionRouteCount: 9, profileRouteCount: 0, baseRouteCount: 134, queriesByProtocol: ["https": 118, "tls": 16, "udp": 9],
                 lastCompletionDate: now),
-            primaryResolverMetrics: resolver("https", "dns.example.org", 125, 118, 0.021, 0.24),
-            secondaryResolverMetrics: resolver("tls", "dns.example.net", 18, 16, 0.048, 0.19, secondary: 18),
-            exceptionResolverMetrics: resolver("udp", "192.0.2.53", 9, 9, 0.006, 0.015))
-        let reportJSON = (try? ConfigurationWire.encoder.encode(report)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [:]
+            primaryResolverMetrics: resolver(.https, "dns.example.org", 125, 118, 0.021, 0.24),
+            secondaryResolverMetrics: resolver(.tls, "dns.example.net", 18, 16, 0.048, 0.19, secondary: 18),
+            exceptionResolverMetrics: resolver(.udp, "192.0.2.53", 9, 9, 0.006, 0.015))
+        let reportJSON = (try? WireCoding.encoder.encode(report)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [:]
         let json: [String: Any] = ["report": reportJSON, "receivedAt": ISO8601DateFormatter().string(from: now), "stale": false, "loggingActive": true]
-        return try! ConfigurationWire.decoder.decode(DNSMetricsSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        return try! WireCoding.decoder.decode(DNSMetricsSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
     }
-    private func json<T: Encodable>(_ value: T) throws -> Any { try JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(value)) }
+    private func json<T: Encodable>(_ value: T) throws -> Any { try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(value)) }
 
     func metrics() async throws -> DNSMetricsSnapshot { snapshot() }
     func log(filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult {
         ensureLog()
         let (entries, last) = with { s in (Array(s.log.filter { $0.sequence > (filter.afterSequence ?? 0) }.suffix(limit)), s.log.last?.sequence ?? 0) }
         let object: [String: Any] = ["entries": try json(entries), "lastSequence": last, "missed": 0, "loggingActive": true, "capacity": 2000]
-        return try ConfigurationWire.decoder.decode(DNSLogResult.self, from: JSONSerialization.data(withJSONObject: object))
+        return try WireCoding.decoder.decode(DNSLogResult.self, from: JSONSerialization.data(withJSONObject: object))
     }
     func subscribe(_ subscription: DNSSubscription) async throws -> DNSSubscriptionReply {
         ensureLog()
         let object: [String: Any] = ["metrics": try json(snapshot()), "lastLogSequence": with { $0.log.last?.sequence ?? 0 }, "capacity": 2000]
-        let task = Task { [weak self] in
+        let task = Task { [weak self, clock] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await clock.sleep(for: 1)
                 guard let self, !Task.isCancelled else { return }
                 self.pushOne()
             }
@@ -139,7 +146,7 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
             $0.task?.cancel()
             $0.task = task
         }
-        return try ConfigurationWire.decoder.decode(DNSSubscriptionReply.self, from: JSONSerialization.data(withJSONObject: object))
+        return try WireCoding.decoder.decode(DNSSubscriptionReply.self, from: JSONSerialization.data(withJSONObject: object))
     }
     private func pushOne() {
         let (entry, previous) = append()
@@ -149,7 +156,7 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
         }
         guard let e = try? json([entry]), let m = try? json(snapshot()) else { return }
         let object: [String: Any] = ["sequence": number, "metrics": m, "entries": e, "previousLogSequence": previous, "lastLogSequence": entry.sequence]
-        guard let data = try? JSONSerialization.data(withJSONObject: object), let push = try? ConfigurationWire.decoder.decode(DNSPush.self, from: data) else {
+        guard let data = try? JSONSerialization.data(withJSONObject: object), let push = try? WireCoding.decoder.decode(DNSPush.self, from: data) else {
             return
         }
         with { $0.handler }?(push)

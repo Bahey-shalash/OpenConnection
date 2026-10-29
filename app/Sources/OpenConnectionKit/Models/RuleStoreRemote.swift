@@ -1,6 +1,6 @@
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 import AgentClient
 
 /// Settings and app-only metadata stored in the service's opaque settings object. The service keeps it encrypted and
@@ -40,7 +40,7 @@ extension RuleStore {
         await profileTask?.value
     }
     func flushOperations() async {
-        while flushing { try? await Task.sleep(nanoseconds: 5_000_000) }
+        while flushing { await withCheckedContinuation { flushWaiters.append($0) } }
         guard let backend, !pendingOps.isEmpty else { return }
         flushing = true
         defer { flushing = false }
@@ -352,8 +352,8 @@ extension RuleStore {
 
     /// A hint can be delivered just before the service has finished saving. One cheap check shortly afterwards catches that.
     func scheduleRevisionCheck() {
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 300_000_000)
+        Task { [weak self, clock] in
+            try? await clock.sleep(for: 0.3)
             guard let self, let backend = self.backend, self.pendingOps.isEmpty, !self.flushing else { return }
             if let revs = try? await backend.revisions(), revs.revision != self.knownRevision { await self.reloadConfiguration() }
         }
@@ -393,8 +393,8 @@ extension RuleStore {
     func scheduleSettingsPush() {
         guard !settingsEnvelopeUnreadable else { return }
         settingsPushTask?.cancel()
-        settingsPushTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 400_000_000)
+        settingsPushTask = Task { [weak self, clock] in
+            try? await clock.sleep(for: 0.4)
             guard !Task.isCancelled else { return }
             await self?.performSettingsPush()
         }
@@ -409,7 +409,7 @@ extension RuleStore {
     /// made the service call fail with CancellationError ("Settings were not saved").
     private func performSettingsPush() async {
         guard let backend, !settingsEnvelopeUnreadable else { return }
-        while settingsPushInFlight { try? await Task.sleep(nanoseconds: 5_000_000) }
+        while settingsPushInFlight { await withCheckedContinuation { settingsPushWaiters.append($0) } }
         settingsPushInFlight = true
         defer { settingsPushInFlight = false }
         var compact: [String: SettingsEnvelope.CompactRule] = [:]

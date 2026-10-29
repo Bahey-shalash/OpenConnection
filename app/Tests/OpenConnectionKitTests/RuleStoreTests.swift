@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 @testable import OpenConnectionKit
@@ -7,14 +8,14 @@ import PolicyCore
         let clock = ManualClock()
         let store = makeStore(clock)
         let r = try store.add(domainRule(id: "a"))
-        XCTAssertEqual(store.metadata(for: "a").createdAt, clock.now)
+        XCTAssertEqual(store.metadata(for: "a").createdAt, clock.now())
         XCTAssertTrue(store.metadata(for: "a").approved)
-        clock.advance(60)
+        clock.advance(by: 60)
         var changed = r
         changed.action = .deny
         try store.update(changed)
         XCTAssertEqual(store.rule("a")?.action, .deny)
-        XCTAssertEqual(store.metadata(for: "a").modifiedAt, clock.now)
+        XCTAssertEqual(store.metadata(for: "a").modifiedAt, clock.now())
         try store.setEnabled(false, ruleIDs: ["a"])
         XCTAssertEqual(store.rule("a")?.enabled, false)
         XCTAssertFalse(store.isActive(store.rule("a")!))
@@ -64,7 +65,7 @@ import PolicyCore
         pr.profileID = "p1"
         try store.add(pr)
         var tr = domainRule(id: "c")
-        tr.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(10))
+        tr.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(10))
         try store.add(tr)
         XCTAssertTrue(store.isActive(store.rule("a")!))
         XCTAssertFalse(store.isActive(store.rule("b")!))
@@ -73,7 +74,7 @@ import PolicyCore
         XCTAssertFalse(store.isActive(store.rule("a")!))
         store.activeProfileID = "p1"
         XCTAssertTrue(store.isActive(store.rule("b")!))
-        clock.advance(11)
+        clock.advance(by: 11)
         XCTAssertFalse(store.isActive(store.rule("c")!))
         XCTAssertEqual(try store.removeExpiredRules(), 1)
         XCTAssertNil(store.rule("c"))

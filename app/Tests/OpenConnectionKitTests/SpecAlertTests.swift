@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import TrafficStats
 import PolicyCore
@@ -15,7 +16,7 @@ import PolicyCore
         let n = RecordingNotifier()
         c.source = source
         c.authoring = store
-        c.clock = { clock.now }
+        c.clock = clock
         c.settings = { store.settings.alert }
         c.activeProfileID = { store.activeProfileID }
         c.notifier = n
@@ -67,11 +68,11 @@ import PolicyCore
         await c.keyboardConfirm(.allow)
         var n = await source.answers.count
         XCTAssertEqual(n, 0, "too early")
-        clock.advance(0.9)
+        clock.advance(by: 0.9)
         await c.keyboardConfirm(.allow)
         n = await source.answers.count
         XCTAssertEqual(n, 0)
-        clock.advance(0.2)
+        clock.advance(by: 0.2)
         c.choice.lifetime = .once
         await c.keyboardConfirm(.deny)
         n = await source.answers.count
@@ -120,7 +121,7 @@ import PolicyCore
         let c = AlertCoordinator()
         let n = RecordingNotifier()
         c.notifier = n
-        c.clock = { clock.now }
+        c.clock = clock
         c.settings = { store.settings.alert }
         c.appIsActive = { true }
         c.enqueue(sampleRequest(host: "a.example.com"))

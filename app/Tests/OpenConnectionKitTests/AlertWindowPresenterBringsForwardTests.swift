@@ -25,7 +25,7 @@ import XCTest
         presenter.attach(open: { _ in opened += 1 }, dismiss: { _ in })
         XCTAssertEqual(forward, 0)
         source.kind = .connection
-        for _ in 0..<100 where forward == 0 { try? await Task.sleep(for: .milliseconds(20)) }
+        await until("the presenter brings the window forward") { forward == 1 }
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(forward, 1)
     }

@@ -295,7 +295,7 @@ struct BlocklistInspector: View {
                 let r = try await store.updateSubscription(info, force: false)
                 store.updateGroupMetadata(groupID) {
                     $0.lastChecked = store.now
-                    $0.lastError = r.outcome == "failed" ? SubscriptionText.outcome(r) : nil
+                    $0.lastError = r.outcome == .failed ? SubscriptionText.outcome(r) : nil
                 }
             } catch { self.error = String(describing: error) }
             return

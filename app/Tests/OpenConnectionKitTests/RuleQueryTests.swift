@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 @testable import OpenConnectionKit
@@ -7,13 +8,13 @@ import PolicyCore
         let clock = ManualClock()
         let store = makeStore(clock)
         try store.add(domainRule(.allow, id: "old"))
-        clock.advance(10 * 86_400)
+        clock.advance(by: 10 * 86_400)
         try store.add(domainRule(.deny, id: "new"))
         var temp = domainRule(.allow, id: "temp")
-        temp.lifetime = Lifetime(.untilDate, deadline: clock.now.addingTimeInterval(500))
+        temp.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(500))
         try store.add(temp)
         try store.add(domainRule(.allow, id: "review"), approved: false)
-        clock.advance(60)
+        clock.advance(by: 60)
         var changed = store.rule("old")!
         changed.notes = "x"
         try store.update(changed)
@@ -29,7 +30,7 @@ import PolicyCore
         XCTAssertEqual(ids(.recentChanges), ["new", "old", "review", "temp"])
         XCTAssertEqual(ids(.recentChanges, kind: .modified), ["old"])
         XCTAssertEqual(ids(.recentChanges, kind: .added), ["new", "review", "temp"])
-        clock.advance(8 * 86_400)
+        clock.advance(by: 8 * 86_400)
         XCTAssertEqual(ids(.recentlyUsed), [])
         XCTAssertEqual(ids(.recentChanges), [])
     }

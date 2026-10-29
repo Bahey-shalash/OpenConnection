@@ -1,6 +1,8 @@
+import PortsTestSupport
 import XCTest
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 /// What the map's pills and camera are built from, as far as the model decides it: the framed places, the places without
 /// coordinates, the Private Relay pill and My Location.
@@ -66,7 +68,7 @@ import PolicyService
         ]
         let model = MonitorModel()
         model.trafficSource = traffic
-        model.clock = { now }
+        model.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
         model.readPreferences = { prefs }

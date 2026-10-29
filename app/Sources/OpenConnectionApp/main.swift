@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import SwiftUI
 import OpenConnectionKit
 #if canImport(DNSResolver)
@@ -13,12 +15,12 @@ import OpenConnectionKit
     #if canImport(DNSResolver)
         static let factory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = { model in
             DeploymentActivator(
-                controller: DeploymentController(), dnsSettings: { model.store.settings.dns }, activeProfile: { model.store.activeProfileID },
+                controller: DeploymentController(clock: model.clock), dnsSettings: { model.store.settings.dns }, activeProfile: { model.store.activeProfileID },
                 publishProxySettings: { json in
                     guard model.store.settings.dnsProxy != json else { return }
                     model.store.settings.dnsProxy = json
                     await model.store.pushSettingsNow()
-                })
+                }, clock: model.clock)
         }
     #else
         static let factory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil
@@ -28,6 +30,7 @@ import OpenConnectionKit
 /// Owns the one model of the process (SwiftUI creates the delegate once) and starts its background work when the app has
 /// launched, whether or not the main window or the menu bar item is shown.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = OpenConnectionScenes.makeModel(activatorFactory: OpenConnectionApp.factory)
+    // The composition root: one clock and one file system for the whole process.
+    let model = OpenConnectionScenes.makeModel(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
     func applicationDidFinishLaunching(_ notification: Notification) { OpenConnectionScenes.launch(model) }
 }

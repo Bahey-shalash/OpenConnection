@@ -1,5 +1,7 @@
+import Clocks
 import Foundation
 import ServiceManagement
+import PolicyWire
 
 // Pieces of the deployment flow that do not touch NetworkExtension, SystemExtensions or the shared managers, so the package checks can test them.
 // DeploymentController and DeploymentActivator (compiled by the Xcode project only) use them.
@@ -28,6 +30,9 @@ enum DeploymentStep: Equatable {
     private var pending: Set<Key> = []
     private var waiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     private var timers: [UUID: Task<Void, Never>] = [:]
+    private let clock: any WallClock
+
+    init(clock: any WallClock) { self.clock = clock }
 
     var isEmpty: Bool { pending.isEmpty }
     func begin(_ key: Key) { pending.insert(key) }
@@ -45,8 +50,8 @@ enum DeploymentStep: Equatable {
         let id = UUID()
         return await withCheckedContinuation { continuation in
             waiters[id] = continuation
-            timers[id] = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(max(0, limit) * 1_000_000_000))
+            timers[id] = Task { @MainActor [weak self, clock] in
+                try? await clock.sleep(for: max(0, limit))
                 guard !Task.isCancelled else { return }
                 self?.resume(id, returning: false)
             }
@@ -61,7 +66,7 @@ enum DeploymentStep: Equatable {
 
 /// Why the activator reports the Endpoint Security extension as unavailable.
 enum EndpointSecurityAvailability {
-    static let extensionPath = "Contents/Library/SystemExtensions/local.openconnection.endpointsecurity.systemextension"
+    static let extensionPath = "Contents/Library/SystemExtensions/\(ServiceNames.endpointSecurityBundleIdentifier).systemextension"
 
     /// The extension cannot be activated in any build: macOS loads an Endpoint Security client only with Apple's
     /// `com.apple.developer.endpoint-security.client` entitlement, which Apple grants on request and this project does not hold.

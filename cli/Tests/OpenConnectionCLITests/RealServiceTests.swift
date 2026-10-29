@@ -6,6 +6,7 @@ import ProcessIdentityBoundary
 import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionCLI
+import PolicyWire
 
 private struct FixedKeys: ConfigurationKeyProvider {
     func key(for identifier: String) throws -> SymmetricKey { SymmetricKey(data: Data(repeating: 9, count: 32)) }
@@ -47,7 +48,7 @@ final class RealServiceTests: XCTestCase {
         let resolved = try TrustedFlowResolver.resolve(
             AuditFlowInput(
                 id: UUID().uuidString, sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.77", remotePort: 8443,
-                assertedHostname: nil))
+                assertedHostname: nil, timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
         let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin, timeoutSeconds: 10)
         return Harness(
             service: ClientService(client: client), server: server, coordinator: coordinator, directory: directory, flow: resolved.flow,
@@ -98,7 +99,7 @@ final class RealServiceTests: XCTestCase {
         XCTAssertEqual(r.status, 0, r.err + r.out)
         r = await go(["rulegroup"])
         XCTAssertTrue(r.out.contains("enabled  group      apple"), r.out)
-        let backup = try ConfigurationWire.decoder.decode(ModelFile.self, from: XCTUnwrap(files["/backup.json"]))
+        let backup = try WireCoding.decoder.decode(ModelFile.self, from: XCTUnwrap(files["/backup.json"]))
         XCTAssertEqual(backup.configuration.policy.rules.count, 3)
         r = await go(["restore-model", "-l", "/backup.json"])
         XCTAssertTrue(r.out.contains("user 501"), r.out)

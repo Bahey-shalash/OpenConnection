@@ -1,8 +1,10 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 import PolicyService
 import AgentClient
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: DNS dashboard and log
 
@@ -54,10 +56,10 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
     }
     static func push(_ seq: UInt64, entries: [DNSLogEntry], previous: UInt64, metrics: DNSMetricsSnapshot? = nil) throws -> DNSPush {
         var json: [String: Any] = [
-            "sequence": seq, "entries": try JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(entries)), "previousLogSequence": previous,
+            "sequence": seq, "entries": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(entries)), "previousLogSequence": previous,
             "lastLogSequence": entries.last?.sequence ?? previous
         ]
-        if let metrics { json["metrics"] = try JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(metrics)) }
+        if let metrics { json["metrics"] = try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(metrics)) }
         return try FakeBackend.decode(json)
     }
     func set(_ e: [DNSLogEntry]) { lock.withLock { entries = e } }
@@ -73,7 +75,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         if let f { throw f }
         let picked = Array(list.filter { $0.sequence > (filter.afterSequence ?? 0) }.suffix(limit))
         return try FakeBackend.decode([
-            "entries": try JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(picked)), "lastSequence": list.last?.sequence ?? 0, "missed": 0,
+            "entries": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(picked)), "lastSequence": list.last?.sequence ?? 0, "missed": 0,
             "loggingActive": true, "capacity": 2000
         ])
     }
@@ -85,7 +87,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         }
         if let f { throw f }
         return try FakeBackend.decode([
-            "metrics": try JSONSerialization.jsonObject(with: ConfigurationWire.encoder.encode(snapshot)), "lastLogSequence": last, "capacity": 2000
+            "metrics": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(snapshot)), "lastLogSequence": last, "capacity": 2000
         ])
     }
     func unsubscribe() async throws { lock.withLock { unsubscribeCount += 1 } }
@@ -144,7 +146,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         await m.acquire()
         fake.set([try FakeDNS.entry(1), try FakeDNS.entry(2), try FakeDNS.entry(3), try FakeDNS.entry(4)])
         m.handle(try FakeDNS.push(5, entries: [try FakeDNS.entry(4)], previous: 3))  // 2 and 3 were lost
-        for _ in 0..<50 where m.entries.count < 4 { try await Task.sleep(for: .milliseconds(20)) }
+        await until("the log catches up from the service") { m.entries.count == 4 }
         XCTAssertEqual(m.entries.map(\.sequence), [1, 2, 3, 4])
         XCTAssertEqual(fake.filters.last?.afterSequence, 1)
     }
@@ -227,11 +229,16 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         XCTAssertEqual(m.entries.last?.sequence, UInt64(DNSDashboardModel.entryLimit + 50))
     }
     func testTheDemoSourceWorksThroughTheModel() async throws {
-        let m = DNSDashboardModel()
-        m.source = DemoDNSSource()
+        let clock = ManualClock()
+        let m = DNSDashboardModel(clock: clock)
+        m.source = DemoDNSSource(clock: clock)
         await m.acquire()
         XCTAssertFalse(m.entries.isEmpty)
         XCTAssertEqual(m.cards.count, 3)
+        let shown = m.entries.count
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        await until("the demo source pushes an entry") { m.entries.count > shown }
         await m.release()
     }
 }

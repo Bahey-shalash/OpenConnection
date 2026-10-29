@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 @testable import OpenConnectionKit
 
@@ -10,7 +11,7 @@ import XCTest
         XCTAssertEqual(r.sent, 100)
         XCTAssertEqual(r.received, 5_000)
         XCTAssertEqual(MenuBarRates.current(points, now: t.addingTimeInterval(12)).sent, 0, "while the last bucket fills, the one before is shown")
-        XCTAssertEqual(MenuBarRates.current([]).sent, 0)
+        XCTAssertEqual(MenuBarRates.current([], now: t).sent, 0)
     }
     func testLevelsRiseLogarithmicallyAndStayInRange() {
         XCTAssertEqual(MenuBarRates.level(0), 0)
@@ -44,25 +45,25 @@ final class DNSBlockingSettingTests: XCTestCase {
         let traffic = FakeTraffic()
         let m = MonitorModel()
         m.trafficSource = traffic
-        var now = Date(timeIntervalSince1970: 1_000_000)
-        m.clock = { now }
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1_000_000))
+        m.clock = clock
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastQuery, "the first poll is full")
         traffic.lastQuery = nil
-        now += 5
+        clock.advance(by: 5)
         await m.refresh(background: true)
         XCTAssertNil(traffic.lastQuery, "while nothing watches, a poll inside 30 s skips the connection list")
-        now += 30
+        clock.advance(by: 30)
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastQuery, "after 30 s the list is fetched again (destinations log, denied counts)")
         traffic.lastQuery = nil
         m.watch()
-        now += 1
+        clock.advance(by: 1)
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastQuery, "a watching view gets every poll")
         m.unwatch()
         traffic.lastQuery = nil
-        now += 1
+        clock.advance(by: 1)
         await m.refresh()
         XCTAssertNotNil(traffic.lastQuery, "an explicit refresh is always full")
     }

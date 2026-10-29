@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import DNSResolver
 import OpenConnectionKit
@@ -14,15 +15,18 @@ import OpenConnectionKit
     private let dnsSettings: @MainActor () -> DNSSettings
     private let activeProfile: @MainActor () -> String?
     private let waitLimit: TimeInterval
+    private let clock: any WallClock
     private let publishProxySettings: @MainActor (String?) async -> Void
     /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
     /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
     /// (`AppSettings.dnsProxy`, which is where the proxy extension reads them) and returns once the service has them.
     init(
         controller: DeploymentController, dnsSettings: @escaping @MainActor () -> DNSSettings, activeProfile: @escaping @MainActor () -> String? = { nil },
-        publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in }, waitLimit: TimeInterval = 20
+        publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in }, waitLimit: TimeInterval = 20,
+        clock: any WallClock
     ) {
         self.controller = controller
+        self.clock = clock
         self.dnsSettings = dnsSettings
         self.activeProfile = activeProfile
         self.waitLimit = waitLimit
@@ -79,9 +83,9 @@ import OpenConnectionKit
             }
         } catch { return .failed(error.localizedDescription) }
         // Poll the controller's published progress; approval can take arbitrarily long, so stop waiting there.
-        let deadline = Date().addingTimeInterval(waitLimit)
-        while Date() < deadline {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+        let deadline = clock.uptime() + waitLimit
+        while clock.uptime() < deadline {
+            try? await clock.sleep(for: 0.25)
             let current = state(of: component)
             if current != .requested { return current }
         }

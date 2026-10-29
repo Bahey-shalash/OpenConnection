@@ -1,5 +1,5 @@
 import Foundation
-import PolicyService
+import PolicyWire
 
 enum OtherCommands {
     static let captureSpec = CommandSpec(

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 /// Routes alert traffic to the live service when one is connected, and to the synthetic queue otherwise.
 public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
@@ -116,7 +116,7 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
         var flow = Flow(
             id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: 501, direction: .outgoing,
             transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [hostname],
-            profileID: store.activeProfileID)
+            profileID: store.activeProfileID, timestamp: store.now)
         flow.loginSessionID = "sim-session"
         flow.bootID = "sim-boot"
         flows.insert(flow, at: 0)
@@ -149,7 +149,8 @@ public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
         let request = AlertRequest(
             flowID: flow.id, processPath: flow.process.path, remoteAddress: flow.remoteAddress, remotePort: flow.remotePort, transport: flow.transport,
             direction: flow.direction, verifiedHostnames: flow.verifiedHostnames ?? [], userID: flow.userID, processInstanceID: flow.process.instanceID,
-            loginSessionID: flow.loginSessionID, bootID: flow.bootID, evidenceReason: evidence.reason)
+            loginSessionID: flow.loginSessionID, bootID: flow.bootID, createdAt: store.now,
+            evidenceReason: evidence.reason)
         guard let router, let alerts else { return }
         Task {
             await router.simulated.enqueue(request)

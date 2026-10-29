@@ -1,6 +1,6 @@
 import SwiftUI
 import MapKit
-import PolicyService
+import PolicyWire
 
 /// Where this Mac is, the starting point of the arcs. There is no location permission request: the place is worked out from the
 /// time zone (and the region setting as a second guess), so it is a city or a capital, not an address.

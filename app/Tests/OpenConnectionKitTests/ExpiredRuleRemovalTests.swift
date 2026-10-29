@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 @testable import OpenConnectionKit
@@ -14,11 +15,11 @@ import PolicyCore
     func testOnlyRulesPastTheirDateAreDeletedAndKeptInMemory() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
-        try store.add(timed("soon", deadline: clock.now.addingTimeInterval(10)))
-        try store.add(timed("later", deadline: clock.now.addingTimeInterval(1_000)))
+        try store.add(timed("soon", deadline: clock.now().addingTimeInterval(10)))
+        try store.add(timed("later", deadline: clock.now().addingTimeInterval(1_000)))
         try store.add(domainRule(.allow, "forever.example.com", id: "forever"))
         XCTAssertEqual(try store.removeExpiredRules(), 0)
-        clock.advance(10)
+        clock.advance(by: 10)
         XCTAssertEqual(try store.removeExpiredRules(), 1, "a deadline equal to now counts as passed")
         XCTAssertEqual(store.rules.map(\.id), ["later", "forever"])
         XCTAssertEqual(store.expiredTemporary.map(\.id), ["soon"])
@@ -32,8 +33,8 @@ import PolicyCore
         defer { try? FileManager.default.removeItem(at: dir) }
         let persistence = JSONFilePersistence(url: dir.appendingPathComponent("configuration.json"))
         let store = makeStore(clock, persistence: persistence)
-        for i in 0..<205 { try store.add(timed(String(format: "r%03d", i), deadline: clock.now.addingTimeInterval(5))) }
-        clock.advance(5)
+        for i in 0..<205 { try store.add(timed(String(format: "r%03d", i), deadline: clock.now().addingTimeInterval(5))) }
+        clock.advance(by: 5)
         XCTAssertEqual(try store.removeExpiredRules(), 205)
         XCTAssertEqual(store.expiredTemporary.count, 200)
         XCTAssertEqual(store.expiredTemporary.first?.id, "r005")
@@ -45,11 +46,11 @@ import PolicyCore
     func testWithEditingLockedExpiredRulesStayStoredAndNeverMatch() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
-        let rule = timed("old", deadline: clock.now.addingTimeInterval(5))
+        let rule = timed("old", deadline: clock.now().addingTimeInterval(5))
         try store.add(rule)
         XCTAssertTrue(store.isActive(rule))
         store.settings.security.allowRuleEditing = false
-        clock.advance(60)
+        clock.advance(by: 60)
         XCTAssertThrowsError(try store.removeExpiredRules()) { XCTAssertEqual($0 as? StoreError, .locked) }
         XCTAssertEqual(store.rules.map(\.id), ["old"])
         XCTAssertTrue(store.expiredTemporary.isEmpty)
@@ -60,8 +61,8 @@ import PolicyCore
     func testWithoutTheTickerAnExpiredRuleStaysStored() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
-        try store.add(timed("old", deadline: clock.now.addingTimeInterval(5)))
-        clock.advance(3_600)
+        try store.add(timed("old", deadline: clock.now().addingTimeInterval(5)))
+        clock.advance(by: 3_600)
         XCTAssertEqual(store.rules.map(\.id), ["old"])
         XCTAssertEqual(AppModel(notifier: RecordingNotifier()).backgroundTasksRunning, false, "the ticker starts only with start()")
     }

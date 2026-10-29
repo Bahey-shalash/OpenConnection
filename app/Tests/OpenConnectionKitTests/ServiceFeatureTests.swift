@@ -4,6 +4,7 @@ import PolicyService
 import AgentClient
 import TrafficStats
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: service-backed status, profile, push, subscriptions
 
@@ -29,7 +30,7 @@ import TrafficStats
         XCTAssertEqual(store.networkStatus?.snapshot?.ssid, "HomeNet")
         XCTAssertEqual(store.networkStatus?.outcome, .noMatch)
         XCTAssertEqual(store.filterVerification?.mismatchCount, 2)
-        XCTAssertEqual(store.trafficStatus?.state, "ok")
+        XCTAssertEqual(store.trafficStatus?.state, .ok)
         let without = await attached(FakeBackend(), push: false)
         XCTAssertFalse(without.pushActive, "an unavailable push falls back to polling")
     }
@@ -38,19 +39,19 @@ import TrafficStats
         let store = await attached(backend)
         await backend.setRule(domainRule(.deny, "pushed.example.com", id: "pushed"))
         await store.handleChange(
-            try ConfigurationWire.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":1,\"kinds\":[\"configuration\"]}".utf8)))
+            try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":1,\"kinds\":[\"configuration\"]}".utf8)))
         XCTAssertEqual(store.rules.map(\.id), ["pushed"])
         await backend.setVerification(try FakeBackend.decode(["enabled": true, "reportsChecked": 5, "mismatchCount": 1, "recent": []]))
         await store.handleChange(
-            try ConfigurationWire.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":2,\"kinds\":[\"filterVerification\"]}".utf8)))
+            try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":2,\"kinds\":[\"filterVerification\"]}".utf8)))
         XCTAssertEqual(store.filterVerification?.mismatchCount, 1)
         var prompts = 0
         store.onPromptsChanged = { prompts += 1 }
-        await store.handleChange(try ConfigurationWire.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":3,\"kinds\":[\"prompts\"]}".utf8)))
+        await store.handleChange(try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":3,\"kinds\":[\"prompts\"]}".utf8)))
         XCTAssertEqual(prompts, 1)
         // A missing sequence number means a hint was lost, so everything is re-read.
         await backend.setRule(domainRule(.deny, "second.example.com", id: "second"))
-        await store.handleChange(try ConfigurationWire.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":9,\"kinds\":[\"network\"]}".utf8)))
+        await store.handleChange(try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":9,\"kinds\":[\"network\"]}".utf8)))
         XCTAssertEqual(Set(store.rules.map(\.id)), ["pushed", "second"])
     }
     func testPushViaTheHandlerAndPollingAsASafetyNet() async throws {
@@ -96,7 +97,7 @@ import TrafficStats
         store.onActiveProfileChange = { seen.append($0) }
         await backend.setActiveProfileFromOutside(id)
         await store.handleChange(
-            try ConfigurationWire.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":1,\"kinds\":[\"activeProfile\"]}".utf8)))
+            try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":1,\"kinds\":[\"activeProfile\"]}".utf8)))
         XCTAssertEqual(store.activeProfileID, id)
         XCTAssertEqual(seen, [id])
         let sets = await backend.profileSets

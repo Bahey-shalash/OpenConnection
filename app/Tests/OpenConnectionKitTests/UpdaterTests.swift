@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import PortsTestSupport
 @testable import OpenConnectionKit
 
 // MARK: updater
@@ -50,7 +51,7 @@ private final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
         XCTAssertEqual(UpdateEndpoint.builtIn, UpdateEndpoint(feedURL: "", publicKeyBase64: "", allowedHosts: []))
         XCTAssertFalse(UpdateEndpoint.builtIn.isConfigured)
         XCTAssertTrue(UpdateEndpoint.builtIn.problem?.contains("No update feed is configured") == true)
-        XCTAssertNotNil(PackageUpdater.make(endpoint: .builtIn).configurationProblem)
+        XCTAssertNotNil(PackageUpdater.make(endpoint: .builtIn, clock: ManualClock(), fileSystem: InMemoryFileSystem()).configurationProblem)
     }
     func testEndpointValidation() {
         let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()

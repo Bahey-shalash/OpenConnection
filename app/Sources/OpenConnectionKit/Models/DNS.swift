@@ -1,6 +1,7 @@
+import Clocks
 import Foundation
 import Observation
-import PolicyService
+import PolicyWire
 import AgentClient
 
 /// The DNS proxy's live numbers and log, from the policy service.
@@ -76,7 +77,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     private var clearedThrough: UInt64 = 0
     private var users = 0
     private var gate = false
-    public var clock: () -> Date = { Date() }
+    public var clock: any WallClock
     public static let entryLimit = 2000
     public static let sampleLimit = 120
 
@@ -87,7 +88,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     /// Only queries the DNS proxy answered itself because a blocklist or deny rule covers the name.
     public var blockedOnly = false
 
-    public init() {}
+    public init(clock: any WallClock = SystemClock()) { self.clock = clock }
 
     // MARK: lifetime
 
@@ -136,7 +137,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
         snapshot = s
         loggingActive = s.loggingActive
         guard let report = s.report else { return }
-        let when = s.receivedAt ?? clock()
+        let when = s.receivedAt ?? clock.now()
         if samples.last?.date != when {
             samples.append(
                 DNSSample(
@@ -210,9 +211,10 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
             if errorsOnly && !e.outcome.isError { return false }
             if blockedOnly && e.outcome != .blocked { return false }
             if q.isEmpty { return true }
-            return [e.name, e.process ?? "", e.resolver ?? "", e.dnsProtocol ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue].contains {
-                $0.lowercased().contains(q)
-            }
+            return [e.name, e.process ?? "", e.resolver ?? "", e.dnsProtocol?.rawValue ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue]
+                .contains {
+                    $0.lowercased().contains(q)
+                }
         }
     }
     public var summary: DNSSummaryMetrics? { snapshot?.report?.summaryMetrics }
@@ -231,7 +233,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
         func card(_ kind: DNSResolverCard.Kind, _ m: DNSResolverMetrics?) -> DNSResolverCard? {
             guard let m else { return nil }
             return DNSResolverCard(
-                kind: kind, endpoint: m.serverName ?? m.endpoint, dnsProtocol: m.dnsProtocol, completed: m.completionCount, succeeded: m.successCount,
+                kind: kind, endpoint: m.serverName ?? m.endpoint, dnsProtocol: m.dnsProtocol?.rawValue, completed: m.completionCount, succeeded: m.successCount,
                 failed: m.failureCount, failovers: m.secondaryUsageCount,
                 averageMilliseconds: m.averageResponseTime.map { $0 * 1000 }, maximumMilliseconds: m.maximumResponseTime.map { $0 * 1000 },
                 running: m.runningCount, aborted: m.abortionCount, lastError: m.lastError)

@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import SwiftUI
 import PolicyCore
 
@@ -11,10 +13,15 @@ public struct OpenConnectionScenes: Scene {
 
     /// Builds the one model of the process. Call it once, from the app delegate: SwiftUI re-runs the App's body and this
     /// type's initializer, and every model built there would start its own polling connection.
+    /// `clock` and `fileSystem` are the process's, built once by the executable's composition root; every model and store takes them from here.
     /// `activatorFactory` builds the real system-extension controller. It is called only when the user asks to install or activate.
-    public static func makeModel(activatorFactory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil) -> AppModel {
+    public static func makeModel(
+        clock: any WallClock, fileSystem: any FileSystem, activatorFactory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil
+    ) -> AppModel {
         RegistrableDomain.loadBundledIfAvailable()
-        let model = AppModel(persistence: AppModel.defaultPersistence(), updater: PackageUpdater.make(), destinationLogURL: DestinationLog.defaultURL)
+        let model = AppModel(
+            persistence: AppModel.defaultPersistence(fileSystem: fileSystem), updater: PackageUpdater.make(clock: clock, fileSystem: fileSystem),
+            destinationLogURL: DestinationLog.defaultURL, clock: clock, fileSystem: fileSystem)
         if let activatorFactory { model.installActivatorFactory { activatorFactory(model) } }
         if let paneName = ProcessInfo.processInfo.environment["OPENCONNECTION_SETTINGS_PANE"], let pane = SettingsPane(rawValue: paneName) {
             model.settingsPane = pane

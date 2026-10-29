@@ -1,6 +1,8 @@
+import PortsTestSupport
 import XCTest
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 /// The Monitor's Incoming and Outgoing filters and the "Include local network" switch.
 @MainActor final class MonitorAggregatorFilterTests: XCTestCase {
@@ -32,7 +34,7 @@ import PolicyService
         let traffic = FakeTraffic()
         traffic.rows = [try FakeTraffic.row("a", process: "/bin/a", host: nil, domain: nil, lastSeen: Int64(now.timeIntervalSince1970))]
         model.trafficSource = traffic
-        model.clock = { [now] in now }
+        model.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .all
         model.readPreferences = { prefs }

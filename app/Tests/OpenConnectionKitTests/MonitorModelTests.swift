@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import TrafficStats
 import ConnectionHistory
@@ -39,8 +40,8 @@ import ConnectionHistory
     }
     private func model(_ store: ConnectionHistoryStore) async -> MonitorModel {
         let m = MonitorModel()
-        m.source = StoreHistorySource(store: store, uid: uid, clock: { [now] in now })
-        m.clock = { self.now }
+        m.source = StoreHistorySource(store: store, uid: uid, clock: ManualClock(now: now))
+        m.clock = ManualClock(now: self.now)
         var prefs = AppSettings.Monitor()
         prefs.range = .day
         m.readPreferences = { prefs }
@@ -116,7 +117,7 @@ import ConnectionHistory
     func testRefreshReportsHistoricalRuleUse() async throws {
         let (store, _) = try await seed()
         let m = MonitorModel()
-        m.source = StoreHistorySource(store: store, uid: uid, clock: { [now] in now })
+        m.source = StoreHistorySource(store: store, uid: uid, clock: ManualClock(now: now))
         var used: [String: Date] = [:]
         m.onRuleUse = { used = $0 }
         await m.refresh()
@@ -125,7 +126,7 @@ import ConnectionHistory
     func testOtherUsersHistoryIsNotReadable() async throws {
         let (store, _) = try await seed()
         let m = MonitorModel()
-        m.source = StoreHistorySource(store: store, uid: 777, clock: { [now] in now })
+        m.source = StoreHistorySource(store: store, uid: 777, clock: ManualClock(now: now))
         await m.refresh()
         XCTAssertEqual(m.connections.count, 0)
         XCTAssertTrue(m.hasData)

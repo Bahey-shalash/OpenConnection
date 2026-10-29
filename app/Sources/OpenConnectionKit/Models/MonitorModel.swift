@@ -1,8 +1,9 @@
+import Clocks
 import Foundation
 import Darwin
 import Observation
 import ConnectionHistory
-import PolicyService
+import PolicyWire
 import AgentClient
 
 public enum MonitorFilter: String, CaseIterable, Identifiable, Sendable {
@@ -73,7 +74,7 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
         domain = row.domain
         remoteAddress = row.remoteAddress ?? row.host ?? "unknown"
         remotePort = row.remotePort == 0 ? nil : row.remotePort
-        outcome = MonitorOutcome(rawValue: row.outcome) ?? .unknown
+        outcome = MonitorOutcome(rawValue: row.outcome.rawValue) ?? .unknown
         ruleID = row.ruleID
         direction = nil
         transport = nil
@@ -173,7 +174,7 @@ public struct ChartPoint: Identifiable, Equatable, Sendable {
 enum LocalAddress {
     private static let thisMachine = ["127.0.0.0/8", "::1/128", "255.255.255.255/32"]
     static func isLocal(_ address: String, additionalRanges: [String] = []) -> Bool {
-        if PolicyService.LocalAddress.isLocal(address) { return true }
+        if PolicyWire.LocalAddress.isLocal(address) { return true }
         guard let bytes = parse(address) else { return false }
         return (thisMachine + additionalRanges).contains { contains($0, bytes) }
     }
@@ -443,23 +444,27 @@ public enum MonitorAggregator {
     /// Only connections through iCloud Private Relay (the map's Private Relay pill).
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
-    public let geo = GeoMapModel()
+    public let geo: GeoMapModel
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
     public var search = ""
     public var pendingHide: MonitorRow?
-    public var clock: () -> Date = { Date() }
+    public var clock: any WallClock
     /// Receives rule IDs that decided connections (local history only; the service counts usage itself).
     public var onRuleUse: (([String: Date]) -> Void)?
     /// Called with every fetched connection, for rule actions such as notifications and sounds.
     public var onConnections: (([MonitorConnection]) -> Void)?
 
-    public init() { here.manual = { [unowned self] in self.myLocation } }
+    public init(clock: any WallClock = SystemClock()) {
+        self.clock = clock
+        geo = GeoMapModel(clock: clock)
+        here.manual = { [unowned self] in self.myLocation }
+    }
 
     public var records: [MonitorConnection] {
         let all = MonitorAggregator.visible(
             connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
-            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock())
+            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock.now())
         let places = geo.selectedLocations
         let placed = places.isEmpty ? all : all.filter { $0.location.map(places.contains) ?? false }
         return onlyPrivateRelay ? placed.filter(\.throughPrivateRelay) : placed
@@ -468,12 +473,12 @@ public enum MonitorAggregator {
     public var privateRelayCount: Int {
         MonitorAggregator.visible(
             connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
-            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock()
+            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock.now()
         ).filter(\.throughPrivateRelay).count
     }
     public var rows: [MonitorRow] {
         let rs = records
-        let now = clock()
+        let now = clock.now()
         let start = range.seconds.map { now.addingTimeInterval(-$0) } ?? rs.map(\.firstSeen).min() ?? now.addingTimeInterval(-3600)
         return MonitorAggregator.sorted(MonitorAggregator.rows(rs, hierarchy: hierarchy, window: ActivityWindow(start: start, end: now)), by: sort)
     }
@@ -508,7 +513,7 @@ public enum MonitorAggregator {
         let ids = blocklistRuleIDs()
         if ids.isEmpty { return 0 }
         var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.blockedPageSize)
-        query.outcome = "denied"
+        query.outcome = .denied
         query.seenSince = Int64(now.timeIntervalSince1970 - 86_400)
         if userScope == .all { query.includeOtherUsers = true }
         var seen = Set<String>()
@@ -518,7 +523,7 @@ public enum MonitorAggregator {
             guard let rows = try? await traffic.connections(query) else { return blockedCount(now: now) }
             let fresh = rows.filter { seen.insert($0.connectionID).inserted }
             let since = query.seenSince ?? .min
-            count += fresh.filter { $0.outcome == "denied" && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
+            count += fresh.filter { $0.outcome == .denied && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
             if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
         }
         return count
@@ -558,7 +563,7 @@ public enum MonitorAggregator {
     private func refresh(traffic: any TrafficSource, light: Bool) async {
         busy = true
         defer { busy = false }
-        let now = clock()
+        let now = clock.now()
         if light, now.timeIntervalSince(lastFull) < idleFullRefresh, hasData {
             if let rs = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) { recent = MonitorAggregator.chart(rs) }
             return
@@ -596,7 +601,7 @@ public enum MonitorAggregator {
                 : "Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules."
         } catch {
             status = "Statistics request failed: \(Self.describe(error))"
-            if case AgentClientError.service(.invalid(let why)) = error, why.contains("statistics-") { statisticsProblem = Self.describe(error) }
+            if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = Self.describe(error) }
         }
     }
     private func refresh(history source: any HistorySource) async {
@@ -618,17 +623,17 @@ public enum MonitorAggregator {
             return c
         }
         onConnections?(connections)
-        chart = MonitorAggregator.chart(s, range: range, now: clock())
-        recent = MonitorAggregator.chart(s, range: .fiveMinutes, now: clock())
+        chart = MonitorAggregator.chart(s, range: range, now: clock.now())
+        recent = MonitorAggregator.chart(s, range: .fiveMinutes, now: clock.now())
         var day = DailySummary()
-        for p in MonitorAggregator.chart(s, range: .day, now: clock()) {
+        for p in MonitorAggregator.chart(s, range: .day, now: clock.now()) {
             day.sent += p.sent
             day.received += p.received
             day.denied += p.denied
         }
-        day.denied = max(day.denied, connections.filter { $0.outcome == .denied && clock().timeIntervalSince($0.lastSeen) <= 86_400 }.count)
+        day.denied = max(day.denied, connections.filter { $0.outcome == .denied && clock.now().timeIntervalSince($0.lastSeen) <= 86_400 }.count)
         daily = day
-        daily.blocked = blockedCount(now: clock())
+        daily.blocked = blockedCount(now: clock.now())
         hiddenConnections = s.hiddenConnections
         hiddenTraffic = s.hiddenTraffic
         hasData = true

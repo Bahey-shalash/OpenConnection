@@ -8,13 +8,15 @@ struct RuleRow: Identifiable {
     let active: Bool
     let groupName: String?
     let profileName: String?
+    /// The time the row was built for: expiry texts are relative to it.
+    let now: Date
     var id: String { rule.id }
     var processName: String { RuleSummary.processName(rule.process) }
     var summary: String { RuleSummary.describe(rule) }
     var status: String {
         var parts: [String] = []
         if !meta.approved { parts.append("Unapproved") }
-        if let l = RuleSummary.lifetimeText(rule.lifetime, now: Date()) { parts.append(l) }
+        if let l = RuleSummary.lifetimeText(rule.lifetime, now: now) { parts.append(l) }
         if (rule.priority ?? 0) > 0 { parts.append("Priority") }
         if meta.useCount > 0 { parts.append("Used \(meta.useCount)×") }
         return parts.joined(separator: " · ")
@@ -207,7 +209,7 @@ struct RulesContentView: View {
         var out = rules.map { r in
             RuleRow(
                 rule: r, meta: store.metadata(for: r.id), active: store.isActive(r), groupName: r.groupID.map(store.groupName),
-                profileName: r.profileID.flatMap { id in store.profiles.first { $0.id == id }?.name })
+                profileName: r.profileID.flatMap { id in store.profiles.first { $0.id == id }?.name }, now: store.now)
         }
         if isBlocklist {
             switch entryFilter {
@@ -802,7 +804,7 @@ private struct RuleLine: View {
                 if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }.layoutPriority(1).help(row.status)
             Spacer(minLength: 4)
-            if let t = RuleSummary.lifetimeText(row.rule.lifetime, now: Date()) { Text(verbatim: t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            if let t = RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) { Text(verbatim: t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             if let p = row.profileName { PillBadge(text: p, tint: .indigo).frame(maxWidth: 110) }
             if let g = row.groupName { PillBadge(text: g).frame(maxWidth: 140) }
@@ -833,7 +835,7 @@ private struct RuleLine: View {
         if !row.meta.approved {
             Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.blue).help("Unapproved").accessibilityLabel("Unapproved")
         } else if let kind = row.rule.lifetime?.kind, kind != .forever {
-            Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: Date()) ?? "Temporary")
+            Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? "Temporary")
                 .accessibilityLabel("Temporary")
         } else if (row.rule.priority ?? 0) > 0 {
             Image(systemName: "arrow.up.circle").foregroundStyle(.orange).help("Raised priority").accessibilityLabel("Raised priority")

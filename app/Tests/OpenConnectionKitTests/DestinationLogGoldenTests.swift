@@ -2,6 +2,7 @@ import XCTest
 import PolicyCore
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 /// `destinations.csv` (RFC 4180, opened by users in spreadsheets) and `destinations.state.json` (which connections were counted).
 @MainActor final class DestinationLogGoldenTests: XCTestCase {

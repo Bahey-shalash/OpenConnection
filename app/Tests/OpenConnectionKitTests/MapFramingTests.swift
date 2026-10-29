@@ -2,6 +2,7 @@ import XCTest
 import MapKit
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 /// The map frames where the traffic is; far-away places keep their arcs but do not set the camera.
 final class MapFramingTests: XCTestCase {

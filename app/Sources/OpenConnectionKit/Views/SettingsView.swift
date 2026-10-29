@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 /// The settings window: a toolbar of panes (icon + label), each pane a centered form. Layout follows the reference screenshots
 /// (20-settings-*); the symbols and colors are ours. Hot keys live in the Control Center and Monitor panes.
@@ -565,7 +565,7 @@ struct NetworkStatusSection: View {
                 LabeledContent(
                     "Network",
                     value: snap.satisfied
-                        ? [snap.interfaceKind, snap.ssid.map { "“\($0)”" }, snap.interfaceName].compactMap { $0 }.joined(separator: " · ")
+                        ? [snap.interfaceKind?.rawValue, snap.ssid.map { "“\($0)”" }, snap.interfaceName].compactMap { $0 }.joined(separator: " · ")
                         : String(localized: "No usable connection"))
                 if let g = snap.gateway { LabeledContent("Gateway", value: g) }
                 if let id = n.matchedProfileID { LabeledContent("Matched profile", value: store.profiles.first { $0.id == id }?.name ?? id) }
@@ -1179,14 +1179,14 @@ struct AdvancedPane: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if let t = store.trafficStatus {
                             LabeledContent("Statistics store", value: StatisticsText.state(t.state))
-                            if t.state == "rollback-detected" {
+                            if t.state == .rollbackDetected {
                                 Banner(
                                     text:
                                         "An older copy of the statistics was found than the service recorded. New traffic is not recorded and "
                                         + "queries are refused until an administrator accepts the restored data. Rules and decisions are not " + "affected.",
                                     tint: .red)
                             }
-                            if t.state == "unavailable" {
+                            if t.state == .unavailable {
                                 Banner(
                                     text: "The statistics store could not be opened (wrong key or damaged files). Rules and decisions are not affected.",
                                     tint: .red)
@@ -1253,12 +1253,12 @@ struct AdvancedPane: View {
 }
 
 enum StatisticsText {
-    static func state(_ s: String) -> String {
+    static func state(_ s: TrafficStoreState) -> String {
         switch s {
-        case "ok": "Working"
-        case "rollback-detected": "Rollback detected"
-        case "unavailable": "Unavailable"
-        default: s
+        case .ok: "Working"
+        case .rollbackDetected: "Rollback detected"
+        case .unavailable: "Unavailable"
+        case .unknown(let text): text
         }
     }
 }

@@ -16,7 +16,7 @@ import PolicyCore
         sim.hostname = "files.example.org"
         sim.simulate()
         XCTAssertEqual(sim.entries.first?.decision.action, .ask)
-        try await Task.sleep(for: .milliseconds(100))
+        await until("the simulated alert is queued") { model.alerts.current != nil }
         let request = try XCTUnwrap(model.alerts.current)
         XCTAssertEqual(request.processName, "curl")
         XCTAssertEqual(request.bestName, "files.example.org")

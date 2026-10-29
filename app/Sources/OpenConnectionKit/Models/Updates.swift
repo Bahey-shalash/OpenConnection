@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import Foundation
 import Observation
 import OpenConnectionUpdater
@@ -103,7 +105,10 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
     }
 
     /// Builds the updater for the running app, or an `UnconfiguredUpdater` when the endpoint is empty or unusable.
-    public static func make(endpoint: UpdateEndpoint = .builtIn, appURL: URL = Bundle.main.bundleURL, supportDirectory: URL? = nil) -> any SoftwareUpdating {
+    public static func make(
+        endpoint: UpdateEndpoint = .builtIn, appURL: URL = Bundle.main.bundleURL, supportDirectory: URL? = nil, clock: any WallClock,
+        fileSystem: any FileSystem
+    ) -> any SoftwareUpdating {
         if let problem = endpoint.problem { return UnconfiguredUpdater(reason: problem) }
         guard let url = URL(string: endpoint.feedURL), let key = try? PinnedKey(base64: endpoint.publicKeyBase64) else { return UnconfiguredUpdater() }
         let support =
@@ -114,8 +119,8 @@ public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
             let configuration = try UpdaterConfiguration.forRunningApp(
                 appURL, feedURL: url, publicKey: key, allowedHosts: Set(endpoint.allowedHosts),
                 stagingRoot: support.appendingPathComponent("Updates/staging"), backupDirectory: support.appendingPathComponent("Updates/previous"))
-            let store = FilePreferencesStore(url: support.appendingPathComponent("Updates/updates.json"))
-            return PackageUpdater(controller: UpdateController(configuration: configuration, store: store), store: store)
+            let store = FilePreferencesStore(url: support.appendingPathComponent("Updates/updates.json"), fileSystem: fileSystem)
+            return PackageUpdater(controller: UpdateController(configuration: configuration, store: store, fileSystem: fileSystem, clock: clock), store: store)
         } catch { return UnconfiguredUpdater(reason: tr("This copy of the app cannot be updated:") + " \(error)") }
     }
 

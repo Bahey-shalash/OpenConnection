@@ -1,6 +1,8 @@
+import PortsTestSupport
 import XCTest
 import PolicyService
 @testable import OpenConnectionKit
+import PolicyWire
 
 /// The dashboard's "Blocked / 24h" count.
 @MainActor final class MonitorBlockedCountTests: XCTestCase {
@@ -21,13 +23,13 @@ import PolicyService
         let traffic = WindowedTraffic()
         traffic.base.rows = [
             try FakeTraffic.row(
-                "recent", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: "denied", rule: "bl-1", lastSeen: ts - 100),
+                "recent", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 100),
             try FakeTraffic.row(
-                "hours", process: "/bin/b", host: "t.example.net", domain: "example.net", outcome: "denied", rule: "bl-1", lastSeen: ts - 5 * 3_600)
+                "hours", process: "/bin/b", host: "t.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 5 * 3_600)
         ]
         let model = MonitorModel()
         model.trafficSource = traffic
-        model.clock = { [now] in now }
+        model.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = range
         model.readPreferences = { prefs }
@@ -56,11 +58,11 @@ import PolicyService
         let traffic = PagedTraffic()
         traffic.rows = try (0..<1_500).map {
             try FakeTraffic.row(
-                "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: "denied", rule: "bl-1", lastSeen: ts - Int64($0))
+                "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - Int64($0))
         }
         let model = MonitorModel()
         model.trafficSource = traffic
-        model.clock = { [now] in now }
+        model.clock = ManualClock(now: now)
         model.blocklistRuleIDs = { ["bl-1"] }
         await model.refresh()
         XCTAssertEqual(model.connections.count, 1_000, "the list is limited")
@@ -76,7 +78,7 @@ import PolicyService
         }
         func overview() async throws -> TrafficOverview { try await base.overview() }
         func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
-            let matching = base.rows.filter { $0.lastSeen >= (query.seenSince ?? .min) && query.outcome.map($0.outcome.elementsEqual) ?? true }
+            let matching = base.rows.filter { row in row.lastSeen >= (query.seenSince ?? .min) && (query.outcome.map { $0 == row.outcome } ?? true) }
             return Array(matching.dropFirst(query.offset).prefix(query.limit))
         }
         func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] { try await base.series(query) }

@@ -1,6 +1,6 @@
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 enum SettingsCommands {
     /// Loads the service's settings object and its revision. No stored settings reads as an empty object.

@@ -1,6 +1,6 @@
 import SwiftUI
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 // The main window's sections after the redesign (design/DESIGN.md): one window, a sidebar of at most two levels, and the
 // app-wide state (filter, mode, profile, Block All) in the toolbar of every section.

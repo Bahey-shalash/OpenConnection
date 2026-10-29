@@ -24,7 +24,9 @@ public struct DestinationStatus: Equatable, Sendable {
     }
 
     /// One policy engine for all records. Safe off the main actor: it only reads the values passed in.
-    nonisolated public static func evaluate(_ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String])
+    nonisolated public static func evaluate(
+        _ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String], at now: Date
+    )
         -> [String: DestinationStatus]
     {
         let unknowns = Dictionary(records.map { ($0.key, DestinationStatus.unknown) }, uniquingKeysWith: { a, _ in a })
@@ -36,7 +38,8 @@ public struct DestinationStatus: Equatable, Sendable {
             let named = !IPAddressText.isIP(record.destination)
             let flow = Flow(
                 id: "destination-" + record.key, process: ProcessIdentity(path: record.processPath), userID: getuid(), direction: .outgoing, transport: .tcp,
-                remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID)
+                remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID,
+                timestamp: now)
             let d = engine.evaluate(flow)
             let decided = d.selectionStatus != .operationMode && d.selectionStatus != .filterDisabled && d.selectionStatus != .unresolved
             guard decided, d.action != .ask else {
@@ -72,7 +75,8 @@ extension RuleStore {
         statuses(of: [record], inProfile: profileID)[record.key] ?? .unknown
     }
     public func statuses(of records: [DestinationRecord], inProfile profileID: String? = nil) -> [String: DestinationStatus] {
-        DestinationStatus.evaluate(records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: groupMetadata.mapValues(\.name))
+        DestinationStatus.evaluate(
+            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: groupMetadata.mapValues(\.name), at: now)
     }
 
     // MARK: actions

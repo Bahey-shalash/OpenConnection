@@ -3,6 +3,7 @@ import PolicyService
 import AgentClient
 import ConnectionHistory
 @testable import OpenConnectionCLI
+import PolicyWire
 
 /// recrypt-config, debug-categories and dns-log against the fake service.
 final class ServiceExtrasTests: XCTestCase {

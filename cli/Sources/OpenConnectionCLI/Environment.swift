@@ -1,7 +1,7 @@
 import Foundation
 import AgentClient
 import PolicyCore
-import PolicyService
+import PolicyWire
 import ConnectionHistory
 
 /// Everything the commands need from the service. The real implementation wraps `AgentClient`; tests use a fake.
@@ -79,9 +79,9 @@ public struct ConnectionOptions: Equatable, Sendable {
     /// Mach service and daemon identity of an installed OpenConnection (see `deployment/Config/DaemonSettings.template.json`).
     public static func installed(team: String) -> ConnectionOptions {
         var options = ConnectionOptions()
-        options.serviceName = "local.openconnection.policy.agent"
+        options.serviceName = ServiceNames.agentMachService
         options.team = team
-        options.bundleIdentifier = "local.openconnection.daemon"
+        options.bundleIdentifier = ServiceNames.daemonBundleIdentifier
         return options
     }
 }

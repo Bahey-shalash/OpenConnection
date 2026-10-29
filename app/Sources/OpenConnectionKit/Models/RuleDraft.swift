@@ -110,16 +110,21 @@ public struct RuleDraft: Equatable, Sendable {
     public var destinationKind: DestinationKind = .any
     public var destinationText = ""
     public var lifetimeKind: LifetimeKind = .forever
-    public var deadline = Date().addingTimeInterval(3600)
+    public var deadline: Date
     public var lifetimeToken = ""
     public var hideFromMonitor = false
     public var notify = false
     public var playSound = false
 
-    public init(id: String = UUID().uuidString) { self.id = id }
+    /// `now` is the time of the editor: a new rule with an expiry date starts an hour from it.
+    public init(id: String = UUID().uuidString, now: Date) {
+        self.id = id
+        deadline = now.addingTimeInterval(3600)
+    }
 
-    public init(rule: Rule) {
+    public init(rule: Rule, now: Date) {
         id = rule.id
+        deadline = now.addingTimeInterval(3600)
         action = rule.action
         enabled = rule.enabled != false
         priority = rule.priority ?? 0
@@ -186,7 +191,7 @@ public struct RuleDraft: Equatable, Sendable {
     }
 
     // MARK: validation and conversion
-    public func validate() -> [ValidationIssue] {
+    public func validate(now: Date) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
         issues += process.issues("Process")
         issues += via.issues("Via")
@@ -238,7 +243,7 @@ public struct RuleDraft: Equatable, Sendable {
         }
         switch lifetimeKind {
         case .untilDate:
-            if deadline <= Date() {
+            if deadline <= now {
                 issues.append(.init(field: "Lifetime", message: "The expiry is in the past, so the rule would never apply.", severity: .warning))
             }
         case .untilProcessExit, .untilLogout, .untilRestart, .untilLogin:
@@ -254,10 +259,11 @@ public struct RuleDraft: Equatable, Sendable {
         if Int32(exactly: priority) == nil { issues.append(.init(field: "Priority", message: "Priority must fit a 32-bit integer.", severity: .error)) }
         return issues
     }
-    public var hasErrors: Bool { validate().contains { $0.severity == .error } }
+    /// Only the "expiry is in the past" warning depends on the time, so the checks for errors pass a time before any deadline.
+    public var hasErrors: Bool { validate(now: .distantPast).contains { $0.severity == .error } }
 
     public func makeRule() throws -> Rule {
-        if let first = validate().first(where: { $0.severity == .error }) { throw PolicyError.invalid("\(first.field): \(first.message)") }
+        if let first = validate(now: .distantPast).first(where: { $0.severity == .error }) { throw PolicyError.invalid("\(first.field): \(first.message)") }
         var rule = Rule(id: id, action: action, priority: priority)
         rule.enabled = enabled ? nil : false
         rule.groupID = groupID

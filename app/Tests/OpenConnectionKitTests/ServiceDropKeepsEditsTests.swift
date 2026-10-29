@@ -7,7 +7,7 @@ import PolicyCore
     /// Pins invariants.md X30: after a failed request the app reconnects after three seconds, and it starts out knowing no service.
     func testTheConnectionRetriesAfterThreeSeconds() {
         let connection = ServiceConnection()
-        XCTAssertEqual(connection.retryDelay, .seconds(3))
+        XCTAssertEqual(connection.retryDelay, 3)
         XCTAssertFalse(connection.reconnectAutomatically, "only the installed-service setup turns the retry on")
         XCTAssertTrue(connection.useInstalledService(team: "ABCDE12345"))
         XCTAssertTrue(connection.reconnectAutomatically)

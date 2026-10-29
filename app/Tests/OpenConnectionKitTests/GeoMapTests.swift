@@ -1,8 +1,10 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 import PolicyService
 import AgentClient
 @testable import OpenConnectionKit
+import PolicyWire
 
 // MARK: world map
 
@@ -84,7 +86,7 @@ import AgentClient
         let m = MonitorModel()
         m.trafficSource = traffic
         m.geo.source = traffic
-        m.clock = { Self.now }
+        m.clock = ManualClock(now: Self.now)
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
         m.readPreferences = { prefs }

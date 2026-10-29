@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 @testable import OpenConnectionKit
 
@@ -44,17 +45,39 @@ import XCTest
         XCTAssertNil(ServiceConnection.signingTeam(of: Bundle(for: Self.self)), "a test bundle carries no signing team")
     }
     func testAnUnreachableInstalledServiceIsRetriedUntilDisconnect() async throws {
-        let s = ServiceConnection()
+        let clock = ManualClock()
+        let s = ServiceConnection(clock: clock)
         s.useInstalledService(team: "ABCDE12345")
-        s.retryDelay = .milliseconds(50)
+        s.retryDelay = 50
         s.serviceName = "local.openconnection.test.missing-\(UUID().uuidString.prefix(8))"
         s.privilegedService = false
         s.connect()
-        for _ in 0..<100 where !s.status.contains("retrying") { try await Task.sleep(for: .milliseconds(20)) }
+        // The failed attempt is a real XPC error; the wait before the next one is the retry delay, on the manual clock.
+        await clock.waitForSleepers()
         XCTAssertTrue(s.status.contains("retrying"), s.status)
         XCTAssertFalse(s.authenticated)
+        clock.advance(by: 49)
+        XCTAssertEqual(clock.sleeperCount, 1, "the retry waits for its whole delay")
         s.disconnect()
-        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(clock.sleeperCount, 0, "disconnect ends the retry wait")
+        clock.advance(by: 100)
+        for _ in 0..<20 { await Task.yield() }
         XCTAssertTrue(s.status.contains("Disconnected"), "disconnect ends the retries: \(s.status)")
+    }
+    func testTheServiceIsTriedAgainOnceTheRetryDelayHasPassed() async throws {
+        let clock = ManualClock()
+        let s = ServiceConnection(clock: clock)
+        s.useInstalledService(team: "ABCDE12345")
+        s.retryDelay = 50
+        s.serviceName = "local.openconnection.test.missing-\(UUID().uuidString.prefix(8))"
+        s.privilegedService = false
+        s.connect()
+        await clock.waitForSleepers()
+        clock.advance(by: 50)
+        // A new attempt fails the same way and waits again, so a sleeper is back on the clock.
+        await clock.waitForSleepers()
+        XCTAssertEqual(clock.uptime(), 50)
+        XCTAssertTrue(s.status.contains("retrying"), s.status)
+        s.disconnect()
     }
 }

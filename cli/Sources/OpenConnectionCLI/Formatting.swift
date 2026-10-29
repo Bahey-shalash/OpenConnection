@@ -1,6 +1,6 @@
 import Foundation
 import AgentClient
-import PolicyService
+import PolicyWire
 
 public enum Format {
     public static func timestamp(_ date: Date, zone: TimeZone) -> String {
@@ -56,7 +56,7 @@ public enum Format {
         return ([line(header)] + rows.map(line)).joined(separator: "\n")
     }
     public static func json<T: Encodable>(_ value: T, pretty: Bool = true) throws -> String {
-        let e = ConfigurationWire.encoder
+        let e = WireCoding.encoder
         e.outputFormatting = pretty ? [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
         return String(decoding: try e.encode(value), as: UTF8.self)
     }

@@ -1,7 +1,9 @@
+import Clocks
+import FileSystemPort
 import Foundation
 import Observation
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 public struct RuleMetadata: Codable, Equatable, Sendable {
     public var createdAt: Date
@@ -80,21 +82,13 @@ extension ConfigurationPersisting {
 
 /// Keeps a file that could not be read: renames it next to itself as `<name>.unreadable-<UTC time>`, never over an older copy.
 enum UnreadableFile {
-    static func setAside(_ url: URL, at date: Date) throws -> URL {
+    static func setAside(_ url: URL, at date: Date, fileSystem: any FileSystem) throws -> URL {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-        let name = url.lastPathComponent + ".unreadable-" + formatter.string(from: date)
-        let directory = url.deletingLastPathComponent()
-        var target = directory.appendingPathComponent(name)
-        var copy = 2
-        while FileManager.default.fileExists(atPath: target.path) {
-            target = directory.appendingPathComponent("\(name)-\(copy)")
-            copy += 1
-        }
-        try FileManager.default.moveItem(at: url, to: target)
-        return target
+        guard let kept = try fileSystem.moveAside(url, suffix: "unreadable-" + formatter.string(from: date)) else { throw FileSystemError.notFound(url.path) }
+        return kept
     }
 }
 public struct InMemoryPersistence: ConfigurationPersisting {
@@ -105,24 +99,27 @@ public struct InMemoryPersistence: ConfigurationPersisting {
 /// Plain JSON file. The caller chooses the directory; nothing is written until the first edit.
 public struct JSONFilePersistence: ConfigurationPersisting {
     public let url: URL
-    public init(url: URL) { self.url = url }
+    private let fileSystem: any FileSystem
+    public init(url: URL, fileSystem: any FileSystem = LiveFileSystem()) {
+        self.url = url
+        self.fileSystem = fileSystem
+    }
     public func load() throws -> PersistedState? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let data = try fileSystem.readIfPresent(url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(PersistedState.self, from: Data(contentsOf: url))
+        return try decoder.decode(PersistedState.self, from: data)
     }
     public func save(_ state: PersistedState) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(state).write(to: url, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try fileSystem.createDirectory(url.deletingLastPathComponent(), mode: 0o755)
+        try fileSystem.replace(url, with: encoder.encode(state), mode: 0o600, durable: false)
     }
     public func setAsideUnreadable(at date: Date) throws -> URL? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return try UnreadableFile.setAside(url, at: date)
+        guard fileSystem.exists(url) else { return nil }
+        return try UnreadableFile.setAside(url, at: date, fileSystem: fileSystem)
     }
 }
 
@@ -160,7 +157,7 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     private let persistence: any ConfigurationPersisting
     /// The saved file could not be read and could not be moved aside, so nothing is written over it.
     @ObservationIgnored private var savingBlocked = false
-    private let clock: @Sendable () -> Date
+    let clock: any WallClock
 
     // MARK: service-backed mode
     /// Set while the store mirrors the policy service. Local persistence is then off and edits are sent as operations.
@@ -168,9 +165,20 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     @ObservationIgnored var knownRevision: UInt64 = 0
     @ObservationIgnored var knownSettingsRevision: UInt64 = 0
     @ObservationIgnored var pendingOps: [ConfigurationOperation] = []
-    @ObservationIgnored var flushing = false
+    @ObservationIgnored var flushing = false {
+        didSet { if !flushing { Self.wake(&flushWaiters) } }
+    }
+    @ObservationIgnored var flushWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored var settingsPushTask: Task<Void, Never>?
-    @ObservationIgnored var settingsPushInFlight = false
+    @ObservationIgnored var settingsPushInFlight = false {
+        didSet { if !settingsPushInFlight { Self.wake(&settingsPushWaiters) } }
+    }
+    @ObservationIgnored var settingsPushWaiters: [CheckedContinuation<Void, Never>] = []
+    private static func wake(_ waiters: inout [CheckedContinuation<Void, Never>]) {
+        let waiting = waiters
+        waiters = []
+        for waiter in waiting { waiter.resume() }
+    }
     /// The service's settings envelope could not be decoded. Local settings are then never pushed over it.
     @ObservationIgnored var settingsEnvelopeUnreadable = false
     @ObservationIgnored var applyingRemote = false
@@ -207,14 +215,14 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     /// Blocklist group id to the number of entries the service did not send (replies stay below the size limit).
     public internal(set) var partialBlocklists: [String: Int] = [:]
 
-    public init(persistence: any ConfigurationPersisting = InMemoryPersistence(), clock: @escaping @Sendable () -> Date = { Date() }) {
+    public init(persistence: any ConfigurationPersisting = InMemoryPersistence(), clock: any WallClock = SystemClock()) {
         self.persistence = persistence
         self.clock = clock
         var state: PersistedState?
         var problem: String?
         do { state = try persistence.load() } catch {
             // A file that exists but cannot be read is not a first run: keep it, and never save over it.
-            let notice = Self.unreadableNotice(error, persistence: persistence, at: clock())
+            let notice = Self.unreadableNotice(error, persistence: persistence, at: clock.now())
             problem = notice.message
             savingBlocked = notice.blocksSaving
         }
@@ -260,7 +268,7 @@ public struct JSONFilePersistence: ConfigurationPersisting {
     nonisolated public static let alertTimeoutMarker = "Created automatically after the alert timed out."
     /// Temporary rules that ran out, kept so they can be made permanent. Not saved across launches.
     public internal(set) var expiredTemporary: [Rule] = []
-    public var now: Date { clock() }
+    public var now: Date { clock.now() }
     public var rules: [Rule] { policy.rules }
     public var groups: [RuleGroup] { policy.groups ?? [] }
     public var mode: OperationMode {

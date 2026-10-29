@@ -1,7 +1,9 @@
 import XCTest
 import PolicyCore
 import PolicyService
+import PortsTestSupport
 @testable import OpenConnectionCLI
+import PolicyWire
 
 /// `export-model` / `restore-model` with `--format lsbackup`: the vendor-format backup written from the service snapshot
 /// and restored through the codec and the existing configuration RPC with its revision check.
@@ -215,7 +217,7 @@ final class BackupFormatTests: XCTestCase {
         let run = await invoke(["restore-model", "--backup-current", "/tmp/before.json", "/tmp/b.lsbackup"], service: target, files: files)
         XCTAssertEqual(run.status, 0, run.err)
         XCTAssertTrue(run.err.contains("Saved the current model"), run.err)
-        let saved = try ConfigurationWire.decoder.decode(ModelFile.self, from: XCTUnwrap(files["/tmp/before.json"]))
+        let saved = try WireCoding.decoder.decode(ModelFile.self, from: XCTUnwrap(files["/tmp/before.json"]))
         XCTAssertEqual(saved.configuration.policy.rules.count, 2, "the state before the restore")
         XCTAssertEqual(target.configuration.policy.rules.count, 3)
         // An existing file is not overwritten, and then nothing is restored.
@@ -260,7 +262,7 @@ final class BackupFormatTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         TestDirectoryCleanup.track(folder)
         let path = folder.appendingPathComponent("before.json").path
-        let env = CLIEnvironment.live()
+        let env = CLIEnvironment.live(clock: ManualClock())
         try env.writeFile(path, Data("{}\n".utf8), false)
         let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)
         XCTAssertEqual(mode.uint16Value, 0o600)

@@ -42,7 +42,7 @@ public enum RuleSummary {
         if let p = rule.protocolNumber { parts.append("(IP protocol \(p))") }
         return parts.joined(separator: " ")
     }
-    public static func lifetimeText(_ lifetime: Lifetime?, now: Date = Date()) -> String? {
+    public static func lifetimeText(_ lifetime: Lifetime?, now: Date) -> String? {
         guard let lifetime else { return nil }
         switch lifetime.kind {
         case .forever: return nil

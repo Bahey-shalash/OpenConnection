@@ -1,5 +1,6 @@
 import XCTest
 import PolicyCore
+import PortsTestSupport
 @testable import OpenConnectionKit
 
 extension FakeBackend {
@@ -14,13 +15,15 @@ extension FakeBackend {
         let backend = FakeBackend()
         await backend.holdSettings(newerEnvelope)
         await backend.setPush(false)
-        let store = makeStore()
+        let clock = ManualClock()
+        let store = makeStore(clock)
         await store.attach(backend)
         XCTAssertTrue(store.isRemote)
         XCTAssertNotNil(store.syncMessage, "the user is told that the service's settings were not read")
         store.settings.alert.timeoutSeconds = 77
         store.scheduleSettingsPush()
-        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertNil(store.settingsPushTask, "no push is scheduled over settings that were not read")
+        XCTAssertEqual(clock.sleeperCount, 0)
         await store.pushSettingsNow()
         let data = await backend.settingsData
         let revision = await backend.settingsRevision
@@ -30,10 +33,14 @@ extension FakeBackend {
     func testAnEmptyServiceStillGetsTheLocalSettings() async throws {
         let backend = FakeBackend()
         await backend.setPush(false)
-        let store = makeStore()
+        let clock = ManualClock()
+        let store = makeStore(clock)
         store.settings.alert.timeoutSeconds = 55
         await store.attach(backend)
-        try await Task.sleep(nanoseconds: 900_000_000)
+        await clock.waitForSleepers()
+        let push = try XCTUnwrap(store.settingsPushTask)
+        clock.advance(by: 0.4)
+        await push.value
         let revision = await backend.settingsRevision
         XCTAssertGreaterThan(revision, 0, "first use: the service holds no settings, so ours are sent")
         XCTAssertNil(store.syncMessage)
@@ -42,13 +49,17 @@ extension FakeBackend {
         let backend = FakeBackend()
         await backend.holdSettings(newerEnvelope)
         await backend.setPush(false)
-        let store = makeStore()
+        let clock = ManualClock()
+        let store = makeStore(clock)
         await store.attach(backend)
         store.detach()
         let empty = FakeBackend()
         await empty.setPush(false)
         await store.attach(empty)
-        try await Task.sleep(nanoseconds: 900_000_000)
+        await clock.waitForSleepers()
+        let push = try XCTUnwrap(store.settingsPushTask)
+        clock.advance(by: 0.4)
+        await push.value
         let revision = await empty.settingsRevision
         XCTAssertGreaterThan(revision, 0)
     }

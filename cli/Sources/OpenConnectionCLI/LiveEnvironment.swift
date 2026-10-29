@@ -1,11 +1,12 @@
+import Clocks
 import Foundation
 import Darwin
 import Security
-import PolicyService
+import PolicyWire
 
 extension CLIEnvironment {
-    /// The real process environment: standard streams, files, the clock and the pinned XPC client.
-    public static func live() -> CLIEnvironment {
+    /// The real process environment: standard streams, files, the clock and the pinned XPC client. The entry point builds the one clock.
+    public static func live(clock: any WallClock) -> CLIEnvironment {
         var env = CLIEnvironment(
             connect: { try ServiceConnector.connect($0) },
             stdout: HandleSink(.standardOutput), stderr: HandleSink(.standardError),
@@ -30,8 +31,8 @@ extension CLIEnvironment {
                     }
                 }
             },
-            now: { Date() },
-            sleep: { try await Task.sleep(for: .seconds($0)) },
+            now: { clock.now() },
+            sleep: { try await clock.sleep(for: $0) },
             timeZone: .current, environment: ProcessInfo.processInfo.environment,
             currentUserID: getuid(),
             userIDForName: { name in name.withCString { getpwnam($0) }.map { $0.pointee.pw_uid } },

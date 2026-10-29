@@ -1,6 +1,6 @@
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 import ConnectionHistory
 
 enum LogCommands {
@@ -129,7 +129,7 @@ enum LogCommands {
         q.process = f.process
         q.hostContains = f.host
         q.ruleID = f.rule
-        q.outcome = f.outcome
+        q.outcome = f.outcome.map(TrafficOutcome.init(rawValue:))
         q.seenSince = since.map { Int64($0.timeIntervalSince1970) }
         q.minTotalBytes = try args.value("min-bytes").map { try UInt64(count($0, "--min-bytes")) }
         return q
@@ -160,7 +160,7 @@ enum LogCommands {
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
         let target = (r.host ?? r.remoteAddress ?? "?") + ":\(r.remotePort)"
         return
-            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  -> "
+            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  -> "
             + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  " + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")"
     }
 
@@ -266,7 +266,7 @@ enum LogCommands {
         let limit = try args.value("limit").map { try count($0, "--limit") } ?? 500
         guard limit <= 2000 else { throw CLIError.usage("--limit for --geo is at most 2000") }
         var geoQuery = TrafficGeoSummaryQuery(windowSeconds: window, groupBy: groupBy, limit: limit)
-        geoQuery.outcome = filters.outcome
+        geoQuery.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
         geoQuery.process = filters.process
         let summary = try await service.trafficGeoSummary(geoQuery)
         if json {

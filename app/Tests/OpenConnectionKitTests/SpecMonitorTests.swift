@@ -1,6 +1,8 @@
+import PortsTestSupport
 import XCTest
 import TrafficStats
 @testable import OpenConnectionKit
+import PolicyWire
 
 @MainActor final class SpecMonitorTests: XCTestCase {
     override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
@@ -10,14 +12,14 @@ import TrafficStats
         let t = FakeTraffic()
         let m = MonitorModel()
         m.trafficSource = t
-        m.clock = { [now] in now }
+        m.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .all
         m.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         t.rows = conns.map { c in
             (try? FakeTraffic.row(
-                c.id, process: c.processPath, host: c.host, domain: c.domain, outcome: c.outcome.rawValue, rule: c.ruleID,
+                c.id, process: c.processPath, host: c.host, domain: c.domain, outcome: TrafficOutcome(rawValue: c.outcome.rawValue), rule: c.ruleID,
                 lastSeen: Int64(c.lastSeen.timeIntervalSince1970), bytesIn: c.received, bytesOut: c.sent))!
         }
         await m.refresh()

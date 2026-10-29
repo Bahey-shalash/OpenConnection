@@ -1,7 +1,8 @@
+import Clocks
 import Foundation
 import AgentClient
 import PolicyCore
-import PolicyService
+import PolicyWire
 import ConnectionHistory
 import ProcessIdentityBoundary
 
@@ -195,7 +196,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
         id: UUID = UUID(), flowID: String, processPath: String, processCodeID: String? = nil, processTeam: String? = nil, helperPath: String? = nil,
         remoteAddress: String, remotePort: UInt16?, transport: Transport = .tcp, direction: Direction = .outgoing, verifiedHostnames: [String] = [],
         assertedHostname: String? = nil, isLocalNetwork: Bool = false, userID: UInt32 = 501, processInstanceID: String? = nil, loginSessionID: String? = nil,
-        bootID: String? = nil, createdAt: Date = Date(), evidenceReason: String? = nil, evidenceUnresolved: Bool = false, limitations: [String] = [],
+        bootID: String? = nil, createdAt: Date = .distantPast, evidenceReason: String? = nil, evidenceUnresolved: Bool = false, limitations: [String] = [],
         askRuleID: String? = nil, serviceFillsTokens: Bool = false, signatureIssue: SignatureIssue? = nil, processEnded: Bool? = nil,
         identityChange: IdentityChange? = nil
     ) {
@@ -352,14 +353,14 @@ extension AgentClient: HistorySource {
 public struct StoreHistorySource: HistorySource {
     let store: ConnectionHistoryStore
     let uid: UInt32
-    let clock: @Sendable () -> Date
-    public init(store: ConnectionHistoryStore, uid: UInt32, clock: @escaping @Sendable () -> Date = { Date() }) {
+    let clock: any WallClock
+    public init(store: ConnectionHistoryStore, uid: UInt32, clock: any WallClock) {
         self.store = store
         self.uid = uid
         self.clock = clock
     }
-    public func fetchHistory() async throws -> UserHistorySnapshot { try await store.snapshot(viewerUID: uid, now: clock()) }
-    public func hide(flowID: String) async throws { try await store.hide(flowID: flowID, userID: uid, now: clock()) }
+    public func fetchHistory() async throws -> UserHistorySnapshot { try await store.snapshot(viewerUID: uid, now: clock.now()) }
+    public func hide(flowID: String) async throws { try await store.hide(flowID: flowID, userID: uid, now: clock.now()) }
 }
 
 // MARK: Optional collaborators with stubs

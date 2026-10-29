@@ -1,3 +1,4 @@
+import PortsTestSupport
 import XCTest
 import PolicyCore
 @testable import OpenConnectionKit
@@ -20,7 +21,7 @@ import PolicyCore
         let notifier = RecordingNotifier()
         alerts.source = source
         alerts.authoring = store
-        alerts.clock = { clock.now }
+        alerts.clock = clock
         alerts.settings = { store.settings.alert }
         alerts.notifier = notifier
         await alerts.refresh()
@@ -105,11 +106,11 @@ import PolicyCore
         let r = await rig([sampleRequest()])
         r.alerts.choice.lifetime = .once
         await r.alerts.keyboardConfirm(.allow)
-        r.clock.advance(0.9)
+        r.clock.advance(by: 0.9)
         await r.alerts.keyboardConfirm(.allow)
         var count = await r.source.answers.count
         XCTAssertEqual(count, 0, "at 0.9 s nothing happens")
-        r.clock.advance(0.1)
+        r.clock.advance(by: 0.1)
         await r.alerts.keyboardConfirm(.allow)
         count = await r.source.answers.count
         XCTAssertEqual(count, 1, "at 1.0 s the key answers")

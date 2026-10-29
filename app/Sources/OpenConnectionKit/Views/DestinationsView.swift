@@ -92,8 +92,9 @@ struct DestinationsView: View {
         let config = store.configuration
         let profile = store.activeProfileID
         let names = store.groupMetadata.mapValues(\.name)
+        let now = store.now
         let result = await Task.detached(priority: .utility) {
-            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names)
+            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, at: now)
         }.value
         statuses = result
         statusesReady = true
@@ -164,7 +165,7 @@ struct DestinationsView: View {
         .task(id: token) {
             while !Task.isCancelled {
                 await refreshStatuses()
-                try? await Task.sleep(for: .seconds(10))
+                try? await model.clock.sleep(for: 10)
             }
         }
     }

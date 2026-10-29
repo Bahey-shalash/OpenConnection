@@ -1,6 +1,6 @@
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 import AgentClient
 
 public enum SubscriptionInterval: Double, CaseIterable, Identifiable, Sendable {
@@ -47,9 +47,9 @@ public enum SubscriptionText {
     }
     public static func outcome(_ r: SubscriptionUpdateResult) -> String {
         switch r.outcome {
-        case "updated": return r.applied ? "Updated. \(r.info.ruleCount) rules applied." : "Downloaded, but not applied: \(r.applyError ?? "unknown reason")."
-        case "notModified": return "Already up to date."
-        case "skipped": return "Not due yet."
+        case .updated: return r.applied ? "Updated. \(r.info.ruleCount) rules applied." : "Downloaded, but not applied: \(r.applyError ?? "unknown reason")."
+        case .notModified: return "Already up to date."
+        case .skipped: return "Not due yet."
         default: return "Update failed: \(r.detail ?? r.info.lastError ?? "unknown reason")."
         }
     }
@@ -134,25 +134,24 @@ extension RuleStore {
     }
 }
 
-/// The service's refusal reasons in plain language. The first three are the new statistics and cancel codes.
+/// The service's refusal reasons in plain language. The typed refusals (`ServiceFailure`) have their own words.
 public enum ServiceText {
     public static func describe(_ reply: ServiceReplyError) -> String {
         switch reply {
         case .revisionConflict: return "The rules changed elsewhere, so your last change was not applied. The list was reloaded."
         case .invalid(let why):
-            if why.contains("statistics-rollback-detected") {
+            switch reply.failure {
+            case .statisticsRollbackDetected?:
                 return
                     "The statistics store is older than the service recorded (a rollback was detected). Statistics are paused until an "
                     + "administrator accepts the restored data."
-            }
-            if why.contains("statistics-unavailable") {
+            case .statisticsUnavailable?:
                 return "The statistics store could not be opened, so statistics are unavailable. Decisions are not affected."
-            }
-            if why.contains("identity-change-pending") {
+            case .identityChangePending?:
                 return "This connection is waiting for a decision about a changed program. Answer the signature panel in the alert first."
+            case .processRunning?: return "The service says this process is still running, so its attempt cannot be cancelled."
+            case nil: return "The service rejected the change: \(why)."
             }
-            if why.contains("process-running") { return "The service says this process is still running, so its attempt cannot be cancelled." }
-            return "The service rejected the change: \(why)."
         case .unauthorized:
             return
                 "The service refused this change. Either this user is not an administrator and global rule editing is off, or the change came from "

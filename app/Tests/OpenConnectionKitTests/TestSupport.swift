@@ -1,25 +1,24 @@
+import Clocks
 import Foundation
 import PolicyCore
+import PortsTestSupport
+import XCTest
 @testable import OpenConnectionKit
 
-final class ManualClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Date
-    init(_ date: Date = Date(timeIntervalSince1970: 1_800_000_000)) { value = date }
-    var now: Date {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-    func advance(_ seconds: TimeInterval) {
-        lock.lock()
-        value = value.addingTimeInterval(seconds)
-        lock.unlock()
+/// Suspends until `condition` holds, yielding between checks instead of sleeping. It is for an effect the code under test is already
+/// producing (a task it started, an observation callback). The real-time `limit` ends only a wait that a regression made endless.
+@MainActor func until(
+    _ what: String, limit: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line, _ condition: @MainActor () -> Bool
+) async {
+    let deadline = DispatchTime.now() + limit
+    while !condition() {
+        guard DispatchTime.now() < deadline else { return XCTFail("timed out waiting for \(what)", file: file, line: line) }
+        await Task.yield()
     }
 }
 
-@MainActor func makeStore(_ clock: ManualClock = ManualClock(), persistence: any ConfigurationPersisting = InMemoryPersistence()) -> RuleStore {
-    RuleStore(persistence: persistence, clock: { clock.now })
+@MainActor func makeStore(_ clock: any WallClock = ManualClock(), persistence: any ConfigurationPersisting = InMemoryPersistence()) -> RuleStore {
+    RuleStore(persistence: persistence, clock: clock)
 }
 func domainRule(_ action: Action = .allow, _ domain: String = "example.com", process: String? = nil, id: String = UUID().uuidString) -> Rule {
     var r = Rule(id: id, action: action, destination: Destination(.domain, domain))

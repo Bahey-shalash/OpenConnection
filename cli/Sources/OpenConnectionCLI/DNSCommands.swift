@@ -1,5 +1,5 @@
 import Foundation
-import PolicyService
+import PolicyWire
 
 /// `dns-log`: the DNS proxy's recent queries and the dashboard numbers, from the service's in-memory buffer (nothing is stored anywhere).
 /// No vendor equivalent on the command line; the vendor shows the same data in its DNS Encryption dashboard and log windows.
@@ -105,7 +105,7 @@ enum DNSCommands {
         if let resolver = e.resolver {
             line +=
                 "  -> \(resolver)"
-                + (e.dnsProtocol.map { " (\($0)\(e.usedSecondary ? ", secondary" : e.resolverRole == .exception ? ", exception" : ""))" } ?? "")
+                + (e.dnsProtocol.map { " (\($0.rawValue)\(e.usedSecondary ? ", secondary" : e.resolverRole == .exception ? ", exception" : ""))" } ?? "")
         }
         if let ms = e.latencyMilliseconds { line += "  \(String(format: "%.0f", ms)) ms" }
         if let answers = e.answerSummary { line += "  \(answers)" } else if let message = e.message { line += "  \(message)" }
@@ -136,7 +136,7 @@ enum DNSCommands {
         ] {
             guard let m = card else { continue }
             lines.append("")
-            lines.append("\(title): \(m.endpoint ?? "unknown")\(m.dnsProtocol.map { " (\($0))" } ?? "")")
+            lines.append("\(title): \(m.endpoint ?? "unknown")\(m.dnsProtocol.map { " (\($0.rawValue))" } ?? "")")
             let rate = m.completionCount > 0 ? String(format: "%.0f%%", 100 * Double(m.successCount) / Double(m.completionCount)) : "-"
             lines.append(
                 "  completed \(m.completionCount), succeeded \(m.successCount) (\(rate)), failed \(m.failureCount), aborted \(m.abortionCount)"

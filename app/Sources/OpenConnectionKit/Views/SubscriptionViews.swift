@@ -1,5 +1,5 @@
 import SwiftUI
-import PolicyService
+import PolicyWire
 
 /// Rule groups and blocklists that the policy service downloads and refreshes on a schedule.
 struct SubscriptionsView: View {

@@ -1,4 +1,5 @@
 import XCTest
+import Clocks
 import CryptoKit
 import PolicyCore
 import PolicyService
@@ -6,6 +7,7 @@ import ProcessIdentityBoundary
 import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionKit
+import PolicyWire
 
 private struct FixedKeys: ConfigurationKeyProvider {
     func key(for identifier: String) throws -> SymmetricKey { SymmetricKey(data: Data(repeating: 9, count: 32)) }
@@ -62,7 +64,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         let resolved = try TrustedFlowResolver.resolve(
             AuditFlowInput(
                 id: Self.flow1, sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.77", remotePort: 8443,
-                assertedHostname: nil))
+                assertedHostname: nil, timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
         let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin, timeoutSeconds: 10)
         return Harness(
             client: client, server: server, coordinator: coordinator, changes: changes, configuration: configuration, directory: directory, flow: resolved.flow,
@@ -78,7 +80,8 @@ private struct FixedKeys: ConfigurationKeyProvider {
         let h = try await makeHarness()
         defer { teardown(h) }
         // 1. The store mirrors the service and writes through updateConfiguration with revisions.
-        let store = makeStore()
+        // A real service pushes in real time, so the store runs on the live clock too (its revision check is a 0.3 s timer).
+        let store = makeStore(SystemClock())
         await store.attach(h.client)
         XCTAssertTrue(store.isRemote, store.syncMessage ?? "")
         let group = try store.addGroup(name: "Real group")
@@ -102,7 +105,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         await store.pushSettingsNow()
         let copy = try await h.client.settings()
         XCTAssertGreaterThan(copy.revision, 0)
-        let fresh = makeStore()
+        let fresh = makeStore(SystemClock())
         await fresh.attach(h.client)
         XCTAssertEqual(fresh.settings.alert.timeoutSeconds, 61)
         XCTAssertEqual(fresh.groupName(group.id), "Real group")
@@ -142,7 +145,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         let flow2 = try TrustedFlowResolver.resolve(
             AuditFlowInput(
                 id: Self.flow2, sourceAppAuditToken: AuditProcessIdentity.currentProcessAuditToken(), direction: .outgoing, transport: .tcp,
-                remoteAddress: "192.0.2.78", remotePort: 9443, assertedHostname: nil))
+                remoteAddress: "192.0.2.78", remotePort: 9443, assertedHostname: nil, timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
         guard case .pending = try await h.coordinator.evaluate(flow2.flow, principal: flow2.principal) else { return XCTFail("expected a second prompt") }
         await alerts.refresh()
         alerts.choice.lifetime = .once
@@ -198,12 +201,12 @@ private struct FixedKeys: ConfigurationKeyProvider {
     func testProfilePushStatusAndCancelAgainstTheRealService() async throws {
         let h = try await makeHarness()
         defer { teardown(h) }
-        let store = makeStore()
+        let store = makeStore(SystemClock())
         await store.attach(h.client)
         XCTAssertTrue(store.isRemote, store.syncMessage ?? "")
         XCTAssertTrue(store.pushActive, "subscribeToChanges succeeded over XPC")
         // Status endpoints.
-        XCTAssertEqual(store.trafficStatus?.state, "ok")
+        XCTAssertEqual(store.trafficStatus?.state, .ok)
         XCTAssertNotNil(store.filterVerification)
         XCTAssertNotNil(store.activeProfileState)
         // A profile is chosen through setActiveProfile and persisted by the service.

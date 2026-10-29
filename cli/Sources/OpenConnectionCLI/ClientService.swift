@@ -1,7 +1,7 @@
 import Foundation
 import AgentClient
 import PolicyCore
-import PolicyService
+import PolicyWire
 import ConnectionHistory
 
 /// The only path to the service: a thin forwarding wrapper over the code-pinned `AgentClient`. The CLI reads no

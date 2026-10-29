@@ -1,26 +1,30 @@
 import Foundation
 import Observation
 import AgentClient
+import Clocks
+import FileSystemPort
 import PolicyCore
 import ConnectionHistory
 import AppKit
 
 @MainActor @Observable public final class AppModel {
+    /// The time of the process, built once by the composition root and handed to every model.
+    public let clock: any WallClock
     public let store: RuleStore
     public let router = RoutingPromptSource()
-    public let alerts = AlertCoordinator()
-    public let monitor = MonitorModel()
+    public let alerts: AlertCoordinator
+    public let monitor: MonitorModel
     public let profiles: ProfileController
     public let activation: ActivationModel
     public let simulation: Simulation
-    public let service = ServiceConnection()
+    public let service: ServiceConnection
     public let verdicts: TemporaryVerdicts
     public let notifier: any UserNotifying
     public let ruleActions: RuleActionDispatcher
     public let dnsTester: any DNSLookupTesting
     public let updates: UpdateModel
     public let backup: BackupController
-    public let dns = DNSDashboardModel()
+    public let dns: DNSDashboardModel
     /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` is on.
     public let destinations: DestinationLog
     public let fetcher: any SubscriptionFetching
@@ -47,10 +51,16 @@ import AppKit
         activatorFactory: (@MainActor () -> any SystemExtensionActivating)? = nil, dnsTester: any DNSLookupTesting = UnavailableDNSLookupTester(),
         updater: any SoftwareUpdating = UnconfiguredUpdater(), fetcher: any SubscriptionFetching = UnavailableSubscriptionFetcher(),
         notifier: (any UserNotifying)? = nil, hotKeyRegistrar: (any HotKeyRegistering)? = nil, adminAuthorizer: any AdminAuthorizing = SystemAdminAuthorizer(),
-        backupVault: (any BackupVaulting)? = nil, destinationLogURL: URL? = nil
+        backupVault: (any BackupVaulting)? = nil, destinationLogURL: URL? = nil, clock: any WallClock = SystemClock(),
+        fileSystem: any FileSystem = LiveFileSystem()
     ) {
-        store = RuleStore(persistence: persistence)
-        destinations = DestinationLog(fileURL: destinationLogURL)
+        self.clock = clock
+        store = RuleStore(persistence: persistence, clock: clock)
+        alerts = AlertCoordinator(clock: clock)
+        monitor = MonitorModel(clock: clock)
+        service = ServiceConnection(clock: clock)
+        dns = DNSDashboardModel(clock: clock)
+        destinations = DestinationLog(fileURL: destinationLogURL, clock: clock, fileSystem: fileSystem)
         profiles = ProfileController(store: store)
         activation = ActivationModel(activator: activator ?? StubSystemExtensionActivator(), factory: activator == nil ? activatorFactory : nil)
         simulation = Simulation(store: store, router: router, alerts: alerts)
@@ -62,7 +72,8 @@ import AppKit
         self.dnsTester = dnsTester
         self.updates = UpdateModel(store: store, updater: updater)
         backup = BackupController(
-            store: store, authorizer: adminAuthorizer, vault: backupVault ?? DirectoryBackupVault(directory: Self.defaultBackupDirectory()))
+            store: store, authorizer: adminAuthorizer,
+            vault: backupVault ?? DirectoryBackupVault(directory: Self.defaultBackupDirectory(), fileSystem: fileSystem), clock: clock)
         self.fetcher = fetcher
         alertWindow = AlertWindowPresenter(kind: { [alerts] in alerts.nextKind })
         wire()
@@ -215,7 +226,7 @@ import AppKit
     /// The poll runs every two seconds; the Monitor refreshes at the interval of Settings > Monitor ("Refresh every N seconds"),
     /// rounded to the poll. The first call is always due.
     private func monitorRefreshIsDue() -> Bool {
-        let now = monitor.clock()
+        let now = monitor.clock.now()
         let interval = TimeInterval(max(1, store.settings.monitor.refreshSeconds))
         guard now.timeIntervalSince(lastMonitorRefresh) >= interval - Self.pollSeconds / 2 else { return false }
         lastMonitorRefresh = now
@@ -271,10 +282,10 @@ import AppKit
     /// One shared one-second heartbeat for alert countdowns and expiry of temporary rules. Idempotent.
     public func startBackgroundTasks() {
         guard ticker == nil else { return }
-        ticker = Task { [weak self] in
+        ticker = Task { [weak self, clock] in
             var n = 0
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await clock.sleep(for: 1)
                 guard let self else { return }
                 await self.alerts.tick()
                 n += 1
@@ -344,11 +355,11 @@ import AppKit
     }
 
     /// Default location for saved state. Overridable for tests and smoke runs.
-    public static func defaultPersistence() -> any ConfigurationPersisting {
+    public static func defaultPersistence(fileSystem: any FileSystem = LiveFileSystem()) -> any ConfigurationPersisting {
         if let dir = ProcessInfo.processInfo.environment["OPENCONNECTION_STATE_DIR"] {
-            return JSONFilePersistence(url: URL(fileURLWithPath: dir).appendingPathComponent("configuration.json"))
+            return JSONFilePersistence(url: URL(fileURLWithPath: dir).appendingPathComponent("configuration.json"), fileSystem: fileSystem)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
-        return JSONFilePersistence(url: base.appendingPathComponent("OpenConnection/configuration.json"))
+        return JSONFilePersistence(url: base.appendingPathComponent("OpenConnection/configuration.json"), fileSystem: fileSystem)
     }
 }

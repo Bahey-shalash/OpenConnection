@@ -1,6 +1,6 @@
 import Foundation
 import PolicyCore
-import PolicyService
+import PolicyWire
 
 /// The backup file written by `export-model`. A plain JSON document: original format, not the vendor's.
 public struct ModelFile: Codable {
@@ -185,7 +185,7 @@ enum ModelCommands {
 
     static func prepareModel(_ data: Data, userMap: [UInt32: UInt32], list: Bool, _ ctx: CommandContext) throws -> Prepared? {
         let model: ModelFile
-        do { model = try ConfigurationWire.decoder.decode(ModelFile.self, from: data) } catch {
+        do { model = try WireCoding.decoder.decode(ModelFile.self, from: data) } catch {
             throw CLIError.failure("this is not a readable model file (\(error is DecodingError ? "malformed JSON or wrong shape" : "\(error)"))")
         }
         guard model.format == ModelFile.formatName else { throw CLIError.failure("unknown file format '\(model.format)'") }

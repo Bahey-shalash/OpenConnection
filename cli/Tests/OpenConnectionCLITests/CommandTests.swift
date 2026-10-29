@@ -4,6 +4,7 @@ import PolicyService
 import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionCLI
+import PolicyWire
 
 final class SeenOptions: @unchecked Sendable {
     private let lock = NSLock()
@@ -145,7 +146,7 @@ final class CommandTests: XCTestCase {
         let v11 = await invoke(["export-model"], service: s, files: files)
         let r = v11
         XCTAssertEqual(r.status, 0, r.err)
-        let model = try ConfigurationWire.decoder.decode(ModelFile.self, from: Data(r.out.utf8))
+        let model = try WireCoding.decoder.decode(ModelFile.self, from: Data(r.out.utf8))
         XCTAssertEqual(model.format, "OpenConnection.Model")
         XCTAssertEqual(model.revision, 7)
         XCTAssertEqual(model.settingsRevision, 3)
@@ -451,7 +452,7 @@ final class CommandTests: XCTestCase {
         let t = await invoke(["update-rule-groups", "-t", "-b", "--force"], service: s)
         XCTAssertTrue(t.out.contains("thirdparty") && t.out.contains("ads") && !t.out.contains("apple-apps"), t.out)
         XCTAssertTrue(s.calls.contains("updateSubscription(ads,true)"))
-        s.updateOutcomes["thirdparty"] = "failed"
+        s.updateOutcomes["thirdparty"] = .failed
         let v50 = await invoke(["update-rule-groups", "-t"], service: s)
         let f = v50
         XCTAssertEqual(f.status, 1)
@@ -532,7 +533,7 @@ final class CommandTests: XCTestCase {
         let v60 = await invoke(["log", "-l", "soon"], service: s, now: now).status
         XCTAssertEqual(v60, 2)
         let j = await invoke(["log", "-j", "-l", "3h"], service: s, now: now)
-        let decoder = ConfigurationWire.decoder
+        let decoder = WireCoding.decoder
         let entries = try decoder.decode([LogCommands.LogEntry].self, from: Data(j.out.utf8))
         XCTAssertEqual(entries.map(\.flowID), ["f3", "f2", "f1"])
         XCTAssertEqual(entries.last?.bytesReceived, 2048)
@@ -581,7 +582,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(bounded.out.split(separator: "\n").count, 1, bounded.out)
         let b = try XCTUnwrap(s.lastQuery())
         XCTAssertNil(b.seenUntil, "the end date is applied to the last time seen by the CLI, not sent as a first-seen bound")
-        XCTAssertEqual(b.outcome, "denied")
+        XCTAssertEqual(b.outcome, .denied)
         XCTAssertEqual(b.ruleID, "r1")
         XCTAssertEqual(b.minTotalBytes, 5)
         XCTAssertEqual(b.process, "curl")
@@ -590,7 +591,7 @@ final class CommandTests: XCTestCase {
         let limited = v62
         XCTAssertEqual(limited.out.split(separator: "\n").count, 3)
         let j = await invoke(["log-traffic", "-b", "2026-10-27", "-j"], service: s)
-        XCTAssertEqual(try ConfigurationWire.decoder.decode([TrafficConnectionRow].self, from: Data(j.out.utf8)).count, 7)
+        XCTAssertEqual(try WireCoding.decoder.decode([TrafficConnectionRow].self, from: Data(j.out.utf8)).count, 7)
         XCTAssertTrue(r.out.contains("(open)"))
         for bad in [
             ["-b", "yesterday"], ["-e", "2026-01-01 00:00:00", "-b", "2026-02-01 00:00:00"], ["-s", "-e", "2026-01-01"], ["--limit", "0", "-b", "2026-01-01"]
@@ -707,7 +708,7 @@ final class CommandTests: XCTestCase {
         let q = try XCTUnwrap(s.geoQueries.last)
         XCTAssertEqual(q.windowSeconds, 1_793_200_000 - 1_793_102_400)
         XCTAssertEqual(q.groupBy, .location)
-        XCTAssertEqual(q.outcome, "allowed")
+        XCTAssertEqual(q.outcome, .allowed)
         XCTAssertEqual(q.process, "curl")
         XCTAssertEqual(q.limit, 500)
         let country = await invoke(["log-traffic", "--geo", "--group-by", "country", "--json"], service: s, now: now)
