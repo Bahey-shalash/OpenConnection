@@ -1,5 +1,6 @@
-import Foundation
 import CryptoKit
+import FileSystemPort
+import Foundation
 
 /// A counter kept outside the encrypted store files, used to notice that the store was replaced by an older copy.
 ///
@@ -40,18 +41,22 @@ public struct FileGenerationCounter: GenerationCounterStore, @unchecked Sendable
     public let url: URL
     private let macKey: SymmetricKey
     private let durable: Bool
+    private let fileSystem: any FileSystem
 
-    public init(url: URL, key: SymmetricKey, durable: Bool = true) {
+    public init(url: URL, key: SymmetricKey, durable: Bool = true, fileSystem: any FileSystem = LiveFileSystem()) {
         self.url = url
         self.durable = durable
+        self.fileSystem = fileSystem
         macKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: key, info: Data("openconnection.traffic.generation".utf8), outputByteCount: 32)
     }
 
     private func mac(_ body: [UInt8]) -> [UInt8] { Array(HMAC<SHA256>.authenticationCode(for: body, using: macKey)) }
 
     public func load() throws -> UInt64? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let d = [UInt8](try Data(contentsOf: url))
+        let stored: Data?
+        do { stored = try fileSystem.readIfPresent(url) } catch { throw TrafficStatsError.io("read counter") }
+        guard let stored else { return nil }
+        let d = [UInt8](stored)
         guard d.count == 48, Array(d[0..<8]) == Self.magic else { throw TrafficStatsError.corrupt("generation counter") }
         let expected = mac(Array(d[0..<16]))
         // Constant-time comparison of the tag.
@@ -67,21 +72,9 @@ public struct FileGenerationCounter: GenerationCounterStore, @unchecked Sendable
         var body = Self.magic
         for i in 0..<8 { body.append(UInt8((generation >> UInt64(8 * i)) & 0xff)) }
         let out = Data(body + mac(body))
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + ".tmp")
-        try? FileManager.default.removeItem(at: tmp)
-        guard FileManager.default.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-            throw TrafficStatsError.io("create counter")
-        }
-        let fh = try FileHandle(forWritingTo: tmp)
-        do {
-            try fh.write(contentsOf: out)
-            if durable { try fh.synchronize() }
-            try fh.close()
-        } catch {
-            try? fh.close()
-            throw TrafficStatsError.io("write counter")
-        }
-        guard rename(tmp.path, url.path) == 0 else { throw TrafficStatsError.io("rename counter") }
+        // The one atomic replace, synced with its directory: after a crash the rename of the counter cannot be lost while the journal
+        // it vouches for is durable (SRP-MON-06).
+        do { try fileSystem.replace(url, with: out, mode: 0o600, durable: durable) } catch { throw TrafficStatsError.io("write counter") }
     }
 }
 

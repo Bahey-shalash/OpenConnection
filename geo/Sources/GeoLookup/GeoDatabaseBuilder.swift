@@ -1,6 +1,6 @@
-import Foundation
 import CryptoKit
-import Darwin
+import FileSystemPort
+import Foundation
 
 /// Streaming range encoder for one address family. Keys are the 32-bit address (IPv4) or the high 64 bits (IPv6).
 struct GeoRangeEncoder<Key: FixedWidthInteger & UnsignedInteger> {
@@ -294,16 +294,13 @@ public final class GeoDatabaseBuilder {
         return (Data(out), meta)
     }
 
-    /// Finishes the encoders and writes the complete file to `url` (temporary file in the same folder, then a rename), hashing as it goes.
-    /// The result is the same file `finish()` returns, but the 50 MB file is never assembled in memory, neither as one array nor as a
-    /// `Data` copy of it: the monthly update runs inside the daemon, and those two copies were about 100 MB of its peak.
-    public func finish(writingTo url: URL) throws -> GeoMetadata {
+    /// Finishes the encoders and writes the complete file to `url` through `FileSystem.replace` (a temporary file in the same folder, synced,
+    /// then renamed), hashing as it goes. The result is the same file `finish()` returns, but the 50 MB file is never assembled in memory,
+    /// neither as one array nor as a `Data` copy of it: the monthly update runs inside the daemon, and those two copies were about 100 MB of
+    /// its peak. The file has mode 0644 (the updater tightens it to 0600 when it installs it).
+    public func finish(writingTo url: URL, fileSystem: any FileSystem = LiveFileSystem()) throws -> GeoMetadata {
         let (header, sections, meta) = try layout()
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-        guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else { throw GeoError.downloadFailed("output file could not be created") }
-        do {
-            let handle = try FileHandle(forWritingTo: temporary)
-            defer { try? handle.close() }
+        try fileSystem.replace(url, mode: 0o644, durable: true) { sink in
             var hasher = SHA256()
             func put(_ bytes: [UInt8]) throws {
                 try bytes.withUnsafeBytes { raw in
@@ -311,22 +308,14 @@ public final class GeoDatabaseBuilder {
                     while offset < raw.count {
                         let piece = UnsafeRawBufferPointer(rebasing: raw[offset..<Swift.min(raw.count, offset + (1 << 22))])
                         hasher.update(bufferPointer: piece)
-                        try handle.write(
-                            contentsOf: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: piece.baseAddress!), count: piece.count, deallocator: .none))
+                        try sink.write(piece)
                         offset += piece.count
                     }
                 }
             }
             try put(header)
             for section in sections { try put(section) }
-            try handle.write(contentsOf: Data(hasher.finalize()))
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
-        guard rename(temporary.path, url.path) == 0 else {
-            try? FileManager.default.removeItem(at: temporary)
-            throw GeoError.downloadFailed("output file could not be moved into place")
+            try sink.write(Data(hasher.finalize()))
         }
         return meta
     }

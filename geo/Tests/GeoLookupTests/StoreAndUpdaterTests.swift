@@ -1,11 +1,17 @@
+import Clocks
+import PortsTestSupport
 import XCTest
+
 @testable import GeoLookup
 
 private final class FakeDownloader: GeoDownloading, @unchecked Sendable {
     enum Behaviour { case serve(Data), missing, fail, hang }
     private let lock = NSLock()
+    private let clock: ManualClock
     private var behaviours: [String: Behaviour] = [:]
     private(set) var requested: [URL] = []
+    /// `hang` waits on `clock` (an hour of it), so a test releases the download by advancing the clock.
+    init(clock: ManualClock) { self.clock = clock }
     func set(_ month: String, _ behaviour: Behaviour) {
         lock.lock()
         behaviours[month] = behaviour
@@ -20,7 +26,7 @@ private final class FakeDownloader: GeoDownloading, @unchecked Sendable {
         case .serve(let data): try data.write(to: destination)
         case .missing, nil: throw GeoError.notFound
         case .fail: throw GeoError.downloadFailed("network")
-        case .hang: try await Task.sleep(nanoseconds: 2_000_000_000)
+        case .hang: try await clock.sleep(for: 3600)
         }
     }
 }
@@ -33,17 +39,13 @@ final class StoreAndUpdaterTests: GeoTestCase {
         return p
     }
     private func date(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
-    private final class Clock: @unchecked Sendable {
-        var now: Date
-        init(_ now: Date) { self.now = now }
-    }
 
     private func csv(city: String) -> String { Fixture.small.replacingOccurrences(of: "Mountain View", with: city) }
-    private func setup(now: String = "2026-10-15T12:00:00Z") throws -> (GeoDatabaseStore, FakeDownloader, Clock, GeoDatabaseUpdater) {
+    private func setup(now: String = "2026-10-15T12:00:00Z") throws -> (GeoDatabaseStore, FakeDownloader, ManualClock, GeoDatabaseUpdater) {
         let store = try GeoDatabaseStore(directory: try Fixture.temporaryDirectory().appendingPathComponent("geo"))
-        let downloader = FakeDownloader()
-        let clock = Clock(date(now))
-        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: { clock.now }, policy: policy())
+        let clock = ManualClock(now: date(now))
+        let downloader = FakeDownloader(clock: clock)
+        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: clock, policy: policy())
         return (store, downloader, clock, updater)
     }
 
@@ -85,7 +87,7 @@ final class StoreAndUpdaterTests: GeoTestCase {
         let isDueNow = await updater.isDue()
         XCTAssertFalse(isDueNow)
         XCTAssertEqual(downloader.requested.count, 1)
-        clock.now = date("2026-11-02T08:00:00Z")
+        clock.setWallClock(to: date("2026-11-02T08:00:00Z"))
         let isDueLater = await updater.isDue()
         XCTAssertTrue(isDueLater)
         downloader.set("2026-11", .serve(try Fixture.gzip(csv(city: "Beta"))))
@@ -106,7 +108,7 @@ final class StoreAndUpdaterTests: GeoTestCase {
         try FileManager.default.removeItem(at: store.stateURL)
         try FileManager.default.createDirectory(at: store.stateURL, withIntermediateDirectories: false)
         try Data("x".utf8).write(to: store.stateURL.appendingPathComponent("blocker"))
-        clock.now = date("2026-11-02T08:00:00Z")
+        clock.setWallClock(to: date("2026-11-02T08:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip(csv(city: "Beta"))))
         guard case .installed(let month, _, _) = await updater.check() else { return XCTFail("the new database is in place, so this is an install") }
         XCTAssertEqual(month, "2026-11")
@@ -120,7 +122,7 @@ final class StoreAndUpdaterTests: GeoTestCase {
         XCTAssertEqual(downloader.requested.count, requests)
         // Once the state file can be written again, the record reaches the disk with the next update.
         try FileManager.default.removeItem(at: store.stateURL)
-        try store.updateState { $0.lastAttemptAt = clock.now }
+        try store.updateState { $0.lastAttemptAt = clock.now() }
         XCTAssertEqual(store.state().installed?.datasetMonth, "2026-11")
         let onDisk = try Data(contentsOf: store.stateURL)
         XCTAssertTrue(String(decoding: onDisk, as: UTF8.self).contains("2026-11"))
@@ -130,7 +132,7 @@ final class StoreAndUpdaterTests: GeoTestCase {
         let (store, downloader, clock, updater) = try setup()
         downloader.set("2026-10", .serve(try Fixture.gzip(csv(city: "Alpha"))))
         _ = await updater.check()
-        clock.now = date("2026-11-03T00:00:00Z")
+        clock.setWallClock(to: date("2026-11-03T00:00:00Z"))
         downloader.set("2026-11", .fail)
         guard case .failed(let message) = await updater.check() else { return XCTFail() }
         XCTAssertTrue(message.contains("download failed"))
@@ -138,11 +140,11 @@ final class StoreAndUpdaterTests: GeoTestCase {
         XCTAssertNotNil(store.state().lastFailure)
         // inside the retry window nothing is requested
         let before = downloader.requested.count
-        clock.now = date("2026-11-03T01:00:00Z")
+        clock.setWallClock(to: date("2026-11-03T01:00:00Z"))
         guard case .notDue = await updater.check() else { return XCTFail() }
         XCTAssertEqual(downloader.requested.count, before)
         // after the window, and recovering
-        clock.now = date("2026-11-03T07:00:00Z")
+        clock.setWallClock(to: date("2026-11-03T07:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip(csv(city: "Beta"))))
         guard case .installed = await updater.check() else { return XCTFail() }
         XCTAssertNil(store.state().lastFailure)
@@ -164,7 +166,7 @@ final class StoreAndUpdaterTests: GeoTestCase {
         guard case .installed(let month, _, _) = await updater.check() else { return XCTFail() }
         XCTAssertEqual(month, "2026-10")
         XCTAssertEqual(downloader.requested.map { $0.lastPathComponent }, ["dbip-city-lite-2026-11.csv.gz", "dbip-city-lite-2026-10.csv.gz"])
-        clock.now = date("2026-11-01T06:00:00Z")
+        clock.setWallClock(to: date("2026-11-01T06:00:00Z"))
         XCTAssertEqual(store.state().installed?.datasetMonth, "2026-10")
         let outcome = await updater.check()
         // not published: the previous month is already installed, so only a note is recorded
@@ -181,9 +183,9 @@ final class StoreAndUpdaterTests: GeoTestCase {
         let first = await updater.check()
         XCTAssertEqual(first, .notPublished)
         XCTAssertNil(store.state().installed)
-        clock.now = date("2026-11-01T20:00:00Z")
+        clock.setWallClock(to: date("2026-11-01T20:00:00Z"))
         guard case .notDue = await updater.check() else { return XCTFail() }
-        clock.now = date("2026-11-02T01:00:00Z")
+        clock.setWallClock(to: date("2026-11-02T01:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip(csv(city: "Delta"))))
         guard case .installed = await updater.check() else { return XCTFail() }
     }
@@ -194,17 +196,17 @@ final class StoreAndUpdaterTests: GeoTestCase {
         _ = await updater.check()
         let before = store.state().installed
         // garbage that is not gzip
-        clock.now = date("2026-11-02T00:00:00Z")
+        clock.setWallClock(to: date("2026-11-02T00:00:00Z"))
         downloader.set("2026-11", .serve(Data("<html>an error page</html>".utf8)))
         guard case .failed(let m1) = await updater.check() else { return XCTFail() }
         XCTAssertTrue(m1.contains("refused"), m1)
         // valid but far too small
-        clock.now = date("2026-11-02T07:00:00Z")
+        clock.setWallClock(to: date("2026-11-02T07:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip("1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n::,ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,EU,DE,,,1,2\n")))
         guard case .failed(let m2) = await updater.check() else { return XCTFail() }
         XCTAssertTrue(m2.contains("notPlausible"), m2)
         // unsorted rows
-        clock.now = date("2026-11-02T14:00:00Z")
+        clock.setWallClock(to: date("2026-11-02T14:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip("2.0.0.0,2.0.0.255,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n")))
         guard case .failed = await updater.check() else { return XCTFail() }
         XCTAssertEqual(store.state().installed, before)
@@ -214,27 +216,28 @@ final class StoreAndUpdaterTests: GeoTestCase {
 
     func testShrinkAgainstInstalledIsRefused() async throws {
         let store = try GeoDatabaseStore(directory: try Fixture.temporaryDirectory().appendingPathComponent("geo"))
-        let downloader = FakeDownloader()
-        let clock = Clock(date("2026-10-15T12:00:00Z"))
+        let clock = ManualClock(now: date("2026-10-15T12:00:00Z"))
+        let downloader = FakeDownloader(clock: clock)
         var strict = policy()
         strict.minimumFractionOfInstalled = 0.9
-        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: { clock.now }, policy: strict)
+        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: clock, policy: strict)
         downloader.set("2026-10", .serve(try Fixture.gzip(Fixture.synthetic(count: 40))))
         let outcome = await updater.check()
         if case .installed = outcome {} else { XCTFail("\(outcome)") }
-        clock.now = date("2026-11-05T00:00:00Z")
+        clock.setWallClock(to: date("2026-11-05T00:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip(Fixture.synthetic(count: 10))))
         guard case .failed(let message) = await updater.check() else { return XCTFail() }
         XCTAssertTrue(message.contains("notPlausible"), message)
     }
 
     func testConcurrentChecksDoNotOverlap() async throws {
-        let (_, downloader, _, updater) = try setup()
+        let (_, downloader, clock, updater) = try setup()
         downloader.set("2026-10", .hang)
         async let first = updater.check()
-        try await Task.sleep(nanoseconds: 300_000_000)
+        await clock.waitForSleepers()  // the first check is inside its download
         let second = await updater.check(force: true)
         XCTAssertEqual(second, .failed("an update is already running"))
+        clock.advance(by: 3600)
         _ = await first
     }
 

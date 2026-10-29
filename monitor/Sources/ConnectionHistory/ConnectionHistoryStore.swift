@@ -1,5 +1,7 @@
-import Foundation
+import Clocks
 import CryptoKit
+import FileSystemPort
+import Foundation
 
 struct TimelineState: Codable, Equatable, Sendable {
     var counters: [String: TrafficCounter] = [:]
@@ -61,6 +63,7 @@ struct HistoryState: Codable, Sendable {
 
 /// The host must authenticate event provenance and viewer UIDs. This actor is not an IPC authenticator.
 /// All events refer to globally unique flow IDs; ID reuse is unsupported even after retention retires a flow.
+/// Operations take the time as `now:`; when a caller leaves it out the store reads its own clock.
 public actor ConnectionHistoryStore {
     var state: HistoryState
     /// What the last `saveEncrypted` wrote; see there.
@@ -68,17 +71,26 @@ public actor ConnectionHistoryStore {
     /// How far (seconds) the newest `now` handed to an operation lay behind the stored watermark: a wall clock that was stepped back.
     /// Not persisted; 0 until it happens. Maintenance runs on the watermark meanwhile, so recording does not stop.
     public private(set) var clockSkew: TimeInterval = 0
-    public init(limits: HistoryLimits = HistoryLimits()) throws {
+    /// The time for an operation that is not given one, and the files `saveEncrypted` writes. Both default to the live ones; the daemon
+    /// passes its own.
+    let clock: any WallClock
+    let fileSystem: any FileSystem
+    public init(limits: HistoryLimits = HistoryLimits(), clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()) throws {
         try Self.validate(limits)
         let key = SymmetricKey(size: .bits256)
         state = HistoryState(limits: limits, salt: key.withUnsafeBytes { Data($0) }, watermark: Date(timeIntervalSince1970: 0))
+        self.clock = clock
+        self.fileSystem = fileSystem
     }
-    init(restoring state: HistoryState) throws {
+    init(restoring state: HistoryState, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()) throws {
         try Self.validateState(state)
         self.state = state
+        self.clock = clock
+        self.fileSystem = fileSystem
     }
 
-    public func open(_ descriptor: ConnectionDescriptor, now: Date = Date()) throws {
+    public func open(_ descriptor: ConnectionDescriptor, now: Date? = nil) throws {
+        let now = now ?? clock.now()
         try Self.validate(descriptor)
         var next = state
         try maintain(&next, at: now)
@@ -109,7 +121,8 @@ public actor ConnectionHistoryStore {
         try commit(next)
     }
 
-    public func observe(flowID: String, userID: UInt32, _ observation: TrafficObservation, now: Date = Date()) throws {
+    public func observe(flowID: String, userID: UInt32, _ observation: TrafficObservation, now: Date? = nil) throws {
+        let now = now ?? clock.now()
         try Self.validateDate(observation.observedAt)
         var next = state
         try maintain(&next, at: now)
@@ -150,7 +163,8 @@ public actor ConnectionHistoryStore {
 
     /// Irreversibly discards saved ID, process, destination, hostname, historical verdict and per-flow timeline.
     /// Minimal salted correlation and cumulative counters remain so future increments do not double count.
-    public func hide(flowID: String, userID: UInt32, now: Date = Date()) throws {
+    public func hide(flowID: String, userID: UInt32, now: Date? = nil) throws {
+        let now = now ?? clock.now()
         var next = state
         try maintain(&next, at: now)
         let key = Self.visibleKey(flowID, userID)
@@ -173,7 +187,8 @@ public actor ConnectionHistoryStore {
     }
 
     /// Self-only visibility. The platform must derive viewerUID from authenticated connection metadata.
-    public func snapshot(viewerUID: UInt32, now: Date = Date()) throws -> UserHistorySnapshot {
+    public func snapshot(viewerUID: UInt32, now: Date? = nil) throws -> UserHistorySnapshot {
+        let now = now ?? clock.now()
         var next = state
         try maintain(&next, at: now)
         state = next

@@ -5,9 +5,20 @@ import PackageDescription
 let package = Package(
     name: "OpenConnectionGeo", platforms: [.macOS(.v15)],
     products: [.library(name: "GeoLookup", targets: ["GeoLookup"]), .executable(name: "geo-build", targets: ["geo-build"])],
+    dependencies: [.package(path: "../ports")],
     targets: [
-        .target(name: "GeoLookup", linkerSettings: [.linkedLibrary("compression")]),
-        .executableTarget(name: "geo-build", dependencies: ["GeoLookup"]),
-        .testTarget(name: "GeoLookupTests", dependencies: ["GeoLookup"])
+        .target(
+            name: "GeoLookup",
+            dependencies: [.product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")],
+            linkerSettings: [.linkedLibrary("compression")]),
+        .executableTarget(
+            name: "geo-build",
+            dependencies: ["GeoLookup", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")]),
+        .testTarget(
+            name: "GeoLookupTests",
+            dependencies: [
+                "GeoLookup", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
+                .product(name: "PortsTestSupport", package: "ports")
+            ])
     ]
 )

@@ -35,6 +35,7 @@ public struct GeoMetadata: Codable, Equatable, Sendable {
     /// Text the licence requires wherever the data is used.
     public var attribution: String
     public var attributionURL: String
+    /// When the file was built; the epoch when the caller left it unstamped. The updater stamps its clock's time.
     public var builtAt: Date
     public var ipv4Ranges: Int
     public var ipv6Ranges: Int
@@ -43,7 +44,7 @@ public struct GeoMetadata: Codable, Equatable, Sendable {
         databaseName: String = GeoSource.databaseName, sourceURL: String, sourceFileName: String, sourceSHA256: String, datasetMonth: String,
         licence: String = GeoSource.licence, licenceURL: String = GeoSource.licenceURL, attribution: String = GeoSource.attribution,
         attributionURL: String = GeoSource.attributionURL,
-        builtAt: Date = Date(), ipv4Ranges: Int = 0, ipv6Ranges: Int = 0, places: Int = 0
+        builtAt: Date = Date(timeIntervalSince1970: 0), ipv4Ranges: Int = 0, ipv6Ranges: Int = 0, places: Int = 0
     ) {
         self.databaseName = databaseName
         self.sourceURL = sourceURL

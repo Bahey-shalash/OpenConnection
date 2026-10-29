@@ -1,5 +1,6 @@
+import Clocks
+import FileSystemPort
 import Foundation
-import Darwin
 
 /// What was installed and where it came from. The hashes are the record the update procedure promises.
 public struct GeoInstallRecord: Codable, Equatable, Sendable {
@@ -25,11 +26,30 @@ public struct GeoState: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// What the updater needs of a store (DIP-GEO-01): the install record, a place to build the next database and the commit that makes it
+/// the current one. The updater owns this protocol; `GeoDatabaseStore` is the real adapter and a test supplies one that fails.
+public protocol GeoStoring: Sendable {
+    func state() -> GeoState
+    func updateState(_ change: (inout GeoState) -> Void) throws
+    /// A fresh path on the volume the database will live on, so installing it is a rename.
+    func stagingURL() -> URL
+    /// Atomically makes `staged` the current database and keeps the one it replaces as the previous one. `staged` must already be validated.
+    func install(staged: URL, record: GeoInstallRecord) throws
+    /// Removes a file the updater made at a staging path (best effort).
+    func discard(_ staged: URL)
+}
+
 /// Directory-owned database files: `geoip.ocgeo` (current), `geoip.ocgeo.previous` (last good) and `geo-state.json`. Installing a new
-/// file is an atomic swap, so a reader sees the old or the new database and a crash never leaves neither.
-public final class GeoDatabaseStore: @unchecked Sendable {
+/// file is an atomic swap, so a reader sees the old or the new database and a crash never leaves neither. Where the volume cannot swap,
+/// the install is a copy of the current file to the previous name followed by one rename (see `install`).
+///
+/// Every write, rename, swap, copy, listing and removal goes through the injected `FileSystem`. Reading the database itself (a mapped
+/// 50 MB file, hashed in a stream) stays in `GeoDatabase`, which maps the file in place instead of copying it to the heap.
+public final class GeoDatabaseStore: GeoStoring, @unchecked Sendable {
     public let directory: URL
     public let seed: URL?
+    private let clock: any WallClock
+    private let fileSystem: any FileSystem
     private let lock = NSLock()
     /// The state of an install whose record could not be written (BUG-GEO-02): the new database is already in place, so this is what
     /// `state()` reports until a write succeeds. Not persisted; after a restart `openCurrent` vouches for the file by its own hash.
@@ -38,11 +58,26 @@ public final class GeoDatabaseStore: @unchecked Sendable {
     public var previousURL: URL { directory.appendingPathComponent("geoip.ocgeo.previous") }
     public var stateURL: URL { directory.appendingPathComponent("geo-state.json") }
 
-    /// - Parameter seed: a database shipped with the product, copied in (after validation) when the directory has none.
-    public init(directory: URL, seed: URL? = nil) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    /// - Parameters:
+    ///   - seed: a database shipped with the product, copied in (after validation) when the directory has none.
+    ///   - clock: stamps the install record of a seed copy.
+    public init(directory: URL, seed: URL? = nil, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()) throws {
+        try fileSystem.createDirectory(directory, mode: 0o700)
         self.directory = directory
         self.seed = seed
+        self.clock = clock
+        self.fileSystem = fileSystem
+        removeLeftovers()
+    }
+
+    /// An update that was stopped half way leaves its download and its half-built database behind as hidden `.tmp` files, and a crash
+    /// can leave the temporary file of a replace. The directory is the store's own, so every such file is removed when the store opens
+    /// (a store is opened once per process, before any update runs). A directory that cannot be listed is left as it is.
+    private func removeLeftovers() {
+        guard let entries = try? fileSystem.list(directory) else { return }
+        for entry in entries where entry.lastPathComponent.hasPrefix(".") && entry.lastPathComponent.hasSuffix(".tmp") {
+            try? fileSystem.remove(entry)
+        }
     }
 
     public func state() -> GeoState {
@@ -52,7 +87,7 @@ public final class GeoDatabaseStore: @unchecked Sendable {
     }
     private func readState() -> GeoState {
         if let unsavedState { return unsavedState }
-        guard let data = try? Data(contentsOf: stateURL), data.count <= 65_536 else { return GeoState() }
+        guard let data = try? fileSystem.readIfPresent(stateURL), data.count <= 65_536 else { return GeoState() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return (try? decoder.decode(GeoState.self, from: data)) ?? GeoState()
@@ -65,18 +100,18 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         try writeState(value)
         unsavedState = nil
     }
-    private func writeState(_ value: GeoState) throws {
+    private static func encode(_ value: GeoState) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let temporary = directory.appendingPathComponent(".geo-state.\(UUID().uuidString).tmp")
+        return try encoder.encode(value)
+    }
+    private func writeState(_ value: GeoState) throws {
+        let data = try Self.encode(value)
         do {
-            try encoder.encode(value).write(to: temporary)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
-            guard rename(temporary.path, stateURL.path) == 0 else { throw GeoError.downloadFailed("state file could not be replaced") }
+            try fileSystem.replace(stateURL, with: data, mode: 0o600, durable: true)
         } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
+            throw GeoError.downloadFailed("state file could not be replaced")
         }
     }
 
@@ -90,21 +125,19 @@ public final class GeoDatabaseStore: @unchecked Sendable {
         guard let seed, let database = try? GeoDatabase(contentsOf: seed) else { return nil }
         // Best effort: keep a private copy so updates swap against it. The seed itself serves lookups either way.
         let staged = stagingURL()
-        if (try? FileManager.default.copyItem(at: seed, to: staged)) != nil, rename(staged.path, currentURL.path) == 0 {
-            var state = readState()
-            state.installed = GeoInstallRecord(
-                datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
-                fileSHA256: database.contentSHA256, installedAt: Date(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-            if let data = try? { () throws -> Data in
-                let e = JSONEncoder()
-                e.dateEncodingStrategy = .iso8601
-                return try e.encode(state)
-            }() {
-                try? data.write(to: stateURL)
-            }
-        } else {
-            try? FileManager.default.removeItem(at: staged)
+        do {
+            try fileSystem.copy(seed, to: staged)
+            try fileSystem.setMode(staged, mode: 0o600)
+            try fileSystem.move(staged, to: currentURL)
+        } catch {
+            try? fileSystem.remove(staged)
+            return database
         }
+        var state = readState()
+        state.installed = GeoInstallRecord(
+            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
+            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
+        if let data = try? Self.encode(state) { try? fileSystem.replace(stateURL, with: data, mode: 0o600, durable: true) }
         return database
     }
 
@@ -119,20 +152,32 @@ public final class GeoDatabaseStore: @unchecked Sendable {
     /// A fresh path inside the directory (same volume, so the swap is a rename).
     public func stagingURL() -> URL { directory.appendingPathComponent(".incoming-\(UUID().uuidString).tmp") }
 
+    public func discard(_ staged: URL) { try? fileSystem.remove(staged) }
+
     /// Atomically makes `staged` the current database and keeps the one it replaces as the previous one. `staged` must already be validated.
+    ///
+    /// Where the volume has no atomic exchange (`swap` throws `unsupported`), the current database is first copied to a temporary name
+    /// and renamed over the previous one (the current file is never touched, so it is never missing), and then `staged` is renamed over
+    /// the current one. A failure at any step leaves the current database in place and usable: at worst the previous one is a copy of it.
     public func install(staged: URL, record: GeoInstallRecord) throws {
         lock.lock()
         defer { lock.unlock() }
-        let fileManager = FileManager.default
-        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
+        do { try fileSystem.setMode(staged, mode: 0o600) } catch { throw GeoError.downloadFailed("database could not be prepared") }
         var previousRecord: GeoInstallRecord?
-        if fileManager.fileExists(atPath: currentURL.path) {
-            // RENAME_SWAP (2): current and staged trade places in one step; the old database then sits at the staging path.
-            guard renamex_np(staged.path, currentURL.path, 2) == 0 else { throw GeoError.downloadFailed("database could not be swapped in") }
-            previousRecord = readState().installed
-            if rename(staged.path, previousURL.path) != 0 { try? fileManager.removeItem(at: staged) }
+        if fileSystem.exists(currentURL) {
+            do {
+                // The two trade places in one step; the old database then sits at the staging path.
+                try fileSystem.swap(staged, currentURL)
+                previousRecord = readState().installed
+                do { try fileSystem.move(staged, to: previousURL) } catch { try? fileSystem.remove(staged) }
+            } catch FileSystemError.unsupported {
+                try installWithoutSwap(staged: staged)
+                previousRecord = readState().installed
+            } catch {
+                throw GeoError.downloadFailed("database could not be swapped in")
+            }
         } else {
-            guard rename(staged.path, currentURL.path) == 0 else { throw GeoError.downloadFailed("database could not be installed") }
+            do { try fileSystem.move(staged, to: currentURL) } catch { throw GeoError.downloadFailed("database could not be installed") }
         }
         var state = readState()
         state.previous = previousRecord ?? state.previous
@@ -148,6 +193,18 @@ public final class GeoDatabaseStore: @unchecked Sendable {
             unsavedState = nil
         } catch {
             unsavedState = state
+        }
+    }
+
+    private func installWithoutSwap(staged: URL) throws {
+        let keep = directory.appendingPathComponent(".previous-\(UUID().uuidString).tmp")
+        do {
+            try fileSystem.copy(currentURL, to: keep)
+            try fileSystem.move(keep, to: previousURL)
+            try fileSystem.move(staged, to: currentURL)
+        } catch {
+            try? fileSystem.remove(keep)
+            throw GeoError.downloadFailed("database could not be installed")
         }
     }
 }

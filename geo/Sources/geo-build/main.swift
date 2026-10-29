@@ -1,3 +1,5 @@
+import Clocks
+import FileSystemPort
 import Foundation
 import GeoLookup
 
@@ -31,11 +33,13 @@ while let option = arguments.popFirst() {
 guard let input, let month, let output else { fail("--input, --month and --output are required") }
 guard let url = sourceURL ?? GeoSource.downloadURL(month: month)?.absoluteString else { fail("invalid month") }
 do {
-    let started = Date()
-    let metadata = try GeoArchive.buildDatabase(fromGzipCSV: URL(fileURLWithPath: input), sourceURL: url, datasetMonth: month, to: URL(fileURLWithPath: output))
+    let clock = SystemClock()
+    let started = clock.now()
+    let metadata = try GeoArchive.buildDatabase(
+        fromGzipCSV: URL(fileURLWithPath: input), sourceURL: url, datasetMonth: month, builtAt: started, to: URL(fileURLWithPath: output))
     let database = try GeoDatabase(contentsOf: URL(fileURLWithPath: output))
     let report = try database.validateDeeply()
-    let size = (try FileManager.default.attributesOfItem(atPath: output)[.size] as? NSNumber)?.intValue ?? 0
+    let size = try LiveFileSystem().attributes(URL(fileURLWithPath: output)).size
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -43,6 +47,6 @@ do {
     print("output bytes: \(size)  output sha256 (content): \(database.contentSHA256)")
     print(
         "validated: \(report.ipv4Ranges) IPv4 ranges, \(report.ipv6Ranges) IPv6 ranges, \(report.places) places (\(report.locatedPlaces) located) "
-            + "in \(String(format: "%.1f", Date().timeIntervalSince(started))) s"
+            + "in \(String(format: "%.1f", clock.now().timeIntervalSince(started))) s"
     )
 } catch { fail("failed: \(error)") }

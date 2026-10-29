@@ -1,5 +1,7 @@
-import Foundation
+import Clocks
 import CryptoKit
+import FileSystemPort
+import Foundation
 
 struct SaveMark: Equatable {
     var revision: UInt64
@@ -105,7 +107,9 @@ extension ConnectionHistoryStore {
         return out
     }
 
-    public static func restore(encryptedArchive data: Data, using key: SymmetricKey) throws -> ConnectionHistoryStore {
+    public static func restore(
+        encryptedArchive data: Data, using key: SymmetricKey, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()
+    ) throws -> ConnectionHistoryStore {
         guard key.bitCount == 256, data.count <= 128 * 1024 * 1024 else { throw HistoryError.archiveInvalid }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
@@ -116,43 +120,29 @@ extension ConnectionHistoryStore {
         let plaintext = try AES.GCM.open(box, using: key, authenticating: envelope.authenticated)
         let state = try decoder.decode(HistoryState.self, from: plaintext)
         guard state.revision == envelope.revision else { throw HistoryError.archiveInvalid }
-        return try ConnectionHistoryStore(restoring: state)
+        return try ConnectionHistoryStore(restoring: state, clock: clock, fileSystem: fileSystem)
     }
 
-    /// Atomic ciphertext replacement; host-owned directory must already exist. Sole-writer required.
+    /// Atomic ciphertext replacement (`FileSystem.replace`: a private temporary file, synced, then renamed over `url`); host-owned directory
+    /// must already exist. Sole-writer required.
     /// No plaintext history is written. This is not secure erasure of older archives/backups.
     /// A state that has not changed since the last save to the same file with the same key (no operation ran, so neither the revision nor the
     /// watermark moved) is not encoded and written again: the host saves on a timer, and an idle machine would otherwise rebuild and rewrite
     /// the same archive all day.
+    /// The file is created with mode 0600 from the first instant, so no file with the data is ever wider than that, not even for an instant.
     public func saveEncrypted(to url: URL, using key: SymmetricKey) throws {
-        try saveEncrypted(to: url, using: key, beforeRename: { _ in })
-    }
-
-    /// `beforeRename` sees the finished temporary file just before it replaces `url` (tests assert its mode there).
-    /// The temporary file is created with mode 0600, so no file with the data is ever wider than that, not even for an instant.
-    func saveEncrypted(to url: URL, using key: SymmetricKey, beforeRename: @Sendable (URL) throws -> Void) throws {
         let mark = SaveMark(revision: state.revision, watermark: state.watermark, path: url.path, key: SHA256.hash(data: key.withUnsafeBytes { Data($0) }))
-        if mark == lastSave, FileManager.default.fileExists(atPath: url.path) { return }
+        if mark == lastSave, fileSystem.exists(url) { return }
         let data = try encryptedArchive(using: key)
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-        // O_EXCL: a fresh file of ours (never a planted one or a link), mode 0600 from the first instant (the umask can only narrow it).
-        let descriptor = Darwin.open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-        guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission) }
-        close(descriptor)
-        do {
-            // The existing file is rewritten in place (no replacement), so it keeps mode 0600.
-            try data.write(to: temporary, options: [.completeFileProtectionUnlessOpen])
-            try beforeRename(temporary)
-            guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
+        try fileSystem.replace(url, with: data, mode: 0o600, durable: true)
         lastSave = mark
     }
-    public static func loadEncrypted(from url: URL, using key: SymmetricKey) throws -> ConnectionHistoryStore {
-        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard let size = attrs[.size] as? NSNumber, size.intValue >= 0, size.intValue <= 128 * 1024 * 1024 else { throw HistoryError.archiveInvalid }
-        return try restore(encryptedArchive: Data(contentsOf: url), using: key)
+
+    public static func loadEncrypted(
+        from url: URL, using key: SymmetricKey, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()
+    ) throws -> ConnectionHistoryStore {
+        let size = try fileSystem.attributes(url).size
+        guard size >= 0, size <= 128 * 1024 * 1024 else { throw HistoryError.archiveInvalid }
+        return try restore(encryptedArchive: try fileSystem.read(url), using: key, clock: clock, fileSystem: fileSystem)
     }
 }

@@ -43,7 +43,8 @@ final class GzipTests: GeoTestCase {
         let output = dir.appendingPathComponent("a.ocgeo")
         try Fixture.gzip(Fixture.small).write(to: archive)
         let meta = try GeoArchive.buildDatabase(
-            fromGzipCSV: archive, sourceURL: "https://download.db-ip.com/free/dbip-city-lite-2026-10.csv.gz", datasetMonth: "2026-10", to: output)
+            fromGzipCSV: archive, sourceURL: "https://download.db-ip.com/free/dbip-city-lite-2026-10.csv.gz", datasetMonth: "2026-10",
+            builtAt: Date(timeIntervalSince1970: 1_790_000_000), to: output)
         XCTAssertEqual(meta.sourceSHA256, try GeoArchive.sha256(of: archive))
         XCTAssertEqual(try GeoDatabase(contentsOf: output).lookup("8.8.8.8")?.countryCode, "US")
     }

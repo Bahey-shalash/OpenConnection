@@ -1,6 +1,7 @@
-import Foundation
 import Compression
 import CryptoKit
+import FileSystemPort
+import Foundation
 
 /// Incremental gzip (RFC 1952) reader on top of the system's raw-deflate decoder. Memory use is bounded by the chunk size, not by
 /// the file: the DB-IP city archive is 82 MB compressed and 690 MB as text. The CRC-32 and size in the trailer are checked.
@@ -144,9 +145,10 @@ public enum GeoArchive {
     }
 
     /// Builds the compact database from a gzip-compressed DB-IP CSV file. The returned metadata has the archive's SHA-256 filled in.
-    public static func buildDatabase(fromGzipCSV url: URL, sourceURL: String, datasetMonth: String, builtAt: Date = Date(), to output: URL) throws
-        -> GeoMetadata
-    {
+    /// `builtAt` is stamped into the file, so the caller says when (the updater passes its clock's time).
+    public static func buildDatabase(
+        fromGzipCSV url: URL, sourceURL: String, datasetMonth: String, builtAt: Date, to output: URL, fileSystem: any FileSystem = LiveFileSystem()
+    ) throws -> GeoMetadata {
         let hash = try sha256(of: url)
         let metadata = GeoMetadata(
             sourceURL: sourceURL, sourceFileName: GeoSource.fileName(month: datasetMonth), sourceSHA256: hash, datasetMonth: datasetMonth, builtAt: builtAt)
@@ -158,6 +160,6 @@ public enum GeoArchive {
             try chunk.withUnsafeBytes { raw in try decoder.process(raw) { text in try builder.append(text) } }
         }
         try decoder.finish()
-        return try builder.finish(writingTo: output)
+        return try builder.finish(writingTo: output, fileSystem: fileSystem)
     }
 }

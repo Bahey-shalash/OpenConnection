@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// Fetches one file over HTTPS into `destination`. The daemon supplies a URLSession implementation; tests supply fakes.
@@ -32,15 +33,14 @@ public enum GeoUpdateOutcome: Equatable, Sendable {
 /// Monthly update procedure. HTTPS from the DB-IP host only; the archive's SHA-256 is recorded; the new database is built beside the
 /// current one, validated completely, and only then swapped in. Any failure leaves the installed database untouched.
 public actor GeoDatabaseUpdater {
-    private let store: GeoDatabaseStore
+    private let store: any GeoStoring
     private let downloader: any GeoDownloading
-    private let clock: @Sendable () -> Date
+    private let clock: any WallClock
     private let policy: GeoUpdatePolicy
     private var running = false
 
-    public init(
-        store: GeoDatabaseStore, downloader: any GeoDownloading, clock: @escaping @Sendable () -> Date = { Date() }, policy: GeoUpdatePolicy = GeoUpdatePolicy()
-    ) {
+    /// `clock` defaults to the live one so the daemon's root can pass its own.
+    public init(store: any GeoStoring, downloader: any GeoDownloading, clock: any WallClock = SystemClock(), policy: GeoUpdatePolicy = GeoUpdatePolicy()) {
         self.store = store
         self.downloader = downloader
         self.clock = clock
@@ -58,7 +58,7 @@ public actor GeoDatabaseUpdater {
 
     /// Whether `check()` would try anything now.
     public func isDue() -> Bool {
-        let now = clock()
+        let now = clock.now()
         let state = store.state()
         if state.installed?.datasetMonth == Self.month(of: now) { return false }
         return retryAt(state: state, now: now) == nil
@@ -77,7 +77,7 @@ public actor GeoDatabaseUpdater {
         guard !running else { return .failed("an update is already running") }
         running = true
         defer { running = false }
-        let now = clock()
+        let now = clock.now()
         let state = store.state()
         let month = Self.month(of: now)
         if !force {
@@ -120,8 +120,8 @@ public actor GeoDatabaseUpdater {
         let archive = store.stagingURL()
         let built = store.stagingURL()
         defer {
-            try? FileManager.default.removeItem(at: archive)
-            try? FileManager.default.removeItem(at: built)
+            store.discard(archive)
+            store.discard(built)
         }
         do {
             try await downloader.download(url, to: archive, maximumBytes: policy.maximumDownloadBytes)
