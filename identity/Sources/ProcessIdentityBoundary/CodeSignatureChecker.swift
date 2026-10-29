@@ -1,6 +1,6 @@
+import Clocks
 import Foundation
 import Security
-import AuditTokenSupport
 
 // Code-signature checker (27 October 2026). Original design on public Security.framework API.
 //
@@ -87,16 +87,6 @@ public enum RequirementOutcome: Equatable, Sendable {
     public var isSatisfied: Bool { self == .satisfied }
 }
 
-/// How much SecStaticCode validation to run on the bundle. Resource validation hashes every file listed in the bundle's
-/// seal, which takes seconds for a large application; the result is cached, but a flow should not wait for the first run.
-public enum StaticCheckDepth: Sendable {
-    /// Code directory, special slots (Info.plist, requirements, resource seal) and executable pages. Individual
-    /// resource files are not hashed. Default.
-    case executableOnly
-    /// Also hashes the resource files (`SecStaticCodeCheckValidity` default).
-    case full
-}
-
 extension DynamicSignatureValidity {
     /// Classification used for dynamic and static validity alike.
     init(securityStatus status: OSStatus) {
@@ -134,32 +124,32 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         var computedAt: Date
     }
 
+    private let inspector: any CodeSigningInspecting
     private let depth: StaticCheckDepth
     private let capacity: Int
     private let timeToLive: TimeInterval
-    private let clock: @Sendable () -> Date
+    private let clock: any WallClock
     private let lock = NSLock()
     private var staticEntries: [String: StaticEntry] = [:]
     private var outcomes: [String: OutcomeEntry] = [:]
     private var order: [String] = []
     private var outcomeOrder: [String] = []
     private var counters = CacheStatistics()
-    private let anchorApple: SecRequirement?
-    private let anchorAppleGeneric: SecRequirement?
 
     /// - Parameters:
+    ///   - inspector: the Security boundary. The default is the live adapter; a test passes `FakeCodeSigning`.
     ///   - timeToLive: an entry older than this is recomputed even when the file looks unchanged (certificate expiry,
     ///     revocation and so on can change an outcome without touching the file).
+    ///   - clock: the cache's time. The default system clock is for the service's `CodeSignatureChecker()`; tests pass a `ManualClock`.
     public init(
-        depth: StaticCheckDepth = .executableOnly, cacheCapacity: Int = 1024, timeToLive: TimeInterval = 300,
-        clock: @escaping @Sendable () -> Date = { Date() }
+        inspector: any CodeSigningInspecting = SecurityCodeSigning.shared, depth: StaticCheckDepth = .executableOnly, cacheCapacity: Int = 1024,
+        timeToLive: TimeInterval = 300, clock: any WallClock = SystemClock()
     ) {
+        self.inspector = inspector
         self.depth = depth
         capacity = max(1, cacheCapacity)
         self.timeToLive = timeToLive
         self.clock = clock
-        anchorApple = Self.requirement("anchor apple")
-        anchorAppleGeneric = Self.requirement("anchor apple generic")
     }
 
     public var cacheStatistics: CacheStatistics {
@@ -182,14 +172,7 @@ public final class CodeSignatureChecker: @unchecked Sendable {
     // MARK: parsing
 
     /// Whether `text` is a well-formed code requirement. Stored text is checked with this before it is used or saved.
-    public static func isWellFormedRequirement(_ text: String) -> Bool { requirement(text) != nil }
-    private static func requirement(_ text: String) -> SecRequirement? {
-        var parsed: SecRequirement?
-        guard !text.isEmpty, text.utf8.count <= 16 * 1024, SecRequirementCreateWithString(text as CFString, SecCSFlags(), &parsed) == errSecSuccess else {
-            return nil
-        }
-        return parsed
-    }
+    public static func isWellFormedRequirement(_ text: String) -> Bool { SecurityCodeSigning.shared.isWellFormedRequirement(text) }
 
     // MARK: running process
 
@@ -198,15 +181,16 @@ public final class CodeSignatureChecker: @unchecked Sendable {
     /// `AuditProcessIdentity.resolveTrustedAuditToken`.
     public func inspect(auditToken: Data) throws -> CodeSignatureReport {
         _ = try AuditProcessIdentity.inspectToken(auditToken)
-        let code = try Self.guest(auditToken)
-        let initial = SecCodeCheckValidity(code, SecCSFlags(), nil)
-        let (info, metadataStatus) = Self.dynamicInformation(code)
-        let final = SecCodeCheckValidity(code, SecCSFlags(), nil)
+        let code = try inspector.runningCode(auditToken: auditToken)
+        let initial = code.validityStatus(requirement: nil)
+        let (info, metadataStatus) = code.signingInformation()
+        let final = code.validityStatus(requirement: nil)
         let status = initial == errSecSuccess ? final : initial
         let validated = initial == errSecSuccess && final == errSecSuccess && metadataStatus == errSecSuccess
-        let path = (info[kSecCodeInfoMainExecutable as String] as? URL)?.path
-        var staticCode: SecStaticCode?
-        let staticStatus = SecCodeCopyStaticCode(code, SecCSFlags(), &staticCode)
+        let path = info.mainExecutable
+        var staticCode: (any StaticCode)?
+        var staticStatus = errSecSuccess
+        do { staticCode = try code.staticCode() } catch { if case .guestLookupFailed(let failed) = error { staticStatus = failed } }
         var limitations = [
             "A snapshot: the process or its file can change after this check.",
             "Signature validity is not developer trust; policy decides trust."
@@ -214,7 +198,7 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         var requirementText: String?
         var disk: StaticCodeFacts?
         var matches: Bool?
-        let cdHash = info[kSecCodeInfoUnique as String] as? Data
+        let cdHash = info.uniqueHash
         if let staticCode, staticStatus == errSecSuccess {
             let entry = staticEntry(path: path, cdHash: cdHash, staticCode: staticCode)
             requirementText = entry.designatedRequirement
@@ -225,7 +209,8 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         }
         if !validated { limitations.append("Dynamic validation failed or metadata was partial; the metadata must not satisfy a signature-based allow rule.") }
         if path == nil { limitations.append("Security did not supply the executable path; no pid-based path lookup was substituted.") }
-        let facts = Self.identityFacts(info, requirement: requirementText, kind: kind(info: info, status: status) { Self.satisfies(code, $0) })
+        let kind = SignatureKind.classify(info: info, status: status) { code.validityStatus(requirement: $0) == errSecSuccess }
+        let facts = Self.identityFacts(info, requirement: requirementText, kind: kind)
         return CodeSignatureReport(
             executablePath: path, running: facts, runningValidity: DynamicSignatureValidity(securityStatus: status), runningValidationStatus: status,
             runningMetadataValidated: validated, onDisk: disk, onDiskMatchesRunning: matches, limitations: limitations)
@@ -234,18 +219,17 @@ public final class CodeSignatureChecker: @unchecked Sendable {
     /// Evaluates `requirement` against the running process behind `auditToken`.
     /// The process must first pass dynamic validation; a modified process satisfies nothing.
     public func evaluate(requirement text: String, auditToken: Data) throws -> RequirementOutcome {
-        guard let parsed = Self.requirement(text) else { return .malformedRequirement(status: errSecCSReqInvalid) }
+        guard inspector.isWellFormedRequirement(text) else { return .malformedRequirement(status: errSecCSReqInvalid) }
         _ = try AuditProcessIdentity.inspectToken(auditToken)
-        let code = try Self.guest(auditToken)
-        let validity = SecCodeCheckValidity(code, SecCSFlags(), nil)
+        let code = try inspector.runningCode(auditToken: auditToken)
+        let validity = code.validityStatus(requirement: nil)
         guard validity == errSecSuccess else { return Self.outcome(validity) }
-        let (info, _) = Self.dynamicInformation(code)
-        let path = (info[kSecCodeInfoMainExecutable as String] as? URL)?.path
-        guard let cdHash = info[kSecCodeInfoUnique as String] as? Data, let path else { return .indeterminate(status: errSecCSInfoPlistFailed) }
+        let (info, _) = code.signingInformation()
+        guard let cdHash = info.uniqueHash, let path = info.mainExecutable else { return .indeterminate(status: errSecCSInfoPlistFailed) }
         let key = Self.key(path: path, cdHash: cdHash) + "\u{0}" + text
         let stamp = Self.stamp(path)
         if let cached = cachedOutcome(key, stamp: stamp) { return cached }
-        let result = Self.outcome(SecCodeCheckValidity(code, SecCSFlags(), parsed))
+        let result = Self.outcome(code.validityStatus(requirement: text))
         store(outcome: result, key: key, stamp: stamp)
         return result
     }
@@ -255,13 +239,15 @@ public final class CodeSignatureChecker: @unchecked Sendable {
     /// to look the code up, validate it or read its status answers false, so an unknown program is never taken for Apple's. A modified
     /// process fails validation and answers false. The path is never consulted. Provenance of the token is the caller's duty.
     public func isAppleProgram(auditToken: Data) -> Bool {
-        guard (try? AuditProcessIdentity.inspectToken(auditToken)) != nil, let code = try? Self.guest(auditToken),
-            SecCodeCheckValidity(code, SecCSFlags(), nil) == errSecSuccess
+        guard (try? AuditProcessIdentity.inspectToken(auditToken)) != nil, let code = try? inspector.runningCode(auditToken: auditToken),
+            code.validityStatus(requirement: nil) == errSecSuccess
         else { return false }
-        if Self.satisfies(code, anchorApple) { return SecCodeCheckValidity(code, SecCSFlags(), nil) == errSecSuccess }
-        let (info, status) = Self.dynamicInformation(code)
-        let flags = (info[kSecCodeInfoStatus as String] as? NSNumber)?.uint32Value ?? 0
-        return status == errSecSuccess && flags & Self.platformBinaryFlag != 0 && SecCodeCheckValidity(code, SecCSFlags(), nil) == errSecSuccess
+        if code.validityStatus(requirement: CodeRequirementText.anchorApple) == errSecSuccess {
+            return code.validityStatus(requirement: nil) == errSecSuccess
+        }
+        let (info, status) = code.signingInformation()
+        let flags = info.dynamicStatus ?? 0
+        return status == errSecSuccess && flags & Self.platformBinaryFlag != 0 && code.validityStatus(requirement: nil) == errSecSuccess
     }
     /// `CS_PLATFORM_BINARY` (kern/cs_blobs.h).
     private static let platformBinaryFlag: UInt32 = 0x0400_0000
@@ -270,28 +256,28 @@ public final class CodeSignatureChecker: @unchecked Sendable {
 
     /// Static check of a bundle or tool on disk, without a process.
     public func inspect(path: String) throws -> StaticCodeFacts {
-        var staticCode: SecStaticCode?
-        let status = SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, SecCSFlags(), &staticCode)
-        guard status == errSecSuccess, let staticCode else { throw IdentityResolutionError.guestLookupFailed(status) }
-        let info = Self.staticInformation(staticCode)
-        let cdHash = info[kSecCodeInfoUnique as String] as? Data
-        let executable = (info[kSecCodeInfoMainExecutable as String] as? URL)?.path ?? path
+        let staticCode = try inspector.staticCode(atPath: path)
+        let info = staticCode.signingInformation()
+        let cdHash = info.uniqueHash
+        let executable = info.mainExecutable ?? path
         return staticEntry(path: executable, cdHash: cdHash, staticCode: staticCode).onDisk ?? disk(staticCode, path: path, depth: depth)
     }
 
     /// Evaluates `requirement` against the code at `path` on disk.
     public func evaluate(requirement text: String, path: String) -> RequirementOutcome {
-        guard let parsed = Self.requirement(text) else { return .malformedRequirement(status: errSecCSReqInvalid) }
-        var staticCode: SecStaticCode?
-        let created = SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, SecCSFlags(), &staticCode)
-        guard created == errSecSuccess, let staticCode else { return .indeterminate(status: created) }
-        let info = Self.staticInformation(staticCode)
-        let executable = (info[kSecCodeInfoMainExecutable as String] as? URL)?.path ?? path
-        guard let cdHash = info[kSecCodeInfoUnique as String] as? Data else { return Self.outcome(SecStaticCodeCheckValidity(staticCode, depth.flags, parsed)) }
+        guard inspector.isWellFormedRequirement(text) else { return .malformedRequirement(status: errSecCSReqInvalid) }
+        let staticCode: any StaticCode
+        do { staticCode = try inspector.staticCode(atPath: path) } catch {
+            if case .guestLookupFailed(let created) = error { return .indeterminate(status: created) }
+            return .indeterminate(status: errSecCSNoSuchCode)
+        }
+        let info = staticCode.signingInformation()
+        let executable = info.mainExecutable ?? path
+        guard let cdHash = info.uniqueHash else { return Self.outcome(staticCode.validityStatus(depth: depth, requirement: text)) }
         let key = Self.key(path: executable, cdHash: cdHash) + "\u{0}static\u{0}" + text
         let stamp = Self.stamp(executable)
         if let cached = cachedOutcome(key, stamp: stamp) { return cached }
-        let result = Self.outcome(SecStaticCodeCheckValidity(staticCode, depth.flags, parsed))
+        let result = Self.outcome(staticCode.validityStatus(depth: depth, requirement: text))
         store(outcome: result, key: key, stamp: stamp)
         return result
     }
@@ -305,9 +291,9 @@ public final class CodeSignatureChecker: @unchecked Sendable {
             size: (attributes[.size] as? NSNumber)?.uint64Value ?? 0, modified: attributes[.modificationDate] as? Date,
             inode: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0)
     }
-    private func fresh(_ computedAt: Date) -> Bool { clock().timeIntervalSince(computedAt) < timeToLive }
+    private func fresh(_ computedAt: Date) -> Bool { clock.now().timeIntervalSince(computedAt) < timeToLive }
 
-    private func staticEntry(path: String?, cdHash: Data?, staticCode: SecStaticCode) -> StaticEntry {
+    private func staticEntry(path: String?, cdHash: Data?, staticCode: any StaticCode) -> StaticEntry {
         guard let path, let cdHash else { return computeStatic(staticCode, path: path, stamp: nil) }
         let key = Self.key(path: path, cdHash: cdHash)
         let stamp = Self.stamp(path)
@@ -328,20 +314,13 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         lock.unlock()
         return entry
     }
-    private func computeStatic(_ staticCode: SecStaticCode, path: String?, stamp: FileStamp?) -> StaticEntry {
-        var requirement: SecRequirement?
-        var text: CFString?
-        var designated: String?
-        if SecCodeCopyDesignatedRequirement(staticCode, SecCSFlags(), &requirement) == errSecSuccess, let requirement,
-            SecRequirementCopyString(requirement, SecCSFlags(), &text) == errSecSuccess
-        {
-            designated = text as String?
-        }
-        var bundle = SecCodeCopyPathString(staticCode) ?? path ?? ""
+    private func computeStatic(_ staticCode: any StaticCode, path: String?, stamp: FileStamp?) -> StaticEntry {
+        let designated = staticCode.designatedRequirement()
+        var bundle = staticCode.path() ?? path ?? ""
         if bundle.isEmpty { bundle = path ?? "" }
         var onDisk = disk(staticCode, path: bundle, depth: depth)
         if onDisk.facts.designatedRequirement == nil { onDisk.facts.designatedRequirement = designated }
-        return StaticEntry(designatedRequirement: designated, onDisk: onDisk, stamp: stamp, computedAt: clock())
+        return StaticEntry(designatedRequirement: designated, onDisk: onDisk, stamp: stamp, computedAt: clock.now())
     }
     private func touch(_ key: String) {
         order.removeAll { $0 == key }
@@ -365,39 +344,14 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         if case .indeterminate = outcome { return }
         lock.lock()
         defer { lock.unlock() }
-        outcomes[key] = OutcomeEntry(outcome: outcome, stamp: stamp, computedAt: clock())
+        outcomes[key] = OutcomeEntry(outcome: outcome, stamp: stamp, computedAt: clock.now())
         outcomeOrder.removeAll { $0 == key }
         outcomeOrder.append(key)
         while outcomeOrder.count > capacity { outcomes.removeValue(forKey: outcomeOrder.removeFirst()) }
     }
 
-    // MARK: Security plumbing
+    // MARK: status tables
 
-    private static func guest(_ token: Data) throws -> SecCode {
-        var code: SecCode?
-        let status = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit as String: token] as CFDictionary, SecCSFlags(), &code)
-        guard status == errSecSuccess, let code else { throw IdentityResolutionError.guestLookupFailed(status) }
-        return code
-    }
-    private static func dynamicInformation(_ code: SecCode) -> ([String: Any], OSStatus) {
-        var information: CFDictionary?
-        let flags = SecCSFlags(rawValue: kSecCSSigningInformation | kSecCSDynamicInformation)
-        let status = oc_copy_dynamic_signing_information(code, flags, &information)
-        return (information as? [String: Any] ?? [:], status)
-    }
-    private static func staticInformation(_ code: SecStaticCode) -> [String: Any] {
-        var information: CFDictionary?
-        _ = SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information)
-        return information as? [String: Any] ?? [:]
-    }
-    private static func satisfies(_ code: SecCode, _ requirement: SecRequirement?) -> Bool {
-        guard let requirement else { return false }
-        return SecCodeCheckValidity(code, SecCSFlags(), requirement) == errSecSuccess
-    }
-    private static func staticSatisfies(_ code: SecStaticCode, _ requirement: SecRequirement?, _ flags: SecCSFlags) -> Bool {
-        guard let requirement else { return false }
-        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
-    }
     private static func outcome(_ status: OSStatus) -> RequirementOutcome {
         switch status {
         case errSecSuccess: return .satisfied
@@ -407,56 +361,35 @@ public final class CodeSignatureChecker: @unchecked Sendable {
         default: return .indeterminate(status: status)
         }
     }
-    func kind(info: [String: Any], status: OSStatus, anchored: (SecRequirement?) -> Bool) -> SignatureKind {
-        if status == errSecCSUnsigned { return .unsigned }
-        let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
-        if SecCodeSignatureFlags(rawValue: flags).contains(.adhoc) { return status == errSecSuccess ? .adHoc : .invalid }
-        guard status == errSecSuccess else {
-            // A status the table does not name says nothing about the signature: never report it as unsigned.
-            return DynamicSignatureValidity(securityStatus: status) == .invalid ? .invalid : .unknown
-        }
-        if anchored(anchorApple) { return .apple }
-        if anchored(anchorAppleGeneric) { return .developer }
-        return .otherAnchor
-    }
-    private static func identityFacts(_ info: [String: Any], requirement: String?, kind: SignatureKind) -> CodeIdentityFacts {
+    private static func identityFacts(_ info: SigningInformation, requirement: String?, kind: SignatureKind) -> CodeIdentityFacts {
         CodeIdentityFacts(
-            identifier: info[kSecCodeInfoIdentifier as String] as? String, teamIdentifier: info[kSecCodeInfoTeamIdentifier as String] as? String,
-            cdHash: info[kSecCodeInfoUnique as String] as? Data, designatedRequirement: requirement, kind: kind,
-            isPlatformBinary: ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0,
-            signingFlags: (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value)
+            identifier: info.identifier, teamIdentifier: info.teamIdentifier, cdHash: info.uniqueHash, designatedRequirement: requirement, kind: kind,
+            isPlatformBinary: info.isPlatformBinary, signingFlags: info.flags)
     }
-    private func disk(_ staticCode: SecStaticCode, path: String, depth: StaticCheckDepth) -> StaticCodeFacts {
-        let status = SecStaticCodeCheckValidity(staticCode, depth.flags, nil)
-        let info = Self.staticInformation(staticCode)
-        var requirement: SecRequirement?
-        var text: CFString?
-        var designated: String?
-        if SecCodeCopyDesignatedRequirement(staticCode, SecCSFlags(), &requirement) == errSecSuccess, let requirement,
-            SecRequirementCopyString(requirement, SecCSFlags(), &text) == errSecSuccess
-        {
-            designated = text as String?
-        }
-        let kind = kind(info: info, status: status) { Self.staticSatisfies(staticCode, $0, depth.flags) }
-        var hashes = (info[kSecCodeInfoCdHashes as String] as? [Data]) ?? []
-        if let unique = info[kSecCodeInfoUnique as String] as? Data, !hashes.contains(unique) { hashes.append(unique) }
+    private func disk(_ staticCode: any StaticCode, path: String, depth: StaticCheckDepth) -> StaticCodeFacts {
+        let status = staticCode.validityStatus(depth: depth, requirement: nil)
+        let info = staticCode.signingInformation()
+        let designated = staticCode.designatedRequirement()
+        let kind = SignatureKind.classify(info: info, status: status) { staticCode.validityStatus(depth: depth, requirement: $0) == errSecSuccess }
+        var hashes = info.cdHashes
+        if let unique = info.uniqueHash, !hashes.contains(unique) { hashes.append(unique) }
         return StaticCodeFacts(
             path: path, facts: Self.identityFacts(info, requirement: designated, kind: kind), cdHashes: hashes,
             validity: DynamicSignatureValidity(securityStatus: status), validationStatus: status, resourcesValidated: depth == .full)
     }
 }
 
-extension StaticCheckDepth {
-    fileprivate var flags: SecCSFlags {
-        switch self {
-        case .executableOnly: SecCSFlags(rawValue: kSecCSDoNotValidateResources | kSecCSCheckAllArchitectures)
-        case .full: SecCSFlags(rawValue: kSecCSCheckAllArchitectures)
+extension SignatureKind {
+    /// The kind from signing information and a validity status. `anchored` answers whether the code satisfies a requirement text.
+    static func classify(info: SigningInformation, status: OSStatus, anchored: (String) -> Bool) -> SignatureKind {
+        if status == errSecCSUnsigned { return .unsigned }
+        if info.isAdHoc { return status == errSecSuccess ? .adHoc : .invalid }
+        guard status == errSecSuccess else {
+            // A status the table does not name says nothing about the signature: never report it as unsigned.
+            return DynamicSignatureValidity(securityStatus: status) == .invalid ? .invalid : .unknown
         }
+        if anchored(CodeRequirementText.anchorApple) { return .apple }
+        if anchored(CodeRequirementText.anchorAppleGeneric) { return .developer }
+        return .otherAnchor
     }
-}
-
-private func SecCodeCopyPathString(_ code: SecStaticCode) -> String? {
-    var url: CFURL?
-    guard SecCodeCopyPath(code, SecCSFlags(), &url) == errSecSuccess else { return nil }
-    return (url as URL?)?.path
 }

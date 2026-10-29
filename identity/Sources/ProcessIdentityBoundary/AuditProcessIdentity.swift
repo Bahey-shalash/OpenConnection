@@ -1,6 +1,5 @@
-import Foundation
-import Security
 import AuditTokenSupport
+import Foundation
 
 public enum IdentityResolutionError: Error, Equatable, Sendable {
     case invalidTokenLength(expected: Int, actual: Int)
@@ -62,7 +61,7 @@ public enum AuditProcessIdentity {
     }
 
     /// Parses only. A caller-supplied byte array is not proof of kernel/authenticated provenance.
-    public static func inspectToken(_ data: Data) throws -> AuditSubject {
+    public static func inspectToken(_ data: Data) throws(IdentityResolutionError) -> AuditSubject {
         guard data.count == auditTokenByteCount else {
             throw IdentityResolutionError.invalidTokenLength(expected: auditTokenByteCount, actual: data.count)
         }
@@ -78,69 +77,13 @@ public enum AuditProcessIdentity {
 
     /// Resolve only OS-provided NE tokens or tokens obtained from authenticated Mach/XPC metadata.
     /// The kernel selects dynamic code using the entire audit token. There is no PID fallback.
-    public static func resolveTrustedAuditToken(_ data: Data) throws -> ResolvedProcessIdentity {
-        let subject = try inspectToken(data)
-        var code: SecCode?
-        let attributes = [kSecGuestAttributeAudit as String: data] as CFDictionary
-        let lookupStatus = SecCodeCopyGuestWithAttributes(nil, attributes, SecCSFlags(), &code)
-        guard lookupStatus == errSecSuccess, let code else {
-            throw IdentityResolutionError.guestLookupFailed(lookupStatus)
-        }
-
-        let initialValidity = SecCodeCheckValidity(code, SecCSFlags(), nil)
-        var information: CFDictionary?
-        let informationFlags = SecCSFlags(rawValue: kSecCSSigningInformation | kSecCSDynamicInformation)
-        let metadataStatus = oc_copy_dynamic_signing_information(code, informationFlags, &information)
-        // Revalidate this dynamic SecCode, not a new reference obtained from a file path or PID.
-        let finalValidity = SecCodeCheckValidity(code, SecCSFlags(), nil)
-        let status = initialValidity == errSecSuccess ? finalValidity : initialValidity
-        let validated = initialValidity == errSecSuccess && finalValidity == errSecSuccess && metadataStatus == errSecSuccess
-        let dictionary = information as? [String: Any] ?? [:]
-        var path = (dictionary[kSecCodeInfoMainExecutable as String] as? URL)?.path
-        // Security returns no path when it cannot read the executable, as for a root daemon without Full Disk Access
-        // and a program under a privacy-protected folder (~/Documents, ~/Desktop, ~/Downloads). The kernel still knows
-        // the path of exactly this audit token's process, so path rules keep working; the signature stays unvalidated.
-        var kernelPath = false
-        if path == nil, let fallback = Self.kernelExecutablePath(data) {
-            path = fallback
-            kernelPath = true
-        }
-        let identifier = dictionary[kSecCodeInfoIdentifier as String] as? String
-        // One status table for this resolver and for `CodeSignatureChecker`.
-        let validity = DynamicSignatureValidity(securityStatus: status)
-        var limitations = [
-            "Audit-token provenance must be authenticated by the caller; this function cannot authenticate an arbitrary Data value.",
-            "Resolution is a point-in-time snapshot. Process credentials or lifetime may change afterward.",
-            "Signature validity does not establish developer trust, notarization, or application safety.",
-            "Security may read signing metadata from disk; use metadata for identity matching only when metadataValidatedAgainstRunningCode is true."
-        ]
-        if !validated { limitations.append("Signing metadata is partial or unvalidated and must not satisfy a signature-based allow rule.") }
-        if kernelPath {
-            limitations.append(
-                "The executable path came from the kernel for this exact audit token (proc_pidpath_audittoken), not from Security; signing "
-                    + "metadata was unavailable."
-            )
-        }
-        if path == nil { limitations.append("Neither Security nor the kernel supplied an executable path; no PID-based lookup was substituted.") }
-        return ResolvedProcessIdentity(
-            subject: subject, executablePath: path, codeIdentifier: identifier,
-            teamIdentifier: dictionary[kSecCodeInfoTeamIdentifier as String] as? String,
-            codeDirectoryHash: dictionary[kSecCodeInfoUnique as String] as? Data,
-            dynamicCodeStatus: (dictionary[kSecCodeInfoStatus as String] as? NSNumber)?.uint32Value,
-            signature: SignatureAssessment(
-                validity: validity, validationStatus: status,
-                developerTrust: .notEvaluated, metadataStatus: metadataStatus,
-                metadataValidatedAgainstRunningCode: validated),
-            resolvedAt: Date(), limitations: limitations)
+    /// Forwards to `ProcessIdentityResolver.live`, the live Security adapter and system clock; a caller that needs another inspector or
+    /// clock builds its own `ProcessIdentityResolver`.
+    public static func resolveTrustedAuditToken(_ data: Data) throws(IdentityResolutionError) -> ResolvedProcessIdentity {
+        try ProcessIdentityResolver.live.resolve(auditToken: data)
     }
 
     /// The kernel's executable path for the process the full audit token names. Bound to pid and pid version, so a
     /// reused PID cannot substitute another program.
-    static func kernelExecutablePath(_ data: Data) -> String? {
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = data.withUnsafeBytes { raw in oc_executable_path_for_audit_token(raw.baseAddress, raw.count, &buffer, UInt32(buffer.count)) }
-        guard length > 0 else { return nil }
-        let path = String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        return path.hasPrefix("/") ? path : nil
-    }
+    static func kernelExecutablePath(_ data: Data) -> String? { SecurityCodeSigning.shared.kernelExecutablePath(auditToken: data) }
 }

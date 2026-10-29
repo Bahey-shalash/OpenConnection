@@ -26,22 +26,28 @@ public enum ResponsibleProcess {
             self.isAlive = isAlive
             self.resolve = resolve
         }
-        public static let live = Environment(
-            responsiblePID: { pid in
-                let r = oc_responsible_pid_for_pid(pid)
-                return r > 0 ? r : nil
-            },
-            auditToken: { pid in
-                var token = Data(count: AuditProcessIdentity.auditTokenByteCount)
-                let result = token.withUnsafeMutableBytes { oc_audit_token_for_pid(pid, $0.baseAddress, $0.count) }
-                return result == 0 ? token : nil
-            },
-            startMicros: { pid in
-                var micros: UInt64 = 0
-                return oc_process_start_micros(pid, &micros) == 0 ? micros : nil
-            },
-            isAlive: { AuditProcessIdentity.kernelExecutablePath($0) != nil },
-            resolve: { try? AuditProcessIdentity.resolveTrustedAuditToken($0) })
+
+        public static let live = kernel(resolver: ProcessIdentityResolver.live)
+
+        /// The kernel lookups, with `resolver` deciding the identity of the responsible process.
+        public static func kernel(resolver: any ProcessIdentityResolving) -> Environment {
+            Environment(
+                responsiblePID: { pid in
+                    let r = oc_responsible_pid_for_pid(pid)
+                    return r > 0 ? r : nil
+                },
+                auditToken: { pid in
+                    var token = Data(count: AuditProcessIdentity.auditTokenByteCount)
+                    let result = token.withUnsafeMutableBytes { oc_audit_token_for_pid(pid, $0.baseAddress, $0.count) }
+                    return result == 0 ? token : nil
+                },
+                startMicros: { pid in
+                    var micros: UInt64 = 0
+                    return oc_process_start_micros(pid, &micros) == 0 ? micros : nil
+                },
+                isAlive: { AuditProcessIdentity.kernelExecutablePath($0) != nil },
+                resolve: { try? resolver.resolve(auditToken: $0) })
+        }
     }
 
     /// Identity of the process responsible for the process the (already trusted) audit token names, or nil when it is the

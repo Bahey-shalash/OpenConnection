@@ -1,8 +1,10 @@
-import Foundation
-import XCTest
-import Darwin
-@testable import ProcessIdentityBoundary
 import AuditTokenSupport
+import Darwin
+import Foundation
+import PortsTestSupport
+import XCTest
+
+@testable import ProcessIdentityBoundary
 
 /// Runs against real signed system code on this Mac and against executables built by the test itself with the
 /// toolchain linker: one left unsigned (`-no_adhoc_codesign`) and one ad hoc signed. Nothing is signed by hand,
@@ -196,24 +198,15 @@ final class CodeSignatureCheckerTests: XCTestCase {
     }
 
     func testRequirementOutcomesAreCachedAndExpire() throws {
-        let clockLock = NSLock()
-        nonisolated(unsafe) var now = Date(timeIntervalSince1970: 1_800_000_000)
-        let checker = CodeSignatureChecker(
-            timeToLive: 60,
-            clock: {
-                clockLock.lock()
-                defer { clockLock.unlock() }
-                return now
-            })
+        let clock = ManualClock()
+        let checker = CodeSignatureChecker(timeToLive: 60, clock: clock)
         let requirement = "identifier \"com.apple.true\" and anchor apple"
         XCTAssertEqual(checker.evaluate(requirement: requirement, path: "/usr/bin/true"), .satisfied)
         let afterFirst = checker.cacheStatistics
         XCTAssertEqual(afterFirst.requirementEntries, 1)
         XCTAssertEqual(checker.evaluate(requirement: requirement, path: "/usr/bin/true"), .satisfied)
         XCTAssertEqual(checker.cacheStatistics.hits, afterFirst.hits + 1)
-        clockLock.lock()
-        now = now.addingTimeInterval(61)
-        clockLock.unlock()
+        clock.advance(by: 61)
         XCTAssertEqual(checker.evaluate(requirement: requirement, path: "/usr/bin/true"), .satisfied)
         XCTAssertEqual(checker.cacheStatistics.misses, afterFirst.misses + 1, "an entry older than the time to live is recomputed")
     }
