@@ -35,8 +35,7 @@ public actor SubscriptionScheduler {
     private let clock: any WallClock
     private let maximumIdle: TimeInterval
     private let minimumGap: TimeInterval
-    private var loop: Task<Void, Never>?
-    private var sleeper: Task<Void, Never>?
+    private let loop: ScheduledLoop
     private var unapplied: [String: (groupID: String, kind: SubscriptionKind, rules: [Rule])] = [:]
     private var lastPass = Date.distantPast
     private var pokeRequested = false
@@ -48,33 +47,26 @@ public actor SubscriptionScheduler {
 
     public init(
         updater: SubscriptionUpdater, store: SubscriptionStore, configuration: ConfigurationService, clock: any WallClock,
-        maximumIdle: TimeInterval = 3600, minimumGap: TimeInterval = 5
+        maximumIdle: TimeInterval = HostPolicy.subscriptionMaximumIdle,
+        minimumGap: TimeInterval = HostPolicy.subscriptionMinimumGap
     ) {
         self.updater = updater
         self.store = store
         self.configuration = configuration
         self.clock = clock
+        loop = ScheduledLoop(clock: clock)
         self.maximumIdle = max(maximumIdle, 1)
         self.minimumGap = max(minimumGap, 0)
     }
 
     public func setChangeHandler(_ handler: (@Sendable () -> Void)?) { changeHandler = handler }
-    public var isRunning: Bool { loop != nil }
-    public func start() {
-        guard loop == nil else { return }
-        loop = Task { await self.runLoop() }
-    }
-    public func stop() async {
-        let running = loop
-        loop = nil
-        running?.cancel()
-        sleeper?.cancel()
-        await running?.value
-    }
+    public var isRunning: Bool { loop.isRunning }
+    public func start() { loop.start { await self.runLoop() } }
+    public func stop() async { await loop.stop() }
     /// Re-read the schedule now, for example after a subscription was added or switched on.
     public func poke() {
         pokeRequested = true
-        sleeper?.cancel()
+        loop.wake()
     }
 
     private func runLoop() async {
@@ -84,16 +76,7 @@ public actor SubscriptionScheduler {
             if let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
             if !unapplied.isEmpty { target = min(target, now.addingTimeInterval(minimumGap > 0 ? minimumGap : 1)) }
             target = max(target, lastPass.addingTimeInterval(minimumGap))
-            if target > now, !pokeRequested {
-                let clock = clock
-                let deadline = target
-                let task = Task<Void, Never> { _ = try? await clock.sleep(until: deadline) }
-                sleeper = task
-                // Not a child task: when stop() ran before it existed, cancel it here or stop() waits out the whole delay.
-                if Task.isCancelled { task.cancel() }
-                await task.value
-                sleeper = nil
-            }
+            if target > now, !pokeRequested { await loop.sleep(until: target) }
             pokeRequested = false
             guard !Task.isCancelled else { return }
             _ = await runDue()
@@ -137,7 +120,8 @@ public actor SubscriptionScheduler {
 
     private func record(_ runs: [Run]) {
         history.append(contentsOf: runs)
-        if history.count > 200 { history.removeFirst(history.count - 200) }
+        let limit = HostPolicy.subscriptionRunHistoryLimit
+        if history.count > limit { history.removeFirst(history.count - limit) }
         if !runs.isEmpty { changeHandler?() }
     }
 

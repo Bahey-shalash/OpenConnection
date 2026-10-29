@@ -43,22 +43,21 @@ public struct NoWiFiNames: WiFiNetworkNaming {
 
 /// `NWPathMonitor`. The gateway and interface come from the monitor's current path: the first available interface that the
 /// path says it uses, and the first IP gateway. VPN remote hostnames are not visible through this API (limitation).
-public final class SystemNetworkPathSource: NetworkPathSource, @unchecked Sendable {
-    private let lock = NSLock()
-    private var monitor: NWPathMonitor?
+public final class SystemNetworkPathSource: NetworkPathSource {
+    private let monitor = Mutex<NWPathMonitor?>(nil)
     private let queue = DispatchQueue(label: "local.openconnection.network-path")
     public init() {}
     public func start(_ handler: @escaping @Sendable (ObservedPath) -> Void) {
         cancel()
-        let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { path in handler(Self.observed(path)) }
-        lock.withLock { self.monitor = monitor }
-        monitor.start(queue: queue)
+        let fresh = NWPathMonitor()
+        fresh.pathUpdateHandler = { path in handler(Self.observed(path)) }
+        monitor.withLock { $0 = fresh }
+        fresh.start(queue: queue)
     }
     public func cancel() {
-        lock.withLock {
-            monitor?.cancel()
-            monitor = nil
+        monitor.withLock { current in
+            current?.cancel()
+            current = nil
         }
     }
 

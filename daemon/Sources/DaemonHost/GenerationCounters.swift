@@ -2,6 +2,7 @@ import CryptoKit
 import FileSystemPort
 import Foundation
 import Security
+import Synchronization
 import LocalAuthentication
 import TrafficStats
 
@@ -21,12 +22,11 @@ public protocol GenerationValueBackend: Sendable {
     func write(_ data: Data) throws
 }
 
-public final class InMemoryGenerationBackend: GenerationValueBackend, @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Data?
-    public init(_ value: Data? = nil) { self.value = value }
-    public func read() throws -> Data? { lock.withLock { value } }
-    public func write(_ data: Data) throws { lock.withLock { value = data } }
+public final class InMemoryGenerationBackend: GenerationValueBackend {
+    private let value: Mutex<Data?>
+    public init(_ value: Data? = nil) { self.value = Mutex(value) }
+    public func read() throws -> Data? { value.withLock { $0 } }
+    public func write(_ data: Data) throws { value.withLock { $0 = data } }
 }
 
 /// Stores the generation as magic, 8 little-endian bytes and an HMAC-SHA256 under a key derived from the statistics key,

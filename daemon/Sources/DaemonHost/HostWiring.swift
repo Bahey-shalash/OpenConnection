@@ -1,0 +1,106 @@
+import CryptoKit
+import Foundation
+import PolicyCore
+import PolicyService
+import PolicyWire
+import ProcessIdentityBoundary
+import TrafficStats
+
+/// What wiring built: the core every host has and the ordered services the settings turned on.
+struct HostParts: Sendable {
+    let core: HostCore
+    let services: HostServices
+}
+
+/// The second stage of `DaemonRuntime.prepare`: builds the core collaborators from what preflight loaded, passing the ports explicitly, then
+/// the expiry ticker and each enabled feature's services. It decides nothing about which features run and reads no file of its own.
+struct HostWiring {
+    let settings: DaemonSettings
+    let features: HostFeatures
+    let environment: HostEnvironment
+    let keys: any ConfigurationKeyProvider
+    let inputs: HostInputs
+
+    func build() async throws -> HostParts {
+        let core = try await makeCore()
+        var services = HostServices()
+        services.register(makeTicker(core))
+        let context = HostBuildContext(settings: settings, features: features, environment: environment, core: core)
+        for feature in HostFeatureCatalog.enabled(features) { try await feature.register(into: &services, context: context) }
+        return HostParts(core: core, services: services)
+    }
+
+    private func makeCore() async throws -> HostCore {
+        let clock = environment.clock
+        // Who a process is: one resolver on the code-signing port and the clock, shared by the flow, DNS and identity-guard paths.
+        let identity = ProcessIdentityResolver(inspector: environment.codeSigning, clock: clock)
+        let flowResolver = TrustedFlowResolver(identity: identity, responsible: .kernel(resolver: identity))
+        // A statistics store that is rolled back or damaged does not stop the host: the hub reports it (HostStatus.statistics).
+        let traffic = try TrafficStatsHub(
+            directory: URL(fileURLWithPath: settings.resolvedTrafficStatsPath), key: inputs.trafficKey, clock: clock,
+            fileSystem: environment.fileSystem,
+            generationProtection: GenerationProtectionFactory.make(
+                settings: settings, key: inputs.trafficKey, override: environment.generationCounter, fileSystem: environment.fileSystem))
+        let changes = ServiceChangeHub()
+        let lifecycle = ProcessLifecycleTracker(clock: clock)
+        let coordinator = try makeCoordinator(traffic: traffic, changes: changes, lifecycle: lifecycle, identity: identity)
+        let configuration = try await makeConfiguration(coordinator: coordinator, traffic: traffic, changes: changes)
+        // DNS dashboard and log: memory only; other users' entries follow the same setting as the connection list.
+        let dnsTelemetry = DNSTelemetryHub(clock: clock)
+        dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
+        return HostCore(
+            coordinator: coordinator, configuration: configuration, traffic: traffic, changes: changes, dnsTelemetry: dnsTelemetry,
+            lifecycle: lifecycle, history: inputs.history, identity: identity, flowResolver: flowResolver)
+    }
+
+    private func makeCoordinator(
+        traffic: TrafficStatsHub, changes: ServiceChangeHub, lifecycle: ProcessLifecycleTracker, identity: ProcessIdentityResolver
+    ) throws -> PolicyCoordinator {
+        let clock = environment.clock
+        let codeSigning = environment.codeSigning
+        let signatureLiveness = AuditTokenLiveness(codeSigning: codeSigning)
+        // Exit events from the Endpoint Security extension settle "ended" without a SecCode lookup; everything else falls back to it.
+        let liveness = LifecycleBackedLiveness(tracker: lifecycle, fallback: environment.liveness ?? signatureLiveness)
+        let identityGuard = inputs.requirements.map { ApplicationIdentityGuard(store: $0, codeSigning: codeSigning, clock: clock) }
+        return try PolicyCoordinator(
+            policy: inputs.policy, clock: clock, observer: traffic, liveness: liveness, changes: changes, identityGuard: identityGuard,
+            appleVerifier: AuditTokenAppleVerifier(checker: CodeSignatureChecker(inspector: codeSigning, clock: clock), clock: clock),
+            ancestry: KernelProcessAncestry(liveness: signatureLiveness),
+            blockAllExemptions: .openConnection(
+                agentTeam: settings.agentTeam, agentBundleIdentifiers: settings.agentBundleIdentifiers, providerTeam: settings.providerTeam,
+                providerBundleIdentifier: settings.providerBundleIdentifier))
+    }
+
+    private func makeConfiguration(coordinator: PolicyCoordinator, traffic: TrafficStatsHub, changes: ServiceChangeHub) async throws -> ConfigurationService {
+        let keyIdentifier = settings.resolvedConfigurationKeyIdentifier
+        let configuration = try await ConfigurationService(
+            store: inputs.configurationStore,
+            settingsStore: EncryptedSettingsStore(url: URL(fileURLWithPath: settings.resolvedSettingsPath), keys: keys, keyIdentifier: keyIdentifier),
+            keyIdentifier: keyIdentifier, loaded: inputs.stored, activeProfileID: settings.activeProfileID, coordinator: coordinator, traffic: traffic,
+            stateStore: EncryptedSettingsStore(
+                url: URL(fileURLWithPath: settings.resolvedStatePath), keys: keys, keyIdentifier: keyIdentifier, format: EncryptedSettingsStore.stateFormat),
+            changes: changes)
+        if let persist = environment.persistConfigurationKey { await configuration.setKeyRotationHandler(persist) }
+        changes.setStateProvider { principal in
+            let summary = await configuration.summary()
+            return ChangeState(
+                revisions: summary.revisions, activeProfileID: summary.activeProfileID,
+                pendingPromptCount: await coordinator.pendingPromptCount(for: principal),
+                filterMismatchCount: configuration.filterVerifier.mismatchCount)
+        }
+        return configuration
+    }
+
+    /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides are written too. The same tick looks for
+    /// prompts whose process has ended, which announces a prompt change to subscribed agents.
+    private func makeTicker(_ core: HostCore) -> ServiceTicker {
+        let traffic = core.traffic
+        let coordinator = core.coordinator
+        return ServiceTicker.expiry(
+            of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock,
+            also: { _ in
+                await traffic.settle()
+                await coordinator.refreshProcessLiveness()
+            })
+    }
+}

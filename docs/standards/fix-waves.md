@@ -374,6 +374,18 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   `ReviewedSendables.swift`, the rest moved to `Mutex` or actors. No behaviour or wire change; three tests added.
   Open: the four legacy agent calls still answer with plain-text errors (changing them changes the wire), the code links
   in invariants.md and areas/service.md name the old files, and `ProviderFlowSession` has 16 stored properties.
+- **daemon** (item 2). `DaemonRuntime` (28 stored properties to 7, `prepare` 119 code lines to 8) runs three stages:
+  `HostPreflight` checks storage and loads the configuration, keys, history and code requirements; `HostFeatures` is the
+  pure decision of which optional parts are on; `HostWiring` builds `HostCore` and registers each enabled `HostFeature`'s
+  `HostService`s in `HostServices`, which starts and stops them in list order, so the runtime names no feature
+  (OCP-DMN-01). `HistoryCheckpointer` owns the history saves, `HostPhase` the lifecycle, `HostListeners` the three roles,
+  and one `ScheduledLoop` drives both schedulers. `HostPolicy` holds the literals. `DaemonSettings` is six groups with
+  their own validation, on the same flat JSON keys: the golden files are unchanged and a new shape test pins the format
+  and all 28 refusal messages. One `@unchecked Sendable` is left (`ReviewedSendables.swift`). Small order changes, none
+  visible to a client: discovery now starts before subscriptions (stop order unchanged), a damaged history archive
+  fails in preflight before anything is built, and a checkpoint racing `stop` is either awaited or refused. 21 tests
+  added. Open: the unapplied-retry back-off (CC-DMN-06 b, a behaviour change), SRP-DMN-03's file splits, `KeyToken`,
+  and `SubscriptionManager` (SRP-DMN-05).
 
 ## Wave 6: the app
 

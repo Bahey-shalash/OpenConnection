@@ -7,7 +7,7 @@ import GroupMembershipPort
 import HTTPTransport
 import ProcessIdentityBoundary
 
-private final class SignalWaiter: @unchecked Sendable {
+private final class SignalWaiter: Sendable {
     let stream: AsyncStream<Int32>
     private let sources: [DispatchSourceSignal]
     init() {

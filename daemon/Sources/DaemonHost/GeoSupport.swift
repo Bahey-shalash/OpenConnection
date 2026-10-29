@@ -5,36 +5,36 @@ import GeoLookup
 import HTTPTransport
 import PolicyService
 import PolicyWire
+import Synchronization
 
 /// The service's view of the geolocation database: answers lookups from the currently loaded file and swaps to a new file after an
 /// update. Original design; the database is DB-IP "IP to City Lite" (CC BY 4.0) in the compact format of the `GeoLookup` package.
-public final class GeoDatabaseProvider: GeoLocationProviding, @unchecked Sendable {
+public final class GeoDatabaseProvider: GeoLocationProviding {
     private let store: GeoDatabaseStore
-    private let lock = NSLock()
-    private var database: GeoDatabase?
+    private let database: Mutex<GeoDatabase?>
     public init(store: GeoDatabaseStore) {
         self.store = store
-        database = store.openCurrent()
+        database = Mutex(store.openCurrent())
     }
 
-    public var hasDatabase: Bool { lock.withLock { database != nil } }
-    public var metadata: GeoMetadata? { lock.withLock { database?.metadata } }
+    public var hasDatabase: Bool { database.withLock { $0 != nil } }
+    public var metadata: GeoMetadata? { database.withLock { $0?.metadata } }
     /// Opens the current file again (after an update). The old database stays in use if the new one cannot be opened.
     @discardableResult
     public func reload() -> Bool {
         guard let fresh = store.openCurrent() else { return false }
-        lock.withLock { database = fresh }
+        database.withLock { $0 = fresh }
         return true
     }
 
     public func location(forAddress address: String) -> TrafficLocation? {
-        guard let found = lock.withLock({ database })?.lookup(address) else { return nil }
+        guard let found = database.withLock({ $0 })?.lookup(address) else { return nil }
         return TrafficLocation(
             kind: .located, countryCode: found.countryCode, continentCode: found.continentCode, region: found.region, city: found.city,
             latitude: found.latitude, longitude: found.longitude)
     }
-    public var attribution: String? { lock.withLock { database?.metadata.attribution } }
-    public var attributionURL: String? { lock.withLock { database?.metadata.attributionURL } }
+    public var attribution: String? { database.withLock { $0?.metadata.attribution } }
+    public var attributionURL: String? { database.withLock { $0?.metadata.attributionURL } }
 }
 
 /// HTTPS download of one file from the DB-IP host over the host's `HTTPTransport`. Refuses every redirect (the file is served
@@ -44,8 +44,8 @@ public struct HTTPGeoDownloader: GeoDownloading {
     public static let userAgent = "OpenConnection-GeoUpdater/1"
     private let transport: any HTTPTransport
     private let fileSystem: any FileSystem
-    public var requestTimeout: TimeInterval = 60
-    public var totalTimeout: TimeInterval = 1_800
+    public var requestTimeout: TimeInterval = HostPolicy.geoRequestTimeout
+    public var totalTimeout: TimeInterval = HostPolicy.geoTotalTimeout
 
     public init(transport: any HTTPTransport, fileSystem: any FileSystem) {
         self.transport = transport
@@ -92,46 +92,28 @@ public actor GeoUpdateScheduler {
     private let clock: any WallClock
     private let startDelay: TimeInterval
     private let checkInterval: TimeInterval
-    private var loop: Task<Void, Never>?
-    private var sleeper: Task<Void, Never>?
+    private let loop: ScheduledLoop
     private var onInstalled: (@Sendable () async -> Void)?
     public private(set) var lastOutcome: GeoUpdateOutcome?
     public private(set) var checks = 0
 
     public init(
-        updater: GeoDatabaseUpdater, provider: GeoDatabaseProvider, clock: any WallClock, startDelay: TimeInterval = 120,
-        checkInterval: TimeInterval = 6 * 3600
+        updater: GeoDatabaseUpdater, provider: GeoDatabaseProvider, clock: any WallClock, startDelay: TimeInterval = HostPolicy.geoStartDelay,
+        checkInterval: TimeInterval = HostPolicy.geoCheckInterval
     ) {
         self.updater = updater
         self.provider = provider
         self.clock = clock
+        loop = ScheduledLoop(clock: clock)
         self.startDelay = max(0, startDelay)
-        self.checkInterval = max(60, checkInterval)
+        self.checkInterval = max(HostPolicy.geoMinimumCheckInterval, checkInterval)
     }
     /// Called after a new database was installed and loaded.
     public func setInstalledHandler(_ handler: (@Sendable () async -> Void)?) { onInstalled = handler }
-    public var isRunning: Bool { loop != nil }
-    public func start() {
-        guard loop == nil else { return }
-        loop = Task { await self.run() }
-    }
-    public func stop() async {
-        let running = loop
-        loop = nil
-        running?.cancel()
-        sleeper?.cancel()
-        await running?.value
-    }
-    private func sleep(_ seconds: TimeInterval) async {
-        let clock = clock
-        let deadline = clock.now().addingTimeInterval(seconds)
-        let task = Task<Void, Never> { _ = try? await clock.sleep(until: deadline) }
-        sleeper = task
-        // The sleeper is not a child task: when stop() ran before it existed, cancel it here or stop() waits out the whole delay.
-        if Task.isCancelled { task.cancel() }
-        await task.value
-        sleeper = nil
-    }
+    public var isRunning: Bool { loop.isRunning }
+    public func start() { loop.start { await self.run() } }
+    public func stop() async { await loop.stop() }
+    private func sleep(_ seconds: TimeInterval) async { await loop.sleep(until: clock.now().addingTimeInterval(seconds)) }
     private func run() async {
         await sleep(startDelay)
         while !Task.isCancelled {
