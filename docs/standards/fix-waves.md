@@ -453,6 +453,27 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   day tiers reach 40 MB and 76 MB and the forever tier 6 MB a year. The decoder no longer refuses a full bucket's
   "(other)" keys, which a store could write but not reopen. Rule for the second half: when the name table is full, the
   sweep may also free names that only the destination table holds, dropping those pairs least recently seen first.
+- **monitor, steps 6 to 9.** The traffic store is the one connection history. `ProviderFlowSession` (14 stored
+  properties) records reports through the hub's `TrafficRecorder`, which cannot fail a report (K31), and closes the
+  flows of a connection that ends (BUG-MON-03); idle open rows retire after three days. The `history` reply comes from
+  `HistorySnapshotProjection` with its shape and plain-text errors unchanged, and the hub uses the all-time tiers, so
+  snapshots are version 4. The parity goldens hold except for eight named deltas (two reports the old store refused now
+  count, rows listed for three days, `status.generation`). `settings.monitor.recordHistory` (writers only, protected in
+  a restore, a switch in Settings › Monitor) stops recording anything that names a program or server, including
+  `destinations.csv`; nameless totals (stored as events with an empty connection ID under the existing journal tags),
+  rule usage and a memory-only live view go on. `LegacyHistoryImport` imports `history.enc` once and deletes it after
+  compaction; an unreadable archive is left in place and the host runs. `HistoryCheckpointer` and the
+  `ConnectionHistory` target are gone; a read-only `LegacyConnectionHistoryArchive` remains for the import.
+
+  **VM check, 30 October 2026** (build `29888722` over `29888582` with a day of history): the import logged 6083
+  completed and 40 added flows and deleted `history.enc`; all 1415 rows the old build listed were there by flow ID and
+  the traffic totals did not double. A non-writer was refused the switch; while off, new connections showed only from
+  memory and were gone after a daemon restart; switched on again they were recorded. The old build over the new store
+  reported statistics unavailable, kept filtering and DNS, and left the store files untouched; upgrading again opened
+  the store, imported the 39 flows the old build had written to a new `history.enc` and deleted it. Found: 12 of the
+  1415 flows, mostly DNS lookups whose IDs share one prefix, had different programs or byte counts in the two old
+  stores, so the filter reuses a flow ID across connections; the one store keeps what the live monitor showed. Not
+  checked in the VM: a filter kill with long connections open (a unit test covers it).
 
 ## Wave 6: the app
 
