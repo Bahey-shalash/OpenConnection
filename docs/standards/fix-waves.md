@@ -365,7 +365,11 @@ Package by package, in this order. Each one finishes its strict-concurrency move
 
 **Exit:** every package in Swift 6 mode, the service and daemon size items closed or recorded as one concept.
 
-**Progress on branch `wave-5-restructure-root-processes`:**
+**Done 30 October 2026 on branch `wave-5-restructure-root-processes`.** Against the exit: every package builds in
+Swift 6 mode except `FilterPlatform`, which keeps Swift 5 mode with complete concurrency checking and no warnings
+because Swift 6 hides the datagram calls the live DNS path uses (written in its Package.swift). The service and daemon
+size items are closed or recorded as one concept in size-review.md; `ProviderFlowSession` is at 14 stored properties.
+Each package's remaining `@unchecked Sendable` is in one `ReviewedSendables.swift`. Item by item:
 
 - **service** (item 1). `PolicyCoordinator` keeps flows, prompts and leases in a `FlowLedger` value (13 stored
   properties, was 21) and takes its time from the injected clock only (the ten `now:` parameters are gone); the provider
@@ -474,6 +478,27 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   1415 flows, mostly DNS lookups whose IDs share one prefix, had different programs or byte counts in the two old
   stores, so the filter reuses a flow ID across connections; the one store keeps what the live monitor showed. Not
   checked in the VM: a filter kill with long connections open (a unit test covers it).
+
+- **monitor, steps 10 and 11.** `trafficDestinations` lists the permanent program-to-server table (any user,
+  their own rows; `log-traffic --destinations`), and the writer-only `eraseHistory` deletes every user's rows, buckets,
+  names and destinations, keeps rule usage unless asked, and compacts so the generation rises (`erase-history`, which
+  needs `--yes` and offers `--dry-run`). Top lists and the map accept windows up to 1,000 years; a map window beyond
+  the three-day row retention reads the destination table. The app's ranges gain week, month and year, and "All
+  retained" became "All time"; an unknown stored range reads as the last hour. invariants.md D36 to D42, K31, X14, X27,
+  D48 and D49, the READMEs and the monitor area statuses describe the one store; the stale monitor WORKLOG, checkpoint
+  and Verification folder are deleted. 64 tests and four wire goldens added; five existing assertions changed with the
+  new call and the new limits.
+
+  **VM check, 30 October 2026** (build `29888769`): `log-traffic --destinations` listed 338 pairs and filtered by host
+  and outcome; a 60-day top list and a one-year map answered. `erase-history` without `--yes` was refused, `--dry-run`
+  changed nothing, a non-writer was refused; as a writer it erased 9304 connections and 395 destinations and kept rule
+  usage, the store stayed empty after a daemon restart, recording went on, and `--include-rule-usage` erased the usage
+  of 17 rules.
+
+Still open after the wave: the four legacy agent calls keep plain-text errors; `FilterPlatform` in Swift 6 and a shared
+`PinnedXPCChannel` (DIP-PLAT-02); `DNSDomain` (it folds U+212A to `k`, PolicyCore refuses it); the unapplied-retry
+back-off (CC-DMN-06 b); a filter flow ID reused across DNS connections (12 of 1415 flows in the VM); the area docs'
+code links for service, daemon and platform; SRP-RES-04/05, SRP-SUB-02, OCP-SUB-01, SRP-GEO-03/04, SRP-MON-02 and 08.
 
 ## Wave 6: the app
 
