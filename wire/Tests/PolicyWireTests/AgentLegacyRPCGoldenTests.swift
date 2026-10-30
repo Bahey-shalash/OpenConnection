@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import ConnectionHistory
 import PolicyCore
 import PolicyWireTestSupport
 import PolicyWire
@@ -31,14 +30,18 @@ final class AgentLegacyRPCGoldenTests: XCTestCase {
 
     /// Pins invariants.md X11: `history` replies with the caller's `UserHistorySnapshot` in `WireCoding`.
     func testHistoryReply() async throws {
-        let store = try ConnectionHistoryStore()
+        // The reply of a history store that saw one flow and one report at `F.date`: three tiers, one bucket each, for the flow and the user.
         let descriptor = ConnectionDescriptor(
             flowID: F.flowUUID.uuidString, userID: 501, processInstanceID: "audit-token:AAEC", executablePath: "/usr/bin/curl", remoteAddress: "203.0.113.9",
             remotePort: 443, verifiedHostnames: ["example.com"], startedAt: F.date, historicalVerdict: .allowed, historicalRuleID: "rule-1")
-        try await store.open(descriptor, now: F.date)
-        try await store.observe(
-            flowID: F.flowUUID.uuidString, userID: 501, TrafficObservation(sequence: 1, observedAt: F.date, sent: 100, received: 200), now: F.date)
-        let snapshot = try await store.snapshot(viewerUID: 501, now: F.date)
+        let traffic = TrafficCounter(sent: 100, received: 200)
+        let timeline = ["day", "hour", "recent"].map { TimelineBucket(tierID: $0, start: F.date, traffic: traffic) }
+        let snapshot = UserHistorySnapshot(
+            userID: 501, totalTraffic: traffic, hiddenTraffic: TrafficCounter(), connectionsOpened: 1, hiddenConnections: 0,
+            connections: [
+                ConnectionRecord(
+                    descriptor: descriptor, latest: TrafficObservation(sequence: 1, observedAt: F.date, sent: 100, received: 200), timeline: timeline)
+            ], timeline: timeline, hiddenTimeline: [])
         let text = try assertWire(snapshot, "UserHistorySnapshot")
         let committed = try WireCoding.decoder.decode(UserHistorySnapshot.self, from: Data(text.utf8))
         XCTAssertEqual(committed, snapshot)

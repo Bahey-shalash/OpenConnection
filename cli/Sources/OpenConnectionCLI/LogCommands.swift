@@ -1,7 +1,6 @@
 import Foundation
 import PolicyCore
 import PolicyWire
-import ConnectionHistory
 
 enum LogCommands {
     struct Filters {

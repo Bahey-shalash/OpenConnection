@@ -64,7 +64,7 @@ public struct TrafficHistory: Sendable {
                 for k in partitions.keys { partitions[k]!.advance(to: t) }
             }
             return nil
-        case .ruleMatch(_, _, let user):
+        case .ruleMatch(_, _, let user), .report(_, _, let user):
             return route(op, user: user)
         case .event(let e):
             return route(op, user: e.userID)
@@ -124,6 +124,12 @@ public struct TrafficHistory: Sendable {
     public var now: Int64 { watermark }
     public var connectionCount: Int { partitions.values.reduce(0) { $0 + $1.connectionCount } }
     public var hiddenCount: Int { partitions.values.reduce(0) { $0 + $1.hiddenCount } }
+    /// Names the name sweep folded into "(other)", summed over users.
+    public var foldedNames: UInt64 { partitions.values.reduce(0) { $0 &+ $1.foldedNames } }
+    /// Destination pairs dropped at the table's cap, summed over users.
+    public var evictedDestinations: UInt64 { partitions.values.reduce(0) { $0 &+ $1.destinations.evicted } }
+    /// Destination pairs kept, summed over users.
+    public var destinationCount: Int { partitions.values.reduce(0) { $0 + $1.destinations.entries.count } }
     /// Number of stored buckets per tier, summed over users.
     public var bucketCountsPerTier: [Int] {
         var out = Array(repeating: 0, count: configuration.tiers.count)
@@ -242,8 +248,8 @@ public struct TrafficHistory: Sendable {
     // MARK: Internal views of user 0's partition (white-box tests of the unchanged single-user behavior)
 
     static var allKey: UInt32 { UserTrafficHistory.allKey }
-    var tiers: [UserTrafficHistory.Tier] { partitions[0]?.tiers ?? [] }
-    var interns: [UserTrafficHistory.Intern] { partitions[0]?.interns ?? [] }
+    var tiers: [TierBuckets] { partitions[0]?.tiers ?? [] }
+    var interns: [KeyTable] { partitions[0]?.interns ?? [] }
 
     // MARK: Snapshot
 

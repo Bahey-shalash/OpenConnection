@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
-import ConnectionHistory
 @testable import AgentClient
 import PolicyWire
 

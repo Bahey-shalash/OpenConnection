@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 import PolicyCore
 import PolicyService
-import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionCLI
 import PolicyWire

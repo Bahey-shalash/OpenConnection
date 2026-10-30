@@ -1,58 +1,15 @@
 import Foundation
+import PolicyWire
 
 public enum HistoryError: Error, Equatable, Sendable {
     case invalidInput(String), unknownFlow, identityConflict, staleObservation, counterRegression, counterOverflow
     case duplicateSequenceConflict, alreadyClosed, capacityExceeded, unauthorized, archiveInvalid, unsupportedVersion
 }
-public enum HistoricalVerdict: String, Codable, Sendable { case allowed, denied, unknown }
-public enum HistoryTransport: String, Codable, Sendable { case tcp, udp, icmp, other }
-public enum HistoryDirection: String, Codable, Sendable { case incoming, outgoing }
+// The connection, observation and snapshot values live in `PolicyWire` (HistoryWire.swift); the store keeps its errors, limits and
+// the checked counter arithmetic here.
 
-/// Adapter-observed facts. This type does not authenticate caller claims or infer DNS verification.
-public struct ConnectionDescriptor: Codable, Equatable, Sendable {
-    public let flowID: String
-    public let userID: UInt32
-    public let processInstanceID: String
-    public let executablePath: String
-    public let remoteAddress: String
-    public let remotePort: UInt16?
-    public let verifiedHostnames: [String]
-    public let assertedHostname: String?
-    public let transport: HistoryTransport
-    public let direction: HistoryDirection
-    public let startedAt: Date
-    public let historicalVerdict: HistoricalVerdict
-    public let historicalRuleID: String?
-    public init(
-        flowID: String, userID: UInt32, processInstanceID: String, executablePath: String,
-        remoteAddress: String, remotePort: UInt16? = nil, verifiedHostnames: [String] = [],
-        assertedHostname: String? = nil, transport: HistoryTransport = .tcp,
-        direction: HistoryDirection = .outgoing, startedAt: Date,
-        historicalVerdict: HistoricalVerdict, historicalRuleID: String? = nil
-    ) {
-        self.flowID = flowID
-        self.userID = userID
-        self.processInstanceID = processInstanceID
-        self.executablePath = executablePath
-        self.remoteAddress = remoteAddress
-        self.remotePort = remotePort
-        self.verifiedHostnames = verifiedHostnames
-        self.assertedHostname = assertedHostname
-        self.transport = transport
-        self.direction = direction
-        self.startedAt = startedAt
-        self.historicalVerdict = historicalVerdict
-        self.historicalRuleID = historicalRuleID
-    }
-}
-
-public struct TrafficCounter: Codable, Equatable, Sendable {
-    public let sent: UInt64
-    public let received: UInt64
-    public init(sent: UInt64 = 0, received: UInt64 = 0) {
-        self.sent = sent
-        self.received = received
-    }
+/// Checked arithmetic on the wire counter: the store refuses an overflow and a counter that went backwards.
+extension TrafficCounter {
     func adding(_ other: Self) throws -> Self {
         let (s, so) = sent.addingReportingOverflow(other.sent)
         let (r, ro) = received.addingReportingOverflow(other.received)
@@ -62,20 +19,6 @@ public struct TrafficCounter: Codable, Equatable, Sendable {
     func delta(from prior: Self) throws -> Self {
         guard sent >= prior.sent, received >= prior.received else { throw HistoryError.counterRegression }
         return Self(sent: sent - prior.sent, received: received - prior.received)
-    }
-}
-
-/// One cumulative observation. Closed is terminal; sequence and observation time must not regress.
-public struct TrafficObservation: Codable, Equatable, Sendable {
-    public let sequence: UInt64
-    public let observedAt: Date
-    public let cumulative: TrafficCounter
-    public let closed: Bool
-    public init(sequence: UInt64, observedAt: Date, sent: UInt64, received: UInt64, closed: Bool = false) {
-        self.sequence = sequence
-        self.observedAt = observedAt
-        cumulative = TrafficCounter(sent: sent, received: received)
-        self.closed = closed
     }
 }
 
@@ -113,27 +56,6 @@ public struct HistoryLimits: Codable, Equatable, Sendable {
         self.tiers = tiers
     }
 }
-public struct TimelineBucket: Codable, Equatable, Sendable {
-    public let tierID: String
-    public let start: Date
-    public let traffic: TrafficCounter
-}
-public struct ConnectionRecord: Codable, Equatable, Sendable {
-    public let descriptor: ConnectionDescriptor
-    public let latest: TrafficObservation?
-    public let timeline: [TimelineBucket]
-}
-public struct UserHistorySnapshot: Codable, Equatable, Sendable {
-    public let userID: UInt32
-    public let totalTraffic: TrafficCounter
-    public let hiddenTraffic: TrafficCounter
-    public let connectionsOpened: UInt64
-    public let hiddenConnections: UInt64
-    public let connections: [ConnectionRecord]
-    public let timeline: [TimelineBucket]
-    public let hiddenTimeline: [TimelineBucket]
-}
-
 /// Current policy is an independent presentation projection; it never rewrites history.
 public struct CurrentRuleProjection: Sendable {
     public let currentRuleID: String?

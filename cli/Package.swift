@@ -14,7 +14,7 @@ let package = Package(
             name: "OpenConnectionCLI",
             dependencies: [
                 .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ConnectionHistory", package: "monitor"), .product(name: "Clocks", package: "ports")
+                .product(name: "Clocks", package: "ports")
             ]),
         .executableTarget(name: "openconnection", dependencies: ["OpenConnectionCLI", .product(name: "Clocks", package: "ports")]),
         .testTarget(

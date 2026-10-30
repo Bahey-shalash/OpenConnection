@@ -42,6 +42,9 @@ public struct Counters: Sendable, Equatable {
 /// The dimension a counter is attributed to. `all` and `hidden` are single-key kinds.
 public enum CounterKind: UInt32, Sendable, CaseIterable {
     case all = 0, process, host, domain, rule, hidden
+
+    /// `all` and `hidden` have one key each, so no cap ever applies to them.
+    public var isSingleKey: Bool { self == .all || self == .hidden }
 }
 
 public enum Outcome: UInt8, Sendable, Equatable { case unknown = 0, allowed = 1, denied = 2 }
@@ -68,15 +71,18 @@ public struct TrafficEvent: Sendable, Equatable {
     /// Open events only: executable path of the helper process that actually opened the socket when it differs from
     /// `codeIdentity` (the responsible app), for "App via helper" rows. Metadata only; counters stay keyed by `codeIdentity`.
     public var via: String? = nil
+    /// Open events only: the row's detail fields for the `history` reply. Metadata only, like `via`.
+    public var detail: ConnectionDetail? = nil
 
     public static func open(
         at: Int64, connectionID: String, codeIdentity: String, host: String? = nil, domain: String? = nil,
         remoteAddress: String? = nil, remotePort: UInt16 = 0, ruleID: String? = nil, outcome: Outcome,
-        userID: UInt32 = 0, via: String? = nil
+        userID: UInt32 = 0, via: String? = nil, detail: ConnectionDetail? = nil
     ) -> TrafficEvent {
         TrafficEvent(
             kind: .open, at: at, connectionID: connectionID, codeIdentity: codeIdentity, host: host, domain: domain,
-            remoteAddress: remoteAddress, remotePort: remotePort, ruleID: ruleID, outcome: outcome, bytesIn: 0, bytesOut: 0, userID: userID, via: via)
+            remoteAddress: remoteAddress, remotePort: remotePort, ruleID: ruleID, outcome: outcome, bytesIn: 0, bytesOut: 0, userID: userID, via: via,
+            detail: detail)
     }
     public static func data(at: Int64, connectionID: String, bytesIn: UInt64, bytesOut: UInt64, userID: UInt32 = 0) -> TrafficEvent {
         TrafficEvent(
@@ -94,6 +100,8 @@ public struct TrafficEvent: Sendable, Equatable {
 public enum HistoryOperation: Sendable, Equatable {
     case event(TrafficEvent)
     case ruleMatch(ruleID: String, at: Int64, userID: UInt32 = 0)
+    /// The filter's latest accepted report of a stored connection. It does not move the clock.
+    case report(connectionID: String, state: ReportState, userID: UInt32 = 0)
     /// Moves the clock of every user's data.
     case advance(to: Int64)
 }
@@ -109,13 +117,36 @@ public struct IngestReport: Sendable, Equatable {
     public init() {}
 }
 
+/// One resolution of the time buckets: the bucket size, how long a bucket stays before it rolls into the next tier, and how many
+/// keys a bucket may name.
 public struct TierSpec: Sendable, Equatable {
     public var bucketSeconds: Int64
+    /// 0 on a tier that keeps its buckets forever.
     public var retentionSeconds: Int64
-    public init(bucketSeconds: Int64, retentionSeconds: Int64) {
+    /// Keeps its buckets forever. Only the last tier may.
+    public var keepsForever = false
+    /// Named keys of each kind in one bucket; the rest goes to the kind's "(other)" key. nil applies `maxKeysPerBucket` to all kinds
+    /// together, the rule of the first four tiers.
+    public var bucketKeyCap: Int?
+    /// The name sweep folds the names it frees into "(other)" in this tier (the long tiers). The other tiers keep every name they hold.
+    public var foldsSweptNames = false
+
+    public init(bucketSeconds: Int64, retentionSeconds: Int64, bucketKeyCap: Int? = nil, foldsSweptNames: Bool = false) {
         self.bucketSeconds = bucketSeconds
         self.retentionSeconds = retentionSeconds
+        self.bucketKeyCap = bucketKeyCap
+        self.foldsSweptNames = foldsSweptNames
     }
+
+    /// A last tier that never drops a bucket.
+    public static func forever(bucketSeconds: Int64, bucketKeyCap: Int? = nil, foldsSweptNames: Bool = true) -> TierSpec {
+        var spec = TierSpec(bucketSeconds: bucketSeconds, retentionSeconds: 0, bucketKeyCap: bucketKeyCap, foldsSweptNames: foldsSweptNames)
+        spec.keepsForever = true
+        return spec
+    }
+
+    /// True when the snapshot versions before 4 can hold this tier: no forever flag, no per-kind cap, no sweep folding.
+    var hasPlainShape: Bool { !keepsForever && bucketKeyCap == nil && !foldsSweptNames }
 }
 
 public enum DomainGrouping: Sendable, Equatable {
@@ -129,18 +160,38 @@ public enum DomainGrouping: Sendable, Equatable {
 }
 
 public struct HistoryConfiguration: Sendable, Equatable {
-    /// Finest first. Defaults mirror the vendor file names traffic-5-5m-1s, 4-1h-10s, 3-1d-1m, 2-3d-10m.
-    public var tiers: [TierSpec] = [
+    /// The four tiers every store had before the tiers past 3 days: 1 s for 5 minutes, 10 s for an hour, 1 minute for a day and
+    /// 10 minutes for 3 days. Snapshots of versions 1 and 3 with these load into a configuration that adds tiers after them.
+    public static let threeDayTiers = [
         TierSpec(bucketSeconds: 1, retentionSeconds: 300),
         TierSpec(bucketSeconds: 10, retentionSeconds: 3600),
         TierSpec(bucketSeconds: 60, retentionSeconds: 86_400),
         TierSpec(bucketSeconds: 600, retentionSeconds: 259_200)
     ]
+
+    /// The one history store's configuration (history-store-design.md, section 2): the four tiers of 3 days, then 1 hour for 35
+    /// days, 1 day for 400 days and 30 days forever with 500, 2,000 and 5,000 named keys per kind and bucket, the name sweep
+    /// folding into the last two, and a destination table of 200,000 pairs per user.
+    public static var allTime: HistoryConfiguration {
+        var configuration = HistoryConfiguration()
+        configuration.tiers += [
+            TierSpec(bucketSeconds: 3_600, retentionSeconds: 35 * 86_400, bucketKeyCap: 500),
+            TierSpec(bucketSeconds: 86_400, retentionSeconds: 400 * 86_400, bucketKeyCap: 2_000, foldsSweptNames: true),
+            .forever(bucketSeconds: 30 * 86_400, bucketKeyCap: 5_000)
+        ]
+        configuration.maxDestinations = 200_000
+        return configuration
+    }
+
+    /// Finest first. Defaults mirror the vendor file names traffic-5-5m-1s, 4-1h-10s, 3-1d-1m, 2-3d-10m.
+    public var tiers: [TierSpec] = threeDayTiers
     public var maxKeysPerKind = 100_000
     public var maxKeysPerBucket = 50_000
     public var maxConnections = 50_000
     public var maxHiddenDigests = 200_000
     public var maxRules = 100_000
+    /// (process, host) pairs kept per user for good. 0 keeps no destination table.
+    public var maxDestinations = 0
     /// Closed (or stale) connection detail and hidden digests older than this are dropped.
     public var connectionRetentionSeconds: Int64 = 259_200
     /// `PersistentTrafficHistory` refuses events more than this many seconds ahead of its wall clock, so one bogus
@@ -155,17 +206,21 @@ public struct HistoryConfiguration: Sendable, Equatable {
     func validate() throws {
         guard !tiers.isEmpty, tiers.count <= 8 else { throw TrafficStatsError.invalidConfiguration("1...8 tiers required") }
         for (i, t) in tiers.enumerated() {
-            guard t.bucketSeconds > 0, t.retentionSeconds >= t.bucketSeconds, t.retentionSeconds % t.bucketSeconds == 0,
-                t.retentionSeconds / t.bucketSeconds <= 100_000
-            else { throw TrafficStatsError.invalidConfiguration("tier \(i) shape") }
+            guard t.bucketSeconds > 0, t.bucketKeyCap.map({ $0 >= 1 }) ?? true else { throw TrafficStatsError.invalidConfiguration("tier \(i) shape") }
+            if t.keepsForever {
+                guard i == tiers.count - 1, t.retentionSeconds == 0 else { throw TrafficStatsError.invalidConfiguration("only the last tier keeps forever") }
+            } else {
+                guard t.retentionSeconds >= t.bucketSeconds, t.retentionSeconds % t.bucketSeconds == 0, t.retentionSeconds / t.bucketSeconds <= 100_000
+                else { throw TrafficStatsError.invalidConfiguration("tier \(i) shape") }
+            }
             if i > 0 {
                 let p = tiers[i - 1]
-                guard t.bucketSeconds > p.bucketSeconds, t.bucketSeconds % p.bucketSeconds == 0, t.retentionSeconds > p.retentionSeconds
+                guard t.bucketSeconds > p.bucketSeconds, t.bucketSeconds % p.bucketSeconds == 0, t.keepsForever || t.retentionSeconds > p.retentionSeconds
                 else { throw TrafficStatsError.invalidConfiguration("tier \(i) must be a coarser multiple with longer retention") }
             }
         }
         guard maxKeysPerKind >= 2, maxKeysPerKind < 1 << 28, maxKeysPerBucket >= 4, maxConnections > 0, maxHiddenDigests > 0,
-            maxRules > 0, connectionRetentionSeconds > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
+            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
         else { throw TrafficStatsError.invalidConfiguration("limits") }
     }
 }
@@ -214,6 +269,10 @@ public struct ConnectionSummary: Sendable, Equatable {
     public var userID: UInt32 = 0
     /// Helper executable path when a different process than `codeIdentity` opened the socket; nil otherwise.
     public var via: String? = nil
+    /// The row's detail fields, when its open event carried them.
+    public var detail: ConnectionDetail? = nil
+    /// The filter's latest accepted report, when one was recorded.
+    public var report: ReportState? = nil
 }
 
 public struct ConnectionFilter: Sendable {

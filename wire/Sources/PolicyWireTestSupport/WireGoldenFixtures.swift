@@ -1,5 +1,4 @@
 import Foundation
-import ConnectionHistory
 import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire

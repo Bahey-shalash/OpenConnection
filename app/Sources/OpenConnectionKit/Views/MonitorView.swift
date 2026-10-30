@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import ConnectionHistory
+import PolicyWire
 import PolicyCore
 
 /// The Network Monitor. Layout follows the reference: three columns. Left: search, the connection list and the traffic chart under it.

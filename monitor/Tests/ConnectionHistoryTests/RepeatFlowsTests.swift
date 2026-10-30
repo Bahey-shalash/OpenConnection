@@ -1,4 +1,5 @@
 import XCTest
+import PolicyWire
 
 @testable import ConnectionHistory
 

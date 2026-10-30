@@ -2,6 +2,7 @@ import PortsTestSupport
 import XCTest
 import TrafficStats
 import ConnectionHistory
+import PolicyWire
 @testable import OpenConnectionKit
 
 @MainActor final class MonitorModelTests: XCTestCase {

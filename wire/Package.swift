@@ -10,38 +10,33 @@ let package = Package(
         // Fixed values for golden files, shared with the PolicyService tests. Never linked into a product that ships.
         .library(name: "PolicyWireTestSupport", targets: ["PolicyWireTestSupport"])
     ],
-    dependencies: [.package(path: "../clone"), .package(path: "../identity"), .package(path: "../monitor")],
+    dependencies: [.package(path: "../clone"), .package(path: "../identity")],
     targets: [
         .target(
             name: "PolicyWire",
             dependencies: [
-                .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ConnectionHistory", package: "monitor")
+                .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
             ]),
         .target(
             name: "AgentClient",
             dependencies: [
-                "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ConnectionHistory", package: "monitor")
+                "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
             ]),
         .target(
             name: "PolicyWireTestSupport",
             dependencies: [
-                "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ConnectionHistory", package: "monitor")
+                "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
             ]),
         .testTarget(
             name: "PolicyWireTests",
             dependencies: [
                 "PolicyWire", "PolicyWireTestSupport", .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ConnectionHistory", package: "monitor")
+                .product(name: "ProcessIdentityBoundary", package: "identity")
             ]),
         .testTarget(
             name: "AgentClientTests",
             dependencies: [
-                "AgentClient", "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ConnectionHistory", package: "monitor")
+                "AgentClient", "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
             ])
     ]
 )

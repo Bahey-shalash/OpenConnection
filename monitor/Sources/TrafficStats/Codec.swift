@@ -107,6 +107,14 @@ struct ByteReader {
         default: throw TrafficStatsError.corrupt("bad flag")
         }
     }
+    /// A presence byte: 0 or 1.
+    mutating func flag() throws -> Bool {
+        switch try u8() {
+        case 0: return false
+        case 1: return true
+        default: throw TrafficStatsError.corrupt("bad flag")
+        }
+    }
     mutating func raw() throws -> [UInt8] {
         let n = try count()
         defer { pos += n }

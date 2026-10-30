@@ -439,6 +439,20 @@ Package by package, in this order. Each one finishes its strict-concurrency move
   `.ocgeo` golden and the state golden are unchanged. The package builds in Swift 6 with no `@unchecked Sendable`
   (`GeoDatabaseStore` keeps its state in a `Mutex`). 14 tests added. Open: SRP-GEO-03 (`GzipStreamDecoder.process`) and
   SRP-GEO-04 (`openCurrent`).
+- **monitor, first half** (item 5, design steps 1 to 5). Pinned first: `HistoryParityTests` drives the real provider
+  session, coordinator and both stores through a two-day, two-user scenario and records every history and traffic
+  reply (six goldens); `TrafficQueryRangeTests` pins top, counter, series and row answers up to three days; and
+  `history-rich.enc` is recorded with today's store for the later import. The history wire value types moved to
+  `PolicyWire/HistoryWire.swift` with the same JSON, so the wire package no longer depends on a store. The snapshot
+  codec is split by section with one journal tag table, and per-user snapshot version 4 adds row detail, report state,
+  overflow shares (completes BUG-MON-05), per-tier options and the destination table; old version 1 and 3 stores and
+  their goldens still load. `UserTrafficHistory` (368 code lines to 275) uses `KeyTable`, `TierBuckets` and
+  `DestinationTable`. `HistoryConfiguration.allTime` adds the 1 h, 1 day and 30 day (forever) tiers with per-kind key
+  caps, a deterministic capped roll-up and the name sweep; the default stays at today's four tiers until the service
+  switches to it, so clients see no change yet. Measured: a typical 30-day partition is 20 MB; at the caps the hour and
+  day tiers reach 40 MB and 76 MB and the forever tier 6 MB a year. The decoder no longer refuses a full bucket's
+  "(other)" keys, which a store could write but not reopen. Rule for the second half: when the name table is full, the
+  sweep may also free names that only the destination table holds, dropping those pairs least recently seen first.
 
 ## Wave 6: the app
 

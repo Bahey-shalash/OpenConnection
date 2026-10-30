@@ -3,7 +3,6 @@ import Darwin
 import PolicyCore
 import PolicyWire
 import ProcessIdentityBoundary
-import ConnectionHistory
 
 public enum AgentClientError: Error, Equatable, Sendable {
     case invalidConfiguration, disconnected, interrupted, timedOut, malformedReply

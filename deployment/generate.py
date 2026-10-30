@@ -391,15 +391,15 @@ MODULES = [
     ('AuditTokenSupport', '../identity/Sources/AuditTokenSupport', []),
     ('PolicyCore', '../clone/Sources/PolicyCore', []),
     ('ProcessIdentityBoundary', '../identity/Sources/ProcessIdentityBoundary', ['AuditTokenSupport', 'Clocks']),
-    ('ConnectionHistory', '../monitor/Sources/ConnectionHistory', ['Clocks', 'FileSystemPort']),
     ('TrafficStats', '../monitor/Sources/TrafficStats', ['Clocks', 'FileSystemPort']),
     ('SubscriptionUpdater', '../subscriptions/Sources/SubscriptionUpdater', ['PolicyCore', 'Clocks', 'FileSystemPort', 'HTTPTransport']),
-    ('PolicyWire', '../wire/Sources/PolicyWire', ['PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory']),
+    ('PolicyWire', '../wire/Sources/PolicyWire', ['PolicyCore', 'ProcessIdentityBoundary']),
+    ('ConnectionHistory', '../monitor/Sources/ConnectionHistory', ['Clocks', 'FileSystemPort', 'PolicyWire']),
     ('PolicyService', '../service/Sources/PolicyService', [
         'PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'Clocks', 'FileSystemPort',
         'GroupMembershipPort',
     ]),
-    ('AgentClient', '../wire/Sources/AgentClient', ['PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory']),
+    ('AgentClient', '../wire/Sources/AgentClient', ['PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary']),
     ('OpenConnectionUpdater', '../updater/Sources/OpenConnectionUpdater', ['Clocks', 'FileSystemPort', 'HTTPTransport']),
     ('OpenConnectionKit', '../app/Sources/OpenConnectionKit', [
         'AgentClient', 'PolicyCore', 'PolicyWire', 'ConnectionHistory', 'ProcessIdentityBoundary', 'TrafficStats',
@@ -412,7 +412,7 @@ MODULES = [
     ]),
     ('DNSResolver', '../resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
     ('DNSProxyCore', '../platform/DNSProxyCore', ['PolicyCore', 'PolicyWire', 'DNSResolver', 'Clocks']),
-    ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'ConnectionHistory', 'Clocks']),
+    ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'Clocks']),
 ]
 
 # System libraries and frameworks a module links in addition to other modules.
@@ -424,19 +424,19 @@ MODULE_SDK_DEPENDENCIES = {
 
 # Modules each executable links, in link order. The app links every module except the command line module.
 COMMAND_LINE_MODULES = [
-    'OpenConnectionCLI', 'AgentClient', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory',
-    'TrafficStats', 'AuditTokenSupport', 'Clocks', 'FileSystemPort',
+    'OpenConnectionCLI', 'AgentClient', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'TrafficStats', 'AuditTokenSupport', 'Clocks',
+    'FileSystemPort',
 ]
 FILTER_MODULES = [
-    'DNSProxyCore', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport', 'DNSResolver',
-    'Clocks', 'FileSystemPort',
+    'DNSProxyCore', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'TrafficStats', 'AuditTokenSupport', 'DNSResolver', 'Clocks',
+    'FileSystemPort',
 ]
 DAEMON_MODULES = [
     'DaemonHost', 'PolicyCore', 'PolicyWire', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats',
     'SubscriptionUpdater', 'AuditTokenSupport', 'GeoLookup', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
 ]
 ENDPOINT_SECURITY_MODULES = [
-    'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'AuditTokenSupport', 'Clocks', 'FileSystemPort',
+    'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'TrafficStats', 'AuditTokenSupport', 'Clocks', 'FileSystemPort',
 ]
 
 

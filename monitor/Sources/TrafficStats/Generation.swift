@@ -1,6 +1,7 @@
 import CryptoKit
 import FileSystemPort
 import Foundation
+import Synchronization
 
 /// A counter kept outside the encrypted store files, used to notice that the store was replaced by an older copy.
 ///
@@ -17,26 +18,17 @@ public protocol GenerationCounterStore: Sendable {
 }
 
 /// In-memory counter, for tests and for hosts that keep the value elsewhere.
-public final class InMemoryGenerationCounter: GenerationCounterStore, @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: UInt64?
-    public init(_ initial: UInt64? = nil) { value = initial }
-    public func load() throws -> UInt64? {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-    public func store(_ generation: UInt64) throws {
-        lock.lock()
-        value = generation
-        lock.unlock()
-    }
+public final class InMemoryGenerationCounter: GenerationCounterStore {
+    private let value: Mutex<UInt64?>
+    public init(_ initial: UInt64? = nil) { value = Mutex(initial) }
+    public func load() throws -> UInt64? { value.withLock { $0 } }
+    public func store(_ generation: UInt64) throws { value.withLock { $0 = generation } }
 }
 
 /// A 56-byte file: magic, little-endian generation, HMAC-SHA256 under a key derived from the store key.
 /// The MAC detects corruption and edits by anyone without the key. It cannot stop someone who copies an older
 /// valid counter file back, which is why the file should live somewhere a backup restore does not reach.
-public struct FileGenerationCounter: GenerationCounterStore, @unchecked Sendable {
+public struct FileGenerationCounter: GenerationCounterStore {
     static let magic = Array("OCTGEN01".utf8)
     public let url: URL
     private let macKey: SymmetricKey

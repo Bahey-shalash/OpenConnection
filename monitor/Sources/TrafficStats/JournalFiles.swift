@@ -37,21 +37,3 @@ struct LiveJournalFiles: JournalFiles {
         try handle.synchronize()
     }
 }
-
-private final class LiveJournalHandle: JournalHandle, @unchecked Sendable {
-    private let handle: FileHandle
-    init(_ handle: FileHandle) { self.handle = handle }
-
-    func append(_ data: Data, sync: Bool) throws {
-        try handle.write(contentsOf: data)
-        if sync { try handle.synchronize() }
-    }
-
-    func truncate(to length: UInt64) throws {
-        try handle.truncate(atOffset: length)
-        try handle.seek(toOffset: length)
-    }
-
-    func close() { try? handle.close() }
-    deinit { try? handle.close() }
-}

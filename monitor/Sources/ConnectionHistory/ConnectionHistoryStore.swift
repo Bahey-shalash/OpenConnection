@@ -2,6 +2,7 @@ import Clocks
 import CryptoKit
 import FileSystemPort
 import Foundation
+import PolicyWire
 
 struct TimelineState: Codable, Equatable, Sendable {
     var counters: [String: TrafficCounter] = [:]

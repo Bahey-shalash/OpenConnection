@@ -38,7 +38,7 @@ extension UserTrafficHistory {
                 connectionID: id, codeIdentity: c.codeIdentity, host: c.host, domain: c.domain,
                 remoteAddress: c.address, remotePort: c.port, ruleID: c.ruleID, outcome: c.outcome,
                 firstSeen: c.firstSeen, lastSeen: c.lastSeen, closedAt: c.closedAt >= 0 ? c.closedAt : nil,
-                bytesIn: c.totals.bytesIn, bytesOut: c.totals.bytesOut, via: c.via)
+                bytesIn: c.totals.bytesIn, bytesOut: c.totals.bytesOut, via: c.via, detail: c.detail, report: c.report)
         }
     }
 

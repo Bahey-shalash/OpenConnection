@@ -276,3 +276,22 @@ enum Punycode {
         return String(output)
     }
 }
+
+extension DomainGrouping {
+    /// The domain a host is counted under when the adapter gives none. IP literals stay whole.
+    func domain(of host: String) -> String {
+        let h = host.lowercased()
+        if h.contains(":") || h.allSatisfy({ $0.isNumber || $0 == "." }) { return h }
+        switch self {
+        case .publicSuffixList, .publicSuffixListIncludingPrivate:
+            if let list = PublicSuffixList.bundled, let d = list.registrableDomain(of: h, sections: self == .publicSuffixList ? .icannOnly : .includingPrivate)
+            {
+                return d
+            }
+            if PublicSuffixList.bundled != nil { return h.hasSuffix(".") ? String(h.dropLast()) : h }  // a bare suffix or one label
+        case .lastTwoLabels: break
+        }
+        let labels = h.split(separator: ".")
+        return labels.count <= 2 ? h : labels.suffix(2).joined(separator: ".")
+    }
+}

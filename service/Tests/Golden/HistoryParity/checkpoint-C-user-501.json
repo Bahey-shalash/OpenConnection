@@ -1,0 +1,585 @@
+{
+  "connections" : [
+    {
+      "bytesIn" : 700,
+      "bytesOut" : 70,
+      "closedAt" : 1800000035,
+      "connectionID" : "00000000-0000-4000-8000-000000000006",
+      "domain" : "192.0.2.10",
+      "firstSeen" : 1800000030,
+      "host" : "192.0.2.10",
+      "lastSeen" : 1800000035,
+      "outcome" : "allowed",
+      "process" : "/Applications/Alpha.app/Contents/MacOS/Alpha",
+      "remoteAddress" : "192.0.2.10",
+      "remotePort" : 443,
+      "ruleID" : "allow-web",
+      "userID" : 501
+    }
+  ],
+  "connections.active" : [
+
+  ],
+  "geo" : {
+    "databaseAvailable" : false,
+    "groupBy" : "location",
+    "groups" : [
+
+    ],
+    "totalConnections" : 0,
+    "truncated" : false,
+    "windowSeconds" : 3600
+  },
+  "history" : {
+    "connections" : [
+
+    ],
+    "connectionsOpened" : 4,
+    "hiddenConnections" : 2,
+    "hiddenTimeline" : [
+
+    ],
+    "hiddenTraffic" : {
+      "received" : 6020,
+      "sent" : 410
+    },
+    "timeline" : [
+
+    ],
+    "totalTraffic" : {
+      "received" : 7220,
+      "sent" : 530
+    },
+    "userID" : 501
+  },
+  "overview" : {
+    "activeConnections" : 0,
+    "all" : {
+      "allowed" : 4,
+      "bytesIn" : 7220,
+      "bytesOut" : 530,
+      "connections" : 4,
+      "denied" : 0
+    },
+    "hidden" : {
+      "allowed" : 0,
+      "bytesIn" : 6520,
+      "bytesOut" : 460,
+      "connections" : 3,
+      "denied" : 0
+    },
+    "watermark" : 1800090240
+  },
+  "ruleUsage" : [
+    {
+      "lastMatch" : 1800000030,
+      "matchCount" : 2,
+      "ruleID" : "allow-web"
+    },
+    {
+      "lastMatch" : 1800000030,
+      "matchCount" : 1,
+      "ruleID" : "hide-chat"
+    }
+  ],
+  "scenario" : {
+    "ads.admitted" : "decided deny deny-ads",
+    "ads.report1" : "accepted",
+    "back.admitted" : "decided allow allow-web",
+    "back.report1" : "accepted",
+    "chat.admitted" : "decided allow hide-chat",
+    "chat.report1" : "accepted",
+    "day2.7.admitted" : "decided allow allow-web",
+    "day2.7.report1" : "accepted",
+    "day2.8.admitted" : "decided allow allow-web",
+    "day2.8.report1" : "accepted",
+    "day2.9.admitted" : "decided allow allow-web",
+    "day2.9.report1" : "accepted",
+    "day2.10.admitted" : "decided allow allow-web",
+    "day2.10.report1" : "accepted",
+    "day2.11.admitted" : "decided allow allow-web",
+    "day2.11.report1" : "refused capacityExceeded",
+    "hide.legacy.prompt" : true,
+    "hide.web" : {
+      "hiddenInHistory" : 1,
+      "hiddenInTraffic" : 1
+    },
+    "idle.admitted" : "decided allow allow-api",
+    "idle.report1" : "accepted",
+    "prompt.admitted" : "pending - -",
+    "prompt.answered" : "decided allow",
+    "prompt.report1" : "accepted",
+    "prompt.report2" : "refused staleObservation",
+    "web.admitted" : "decided allow allow-web",
+    "web.report1" : "accepted",
+    "web.report2" : "accepted",
+    "web.report3" : "accepted"
+  },
+  "series.all.1d" : [
+
+  ],
+  "series.all.1h" : [
+
+  ],
+  "series.all.3d" : [
+    {
+      "start" : 1800000000,
+      "totals" : {
+        "allowed" : 4,
+        "bytesIn" : 7220,
+        "bytesOut" : 530,
+        "connections" : 4,
+        "denied" : 0
+      }
+    }
+  ],
+  "series.all.5m" : [
+
+  ],
+  "series.hidden.1d" : [
+
+  ],
+  "series.hidden.1h" : [
+
+  ],
+  "series.hidden.3d" : [
+    {
+      "start" : 1800000000,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 6520,
+        "bytesOut" : 460,
+        "connections" : 3,
+        "denied" : 0
+      }
+    }
+  ],
+  "series.hidden.5m" : [
+
+  ],
+  "series.process.alpha.1d" : [
+    {
+      "start" : 1800082800,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800086400,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800090000,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800093600,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800097200,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800100800,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800104400,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800108000,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800111600,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800115200,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800118800,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800122400,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800126000,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800129600,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800133200,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800136800,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800140400,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800144000,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800147600,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800151200,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800154800,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800158400,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800162000,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800165600,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    },
+    {
+      "start" : 1800169200,
+      "totals" : {
+        "allowed" : 0,
+        "bytesIn" : 0,
+        "bytesOut" : 0,
+        "connections" : 0,
+        "denied" : 0
+      }
+    }
+  ],
+  "status" : {
+    "droppedJobs" : 0,
+    "generation" : 26,
+    "state" : "ok"
+  },
+  "top.domain.3600" : [
+
+  ],
+  "top.domain.86400" : [
+
+  ],
+  "top.domain.259200" : [
+    {
+      "name" : "192.0.2.10",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.domain.all" : [
+    {
+      "name" : "192.0.2.10",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.domain.all.connections" : [
+    {
+      "name" : "192.0.2.10",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.host.3600" : [
+
+  ],
+  "top.host.86400" : [
+
+  ],
+  "top.host.259200" : [
+    {
+      "name" : "192.0.2.10",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.host.all" : [
+    {
+      "name" : "192.0.2.10",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.host.all.connections" : [
+    {
+      "name" : "192.0.2.10",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.process.3600" : [
+
+  ],
+  "top.process.86400" : [
+
+  ],
+  "top.process.259200" : [
+    {
+      "name" : "/Applications/Alpha.app/Contents/MacOS/Alpha",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.process.all" : [
+    {
+      "name" : "/Applications/Alpha.app/Contents/MacOS/Alpha",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.process.all.connections" : [
+    {
+      "name" : "/Applications/Alpha.app/Contents/MacOS/Alpha",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.rule.3600" : [
+
+  ],
+  "top.rule.86400" : [
+
+  ],
+  "top.rule.259200" : [
+    {
+      "name" : "allow-web",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.rule.all" : [
+    {
+      "name" : "allow-web",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ],
+  "top.rule.all.connections" : [
+    {
+      "name" : "allow-web",
+      "totals" : {
+        "allowed" : 1,
+        "bytesIn" : 700,
+        "bytesOut" : 70,
+        "connections" : 1,
+        "denied" : 0
+      }
+    }
+  ]
+}

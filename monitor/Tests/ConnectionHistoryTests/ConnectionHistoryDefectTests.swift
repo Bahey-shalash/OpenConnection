@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import PolicyWire
 
 @testable import ConnectionHistory
 

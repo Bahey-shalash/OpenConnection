@@ -21,6 +21,8 @@ public actor PersistentTrafficHistory {
         public var generationCounterInitialized = false
         /// Set when a rollback was detected and `allowRollback` was true: the generation that had been recorded.
         public var acceptedRollbackFrom: UInt64?
+        /// Names the name sweep had folded into "(other)" when the store opened, over the store's whole life.
+        public var foldedNames: UInt64 = 0
     }
 
     static let snapMagic = Array("OCTSNP01".utf8)
@@ -184,6 +186,7 @@ public actor PersistentTrafficHistory {
         self.lastSeq = last
         self.snapshotSeq = sseq
         self.logBytes = goodEnd
+        info.foldedNames = h.foldedNames
         self.recovery = info
     }
 
@@ -236,6 +239,18 @@ public actor PersistentTrafficHistory {
         history.apply(op)
         try compactIfNeeded()
         try syncCounter()
+    }
+
+    /// Journals then applies the filter's latest accepted report of a stored connection. Returns why it was refused, if it was.
+    @discardableResult
+    public func recordReport(connectionID: String, state: ReportState, userID: UInt32 = 0) throws -> RejectReason? {
+        guard state.reportedAt <= clock() + history.configuration.maxFutureSkew else { throw TrafficStatsError.invalidConfiguration("time in the future") }
+        let op = HistoryOperation.report(connectionID: connectionID, state: state, userID: userID)
+        try append([op])
+        let why = history.apply(op)
+        try compactIfNeeded()
+        try syncCounter()
+        return why
     }
 
     /// Hides connections and compacts immediately so neither the snapshot nor the journal still holds their details.

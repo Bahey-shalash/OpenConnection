@@ -2,7 +2,6 @@ import Foundation
 import AgentClient
 import PolicyCore
 import PolicyWire
-import ConnectionHistory
 
 /// Everything the commands need from the service. The real implementation wraps `AgentClient`; tests use a fake.
 public protocol ServiceAPI: Sendable {

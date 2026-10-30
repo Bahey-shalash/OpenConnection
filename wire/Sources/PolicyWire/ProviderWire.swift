@@ -1,6 +1,5 @@
 import Foundation
 import PolicyCore
-import ConnectionHistory
 
 // The provider role (the filter and the DNS proxy): its protocol, flows, reports, DNS observations and DNS blocking. Original design.
 

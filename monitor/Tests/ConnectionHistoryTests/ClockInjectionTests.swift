@@ -1,5 +1,6 @@
 import PortsTestSupport
 import XCTest
+import PolicyWire
 
 @testable import ConnectionHistory
 

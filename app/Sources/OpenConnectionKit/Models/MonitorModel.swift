@@ -2,7 +2,6 @@ import Clocks
 import Foundation
 import Darwin
 import Observation
-import ConnectionHistory
 import PolicyCore
 import PolicyWire
 import AgentClient

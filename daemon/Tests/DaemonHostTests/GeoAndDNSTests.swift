@@ -8,7 +8,6 @@ import PolicyService
 import ProcessIdentityBoundary
 import GeoLookup
 import TrafficStats
-import ConnectionHistory
 @testable import DaemonHost
 import PolicyWire
 

@@ -5,7 +5,6 @@ import PolicyCore
 import PortsTestSupport
 import ProcessIdentityBoundary
 import ProcessIdentityTestSupport
-import ConnectionHistory
 @testable import PolicyService
 import PolicyWire
 

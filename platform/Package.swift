@@ -24,8 +24,8 @@ let package = Package(
             name: "FilterPlatform",
             dependencies: [
                 "DNSProxyCore", .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "ConnectionHistory", package: "monitor"),
-                .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports")
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "DNSResolver", package: "resolver"),
+                .product(name: "Clocks", package: "ports")
             ], path: ".", exclude: ["DNSProxyCore", "Tests", "Verification", "README.md", "WORKLOG.md"],
             sources: [
                 "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift", "BridgeConnection.swift",

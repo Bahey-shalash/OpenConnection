@@ -4,7 +4,7 @@ import AgentClient
 import Clocks
 import FileSystemPort
 import PolicyCore
-import ConnectionHistory
+import PolicyWire
 import AppKit
 
 @MainActor @Observable public final class AppModel {

@@ -5,7 +5,6 @@ import NetworkExtension
 import PolicyCore
 import PolicyWire
 import ProcessIdentityBoundary
-import ConnectionHistory
 
 enum XPCBridgeError: Error { case invalidConfiguration, notReady, handshakeRejected, malformedReply, transportFailure, stopped }
 

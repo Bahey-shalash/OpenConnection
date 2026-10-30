@@ -1,7 +1,6 @@
 import XCTest
 import PolicyService
 import AgentClient
-import ConnectionHistory
 @testable import OpenConnectionCLI
 import PolicyWire
 

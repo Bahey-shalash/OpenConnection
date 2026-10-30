@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import ConnectionHistory
 import PolicyCore
 import PolicyWireTestSupport
 import PolicyWire
