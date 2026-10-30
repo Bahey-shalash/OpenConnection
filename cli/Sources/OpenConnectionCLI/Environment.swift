@@ -30,6 +30,9 @@ public protocol ServiceAPI: Sendable {
     func dnsMetrics() async throws -> DNSMetricsSnapshot
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
+    /// The destination list and the history erase (added 30 October 2026); the defaults below answer "not supported".
+    func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
+    func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
 }
 
 public extension ServiceAPI {
@@ -40,6 +43,12 @@ public extension ServiceAPI {
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { throw CLIError.unsupported("this service has no DNS log call") }
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
         throw CLIError.unsupported("this service has no geo summary call")
+    }
+    func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+        throw CLIError.unsupported("this service has no destination call")
+    }
+    func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
+        throw CLIError.unsupported("this service has no erase call")
     }
 }
 

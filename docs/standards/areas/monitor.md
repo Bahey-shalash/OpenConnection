@@ -109,6 +109,7 @@
 - **Evidence:** 301 code lines, with `intern`, `releaseIfUnused`, `lookup`, `name(of:)` ([`74-108`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L74)) and `place`, `bump`, `unbump`, `advance` ([`113-165`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L113)) sharing only `configuration` with the rest.
 - **Why it matters:** the key table and the roll-up are the parts that carry the memory bound and the "totals never double count" guarantee. Today they can only be exercised through whole-history tests.
 - **Fix direction:** extract `KeyTable` and `TierBuckets` as value types with their own tests. Keep `Conn.ledger`, `applyEvent`, `credit` and `hide` on the aggregate, because `hide` must undo exactly what ingestion added. Do not split for size.
+- **Status:** done in wave 5. `KeyTable.swift`, `TierBuckets.swift`, `DestinationTable.swift` and `NameSweep.swift` carry the key tables, the tier buckets with their capped roll-up, the destination table and the name sweep, each with tests of its own (`AllTimeTiersTests`, `DestinationSweepTests`). `UserTrafficHistory` is 285 code lines, one aggregate.
 
 #### SRP-MON-02 `PersistentTrafficHistory.init` runs five jobs in 80 code lines
 - **Severity:** Medium
@@ -117,6 +118,7 @@
 - **Evidence:** counter selection (60-64), snapshot load or create (68-79), journal frame parse and replay (84-116), tail truncation (109-113), rollback check (121-126), handle open (127-130). The frame layout is read at [`93-96`](../../../monitor/Sources/TrafficStats/PersistentTrafficHistory.swift#L93) and written at [`227-231`](../../../monitor/Sources/TrafficStats/PersistentTrafficHistory.swift#L227). The init has 8 parameters. The size report does not list it.
 - **Why it matters:** this is the crash-recovery and anti-rollback path. It decides and performs in one body, so a test cannot ask "given these bytes, what is the recovery plan" without real files.
 - **Fix direction:** a `JournalFrame` type that encodes and decodes one record, a pure `recoveryPlan(snapshot:journal:recorded:)` that returns the replay list, the cut offset and the rollback verdict, and an init that performs the plan. Group the 8 parameters into an options value.
+- **Status:** open. `PersistentTrafficHistory.init` still parses the journal frames inline and is not in the size report. The file port is done (DIP-MON-01), and `JournalFiles` holds the journal handle; the plan and frame types are not extracted. Not part of the history store item.
 
 #### SRP-MON-03 `applyEvent` validates, decides admission, evicts and credits
 - **Severity:** Low
@@ -125,6 +127,7 @@
 - **Evidence:** 62 code lines. The `.open` case checks duplicate and capacity, calls `evictClosedConnections()` inside the capacity test ([`247-250`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L247)), normalises five optional fields, interns four keys, builds `Conn` and credits.
 - **Why it matters:** an eviction hidden inside an admission check makes the decision impure and hard to test as a table.
 - **Fix direction:** `validate(event)`, `admitOpen(event)` returning accept or a `RejectReason`, then `openConnection`, `recordData`, `closeConnection`. The three kinds stay in one switch.
+- **Status:** done. `applyEvent` validates and routes in about 20 lines to `openConnection`, `recordData`, `recordHiddenData` and `closeConnection`, and the nameless events (an empty connection ID) take their own path in `NamelessTraffic.swift`. The eviction of closed rows is still inside the capacity test of `openConnection`.
 
 #### SRP-MON-04 The snapshot format is defined half in the encoder and half in a 91-line decoder
 - **Severity:** Medium
@@ -133,6 +136,7 @@
 - **Evidence:** the `via` field needed an edit at [`91`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L91), another at [`168`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L168), two version constants and a comment block. `decodeSnapshot` has 7 sections and two nested validation closures (`validKey`, `optKey`) that capture `h`.
 - **Why it matters:** each format change must be made twice, in two places 70 lines apart, and the only check that they still agree is a round-trip test.
 - **Fix direction:** one codec per section (interns, tiers, totals, connections, hidden digests, rule usage) with `encode` and `decode` side by side, called from a short `encodeSnapshot` and `decodeSnapshot`. The straight sequence is not the problem. The split of one format over two functions is.
+- **Status:** done in wave 5. `Snapshot.swift` holds the short `encodeSnapshot` and `decodeSnapshot` and the one `SnapshotFormat`; `SnapshotSections.swift` and the types' own files hold each section's `encode` and `decode` side by side (`DestinationTable`, `ConnectionDetail`, `KeyTable`, `TierBuckets`). One `JournalTag` table serves the journal's encode and decode (OCP-MON-02). Per-user version 4 added its fields in one place each.
 
 #### SRP-MON-05 `ConnectionHistoryStore.swift` holds state types, tier math, the actor and 73 lines of validation
 - **Severity:** Low
@@ -141,6 +145,7 @@
 - **Evidence:** five `Codable` types, then the actor, then `validateDate`, `validate(descriptor)`, `validate(limits)`, `validateBudget`, `validateState`.
 - **Why it matters:** the persisted shapes change for a different reason (format) than the actor (behaviour), and validation could be tested without an actor.
 - **Fix direction:** `HistoryState.swift` for the persisted shapes and `TimelineState`, and `HistoryValidation.swift` for the checks.
+- **Status:** done in wave 5, by deleting the file. The `ConnectionHistory` target is gone; `LegacyConnectionHistoryArchive.swift` in TrafficStats is a read-only decoder of the old archive for the one-time import (216 lines, deleted one release after the import has shipped).
 
 #### SRP-MON-06 Atomic file replacement exists twice and the copies differ
 - **Severity:** Medium
@@ -149,6 +154,7 @@
 - **Evidence:** both remove a temp file, create it `0o600`, write, sync, close, `rename`. `atomicWrite` then syncs the directory (`289-290`). `FileGenerationCounter.store` does not.
 - **Why it matters:** the counter is the anti-rollback record. After a crash the rename can be lost while the journal it vouches for is durable, which then reads as an older counter. The two copies will drift further.
 - **Fix direction:** one `AtomicFile.replace(url, parts:, durable:)` used by both, behind the file port of DIP-MON-01.
+- **Status:** done. The counter, the snapshot and the journal header are written through `FileSystem.replace(_:mode:durable:writing:)` of the `FileSystemPort`, which syncs the directory after the rename.
 
 #### SRP-MON-07 Two history stores overlap and follow different rules
 - **Severity:** Medium
@@ -157,6 +163,7 @@
 - **Evidence:** both define tiers (`TimelineTier` with `intervalSeconds`, `TierSpec` with `bucketSeconds`), a destructive `hide` that keeps a salted digest, per-user limits, retention, encryption and a persisted archive. Stale open connections are retired by `sweep` in TrafficStats ([`UserTrafficHistory.swift:167-178`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L167)) and never in ConnectionHistory (BUG-MON-03). Id limits differ (128 bytes versus 4096). "Latest time" is a `Date` in one and `Int64` seconds in the other.
 - **Why it matters:** a rule fixed in one store stays wrong in the other. The monitor view reads both.
 - **Fix direction:** decide the owner of each fact. Share one tier value type. Either TrafficStats covers the per-flow table too, or the flow table says in its README that it keeps no aggregates and drops its own timelines. This needs an owner decision before code.
+- **Status:** done in wave 5 by the owner's decisions of 30 October 2026 ([history-store-design.md](../history-store-design.md)): `TrafficStats` is the one store, rows are kept 3 days, and the destination table, the recording switch and the erase belong to it. Ids are limited to 4,096 bytes, times are `Int64` seconds, and `ConnectionHistory`, `HistoryCheckpointer` and `history.enc` are gone after their one-time import.
 
 #### SRP-MON-08 The query surface is written twice
 - **Severity:** Low
@@ -165,6 +172,7 @@
 - **Evidence:** `connections`, `top`, `topProcesses`, `topDomains`, `topHosts`, `topRules`, `counters`, `timeSeries`, `ruleUsage` exist on both types. The four `topX` wrappers are one line each on both.
 - **Why it matters:** eight one-line forwarders per type and a merge step per query, all to support one scope parameter.
 - **Fix direction:** keep the per-user queries and one generic merge over `targets(scope)`. Drop the per-kind wrappers in favour of `top(kind, ...)` (callers already use it).
+- **Status:** open. `ConnectionHistory`'s copy of the surface is gone, but `UserTrafficHistory` and `TrafficHistory` still both carry `connections`, `top`, `counters`, `timeSeries` and the four one-line `topProcesses`, `topDomains`, `topHosts` and `topRules` wrappers. The destination query (`destinations(matching:sort:limit:offset:)`) follows the same two-level shape.
 
 ### 4.2 Open/closed
 
@@ -287,6 +295,7 @@
 - **Evidence:** "mirror the vendor file names traffic-5-5m-1s ...", "the behavior before this feature existed", "(the old behavior)". The README says the package "is not connected to actual network traffic yet" and "nine XCTest cases".
 - **Why it matters:** the README contradicts the daemon wiring, and "vendor" references sit in a package that calls itself original.
 - **Fix direction:** present-tense comments, an updated README, and move logs and the worklog out of the package.
+- **Status:** done in wave 5 for the files: `monitor/README.md` describes the one store, and `WORKLOG.md`, `checkpoint.json` and `Verification/` are deleted. The comment findings (`Model.swift`, `UserTrafficHistory.swift`, `Generation.swift`) are not part of this.
 
 #### CC-MON-07 Persisted names are written twice
 - **Severity:** Low
@@ -404,6 +413,7 @@
 - **Evidence:** `maintain` drops a visible flow only when `latest.closed && latest.observedAt < cutoff`. A flow with `latest == nil` or an open `latest` stays. `open` throws `capacityExceeded` at `maximumVisibleFlows` (10,000). Hidden baselines follow the same filter, so a hidden flow without a close also stays.
 - **Trace:** if a provider restarts or a close report is lost, its flows remain forever. After 10,000 such flows `history.open` throws in `ProviderIPC.report` ([`ProviderIPC.swift:239`](../../../service/Sources/PolicyService/ProviderIPC.swift#L239)), which aborts the function before `traffic?.recordTraffic` runs ([`ProviderIPC.swift:247`](../../../service/Sources/PolicyService/ProviderIPC.swift#L247)), so TrafficStats also stops receiving byte counts for new flows. TrafficStats has no such leak: `sweep` retires open connections by `lastSeen`.
 - **Fix direction:** retire open flows idle longer than `closedDetailRetentionSeconds` the way `sweep` does, and let a history failure not abort the statistics feed.
+- **Status:** done in wave 5. One store, and `sweep` retires an open row 3 days after its last traffic whether or not the table is full. A closed provider connection and a `retire` call close the rows of the flows that never reported closed (`ProviderFlowSession.close` and `retire` through `TrafficRecorder`), and the hub cannot fail a report, so no store failure stops the statistics feed (invariants.md K31). Tests: `ProviderCloseClosesItsFlowsTests` and `ReportFeedsStatisticsWithoutHistoryTests` in `service/Tests/PolicyServiceTests/ReportFeedTests.swift`.
 
 #### BUG-MON-04 The persisted watermark makes a backwards clock step stop recording
 - **Severity:** Medium
@@ -413,6 +423,7 @@
 - **Evidence:** `guard now >= next.watermark else { throw HistoryError.staleObservation }`. `open`, `observe`, `hide`, `snapshot` and `prune` all call `maintain` first. The watermark is part of the saved archive.
 - **Trace:** if the wall clock is set backwards (a wrong clock corrected, sleep resume, a large NTP step), every call throws until real time passes the stored watermark. A clock that was wrong by a day stops history for a day, and across a restart for as long again. The README puts the duty on the host and the service does not handle it. The snapshot call uses a second clock (DIP-MON-02), so a UI read can fail while a report succeeds.
 - **Fix direction:** clamp `now` to the watermark for maintenance and record the skew, as `TrafficHistory.advance` already does by ignoring older times.
+- **Status:** done in wave 5, by removal. The store has one clock and `Int64` seconds. It places an event by its own time and never refuses one because it is older than the watermark; an event more than `maxFutureSkew` ahead of the wall clock is refused before it is journaled, and the daemon keeps no saved watermark of its own.
 
 #### BUG-MON-05 `bump` and `unbump` disagree at the key cap, so `hide` can subtract from the wrong key
 - **Severity:** Low
@@ -422,6 +433,7 @@
 - **Evidence:** `bump` redirects a key to slot 0 of its kind ("(other)") when the bucket holds `maxKeysPerBucket` keys and the key is absent. `unbump` redirects only if the key is absent now.
 - **Trace:** with 50,000 keys in one bucket, connection A's process key is redirected to "(other)". Later another connection adds that same key to the bucket (after some key was removed by a hide). Hiding A now subtracts from the key and leaves "(other)" too high. It needs a full bucket (a one-second bucket would need 50,000 distinct keys in a second, a 600-second bucket 50,000 in ten minutes).
 - **Fix direction:** record in the ledger which slot each contribution went to, or on overflow always credit the same slot kind and subtract from it.
+- **Status:** done in wave 5. The ledger keeps, per slot and key, the share that went to the kind's "(other)" key (`Conn.overflowed`), `unbump` subtracts it from there, and per-user snapshot version 4 persists it, so a hide after a restart takes the share from the right key. Tests: `KeyCapHideTests` and `SnapshotUpgradeTests.testHideAfterARestoreTakesTheOverflowShareFromOther`.
 
 ## 5. What is good and must be kept
 

@@ -303,6 +303,31 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
         hook?(dnsFilters.count)
         return result
     }
+    // The destination list and the history erase (added 30 October 2026).
+    /// The pairs `trafficDestinations` answers from; nil makes the call answer "not supported", as a service without it would.
+    var destinations: [TrafficDestinationRow]?
+    private(set) var destinationQueries: [TrafficDestinationsQuery] = []
+    /// The answer to `eraseHistory`; nil makes the call answer "not supported".
+    var eraseResult: EraseHistoryResult?
+    private(set) var eraseRequests: [Bool] = []
+    func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+        try lock.withLock {
+            destinationQueries.append(query)
+            guard let destinations else { throw CLIError.unsupported("this service has no destination call") }
+            let matching = destinations.filter { d in
+                (query.process.map { d.process == $0 } ?? true) && (query.hostContains.map { d.host.contains($0) } ?? true)
+                    && (query.outcome.map { $0 == .allowed ? d.allowed > 0 : d.denied > 0 } ?? true)
+            }
+            return Array(matching.sorted { ($0.lastSeen, $1.host) > ($1.lastSeen, $0.host) }.dropFirst(query.offset).prefix(query.limit))
+        }
+    }
+    func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
+        try lock.withLock {
+            eraseRequests.append(includeRuleUsage)
+            guard let eraseResult else { throw CLIError.unsupported("this service has no erase call") }
+            return eraseResult
+        }
+    }
     var calls: [String] { lock.withLock { log } }
     func lastQuery() -> TrafficConnectionsQuery? { lock.withLock { queries.last } }
 }

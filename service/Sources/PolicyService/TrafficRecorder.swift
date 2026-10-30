@@ -131,6 +131,17 @@ actor TrafficRecorder {
         }
     }
 
+    /// Erases the history of every user in `store` (`PersistentTrafficHistory.eraseHistory`) and clears the memory-only view, after
+    /// everything queued so far, together with what the recorder remembers of flows. The recording switch stays as it was.
+    func erase(in store: PersistentTrafficHistory, includingRuleUsage: Bool) async throws -> ErasedHistory {
+        await settle()
+        pendingHides.removeAll()
+        failedHideUsers.removeAll()
+        lastData.removeAll()
+        if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
+        return try await store.eraseHistory(includingRuleUsage: includingRuleUsage)
+    }
+
     /// Hides connections in the live store; the caller hides them in the persistent one. Returns how many it held.
     func hideLive(_ ids: [String], userID: UInt32) -> Int { live?.hide(connectionIDs: ids, userID: userID) ?? 0 }
 

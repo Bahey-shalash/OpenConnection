@@ -66,7 +66,12 @@ struct UserTrafficHistory: Sendable {
         keyCaps = configuration.tiers.map { spec in spec.bucketKeyCap.map { .perKind($0) } ?? .perBucket(configuration.maxKeysPerBucket) }
         self.salt = salt ?? (0..<16).map { _ in UInt8.random(in: 0...255) }
         tiers = Array(repeating: TierBuckets(), count: configuration.tiers.count)
-        interns = CounterKind.allCases.map { k in
+        interns = Self.emptyKeyTables()
+    }
+
+    /// One key table per kind, holding only the kind's fixed name.
+    static func emptyKeyTables() -> [KeyTable] {
+        CounterKind.allCases.map { k in
             switch k {
             case .all: return KeyTable(fixedName: "All traffic")
             case .hidden: return KeyTable(fixedName: "Hidden Connections")

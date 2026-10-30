@@ -323,7 +323,7 @@ public enum MonitorAggregator {
             switch range {
             case .fiveMinutes: "recent"
             case .hour: "hour"
-            case .day, .all: "day"
+            case .day, .week, .month, .year, .all: "day"
             }
         }()
         var buckets = snapshot.timeline.filter { $0.tierID == tier }
@@ -337,7 +337,8 @@ public enum MonitorAggregator {
                 date: Date(timeIntervalSince1970: TimeInterval($0.start)), sent: $0.totals.bytesOut, received: $0.totals.bytesIn, denied: Int($0.totals.denied))
         }
     }
-    /// Series window for a range: step sized to give about 30 to 170 points.
+    /// Series window for a range: step sized to give about 30 to 170 points, up to all time as the last ten years in 30-day steps (the
+    /// service's last tier).
     public static func seriesQuery(range: MonitorRange, now: Date) -> TrafficSeriesQuery {
         let to = Int64(now.timeIntervalSince1970)
         let (span, step): (Int64, Int64) = {
@@ -345,7 +346,10 @@ public enum MonitorAggregator {
             case .fiveMinutes: (300, 10)
             case .hour: (3600, 60)
             case .day: (86_400, 600)
-            case .all: (7 * 86_400, 3600)
+            case .week: (7 * 86_400, 3600)
+            case .month: (30 * 86_400, 6 * 3600)
+            case .year: (365 * 86_400, 3 * 86_400)
+            case .all: (3650 * 86_400, 30 * 86_400)
             }
         }()
         return TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)

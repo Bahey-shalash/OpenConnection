@@ -749,13 +749,13 @@
         }
       }
     },
-    "All retained": {
+    "All time": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles Gespeicherte"
+            "value": "Gesamte Zeit"
           }
         }
       }
@@ -4654,6 +4654,17 @@
         }
       }
     },
+    "Last 30 days": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 30 Tage"
+          }
+        }
+      }
+    },
     "Last 5 minutes": {
       "extractionState": "manual",
       "localizations": {
@@ -4661,6 +4672,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte 5 Minuten"
+          }
+        }
+      }
+    },
+    "Last 7 days": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 7 Tage"
           }
         }
       }
@@ -4771,6 +4793,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte Entscheidung"
+          }
+        }
+      }
+    },
+    "Last year": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letztes Jahr"
           }
         }
       }

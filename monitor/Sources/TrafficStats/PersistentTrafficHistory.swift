@@ -292,6 +292,16 @@ public actor PersistentTrafficHistory {
         return n
     }
 
+    /// Erases the history of every user (`TrafficHistory.eraseHistory`) and compacts at once, so neither the snapshot nor the journal
+    /// holds it and the generation moves on: an older copy of the files is refused. Not secure erasure: earlier files, backups and
+    /// filesystem snapshots may still contain it. When the compaction fails the state is erased in memory only; erasing again retries it.
+    @discardableResult
+    public func eraseHistory(includingRuleUsage: Bool = false) throws -> ErasedHistory {
+        let erased = history.eraseHistory(includingRuleUsage: includingRuleUsage)
+        try compact()
+        return erased
+    }
+
     public func forgetRule(_ ruleID: String, userID: UInt32? = nil) throws {
         history.forgetRule(ruleID, userID: userID)
         try compact()

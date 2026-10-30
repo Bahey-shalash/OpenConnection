@@ -68,8 +68,9 @@ final class ParsingTests: XCTestCase {
             }
             for o in options { XCTAssertTrue(c.spec.options.contains { $0.long == o }, "\(name) lacks --\(o)") }
         }
-        XCTAssertEqual(CLI.commands.count, vendor.count + 1, "the vendor commands plus dns-log")
+        XCTAssertEqual(CLI.commands.count, vendor.count + 2, "the vendor commands plus dns-log and erase-history")
         XCTAssertTrue(CLI.commands.contains { $0.spec.name == "dns-log" })
+        XCTAssertTrue(CLI.commands.contains { $0.spec.name == "erase-history" })
     }
     func testDurationAndDateParsing() throws {
         XCTAssertEqual(try Format.parseDuration("10"), 600)

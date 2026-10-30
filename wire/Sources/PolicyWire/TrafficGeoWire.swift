@@ -50,7 +50,8 @@ public enum LocalAddress {
 public struct TrafficGeoSummaryQuery: Codable, Equatable, Sendable {
     @RequestVersion public var version = WireVersion.agent
     public enum GroupBy: String, Codable, Sendable { case country, location }
-    /// Connections seen within the last `windowSeconds` (1...2,592,000; default 3600).
+    /// Connections seen within the last `windowSeconds` (1 ... `TrafficWindow.maximumSeconds`, 1,000 years; default 3600, also when nil). A window longer than
+    /// the 3 days of connection rows reads the destination table: each pair seen in the window counts with its whole record, at the place of its last address.
     public var windowSeconds: Int64? = 3600
     /// `country`: one group per country. `location`: one per place (country, region, city), which is what the map draws.
     public var groupBy: GroupBy = .location

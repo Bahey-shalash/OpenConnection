@@ -99,8 +99,8 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
         return t.isEmpty ? tr("Unknown Location") : t
     }
 
-    /// Window in seconds for the monitor's time range. "All" is the service's limit of 30 days.
-    public static func windowSeconds(for range: MonitorRange) -> Int64 { Int64(range.seconds ?? 30 * 86_400) }
+    /// Window in seconds for the monitor's time range. "All time" is the service's longest window, 1,000 years.
+    public static func windowSeconds(for range: MonitorRange) -> Int64 { range.seconds.map { Int64($0) } ?? TrafficWindow.maximumSeconds }
 
     public func refresh(range: MonitorRange, userScope: MonitorUserScope) async {
         guard let source, !busy else { return }

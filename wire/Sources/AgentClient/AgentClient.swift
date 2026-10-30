@@ -321,6 +321,17 @@ public final class AgentClient: @unchecked Sendable {
         let payload = try WireCoding.encoder.encode(query)
         return try await call { proxy, reply in Self.optional(proxy.trafficGeoSummary?(payload: payload, withReply: reply), else: reply) }
     }
+    /// Which program talked to which server, kept for good. `windowSeconds` nil is all time.
+    public func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+        let payload = try WireCoding.encoder.encode(query)
+        return try await call { proxy, reply in Self.optional(proxy.trafficDestinations?(payload: payload, withReply: reply), else: reply) }
+    }
+    /// Deletes the recorded history of every user and commits that to disk before it returns. A writer's call; the rule usage stays
+    /// unless `includeRuleUsage`.
+    public func eraseHistory(includeRuleUsage: Bool = false) async throws -> EraseHistoryResult {
+        let payload = try WireCoding.encoder.encode(EraseHistoryRequest(includeRuleUsage: includeRuleUsage ? true : nil))
+        return try await call { proxy, reply in Self.optional(proxy.eraseHistory?(payload: payload, withReply: reply), else: reply) }
+    }
     /// A service that lacks an optional call answers "unavailable", like any service error.
     private static func optional(_ sent: Void?, else reply: @Sendable (Data?, String?) -> Void) {
         if sent == nil { reply(nil, "unavailable") }

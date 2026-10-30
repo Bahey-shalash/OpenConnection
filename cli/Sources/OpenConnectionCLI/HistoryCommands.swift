@@ -1,0 +1,86 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// `log-traffic --destinations` (which program talked to which server, kept for good) and `erase-history`
+/// (history-store-design.md, section 9, answers 2 and 4).
+extension LogCommands {
+    /// One pair on one line: when it was last seen, program, server, its counters, when it was first seen, its latest rule and address.
+    static func line(_ d: TrafficDestinationRow, zone: TimeZone) -> String {
+        let counters = "connections=\(d.connections) (\(d.allowed) allowed, \(d.denied) denied)"
+        let bytes = "in=\(Format.bytes(d.bytesIn)) out=\(Format.bytes(d.bytesOut))"
+        return "\(Format.timestamp(unix: d.lastSeen, zone: zone))  \(d.process)  -> \(d.host)  \(counters)  \(bytes)  "
+            + "first=\(Format.timestamp(unix: d.firstSeen, zone: zone))  rule=\(d.ruleID ?? "-")" + (d.remoteAddress.map { "  [\($0)]" } ?? "")
+    }
+
+    /// The pairs the service lists, newest first, read in pages of at most 500. `--begin-date` limits them to pairs last seen since then.
+    static func destinations(
+        _ args: ParsedArguments, _ ctx: CommandContext, service: any ServiceAPI, filters: Filters, since begin: Date?, json: Bool
+    ) async throws {
+        try refuse(args, ["rule", "min-bytes", "end-date", "stream", "interval", "count"], for: "--destinations")
+        let window = try begin.map { start -> Int64 in
+            let seconds = Int64(ctx.env.now().timeIntervalSince(start))
+            guard seconds > 0 else { throw CLIError.usage("--begin-date is in the future") }
+            guard seconds <= TrafficWindow.maximumSeconds else { throw CLIError.usage("--begin-date is more than 1,000 years back") }
+            return seconds
+        }
+        let limit = try args.value("limit").map { try count($0, "--limit") } ?? 1000
+        var pairs: [TrafficDestinationRow] = []
+        while pairs.count < limit {
+            let wanted = min(500, limit - pairs.count)
+            var query = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: wanted, offset: pairs.count)
+            query.windowSeconds = window
+            query.process = filters.process
+            query.hostContains = filters.host
+            query.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
+            let page = try await service.trafficDestinations(query)
+            pairs += page
+            if page.count < wanted { break }
+        }
+        if json {
+            ctx.out(try Format.json(pairs))
+        } else if pairs.isEmpty {
+            ctx.out("No destinations recorded.")
+        } else {
+            pairs.forEach { ctx.out(line($0, zone: ctx.env.timeZone)) }
+        }
+    }
+}
+
+enum HistoryCommands {
+    static let eraseSpec = CommandSpec(
+        "erase-history", summary: "Delete the recorded connection history: connections, charts, destinations and the names they used.",
+        options: [
+            OptionSpec("y", "yes", help: "Confirm the erase. Without it nothing is deleted."),
+            OptionSpec("n", "dry-run", help: "Say what would be erased, without erasing."),
+            OptionSpec(nil, "include-rule-usage", help: "Also forget each rule's last-used date and count (they are kept by default)."),
+            OptionSpec("j", "json", help: "Print the result as JSON.")
+        ],
+        notes: [
+            "The history of every user goes, not only the caller's, and it cannot be undone: the service writes the empty history to disk "
+                + "before it answers. Recording goes on afterwards, and the setting that switches it off is not changed.",
+            "Needs an administrator (a configuration writer), and is allowed from a terminal only when the settings permit it "
+                + "(see: openconnection restrictions). This is not secure erasure: earlier copies and backups of the files may still hold the data."
+        ])
+
+    static func erase(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let includeRuleUsage = args.flag("include-rule-usage")
+        let kept = includeRuleUsage ? "the rule usage too" : "rule usage stays"
+        if args.flag("dry-run") {
+            ctx.out("Would erase the recorded history of every user (connections, charts, destinations, names; \(kept)). Nothing was changed.")
+            return
+        }
+        guard args.flag("yes") else {
+            throw CLIError.usage(
+                "erase-history deletes the recorded history of every user and cannot be undone; run it again with --yes (or --dry-run to see what it does)")
+        }
+        let result = try await ctx.service().eraseHistory(includeRuleUsage: includeRuleUsage)
+        if args.flag("json") {
+            ctx.out(try Format.json(result))
+            return
+        }
+        ctx.out(
+            "Erased \(result.connections) connections and \(result.destinations) destinations; "
+                + (includeRuleUsage ? "rule usage of \(result.ruleUsage) rules erased" : "rule usage kept") + "; statistics generation \(result.generation).")
+    }
+}

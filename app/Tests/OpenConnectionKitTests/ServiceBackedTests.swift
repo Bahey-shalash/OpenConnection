@@ -129,6 +129,15 @@ actor FakeBackend: ConfigurationBackend {
             "rewritten": ["configuration", "settings"]
         ])
     }
+    // the history erase (added 30 October 2026)
+    private(set) var erases: [Bool] = []
+    var eraseRefusal: String?
+    func refuseErase(_ wire: String?) { eraseRefusal = wire }
+    func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
+        erases.append(includeRuleUsage)
+        if let eraseRefusal { throw AgentClientError.service(ServiceReplyError(wire: eraseRefusal)) }
+        return EraseHistoryResult(connections: 4, destinations: 3, ruleUsage: includeRuleUsage ? 2 : 0, generation: UInt64(erases.count))
+    }
     func logCategories() async throws -> [LogCategoryInfo] { logs }
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] {
         if name == "*" {

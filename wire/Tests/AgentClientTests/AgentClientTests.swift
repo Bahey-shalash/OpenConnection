@@ -102,6 +102,8 @@ private final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func subscribeToDNS(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("subscribeToDNS", payload, reply) }
     func unsubscribeFromDNS(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(configReply != nil) }
     func trafficGeoSummary(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficGeoSummary", payload, reply) }
+    func trafficDestinations(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficDestinations", payload, reply) }
+    func eraseHistory(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("eraseHistory", payload, reply) }
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("codeRequirements", nil, reply) }
     func resolveIdentityChange(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("resolveIdentityChange", payload, reply) }
     func removeCodeRequirement(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("removeCodeRequirement", payload, reply) }
@@ -493,6 +495,42 @@ final class AgentClientTests: XCTestCase, @unchecked Sendable {
         endpoint.configReply = nil
         do {
             _ = try await client.dnsMetrics()
+            XCTFail("expected a refusal")
+        } catch { if case .service = error as? AgentClientError {} else { XCTFail("service error expected, got \(error)") } }
+    }
+    func testTheDestinationListAndTheHistoryEraseReachTheServiceWithTheirRequests() async throws {
+        let pin = try ownPin()
+        let endpoint = HoldingEndpoint()
+        let server = HoldingListener(endpoint: endpoint, pin: pin)
+        defer { server.listener.invalidate() }
+        let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)
+        defer { client.disconnect() }
+        endpoint.configReply = Data(
+            ("[{\"process\":\"/usr/bin/curl\",\"host\":\"example.com\",\"firstSeen\":1,\"lastSeen\":2,\"connections\":3,\"allowed\":2,\"denied\":1,"
+                + "\"bytesIn\":4,\"bytesOut\":5,\"userID\":501}]").utf8)
+        var query = TrafficDestinationsQuery(sort: .totalBytesDescending, limit: 7, offset: 1)
+        query.windowSeconds = 86_400 * 365
+        query.process = "/usr/bin/curl"
+        let rows = try await client.trafficDestinations(query)
+        XCTAssertEqual(rows.map(\.host), ["example.com"])
+        XCTAssertEqual(rows.first?.connections, 3)
+        let sent = try WireCoding.decoder.decode(TrafficDestinationsQuery.self, from: XCTUnwrap(endpoint.lastPayload("trafficDestinations")))
+        XCTAssertEqual(sent.windowSeconds, 86_400 * 365)
+        XCTAssertEqual(sent.sort, .totalBytesDescending)
+        XCTAssertEqual(sent.limit, 7)
+        XCTAssertEqual(sent.process, "/usr/bin/curl")
+        endpoint.configReply = Data(#"{"connections":9,"destinations":4,"ruleUsage":0,"generation":12}"#.utf8)
+        let kept = try await client.eraseHistory()
+        XCTAssertEqual(kept, EraseHistoryResult(connections: 9, destinations: 4, ruleUsage: 0, generation: 12))
+        let plain = try WireCoding.decoder.decode(EraseHistoryRequest.self, from: XCTUnwrap(endpoint.lastPayload("eraseHistory")))
+        XCTAssertNil(plain.includeRuleUsage, "rule usage stays by default")
+        _ = try await client.eraseHistory(includeRuleUsage: true)
+        let everything = try WireCoding.decoder.decode(EraseHistoryRequest.self, from: XCTUnwrap(endpoint.lastPayload("eraseHistory")))
+        XCTAssertEqual(everything.includeRuleUsage, true)
+        endpoint.configError = "unauthorized"
+        endpoint.configReply = nil
+        do {
+            _ = try await client.eraseHistory()
             XCTFail("expected a refusal")
         } catch { if case .service = error as? AgentClientError {} else { XCTFail("service error expected, got \(error)") } }
     }

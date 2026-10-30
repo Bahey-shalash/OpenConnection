@@ -1,0 +1,1 @@
+{"hostContains":"example","includeOtherUsers":true,"limit":50,"offset":10,"outcome":"denied","process":"\/usr\/bin\/curl","sort":"connectionsDescending","version":2,"windowSeconds":31536000}

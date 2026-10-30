@@ -312,6 +312,23 @@ extension RuleStore {
         }
     }
 
+    /// Deletes the service's recorded history of every user (the rule usage stays unless `includeRuleUsage`). A writer's call; a
+    /// refusal is shown in `syncMessage`. Returns what went away, or nil.
+    @discardableResult public func eraseHistory(includeRuleUsage: Bool = false) async -> EraseHistoryResult? {
+        guard let backend else {
+            syncMessage = "Connect the policy service first."
+            return nil
+        }
+        do {
+            let result = try await backend.eraseHistory(includeRuleUsage: includeRuleUsage)
+            syncMessage = nil
+            return result
+        } catch {
+            syncMessage = Self.describeSync(error)
+            return nil
+        }
+    }
+
     /// Subscribes to pushed hints. Polling continues at a lower rate, because hints can be lost.
     func startPush() async {
         guard let backend else { return }

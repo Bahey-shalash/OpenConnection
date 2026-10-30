@@ -103,12 +103,16 @@ enum LogCommands {
             OptionSpec(
                 "b", "begin-date", value: "YYYY-MM-DD HH:MM:SS",
                 help: "Print connections seen since this local time. Without it only the totals are printed (or the stream, with -s). "
-                    + "With --top or --geo it sets the window."),
+                    + "With --top, --geo or --destinations it sets the window."),
             OptionSpec("e", "end-date", value: "YYYY-MM-DD HH:MM:SS", help: "Stop at connections last seen before this time. Not with --stream."),
             OptionSpec("s", "stream", help: "Poll and print connections whose traffic changed (stop with Ctrl-C)."),
             OptionSpec("j", "json", help: "Output JSON (with --stream one object per line)."),
             OptionSpec(nil, "top", value: "process|host|domain|rule", help: "Print a ranking by total bytes instead of single connections."),
             OptionSpec(nil, "geo", help: "Print connections per place on the map instead of single connections (default: the last hour)."),
+            OptionSpec(
+                nil, "destinations",
+                help: "Print which program talked to which server, kept for good, newest first, instead of single connections. "
+                    + "--begin-date limits it to pairs last seen since then."),
             OptionSpec(nil, "group-by", value: "location|country", help: "With --geo: one row per place (default) or per country."),
             OptionSpec(nil, "limit", value: "n", help: "Most rows to print (default 1000, ranking default 10, places default 500)."),
             OptionSpec(nil, "min-bytes", value: "n", help: "Only connections with at least this many bytes in total."),
@@ -118,7 +122,9 @@ enum LogCommands {
         notes: [
             "Statistics are the calling user's own. 'allowed' and 'denied' are the decisions recorded with each connection.",
             "Options a mode does not use are refused. --top and --geo take only --process and --outcome as filters.",
-            "--geo places connections with the host's geolocation database; without one only local-network connections have a place."
+            "--geo places connections with the host's geolocation database; without one only local-network connections have a place.",
+            "--destinations takes --process, --host and --outcome as filters: a pair has an outcome when one of its connections had it, and its "
+                + "counters are shown whole. --top, --geo and --destinations reach back as far as the service keeps data, so a window can be years long."
         ])
 
     static func query(
@@ -173,9 +179,14 @@ enum LogCommands {
         let end = try args.value("end-date").map { try Format.parseDate($0, zone: zone) }
         if let begin, let end, end < begin { throw CLIError.usage("--end-date is before --begin-date") }
         if args.value("group-by") != nil && !args.flag("geo") { throw CLIError.usage("--group-by needs --geo") }
-        if args.flag("geo") && args.value("top") != nil { throw CLIError.usage("--geo and --top exclude each other") }
+        if [args.flag("geo"), args.value("top") != nil, args.flag("destinations")].filter({ $0 }).count > 1 {
+            throw CLIError.usage("--geo, --top and --destinations exclude each other")
+        }
         let service = try ctx.service()
-
+        if args.flag("destinations") {
+            try await destinations(args, ctx, service: service, filters: filters, since: begin, json: json)
+            return
+        }
         if args.flag("geo") {
             try await geoSummary(args, ctx, service: service, filters: filters, since: begin, json: json)
             return
@@ -248,7 +259,7 @@ enum LogCommands {
     }
 
     /// `log-traffic --geo`: the service's map summary, one row per place or country. The window is `--begin-date` to now, or the
-    /// last hour; the service accepts at most 30 days.
+    /// last hour; the service accepts up to 1,000 years.
     static func geoSummary(
         _ args: ParsedArguments, _ ctx: CommandContext, service: any ServiceAPI, filters: Filters, since begin: Date?, json: Bool
     ) async throws {
@@ -261,7 +272,7 @@ enum LogCommands {
         }
         let window = begin.map { Int64(ctx.env.now().timeIntervalSince($0)) } ?? 3600
         guard window > 0 else { throw CLIError.usage("--begin-date is in the future") }
-        guard window <= 2_592_000 else { throw CLIError.usage("--begin-date is more than 30 days back") }
+        guard window <= TrafficWindow.maximumSeconds else { throw CLIError.usage("--begin-date is more than 1,000 years back") }
         let limit = try args.value("limit").map { try count($0, "--limit") } ?? 500
         guard limit <= 2000 else { throw CLIError.usage("--limit for --geo is at most 2000") }
         var geoQuery = TrafficGeoSummaryQuery(windowSeconds: window, groupBy: groupBy, limit: limit)

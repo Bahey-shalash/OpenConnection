@@ -189,7 +189,7 @@ public actor TrafficStatsHub: DecisionObserver {
 
     public func top(userID: UInt32, _ query: TrafficTopQuery) async throws -> [TrafficRank] {
         guard let kind = TrafficQueryMapping.counterKind(query.dimension), kind != .all, kind != .hidden,
-            query.windowSeconds.map({ (1...2_592_000).contains($0) }) ?? true, (1...1000).contains(query.limit)
+            query.windowSeconds.map(TrafficQueryMapping.isValid(window:)) ?? true, (1...1000).contains(query.limit)
         else { throw ServiceError.invalidConfiguration("Invalid top-list query") }
         let (store, live) = try await settled()
         return TrafficQueryMapping.top(
@@ -226,30 +226,70 @@ public actor TrafficStatsHub: DecisionObserver {
         ).map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) }
     }
 
-    /// Connections and bytes per country or place over a window, for the world map. Same user separation as `connections`.
+    /// Destination pairs of the viewer, or of every user when `includeOtherUsers` (the caller has already decided that the viewer may
+    /// see them): which program talked to which server, kept for good. Rows carry their `userID` and the place of their latest address.
+    public func destinations(viewer: UInt32, includeOtherUsers: Bool, _ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+        let filter = try TrafficQueryMapping.filter(query, now: nowSeconds)
+        let (store, _) = try await settled()
+        var geoCache: [String: TrafficLocation?] = [:]
+        let geo = self.geo
+        return store.destinations(
+            matching: filter, sort: TrafficQueryMapping.sort(query.sort), limit: query.limit, offset: query.offset,
+            scope: includeOtherUsers ? .all : .user(viewer)
+        ).map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) }
+    }
+
+    /// Connections and bytes per country or place over a window, for the world map. Same user separation as `connections`. A window up
+    /// to the row retention reads the connection rows, and so does one that asks for active connections only. A longer window reads the
+    /// destination table: each pair seen within it counts with its whole record, at the place of its latest address.
     public func geoSummary(viewer: UInt32, includeOtherUsers: Bool, _ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
         let window = query.windowSeconds ?? 3600
-        guard (1...2_592_000).contains(window), (1...2_000).contains(query.limit) else { throw ServiceError.invalidConfiguration("Invalid geo summary query") }
-        var page = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: 1000, offset: 0)
-        page.process = query.process
-        page.outcome = query.outcome
-        page.activeOnly = query.activeOnly
-        page.seenSince = nowSeconds - window
+        guard TrafficQueryMapping.isValid(window: window), (1...2_000).contains(query.limit) else {
+            throw ServiceError.invalidConfiguration("Invalid geo summary query")
+        }
+        let fromPairs = window > configuration.connectionRetentionSeconds && query.activeOnly != true
         var builder = GeoSummaryBuilder(groupBy: query.groupBy, databaseAvailable: geo != nil)
         var examined = 0
         var truncated = false
         while true {
-            page.offset = examined
-            let rows = try await connections(viewer: viewer, includeOtherUsers: includeOtherUsers, page)
-            builder.add(rows)
-            examined += rows.count
-            if rows.count < 1000 { break }
+            let page =
+                fromPairs
+                ? try await pairs(viewer, includeOtherUsers, query, window, examined) : try await rows(viewer, includeOtherUsers, query, window, examined)
+            builder.add(page.rows)
+            builder.add(page.pairs)
+            examined += page.count
+            if page.count < 1000 { break }
             if examined >= GeoSummaryBuilder.rowLimit {
                 truncated = true
                 break
             }
         }
         return builder.summary(windowSeconds: window, limit: query.limit, truncated: truncated, geo: geo)
+    }
+
+    /// One page of the connection rows the map counts.
+    private func rows(_ viewer: UInt32, _ others: Bool, _ query: TrafficGeoSummaryQuery, _ window: Int64, _ offset: Int) async throws -> MapPage {
+        var page = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: 1000, offset: offset)
+        page.process = query.process
+        page.outcome = query.outcome
+        page.activeOnly = query.activeOnly
+        page.seenSince = nowSeconds - window
+        return MapPage(rows: try await connections(viewer: viewer, includeOtherUsers: others, page), pairs: [])
+    }
+
+    /// One page of the destination pairs the map counts.
+    private func pairs(_ viewer: UInt32, _ others: Bool, _ query: TrafficGeoSummaryQuery, _ window: Int64, _ offset: Int) async throws -> MapPage {
+        var page = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: 1000, offset: offset)
+        page.windowSeconds = window
+        page.process = query.process
+        page.outcome = query.outcome
+        return MapPage(rows: [], pairs: try await destinations(viewer: viewer, includeOtherUsers: others, page))
+    }
+
+    private struct MapPage {
+        var rows: [TrafficConnectionRow]
+        var pairs: [TrafficDestinationRow]
+        var count: Int { rows.count + pairs.count }
     }
 
     public func overview(userID: UInt32) async throws -> TrafficOverview {
@@ -285,6 +325,16 @@ public actor TrafficStatsHub: DecisionObserver {
         await recorder.settle()
         let inLive = await recorder.hideLive(flowIDs, userID: userID)
         return try await requireStore().hide(connectionIDs: flowIDs, userID: userID) + inLive
+    }
+
+    /// Erases the recorded history of every user, in the store and in the memory-only view, and commits that to disk before it returns
+    /// (history-store-design.md, section 9, answer 2). Rule usage stays unless the request asks for it too. Recording goes on as before.
+    public func eraseHistory(_ request: EraseHistoryRequest) async throws -> EraseHistoryResult {
+        let store = try requireStore()
+        let erased = try await recorder.erase(in: store, includingRuleUsage: request.includeRuleUsage == true)
+        Log.notice(.statistics, "Recorded history erased", detail: "\(erased.connections) connections, \(erased.destinations) destinations")
+        return EraseHistoryResult(
+            connections: erased.connections, destinations: erased.destinations, ruleUsage: erased.ruleUsage, generation: await store.generation)
     }
 
     /// Imports the retired connection history's archive into the store and makes it durable (history-store-design.md, section 4).

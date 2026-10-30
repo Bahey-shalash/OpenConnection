@@ -2,10 +2,10 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// Groups connection rows by country or place for the world map (SRP-SVC-09). Pure: the hub pages through the rows and hands
-/// them here; this decides each row's group and sums it.
+/// Groups connection rows, or destination pairs, by country or place for the world map (SRP-SVC-09). Pure: the hub pages through them
+/// and hands them here; this decides each one's group and sums it.
 struct GeoSummaryBuilder {
-    /// The map reads at most this many rows; a summary over more is marked truncated.
+    /// The map reads at most this many rows (or pairs); a summary over more is marked truncated.
     static let rowLimit = 20_000
 
     let groupBy: TrafficGeoSummaryQuery.GroupBy
@@ -20,28 +20,49 @@ struct GeoSummaryBuilder {
 
     mutating func add(_ rows: [TrafficConnectionRow]) {
         for row in rows {
-            guard let location = row.location ?? (databaseAvailable ? .unknown : nil) else { continue }
-            let key: String
-            switch location.kind {
-            case .localNetwork: key = "local"
-            case .unknown: key = "unknown"
-            case .located:
-                let country = location.countryCode ?? "??"
-                key = groupBy == .country ? country : "\(country)|\(location.region ?? "")|\(location.city ?? "")"
-            }
-            var group =
-                groups[key]
-                ?? TrafficGeoGroup(
-                    key: key, location: Self.groupLocation(location, by: groupBy), connections: 0, activeConnections: 0, allowed: 0, denied: 0, bytesIn: 0,
-                    bytesOut: 0, lastSeen: 0)
-            group.connections += 1
-            if row.closedAt == nil { group.activeConnections += 1 }
-            if row.outcome == .allowed { group.allowed += 1 } else if row.outcome == .denied { group.denied += 1 }
-            group.bytesIn += row.bytesIn
-            group.bytesOut += row.bytesOut
-            group.lastSeen = max(group.lastSeen, row.lastSeen)
-            groups[key] = group
+            count(
+                row.location, connections: 1, active: row.closedAt == nil ? 1 : 0, allowed: row.outcome == .allowed ? 1 : 0,
+                denied: row.outcome == .denied ? 1 : 0,
+                bytesIn: row.bytesIn, bytesOut: row.bytesOut, lastSeen: row.lastSeen)
         }
+    }
+
+    /// Adds destination pairs, for a window longer than the rows are kept: each pair counts its whole record at the place of its latest
+    /// address, and none is active, because only a row can be.
+    mutating func add(_ pairs: [TrafficDestinationRow]) {
+        for pair in pairs {
+            count(
+                pair.location, connections: Int(clamping: pair.connections), active: 0, allowed: Int(clamping: pair.allowed),
+                denied: Int(clamping: pair.denied),
+                bytesIn: pair.bytesIn, bytesOut: pair.bytesOut, lastSeen: pair.lastSeen)
+        }
+    }
+
+    private mutating func count(
+        _ place: TrafficLocation?, connections: Int, active: Int, allowed: Int, denied: Int, bytesIn: UInt64, bytesOut: UInt64, lastSeen: Int64
+    ) {
+        guard let location = place ?? (databaseAvailable ? .unknown : nil) else { return }
+        let key: String
+        switch location.kind {
+        case .localNetwork: key = "local"
+        case .unknown: key = "unknown"
+        case .located:
+            let country = location.countryCode ?? "??"
+            key = groupBy == .country ? country : "\(country)|\(location.region ?? "")|\(location.city ?? "")"
+        }
+        var group =
+            groups[key]
+            ?? TrafficGeoGroup(
+                key: key, location: Self.groupLocation(location, by: groupBy), connections: 0, activeConnections: 0, allowed: 0, denied: 0, bytesIn: 0,
+                bytesOut: 0, lastSeen: 0)
+        group.connections += connections
+        group.activeConnections += active
+        group.allowed += allowed
+        group.denied += denied
+        group.bytesIn += bytesIn
+        group.bytesOut += bytesOut
+        group.lastSeen = max(group.lastSeen, lastSeen)
+        groups[key] = group
     }
 
     /// The groups by bytes, then connections, then key, at most `limit` of them.

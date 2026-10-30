@@ -153,15 +153,26 @@ public enum MonitorUserScope: String, Codable, CaseIterable, Identifiable, Senda
     public var id: String { rawValue }
     var title: String { self == .own ? tr("My connections") : tr("All users (administrator)") }
 }
+/// How far back the Network Monitor looks. The service keeps data up to all time (history-store-design.md), so the longer ranges read
+/// the day and 30-day tiers of its statistics. `all` keeps its stored value from when it meant the longest range the service kept.
 public enum MonitorRange: String, Codable, CaseIterable, Identifiable, Sendable {
-    case fiveMinutes, hour, day, all
+    case fiveMinutes, hour, day, week, month, year, all
     public var id: String { rawValue }
+    /// A stored range this build does not know (a newer build wrote it, or the file is damaged) is the last hour, so an older build
+    /// keeps the rest of its settings.
+    public init(from decoder: any Decoder) throws {
+        let text = try? decoder.singleValueContainer().decode(String.self)
+        self = text.flatMap(MonitorRange.init(rawValue:)) ?? .hour
+    }
     var title: String {
         switch self {
         case .fiveMinutes: tr("Last 5 minutes")
         case .hour: tr("Last hour")
         case .day: tr("Last 24 hours")
-        case .all: tr("All retained")
+        case .week: tr("Last 7 days")
+        case .month: tr("Last 30 days")
+        case .year: tr("Last year")
+        case .all: tr("All time")
         }
     }
     var seconds: TimeInterval? {
@@ -169,6 +180,9 @@ public enum MonitorRange: String, Codable, CaseIterable, Identifiable, Sendable 
         case .fiveMinutes: 300
         case .hour: 3600
         case .day: 86_400
+        case .week: 604_800
+        case .month: 2_592_000
+        case .year: 31_536_000
         case .all: nil
         }
     }

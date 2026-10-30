@@ -62,7 +62,7 @@ import PolicyWire
         XCTAssertNil(source.lastGeoQuery?.includeOtherUsers)
         XCTAssertEqual(source.lastGeoQuery?.groupBy, .location)
         await geo.refresh(range: .all, userScope: .all)
-        XCTAssertEqual(source.lastGeoQuery?.windowSeconds, 30 * 86_400, "All is the service's limit")
+        XCTAssertEqual(source.lastGeoQuery?.windowSeconds, TrafficWindow.maximumSeconds, "All time is the service's longest window")
         XCTAssertEqual(source.lastGeoQuery?.includeOtherUsers, true)
     }
     func testMarkerSizeGrowsWithBytesWithinLimits() {

@@ -119,6 +119,12 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func trafficGeoSummary(payload: Data, withReply reply: @escaping Reply) {
         run(.trafficGeoSummary, reply, payload: payload) { [trafficCalls] in try await trafficCalls.geoSummary(payload) }
     }
+    func trafficDestinations(payload: Data, withReply reply: @escaping Reply) {
+        run(.trafficDestinations, reply, payload: payload) { [trafficCalls] in try await trafficCalls.destinations(payload) }
+    }
+    func eraseHistory(payload: Data, withReply reply: @escaping Reply) {
+        run(.eraseHistory, reply, payload: payload) { [trafficCalls] in try await trafficCalls.eraseHistory(payload) }
+    }
 
     // MARK: subscriptions
 

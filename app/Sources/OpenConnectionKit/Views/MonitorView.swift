@@ -821,6 +821,9 @@ private extension MonitorRange {
         case .fiveMinutes: "5m"
         case .hour: "1h"
         case .day: "24h"
+        case .week: "7d"
+        case .month: "30d"
+        case .year: "1y"
         case .all: tr("All")
         }
     }

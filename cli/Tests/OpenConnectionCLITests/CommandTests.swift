@@ -753,7 +753,7 @@ final class CommandTests: XCTestCase {
         XCTAssertTrue(empty.out.contains("No connections in this window."), empty.out)
         for bad in [
             ["--geo", "--host", "example"], ["--geo", "--top", "process"], ["--geo", "--stream"], ["--geo", "--limit", "5000"],
-            ["--geo", "--group-by", "city"], ["--geo", "-b", "2000-01-01"], ["--geo", "--interval", "5"]
+            ["--geo", "--group-by", "city"], ["--geo", "-b", "1020-01-01"], ["--geo", "--interval", "5"]
         ] {
             let v = await invoke(["log-traffic"] + bad, service: s, now: now).status
             XCTAssertEqual(v, 2, "\(bad)")

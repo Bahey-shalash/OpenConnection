@@ -149,7 +149,10 @@ final class TrafficGeoTests: XCTestCase, @unchecked Sendable {
         let limited = try await summary(h, agent) { $0.limit = 2 }
         XCTAssertEqual(limited.groups.count, 2)
         XCTAssertEqual(limited.totalConnections, 6)
-        for bad in [{ (q: inout TrafficGeoSummaryQuery) in q.limit = 0 }, { $0.limit = 2001 }, { $0.windowSeconds = 0 }, { $0.windowSeconds = 3_000_000 }]
+        for bad in [
+            { (q: inout TrafficGeoSummaryQuery) in q.limit = 0 }, { $0.limit = 2001 }, { $0.windowSeconds = 0 },
+            { $0.windowSeconds = TrafficWindow.maximumSeconds + 1 }
+        ]
             as [(inout TrafficGeoSummaryQuery) -> Void]
         {
             do {

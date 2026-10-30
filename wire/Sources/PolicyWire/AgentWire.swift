@@ -145,6 +145,15 @@ public struct PeerCodePin: Sendable {
     /// `SubscriptionScheduleChange` -> `SubscriptionInfo`. Change how often the list is fetched (0: only when asked). A write, like
     /// `setSubscriptionActive`.
     @objc optional func setSubscriptionSchedule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+
+    // Added 30 October 2026 (the one history store), optional for the same reason.
+
+    /// `TrafficDestinationsQuery` -> `[TrafficDestinationRow]`: which program talked to which server, kept for good. Authorized like
+    /// `trafficConnections`.
+    @objc optional func trafficDestinations(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// `EraseHistoryRequest` -> `EraseHistoryResult`. Deletes the recorded history of every user and commits that before it replies.
+    /// A write for writers only, like `updateSettings`.
+    @objc optional func eraseHistory(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

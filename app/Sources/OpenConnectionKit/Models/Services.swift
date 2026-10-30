@@ -401,6 +401,8 @@ public protocol ConfigurationBackend: Sendable {
     func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult
     func logCategories() async throws -> [LogCategoryInfo]
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo]
+    /// Deletes the service's recorded history of every user; the rule usage stays unless asked. A writer's call.
+    func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
     /// Where pushed change hints go.
     func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?)
 }
@@ -424,6 +426,7 @@ extension ConfigurationBackend {
     public func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult { try unsupported() }
     public func logCategories() async throws -> [LogCategoryInfo] { try unsupported() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try unsupported() }
+    public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try unsupported() }
     public func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?) {}
 }
 extension AgentClient: ConfigurationBackend {
@@ -445,6 +448,13 @@ public protocol TrafficSource: Sendable {
     func hide(flowIDs: [String]) async throws -> HideResult
     /// Connections and bytes per place. Sources without locations use the default, which refuses.
     func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
+    /// Which program talked to which server, kept for good. Sources without the list use the default, which refuses.
+    func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
+}
+extension TrafficSource {
+    public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+        throw StoreError.invalid("The service does not offer a destination list.")
+    }
 }
 extension AgentClient: TrafficSource {
     public func overview() async throws -> TrafficOverview { try await trafficOverview() }
@@ -452,4 +462,5 @@ extension AgentClient: TrafficSource {
     public func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] { try await trafficSeries(query) }
     public func hide(flowIDs: [String]) async throws -> HideResult { try await hideConnections(flowIDs: flowIDs) }
     public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await trafficGeoSummary(query) }
+    public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] { try await trafficDestinations(query) }
 }

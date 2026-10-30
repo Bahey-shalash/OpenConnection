@@ -254,7 +254,7 @@ public struct TrafficTopQuery: Codable, Sendable {
     @RequestVersion public var version = WireVersion.agent
     /// process, host, domain or rule.
     public var dimension: TrafficDimension
-    /// Last N seconds ending now (service clock); nil means all time. 1 ... 30 days.
+    /// Last N seconds ending now (service clock); nil means all time. 1 second ... `TrafficWindow.maximumSeconds` (1,000 years).
     public var windowSeconds: Int64?
     public var metric: TrafficMetric
     public var limit: Int

@@ -18,7 +18,7 @@ final class RequestAuthorizerTests: XCTestCase, @unchecked Sendable {
     func testEveryAgentCallForAWriterAUserAndTheService() throws {
         let global = ServiceSettings.with { $0.allowGlobalRuleEditing = true }
         let noSwitching = ServiceSettings.with { $0.allowProfileSwitching = false }
-        let writerOnly: Set<AgentOperation> = [.updateSettings, .recryptConfiguration, .logCategories, .setLogCategory]
+        let writerOnly: Set<AgentOperation> = [.updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory]
         let globalEditing: Set<AgentOperation> = [
             .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule, .removeCodeRequirement
         ]

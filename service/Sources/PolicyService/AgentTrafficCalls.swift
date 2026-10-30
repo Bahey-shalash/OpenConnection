@@ -35,6 +35,17 @@ struct AgentTrafficCalls: Sendable {
         let others = await authority.mayShowOthers(query.includeOtherUsers)
         return try AgentPayload.encode(try await available(traffic).geoSummary(viewer: viewer, includeOtherUsers: others, query))
     }
+    func destinations(_ payload: Data) async throws -> Data {
+        let query = try AgentPayload.decode(TrafficDestinationsQuery.self, payload)
+        let others = await authority.mayShowOthers(query.includeOtherUsers)
+        return try AgentPayload.encode(try await available(traffic).destinations(viewer: viewer, includeOtherUsers: others, query))
+    }
+    /// Erases the recorded history of every user: a writer's call, checked here because the hub knows nothing of callers.
+    func eraseHistory(_ payload: Data) async throws -> Data {
+        let hub = try available(traffic)
+        try await authority.authorize(.eraseHistory)
+        return try AgentPayload.encode(try await hub.eraseHistory(try AgentPayload.decode(EraseHistoryRequest.self, payload)))
+    }
     /// Hides the caller's connections. One store keeps them, so both counts of the reply are its count.
     func hideConnections(_ payload: Data) async throws -> Data {
         let request = try AgentPayload.decode(HideRequest.self, payload)

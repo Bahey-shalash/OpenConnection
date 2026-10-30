@@ -64,6 +64,43 @@ enum TrafficQueryMapping {
         }
     }
 
+    /// Whether `seconds` is a window of a statistics query: at least one second and at most `TrafficWindow.maximumSeconds`.
+    static func isValid(window seconds: Int64) -> Bool { (1...TrafficWindow.maximumSeconds).contains(seconds) }
+
+    /// The store's filter for a destination query, after its bounds are checked. A window selects the pairs last seen within it.
+    static func filter(_ query: TrafficDestinationsQuery, now: Int64) throws -> DestinationFilter {
+        var filter = DestinationFilter()
+        filter.codeIdentity = query.process
+        filter.hostContains = query.hostContains
+        switch query.outcome {
+        case nil: break
+        case .allowed: filter.outcome = .allowed
+        case .denied: filter.outcome = .denied
+        default: throw ServiceError.invalidConfiguration("Unknown outcome filter")
+        }
+        guard query.windowSeconds.map(isValid(window:)) ?? true, (1...1000).contains(query.limit), (0...1_000_000).contains(query.offset) else {
+            throw ServiceError.invalidConfiguration("Invalid destination query")
+        }
+        filter.seenSince = query.windowSeconds.map { now - $0 }
+        return filter
+    }
+
+    static func sort(_ sort: TrafficDestinationsQuery.Sort) -> DestinationSort {
+        switch sort {
+        case .lastSeenDescending: .lastSeenDescending
+        case .totalBytesDescending: .totalBytesDescending
+        case .connectionsDescending: .connectionsDescending
+        case .firstSeenAscending: .firstSeenAscending
+        }
+    }
+
+    static func row(_ row: DestinationSummary, location: TrafficLocation?) -> TrafficDestinationRow {
+        TrafficDestinationRow(
+            process: row.codeIdentity, host: row.host, firstSeen: row.firstSeen, lastSeen: row.lastSeen, connections: row.connections, allowed: row.allowed,
+            denied: row.denied, bytesIn: row.bytesIn, bytesOut: row.bytesOut, ruleID: row.ruleID, remoteAddress: row.remoteAddress, userID: row.userID,
+            location: location)
+    }
+
     static func row(_ row: ConnectionSummary, location: TrafficLocation?) -> TrafficConnectionRow {
         TrafficConnectionRow(
             connectionID: row.connectionID, process: row.codeIdentity, host: row.host, domain: row.domain, remoteAddress: row.remoteAddress,
