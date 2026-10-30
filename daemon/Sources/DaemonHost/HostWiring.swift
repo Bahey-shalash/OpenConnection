@@ -12,8 +12,9 @@ struct HostParts: Sendable {
     let services: HostServices
 }
 
-/// The second stage of `DaemonRuntime.prepare`: builds the core collaborators from what preflight loaded, passing the ports explicitly, then
-/// the expiry ticker and each enabled feature's services. It decides nothing about which features run and reads no file of its own.
+/// The second stage of `DaemonRuntime.prepare`: builds the core collaborators from what preflight loaded, passing the ports explicitly,
+/// imports the retired history archive into the statistics store (`LegacyHistoryImport`), then registers the expiry ticker and each enabled
+/// feature's services. It decides nothing about which features run.
 struct HostWiring {
     let settings: DaemonSettings
     let features: HostFeatures
@@ -23,6 +24,9 @@ struct HostWiring {
 
     func build() async throws -> HostParts {
         let core = try await makeCore()
+        // The retired history's archive goes into the statistics store once the store is open; whatever happens, the host runs on.
+        _ = await LegacyHistoryImport(url: URL(fileURLWithPath: settings.historyPath), key: inputs.historyKey, fileSystem: environment.fileSystem)
+            .run(into: core.traffic)
         var services = HostServices()
         services.register(makeTicker(core))
         let context = HostBuildContext(settings: settings, features: features, environment: environment, core: core)
@@ -50,7 +54,7 @@ struct HostWiring {
         dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         return HostCore(
             coordinator: coordinator, configuration: configuration, traffic: traffic, changes: changes, dnsTelemetry: dnsTelemetry,
-            lifecycle: lifecycle, history: inputs.history, identity: identity, flowResolver: flowResolver)
+            lifecycle: lifecycle, identity: identity, flowResolver: flowResolver)
     }
 
     private func makeCoordinator(

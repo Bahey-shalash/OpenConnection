@@ -10,8 +10,8 @@ let package = Package(
             name: "PolicyService",
             dependencies: [
                 .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "ConnectionHistory", package: "monitor"),
-                .product(name: "TrafficStats", package: "monitor"), .product(name: "Clocks", package: "ports"),
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
+                .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports")
             ]),
         .testTarget(
@@ -19,8 +19,8 @@ let package = Package(
             dependencies: [
                 "PolicyService", .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyWireTestSupport", package: "wire"),
                 .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ProcessIdentityTestSupport", package: "identity"), .product(name: "ConnectionHistory", package: "monitor"),
-                .product(name: "TrafficStats", package: "monitor"), .product(name: "Clocks", package: "ports"),
+                .product(name: "ProcessIdentityTestSupport", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
+                .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports")
             ])

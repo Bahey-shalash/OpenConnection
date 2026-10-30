@@ -1,4 +1,3 @@
-import ConnectionHistory
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -10,7 +9,6 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     public var listener: NSXPCListener { reference.listener }
     private let connections: PinnedConnections<ListenerOperationGate>
     private let coordinator: PolicyCoordinator
-    private let history: ConnectionHistoryStore?
     private let configuration: ConfigurationService?
     private let traffic: TrafficStatsHub?
     private let writers: ConfigurationWriters
@@ -26,8 +24,8 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     /// - Parameter changes: the hub that feeds `AgentChangeReceiver`; without one `subscribeToChanges` answers `unavailable`.
     /// - Parameter originClassifier: decides once per connection whether the client runs under a terminal or a scripting host.
     public init(
-        listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
-        configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil, writers: ConfigurationWriters,
+        listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil,
+        writers: ConfigurationWriters,
         subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil,
         originClassifier: any ClientOriginClassifying = ProcessAncestryClassifier(),
         dnsTelemetry: DNSTelemetryHub? = nil
@@ -36,7 +34,6 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
         self.reference = XPCListenerReference(listener: listener)
         self.connections = PinnedConnections(role: .agent, pin: pin)
         self.coordinator = coordinator
-        self.history = history
         self.configuration = configuration
         self.traffic = traffic
         self.writers = writers
@@ -47,7 +44,7 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
         listener.delegate = self
     }
     public func activate() { connections.activate(listener) }
-    /// Initiates shutdown. Use awaited stop() before a final persistent history checkpoint.
+    /// Initiates shutdown. Use the awaited `stop()` to drain the calls in progress.
     public func invalidate() {
         for gate in connections.beginShutdown(listener) { Task { await gate.closeAndWait() } }
     }
@@ -61,7 +58,7 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
         let pushes = AgentPushSubscriptions(connection: connection, changes: changes, dns: dns)
         let endpoint = AgentEndpoint(
             binding: binding, authority: AgentAuthority(principal: binding.principal, actor: actor, configuration: configuration), coordinator: coordinator,
-            history: history, traffic: traffic, subscriptions: subscriptions, pushes: pushes)
+            traffic: traffic, subscriptions: subscriptions, pushes: pushes)
         let gate = endpoint.operations
         return connections.accept(connection, exported: endpoint, entry: gate, invalidated: { pushes.unsubscribeAll() }, ended: { await gate.closeAndWait() })
     }

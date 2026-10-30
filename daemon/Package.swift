@@ -12,8 +12,8 @@ let package = Package(
             name: "DaemonHost",
             dependencies: [
                 .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyWire", package: "wire"),
-                .product(name: "PolicyService", package: "service"), .product(name: "ConnectionHistory", package: "monitor"),
-                .product(name: "TrafficStats", package: "monitor"), .product(name: "SubscriptionUpdater", package: "subscriptions"),
+                .product(name: "PolicyService", package: "service"), .product(name: "TrafficStats", package: "monitor"),
+                .product(name: "SubscriptionUpdater", package: "subscriptions"),
                 .product(name: "GeoLookup", package: "geo"), .product(name: "ProcessIdentityBoundary", package: "identity"),
                 .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
                 .product(name: "HTTPTransport", package: "ports"), .product(name: "GroupMembershipPort", package: "ports")
@@ -31,8 +31,7 @@ let package = Package(
             name: "DaemonHostTests",
             dependencies: [
                 "DaemonHost", .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyWire", package: "wire"),
-                .product(name: "PolicyService", package: "service"),
-                .product(name: "ConnectionHistory", package: "monitor"), .product(name: "TrafficStats", package: "monitor"),
+                .product(name: "PolicyService", package: "service"), .product(name: "TrafficStats", package: "monitor"),
                 .product(name: "SubscriptionUpdater", package: "subscriptions"), .product(name: "GeoLookup", package: "geo"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),

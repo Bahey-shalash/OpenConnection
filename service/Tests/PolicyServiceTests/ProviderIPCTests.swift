@@ -2,7 +2,8 @@ import XCTest
 import Foundation
 import PolicyCore
 import ProcessIdentityBoundary
-import ConnectionHistory
+import CryptoKit
+import TrafficStats
 @testable import PolicyService
 import PolicyWire
 
@@ -53,12 +54,14 @@ final class ProviderIPCTests: XCTestCase, @unchecked Sendable {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
-        let policy = try PolicyCoordinator(policy: Policy(rules: []))
-        let history = try ConnectionHistoryStore()
+        let directory = try makeTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hub = try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false)
+        let policy = try PolicyCoordinator(policy: Policy(rules: []), observer: hub)
         let providerServer = AuthenticatedProviderListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history, flowResolver: .ownProcess)
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, flowResolver: .ownProcess, traffic: hub)
         let agentServer = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, history: history, writers: .listed([]))
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, traffic: hub, writers: .listed([]))
         providerServer.activate()
         agentServer.activate()
         defer {

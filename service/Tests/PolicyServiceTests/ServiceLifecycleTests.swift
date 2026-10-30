@@ -2,7 +2,8 @@ import XCTest
 import Clocks
 import Foundation
 import PolicyCore
-import ConnectionHistory
+import CryptoKit
+import TrafficStats
 import ProcessIdentityBoundary
 @testable import PolicyService
 import PolicyWire
@@ -27,9 +28,11 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     }
 
     func testProviderCloseDrainsReportsAndIsIdempotent() async throws {
-        let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .silentAllow))
-        let history = try ConnectionHistoryStore()
-        let session = ProviderFlowSession(admission: coordinator, history: history, flowResolver: .ownProcess)
+        let directory = try makeTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hub = try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false)
+        let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .silentAllow), observer: hub)
+        let session = ProviderFlowSession(admission: coordinator, flowResolver: .ownProcess, traffic: hub)
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let owner = try AuditProcessIdentity.inspectToken(token)
         let id = UUID()
@@ -49,9 +52,9 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
         async let first: Void = session.close()
         async let second: Void = session.close()
         _ = await (first, second)
-        let atClose = try await history.snapshot(viewerUID: owner.effectiveUserID)
+        let atClose = try await hub.historySnapshot(userID: owner.effectiveUserID)
         for task in tasks { await task.value }
-        let afterTasks = try await history.snapshot(viewerUID: owner.effectiveUserID)
+        let afterTasks = try await hub.historySnapshot(userID: owner.effectiveUserID)
         XCTAssertEqual(atClose, afterTasks)
         do {
             _ = try await session.evaluate(envelope)
@@ -64,7 +67,7 @@ final class ServiceLifecycleTests: XCTestCase, @unchecked Sendable {
     func testProviderCloseWaitsForDNSCallsAndRefusesThemAfterwards() async throws {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .silentAllow))
         let gate = ListenerOperationGate()
-        let session = ProviderFlowSession(admission: coordinator, history: nil, flowResolver: .ownProcess, gate: gate)
+        let session = ProviderFlowSession(admission: coordinator, flowResolver: .ownProcess, gate: gate)
         let release = AsyncStream<Void>.makeStream()
         let entered = AsyncStream<Void>.makeStream()
         let services = ProviderDNSHandler.Services(

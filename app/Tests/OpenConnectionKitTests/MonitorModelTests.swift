@@ -1,7 +1,6 @@
 import PortsTestSupport
 import XCTest
 import TrafficStats
-import ConnectionHistory
 import PolicyWire
 @testable import OpenConnectionKit
 
@@ -11,37 +10,37 @@ import PolicyWire
     let uid: UInt32 = 501
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func seed() async throws -> (ConnectionHistoryStore, [String]) {
-        let store = try ConnectionHistoryStore(limits: HistoryLimits(closedDetailRetentionSeconds: 200_000))
+    private func seed() async throws -> (HistorySnapshotBuilder, [String]) {
+        var history = HistorySnapshotBuilder(userID: uid)
         var ids: [String] = []
         func open(
             _ app: String, host: String?, addr: String, verdict: HistoricalVerdict, rule: String? = nil, sent: UInt64, received: UInt64, incoming: Bool = false,
             age: TimeInterval = 60
-        ) async throws {
+        ) {
             let id = UUID().uuidString
             ids.append(id)
-            try await store.open(
+            let reports =
+                verdict == .allowed
+                ? [TrafficObservation(sequence: 1, observedAt: now.addingTimeInterval(-age + 10), sent: sent, received: received)] : []
+            history.add(
                 ConnectionDescriptor(
                     flowID: id, userID: uid, processInstanceID: app, executablePath: app, remoteAddress: addr, remotePort: 443,
                     verifiedHostnames: host.map { [$0] } ?? [], direction: incoming ? .incoming : .outgoing, startedAt: now.addingTimeInterval(-age),
-                    historicalVerdict: verdict, historicalRuleID: rule), now: now)
-            if verdict == .allowed {
-                try await store.observe(
-                    flowID: id, userID: uid, TrafficObservation(sequence: 1, observedAt: now.addingTimeInterval(-age + 10), sent: sent, received: received),
-                    now: now)
-            }
+                    historicalVerdict: verdict, historicalRuleID: rule), reports: reports)
         }
-        try await open(
-            "/Applications/A.app/Contents/MacOS/A", host: "api.example.com", addr: "203.0.113.1", verdict: .allowed, rule: "rule-1", sent: 100, received: 1000)
-        try await open("/Applications/A.app/Contents/MacOS/A", host: "cdn.example.com", addr: "203.0.113.2", verdict: .allowed, sent: 50, received: 5000)
-        try await open("/usr/bin/curl", host: "tracker.example.net", addr: "203.0.113.3", verdict: .denied, rule: "rule-2", sent: 0, received: 0)
-        try await open("/usr/bin/curl", host: nil, addr: "198.51.100.9", verdict: .allowed, sent: 10, received: 20, incoming: true)
-        try await open("/usr/bin/old", host: "old.example.com", addr: "203.0.113.4", verdict: .allowed, sent: 1, received: 1, age: 90_000)
-        return (store, ids)
+        open("/Applications/A.app/Contents/MacOS/A", host: "api.example.com", addr: "203.0.113.1", verdict: .allowed, rule: "rule-1", sent: 100, received: 1000)
+        open("/Applications/A.app/Contents/MacOS/A", host: "cdn.example.com", addr: "203.0.113.2", verdict: .allowed, sent: 50, received: 5000)
+        open("/usr/bin/curl", host: "tracker.example.net", addr: "203.0.113.3", verdict: .denied, rule: "rule-2", sent: 0, received: 0)
+        open("/usr/bin/curl", host: nil, addr: "198.51.100.9", verdict: .allowed, sent: 10, received: 20, incoming: true)
+        open("/usr/bin/old", host: "old.example.com", addr: "203.0.113.4", verdict: .allowed, sent: 1, received: 1, age: 90_000)
+        return (history, ids)
     }
-    private func model(_ store: ConnectionHistoryStore) async -> MonitorModel {
+    private func source(_ history: HistorySnapshotBuilder, viewer: UInt32? = nil) -> SnapshotHistorySource {
+        SnapshotHistorySource(snapshot: history.snapshot(now: now), viewer: viewer ?? uid)
+    }
+    private func model(_ store: HistorySnapshotBuilder) async -> MonitorModel {
         let m = MonitorModel()
-        m.source = StoreHistorySource(store: store, uid: uid, clock: ManualClock(now: now))
+        m.source = source(store)
         m.clock = ManualClock(now: self.now)
         var prefs = AppSettings.Monitor()
         prefs.range = .day
@@ -118,7 +117,7 @@ import PolicyWire
     func testRefreshReportsHistoricalRuleUse() async throws {
         let (store, _) = try await seed()
         let m = MonitorModel()
-        m.source = StoreHistorySource(store: store, uid: uid, clock: ManualClock(now: now))
+        m.source = source(store)
         var used: [String: Date] = [:]
         m.onRuleUse = { used = $0 }
         await m.refresh()
@@ -127,7 +126,7 @@ import PolicyWire
     func testOtherUsersHistoryIsNotReadable() async throws {
         let (store, _) = try await seed()
         let m = MonitorModel()
-        m.source = StoreHistorySource(store: store, uid: 777, clock: ManualClock(now: now))
+        m.source = source(store, viewer: 777)
         await m.refresh()
         XCTAssertEqual(m.connections.count, 0)
         XCTAssertTrue(m.hasData)

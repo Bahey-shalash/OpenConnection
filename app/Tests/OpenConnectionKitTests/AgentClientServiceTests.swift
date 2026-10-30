@@ -4,7 +4,7 @@ import PolicyCore
 import PolicyService
 import PolicyWire
 import ProcessIdentityBoundary
-import ConnectionHistory
+import CryptoKit
 import AgentClient
 
 /// `AgentClient` against the real pinned agent listener. Here, not in the wire package, because only a package that depends on both
@@ -26,15 +26,20 @@ final class AgentClientServiceTests: XCTestCase, @unchecked Sendable {
         guard case .pending(let expectedPrompt) = try await coordinator.evaluate(resolved.flow, principal: resolved.principal) else {
             return XCTFail("Expected pending")
         }
-        let history = try ConnectionHistoryStore()
-        let date = Date()
+        // A reported, allowed flow in the statistics store, which answers the history.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("oc-history-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hub = try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 2, count: 32)), durable: false)
         let historyID = UUID().uuidString
-        try await history.open(
-            ConnectionDescriptor(
-                flowID: historyID, userID: resolved.principal.userID, processInstanceID: resolved.flow.process.instanceID ?? "fixture",
-                executablePath: resolved.flow.process.path, remoteAddress: "192.0.2.9", startedAt: date, historicalVerdict: .allowed), now: date)
+        var allowed = resolved.flow
+        allowed.id = historyID
+        hub.decisionMade(
+            DecisionEvent(
+                flow: allowed, decision: ServiceDecision(flowID: historyID, action: .allow, ruleID: nil, reason: "fixture", hideFromMonitor: false),
+                source: .policy, at: Date()))
+        hub.recordReport(userID: resolved.principal.userID, flowID: historyID, disposition: .allow, sequence: 1, bytesIn: 0, bytesOut: 0, closed: false)
         let server = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, writers: .listed([]))
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, traffic: hub, writers: .listed([]))
         server.activate()
         defer { server.invalidate() }
         let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)

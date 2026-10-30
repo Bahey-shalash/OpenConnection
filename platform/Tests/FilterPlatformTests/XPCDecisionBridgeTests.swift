@@ -4,7 +4,8 @@ import Darwin
 import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
-import ConnectionHistory
+import CryptoKit
+import TrafficStats
 @testable import FilterPlatform
 import PolicyWire
 
@@ -17,12 +18,12 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let listener: AuthenticatedProviderListener
         let bridge: XPCDecisionBridge
     }
-    private func fixture(policy: Policy = Policy(rules: []), timeout: TimeInterval = 1, history: ConnectionHistoryStore? = nil) throws -> Fixture {
+    private func fixture(policy: Policy = Policy(rules: []), timeout: TimeInterval = 1, traffic: TrafficStatsHub? = nil) throws -> Fixture {
         let token = try AuditProcessIdentity.currentProcessAuditToken()
         let identity = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         let pin = try PeerCodePin.codeDirectoryHash(XCTUnwrap(identity.codeDirectoryHash))
-        let coordinator = try PolicyCoordinator(policy: policy)
-        let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator, history: history)
+        let coordinator = try PolicyCoordinator(policy: policy, observer: traffic)
+        let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator, traffic: traffic)
         listener.activate()
         let bridge = try XPCDecisionBridge(
             endpoint: listener.listener.endpoint, daemonPin: pin, handshakeDuration: 1, pollInterval: 0.02, udpDuration: timeout, tcpDuration: timeout)
@@ -210,8 +211,8 @@ final class XPCDecisionBridgeTests: XCTestCase {
     }
     func testActualProviderTransportForwardsSuppliedCountersAndClosesHistory() async throws {
         // Synthetic observations exercise transport; no claim of an activated NE report is made.
-        let history = try ConnectionHistoryStore()
-        let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]), history: history)
+        let history = try statistics()
+        let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]), traffic: history)
         defer {
             f.bridge.stop()
             f.listener.invalidate()
@@ -226,7 +227,7 @@ final class XPCDecisionBridgeTests: XCTestCase {
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: testObservedAt)
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
         XCTAssertEqual(entry.latest?.closed, true)
-        let snapshot = try await history.snapshot(viewerUID: f.principal.userID)
+        let snapshot = try await history.historySnapshot(userID: f.principal.userID)
         XCTAssertEqual(snapshot.totalTraffic.sent, 300)
         XCTAssertEqual(snapshot.totalTraffic.received, 400)
         XCTAssertEqual(snapshot.connections.first?.descriptor.historicalVerdict, .allowed)
@@ -235,8 +236,8 @@ final class XPCDecisionBridgeTests: XCTestCase {
     /// A dropped flow gets no statistics or close report from the OS; the provider reports the denial itself as a closed,
     /// empty flow. Regression for the VM test where denied connections never appeared in the history.
     func testDeniedFlowsReachTheHistoryWithTheirRule() async throws {
-        let history = try ConnectionHistoryStore()
-        let f = try fixture(policy: Policy(rules: [Rule(id: "deny-test", action: .deny)]), history: history)
+        let history = try statistics()
+        let f = try fixture(policy: Policy(rules: [Rule(id: "deny-test", action: .deny)]), traffic: history)
         defer {
             f.bridge.stop()
             f.listener.invalidate()
@@ -251,8 +252,8 @@ final class XPCDecisionBridgeTests: XCTestCase {
         XCTAssertEqual(entry.descriptor.historicalRuleID, "deny-test")
     }
     func testAnUnansweredAlertsDenialReachesTheHistory() async throws {
-        let history = try ConnectionHistoryStore()
-        let f = try fixture(timeout: 0.3, history: history)
+        let history = try statistics()
+        let f = try fixture(timeout: 0.3, traffic: history)
         defer {
             f.bridge.stop()
             f.listener.invalidate()
@@ -266,13 +267,19 @@ final class XPCDecisionBridgeTests: XCTestCase {
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
         XCTAssertEqual(entry.descriptor.historicalVerdict, .denied)
         XCTAssertNil(entry.descriptor.historicalRuleID)
-        let connections = try await history.snapshot(viewerUID: f.principal.userID).connections
+        let connections = try await history.historySnapshot(userID: f.principal.userID).connections
         XCTAssertEqual(connections.count, 1)
     }
-    private func waitForClosedEntry(_ history: ConnectionHistoryStore, viewer: UInt32) async throws -> ConnectionRecord {
+    /// The statistics store that answers the history, in a directory removed when the test ends.
+    private func statistics() throws -> TrafficStatsHub {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("oc-bridge-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 7, count: 32)), durable: false)
+    }
+    private func waitForClosedEntry(_ history: TrafficStatsHub, viewer: UInt32) async throws -> ConnectionRecord {
         var found: ConnectionRecord?
         await until("the closed flow reaches the history") {
-            found = try? await history.snapshot(viewerUID: viewer).connections.first.flatMap { $0.latest?.closed == true ? $0 : nil }
+            found = try? await history.historySnapshot(userID: viewer).connections.first.flatMap { $0.latest?.closed == true ? $0 : nil }
             return found != nil
         }
         return try XCTUnwrap(found)

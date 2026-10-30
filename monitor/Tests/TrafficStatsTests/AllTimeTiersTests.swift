@@ -89,8 +89,8 @@ final class AllTimeTiersTests: XCTestCase {
     }
 
     func testJournalReplayEqualsTheLiveStateUnderTheCapsAndTheSweep() async throws {
-        // The destination table refers to every process and host it holds, which keeps them from the sweep: without it, the
-        // drifting names fill the tables and the sweep runs.
+        // Without the destination table the drifting names fill the tables and the sweep folds them; with it, the sweep first drops
+        // the pairs that hold them (`DestinationSweepTests`).
         var sweeping = capped
         sweeping.maxKeysPerKind = 40
         sweeping.maxDestinations = 0

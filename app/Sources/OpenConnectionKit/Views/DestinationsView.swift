@@ -111,7 +111,7 @@ struct DestinationsView: View {
         default: counts = String(format: tr("%d servers from %d programs"), servers, programs)
         }
         let file =
-            model.store.settings.monitor.recordDestinations
+            model.store.settings.monitor.recordsDestinations
             ? String(format: tr("recorded to %@"), log.fileURL?.lastPathComponent ?? "destinations.csv") : tr("recording is off")
         return counts + " · " + file
     }
@@ -303,7 +303,7 @@ struct DestinationsView: View {
         ContentUnavailableView {
             Label("No destinations recorded yet", systemImage: "list.bullet.rectangle")
         } description: {
-            let recording = store.settings.monitor.recordDestinations
+            let recording = store.settings.monitor.recordsDestinations
             Text(
                 verbatim: tr(
                     """

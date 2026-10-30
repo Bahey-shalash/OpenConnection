@@ -31,6 +31,12 @@ public struct DecisionEvent: Sendable {
     public let decision: ServiceDecision
     public let source: DecisionSource
     public let at: Date
+    public init(flow: Flow, decision: ServiceDecision, source: DecisionSource, at: Date) {
+        self.flow = flow
+        self.decision = decision
+        self.source = source
+        self.at = at
+    }
 }
 /// Receives final decisions synchronously from inside the coordinator actor. Implementations must not block
 /// and must not call back into the coordinator; hand the event to a queue.

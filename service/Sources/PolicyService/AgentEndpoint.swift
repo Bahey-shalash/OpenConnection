@@ -1,4 +1,3 @@
-import ConnectionHistory
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -19,14 +18,14 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     private let administrationCalls: AgentAdministrationCalls
 
     init(
-        binding: ConnectionBinding, authority: AgentAuthority, coordinator: PolicyCoordinator, history: ConnectionHistoryStore?,
-        traffic: TrafficStatsHub?, subscriptions: (any SubscriptionManaging)?, pushes: AgentPushSubscriptions
+        binding: ConnectionBinding, authority: AgentAuthority, coordinator: PolicyCoordinator, traffic: TrafficStatsHub?,
+        subscriptions: (any SubscriptionManaging)?, pushes: AgentPushSubscriptions
     ) {
         self.binding = binding
         self.pushes = pushes
         configurationCalls = AgentConfigurationCalls(authority: authority)
         promptCalls = AgentPromptCalls(authority: authority, coordinator: coordinator)
-        trafficCalls = AgentTrafficCalls(authority: authority, traffic: traffic, history: history)
+        trafficCalls = AgentTrafficCalls(authority: authority, traffic: traffic)
         subscriptionCalls = AgentSubscriptionCalls(authority: authority, manager: subscriptions)
         pushCalls = AgentPushCalls(authority: authority, subscriptions: pushes)
         administrationCalls = AgentAdministrationCalls(authority: authority)
@@ -172,17 +171,18 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
 
     // MARK: legacy calls: their own refusal strings, kept as they are on the wire
 
+    /// "History unavailable" without a statistics store or while it is unusable, "History read failed" for any other failure.
     func history(withReply reply: @escaping Reply) {
-        guard binding.holdsForCurrentMessage(), trafficCalls.history != nil, operations.begin() else { return reply(nil, "History unavailable") }
+        guard binding.holdsForCurrentMessage(), trafficCalls.traffic != nil, operations.begin() else { return reply(nil, "History unavailable") }
         Task { [trafficCalls] in
             defer { operations.end() }
-            do { reply(try await trafficCalls.historySnapshot(), nil) } catch { reply(nil, "History read failed") }
+            do { reply(try await trafficCalls.historySnapshot(), nil) } catch ServiceError.statisticsUnavailable {
+                reply(nil, "History unavailable")
+            } catch { reply(nil, "History read failed") }
         }
     }
     func hide(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard binding.holdsForCurrentMessage(), trafficCalls.history != nil || trafficCalls.traffic != nil, let id = UUID(uuidString: flowID),
-            id.uuidString == flowID,
-            operations.begin()
+        guard binding.holdsForCurrentMessage(), trafficCalls.traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID, operations.begin()
         else { return reply(false) }
         Task { [trafficCalls] in
             defer { operations.end() }

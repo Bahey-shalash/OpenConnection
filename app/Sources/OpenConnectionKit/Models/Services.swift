@@ -3,7 +3,6 @@ import Foundation
 import AgentClient
 import PolicyCore
 import PolicyWire
-import ConnectionHistory
 import ProcessIdentityBoundary
 
 // MARK: System extension activation (owned by deployment/)
@@ -349,20 +348,6 @@ public protocol HistorySource: Sendable {
 extension AgentClient: HistorySource {
     public func hide(flowID: String) async throws { try await hideHistory(flowID: flowID) }
 }
-/// Reads a local `ConnectionHistoryStore`, for demos and tests. It still enforces owner-scoped snapshots.
-public struct StoreHistorySource: HistorySource {
-    let store: ConnectionHistoryStore
-    let uid: UInt32
-    let clock: any WallClock
-    public init(store: ConnectionHistoryStore, uid: UInt32, clock: any WallClock) {
-        self.store = store
-        self.uid = uid
-        self.clock = clock
-    }
-    public func fetchHistory() async throws -> UserHistorySnapshot { try await store.snapshot(viewerUID: uid, now: clock.now()) }
-    public func hide(flowID: String) async throws { try await store.hide(flowID: flowID, userID: uid, now: clock.now()) }
-}
-
 // MARK: Optional collaborators with stubs
 
 public struct DNSTestResult: Equatable, Sendable {

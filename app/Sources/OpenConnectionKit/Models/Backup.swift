@@ -120,7 +120,8 @@ public struct BackupSettingChange: Identifiable, Equatable, Sendable {
 }
 
 extension AppSettings {
-    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs and every `security` switch.
+    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs, every `security` switch and the
+    /// recording of the connection history, which decides what about you is written to disk.
     static var protectedSwitches: [(id: String, title: String, path: WritableKeyPath<AppSettings, Bool>)] {
         [
             ("general.filterEnabled", "Network filter", \.general.filterEnabled),
@@ -134,7 +135,8 @@ extension AppSettings {
             ("security.allowGUIScripting", "Allow GUI scripting access", \.security.allowGUIScripting),
             ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
             ("security.verifyAssertedNames", "Verify server names asserted by processes", \.security.verifyAssertedNames),
-            ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification)
+            ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification),
+            ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory)
         ]
     }
     /// These settings with the protected switches, and the choice of what the filter does without a decision, taken from `current`.

@@ -22,7 +22,7 @@ let package = Package(
             dependencies: [
                 "OpenConnectionCLI", .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"),
                 .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyService", package: "service"),
-                .product(name: "ConnectionHistory", package: "monitor"), .product(name: "ProcessIdentityBoundary", package: "identity"),
+                .product(name: "ProcessIdentityBoundary", package: "identity"),
                 .product(name: "Clocks", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
             ])
     ]

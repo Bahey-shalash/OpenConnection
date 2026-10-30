@@ -304,8 +304,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var sort: MonitorSort = .traffic
         public var showLog = true
         public var userScope: MonitorUserScope = .own
-        /// Keep `destinations.csv` (one row per program and server, see `DestinationLog`). On by default.
+        /// Keep `destinations.csv` (one row per program and server, see `DestinationLog`). On by default. It needs `recordHistory`.
         public var recordDestinations = true
+        /// The service records the connection history (`settings.monitor.recordHistory`, history-store-design.md section 3). Off: nothing
+        /// that names a program or a server is written to disk, `destinations.csv` included; the totals and the rule usage go on and the
+        /// monitor shows live connections from memory. On by default.
+        public var recordHistory = true
+        /// Whether `destinations.csv` is written: it names programs and servers, so the history switch governs it too (owner answer 5).
+        public var recordsDestinations: Bool { recordDestinations && recordHistory }
         /// Where the map's arcs start when set by hand ("Set Manually"); nil works it out from the time zone.
         public var myLocation: ManualLocation?
         public init() {}
@@ -322,11 +328,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
             showLog = try c.decodeIfPresent(Bool.self, forKey: .showLog) ?? true
             userScope = try c.decodeIfPresent(MonitorUserScope.self, forKey: .userScope) ?? .own
             recordDestinations = try c.decodeIfPresent(Bool.self, forKey: .recordDestinations) ?? true
+            recordHistory = try c.decodeIfPresent(Bool.self, forKey: .recordHistory) ?? true
             myLocation = try c.decodeIfPresent(ManualLocation.self, forKey: .myLocation).flatMap { $0.isValid ? $0 : nil }
         }
         enum Keys: String, CodingKey {
             case includeLocalNetwork, includeExtensionTraffic, hierarchy, range, additionalLocalRanges, floatOnTop, refreshSeconds, sort, showLog, userScope,
-                recordDestinations, myLocation
+                recordDestinations, recordHistory, myLocation
         }
     }
     public struct ManualLocation: Codable, Equatable, Sendable {

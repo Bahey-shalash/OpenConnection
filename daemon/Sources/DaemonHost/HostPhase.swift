@@ -1,7 +1,7 @@
 import Foundation
 
-/// Where the host is in its life. Once a stop begins the host never starts again. `stopFailed` is a shutdown whose final checkpoint
-/// failed: a later `stop()` runs it again.
+/// Where the host is in its life. Once a stop begins the host never starts again. `stopFailed` is a shutdown that failed: a later
+/// `stop()` runs it again.
 enum HostPhase {
     case prepared
     case running

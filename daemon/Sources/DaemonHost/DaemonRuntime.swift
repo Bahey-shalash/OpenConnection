@@ -8,13 +8,12 @@ import SubscriptionUpdater
 import TrafficStats
 
 /// The policy host. `prepare` builds it in three stages (`HostPreflight`, `HostFeatures`, `HostWiring`) and creates no listener, registers no
-/// launchd job and activates no filtering; `start` activates the listeners and the services, `stop` drains them and saves the history once
-/// more. The optional parts of the host are `HostService`s registered by their `HostFeature`s; this type names none of them.
+/// launchd job and activates no filtering; `start` activates the listeners and the services, `stop` drains them and writes what the
+/// statistics hold queued. The optional parts of the host are `HostService`s registered by their `HostFeature`s; this type names none of them.
 public actor DaemonRuntime {
     private let settings: DaemonSettings
     private let core: HostCore
     private let services: HostServices
-    private let checkpointer: HistoryCheckpointer
     private let environment: HostEnvironment
     private var phase = HostPhase.prepared
     private var listeners: HostListeners?
@@ -37,28 +36,21 @@ public actor DaemonRuntime {
     public nonisolated var geoStore: GeoDatabaseStore? { services.part(GeoDatabaseStore.self) }
     public nonisolated var geoUpdates: GeoUpdateScheduler? { services.part(GeoUpdateScheduler.self) }
 
-    private init(settings: DaemonSettings, parts: HostParts, checkpointer: HistoryCheckpointer, environment: HostEnvironment) {
+    private init(settings: DaemonSettings, parts: HostParts, environment: HostEnvironment) {
         self.settings = settings
         core = parts.core
         services = parts.services
-        self.checkpointer = checkpointer
         self.environment = environment
     }
 
     /// The three stages, then the host: preflight validates and loads, the feature decisions are a pure value of the settings, and wiring
     /// builds the core and registers the services of the features that are on.
-    public static func prepare(
-        settings: DaemonSettings, keys: any ConfigurationKeyProvider, checkpointWriter: any HistoryCheckpointWriter = EncryptedHistoryCheckpointWriter(),
-        environment: HostEnvironment
-    ) async throws -> DaemonRuntime {
+    public static func prepare(settings: DaemonSettings, keys: any ConfigurationKeyProvider, environment: HostEnvironment) async throws -> DaemonRuntime {
         try settings.validate()
         let features = HostFeatures(settings: settings)
         let inputs = try await HostPreflight(settings: settings, features: features, environment: environment, keys: keys).run()
         let parts = try await HostWiring(settings: settings, features: features, environment: environment, keys: keys, inputs: inputs).build()
-        let checkpointer = HistoryCheckpointer(
-            history: inputs.history, key: inputs.historyKey, writer: checkpointWriter, boundary: inputs.boundary,
-            url: URL(fileURLWithPath: settings.historyPath), clock: environment.clock)
-        return DaemonRuntime(settings: settings, parts: parts, checkpointer: checkpointer, environment: environment)
+        return DaemonRuntime(settings: settings, parts: parts, environment: environment)
     }
 
     /// Host-selected profile is the starting point; the agent can switch it at run time with `setActiveProfile`.
@@ -74,22 +66,23 @@ public actor DaemonRuntime {
             stoppingOrStopped: phase.hasBegunStopping, statistics: await core.traffic.status(), geo: geoStore?.state())
     }
 
-    /// Activates the listeners, then the history schedule and every registered service. A host starts once, and never after a stop.
+    /// Activates the listeners, then every registered service. A host starts once, and never after a stop.
     public func start(listeners override: ListenerOverride? = nil) async throws {
         guard case .prepared = phase else { throw DaemonHostError.lifecycle("Daemon already started or stopped") }
         listeners = try HostListeners.activate(
             settings: settings, override: override, core: core, subscriptions: subscriptionManager, environment: environment)
         phase = .running
-        await checkpointer.start(every: TimeInterval(settings.historySaveIntervalSeconds))
         await services.startAll()
     }
 
+    /// Writes what the statistics hold queued. Every change is journaled as it is recorded, so there is no archive to save any more; the
+    /// `historySaveIntervalSeconds` setting is validated and has no effect.
     public func flushHistory() async throws {
         guard !phase.hasBegunStopping else { throw DaemonHostError.lifecycle("Daemon stopped") }
-        try await checkpointer.flush()
+        await core.traffic.settle()
     }
 
-    /// Concurrent callers join one shutdown; no final archive may precede listener/I/O drains.
+    /// Concurrent callers join one shutdown, which drains the services and listeners before the statistics are settled.
     public func stop() async throws {
         if case .stopped = phase { return }
         let request: (id: UUID, task: Task<Void, any Error>)
@@ -108,14 +101,12 @@ public actor DaemonRuntime {
 
     private func completeShutdown() async throws {
         Log.notice(.ipc, "Shutting down listeners")
-        await checkpointer.close()
         // Services first (the ticker and the schedulers) so nothing starts a new update or expiry while the listeners drain.
         await services.stopAll()
         await listeners?.stop()
         listeners = nil
         await core.coordinator.stop()
         await core.traffic.settle()
-        try await checkpointer.finish()
         phase = .stopped
     }
 }

@@ -4,7 +4,6 @@ import CryptoKit
 import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
-import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionKit
 import PolicyWire
@@ -56,9 +55,8 @@ private struct FixedKeys: ConfigurationKeyProvider {
                 revisions: summary.revisions, activeProfileID: summary.activeProfileID,
                 pendingPromptCount: await coordinator.pendingPromptCount(for: principal), filterMismatchCount: configuration.filterVerifier.mismatchCount)
         }
-        let history = try ConnectionHistoryStore()
         let server = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, configuration: configuration, traffic: hub,
             writers: .listed([geteuid()]), changes: changes)
         server.activate()
         let resolved = try TrustedFlowResolver.resolve(

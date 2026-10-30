@@ -1,6 +1,5 @@
 import SwiftUI
 import Charts
-import ConnectionHistory
 import PolicyWire
 import PolicyCore
 
@@ -1098,38 +1097,37 @@ private struct TrafficChart: View {
     }
 }
 
-/// Fills a local history store with made-up connections so the monitor can be explored without the service.
+/// Fills a history in memory with made-up connections so the monitor can be explored without the service.
 @MainActor enum DemoHistory {
     static func install(in model: AppModel) async {
-        do {
-            let store = try ConnectionHistoryStore()
-            let now = model.clock.now()
-            let apps = ["/Applications/Example.app/Contents/MacOS/Example", "/usr/bin/curl", "/System/Library/example-daemon"]
-            let hosts = [["api.example.com", "cdn.example.com"], ["example.org"], ["tracker.example.net", "ads.example.net"]]
-            var seq: UInt64 = 1
-            for (i, app) in apps.enumerated() {
-                for (j, host) in hosts[i].enumerated() {
-                    let id = UUID().uuidString
-                    let verdict: HistoricalVerdict = host.contains("tracker") || host.contains("ads") ? .denied : .allowed
-                    try await store.open(
-                        ConnectionDescriptor(
-                            flowID: id, userID: 501, processInstanceID: "demo-\(i)", executablePath: app, remoteAddress: "203.0.113.\(10 + i * 4 + j)",
-                            remotePort: 443, verifiedHostnames: [host],
-                            startedAt: now.addingTimeInterval(-Double(verdict == .denied ? 90 + j * 40 : 280 + j * 20)), historicalVerdict: verdict), now: now)
-                    if verdict == .allowed {
-                        for step in 1...4 {
-                            try await store.observe(
-                                flowID: id, userID: 501,
-                                TrafficObservation(
-                                    sequence: seq, observedAt: now.addingTimeInterval(-Double(270 - step * 60)), sent: UInt64(step * 4_000 * (i + 1)),
-                                    received: UInt64(step * 90_000 * (j + 1))), now: now)
-                            seq += 1
-                        }
+        let now = model.clock.now()
+        var history = HistorySnapshotBuilder(userID: 501)
+        let apps = ["/Applications/Example.app/Contents/MacOS/Example", "/usr/bin/curl", "/System/Library/example-daemon"]
+        let hosts = [["api.example.com", "cdn.example.com"], ["example.org"], ["tracker.example.net", "ads.example.net"]]
+        var seq: UInt64 = 1
+        for (i, app) in apps.enumerated() {
+            for (j, host) in hosts[i].enumerated() {
+                let verdict: HistoricalVerdict = host.contains("tracker") || host.contains("ads") ? .denied : .allowed
+                var reports: [TrafficObservation] = []
+                if verdict == .allowed {
+                    for step in 1...4 {
+                        reports.append(
+                            TrafficObservation(
+                                sequence: seq, observedAt: now.addingTimeInterval(-Double(270 - step * 60)), sent: UInt64(step * 4_000 * (i + 1)),
+                                received: UInt64(step * 90_000 * (j + 1))))
+                        seq += 1
                     }
                 }
+                history.add(
+                    ConnectionDescriptor(
+                        flowID: UUID().uuidString, userID: 501, processInstanceID: "demo-\(i)", executablePath: app,
+                        remoteAddress: "203.0.113.\(10 + i * 4 + j)",
+                        remotePort: 443, verifiedHostnames: [host],
+                        startedAt: now.addingTimeInterval(-Double(verdict == .denied ? 90 + j * 40 : 280 + j * 20)), historicalVerdict: verdict),
+                    reports: reports)
             }
-            model.monitor.source = StoreHistorySource(store: store, uid: 501, clock: model.clock)
-            await model.monitor.refresh()
-        } catch { model.notice = "Demonstration history failed: \(error)" }
+        }
+        model.monitor.source = SnapshotHistorySource(snapshot: history.snapshot(now: now), viewer: 501)
+        await model.monitor.refresh()
     }
 }

@@ -219,6 +219,7 @@ struct UserTrafficHistory: Sendable {
     }
 
     mutating func applyEvent(_ e: TrafficEvent) -> RejectReason? {
+        if e.connectionID.isEmpty { return applyNameless(e) }
         guard Self.isValid(e) else { return .invalid }
         advance(to: e.at)
         guard let p = place(e.at) else { return .tooOld }

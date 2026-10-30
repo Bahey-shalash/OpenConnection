@@ -68,6 +68,25 @@ struct DestinationTable: Sendable, Equatable {
         evicted &+= UInt64(oldest.count)
     }
 
+    /// Drops pairs least recently seen first, the order of the cap, until `count` of the keys in `names` appear in no pair any more,
+    /// for the name sweep. The dropped pairs are counted as evicted. Returns the keys of `names` that are free now.
+    mutating func release(_ count: Int, of names: Set<UInt32>) -> Set<UInt32> {
+        var uses: [UInt32: Int] = [:]
+        func keys(_ key: Key, _ entry: Entry) -> [UInt32] { [key.process, key.host, entry.ruleKey].filter { names.contains($0) } }
+        for (key, entry) in entries { for k in keys(key, entry) { uses[k, default: 0] += 1 } }
+        var freed = Set<UInt32>()
+        for (key, entry) in entries.sorted(by: { ($0.value.lastSeen, $0.key) < ($1.value.lastSeen, $1.key) }) {
+            guard freed.count < count else { break }
+            entries.removeValue(forKey: key)
+            evicted &+= 1
+            for k in keys(key, entry) {
+                uses[k, default: 1] -= 1
+                if uses[k] == 0 { freed.insert(k) }
+            }
+        }
+        return freed
+    }
+
     /// Adds every key the table refers to (process, host and rule) to `keys`.
     func collectKeys(into keys: inout Set<UInt32>) {
         for (key, entry) in entries {

@@ -253,6 +253,29 @@ public actor PersistentTrafficHistory {
         return why
     }
 
+    /// Journals then applies a batch of any operations in one record, so a provider report (its data, close and report state) costs
+    /// one append. An operation more than `maxFutureSkew` ahead of the clock is refused before journaling, as in `ingest`. Returns
+    /// why each operation was refused (nil when it was applied), in order.
+    @discardableResult
+    public func record(_ operations: [HistoryOperation]) throws -> [RejectReason?] {
+        let limit = clock() + history.configuration.maxFutureSkew
+        let kept = operations.filter { $0.time <= limit }
+        if !kept.isEmpty { try append(kept) }
+        let outcome = operations.map { op -> RejectReason? in op.time > limit ? .timeOutOfRange : history.apply(op) }
+        try compactIfNeeded()
+        try syncCounter()
+        return outcome
+    }
+
+    /// Imports the retired store's archive (history-store-design.md, section 4, rules 1 to 3) and compacts, so the import is durable
+    /// when this returns and the archive may be deleted. Running it again changes nothing.
+    @discardableResult
+    public func importLegacy(_ archive: LegacyConnectionHistoryArchive) throws -> LegacyImportReport {
+        let report = history.importLegacy(archive)
+        try compact()
+        return report
+    }
+
     /// Hides connections and compacts immediately so neither the snapshot nor the journal still holds their details.
     /// Not secure erasure: earlier files, backups and filesystem snapshots may still contain them.
     @discardableResult

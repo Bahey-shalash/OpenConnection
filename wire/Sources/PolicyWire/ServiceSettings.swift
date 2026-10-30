@@ -32,6 +32,9 @@ import PolicyCore
 ///   last value it learned, because the cases it governs include a service that can no longer answer.
 /// - `additionalLocalRanges` (vendor `additionalLocalnetAddresses`): extra addresses, ranges or CIDR blocks that count
 ///   as the local network, on top of RFC 1918 and the other built-in ranges.
+/// - `recordHistory` (clone only, `settings.monitor.recordHistory`, default on, history-store-design.md section 3): the connection
+///   history is recorded. Off: nothing that names a program or a server is written to disk; the nameless totals and the rule usage
+///   go on, and the monitor shows live connections from memory only.
 ///
 /// The app writes `{"schema":1,"settings":{"security":{...},"monitor":{...},"profiles":{...}},...}`
 /// (`SettingsEnvelope`). Vendor-style flat keys at the top level are read as a fallback. A missing key takes the app's default.
@@ -58,6 +61,8 @@ public struct ServiceSettings: Equatable, Sendable {
     public var blockAllTraffic = false
     /// See `filterFailMode` above. `allow` by default.
     public var filterFailMode = FilterFailMode.allow
+    /// See `recordHistory` above. On by default.
+    public var recordHistory = true
     public init() {}
 
     public init(json: Data) {
@@ -84,6 +89,7 @@ public struct ServiceSettings: Equatable, Sendable {
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
         dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty || $0.utf8.count > 65_536 ? nil : Data($0.utf8) }
+        recordHistory = (monitor?["recordHistory"] as? Bool) ?? true
         additionalLocalRanges = ((monitor?["additionalLocalRanges"] ?? root["additionalLocalnetAddresses"]) as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }

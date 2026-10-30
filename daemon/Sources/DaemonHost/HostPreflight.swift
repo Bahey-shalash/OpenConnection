@@ -1,4 +1,3 @@
-import ConnectionHistory
 import CryptoKit
 import FileSystemPort
 import Foundation
@@ -6,22 +5,23 @@ import PolicyCore
 import PolicyService
 
 /// What preflight read and checked: the storage boundary, the stored configuration and the policy it projects, the keys derived for the
-/// history and the statistics, the connection history archive and, with application change protection, the stored code requirements.
+/// statistics and for the import of the old connection history and, with application change protection, the stored code requirements.
 struct HostInputs: Sendable {
     let boundary: LocalStorageBoundary
     let configurationStore: EncryptedConfigurationStore
     let stored: StoredConfiguration
     let policy: Policy
+    /// The key of the retired history archive, still derived for its one-time import (`LegacyHistoryImport`).
     let historyKey: SymmetricKey
     let trafficKey: SymmetricKey
-    let history: ConnectionHistoryStore
     /// nil when application change protection is switched off.
     let requirements: CodeRequirementStore?
 }
 
 /// The first stage of `DaemonRuntime.prepare`: everything that validates or loads before the host builds anything. It checks that every
 /// file and directory the host will use is safe storage, loads the encrypted configuration and its key, derives the history and statistics
-/// keys, and loads the history archive and the code requirements. A failure here leaves nothing built.
+/// keys, and loads the code requirements. The old history archive is only checked as storage here: wiring imports it, and one that
+/// cannot be read no longer stops the host. A failure here leaves nothing built.
 struct HostPreflight {
     let settings: DaemonSettings
     let features: HostFeatures
@@ -38,7 +38,7 @@ struct HostPreflight {
         let trafficKey = try TrafficKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
         return HostInputs(
             boundary: boundary, configurationStore: store, stored: stored, policy: policy, historyKey: historyKey, trafficKey: trafficKey,
-            history: try loadHistory(using: historyKey), requirements: try await loadRequirements())
+            requirements: try await loadRequirements())
     }
 
     /// The configuration file must exist; the other files may not yet. The statistics and subscription directories are checked whether or not
@@ -65,14 +65,6 @@ struct HostPreflight {
         }
         try stored.configuration.validate()
         return (store, stored)
-    }
-
-    private func loadHistory(using key: SymmetricKey) throws -> ConnectionHistoryStore {
-        let url = URL(fileURLWithPath: settings.historyPath)
-        let clock = environment.clock
-        let fileSystem = environment.fileSystem
-        if fileSystem.exists(url) { return try ConnectionHistoryStore.loadEncrypted(from: url, using: key, clock: clock, fileSystem: fileSystem) }
-        return try ConnectionHistoryStore(clock: clock, fileSystem: fileSystem)
     }
 
     private func loadRequirements() async throws -> CodeRequirementStore? {

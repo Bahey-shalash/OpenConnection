@@ -83,7 +83,7 @@ private final class SignalWaiter: Sendable {
             try await runtime.start()
             print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
             for await _ in signals.stream { break }
-            do { try await runtime.stop() } catch { fail("Shutdown history checkpoint failed; existing archive retained.") }
+            do { try await runtime.stop() } catch { fail("Shutdown failed: \(error)") }
         } catch { fail("Startup rejected: \(error)") }
     }
     /// Records the rotated configuration key in the daemon's settings file (atomic replace, same permissions), so a restart opens the stores.

@@ -173,21 +173,20 @@ final class HostLifecycleTests: XCTestCase {
         } catch { guard case .unsafePath? = error as? DaemonHostError else { return XCTFail("\(error)") } }
     }
 
-    /// An archive of the history that already exists is loaded by `prepare` and replaced by the next checkpoint; one that does not decrypt
-    /// stops the host (CC-DMN-06 a is open: the behaviour is recorded here, not decided).
-    func testAnUnreadableHistoryArchiveStopsPreparation() async throws {
+    /// Behaviour change 9: an archive of the retired history that cannot be read no longer stops the host. It is left untouched and
+    /// not imported, and the host prepares and runs.
+    func testAnUnreadableHistoryArchiveIsLeftInPlaceAndTheHostRuns() async throws {
         let folder = try folder()
         let opts = settings(folder)
         let provider = try keys(opts)
         try await store(opts, keys: provider)
-        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: provider, environment: environment())
-        try await runtime.flushHistory()
-        _ = try await DaemonRuntime.prepare(settings: opts, keys: provider, environment: environment())
-        try Data("not an archive".utf8).write(to: URL(fileURLWithPath: opts.historyPath))
+        let damaged = Data("not an archive".utf8)
+        try damaged.write(to: URL(fileURLWithPath: opts.historyPath))
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: opts.historyPath)
-        do {
-            _ = try await DaemonRuntime.prepare(settings: opts, keys: provider, environment: environment())
-            XCTFail("a damaged history archive was accepted")
-        } catch {}
+        let runtime = try await DaemonRuntime.prepare(settings: opts, keys: provider, environment: environment())
+        let status = await runtime.status()
+        XCTAssertEqual(status.statistics.state, .ok)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: opts.historyPath)), damaged)
+        try await runtime.stop()
     }
 }

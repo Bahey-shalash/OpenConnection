@@ -42,7 +42,7 @@ struct HostListeners {
         let clock = environment.clock
         let configuration = core.configuration
         return AuthenticatedProviderListener(
-            listener: listener, pin: pin, coordinator: core.coordinator, history: core.history, flowResolver: core.flowResolver,
+            listener: listener, pin: pin, coordinator: core.coordinator, flowResolver: core.flowResolver,
             dns: DNSAttributionService.makeDefault(identity: core.identity, clock: clock), traffic: core.traffic,
             verifier: configuration.filterVerifier, dnsTelemetry: core.dnsTelemetry,
             processResolver: AuditDNSProcessResolver(identity: core.identity, clock: clock),
@@ -57,7 +57,7 @@ struct HostListeners {
         environment: HostEnvironment
     ) -> AuthenticatedAgentListener {
         AuthenticatedAgentListener(
-            listener: listener, pin: pin, coordinator: core.coordinator, history: core.history, configuration: core.configuration,
+            listener: listener, pin: pin, coordinator: core.coordinator, configuration: core.configuration,
             traffic: core.traffic, writers: ConfigurationWriters(listed: settings.configurationWriterUserIDs, membership: environment.groupMembership),
             subscriptions: subscriptions, changes: core.changes, originClassifier: environment.originClassifier ?? ProcessAncestryClassifier(),
             dnsTelemetry: core.dnsTelemetry)

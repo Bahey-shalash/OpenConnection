@@ -7151,6 +7151,39 @@
         }
       }
     },
+    "Connection History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsverlauf"
+          }
+        }
+      }
+    },
+    "Record connection history": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsverlauf aufzeichnen"
+          }
+        }
+      }
+    },
+    "Keeps which program connected to which server, for the monitor, the map and the destination list. Off: nothing that names a program or a server is saved, destinations.csv included, and the monitor shows live connections only until the next restart. The traffic totals and each rule's last use are still kept, and what was recorded before stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hält fest, welches Programm sich mit welchem Server verbunden hat, für den Monitor, die Karte und die Zielliste. Aus: Nichts, was ein Programm oder einen Server nennt, wird gespeichert, auch destinations.csv nicht, und der Monitor zeigt laufende Verbindungen nur bis zum nächsten Neustart. Die Datenmengen und die letzte Verwendung jeder Regel werden weiter festgehalten, und was zuvor aufgezeichnet wurde, bleibt."
+          }
+        }
+      }
+    },
     "Recording is off right now.": {
       "extractionState": "manual",
       "localizations": {

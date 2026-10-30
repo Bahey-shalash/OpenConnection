@@ -40,7 +40,9 @@ final class StorageBoundaryWalkTests: XCTestCase {
             XCTAssertEqual(mode, isDirectory ? 0o700 : 0o600, "mode of \(relative)")
         }
         XCTAssertTrue(checked.contains("/configuration.enc"))
-        XCTAssertTrue(checked.contains("/history.enc"))
+        // The history lives in the statistics store; the retired archive is not written any more (behaviour change 7).
+        XCTAssertTrue(checked.contains("/history.enc.traffic/traffic.snapshot"))
+        XCTAssertFalse(checked.contains("/history.enc"))
     }
 
     private func everything(in folder: URL) throws -> [URL] {

@@ -166,6 +166,13 @@ public struct TrafficHistory: Sendable {
         return Array(rows.dropFirst(offset).prefix(limit))
     }
 
+    /// What one connection of `userID` added per time slot (its ledger), oldest first: per second, or per stored bucket once the
+    /// ledger was compacted. nil when the store holds no such connection (never seen, hidden or retired).
+    public func ledger(of connectionID: String, userID: UInt32) -> [SeriesPoint]? {
+        guard let c = partitions[userID]?.connections[connectionID] else { return nil }
+        return c.ledger.map { SeriesPoint(start: $0.key, counters: $0.value) }.sorted { $0.start < $1.start }
+    }
+
     public func top(
         _ kind: CounterKind, windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10,
         now: Int64? = nil, scope: UserScope = .all

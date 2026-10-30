@@ -394,20 +394,19 @@ MODULES = [
     ('TrafficStats', '../monitor/Sources/TrafficStats', ['Clocks', 'FileSystemPort']),
     ('SubscriptionUpdater', '../subscriptions/Sources/SubscriptionUpdater', ['PolicyCore', 'Clocks', 'FileSystemPort', 'HTTPTransport']),
     ('PolicyWire', '../wire/Sources/PolicyWire', ['PolicyCore', 'ProcessIdentityBoundary']),
-    ('ConnectionHistory', '../monitor/Sources/ConnectionHistory', ['Clocks', 'FileSystemPort', 'PolicyWire']),
     ('PolicyService', '../service/Sources/PolicyService', [
-        'PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats', 'Clocks', 'FileSystemPort',
+        'PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'TrafficStats', 'Clocks', 'FileSystemPort',
         'GroupMembershipPort',
     ]),
     ('AgentClient', '../wire/Sources/AgentClient', ['PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary']),
     ('OpenConnectionUpdater', '../updater/Sources/OpenConnectionUpdater', ['Clocks', 'FileSystemPort', 'HTTPTransport']),
     ('OpenConnectionKit', '../app/Sources/OpenConnectionKit', [
-        'AgentClient', 'PolicyCore', 'PolicyWire', 'ConnectionHistory', 'ProcessIdentityBoundary', 'TrafficStats',
+        'AgentClient', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'TrafficStats',
         'OpenConnectionUpdater', 'GeoLookup', 'Clocks', 'FileSystemPort',
     ]),
     ('GeoLookup', '../geo/Sources/GeoLookup', ['Clocks', 'FileSystemPort']),
     ('DaemonHost', '../daemon/Sources/DaemonHost', [
-        'PolicyCore', 'PolicyWire', 'PolicyService', 'ConnectionHistory', 'SubscriptionUpdater', 'GeoLookup', 'ProcessIdentityBoundary',
+        'PolicyCore', 'PolicyWire', 'PolicyService', 'SubscriptionUpdater', 'GeoLookup', 'ProcessIdentityBoundary',
         'TrafficStats', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
     ]),
     ('DNSResolver', '../resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
@@ -432,7 +431,7 @@ FILTER_MODULES = [
     'FileSystemPort',
 ]
 DAEMON_MODULES = [
-    'DaemonHost', 'PolicyCore', 'PolicyWire', 'PolicyService', 'ProcessIdentityBoundary', 'ConnectionHistory', 'TrafficStats',
+    'DaemonHost', 'PolicyCore', 'PolicyWire', 'PolicyService', 'ProcessIdentityBoundary', 'TrafficStats',
     'SubscriptionUpdater', 'AuditTokenSupport', 'GeoLookup', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
 ]
 ENDPOINT_SECURITY_MODULES = [

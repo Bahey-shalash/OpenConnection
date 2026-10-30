@@ -25,7 +25,7 @@ import AppKit
     public let updates: UpdateModel
     public let backup: BackupController
     public let dns: DNSDashboardModel
-    /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` is on.
+    /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` and `recordHistory` are on.
     public let destinations: DestinationLog
     public let fetcher: any SubscriptionFetching
     public var dnsTestResult: DNSTestResult?
@@ -170,7 +170,7 @@ import AppKit
         verdicts.loginSessionID = { [weak self] in self?.service.authenticated == true ? self?.service.sessionID : "sim-session" }
         monitor.onConnections = { [weak self] list in
             guard let self else { return }
-            if self.store.settings.monitor.recordDestinations { self.destinations.merge(list) }
+            if self.store.settings.monitor.recordsDestinations { self.destinations.merge(list) }
             for c in list {
                 self.ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
             }

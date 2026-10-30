@@ -1,15 +1,19 @@
 import Foundation
 import PolicyCore
-import ConnectionHistory
 import ProcessIdentityBoundary
 import PolicyWire
 
-/// The filter's side of one provider connection (SRP-SVC-05): flow admission, poll, retire, the reports that feed the history and
-/// the traffic statistics, and the filter's availability reports. Every call runs through the connection's operation gate, which
-/// it shares with the DNS handler, so closing the connection drains both before the flows are retired.
+/// The filter's side of one provider connection (SRP-SVC-05): flow admission, poll, retire, the reports that feed the statistics
+/// and the connection history, and the filter's availability reports. Every call runs through the connection's operation gate,
+/// which it shares with the DNS handler, so closing the connection drains both before the flows are retired and their rows closed.
 actor ProviderFlowSession {
+    /// The last accepted report of a flow: the verdict every later report must keep, and the observation the next one follows.
+    struct ReportedFlow: Sendable {
+        let disposition: Action
+        let latest: TrafficObservation
+    }
+
     let admission: any FlowAdmission
-    let history: ConnectionHistoryStore?
     let flowResolver: TrustedFlowResolver
     let dns: DNSAttributionService?
     let traffic: TrafficStatsHub?
@@ -19,26 +23,24 @@ actor ProviderFlowSession {
     let gate: ListenerOperationGate
     /// This connection generation: the lease every admitted flow is bound to.
     let owner = UUID()
-    /// Last accepted cumulative counters per flow, to turn reports into byte deltas for the traffic statistics.
-    private var cumulative: [String: TrafficCounter] = [:]
     private var resolvedFlows: [String: ResolvedFlow] = [:]
     /// Per admitted flow: the time the filter observed it (a measurement for reports and history) and the service's own time of the
     /// first admission, which is the flow's `timestamp` for rule lifetimes (BUG-SVC-03). Set before the first suspension point, so a
     /// repeated or concurrent admission of the same flow presents the same timestamp.
     private var admissionTimes: [String: (observed: Date, trusted: Date)] = [:]
-    private var reported: [String: ConnectionDescriptor] = [:]
+    /// Per reported flow, its last accepted report: the order and the byte deltas of the next one are checked against it.
+    private var reported: [String: ReportedFlow] = [:]
     private var admitted = Set<String>()
     /// The one close in progress or done; later closers wait for it.
     private var closing: Task<Void, Never>?
 
     /// - Parameter failMode: the `filterFailMode` setting the filter fetches with `filterAvailability`; nil means `allow`.
     init(
-        admission: any FlowAdmission, history: ConnectionHistoryStore?, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
+        admission: any FlowAdmission, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
         traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil,
         failMode: (@Sendable () async -> FilterFailMode)? = nil, gate: ListenerOperationGate = ListenerOperationGate()
     ) {
         self.admission = admission
-        self.history = history
         self.flowResolver = flowResolver
         self.dns = dns
         self.traffic = traffic
@@ -136,6 +138,8 @@ actor ProviderFlowSession {
         guard gate.begin() else { return false }
         defer { gate.end() }
         guard admitted.remove(id) != nil else { return false }
+        // Nothing more is reported for a retired flow, so its row is closed now unless a report closed it.
+        if reported[id]?.latest.closed != true, let user = resolvedFlows[id]?.flow.userID { traffic?.closeFlows([id], userID: user) }
         forget(id)
         await admission.retireProvider(flowID: id, owner: owner)
         return true
@@ -143,6 +147,9 @@ actor ProviderFlowSession {
 
     // MARK: reports
 
+    /// Accepts a report of an admitted flow: the flow, then the filter verification, then the report's order against the last one.
+    /// What it says is recorded through the statistics hub, which cannot fail a report (K31). A repeat of the last report is accepted
+    /// and changes nothing.
     func report(_ report: ProviderReport) async throws {
         guard gate.begin() else { throw ServiceError.stopped }
         defer { gate.end() }
@@ -153,7 +160,7 @@ actor ProviderFlowSession {
             Log.notice(.filter, "Provider report for an unknown flow refused")
             throw ServiceError.unauthorized
         }
-        guard let history, report.disposition != .ask, report.observation.observedAt <= now, report.observation.observedAt >= observedAt else {
+        guard report.disposition != .ask, report.observation.observedAt <= now, report.observation.observedAt >= observedAt else {
             throw ServiceError.unauthorized
         }
         let decision = try await admission.providerDecision(for: id, owner: owner)
@@ -164,43 +171,30 @@ actor ProviderFlowSession {
             Log.error(.filter, "Provider reported an allow without an allow decision")
             throw ServiceError.unauthorized
         }
-        let descriptor = try descriptor(for: report, resolved: resolved, decision: decision, startedAt: observedAt)
-        try await history.open(descriptor, now: now)
-        reported[id] = descriptor
-        try await history.observe(flowID: id, userID: resolved.flow.userID, report.observation, now: now)
-        // Accepted by the history store, so counters did not regress. Feed the monitor statistics with the delta.
-        recordTraffic(report, userID: resolved.flow.userID)
-        if decision?.hideFromMonitor == true { try await history.hide(flowID: id, userID: resolved.flow.userID, now: now) }
+        guard let delta = try Self.accept(report, after: reported[id]) else { return }
+        reported[id] = ReportedFlow(disposition: report.disposition, latest: report.observation)
+        traffic?.recordReport(
+            FlowReport(
+                userID: resolved.flow.userID, flowID: id, bytesIn: delta.received, bytesOut: delta.sent, closed: report.observation.closed,
+                disposition: report.disposition == .allow ? .allowed : .denied, sequence: report.observation.sequence,
+                undecided: decision == nil ? resolved.flow : nil))
     }
-    /// The history entry of a reported flow: the first report's, and every later report must keep its verdict.
-    private func descriptor(for report: ProviderReport, resolved: ResolvedFlow, decision: ServiceDecision?, startedAt: Date) throws
-        -> ConnectionDescriptor
-    {
-        let id = report.flowID.uuidString
-        let verdict: HistoricalVerdict = report.disposition == .allow ? .allowed : .denied
-        if let previous = reported[id] {
-            guard previous.historicalVerdict == verdict else { throw ServiceError.flowIdentityConflict }
-            return previous
+
+    /// The bytes a report adds after the last accepted one, or nil for an exact repeat of it. Every report of a flow keeps the first
+    /// one's verdict; a closed flow reports nothing more; sequence and observation time go forward and counters never go back.
+    static func accept(_ report: ProviderReport, after previous: ReportedFlow?) throws -> TrafficCounter? {
+        let new = report.observation
+        guard let previous else { return new.cumulative }
+        guard previous.disposition == report.disposition else { throw ServiceError.flowIdentityConflict }
+        let last = previous.latest
+        if new.sequence == last.sequence {
+            guard new == last else { throw ServiceError.flowIdentityConflict }
+            return nil
         }
-        let flow = resolved.flow
-        return ConnectionDescriptor(
-            flowID: id, userID: flow.userID, processInstanceID: flow.process.instanceID ?? resolved.primaryEvidence.subject.instanceID,
-            executablePath: flow.process.path, remoteAddress: flow.remoteAddress, remotePort: flow.remotePort,
-            verifiedHostnames: flow.verifiedHostnames ?? [], assertedHostname: flow.assertedHostname,
-            transport: HistoryTransport(rawValue: flow.transport.rawValue) ?? .other,
-            direction: flow.direction == .incoming ? .incoming : .outgoing, startedAt: startedAt, historicalVerdict: verdict,
-            historicalRuleID: decision?.action == report.disposition ? decision?.ruleID : nil)
-    }
-    /// Turns the report's cumulative counters into a delta for the traffic statistics. Counters that went backwards are ignored.
-    private func recordTraffic(_ report: ProviderReport, userID: UInt32) {
-        let id = report.flowID.uuidString
-        let previous = cumulative[id] ?? TrafficCounter()
-        let latest = report.observation.cumulative
-        guard latest.sent >= previous.sent, latest.received >= previous.received else { return }
-        cumulative[id] = latest
-        traffic?.recordTraffic(
-            userID: userID, flowID: id, bytesIn: latest.received - previous.received, bytesOut: latest.sent - previous.sent,
-            closed: report.observation.closed)
+        guard !last.closed, new.sequence > last.sequence, new.observedAt >= last.observedAt, new.cumulative.sent >= last.cumulative.sent,
+            new.cumulative.received >= last.cumulative.received
+        else { throw ServiceError.unauthorized }
+        return TrafficCounter(sent: new.cumulative.sent - last.cumulative.sent, received: new.cumulative.received - last.cumulative.received)
     }
     /// The filter's report of flows without a decision, kept with the filter verification status, and the fail mode in force. A host
     /// that wires no setting answers `allow`, the default.
@@ -226,17 +220,21 @@ actor ProviderFlowSession {
     private func retireAll() async {
         await gate.closeAndWait()
         let ids = admitted
+        // The rows of the flows this connection admitted stay open until a report closes them, so close those it never did.
+        var open: [UInt32: [String]] = [:]
+        for id in ids.sorted() where reported[id]?.latest.closed != true {
+            if let user = resolvedFlows[id]?.flow.userID { open[user, default: []].append(id) }
+        }
         admitted.removeAll()
         resolvedFlows.removeAll()
         admissionTimes.removeAll()
         reported.removeAll()
-        cumulative.removeAll()
+        for (user, flows) in open.sorted(by: { $0.key < $1.key }) { traffic?.closeFlows(flows, userID: user) }
         for id in ids { await admission.retireProvider(flowID: id, owner: owner) }
     }
     private func forget(_ id: String) {
         resolvedFlows.removeValue(forKey: id)
         admissionTimes.removeValue(forKey: id)
         reported.removeValue(forKey: id)
-        cumulative.removeValue(forKey: id)
     }
 }

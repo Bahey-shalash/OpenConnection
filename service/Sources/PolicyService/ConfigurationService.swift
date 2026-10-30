@@ -49,6 +49,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         self.enforced = enforced
         self.profiles = profiles
         self.filterVerifier.setEnabled(enforced.settings.filterVerification)
+        traffic?.setRecording(enforced.settings.recordHistory)
         await coordinator.setControls(TrafficControls(enforced.settings))
         try await profiles.load(knownProfiles: loaded.configuration.profiles)
         // The coordinator was built before this service knew the saved profile or the extra ranges.
@@ -172,6 +173,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let previous = try await enforced.save(change)
         let parsed = enforced.settings
         filterVerifier.setEnabled(parsed.filterVerification)
+        traffic?.setRecording(parsed.recordHistory)
         // Block-everything and Apple-programs apply to waiting prompts and to every flow admitted from now on, before anything else is announced.
         await coordinator.setControls(TrafficControls(parsed))
         changes?.publish(.settings)

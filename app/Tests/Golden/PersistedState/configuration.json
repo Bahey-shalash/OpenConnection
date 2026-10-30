@@ -206,6 +206,7 @@
       },
       "range" : "day",
       "recordDestinations" : true,
+      "recordHistory" : true,
       "refreshSeconds" : 5,
       "showLog" : true,
       "sort" : "traffic",

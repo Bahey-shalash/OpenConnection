@@ -56,7 +56,7 @@ DAEMON_SETTINGS_ARGUMENTS = ['--settings', DAEMON_SETTINGS_PATH]
 
 # Static module frameworks must be linked in, never referenced at run time from the build directory.
 BUILD_DIRECTORY_FRAMEWORK_REFERENCE = re.compile(
-    r'@rpath/(?:PolicyCore|PolicyWire|PolicyService|AgentClient|DaemonHost|ConnectionHistory|ProcessIdentityBoundary|AuditTokenSupport'
+    r'@rpath/(?:PolicyCore|PolicyWire|PolicyService|AgentClient|DaemonHost|ProcessIdentityBoundary|AuditTokenSupport'
     r'|DNSResolver|DNSProxyCore|GeoLookup|OpenConnectionUpdater|TrafficStats|SubscriptionUpdater|OpenConnectionKit|OpenConnectionCLI|Clocks'
     r'|FileSystemPort'
     r'|HTTPTransport|GroupMembershipPort)\.framework')

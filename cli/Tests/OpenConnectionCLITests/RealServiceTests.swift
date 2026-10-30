@@ -3,7 +3,6 @@ import CryptoKit
 import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
-import ConnectionHistory
 import AgentClient
 @testable import OpenConnectionCLI
 import PolicyWire
@@ -40,9 +39,8 @@ final class RealServiceTests: XCTestCase {
         let settings = EncryptedSettingsStore(url: directory.appendingPathComponent("settings.enc"), keys: FixedKeys(), keyIdentifier: "k1")
         let configuration = try await ConfigurationService(
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, traffic: hub)
-        let history = try ConnectionHistoryStore()
         let server = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, configuration: configuration, traffic: hub,
             writers: .listed([geteuid()]), dnsTelemetry: dnsTelemetry)
         server.activate()
         let resolved = try TrustedFlowResolver.resolve(

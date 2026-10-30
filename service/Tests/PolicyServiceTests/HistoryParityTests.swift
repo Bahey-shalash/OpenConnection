@@ -1,5 +1,4 @@
 import Clocks
-import ConnectionHistory
 import CryptoKit
 import Foundation
 import PolicyCore
@@ -12,12 +11,14 @@ import XCTest
 
 @testable import PolicyService
 
-/// Today's answers of both history stores, pinned before they become one (history-store-design.md, plan step 1).
+/// The one store gives the answers both history stores gave, apart from the named differences (history-store-design.md, plan
+/// steps 1 and 6).
 ///
-/// One scripted two-day scenario drives the provider session, the coordinator, `ConnectionHistoryStore` and `TrafficStatsHub` on a
-/// manual clock: two users, a prompt, a deny, a "hide from monitor" rule, a hide RPC, the history store's capacity edge, an idle open
-/// flow and a clock stepped back. Each checkpoint records every agent reply of each user (the legacy `history` and every traffic
-/// call) in `Golden/HistoryParity/`. Later steps compare against these files and name each difference the design lists.
+/// One scripted two-day scenario drives the provider session, the coordinator and `TrafficStatsHub` on a manual clock: two users, a
+/// prompt, a deny, a "hide from monitor" rule, a hide RPC, the retired history store's capacity edge (it held four flows), an idle
+/// open flow and a clock stepped back. Each checkpoint compares every agent reply of each user (the legacy `history` and every
+/// traffic call) with what the two stores answered, recorded in `Golden/HistoryParity/` before the history store went. Every
+/// difference is a `ParityDelta` named after section 6 of the design.
 final class HistoryParityTests: XCTestCase, @unchecked Sendable {
     func testTwoDayScenarioAnswersAsRecorded() async throws {
         let rig = try await ParityRig.make()
@@ -40,7 +41,7 @@ final class HistoryParityTests: XCTestCase, @unchecked Sendable {
         rig.advance(5)
         log["prompt.answered"] = try await rig.answerPrompt(3, user: 501, .allow)
         log["prompt.report1"] = await rig.report(3, .allow, sequence: 1, sent: 50, received: 500)
-        // A "hide from monitor" rule: both stores hide the flow on their own paths.
+        // A "hide from monitor" rule: the flow is hidden at the next settle.
         rig.advance(5)
         log["chat.admitted"] = try await rig.admit(4, user: 501, address: "192.0.2.77")
         log["chat.report1"] = await rig.report(4, .allow, sequence: 1, sent: 10, received: 20)
@@ -63,7 +64,7 @@ final class HistoryParityTests: XCTestCase, @unchecked Sendable {
         log["back.report1"] = await rig.report(6, .allow, sequence: 1, sent: 70, received: 700, closed: true)
         try await rig.checkpoint("B", log: log)
 
-        // Day 2. The history store holds four visible flows: more flows than that meet its capacity edge.
+        // Day 2. The retired history store held four visible flows: more flows than that met its capacity edge.
         rig.setTime(90_000)
         for flow in 7...11 {
             log["day2.\(flow).admitted"] = try await rig.admit(flow, user: 502, address: "192.0.2.10")
@@ -74,7 +75,7 @@ final class HistoryParityTests: XCTestCase, @unchecked Sendable {
         rig.advance(3_600)
         log["hide.legacy.prompt"] = await rig.legacyHide(3, user: 501)
         rig.setTime(2 * 86_400 - 60)
-        try await rig.checkpoint("C", log: log)
+        try await rig.checkpoint("C", log: log, deltas: HistoryParityDeltas.dayTwo)
     }
 }
 
@@ -84,7 +85,6 @@ private struct ParityRig {
     let clock: ManualClock
     let coordinator: PolicyCoordinator
     let hub: TrafficStatsHub
-    let history: ConnectionHistoryStore
     let session: ProviderFlowSession
     let tokens: [UInt32: Data]
     let sessionID: String
@@ -118,12 +118,11 @@ private struct ParityRig {
             policy: Policy(rules: rules), clock: clock, observer: hub, liveness: liveness,
             appleVerifier: AuditTokenAppleVerifier(checker: CodeSignatureChecker(inspector: signing, clock: clock), clock: clock),
             ancestry: KernelProcessAncestry(liveness: liveness))
-        let history = try ConnectionHistoryStore(limits: HistoryLimits(maximumVisibleFlows: 4), clock: clock)
         let resolver = TrustedFlowResolver(identity: ProcessIdentityResolver(inspector: signing, clock: clock), responsible: .disabled)
-        let session = ProviderFlowSession(admission: coordinator, history: history, flowResolver: resolver, traffic: hub)
+        let session = ProviderFlowSession(admission: coordinator, flowResolver: resolver, traffic: hub)
         let asid = try AuditProcessIdentity.inspectToken(XCTUnwrap(tokens[501])).auditSessionID
         return ParityRig(
-            directory: directory, clock: clock, coordinator: coordinator, hub: hub, history: history, session: session, tokens: tokens,
+            directory: directory, clock: clock, coordinator: coordinator, hub: hub, session: session, tokens: tokens,
             sessionID: "audit-session:\(asid)")
     }
 
@@ -175,7 +174,7 @@ private struct ParityRig {
         AgentTrafficCalls(
             authority: AgentAuthority(
                 principal: AgentPrincipal(userID: user, sessionID: sessionID), actor: ConfigurationActor(userID: user, isAdministrator: false),
-                configuration: nil), traffic: hub, history: history)
+                configuration: nil), traffic: hub)
     }
     func hideConnections(_ flows: [Int], user: UInt32) async throws -> Any {
         let payload = try WireCoding.encoder.encode(HideRequest(flowIDs: flows.map { Self.flowID($0).uuidString }))
@@ -183,13 +182,21 @@ private struct ParityRig {
     }
     func legacyHide(_ n: Int, user: UInt32) async -> Bool { await calls(user).hide(flowID: Self.flowID(n).uuidString) }
 
-    /// Every agent reply of each user now, compared with (or recorded as) `checkpoint-<name>-user-<uid>.json`.
-    func checkpoint(_ name: String, log: [String: Any]) async throws {
+    /// Every agent reply of each user now, compared with the recorded `checkpoint-<name>-user-<uid>.json` after the named `deltas`.
+    /// The recordings are the retired store's answers and are never written again.
+    func checkpoint(_ name: String, log: [String: Any], deltas: [ParityDelta] = [], file: StaticString = #filePath, line: UInt = #line) async throws {
         for user in tokens.keys.sorted() {
             var replies = try await replies(of: user)
             replies["scenario"] = log
-            let text = try JSONSerialization.data(withJSONObject: replies, options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes])
-            try GoldenFile.assertBytes(text + Data("\n".utf8), Self.topic, "checkpoint-\(name)-user-\(user).json")
+            let produced: Any = try JSONSerialization.jsonObject(with: try JSONSerialization.data(withJSONObject: replies))
+            let recorded = try Data(contentsOf: GoldenFile.url(Self.topic, "checkpoint-\(name)-user-\(user).json"))
+            var expected = try JSONSerialization.jsonObject(with: recorded)
+            for delta in deltas { delta.apply(to: &expected, produced: produced, user: user, file: file, line: line) }
+            func text(_ value: Any) throws -> String {
+                String(
+                    decoding: try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]), as: UTF8.self)
+            }
+            XCTAssertEqual(try text(produced), try text(expected), "checkpoint \(name), user \(user): only the named deltas differ", file: file, line: line)
         }
     }
 

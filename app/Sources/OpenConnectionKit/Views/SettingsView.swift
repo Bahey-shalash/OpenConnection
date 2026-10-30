@@ -399,6 +399,7 @@ struct MonitorPane: View {
                     CheckRow(title: "Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
                     CheckRow(title: "Keep the monitor above other windows", isOn: $store.settings.monitor.floatOnTop)
                 }
+                historySection
                 destinationsSection
                 rangeEditor
             }
@@ -416,6 +417,22 @@ struct MonitorPane: View {
                 monitor's history can reappear. Your rules are not touched.
                 """
             )
+        }
+    }
+    private var historySection: some View {
+        @Bindable var store = model.store
+        return CardSection("Connection History") {
+            VStack(alignment: .leading, spacing: 4) {
+                OnOffSwitch(title: "Record connection history", isOn: $store.settings.monitor.recordHistory)
+                Text(
+                    """
+                    Keeps which program connected to which server, for the monitor, the map and the destination list. Off: nothing that names a \
+                    program or a server is saved, destinations.csv included, and the monitor shows live connections only until the next restart. \
+                    The traffic totals and each rule's last use are still kept, and what was recorded before stays.
+                    """
+                )
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
     private var destinationsSection: some View {

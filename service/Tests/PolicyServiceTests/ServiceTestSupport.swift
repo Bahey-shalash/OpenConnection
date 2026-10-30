@@ -5,7 +5,6 @@ import CryptoKit
 import PolicyCore
 import PortsTestSupport
 import ProcessIdentityBoundary
-import ConnectionHistory
 import TrafficStats
 @testable import PolicyService
 import PolicyWire
@@ -121,7 +120,6 @@ final class ServiceHarness: @unchecked Sendable {
     let coordinator: PolicyCoordinator
     let configuration: ConfigurationService
     let hub: TrafficStatsHub
-    let history: ConnectionHistoryStore
     let providerServer: AuthenticatedProviderListener
     let agentServer: AuthenticatedAgentListener
     let pin: PeerCodePin
@@ -184,9 +182,8 @@ final class ServiceHarness: @unchecked Sendable {
                 pendingPromptCount: await coordinator.pendingPromptCount(for: principal),
                 filterMismatchCount: configuration.filterVerifier.mismatchCount)
         }
-        let history = try ConnectionHistoryStore()
         let provider = AuthenticatedProviderListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, flowResolver: flowResolver,
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, flowResolver: flowResolver,
             dns: DNSAttributionService.makeDefault(identity: resolver, clock: wallClock), traffic: hub, bootID: bootID,
             verifier: configuration.filterVerifier, dnsTelemetry: dns,
             processResolver: processResolver ?? AuditDNSProcessResolver(identity: resolver, clock: wallClock),
@@ -194,19 +191,19 @@ final class ServiceHarness: @unchecked Sendable {
             failMode: { await configuration.enforcedSettings().filterFailMode },
             queryIdentity: queryIdentity ?? TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: wallClock))
         let agent = AuthenticatedAgentListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, history: history, configuration: configuration, traffic: hub,
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, configuration: configuration, traffic: hub,
             writers: ConfigurationWriters(listed: writers.map { Array($0) }, membership: FixedGroupMembership.admins(admins)),
             subscriptions: subscriptions, changes: changes, originClassifier: FixedClientOrigin(origin), dnsTelemetry: dns)
         provider.activate()
         agent.activate()
         let harness = ServiceHarness(
-            directory: directory, coordinator: coordinator, configuration: configuration, hub: hub, history: history, provider: provider, agent: agent,
+            directory: directory, coordinator: coordinator, configuration: configuration, hub: hub, provider: provider, agent: agent,
             pin: pin, token: token, path: identity.executablePath ?? "", store: store, changes: changes)
         harness.guardian = identityGuard
         return harness
     }
     private init(
-        directory: URL, coordinator: PolicyCoordinator, configuration: ConfigurationService, hub: TrafficStatsHub, history: ConnectionHistoryStore,
+        directory: URL, coordinator: PolicyCoordinator, configuration: ConfigurationService, hub: TrafficStatsHub,
         provider: AuthenticatedProviderListener, agent: AuthenticatedAgentListener, pin: PeerCodePin, token: Data, path: String,
         store: EncryptedConfigurationStore, changes: ServiceChangeHub
     ) {
@@ -215,7 +212,6 @@ final class ServiceHarness: @unchecked Sendable {
         self.coordinator = coordinator
         self.configuration = configuration
         self.hub = hub
-        self.history = history
         providerServer = provider
         agentServer = agent
         self.pin = pin

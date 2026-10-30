@@ -41,7 +41,7 @@ let package = Package(
             dependencies: [
                 "FilterPlatform", "DNSProxyCore", .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyService", package: "service"),
                 .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "ConnectionHistory", package: "monitor"),
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
                 .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports")
             ],

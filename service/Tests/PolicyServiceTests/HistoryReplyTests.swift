@@ -1,0 +1,77 @@
+import CryptoKit
+import Foundation
+import PolicyCore
+import PolicyWire
+import PortsTestSupport
+import TrafficStats
+import XCTest
+
+@testable import PolicyService
+
+/// The `history` reply from the one store, for the behaviours the retired history store's own tests pinned: repeat flows of one
+/// process, a report handed over out of order, and the injected clock (DIP-MON-02).
+final class HistoryReplyTests: XCTestCase {
+    private let origin = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func hub(_ clock: ManualClock) throws -> (TrafficStatsHub, URL) {
+        let directory = try makeTestDirectory()
+        return (try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 8, count: 32)), durable: false, clock: clock), directory)
+    }
+
+    private func decide(_ hub: TrafficStatsHub, _ id: String, address: String, at: Date) {
+        let flow = Flow(
+            id: id, process: ProcessIdentity(path: "/Library/Parallels Guest Tools/prltoolsd", instanceID: "process-instance-1"), userID: 501,
+            direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443, timestamp: at)
+        let decision = ServiceDecision(flowID: id, action: .allow, ruleID: nil, reason: "fixture", hideFromMonitor: false)
+        hub.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: at))
+    }
+
+    /// Owner report from the VM: every new flow of one process is listed, each to a new address.
+    func testEveryFlowOfOneProcessToANewAddressIsListed() async throws {
+        let clock = ManualClock(now: origin)
+        let (hub, directory) = try hub(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for i in 0..<200 {
+            decide(hub, "flow-\(i)", address: "10.211.\(i / 250).\(i % 250)", at: clock.now())
+            hub.recordReport(userID: 501, flowID: "flow-\(i)", disposition: .allow, sequence: 1, bytesIn: 20, bytesOut: 10, closed: false)
+            clock.advance(by: 1)
+        }
+        let snapshot = try await hub.historySnapshot(userID: 501)
+        XCTAssertEqual(snapshot.connections.count, 200)
+        XCTAssertEqual(snapshot.connectionsOpened, 200)
+        XCTAssertEqual(Set(snapshot.connections.map(\.descriptor.remoteAddress)).count, 200)
+        XCTAssertEqual(snapshot.totalTraffic, TrafficCounter(sent: 2_000, received: 4_000))
+    }
+
+    /// A decision stamped earlier but handed over after a later one is still listed (BUG-MON-04 needs no clamp: the store places an
+    /// event by its own time).
+    func testAFlowDecidedEarlierButHandedOverLaterIsListed() async throws {
+        let clock = ManualClock(now: origin.addingTimeInterval(3))
+        let (hub, directory) = try hub(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        decide(hub, "flow-b", address: "10.211.55.6", at: origin.addingTimeInterval(2))
+        decide(hub, "flow-aa", address: "10.211.55.7", at: origin.addingTimeInterval(1))
+        hub.recordReport(userID: 501, flowID: "flow-b", disposition: .allow, sequence: 1, bytesIn: 1, bytesOut: 1, closed: false)
+        hub.recordReport(userID: 501, flowID: "flow-aa", disposition: .allow, sequence: 1, bytesIn: 1, bytesOut: 1, closed: true)
+        let snapshot = try await hub.historySnapshot(userID: 501)
+        XCTAssertEqual(snapshot.connections.map(\.descriptor.flowID), ["flow-aa", "flow-b"], "both listed, by start time")
+    }
+
+    /// DIP-MON-02: report times are the hub's injected clock, never `Date()`.
+    func testReportTimesAreTheInjectedClocks() async throws {
+        let clock = ManualClock(now: origin)
+        let (hub, directory) = try hub(clock)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        decide(hub, "f", address: "203.0.113.1", at: clock.now())
+        clock.advance(by: 90)
+        hub.recordReport(userID: 501, flowID: "f", disposition: .allow, sequence: 1, bytesIn: 4, bytesOut: 3, closed: false)
+        var snapshot = try await hub.historySnapshot(userID: 501)
+        XCTAssertEqual(snapshot.connections.first?.latest?.observedAt, origin.addingTimeInterval(90))
+        clock.advance(by: 10)
+        hub.recordReport(userID: 501, flowID: "f", disposition: .allow, sequence: 2, bytesIn: 0, bytesOut: 0, closed: true)
+        snapshot = try await hub.historySnapshot(userID: 501)
+        XCTAssertEqual(snapshot.connections.first?.latest?.observedAt, origin.addingTimeInterval(100))
+        XCTAssertEqual(snapshot.connections.first?.latest?.closed, true)
+        XCTAssertEqual(snapshot.totalTraffic, TrafficCounter(sent: 3, received: 4))
+    }
+}

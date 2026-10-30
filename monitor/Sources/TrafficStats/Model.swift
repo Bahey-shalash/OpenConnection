@@ -94,6 +94,15 @@ public struct TrafficEvent: Sendable, Equatable {
             kind: .close, at: at, connectionID: connectionID, codeIdentity: "", host: nil, domain: nil,
             remoteAddress: nil, remotePort: 0, ruleID: nil, outcome: .unknown, bytesIn: 0, bytesOut: 0, userID: userID)
     }
+    /// Traffic that is counted but not kept, while the recording switch is off: no ID and no names, so it adds to the `all` key only
+    /// and makes no row, name or destination. An open event counts one connection and its outcome, a data event its bytes.
+    public static func nameless(
+        _ kind: Kind, at: Int64, outcome: Outcome = .unknown, bytesIn: UInt64 = 0, bytesOut: UInt64 = 0, userID: UInt32 = 0
+    ) -> TrafficEvent {
+        TrafficEvent(
+            kind: kind, at: at, connectionID: "", codeIdentity: "", host: nil, domain: nil, remoteAddress: nil, remotePort: 0, ruleID: nil,
+            outcome: kind == .open ? outcome : .unknown, bytesIn: kind == .data ? bytesIn : 0, bytesOut: kind == .data ? bytesOut : 0, userID: userID)
+    }
 }
 
 /// A journaled mutation. Replaying the same operations on the same snapshot yields the same state.
@@ -104,6 +113,16 @@ public enum HistoryOperation: Sendable, Equatable {
     case report(connectionID: String, state: ReportState, userID: UInt32 = 0)
     /// Moves the clock of every user's data.
     case advance(to: Int64)
+
+    /// The time the operation is stamped with, which must not lie in the future.
+    var time: Int64 {
+        switch self {
+        case .event(let e): e.at
+        case .ruleMatch(_, let at, _): at
+        case .report(_, let state, _): state.reportedAt
+        case .advance(let t): t
+        }
+    }
 }
 
 public enum RejectReason: String, Sendable, CaseIterable {
@@ -239,11 +258,19 @@ public enum RankMetric: Sendable { case totalBytes, bytesIn, bytesOut, connectio
 public struct RankedEntry: Sendable, Equatable {
     public var name: String
     public var counters: Counters
+    public init(name: String, counters: Counters) {
+        self.name = name
+        self.counters = counters
+    }
 }
 
 public struct SeriesPoint: Sendable, Equatable {
     public var start: Int64
     public var counters: Counters
+    public init(start: Int64, counters: Counters) {
+        self.start = start
+        self.counters = counters
+    }
 }
 
 public struct RuleUsage: Sendable, Equatable {

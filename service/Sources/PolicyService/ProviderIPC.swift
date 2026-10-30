@@ -1,7 +1,6 @@
 import Clocks
 import Foundation
 import PolicyCore
-import ConnectionHistory
 import ProcessIdentityBoundary
 import PolicyWire
 
@@ -159,7 +158,6 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     private let reference: XPCListenerReference
     public var listener: NSXPCListener { reference.listener }
     private let coordinator: PolicyCoordinator
-    private let history: ConnectionHistoryStore?
     private let flowResolver: TrustedFlowResolver
     private let dns: DNSAttributionService?
     private let traffic: TrafficStatsHub?
@@ -176,8 +174,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     /// - Parameter flowResolver, dns, processResolver, queryIdentity: who is behind a flow, a DNS observation and a DNS query. The
     ///   defaults are the live adapters on the system clock, for the client packages' tests; the daemon passes every one of them.
     public init(
-        listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, history: ConnectionHistoryStore? = nil,
-        flowResolver: TrustedFlowResolver = .live,
+        listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, flowResolver: TrustedFlowResolver = .live,
         dns: DNSAttributionService? = DNSAttributionService.makeDefault(identity: ProcessIdentityResolver.live, clock: SystemClock()),
         traffic: TrafficStatsHub? = nil, bootID: String? = BootIdentity.current(), verifier: FilterVerifier? = nil,
         dnsTelemetry: DNSTelemetryHub? = nil,
@@ -189,7 +186,6 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         self.reference = XPCListenerReference(listener: listener)
         self.connections = PinnedConnections(role: .provider, pin: pin)
         self.coordinator = coordinator
-        self.history = history
         self.flowResolver = flowResolver
         self.dns = dns
         self.traffic = traffic
@@ -203,7 +199,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         listener.delegate = self
     }
     public func activate() { connections.activate(listener) }
-    /// Initiates shutdown. Use awaited stop() to drain asynchronous reports before saving history.
+    /// Initiates shutdown. Use the awaited `stop()` to drain asynchronous reports and close the connections' flows.
     public func invalidate() {
         for session in connections.beginShutdown(listener) { Task { await session.close() } }
     }
@@ -214,7 +210,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let gate = ListenerOperationGate()
         let session = ProviderFlowSession(
-            admission: coordinator, history: history, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
+            admission: coordinator, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
             failMode: failMode, gate: gate)
         let endpoint = ProviderEndpoint(session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate), binding: ConnectionBinding(connection))
         return connections.accept(connection, exported: endpoint, entry: session, ended: { await session.close() })
