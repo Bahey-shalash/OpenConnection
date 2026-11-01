@@ -10,12 +10,12 @@ import XCTest
     private func make(_ traffic: FakeTraffic) -> (MonitorScreenModel, ManualClock) {
         let m = MonitorScreenModel()
         let clock = ManualClock(now: start)
-        m.clock = clock
-        m.trafficSource = traffic
+        m.feed.clock = clock
+        m.feed.trafficSource = traffic
         m.geo.source = traffic
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         return (m, clock)
     }
@@ -32,15 +32,15 @@ import XCTest
             try FakeTraffic.row("a", process: "/usr/bin/curl", host: "a.example.com", domain: "example.com", lastSeen: Int64(start.timeIntervalSince1970))
         ]
         await m.refresh(background: true)
-        XCTAssertEqual(m.connections.map(\.id), ["a"])
-        let chart = m.chart
-        let firstRecent = m.recent.first?.date
+        XCTAssertEqual(m.feed.connections.map(\.id), ["a"])
+        let chart = m.feed.chart
+        let firstRecent = m.feed.recent.first?.date
         traffic.rows = []
         clock.advance(by: 5)
         await m.refresh(background: true)
-        XCTAssertEqual(m.connections.map(\.id), ["a"], "a light poll does not touch the list")
-        XCTAssertEqual(m.chart, chart)
-        XCTAssertNotEqual(m.recent.first?.date, firstRecent, "the series the menu bar draws moved")
+        XCTAssertEqual(m.feed.connections.map(\.id), ["a"], "a light poll does not touch the list")
+        XCTAssertEqual(m.feed.chart, chart)
+        XCTAssertNotEqual(m.feed.recent.first?.date, firstRecent, "the series the menu bar draws moved")
     }
 
     func testTheMapRefreshesWithAnExplicitOrWatchedRefreshButNotALightPoll() async throws {
@@ -54,7 +54,7 @@ import XCTest
         await m.refresh()
         XCTAssertNotNil(traffic.lastGeoQuery, "an explicit refresh reads the map")
         traffic.lastGeoQuery = nil
-        m.watch()
+        m.feed.watch()
         clock.advance(by: 1)
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastGeoQuery, "a watched poll reads the map")
@@ -70,10 +70,10 @@ import XCTest
         let (m, clock) = make(traffic)
         await m.refresh(background: true)
         XCTAssertEqual(traffic.connectionCalls, 1)
-        m.unwatch()
-        XCTAssertEqual(m.watchers, 0)
-        m.watch()
-        m.unwatch()
+        m.feed.unwatch()
+        XCTAssertEqual(m.feed.watchers, 0)
+        m.feed.watch()
+        m.feed.unwatch()
         clock.advance(by: 1)
         await m.refresh(background: true)
         XCTAssertEqual(traffic.connectionCalls, 2, "`watch` forgot the last full fetch, so the next poll is full")
@@ -92,9 +92,9 @@ import XCTest
         traffic.failure = StoreError.invalid("nope")
         clock.advance(by: 1)
         await m.refresh()
-        XCTAssertEqual(m.connections.map(\.id), ["a"])
-        XCTAssertTrue(m.status.hasPrefix("Statistics request failed"), m.status)
-        XCTAssertFalse(m.busy)
+        XCTAssertEqual(m.feed.connections.map(\.id), ["a"])
+        XCTAssertTrue(m.feed.status.hasPrefix("Statistics request failed"), m.feed.status)
+        XCTAssertFalse(m.feed.busy)
     }
 
     func testHidingClearsTheRequestRefreshesAndReportsTheCount() async throws {
@@ -109,14 +109,14 @@ import XCTest
         await m.hide(row)
         XCTAssertNil(m.pendingHide)
         XCTAssertEqual(traffic.hidden, ["a"])
-        XCTAssertTrue(m.connections.isEmpty, "the list was fetched again after the hide")
-        XCTAssertEqual(m.status, "Identifying details for 1 connection(s) were removed from the service's statistics.")
-        XCTAssertFalse(m.busy)
+        XCTAssertTrue(m.feed.connections.isEmpty, "the list was fetched again after the hide")
+        XCTAssertEqual(m.feed.status, "Identifying details for 1 connection(s) were removed from the service's statistics.")
+        XCTAssertFalse(m.feed.busy)
     }
 
     func testAHideWithNoSourceSaysNotConnected() async throws {
         let m = MonitorScreenModel()
         await m.hide(MonitorRow(id: "x", level: .process, title: "x"))
-        XCTAssertEqual(m.status, "Not connected.")
+        XCTAssertEqual(m.feed.status, "Not connected.")
     }
 }

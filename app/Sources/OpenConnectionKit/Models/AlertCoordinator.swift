@@ -5,7 +5,7 @@ import PolicyCore
 import PolicyWire
 
 /// Runs the alert jobs against one queue: the queue, the countdown, answering, the identity panel and cancelling. It decides the order
-/// (what happens when an answer lands or a second passes) and keeps the status line. The forwarding members are the surface views still use.
+/// (what happens when an answer lands or a second passes) and keeps the status line. Views read the jobs themselves.
 @MainActor @Observable public final class AlertCoordinator {
     public let context: AlertContext
     public let queue: AlertQueue
@@ -163,85 +163,5 @@ import PolicyWire
     public func disableIdentityCheck() {
         guard let request = queue.current else { return }
         status = identity.disableCheck(for: request)
-    }
-
-    // MARK: forwarding for views and the composition root
-
-    public var pending: [AlertRequest] { queue.pending }
-    public var generalAlerts: [GeneralAlert] { queue.generalAlerts }
-    public var current: AlertRequest? { queue.current }
-    public var queuedBehind: Int { queue.queuedBehind }
-    public var currentGeneral: GeneralAlert? { queue.currentGeneral }
-    public var nextKind: AlertKind? { queue.nextKind }
-    public var choice: AlertChoice {
-        get { queue.choice }
-        set { queue.choice = newValue }
-    }
-    public var isMinimized: Bool { queue.isMinimized }
-    public var keepMinimized: Bool {
-        get { queue.keepMinimized }
-        set { queue.keepMinimized = newValue }
-    }
-    public var shownAt: Date? { queue.shownAt }
-    public var selectedTokenID: String { queue.selectedTokenID }
-    public func select(_ token: AlertToken) { queue.select(token) }
-    public func minimize() { queue.minimize() }
-    public func restore() { queue.restore() }
-    public func postGeneral(_ alert: GeneralAlert) { queue.post(alert) }
-    public func dismissGeneral(_ id: UUID) { queue.dismissGeneral(id) }
-    public var remainingSeconds: Int? { countdown.remainingSeconds }
-    public var totalSeconds: Int? { countdown.totalSeconds }
-    public func cancelAutomaticConfirmation() { countdown.cancel() }
-    public var terminated: Set<String> { cancellation.terminated }
-    public func processDidTerminate(_ identifier: String) { cancellation.processDidTerminate(identifier) }
-    public func isTerminated(_ r: AlertRequest) -> Bool { cancellation.isTerminated(r) }
-    public var hasEnded: Bool { cancellation.hasEnded }
-    public func siblings(of r: AlertRequest) -> [AlertRequest] { cancellation.siblings(of: r) }
-    public var identityCheckDisabled: Set<UUID> { identity.identityCheckDisabled }
-    public func identityViaService(_ r: AlertRequest) -> Bool { identity.identityViaService(r) }
-    public func identityPanelVisible(_ r: AlertRequest) -> Bool { identity.identityPanelVisible(r) }
-    public var source: (any PromptSource)? {
-        get { context.source }
-        set { context.source = newValue }
-    }
-    public var authoring: (any RuleAuthoring)? {
-        get { context.authoring }
-        set { context.authoring = newValue }
-    }
-    public var settings: () -> AppSettings.Alert {
-        get { context.settings }
-        set { context.settings = newValue }
-    }
-    public var activeProfileID: () -> String? {
-        get { context.activeProfileID }
-        set { context.activeProfileID = newValue }
-    }
-    public var sessionUserID: () -> UInt32? {
-        get { context.sessionUserID }
-        set { context.sessionUserID = newValue }
-    }
-    public var markNewRulesUnapproved: () -> Bool {
-        get { context.markNewRulesUnapproved }
-        set { context.markNewRulesUnapproved = newValue }
-    }
-    public var clock: any WallClock {
-        get { context.clock }
-        set { context.clock = newValue }
-    }
-    public var notifier: (any UserNotifying)? {
-        get { context.notifier }
-        set { context.notifier = newValue }
-    }
-    public var notificationsEnabled: (NotificationKind) -> Bool {
-        get { context.notificationsEnabled }
-        set { context.notificationsEnabled = newValue }
-    }
-    public var appIsActive: () -> Bool {
-        get { context.appIsActive }
-        set { context.appIsActive = newValue }
-    }
-    public var newNetworkPending: () -> Bool {
-        get { context.newNetworkPending }
-        set { context.newNetworkPending = newValue }
     }
 }

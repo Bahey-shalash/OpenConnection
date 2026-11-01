@@ -17,11 +17,11 @@ import PolicyCore
         assertUpperCaseUUID(profile.id, "a profile ID")
         let source = FakeSource([sampleRequest()])
         let alerts = AlertCoordinator()
-        alerts.source = source
-        alerts.authoring = store
-        alerts.settings = { store.settings.alert }
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
         await alerts.refresh()
-        alerts.choice.lifetime = .forever
+        alerts.queue.choice.lifetime = .forever
         await alerts.submit(.allow)
         assertUpperCaseUUID(try XCTUnwrap(store.rules.first).id, "an alert rule ID")
     }
@@ -45,20 +45,20 @@ import PolicyCore
 
     /// Pins invariants.md D15: an alert that timed out marks the rule's notes with the marker text, which the rule query matches.
     func testATimedOutAlertMarksItsRuleWithTheMarkerTheRuleQueryMatches() async throws {
-        XCTAssertEqual(RuleStore.alertTimeoutMarker, "Created automatically after the alert timed out.")
+        XCTAssertEqual(RuleRepository.alertTimeoutMarker, "Created automatically after the alert timed out.")
         let store = makeStore()
         store.settings.alert.timeoutEnabled = true
         store.settings.alert.timeoutSeconds = 1
         store.settings.alert.timeoutAction = .allow
         let alerts = AlertCoordinator()
-        alerts.source = FakeSource([sampleRequest()])
-        alerts.authoring = store
-        alerts.settings = { store.settings.alert }
+        alerts.context.source = FakeSource([sampleRequest()])
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
         await alerts.refresh()
         await alerts.tick()
         let rule = try XCTUnwrap(store.rules.first)
-        XCTAssertTrue(rule.notes?.contains(RuleStore.alertTimeoutMarker) == true, rule.notes ?? "no notes")
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .suggestion(.alertTimeout)).map(\.id), [rule.id])
+        XCTAssertTrue(rule.notes?.contains(RuleRepository.alertTimeoutMarker) == true, rule.notes ?? "no notes")
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .suggestion(.alertTimeout)).map(\.id), [rule.id])
     }
 
     /// Pins invariants.md D15: a subscription and its group are given upper-case UUIDs by the app.
@@ -66,7 +66,7 @@ import PolicyCore
         let backend = FakeBackend()
         let store = makeStore()
         await store.attach(backend)
-        let info = try await store.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
+        let info = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
         assertUpperCaseUUID(info.descriptor.id, "a subscription ID")
         assertUpperCaseUUID(info.descriptor.groupID, "a subscription's group ID")
     }

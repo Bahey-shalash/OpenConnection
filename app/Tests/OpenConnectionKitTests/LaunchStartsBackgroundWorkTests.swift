@@ -17,8 +17,8 @@ import PortsTestSupport
     }
     private let cmdOpt = UInt32(0x100 | 0x800)  // cmdKey | optionKey
 
-    private func makeModel(_ registrar: Registrar = Registrar(), clock: ManualClock = ManualClock()) -> AppModel {
-        AppModel(notifier: RecordingNotifier(), hotKeyRegistrar: registrar, clock: clock)
+    private func makeModel(_ registrar: Registrar = Registrar(), clock: ManualClock = ManualClock()) -> AppGraph {
+        AppGraph.testing(notifier: RecordingNotifier(), hotKeyRegistrar: registrar, clock: clock)
     }
 
     func testStartRunsTheTickerSoAlertCountdownsAdvanceWithNoWindowOpen() async {
@@ -27,24 +27,24 @@ import PortsTestSupport
         model.store.settings.alert.timeoutEnabled = true
         model.store.settings.alert.timeoutSeconds = 30
         model.alerts.enqueue(sampleRequest())
-        XCTAssertEqual(model.alerts.remainingSeconds, 30)
-        XCTAssertFalse(model.backgroundTasksRunning, "nothing runs before launch")
-        model.start()
-        XCTAssertTrue(model.backgroundTasksRunning)
+        XCTAssertEqual(model.alerts.countdown.remainingSeconds, 30)
+        XCTAssertFalse(model.lifecycle.backgroundTasksRunning, "nothing runs before launch")
+        model.lifecycle.start()
+        XCTAssertTrue(model.lifecycle.backgroundTasksRunning)
         await clock.waitForSleepers()
         clock.advance(by: 1)
-        await until("the ticker counts the alert down") { (model.alerts.remainingSeconds ?? 30) < 30 }
-        XCTAssertLessThan(model.alerts.remainingSeconds ?? 30, 30, "the ticker counts the alert down without any view")
+        await until("the ticker counts the alert down") { (model.alerts.countdown.remainingSeconds ?? 30) < 30 }
+        XCTAssertLessThan(model.alerts.countdown.remainingSeconds ?? 30, 30, "the ticker counts the alert down without any view")
     }
 
     func testStartRegistersSavedShortcutsWithNoWindowOrMenuBarItem() {
         let registrar = Registrar()
         let model = makeModel(registrar)
         model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: cmdOpt)
-        model.start()
+        model.lifecycle.start()
         XCTAssertEqual(registrar.registered[.monitor]?.keyCode, 46)
         var opened: [String] = []
-        model.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
         registrar.onTrigger?(.monitor)
         XCTAssertEqual(opened, ["monitor"], "a shortcut opens its window once the scenes attached the window actions")
     }
@@ -52,28 +52,28 @@ import PortsTestSupport
     func testStartingTwiceStartsOnce() {
         let registrar = Registrar()
         let model = makeModel(registrar)
-        XCTAssertTrue(model.start())
+        XCTAssertTrue(model.lifecycle.start())
         model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: cmdOpt)
-        XCTAssertFalse(model.start(), "a second start does nothing")
+        XCTAssertFalse(model.lifecycle.start(), "a second start does nothing")
         XCTAssertNil(registrar.registered[.monitor], "the second start did not re-apply shortcuts")
-        XCTAssertTrue(model.backgroundTasksRunning)
+        XCTAssertTrue(model.lifecycle.backgroundTasksRunning)
     }
 
     func testAlertWindowOpensAndClosesAsAlertsComeAndGoWithoutTheMenuBarLabel() async {
         let model = makeModel()
         var opened: [String] = []
         var dismissed: [String] = []
-        model.attachWindows(open: { opened.append($0) }, dismiss: { dismissed.append($0) })
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { dismissed.append($0) })
         XCTAssertEqual(opened, [], "no alert, no window")
         let general = GeneralAlert(title: "Subscription", message: "Updated")
-        model.alerts.postGeneral(general)
+        model.alerts.queue.post(general)
         await until("the alert window opens") { !opened.isEmpty }
         XCTAssertEqual(opened, ["alert"])
         model.alerts.enqueue(sampleRequest())
         // The presenter reacts to the change in a task of its own; nothing reports that it has looked, so let the main actor drain.
         for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(opened, ["alert"], "a second alert behind the first does not reopen the window")
-        model.alerts.dismissGeneral(general.id)
+        model.alerts.queue.dismissGeneral(general.id)
         model.alerts.dismissCurrent()
         await until("the alert window closes") { !dismissed.isEmpty }
         XCTAssertEqual(dismissed, ["alert"], "the window closes when no alert is left")
@@ -83,9 +83,9 @@ import PortsTestSupport
         let model = makeModel()
         var opened: [String] = []
         model.alerts.enqueue(sampleRequest())
-        model.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
         XCTAssertEqual(opened, ["alert"])
-        model.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
         XCTAssertEqual(opened, ["alert"], "a window attaching again does not reopen the alert window")
     }
 }

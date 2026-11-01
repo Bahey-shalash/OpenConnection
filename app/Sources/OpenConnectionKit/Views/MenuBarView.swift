@@ -4,29 +4,33 @@ import PolicyCore
 
 /// Menu bar extra label. Reflects filter state, silent mode, a pending alert and, optionally, numeric traffic rate.
 public struct MenuBarLabel: View {
-    @Bindable var model: AppModel
+    @Environment(QuickControls.self) private var controls
+    @Environment(AlertCoordinator.self) private var alerts
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(Navigator.self) private var navigator
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    public init(model: AppModel) { self.model = model }
     public var body: some View {
-        let cc = model.store.settings.controlCenter
+        let cc = settingsStore.settings.controlCenter
         let symbol: String = {
-            if !model.filterEnabled { return cc.inactivityWarning ? "exclamationmark.shield" : "shield.slash" }
-            if !model.alerts.pending.isEmpty { return "bell.badge" }
-            if model.operationMode != .interactive && cc.silentModeSymbol {
-                return model.operationMode == .silentAllow ? "shield.lefthalf.filled" : "shield.checkered"
+            if !controls.filterEnabled { return cc.inactivityWarning ? "exclamationmark.shield" : "shield.slash" }
+            if !alerts.queue.pending.isEmpty { return "bell.badge" }
+            if controls.operationMode != .interactive && cc.silentModeSymbol {
+                return controls.operationMode == .silentAllow ? "shield.lefthalf.filled" : "shield.checkered"
             }
             return "shield"
         }()
         let flashing =
-            cc.flashOnBlocked && (model.monitor.recentlyDenied(now: model.store.now).first.map { model.store.now.timeIntervalSince($0.lastSeen) < 10 } ?? false)
+            cc.flashOnBlocked && (monitor.recentlyDenied(now: repository.now).first.map { repository.now.timeIntervalSince($0.lastSeen) < 10 } ?? false)
         HStack(spacing: 3) {
             if cc.menuBarStyle == .rates {
                 // The symbol only when something needs attention (filter off, an alert, a denial just now).
                 if symbol != "shield" && symbol != "shield.lefthalf.filled" && symbol != "shield.checkered" || flashing {
                     Image(systemName: symbol).foregroundStyle(flashing ? .red : .primary)
                 }
-                let r = MenuBarRates.current(model.monitor.recent, now: model.store.now)
+                let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
                 Image(nsImage: MenuBarRates.image(sent: r.sent, received: r.received, bits: cc.rateUnit == .bits))
             } else {
                 Image(systemName: symbol).foregroundStyle(flashing ? .red : .primary)
@@ -37,16 +41,16 @@ public struct MenuBarLabel: View {
         .accessibilityLabel(Text(verbatim: statusDescription))
         // The scenes attach the window actions and the model opens the alert window and registers shortcuts at launch. This
         // only repeats the attach, which replaces the actions and starts nothing.
-        .task { model.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }
+        .task { navigator.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }
     }
     private var statusDescription: String {
-        if !model.filterEnabled { return String(localized: "OpenConnection, network filter off") }
-        if !model.alerts.pending.isEmpty { return String(localized: "OpenConnection, connection alert pending") }
-        return "OpenConnection, " + model.operationMode.title
+        if !controls.filterEnabled { return String(localized: "OpenConnection, network filter off") }
+        if !alerts.queue.pending.isEmpty { return String(localized: "OpenConnection, connection alert pending") }
+        return "OpenConnection, " + controls.operationMode.title
     }
     private var rateText: String {
-        let r = MenuBarRates.current(model.monitor.recent, now: model.store.now)
-        return ByteFormat.string(r.sent + r.received, bits: model.store.settings.controlCenter.rateUnit == .bits) + "/s"
+        let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
+        return ByteFormat.string(r.sent + r.received, bits: settingsStore.settings.controlCenter.rateUnit == .bits) + "/s"
     }
 }
 
@@ -111,18 +115,25 @@ private struct PickerChoice: Identifiable {
 /// Layout follows the vendor panel (spec section 3.1): quick controls, recent activity with the most active applications,
 /// temporary verdicts, recently denied, widgets, footer buttons. Colors and symbols are our own.
 public struct MenuBarContent: View {
-    @Bindable var model: AppModel
+    @Environment(QuickControls.self) private var controls
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(AlertCoordinator.self) private var alerts
+    @Environment(TemporaryVerdicts.self) private var verdicts
+    @Environment(ActivationModel.self) private var activation
+    @Environment(ServiceConnection.self) private var service
+    @Environment(Navigator.self) private var navigator
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
     var detached = false
     @Environment(\.openWindow) private var openWindow
     @State private var page: ControlPage = .home
     /// Changes every second so the panel redraws; the figures themselves read the store's time.
     @State private var now = Date.distantPast
     @State private var editingWidgets = false
-    public init(model: AppModel, detached: Bool = false) {
-        self.model = model
+    public init(detached: Bool = false) {
         self.detached = detached
     }
-    private var cc: AppSettings.ControlCenter { model.store.settings.controlCenter }
+    private var cc: AppSettings.ControlCenter { settingsStore.settings.controlCenter }
     private var bits: Bool { cc.rateUnit == .bits }
 
     public var body: some View {
@@ -135,9 +146,9 @@ public struct MenuBarContent: View {
                     choices: [OperationMode.interactive, .silentAllow, .silentDeny].map { mode in
                         PickerChoice(
                             id: mode.rawValue, symbol: Self.modeSymbol(mode), tint: Self.modeTint(mode), title: mode.title, detail: mode.detail,
-                            selected: model.operationMode == mode
+                            selected: controls.operationMode == mode
                         ) {
-                            model.operationMode = mode
+                            controls.operationMode = mode
                             page = .home
                         }
                     })
@@ -147,18 +158,18 @@ public struct MenuBarContent: View {
                     choices: [
                         PickerChoice(
                             id: "none", symbol: "person.crop.circle.badge.xmark", tint: .gray, title: tr("No Profile"),
-                            detail: String(localized: "No profile is active."), selected: model.store.activeProfileID == nil
+                            detail: String(localized: "No profile is active."), selected: repository.activeProfileID == nil
                         ) {
-                            model.activateProfile(nil)
+                            controls.activateProfile(nil)
                             page = .home
                         }
                     ]
-                        + model.store.profiles.map { p in
+                        + repository.profiles.map { p in
                             PickerChoice(
                                 id: p.id, symbol: "person.crop.square", tint: .accentColor, title: p.name,
-                                detail: String(localized: "Switches to \(p.mode.title)."), selected: model.store.activeProfileID == p.id
+                                detail: String(localized: "Switches to \(p.mode.title)."), selected: repository.activeProfileID == p.id
                             ) {
-                                model.activateProfile(p.id)
+                                controls.activateProfile(p.id)
                                 page = .home
                             }
                         })
@@ -166,13 +177,13 @@ public struct MenuBarContent: View {
         }
         .padding(12).frame(width: 360)
         .onAppear {
-            model.monitor.watch()
-            Task { await model.monitor.refresh() }
-        }.onDisappear { model.monitor.unwatch() }
+            monitor.feed.watch()
+            Task { await monitor.refresh() }
+        }.onDisappear { monitor.feed.unwatch() }
         .task {
             while !Task.isCancelled {
-                now = model.clock.now()
-                try? await model.clock.sleep(for: 1)
+                now = monitor.feed.clock.now()
+                try? await monitor.feed.clock.sleep(for: 1)
             }
         }
     }
@@ -188,23 +199,23 @@ public struct MenuBarContent: View {
         VStack(alignment: .leading, spacing: 10) {
             banners
             quickControls
-            if let note = model.notice { StatusStrip(text: note, symbol: "exclamationmark.circle", tint: .red) }
-            if let current = model.alerts.current { pendingStrip(current) }
+            if let note = controls.notice { StatusStrip(text: note, symbol: "exclamationmark.circle", tint: .red) }
+            if let current = alerts.queue.current { pendingStrip(current) }
             activityCard
             temporaryVerdicts
             recentlyDenied
-            if let e = model.verdicts.lastError { StatusStrip(text: e, symbol: "exclamationmark.circle", tint: .red) }
-            DashboardView(model: model, editing: $editingWidgets)
+            if let e = verdicts.lastError { StatusStrip(text: e, symbol: "exclamationmark.circle", tint: .red) }
+            DashboardView(editing: $editingWidgets)
             footer
         }
     }
 
     @ViewBuilder private var banners: some View {
-        if !(model.activation.state(.filterExtension).isActive && model.activation.state(.policyDaemon).isActive) {
+        if !(activation.state(.filterExtension).isActive && activation.state(.policyDaemon).isActive) {
             StatusStrip(text: tr("The network filter is not running. Showing policy state only."), symbol: "info.circle", tint: .orange)
         }
-        if model.service.configured && !model.service.authenticated && !model.service.busy {
-            StatusStrip(text: String(localized: "The policy service is not connected: \(model.service.status)"), symbol: "exclamationmark.triangle", tint: .red)
+        if service.configured && !service.authenticated && !service.busy {
+            StatusStrip(text: String(localized: "The policy service is not connected: \(service.status)"), symbol: "exclamationmark.triangle", tint: .red)
         }
     }
 
@@ -215,26 +226,26 @@ public struct MenuBarContent: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 wideTile(
-                    title: "Operation Mode", value: model.operationMode.title, symbol: Self.modeSymbol(model.operationMode),
-                    tint: Self.modeTint(model.operationMode), chevron: false
+                    title: "Operation Mode", value: controls.operationMode.title, symbol: Self.modeSymbol(controls.operationMode),
+                    tint: Self.modeTint(controls.operationMode), chevron: false
                 ) { page = .mode }
                 filterButton
             }
             HStack(spacing: 8) {
-                if !model.store.profiles.isEmpty {
+                if !repository.profiles.isEmpty {
                     wideTile(
-                        title: "Profile", value: model.activeProfileName, symbol: "person.crop.square",
-                        tint: model.store.activeProfileID != nil ? .accentColor : .gray, chevron: false
+                        title: "Profile", value: controls.activeProfileName, symbol: "person.crop.square",
+                        tint: repository.activeProfileID != nil ? .accentColor : .gray, chevron: false
                     ) { page = .profile }
-                    .disabled(!model.store.settings.security.allowProfileSwitching)
+                    .disabled(!settingsStore.settings.security.allowProfileSwitching)
                 }
                 telemetryRow
-                if model.store.rules.contains(where: { $0.playSound == true }) {
-                    let on = model.store.settings.notifications.enablePlaySoundRules
+                if repository.rules.contains(where: { $0.playSound == true }) {
+                    let on = settingsStore.settings.notifications.enablePlaySoundRules
                     iconTile(
                         symbol: on ? "speaker.wave.2.fill" : "speaker.slash.fill", tint: on ? .accentColor : .gray,
                         label: tr("Sound") + ": " + (on ? tr("On") : tr("Off")), hint: String(localized: "Turn sound rules on or off")
-                    ) { model.store.settings.notifications.enablePlaySoundRules.toggle() }
+                    ) { settingsStore.settings.notifications.enablePlaySoundRules.toggle() }
                 }
             }
         }
@@ -243,28 +254,29 @@ public struct MenuBarContent: View {
     /// The master switch: blue while every connection is checked, grey when the filter is off.
     private var filterButton: some View {
         Button {
-            model.filterEnabled.toggle()
+            controls.filterEnabled.toggle()
         } label: {
-            Image(systemName: model.filterEnabled ? "network.badge.shield.half.filled" : "network.slash").font(.system(size: 19, weight: .semibold))
+            Image(systemName: controls.filterEnabled ? "network.badge.shield.half.filled" : "network.slash").font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 34, height: 34).background((model.filterEnabled ? Color.accentColor : Color.gray).gradient, in: RoundedRectangle(cornerRadius: 9))
+                .frame(width: 34, height: 34).background(
+                    (controls.filterEnabled ? Color.accentColor : Color.gray).gradient, in: RoundedRectangle(cornerRadius: 9)
+                )
                 .padding(8).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(
-            model.filterEnabled
+            controls.filterEnabled
                 ? "Network filter on: every connection is checked. Click to turn it off." : "Network filter off: nothing is filtered. Click to turn it on."
         )
-        .accessibilityLabel(Text("Network Filter")).accessibilityValue(Text(model.filterEnabled ? "On" : "Off")).accessibilityAddTraits(.isToggle)
+        .accessibilityLabel(Text("Network Filter")).accessibilityValue(Text(controls.filterEnabled ? "On" : "Off")).accessibilityAddTraits(.isToggle)
     }
 
     /// Built-in telemetry lists: how many are blocking. Opens the Blocklists section of the main window.
     @ViewBuilder private var telemetryRow: some View {
-        let installed = BuiltInBlocklists.catalogue.compactMap { model.store.builtInGroup($0.id) }
+        let installed = BuiltInBlocklists.catalogue.compactMap { repository.builtInGroup($0.id) }
         let on = installed.filter(\.enabled).count
         Button {
-            model.navigation = NavigationRequest(target: .overview)
-            openWindow(id: "main")
+            navigator.open(.activity)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: on > 0 ? "eye.slash.fill" : "eye.slash").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
@@ -312,11 +324,11 @@ public struct MenuBarContent: View {
 
     private func pendingStrip(_ current: AlertRequest) -> some View {
         Button {
-            openWindow(id: "alert")
+            openWindow(.alert)
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "bell.badge.fill").foregroundStyle(Theme.ask)
-                Text(verbatim: String(localized: "\(model.alerts.pending.count) pending: \(current.processName) → \(current.displayHost)")).font(
+                Text(verbatim: String(localized: "\(alerts.queue.pending.count) pending: \(current.processName) → \(current.displayHost)")).font(
                     .callout.weight(.medium)
                 ).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
@@ -333,7 +345,7 @@ public struct MenuBarContent: View {
     /// Five minutes of traffic: sent above the axis, received below, denied connections as red marks along the axis; the most
     /// active applications of the same period underneath, each with a bar split into sent and received.
     private var activityCard: some View {
-        let apps = model.monitor.topApps(now: model.store.now)
+        let apps = monitor.topApps(now: repository.now)
         return VStack(alignment: .leading, spacing: 8) {
             chart
             if !apps.isEmpty {
@@ -365,11 +377,10 @@ public struct MenuBarContent: View {
         }
         .accessibilityElement(children: .combine)
         .contextMenu {
-            Button("Deny for 5 Minutes") { if let p = model.monitor.records(for: a).first?.processPath { model.verdicts.denyTemporarily(processPath: p) } }
-            Button("Show in Network Monitor") { openWindow(id: "monitor") }
+            Button("Deny for 5 Minutes") { if let p = monitor.records(for: a).first?.processPath { verdicts.denyTemporarily(processPath: p) } }
+            Button("Show in Network Monitor") { openWindow(.monitor) }
             Button("Show Rules") {
-                model.showRules(for: a.title)
-                openWindow(id: "main")
+                navigator.showRules(for: a.title)
             }
         }
     }
@@ -377,10 +388,10 @@ public struct MenuBarContent: View {
     /// Five minutes in thirty slots, as in the reference: sent rises from the middle line in purple, received falls in blue,
     /// each slot on a faint column; the largest values are written at the top and bottom.
     @ViewBuilder private var chart: some View {
-        let points = Array(model.monitor.recent.suffix(30))
+        let points = Array(monitor.feed.recent.suffix(30))
         let showRates = cc.ratesAboveChart
         if showRates == .always || (showRates == .automatic && cc.menuBarStyle == .symbol && !cc.numericRates), points.last != nil {
-            let r = MenuBarRates.current(model.monitor.recent, now: model.store.now)
+            let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
             HStack(spacing: 10) {
                 Label {
                     Text(verbatim: ByteFormat.string(r.sent, bits: bits) + "/s").monospacedDigit()
@@ -440,7 +451,7 @@ public struct MenuBarContent: View {
     // MARK: temporary verdicts and recently denied
 
     @ViewBuilder private var temporaryVerdicts: some View {
-        let temporary = model.verdicts.active
+        let temporary = verdicts.active
         if !temporary.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Temporarily Allowed and Denied").font(.caption).foregroundStyle(.secondary)
@@ -449,12 +460,12 @@ public struct MenuBarContent: View {
                         VerdictGlyph(action: v.action, size: 14)
                         Text(verbatim: v.title).font(.callout).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
-                        Text(verbatim: countdown(v.remaining(at: model.store.now))).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(
+                        Text(verbatim: countdown(v.remaining(at: repository.now))).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(
                             v.action.tint
                         )
                         .padding(.horizontal, 7).padding(.vertical, 2).background(v.action.tint.opacity(0.18), in: Capsule())
                         Button {
-                            model.verdicts.cancel(v.id)
+                            verdicts.cancel(v.id)
                         } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         }
@@ -468,11 +479,11 @@ public struct MenuBarContent: View {
     }
 
     private var recentlyDenied: some View {
-        let denied = model.monitor.recentlyDenied(now: model.store.now)
+        let denied = monitor.recentlyDenied(now: repository.now)
         let expanded = cc.recentlyDeniedExpanded
         return VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) { model.store.settings.controlCenter.recentlyDeniedExpanded.toggle() }
+                withAnimation(.easeInOut(duration: 0.15)) { settingsStore.settings.controlCenter.recentlyDeniedExpanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Text(verbatim: "\(denied.count)").font(.callout.monospacedDigit().weight(.bold)).foregroundStyle(denied.isEmpty ? Color.secondary : .white)
@@ -502,13 +513,12 @@ public struct MenuBarContent: View {
             Text(verbatim: r.displayHost).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
             Spacer(minLength: 4)
             Menu {
-                Button("Allow for 5 Minutes") { model.verdicts.allowTemporarily(connection: r) }
+                Button("Allow for 5 Minutes") { verdicts.allowTemporarily(connection: r) }
                 Button("Copy Domain") { copy(r.domain ?? r.host ?? r.remoteAddress) }
                 Button("Copy IP Address") { copy(r.remoteAddress) }
-                Button("Show in Network Monitor") { openWindow(id: "monitor") }
+                Button("Show in Network Monitor") { openWindow(.monitor) }
                 Button("Show Rules") {
-                    model.showRules(for: r.processName)
-                    openWindow(id: "main")
+                    navigator.showRules(for: r.processName)
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -525,10 +535,10 @@ public struct MenuBarContent: View {
                 .callout.weight(.medium)
             ).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
-            if !detached { footerButton("rectangle.on.rectangle", "Detach into a window that stays open") { openWindow(id: "controlcenter") } }
+            if !detached { footerButton("rectangle.on.rectangle", "Detach into a window that stays open") { openWindow(.controlCenter) } }
             footerButton(editingWidgets ? "checkmark.square" : "square.grid.2x2", editingWidgets ? "Done" : "Edit Widgets…") { editingWidgets.toggle() }
-            footerButton("waveform.path.ecg", "Network Monitor…") { openWindow(id: "monitor") }
-            footerButton("list.bullet.rectangle", "Rules and Profiles…") { openWindow(id: "main") }
+            footerButton("waveform.path.ecg", "Network Monitor…") { openWindow(.monitor) }
+            footerButton("list.bullet.rectangle", "Rules and Profiles…") { openWindow(.main) }
             SettingsLink { footerIcon("gearshape") }.buttonStyle(.plain).help(Text("Settings…")).accessibilityLabel(Text("Settings…"))
             footerButton("power", "Quit OpenConnection") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }

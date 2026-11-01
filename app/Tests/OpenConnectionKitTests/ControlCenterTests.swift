@@ -4,24 +4,24 @@ import PolicyCore
 
 @MainActor final class ControlCenterTests: XCTestCase {
     func testTilesDriveTheSameStateAsSettings() throws {
-        let model = AppModel()
+        let model = AppGraph.testing()
         let c = ProfileController(store: model.store)
         let p = try c.create(name: "Home", mode: .silentAllow)
-        model.activateProfile(p.id)
-        XCTAssertEqual(model.activeProfileName, "Home")
-        XCTAssertEqual(model.operationMode, .silentAllow)
-        model.operationMode = .silentDeny
+        model.controls.activateProfile(p.id)
+        XCTAssertEqual(model.controls.activeProfileName, "Home")
+        XCTAssertEqual(model.controls.operationMode, .silentAllow)
+        model.controls.operationMode = .silentDeny
         XCTAssertEqual(model.store.mode, .silentDeny)
-        model.filterEnabled = false
+        model.controls.filterEnabled = false
         XCTAssertFalse(model.store.settings.general.filterEnabled)
         model.store.settings.security.allowProfileSwitching = false
-        model.activateProfile(nil)
-        XCTAssertNotNil(model.notice, "a locked profile switch is reported, not ignored")
+        model.controls.activateProfile(nil)
+        XCTAssertNotNil(model.controls.notice, "a locked profile switch is reported, not ignored")
         XCTAssertEqual(model.store.activeProfileID, p.id)
     }
     func testProfileSwitchNotificationFollowsTheSetting() throws {
         let n = RecordingNotifier()
-        let model = AppModel(notifier: n)
+        let model = AppGraph.testing(notifier: n)
         let p = try model.profiles.create(name: "Café", networks: [NetworkMatch(wifiSSID: "CafeNet")])
         model.store.settings.profiles.automaticSwitching = true
         model.profiles.networkChanged(NetworkContext(wifiSSID: "CafeNet"))
@@ -34,12 +34,12 @@ import PolicyCore
         _ = p
     }
     func testNewNetworkDecideLaterAndInlineProfileValidation() throws {
-        let model = AppModel()
+        let model = AppGraph.testing()
         model.store.settings.profiles.automaticSwitching = true
         model.profiles.networkChanged(NetworkContext(wifiSSID: "Library"))
-        XCTAssertEqual(model.alerts.nextKind, .newNetwork)
+        XCTAssertEqual(model.alerts.queue.nextKind, .newNetwork)
         model.profiles.decideLater()
-        XCTAssertNil(model.alerts.nextKind)
+        XCTAssertNil(model.alerts.queue.nextKind)
         XCTAssertThrowsError(try model.profiles.create(name: "  ")) { XCTAssertEqual($0 as? ProfileError, .emptyName) }
         _ = try model.profiles.create(name: "Work")
         XCTAssertThrowsError(try model.profiles.create(name: "work")) { XCTAssertEqual($0 as? ProfileError, .duplicateName) }

@@ -16,12 +16,12 @@ import PolicyCore
         try store.update(changed)
         XCTAssertEqual(store.rule("a")?.action, .deny)
         XCTAssertEqual(store.metadata(for: "a").modifiedAt, clock.now())
-        try store.setEnabled(false, ruleIDs: ["a"])
+        try store.repository.setEnabled(false, ruleIDs: ["a"])
         XCTAssertEqual(store.rule("a")?.enabled, false)
         XCTAssertFalse(store.isActive(store.rule("a")!))
         try store.delete(ruleIDs: ["a"])
         XCTAssertTrue(store.rules.isEmpty)
-        XCTAssertNil(store.ruleMetadata["a"])
+        XCTAssertNil(store.repository.ruleMetadata["a"])
     }
     func testRejectsInvalidAndDuplicateRules() throws {
         let store = makeStore()
@@ -39,7 +39,7 @@ import PolicyCore
         XCTAssertTrue(store.editingLocked)
         XCTAssertThrowsError(try store.add(domainRule())) { XCTAssertEqual($0 as? StoreError, .locked) }
         XCTAssertThrowsError(try store.delete(ruleIDs: ["a"]))
-        XCTAssertThrowsError(try store.setEnabled(false, ruleIDs: ["a"]))
+        XCTAssertThrowsError(try store.repository.setEnabled(false, ruleIDs: ["a"]))
         XCTAssertEqual(store.rules.count, 1)
         store.settings.security.allowRuleEditing = true
         XCTAssertNoThrow(try store.delete(ruleIDs: ["a"]))
@@ -49,7 +49,7 @@ import PolicyCore
         store.settings.advanced.markNewRulesUnapproved = true
         try store.add(domainRule(id: "a"))
         XCTAssertFalse(store.metadata(for: "a").approved)
-        store.approve(ruleIDs: ["a"])
+        store.repository.approve(ruleIDs: ["a"])
         XCTAssertTrue(store.metadata(for: "a").approved)
     }
     func testActiveRespectsFilterGroupProfileAndExpiry() throws {
@@ -70,7 +70,7 @@ import PolicyCore
         XCTAssertTrue(store.isActive(store.rule("a")!))
         XCTAssertFalse(store.isActive(store.rule("b")!))
         XCTAssertTrue(store.isActive(store.rule("c")!))
-        try store.setGroupEnabled(false, groupID: g.id)
+        try store.repository.setGroupEnabled(false, groupID: g.id)
         XCTAssertFalse(store.isActive(store.rule("a")!))
         store.activeProfileID = "p1"
         XCTAssertTrue(store.isActive(store.rule("b")!))
@@ -91,7 +91,7 @@ import PolicyCore
         let second = try store.importBlocklist(Data("b.example.com\nc.example.com\n".utf8), name: "List", into: first.group.id)
         XCTAssertEqual(second.group.id, first.group.id)
         XCTAssertEqual(Set(store.rules(inGroup: first.group.id).compactMap { $0.destination?.value }), ["b.example.com", "c.example.com"])
-        XCTAssertEqual(store.ruleMetadata.count, 2)
+        XCTAssertEqual(store.repository.ruleMetadata.count, 2)
     }
     func testBlocklistEntriesMarkedUnapprovedWhenConfigured() throws {
         let store = makeStore()
@@ -107,7 +107,7 @@ import PolicyCore
         var r = domainRule(id: "a")
         r.groupID = g.id
         try store.add(r)
-        try store.deleteGroup(g.id, deleteRules: false)
+        try store.repository.deleteGroup(g.id, deleteRules: false)
         XCTAssertNil(store.rule("a")?.groupID)
         XCTAssertEqual(store.rule("a")?.enabled, false)
         XCTAssertFalse(store.metadata(for: "a").approved)
@@ -115,12 +115,12 @@ import PolicyCore
     func testImportRulesWithStrategies() throws {
         let store = makeStore()
         let g = try store.addGroup(name: "G")
-        try store.importRules([domainRule(.allow, "a.example.com", id: "x")], intoGroup: g.id, strategy: .retainExisting)
-        try store.importRules(
+        try store.repository.importRules([domainRule(.allow, "a.example.com", id: "x")], intoGroup: g.id, strategy: .retainExisting)
+        try store.repository.importRules(
             [domainRule(.allow, "a.example.com", id: "y"), domainRule(.allow, "b.example.com", id: "z")], intoGroup: g.id, strategy: .retainExisting)
         XCTAssertEqual(store.rules(inGroup: g.id).count, 2)
         XCTAssertNotNil(store.rule("x"))
-        try store.importRules([domainRule(.allow, "c.example.com", id: "w")], intoGroup: g.id, strategy: .replaceGroup)
+        try store.repository.importRules([domainRule(.allow, "c.example.com", id: "w")], intoGroup: g.id, strategy: .replaceGroup)
         XCTAssertEqual(store.rules(inGroup: g.id).map(\.id), ["w"])
     }
     func testExportRulesIsDecodable() throws {
@@ -129,7 +129,7 @@ import PolicyCore
         var r = domainRule(id: "a")
         r.groupID = g.id
         try store.add(r)
-        let decoded = try JSONDecoder().decode([Rule].self, from: try store.exportRules(inGroup: g.id))
+        let decoded = try JSONDecoder().decode([Rule].self, from: try store.repository.exportRules(inGroup: g.id))
         XCTAssertEqual(decoded.map(\.id), ["a"])
     }
     func testUsageTracking() throws {
@@ -140,7 +140,7 @@ import PolicyCore
         store.recordUse(ruleID: "missing")
         XCTAssertEqual(store.metadata(for: "a").useCount, 2)
         XCTAssertNotNil(store.metadata(for: "a").lastUsedAt)
-        XCTAssertNil(store.ruleMetadata["missing"])
+        XCTAssertNil(store.repository.ruleMetadata["missing"])
     }
     func testPersistenceRoundTripOnDisk() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("oc-test-\(UUID().uuidString)")
@@ -167,10 +167,10 @@ import PolicyCore
         try a.add(domainRule(id: "a"))
         a.settings.alert.timeoutSeconds = 77
         let b = makeStore()
-        try b.importBackup(try a.exportBackup())
+        try b.repository.importBackup(try a.exportBackup())
         XCTAssertEqual(b.rules.count, 1)
         XCTAssertEqual(b.settings.alert.timeoutSeconds, 77)
-        XCTAssertThrowsError(try b.importBackup(Data("{}".utf8)))
+        XCTAssertThrowsError(try b.repository.importBackup(Data("{}".utf8)))
     }
     func testProfileDeleteOptions() throws {
         let store = makeStore()
@@ -179,7 +179,7 @@ import PolicyCore
         r.profileID = "p"
         try store.add(r)
         store.activeProfileID = "p"
-        try store.deleteProfile("p", deleteRules: false)
+        try store.repository.deleteProfile("p", deleteRules: false)
         XCTAssertNil(store.rule("a")?.profileID)
         XCTAssertNil(store.activeProfileID)
         XCTAssertTrue(store.profiles.isEmpty)

@@ -60,7 +60,7 @@ import XCTest
         let url = folder.appendingPathComponent("configuration.json")
         fs.seed(url, Data("{".utf8))
         let store = makeStore(persistence: JSONFilePersistence(url: url, fileSystem: fs))
-        XCTAssertNotNil(store.lastError, "a file that cannot be decoded is reported")
+        XCTAssertNotNil(store.repository.lastError, "a file that cannot be decoded is reported")
         XCTAssertFalse(fs.exists(url))
         XCTAssertEqual(fs.paths.filter { $0.contains("configuration.json.unreadable-") }.count, 1)
         try store.add(domainRule(.allow, "example.com", id: "a"))

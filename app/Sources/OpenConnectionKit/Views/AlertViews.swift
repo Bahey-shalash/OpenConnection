@@ -39,7 +39,11 @@ private struct ProcessIcon: View {
 /// header with the summary sentence, Details / Notes / Warnings, lifetime and profile controls, scope choices, Deny and Allow,
 /// and the automatic-confirmation countdown strip.
 struct AlertCardView: View {
-    @Bindable var model: AppModel
+    @Environment(AlertCoordinator.self) private var alerts
+    @Environment(Navigator.self) private var navigator
+    @Environment(QuickControls.self) private var controls
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
     let request: AlertRequest
     @State private var showDetails = false
     @State private var tab: InfoTab = .details
@@ -47,9 +51,8 @@ struct AlertCardView: View {
     @State private var confirmCancelAll = false
     @State private var confirmDisableIdentity = false
     @FocusState private var noteFieldFocused: Bool
-    private var alerts: AlertCoordinator { model.alerts }
-    private var terminated: Bool { alerts.isTerminated(request) }
-    private var siblings: Int { alerts.siblings(of: request).count }
+    private var terminated: Bool { alerts.cancellation.isTerminated(request) }
+    private var siblings: Int { alerts.cancellation.siblings(of: request).count }
     private var warnings: [String] {
         var w: [String] = []
         if request.evidenceUnresolved {
@@ -67,7 +70,7 @@ struct AlertCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             infoSection
-            if alerts.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
+            if alerts.identity.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
             countdown
             Text(verbatim: alerts.status).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
         }
@@ -88,7 +91,11 @@ struct AlertCardView: View {
         }
         .confirmationDialog("Turn off identity checks for \(request.processName)?", isPresented: $confirmDisableIdentity, titleVisibility: .visible) {
             Button("Turn Off Identity Checks", role: .destructive) {
-                if alerts.identityViaService(request) { Task { await alerts.resolveIdentity(.disableIdentityCheck) } } else { alerts.disableIdentityCheck() }
+                if alerts.identity.identityViaService(request) {
+                    Task { await alerts.resolveIdentity(.disableIdentityCheck) }
+                } else {
+                    alerts.disableIdentityCheck()
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -96,17 +103,17 @@ struct AlertCardView: View {
         }
     }
     private var autoWord: String {
-        let a = request.signatureIssue != nil ? TimeoutAction.deny : model.store.settings.alert.timeoutAction
+        let a = request.signatureIssue != nil ? TimeoutAction.deny : settingsStore.settings.alert.timeoutAction
         return a == .allow ? "allowed" : a == .deny ? "denied" : "cancelled"
     }
 
     @ViewBuilder private var countdown: some View {
-        if let remaining = alerts.remainingSeconds, let total = alerts.totalSeconds {
+        if let remaining = alerts.countdown.remainingSeconds, let total = alerts.countdown.totalSeconds {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Automatically \(autoWord) in \(remaining) seconds").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Cancel Automatic Confirmation") { alerts.cancelAutomaticConfirmation() }.buttonStyle(.link).font(.caption)
+                    Button("Cancel Automatic Confirmation") { alerts.countdown.cancel() }.buttonStyle(.link).font(.caption)
                 }
                 ProgressView(value: Double(total - remaining), total: Double(max(total, 1))).progressViewStyle(.linear).controlSize(.small)
                     .accessibilityLabel(Text("Automatic confirmation")).accessibilityValue(Text("\(remaining) seconds left"))
@@ -136,10 +143,9 @@ struct AlertCardView: View {
                         NSPasteboard.general.setString(request.processName, forType: .string)
                     }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: request.processPath)]) }
-                    Button("Show in Network Monitor") { model.windowOpener?("monitor") }
+                    Button("Show in Network Monitor") { navigator.open(.monitor) }
                     Button("Show Rules") {
-                        model.showRules(for: request.processName)
-                        model.windowOpener?("main")
+                        navigator.showRules(for: request.processName)
                     }
                 } label: {
                     Text(verbatim: request.processName).font(.title3.bold()).lineLimit(1)
@@ -150,8 +156,8 @@ struct AlertCardView: View {
                 if terminated { Text("This process has ended.").font(.caption).foregroundStyle(Theme.deny) }
             }
             Spacer(minLength: 0)
-            if alerts.queuedBehind > 0 {
-                Text("\(alerts.queuedBehind) more…").font(.caption).padding(.horizontal, 8).padding(.vertical, 2).background(.quaternary, in: Capsule())
+            if alerts.queue.queuedBehind > 0 {
+                Text("\(alerts.queue.queuedBehind) more…").font(.caption).padding(.horizontal, 8).padding(.vertical, 2).background(.quaternary, in: Capsule())
             }
         }
     }
@@ -171,8 +177,11 @@ struct AlertCardView: View {
                 case .details: details
                 case .origin: origin
                 case .notes:
-                    TextField("Notes stored with the new rule", text: Binding(get: { alerts.choice.notes }, set: { alerts.choice.notes = $0 }), axis: .vertical)
-                        .lineLimit(2...4).textFieldStyle(.roundedBorder).focused($noteFieldFocused)
+                    TextField(
+                        "Notes stored with the new rule", text: Binding(get: { alerts.queue.choice.notes }, set: { alerts.queue.choice.notes = $0 }),
+                        axis: .vertical
+                    )
+                    .lineLimit(2...4).textFieldStyle(.roundedBorder).focused($noteFieldFocused)
                 case .warnings:
                     if warnings.isEmpty {
                         Label("No warnings for this connection.", systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
@@ -266,31 +275,33 @@ struct AlertCardView: View {
 
     private var tokens: [AlertToken] {
         let all = AlertRuleBuilder.tokens(for: request)
-        let reveal = showDetails || model.store.settings.alert.alwaysShowPortDetails
+        let reveal = showDetails || settingsStore.settings.alert.alwaysShowPortDetails
         return Array(all.filter { reveal || !$0.advanced }.prefix(reveal ? 8 : 5))
     }
     private var replyPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Picker("Effective", selection: Binding(get: { alerts.choice.lifetime }, set: { alerts.choice.lifetime = $0 })) {
+                Picker("Effective", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.choice.lifetime = $0 })) {
                     ForEach(Array(AlertRuleBuilder.lifetimeGroups(for: request).enumerated()), id: \.offset) { index, group in
                         if index > 0 { Divider() }
                         ForEach(group) { option in Text(option.appTitle).tag(option) }
                     }
                 }.labelsHidden().frame(maxWidth: 190).help(Text("How long the answer lasts"))
-                if model.store.activeProfileID != nil {
-                    Picker("Profile", selection: Binding(get: { alerts.choice.onlyInActiveProfile }, set: { alerts.choice.onlyInActiveProfile = $0 })) {
+                if repository.activeProfileID != nil {
+                    Picker(
+                        "Profile", selection: Binding(get: { alerts.queue.choice.onlyInActiveProfile }, set: { alerts.queue.choice.onlyInActiveProfile = $0 })
+                    ) {
                         Text("Effective in all profiles").tag(false)
-                        Text("Effective in “\(model.activeProfileName)”").tag(true)
+                        Text("Effective in “\(controls.activeProfileName)”").tag(true)
                     }.labelsHidden().frame(maxWidth: 240)
                 }
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: 1) {
                 ForEach(tokens) { t in
-                    let selected = alerts.selectedTokenID == t.id
+                    let selected = alerts.queue.selectedTokenID == t.id
                     Button {
-                        alerts.select(t)
+                        alerts.queue.select(t)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
@@ -301,7 +312,7 @@ struct AlertCardView: View {
                     }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
                 }
                 HStack {
-                    if alerts.choice.lifetime == .once {
+                    if alerts.queue.choice.lifetime == .once {
                         Text("Once: only this connection is answered. No rule is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(
                             horizontal: false, vertical: true)
                     }
@@ -313,7 +324,7 @@ struct AlertCardView: View {
             }
             HStack(spacing: 8) {
                 Button {
-                    alerts.minimize()
+                    alerts.queue.minimize()
                 } label: {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
                 }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
@@ -328,13 +339,13 @@ struct AlertCardView: View {
                     Task { await alerts.submit(.deny) }
                 } label: {
                     Text("Deny").frame(minWidth: 62)
-                }.help(Text(model.store.settings.alert.confirmWithReturnAndEscape ? "Deny (Esc)" : "Deny (⌥Return)"))
+                }.help(Text(settingsStore.settings.alert.confirmWithReturnAndEscape ? "Deny (Esc)" : "Deny (⌥Return)"))
                 Button {
                     Task { await alerts.submit(.allow) }
                 } label: {
                     Text("Allow").frame(minWidth: 62)
                 }.buttonStyle(.borderedProminent).tint(Theme.allow).help(
-                    Text(model.store.settings.alert.confirmWithReturnAndEscape ? "Allow (Return)" : "Allow (⌘Return)"))
+                    Text(settingsStore.settings.alert.confirmWithReturnAndEscape ? "Allow (Return)" : "Allow (⌘Return)"))
             }.controlSize(.large).disabled(alerts.busy)
             shortcuts
         }
@@ -343,7 +354,7 @@ struct AlertCardView: View {
     private var plainKeysBlocked: Bool { !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused) }
     /// Invisible buttons carry the alert's keyboard shortcuts. Answering by key is ignored for the first second.
     private var shortcuts: some View {
-        let strict = model.store.settings.alert.confirmWithReturnAndEscape
+        let strict = settingsStore.settings.alert.confirmWithReturnAndEscape
         return HStack(spacing: 0) {
             Button("") { Task { await alerts.keyboardConfirm(.allow) } }.keyboardShortcut(
                 strict ? KeyboardShortcut(.return, modifiers: []) : KeyboardShortcut(.return, modifiers: .command)
@@ -351,14 +362,15 @@ struct AlertCardView: View {
             Button("") { Task { await alerts.keyboardConfirm(.deny) } }.keyboardShortcut(
                 strict ? KeyboardShortcut(.escape, modifiers: []) : KeyboardShortcut(.return, modifiers: .option)
             ).disabled(strict && plainKeysBlocked)
-            Button("") { alerts.choice.lifetime = .forever }.keyboardShortcut("f", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.choice.lifetime = .once }.keyboardShortcut("o", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.choice.lifetime = .duration(LifetimeDuration.oneMinute) }.keyboardShortcut("0", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.choice.lifetime = .untilQuit }.keyboardShortcut("q", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.choice.lifetime = .untilLogout }.keyboardShortcut("l", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.choice.lifetime = .untilRestart }.keyboardShortcut("r", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { if model.store.activeProfileID != nil { alerts.choice.onlyInActiveProfile.toggle() } }.keyboardShortcut("p", modifiers: []).disabled(
-                plainKeysBlocked)
+            Button("") { alerts.queue.choice.lifetime = .forever }.keyboardShortcut("f", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.queue.choice.lifetime = .once }.keyboardShortcut("o", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.queue.choice.lifetime = .duration(LifetimeDuration.oneMinute) }.keyboardShortcut("0", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.queue.choice.lifetime = .untilQuit }.keyboardShortcut("q", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.queue.choice.lifetime = .untilLogout }.keyboardShortcut("l", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { alerts.queue.choice.lifetime = .untilRestart }.keyboardShortcut("r", modifiers: []).disabled(plainKeysBlocked)
+            Button("") { if repository.activeProfileID != nil { alerts.queue.choice.onlyInActiveProfile.toggle() } }.keyboardShortcut("p", modifiers: [])
+                .disabled(
+                    plainKeysBlocked)
         }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
 
@@ -450,23 +462,23 @@ struct AlertCardView: View {
 
 /// Corner badge shown when the alert is minimized.
 struct MinimizedAlertBadge: View {
-    @Bindable var model: AppModel
+    @Environment(AlertCoordinator.self) private var alerts
     var body: some View {
         Button {
-            model.alerts.restore()
+            alerts.queue.restore()
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: "bell.badge.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(Theme.ask, .primary)
-                Text(verbatim: "\(model.alerts.pending.count)").font(.headline.monospacedDigit())
+                Text(verbatim: "\(alerts.queue.pending.count)").font(.headline.monospacedDigit())
             }.frame(width: 94, height: 78).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.secondary.opacity(0.3)))
         }.buttonStyle(.plain)
             .contextMenu {
-                Button("Show Alert") { model.alerts.restore() }
-                Toggle("Keep Minimized", isOn: Binding(get: { model.alerts.keepMinimized }, set: { model.alerts.keepMinimized = $0 }))
+                Button("Show Alert") { alerts.queue.restore() }
+                Toggle("Keep Minimized", isOn: Binding(get: { alerts.queue.keepMinimized }, set: { alerts.queue.keepMinimized = $0 }))
             }
-            .help(Text("\(model.alerts.pending.count) pending connection(s). Click to open."))
-            .accessibilityLabel(Text(verbatim: String(localized: "\(model.alerts.pending.count) pending connection alerts")))
+            .help(Text("\(alerts.queue.pending.count) pending connection(s). Click to open."))
+            .accessibilityLabel(Text(verbatim: String(localized: "\(alerts.queue.pending.count) pending connection alerts")))
     }
 }
 
@@ -490,7 +502,7 @@ private struct AlertHeading: View {
 }
 
 struct GeneralAlertCard: View {
-    @Bindable var model: AppModel
+    @Environment(AlertCoordinator.self) private var alerts
     let alert: GeneralAlert
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -498,7 +510,7 @@ struct GeneralAlertCard: View {
             Text(verbatim: alert.message).font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             HStack {
                 Spacer()
-                Button("OK") { model.alerts.dismissGeneral(alert.id) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button("OK") { alerts.queue.dismissGeneral(alert.id) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }.padding(18)
     }
@@ -506,12 +518,13 @@ struct GeneralAlertCard: View {
 
 /// Shown after connection and general alerts: a network the app does not know yet (spec section 5).
 struct NewNetworkAlertCard: View {
-    @Bindable var model: AppModel
+    @Environment(ProfileController.self) private var profiles
+    @Environment(RuleRepository.self) private var repository
     @State private var choice: String = "none"  // "none", "deactivate", or a profile ID
     @State private var newName = ""
     @State private var error: String?
     var body: some View {
-        let context = model.profiles.networkQuestion
+        let context = profiles.networkQuestion
         VStack(alignment: .leading, spacing: 12) {
             AlertHeading(
                 symbol: "wifi", tint: .blue, title: context?.wifiSSID.map { "“\($0)”" } ?? String(localized: "A network without a readable name"),
@@ -523,13 +536,13 @@ struct NewNetworkAlertCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 row("none", "Do nothing")
                 row("deactivate", "Deactivate the active profile")
-                ForEach(model.store.profiles, id: \.id) { row($0.id, String(localized: "Activate “\($0.name)”")) }
+                ForEach(repository.profiles, id: \.id) { row($0.id, String(localized: "Activate “\($0.name)”")) }
             }.padding(4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             HStack {
                 TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder)
                 Button("Create and Choose") {
                     do {
-                        let p = try model.profiles.create(name: newName)
+                        let p = try profiles.create(name: newName)
                         choice = p.id
                         newName = ""
                         error = nil
@@ -545,13 +558,13 @@ struct NewNetworkAlertCard: View {
             }
             HStack {
                 Spacer()
-                Button("Decide Later") { model.profiles.decideLater() }.keyboardShortcut(.cancelAction)
+                Button("Decide Later") { profiles.decideLater() }.keyboardShortcut(.cancelAction)
                 Button("Choose") {
                     do {
                         switch choice {
-                        case "none": model.profiles.decideLater()
-                        case "deactivate": try model.profiles.answerNetworkQuestion(profileID: nil, remember: false)
-                        default: try model.profiles.answerNetworkQuestion(profileID: choice, remember: true)
+                        case "none": profiles.decideLater()
+                        case "deactivate": try profiles.answerNetworkQuestion(profileID: nil, remember: false)
+                        default: try profiles.answerNetworkQuestion(profileID: choice, remember: true)
                         }
                     } catch { self.error = String(describing: error) }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
@@ -574,59 +587,59 @@ struct NewNetworkAlertCard: View {
 }
 
 public struct AlertWindowView: View {
-    @Bindable var model: AppModel
-    public init(model: AppModel) { self.model = model }
+    @Environment(AlertCoordinator.self) private var alerts
     public var body: some View {
         Group {
-            switch model.alerts.nextKind {
+            switch alerts.queue.nextKind {
             case .connection:
-                if model.alerts.isMinimized {
-                    MinimizedAlertBadge(model: model)
-                } else if let request = model.alerts.current {
-                    AlertCardView(model: model, request: request).id(request.id)
+                if alerts.queue.isMinimized {
+                    MinimizedAlertBadge()
+                } else if let request = alerts.queue.current {
+                    AlertCardView(request: request).id(request.id)
                 }
-            case .general: if let g = model.alerts.currentGeneral { GeneralAlertCard(model: model, alert: g).id(g.id) }
-            case .newNetwork: NewNetworkAlertCard(model: model)
+            case .general: if let g = alerts.queue.currentGeneral { GeneralAlertCard(alert: g).id(g.id) }
+            case .newNetwork: NewNetworkAlertCard()
             case nil:
-                ContentUnavailableView("No pending connections", systemImage: "checkmark.shield", description: Text(verbatim: model.alerts.status)).padding(
+                ContentUnavailableView("No pending connections", systemImage: "checkmark.shield", description: Text(verbatim: alerts.status)).padding(
                     .vertical, 20)
             }
-        }.frame(width: model.alerts.isMinimized && model.alerts.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
+        }.frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
     }
 }
 
 /// The Connection Alerts section of the main window: the current alert, then the attempts waiting behind it.
 struct AlertQueueView: View {
-    @Bindable var model: AppModel
+    @Environment(AlertCoordinator.self) private var alerts
+    @Environment(ServiceConnection.self) private var service
     private var subtitle: String {
-        let n = model.alerts.pending.count
+        let n = alerts.queue.pending.count
         return n == 0 ? tr("No pending connections") : "\(n) " + tr(n == 1 ? "pending connection" : "pending connections")
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(title: "Connection Alerts", subtitle: subtitle, symbol: "bell.badge", tint: Theme.ask)
-                switch model.alerts.nextKind {
+                switch alerts.queue.nextKind {
                 case .connection:
-                    if let current = model.alerts.current { alertBox { AlertCardView(model: model, request: current).id(current.id) } }
-                case .general: if let g = model.alerts.currentGeneral { alertBox { GeneralAlertCard(model: model, alert: g) } }
-                case .newNetwork: alertBox { NewNetworkAlertCard(model: model) }
+                    if let current = alerts.queue.current { alertBox { AlertCardView(request: current).id(current.id) } }
+                case .general: if let g = alerts.queue.currentGeneral { alertBox { GeneralAlertCard(alert: g) } }
+                case .newNetwork: alertBox { NewNetworkAlertCard() }
                 case nil:
                     ContentUnavailableView(
                         "No pending connections", systemImage: "bell.slash",
                         description: Text(
-                            model.service.authenticated
+                            service.authenticated
                                 ? "The service returned no prompts for your user and session."
                                 : "Connect the policy service, or evaluate a synthetic connection in Simulation to see an alert.")
                     ).frame(maxWidth: .infinity)
                 }
-                if model.alerts.hasEnded { Button("Cancel All Attempts of Ended Processes") { Task { await model.alerts.cancelAllEnded() } } }
-                if model.alerts.queuedBehind > 0 {
+                if alerts.cancellation.hasEnded { Button("Cancel All Attempts of Ended Processes") { Task { await alerts.cancelAllEnded() } } }
+                if alerts.queue.queuedBehind > 0 {
                     ToolCard(title: "More Pending Connections") {
-                        ForEach(model.alerts.pending.dropFirst(), id: \.id) { r in
+                        ForEach(alerts.queue.pending.dropFirst(), id: \.id) { r in
                             HStack(spacing: 8) {
-                                Image(systemName: model.alerts.isTerminated(r) ? "xmark.octagon.fill" : "clock").foregroundStyle(
-                                    model.alerts.isTerminated(r) ? Theme.deny : .secondary
+                                Image(systemName: alerts.cancellation.isTerminated(r) ? "xmark.octagon.fill" : "clock").foregroundStyle(
+                                    alerts.cancellation.isTerminated(r) ? Theme.deny : .secondary
                                 ).accessibilityHidden(true)
                                 Text(verbatim: r.processName).fontWeight(.semibold).lineLimit(1)
                                 Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)

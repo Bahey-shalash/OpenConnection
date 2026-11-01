@@ -56,7 +56,8 @@ struct RuleFactsGrid: View {
 
 /// Editor for every `Rule` field. Saves only a rule that PolicyCore accepts.
 struct RuleEditorView: View {
-    @Bindable var store: RuleStore
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     @State var draft: RuleDraft
     @State private var original: RuleDraft
     let isNew: Bool
@@ -66,16 +67,16 @@ struct RuleEditorView: View {
     @State private var showRestrictions: Bool
     @State private var showOptions: Bool
 
-    init(store: RuleStore, rule: Rule?, group: String? = nil, profile: String? = nil, style: RuleEditorStyle = .inspector, onDone: (() -> Void)? = nil) {
-        self.store = store
+    /// `now` starts the draft of the rule: the caller's clock, read when the editor opens.
+    init(now: Date, rule: Rule?, group: String? = nil, profile: String? = nil, style: RuleEditorStyle = .inspector, onDone: (() -> Void)? = nil) {
         self.onDone = onDone
         self.style = style
         let start: RuleDraft
         if let rule {
-            start = RuleDraft(rule: rule, now: store.now)
+            start = RuleDraft(rule: rule, now: now)
             isNew = false
         } else {
-            var d = RuleDraft(now: store.now)
+            var d = RuleDraft(now: now)
             d.groupID = group
             d.profileID = profile
             start = d
@@ -86,8 +87,8 @@ struct RuleEditorView: View {
         _showRestrictions = State(initialValue: start.transport != nil || !start.ports.isEmpty || !start.customProtocolNumber.isEmpty)
         _showOptions = State(initialValue: style == .inspector)
     }
-    private var issues: [ValidationIssue] { draft.validate(now: store.now) }
-    private var locked: Bool { store.editingLocked }
+    private var issues: [ValidationIssue] { draft.validate(now: repository.now) }
+    private var locked: Bool { settingsStore.editingLocked }
     private var changed: Bool { isNew || draft != original }
     /// New rules offer the vendor's menu lifetimes plus a date. A rule that already has Until Login still shows it.
     private static func tokenLabel(_ binding: LifetimeTokenBinding) -> LocalizedStringKey {
@@ -155,11 +156,11 @@ struct RuleEditorView: View {
                         if let binding = draft.lifetimeKind.tokenBinding { TextField(Self.tokenLabel(binding), text: $draft.lifetimeToken) }
                         Picker("Profile", selection: $draft.profileID) {
                             Text("Effective in all profiles").tag(String?.none)
-                            ForEach(store.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+                            ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                         }
                         Picker("Group", selection: $draft.groupID) {
                             Text("No group").tag(String?.none)
-                            ForEach(store.ruleGroups, id: \.id) { Text(store.groupName($0.id)).tag(String?.some($0.id)) }
+                            ForEach(repository.ruleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
                         }
                         Toggle("Require a local identity baseline", isOn: $draft.requiresLocalIdentityBaseline)
                     }
@@ -214,18 +215,18 @@ struct RuleEditorView: View {
         }
     }
     @ViewBuilder private var stateNotices: some View {
-        let meta = store.metadata(for: draft.id)
+        let meta = repository.metadata(for: draft.id)
         if !meta.approved {
             EditorNotice(
                 symbol: "circle.fill", tint: .blue, title: tr("Unapproved"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")
-            ) { store.approve(ruleIDs: [draft.id]) }
+            ) { repository.approve(ruleIDs: [draft.id]) }
         }
-        if let rule = store.rule(draft.id), !store.isActive(rule) {
+        if let rule = repository.rule(draft.id), !repository.isActive(rule) {
             EditorNotice(symbol: "moon.zzz", tint: .secondary, title: tr("Inactive"), text: inactiveReasons(rule))
         }
     }
     private var facts: [(String, String)] {
-        let meta = store.metadata(for: draft.id)
+        let meta = repository.metadata(for: draft.id)
         var out: [(String, String)] = []
         if let path = draft.process.pattern()?.path { out.append((tr("Path"), path)) }
         out.append((tr("Identification"), draft.process.mode.title))
@@ -244,13 +245,13 @@ struct RuleEditorView: View {
         let text = RuleSummary.describe(rule)
         return text.prefix(1).uppercased() + text.dropFirst()
     }
-    private func inactiveReasons(_ rule: Rule) -> String { InactiveRuleReasons.sentence(for: rule, in: store) }
+    private func inactiveReasons(_ rule: Rule) -> String { InactiveRuleReasons.sentence(for: rule, in: repository) }
 
     private func revert() {
         if isNew {
             onDone?()
-        } else if let r = store.rule(draft.id) {
-            draft = RuleDraft(rule: r, now: store.now)
+        } else if let r = repository.rule(draft.id) {
+            draft = RuleDraft(rule: r, now: repository.now)
             original = draft
             error = nil
         }
@@ -258,7 +259,7 @@ struct RuleEditorView: View {
     private func save() {
         do {
             let rule = try draft.makeRule()
-            if isNew { try store.add(rule) } else { try store.update(rule) }
+            if isNew { try repository.add(rule) } else { try repository.update(rule) }
             original = draft
             error = nil
             onDone?()
@@ -303,24 +304,5 @@ private struct IdentityEditor: View {
             TextField("Code identifier", text: $draft.codeIdentifier)
         case .any, .trustedSignature: EmptyView()
         }
-    }
-}
-
-/// Why a rule is not active, in the order `RuleActivity` checks (BUG-CFG-03). Every reason the engine's predicates give has a text here.
-@MainActor enum InactiveRuleReasons {
-    static func reasons(for rule: Rule, in store: RuleStore) -> [String] { store.inactiveReasons(of: rule).map(text) }
-    private static func text(_ reason: RuleActivity.InactiveReason) -> String {
-        switch reason {
-        case .filterOff: tr("the network filter is off")
-        case .ruleDisabled: tr("the rule is disabled")
-        case .groupDisabled: tr("its group is disabled")
-        case .groupOffInActiveProfile: tr("its group is switched off in the active profile")
-        case .profileNotActive: tr("its profile is not active")
-        case .expired: tr("it has expired")
-        }
-    }
-    static func sentence(for rule: Rule, in store: RuleStore) -> String {
-        let list = reasons(for: rule, in: store)
-        return list.isEmpty ? tr("Inactive.") : String(format: tr("Inactive because %@."), list.joined(separator: ", "))
     }
 }

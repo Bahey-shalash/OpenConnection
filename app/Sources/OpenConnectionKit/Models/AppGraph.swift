@@ -61,12 +61,15 @@ public struct AppPorts {
     public let dns: DNSDashboardModel
     /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` and `recordHistory` are on.
     public let destinations: DestinationLog
-    public let fetcher: any SubscriptionFetching
+    public let lists: ListDownloader
     public let hotKeys: HotKeyCoordinator
     public let navigator: Navigator
     public let controls: QuickControls
     public let dnsTest: DNSTestRunner
     public let lifecycle: AppLifecycle
+    public let monitorActions: MonitorActions
+    public let rulesScreen: RulesScreenModel
+    public let destinationsScreen: DestinationsScreenModel
 
     public init(ports: AppPorts) {
         clock = ports.clock
@@ -86,10 +89,16 @@ public struct AppPorts {
         hotKeys = HotKeyCoordinator(registrar: ports.hotKeyRegistrar)
         updates = UpdateModel(store: store, updater: ports.updater)
         backup = BackupController(store: store, authorizer: ports.adminAuthorizer, vault: ports.backupVault, clock: clock)
-        fetcher = ports.fetcher
-        navigator = Navigator(monitor: monitor, store: store)
+        lists = ListDownloader(fetcher: ports.fetcher)
+        navigator = Navigator(monitor: monitor, repository: store.repository)
         controls = QuickControls(store: store, simulation: simulation, profiles: profiles)
         dnsTest = DNSTestRunner(store: store, tester: ports.dnsTester)
+        monitorActions = MonitorActions(verdicts: verdicts, simulation: simulation, monitor: monitor)
+        rulesScreen = RulesScreenModel(
+            repository: store.repository, settings: store.settingsStore, simulation: simulation, controls: controls, currentUserID: getuid())
+        destinationsScreen = DestinationsScreenModel(
+            log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
+            clock: clock)
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
             hotKeys: hotKeys,
@@ -104,10 +113,6 @@ public struct AppPorts {
     public func launch(environment: [String: String] = ProcessInfo.processInfo.environment) {
         lifecycle.launch(environment: environment) { Task { await Demo.populate(self) } }
     }
-
-    /// False while the list fetcher is the placeholder: a local (no service) list cannot be downloaded, only imported from a file.
-    /// With the service connected it downloads the lists itself.
-    public var canDownloadListsLocally: Bool { !(fetcher is UnavailableSubscriptionFetcher) }
 
     private func wireConfiguration() {
         store.onPromptsChanged = { [alerts] in Task { await alerts.refresh() } }
@@ -129,10 +134,10 @@ public struct AppPorts {
     }
 
     private func wireAlerts() {
-        alerts.source = router
-        alerts.notifier = notifier
-        alerts.authoring = store.repository
-        alerts.notificationsEnabled = { [store] kind in
+        alerts.context.source = router
+        alerts.context.notifier = notifier
+        alerts.context.authoring = store.repository
+        alerts.context.notificationsEnabled = { [store] kind in
             let n = store.settings.notifications
             switch kind {
             case .connectionAlert: return true
@@ -143,12 +148,12 @@ public struct AppPorts {
             case .ruleNotification: return n.enableShowNotificationRules
             }
         }
-        alerts.appIsActive = { NSApplication.shared.isActive }
-        alerts.newNetworkPending = { [profiles] in profiles.networkQuestion != nil }
-        alerts.settings = { [store] in store.settings.alert }
-        alerts.activeProfileID = { [store] in store.activeProfileID }
-        alerts.sessionUserID = { [service] in service.userID ?? getuid() }
-        alerts.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }
+        alerts.context.appIsActive = { NSApplication.shared.isActive }
+        alerts.context.newNetworkPending = { [profiles] in profiles.networkQuestion != nil }
+        alerts.context.settings = { [store] in store.settings.alert }
+        alerts.context.activeProfileID = { [store] in store.activeProfileID }
+        alerts.context.sessionUserID = { [service] in service.userID ?? getuid() }
+        alerts.context.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }
         alerts.onAnswered = { [simulation, store] request, action, _ in
             simulation.recordAnswer(request: request, action: action)
             if store.isRemote { Task { await store.poll() } }
@@ -156,8 +161,12 @@ public struct AppPorts {
     }
 
     private func wireMonitor() {
-        monitor.readPreferences = { [store] in store.settings.monitor }
+        monitor.feed.readPreferences = { [store] in store.settings.monitor }
         monitor.writePreferences = { [store] in store.settings.monitor = $0 }
+        monitor.loadDemoHistory = { [weak self] in
+            guard let self else { return }
+            await DemoHistory.install(in: self)
+        }
         monitor.feed.onConnections = { [store, destinations, ruleActions] list in
             if store.settings.monitor.recordsDestinations { destinations.merge(list) }
             for c in list {

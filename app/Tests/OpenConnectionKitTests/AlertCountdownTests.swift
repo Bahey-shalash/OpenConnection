@@ -19,11 +19,11 @@ import PolicyCore
         let source = FakeSource(requests)
         let alerts = AlertCoordinator()
         let notifier = RecordingNotifier()
-        alerts.source = source
-        alerts.authoring = store
-        alerts.clock = clock
-        alerts.settings = { store.settings.alert }
-        alerts.notifier = notifier
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.clock = clock
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.notifier = notifier
         await alerts.refresh()
         return Rig(alerts: alerts, source: source, store: store, clock: clock, notifier: notifier)
     }
@@ -35,9 +35,9 @@ import PolicyCore
         XCTAssertEqual(alert.timeoutSeconds, 30)
         XCTAssertEqual(alert.timeoutAction, .deny)
         let r = await rig([sampleRequest()])
-        XCTAssertNil(r.alerts.remainingSeconds, "no countdown for an ordinary prompt")
+        XCTAssertNil(r.alerts.countdown.remainingSeconds, "no countdown for an ordinary prompt")
         await r.alerts.tick()
-        XCTAssertEqual(r.alerts.pending.count, 1)
+        XCTAssertEqual(r.alerts.queue.pending.count, 1)
     }
 
     /// Pins invariants.md F33: a prompt with a code-signature issue is always counted down, and always answered Deny.
@@ -47,7 +47,7 @@ import PolicyCore
             flowID: "f", processPath: "/tmp/p", processCodeID: "com.example.p", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
             signatureIssue: issue)
         let r = await rig([request]) { $0.settings.alert.timeoutAction = .allow }
-        XCTAssertEqual(r.alerts.remainingSeconds, 30)
+        XCTAssertEqual(r.alerts.countdown.remainingSeconds, 30)
         for _ in 0..<30 { await r.alerts.tick() }
         let answers = await r.source.answers.map(\.1)
         XCTAssertEqual(answers, [.deny], "the setting says allow, the identity problem says deny")
@@ -61,13 +61,13 @@ import PolicyCore
             $0.settings.alert.timeoutSeconds = 2
             $0.settings.alert.timeoutAction = .deny
         }
-        XCTAssertEqual(r.alerts.remainingSeconds, 2)
+        XCTAssertEqual(r.alerts.countdown.remainingSeconds, 2)
         await r.alerts.tick()
         await r.alerts.tick()
         let rule = try XCTUnwrap(r.store.rules.first)
         XCTAssertEqual(rule.action, .deny)
         XCTAssertEqual(rule.lifetime?.kind, .untilProcessExit)
-        XCTAssertTrue(rule.notes?.contains(RuleStore.alertTimeoutMarker) == true)
+        XCTAssertTrue(rule.notes?.contains(RuleRepository.alertTimeoutMarker) == true)
         XCTAssertFalse(r.store.metadata(for: rule.id).approved, "stored unapproved")
         XCTAssertEqual(r.notifier.posted.map(\.kind).filter { $0 == .alertTimeout }.count, 1)
         XCTAssertEqual(r.alerts.autoDecisions.map(\.action), [.deny])
@@ -94,7 +94,7 @@ import PolicyCore
             $0.settings.alert.timeoutAction = .cancel
         }
         await r.alerts.tick()
-        XCTAssertTrue(r.alerts.pending.isEmpty)
+        XCTAssertTrue(r.alerts.queue.pending.isEmpty)
         let answers = await r.source.answers
         XCTAssertTrue(answers.isEmpty)
         XCTAssertTrue(r.store.rules.isEmpty)
@@ -104,7 +104,7 @@ import PolicyCore
     /// Pins invariants.md F35: a keyboard answer is ignored until a full second after the alert appeared, and works at one second.
     func testAKeyboardAnswerIsIgnoredUntilOneSecondAfterTheAlertAppears() async {
         let r = await rig([sampleRequest()])
-        r.alerts.choice.lifetime = .once
+        r.alerts.queue.choice.lifetime = .once
         await r.alerts.keyboardConfirm(.allow)
         r.clock.advance(by: 0.9)
         await r.alerts.keyboardConfirm(.allow)
@@ -125,13 +125,13 @@ import PolicyCore
         }
         await r.source.setFail(true)
         await r.alerts.tick()
-        XCTAssertEqual(r.alerts.pending.count, 1, "the answer failed, the prompt is still waiting")
+        XCTAssertEqual(r.alerts.queue.pending.count, 1, "the answer failed, the prompt is still waiting")
         await r.source.setFail(false)
         await r.alerts.tick()
         let answered = await r.source.answers.count
-        XCTAssertTrue(r.alerts.remainingSeconds != nil || answered > 0, "after the next tick a deny is sent or the countdown restarts")
+        XCTAssertTrue(r.alerts.countdown.remainingSeconds != nil || answered > 0, "after the next tick a deny is sent or the countdown restarts")
         XCTAssertEqual(answered, 1, "the retry went through")
-        XCTAssertTrue(r.alerts.pending.isEmpty)
+        XCTAssertTrue(r.alerts.queue.pending.isEmpty)
     }
 
     /// BUG-MDL-03: the deadline stays through several failures, and from the second one the deny is sent without a rule.
@@ -144,14 +144,14 @@ import PolicyCore
         await r.source.setFail(true)
         for _ in 0..<3 {
             await r.alerts.tick()
-            XCTAssertNotNil(r.alerts.remainingSeconds, "the countdown is still running")
-            XCTAssertEqual(r.alerts.pending.count, 1)
+            XCTAssertNotNil(r.alerts.countdown.remainingSeconds, "the countdown is still running")
+            XCTAssertEqual(r.alerts.queue.pending.count, 1)
         }
         await r.source.setFail(false)
         await r.alerts.tick()
         let answers = await r.source.answers.map(\.1)
         XCTAssertEqual(answers, [.deny])
         XCTAssertTrue(r.store.rules.isEmpty, "after failed attempts the verdict is sent without a rule")
-        XCTAssertNil(r.alerts.remainingSeconds)
+        XCTAssertNil(r.alerts.countdown.remainingSeconds)
     }
 }

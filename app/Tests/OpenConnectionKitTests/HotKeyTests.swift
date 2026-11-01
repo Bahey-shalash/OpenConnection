@@ -53,11 +53,11 @@ import XCTest
     }
     func testTriggersReachTheHandlerAndOpenWindows() {
         let reg = FakeRegistrar()
-        let model = AppModel(hotKeyRegistrar: reg)
+        let model = AppGraph.testing(hotKeyRegistrar: reg)
         var opened: [String] = []
-        model.windowOpener = { opened.append($0) }
+        model.navigator.windowOpener = { opened.append($0) }
         model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: cmdOpt)
-        model.applyHotKeys()
+        model.lifecycle.applyHotKeys()
         reg.onTrigger?(.monitor)
         reg.onTrigger?(.controlCenter)
         XCTAssertEqual(opened, ["monitor", "controlcenter"])

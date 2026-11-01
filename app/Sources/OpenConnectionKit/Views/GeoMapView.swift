@@ -44,15 +44,16 @@ private extension Double {
 /// traffic, tinted by verdict), arcs from My Location, city pills and zoom buttons. Selecting a row flies the camera to that
 /// row's servers, down to the street for a domain or a host, as in the reference.
 struct GeoMapView: View {
-    @Bindable var model: AppModel
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(SettingsStore.self) private var settingsStore
     /// Places of the row selected in the connection list. Their arcs are drawn and the other pins fade.
     var highlighted: Set<TrafficLocation> = []
     /// The selected row is a domain, host or address rather than a program: the camera goes closer.
     var closeUp = false
     /// Width covered on the right by the floating inspector. The camera frames places in the part left uncovered.
     var trailingInset: CGFloat = 0
-    private var geo: GeoMapModel { model.monitor.geo }
-    private var bits: Bool { model.store.settings.controlCenter.rateUnit == .bits }
+    private var geo: GeoMapModel { monitor.geo }
+    private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
     private enum Look: String, CaseIterable, Identifiable {
         case map, satellite, plot
@@ -88,12 +89,12 @@ struct GeoMapView: View {
     @State private var sized = false
     /// Set by hand in the map menu, else the time zone (see `MyLocationProvider`).
     private var me: MyLocation {
-        let f = model.monitor.here.fix
+        let f = monitor.here.fix
         return MyLocation(latitude: f.latitude, longitude: f.longitude, city: f.name, approximate: f.source == .timeZone)
     }
     /// The pin's tooltip: how the place was found.
     private var sourceHelp: String {
-        let f = model.monitor.here.fix
+        let f = monitor.here.fix
         switch f.source {
         case .manual: return tr("Set by hand in the map menu.")
         case .timeZone: return tr("Worked out from the time zone. Set it in the map menu.")
@@ -173,9 +174,9 @@ struct GeoMapView: View {
         }
         .onChange(of: trailingInset) { _, _ in fit() }
         .onChange(of: me) { _, _ in fit() }
-        .onChange(of: model.monitor.myLocation) { _, _ in model.monitor.here.refresh() }
-        .onAppear { model.monitor.here.refresh() }
-        .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { model.monitor.myLocation = $0 } }
+        .onChange(of: monitor.myLocation) { _, _ in monitor.here.refresh() }
+        .onAppear { monitor.here.refresh() }
+        .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
     }
 
     /// The centre of the part of the map the inspector does not cover.
@@ -187,13 +188,13 @@ struct GeoMapView: View {
     @ViewBuilder private var locationItems: some View {
         Button("Set My Location to the Map Centre") {
             let c = openCentre
-            model.monitor.myLocation = AppSettings.ManualLocation(
+            monitor.myLocation = AppSettings.ManualLocation(
                 latitude: c.latitude, longitude: c.longitude, name: String(format: "%.2f, %.2f", c.latitude, c.longitude))
         }
         Button("Search for My Location…") { searchingPlace = true }
         Button("Use the Time Zone") {
-            model.monitor.myLocation = nil
-            model.monitor.here.refresh()
+            monitor.myLocation = nil
+            monitor.here.refresh()
         }
         .help("Places this Mac in the city of its time zone. Nothing is looked up on the network.")
     }
@@ -205,14 +206,14 @@ struct GeoMapView: View {
     }
     private var dockItems: [DockItem] {
         var items: [DockItem] = []
-        let relay = model.monitor.privateRelayCount
-        if relay > 0 || model.monitor.onlyPrivateRelay {
+        let relay = monitor.privateRelayCount
+        if relay > 0 || monitor.onlyPrivateRelay {
             items.append(
                 DockItem(
-                    id: "relay", title: tr("Private Relay"), symbol: "lock.icloud.fill", count: relay, chosen: model.monitor.onlyPrivateRelay, denied: false,
+                    id: "relay", title: tr("Private Relay"), symbol: "lock.icloud.fill", count: relay, chosen: monitor.onlyPrivateRelay, denied: false,
                     active: false,
                     help: tr("Connections through iCloud Private Relay. Where they really go is hidden from this Mac. Click to list only them.")
-                ) { model.monitor.onlyPrivateRelay.toggle() })
+                ) { monitor.onlyPrivateRelay.toggle() })
         }
         for m in docked {
             items.append(
@@ -574,10 +575,11 @@ struct GeoMapView: View {
 
 /// The places of the monitor as a list: the part of the inspector that replaces the list under the old map. Clicking a place selects it.
 struct GeoPlacesList: View {
-    @Bindable var model: AppModel
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(SettingsStore.self) private var settingsStore
     var limit = 30
-    private var geo: GeoMapModel { model.monitor.geo }
-    private var bits: Bool { model.store.settings.controlCenter.rateUnit == .bits }
+    private var geo: GeoMapModel { monitor.geo }
+    private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
     @State private var showAll = false
 
     var body: some View {

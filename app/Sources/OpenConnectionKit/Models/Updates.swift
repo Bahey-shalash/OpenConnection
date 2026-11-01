@@ -186,7 +186,7 @@ public final class PackageUpdater: SoftwareUpdating {
     public var isBusy: Bool { if case .checking = state { true } else if case .installing = state { true } else { false } }
     public var offer: UpdateOffer? { if case .available(let o) = state { o } else { nil } }
 
-    /// One line for the pane and for `AppModel.updateStatus`.
+    /// One line for the pane.
     public var statusText: String? {
         switch state {
         case .idle: configurationProblem

@@ -29,56 +29,56 @@ import XCTest
 
     func testLaunchRequestsTheActivationsTheEnvironmentNamesOnceAndNothingElse() async {
         let activator = RecordingActivator()
-        let model = AppModel(activator: activator, notifier: RecordingNotifier())
-        model.launchForTest(environment: ["OPENCONNECTION_ACTIVATE": "filterExtension,nonsense,dnsProxy"])
+        let model = AppGraph.testing(activator: activator, notifier: RecordingNotifier())
+        model.launch(environment: ["OPENCONNECTION_ACTIVATE": "filterExtension,nonsense,dnsProxy"])
         await until("the requested activations ran") { activator.activated.count == 2 }
         XCTAssertEqual(activator.activated, [.filterExtension, .dnsProxy])
-        XCTAssertTrue(model.backgroundTasksRunning)
+        XCTAssertTrue(model.lifecycle.backgroundTasksRunning)
         XCTAssertTrue(model.store.rules.isEmpty, "no demonstration content without the switch")
-        model.launchForTest(environment: ["OPENCONNECTION_ACTIVATE": "filterExtension"])
+        model.launch(environment: ["OPENCONNECTION_ACTIVATE": "filterExtension"])
         for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(activator.activated, [.filterExtension, .dnsProxy], "a second launch call starts nothing")
     }
 
     func testLaunchFillsInTheDemonstrationOnlyWhenAsked() async {
-        let model = AppModel(notifier: RecordingNotifier())
-        model.launchForTest(environment: ["OPENCONNECTION_DEMO": "1"])
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        model.launch(environment: ["OPENCONNECTION_DEMO": "1"])
         await until("the demonstration content arrived") { model.profiles.profiles.count == 2 && !model.monitor.records.isEmpty }
         XCTAssertFalse(model.store.rules.isEmpty)
     }
 
     func testAnUnsignedBuildConnectsNothingAndHasNoServiceSetUp() {
-        let model = AppModel(notifier: RecordingNotifier())
-        model.start()
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        model.lifecycle.start()
         XCTAssertFalse(model.service.configured)
         XCTAssertFalse(model.service.busy)
     }
 
     func testTheBuiltInListsInstallOnceAndADeletedListStaysDeleted() throws {
-        let model = AppModel(notifier: RecordingNotifier())
-        model.installBuiltInListsForTest(from: shipped)
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        model.lifecycle.installBuiltInBlocklistsOnce(from: shipped)
         XCTAssertEqual(model.store.blocklists.count, BuiltInBlocklists.catalogue.count)
         XCTAssertTrue(model.store.settings.general.builtInBlocklistsInstalled)
         let first = try XCTUnwrap(model.store.blocklists.first)
-        try model.store.deleteGroup(first.id, deleteRules: true)
-        model.installBuiltInListsForTest(from: shipped)
+        try model.store.repository.deleteGroup(first.id, deleteRules: true)
+        model.lifecycle.installBuiltInBlocklistsOnce(from: shipped)
         XCTAssertEqual(model.store.blocklists.count, BuiltInBlocklists.catalogue.count - 1, "a list the person deleted stays deleted")
     }
 
     func testTheBuiltInListsWaitWhileLockedOrAbsentAndSayWhenTheyFail() throws {
-        let model = AppModel(notifier: RecordingNotifier())
-        model.installBuiltInListsForTest(from: nil)
-        model.installBuiltInListsForTest(from: folder)
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        model.lifecycle.installBuiltInBlocklistsOnce(from: nil)
+        model.lifecycle.installBuiltInBlocklistsOnce(from: folder)
         XCTAssertTrue(model.store.blocklists.isEmpty, "a build without the files installs nothing")
         XCTAssertFalse(model.store.settings.general.builtInBlocklistsInstalled)
         model.store.settings.security.allowRuleEditing = false
-        model.installBuiltInListsForTest(from: shipped)
+        model.lifecycle.installBuiltInBlocklistsOnce(from: shipped)
         XCTAssertTrue(model.store.blocklists.isEmpty, "the lock holds it back")
         XCTAssertFalse(model.store.settings.general.builtInBlocklistsInstalled)
         model.store.settings.security.allowRuleEditing = true
         try Data("example.com\n".utf8).write(to: folder.appendingPathComponent(BuiltInBlocklists.catalogue[0].id + ".txt"))
-        model.installBuiltInListsForTest(from: folder)
-        XCTAssertTrue(model.notice?.hasPrefix("The built-in telemetry blocklists could not be added:") == true, model.notice ?? "no notice")
+        model.lifecycle.installBuiltInBlocklistsOnce(from: folder)
+        XCTAssertTrue(model.controls.notice?.hasPrefix("The built-in telemetry blocklists could not be added:") == true, model.controls.notice ?? "no notice")
         XCTAssertFalse(model.store.settings.general.builtInBlocklistsInstalled)
     }
 
@@ -91,12 +91,14 @@ import XCTest
         }
         var built = 0
         let activator = RecordingActivator()
-        let model = AppModel.liveForTest(clock: ManualClock()) {
-            built += 1
-            return activator
-        }
-        XCTAssertEqual(model.settingsPane, .dns)
-        XCTAssertFalse(model.backgroundTasksRunning, "building the graph starts nothing")
+        let model = AppGraph.live(
+            clock: ManualClock(), fileSystem: InMemoryFileSystem(),
+            activatorFactory: { _ in
+                built += 1
+                return activator
+            })
+        XCTAssertEqual(model.navigator.settingsPane, .dns)
+        XCTAssertFalse(model.lifecycle.backgroundTasksRunning, "building the graph starts nothing")
         XCTAssertEqual(built, 0)
         XCTAssertTrue(model.activation.hasDeferredController)
         await model.activation.activate(.filterExtension)

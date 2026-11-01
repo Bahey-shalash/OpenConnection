@@ -20,7 +20,7 @@ import PolicyCore
         try store.update(changed)
         store.recordUse(ruleID: "new")
         func ids(_ item: RuleSidebarItem, search: String = "", kind: RecentChangeKind = .all) -> [String] {
-            RuleQuery.rules(in: store, item: item, search: search, changeKind: kind).map(\.id).sorted()
+            RuleQuery.rules(in: store.repository, item: item, search: search, changeKind: kind).map(\.id).sorted()
         }
         XCTAssertEqual(ids(.all), ["new", "old", "review", "temp"])
         XCTAssertEqual(ids(.denied), ["new"])
@@ -45,15 +45,15 @@ import PolicyCore
         var pr = domainRule(.allow, "work.example.com", process: "/Applications/Slack.app/Contents/MacOS/Slack", id: "p1")
         pr.profileID = "p"
         try store.add(pr)
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .all).map(\.id).sorted(), ["g1", "p1"], "blocklist entries stay out of ordinary lists")
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .group(g.id)).map(\.id), ["g1"])
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .blocklist(store.blocklists[0].id)).count, 1)
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .profile("p")).map(\.id), ["p1"])
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .profile(nil)).map(\.id), ["g1"])
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .all, search: "slack").map(\.id), ["p1"])
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .all, search: "ICLOUD").map(\.id), ["g1"])
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .active).count, 1, "the profile rule waits for its profile")
-        try store.setGroupEnabled(false, groupID: g.id)
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .active).map(\.id), [String](), "profile rule inactive without active profile")
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .all).map(\.id).sorted(), ["g1", "p1"], "blocklist entries stay out of ordinary lists")
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .group(g.id)).map(\.id), ["g1"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .blocklist(store.blocklists[0].id)).count, 1)
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .profile("p")).map(\.id), ["p1"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .profile(nil)).map(\.id), ["g1"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .all, search: "slack").map(\.id), ["p1"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .all, search: "ICLOUD").map(\.id), ["g1"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .active).count, 1, "the profile rule waits for its profile")
+        try store.repository.setGroupEnabled(false, groupID: g.id)
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .active).map(\.id), [String](), "profile rule inactive without active profile")
     }
 }

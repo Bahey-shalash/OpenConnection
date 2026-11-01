@@ -22,7 +22,7 @@ import PolicyCore
         try original.write(to: file)
         let store = makeStore(persistence: JSONFilePersistence(url: file))
         XCTAssertTrue(store.rules.isEmpty)
-        XCTAssertNotNil(store.lastError, "the user is told")
+        XCTAssertNotNil(store.repository.lastError, "the user is told")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "nothing is at the old path to be replaced")
         let kept = try keptCopies()
         XCTAssertEqual(kept.count, 1)
@@ -35,7 +35,7 @@ import PolicyCore
     func testAFileThatCannotBeMovedAsideIsNeverWrittenTo() throws {
         let persistence = UnreadableThatCannotMove()
         let store = makeStore(persistence: persistence)
-        XCTAssertNotNil(store.lastError)
+        XCTAssertNotNil(store.repository.lastError)
         try store.add(domainRule(.deny, "new.example.com", id: "new"))
         store.settings.alert.timeoutSeconds = 99
         XCTAssertEqual(persistence.saves.value, 0, "saving stays off while the unreadable file is still in place")
@@ -43,7 +43,7 @@ import PolicyCore
     }
     func testAMissingFileIsAFirstRunWithNoErrorAndNothingKept() throws {
         let store = makeStore(persistence: JSONFilePersistence(url: file))
-        XCTAssertNil(store.lastError)
+        XCTAssertNil(store.repository.lastError)
         XCTAssertTrue(store.rules.isEmpty)
         XCTAssertEqual(try keptCopies().count, 0)
         try store.add(domainRule(id: "a"))
@@ -54,7 +54,7 @@ import PolicyCore
         try first.add(domainRule(id: "a"))
         let second = makeStore(persistence: JSONFilePersistence(url: file))
         XCTAssertEqual(second.rules.map(\.id), ["a"])
-        XCTAssertNil(second.lastError)
+        XCTAssertNil(second.repository.lastError)
         XCTAssertEqual(try keptCopies().count, 0)
     }
 }

@@ -1,0 +1,96 @@
+import Foundation
+
+/// The app's windows, by the id their scene declares.
+public enum AppWindow: String, Sendable {
+    case main, about, monitor, dnsDashboard = "dns-dashboard", dnsLog = "dns-log", controlCenter = "controlcenter", alert
+    public var id: String { rawValue }
+}
+
+/// The tabs of the Status section.
+public enum StatusTab: String, CaseIterable, Identifiable, Sendable {
+    case components, service, simulation, alerts
+    public var id: String { rawValue }
+}
+
+/// A page of the main window: one sidebar row, or a page shown under one (Subscriptions under Blocklists).
+public enum MainSection: Hashable, Sendable {
+    case activity, destinations, alerts, rules, blocklists, subscriptions, dns, profiles, status
+}
+
+/// Everywhere the main window can be asked to go. Links, shortcuts, menus and views all ask with this one type, through `Navigator`.
+public enum MainDestination: Hashable, Sendable {
+    case activity, destinations, alerts, blocklists, dns, profiles
+    /// A rule category, with the text the list should search for when one is asked for ("Show Rules" of a program).
+    case rules(RuleSidebarItem = .all, search: String? = nil)
+    /// A rule group or blocklist by name or id, as a link gives it. The window looks it up when it takes the request.
+    case groupNamed(String)
+    /// The Subscriptions page, offering an address from a subscribe link.
+    case subscriptions(offering: URL? = nil)
+    case status(StatusTab = .components)
+    /// The welcome tour, over whichever section is showing.
+    case welcome
+
+    /// The one mapper from the launch environment's section names (OPENCONNECTION_START_SECTION). Anything else starts at Activity.
+    public init(launchSection name: String?) {
+        switch name {
+        case "alerts": self = .alerts
+        case "simulation": self = .status(.simulation)
+        case "service": self = .status(.service)
+        case "setup": self = .status(.components)
+        case "subscriptions": self = .subscriptions()
+        case "destinations": self = .destinations
+        case "blocklists": self = .blocklists
+        case "dns": self = .dns
+        case "profiles": self = .profiles
+        case "maintenance": self = .rules(.maintenance(.noIdentityCheck))
+        case "unused": self = .rules(.maintenance(.unused))
+        case "suggestions": self = .rules(.suggestion(.alertTimeout))
+        case "denied": self = .rules(.denied)
+        case "unapproved": self = .rules(.unapproved)
+        case "temporary": self = .rules(.temporary)
+        case "all", "rules": self = .rules(.all)
+        case "active": self = .rules(.active)
+        default: self = .activity
+        }
+    }
+}
+
+/// Where one main window is: the page, the Rules and Status tabs it remembers while another page shows, and what its rules list and
+/// tour still have to take. A value the window keeps as its own state, so a closed window starts afresh.
+public struct MainLocation: Equatable, Sendable {
+    public private(set) var section: MainSection = .activity
+    public var ruleScope: RuleSidebarItem = .all
+    public var statusTab: StatusTab = .components
+    /// Search text for the rules list. The list takes it and clears it.
+    public var ruleSearch: String?
+    public var showTour = false
+
+    public init(start: MainDestination = .activity) { go(start) }
+
+    /// Moves to a destination. A group by name goes through `Navigator`, which looks it up.
+    public mutating func go(_ destination: MainDestination) {
+        switch destination {
+        case .activity: section = .activity
+        case .destinations: section = .destinations
+        case .alerts: section = .alerts
+        case .blocklists: section = .blocklists
+        case .dns: section = .dns
+        case .profiles: section = .profiles
+        case .subscriptions: section = .subscriptions
+        case .rules(let item, let search):
+            ruleScope = item
+            section = .rules
+            if let search { ruleSearch = search }
+        case .status(let tab):
+            statusTab = tab
+            section = .status
+        case .welcome: showTour = true
+        case .groupNamed: break
+        }
+    }
+
+    /// The row the sidebar highlights: Subscriptions sits under Blocklists.
+    public var sidebarRow: MainSection { section == .subscriptions ? .blocklists : section }
+    /// A click on a sidebar row. Rules and Status come back on the tab they were left on.
+    public mutating func selectRow(_ row: MainSection) { section = row }
+}

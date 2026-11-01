@@ -2,155 +2,44 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PolicyCore
 
-/// Every place programs connected to (`AppModel.destinations`, written to destinations.csv): review it, then block a server for every
-/// program, block it for one program, or allow it in a profile. Whether a row is blocked is worked out from today's rules.
+/// Every place programs connected to (`DestinationLog`, written to destinations.csv): review it, then block a server for every
+/// program, block it for one program, or allow it in a profile. Whether a row is blocked is worked out from today's rules
+/// (`DestinationsScreenModel`). The view keeps what is typed and picked, and renders rows.
 struct DestinationsView: View {
-    @Bindable var model: AppModel
-    init(model: AppModel) { self.model = model }
-
-    enum StatusFilter: String, CaseIterable, Identifiable {
-        case all, blocked, allowed, undecided
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .all: tr("All")
-            case .blocked: tr("Blocked")
-            case .allowed: tr("Allowed")
-            case .undecided: tr("Never decided")
-            }
-        }
-    }
-    /// One table row: a record with what the rules say about it now, and the sortable values.
-    struct Row: Identifiable {
-        let record: DestinationRecord
-        let status: DestinationStatus?
-        var id: String { record.key }
-        var program: String { record.processName }
-        var server: String { record.destination }
-        var place: String { DestinationsView.place(record) }
-        var connections: Int { record.connections }
-        var denied: Int { record.denied }
-        var data: UInt64 { record.bytesSent + record.bytesReceived }
-        var firstSeen: Date { record.firstSeen }
-        var lastSeen: Date { record.lastSeen }
-        var statusRank: Int {
-            switch status?.kind {
-            case .blocked?: 0
-            case .allowed?: 1
-            default: 2
-            }
-        }
-    }
-
-    @State private var search = ""
-    @State private var statusFilter = StatusFilter.all
-    @State private var programFilter: String?
-    @State private var countryFilter: String?
-    @State private var sortOrder = [KeyPathComparator(\Row.lastSeen, order: .reverse)]
+    @Environment(DestinationsScreenModel.self) private var screen
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    @State private var state = DestinationsScreenState()
     @State private var selection = Set<String>()
     @State private var showInspector = false
-    @State private var statuses: [String: DestinationStatus] = [:]
-    @State private var statusesReady = false
     @State private var confirmClear = false
-    @State private var notice: String?
-    @State private var error: String?
 
-    private var store: RuleStore { model.store }
-    private var log: DestinationLog { model.destinations }
-
-    // MARK: data
-
-    private var allRows: [Row] { log.records.map { Row(record: $0, status: statusesReady ? statuses[$0.key] ?? .unknown : nil) } }
-    private func visible(_ rows: [Row]) -> [Row] {
-        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return rows.filter { row in
-            switch statusFilter {
-            case .all: break
-            case .blocked: if row.status?.kind != .blocked { return false }
-            case .allowed: if row.status?.kind != .allowed { return false }
-            case .undecided: if let k = row.status?.kind, k != .unknown { return false }
-            }
-            if let programFilter, row.record.processPath != programFilter { return false }
-            if let countryFilter, row.record.country != countryFilter { return false }
-            if q.isEmpty { return true }
-            let r = row.record
-            return ([r.processPath, r.destination, r.country ?? "", r.city ?? "", row.place] + r.addresses).contains { $0.lowercased().contains(q) }
-        }.sorted(using: sortOrder)
-    }
-    private var selectedRecords: [DestinationRecord] { log.records.filter { selection.contains($0.key) } }
-    private var filtersActive: Bool {
-        statusFilter != .all || programFilter != nil || countryFilter != nil || !search.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// Re-read about every ten seconds, and at once when the rows, the rules or the profile change.
-    private var token: String {
-        let groups = store.groups.map { "\($0.id)\($0.enabled)\($0.disabledInProfiles ?? [])" }.joined()
-        return "\(log.records.count)|\(store.rules.count)|\(store.ruleMetadata.count)|\(store.activeProfileID ?? "")|\(groups)"
-    }
-    private func refreshStatuses() async {
-        let records = log.records
-        let config = store.configuration
-        let profile = store.activeProfileID
-        let names = store.groupMetadata.mapValues(\.name)
-        let now = store.now
-        let result = await Task.detached(priority: .utility) {
-            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, at: now)
-        }.value
-        statuses = result
-        statusesReady = true
-    }
-
-    // MARK: header text
-
-    private func subtitle(servers: Int, programs: Int) -> String {
-        let counts: String
-        switch (servers, programs) {
-        case (1, 1): counts = tr("1 server from 1 program")
-        case (1, _): counts = String(format: tr("1 server from %d programs"), programs)
-        case (_, 1): counts = String(format: tr("%d servers from 1 program"), servers)
-        default: counts = String(format: tr("%d servers from %d programs"), servers, programs)
-        }
-        let file =
-            model.store.settings.monitor.recordsDestinations
-            ? String(format: tr("recorded to %@"), log.fileURL?.lastPathComponent ?? "destinations.csv") : tr("recording is off")
-        return counts + " · " + file
-    }
-    static func place(_ r: DestinationRecord) -> String {
-        guard let country = r.country, !country.isEmpty else { return "–" }
-        if country == "local" { return tr("Local network") }
-        let name = Locale.current.localizedString(forRegionCode: country) ?? country
-        return [r.city, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-    static func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).hour().minute()) }
-    private static func flag(_ code: String) -> String {
-        guard code.count == 2, code.unicodeScalars.allSatisfy({ $0.isASCII }) else { return "" }
-        return String(code.uppercased().unicodeScalars.compactMap { Unicode.Scalar(127_397 + $0.value) }.map(Character.init)) + " "
-    }
+    private var log: DestinationLog { screen.log }
+    private var selectedRecords: [DestinationRecord] { records(for: selection) }
 
     // MARK: body
 
     var body: some View {
-        let all = allRows
-        let rows = visible(all)
+        let all = state.rows(of: log.records)
+        let rows = state.visible(all)
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
-            if let notice { noticeStrip(notice) }
+            if let notice = state.notice { noticeStrip(notice) }
             if let problem = log.lastError { Banner(text: problem) }
             if all.isEmpty { emptyState } else { table(rows) }
         }
         .padding([.horizontal, .top], 12)
         .navigationTitle(tr("Destinations"))
         // The count line once, in the title bar, instead of a second title card under it.
-        .navigationSubtitle(subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
-        .onAppear { model.monitor.watch() }.onDisappear { model.monitor.unwatch() }
-        .searchable(text: $search, placement: .toolbar, prompt: Text("Search programs, servers and places"))
+        .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
+        .onAppear { screen.screenAppeared() }.onDisappear { screen.screenDisappeared() }
+        .searchable(text: $state.search, placement: .toolbar, prompt: Text("Search programs, servers and places"))
         .toolbar { toolbar }
         .inspector(isPresented: $showInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .confirmationDialog("Clear the destination list?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
-                log.clearAndSave()
+                state.receive(screen.clear())
                 selection = []
-                notice = tr("The destination list was cleared.")
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -161,13 +50,8 @@ struct DestinationsView: View {
                 """
             )
         }
-        .errorAlert($error)
-        .task(id: token) {
-            while !Task.isCancelled {
-                await refreshStatuses()
-                try? await model.clock.sleep(for: 10)
-            }
-        }
+        .errorAlert($state.error)
+        .task(id: screen.statusToken) { await screen.keepStatusesFresh { state.receive(statuses: $0) } }
     }
 
     private func noticeStrip(_ text: String) -> some View {
@@ -179,7 +63,7 @@ struct DestinationsView: View {
             }.font(.callout)
             Spacer()
             Button {
-                notice = nil
+                state.notice = nil
             } label: {
                 Image(systemName: "xmark")
             }.buttonStyle(.borderless).accessibilityLabel(Text("Dismiss"))
@@ -189,50 +73,42 @@ struct DestinationsView: View {
 
     // MARK: filters
 
-    private func controlBar(all: [Row], shown: Int) -> some View {
-        let programs = Dictionary(all.map { ($0.record.processPath, $0.record.processName) }, uniquingKeysWith: { a, _ in a }).sorted {
-            $0.value.localizedCaseInsensitiveCompare($1.value) == .orderedAscending
-        }
-        let countries = Set(all.compactMap(\.record.country)).sorted { Self.countryName($0) < Self.countryName($1) }
+    private func controlBar(all: [DestinationRow], shown: Int) -> some View {
+        let programs = DestinationsScreenModel.programs(in: all)
+        let countries = DestinationsScreenModel.countries(in: all)
         return HStack(spacing: 10) {
-            Picker("Show", selection: $statusFilter) { ForEach(StatusFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
+            Picker("Show", selection: $state.statusFilter) { ForEach(DestinationStatusFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             Menu {
-                Button("All Programs") { programFilter = nil }
+                Button("All Programs") { state.programFilter = nil }
                 Divider()
-                ForEach(programs, id: \.key) { path, name in Button(name) { programFilter = path } }
+                ForEach(programs, id: \.key) { path, name in Button(name) { state.programFilter = path } }
             } label: {
-                Label(programFilter.map { ($0 as NSString).lastPathComponent } ?? tr("All Programs"), systemImage: "app")
+                Label(state.programFilter.map { ($0 as NSString).lastPathComponent } ?? tr("All Programs"), systemImage: "app")
             }
             .fixedSize().help("Show only one program")
             Menu {
-                Button("All Countries") { countryFilter = nil }
+                Button("All Countries") { state.countryFilter = nil }
                 Divider()
-                ForEach(countries, id: \.self) { code in Button(Self.flag(code) + Self.countryName(code)) { countryFilter = code } }
+                ForEach(countries, id: \.self) { code in
+                    Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { state.countryFilter = code }
+                }
             } label: {
-                Label(countryFilter.map(Self.countryName) ?? tr("All Countries"), systemImage: "globe")
+                Label(state.countryFilter.map(DestinationsScreenModel.countryName) ?? tr("All Countries"), systemImage: "globe")
             }
             .fixedSize().help("Show only one country")
             Spacer(minLength: 8)
-            if filtersActive {
+            if state.filtersActive {
                 Text(verbatim: String(format: tr("%d shown"), shown)).font(.callout).foregroundStyle(.secondary)
-                Button("Reset Filters") {
-                    statusFilter = .all
-                    programFilter = nil
-                    countryFilter = nil
-                    search = ""
-                }.controlSize(.small)
+                Button("Reset Filters") { state.resetFilters() }.controlSize(.small)
             }
         }
-    }
-    private static func countryName(_ code: String) -> String {
-        code == "local" ? tr("Local network") : (Locale.current.localizedString(forRegionCode: code) ?? code)
     }
 
     // MARK: table
 
-    private func table(_ rows: [Row]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+    private func table(_ rows: [DestinationRow]) -> some View {
+        Table(rows, selection: $selection, sortOrder: $state.sortOrder) {
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(26)
             TableColumn("Program", value: \.program) { row in
                 HStack(spacing: 6) {
@@ -243,7 +119,8 @@ struct DestinationsView: View {
             TableColumn("Server", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
                 min: 110, ideal: 150)
             TableColumn("Place", value: \.place) { row in
-                Text(verbatim: row.record.country.map { Self.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).foregroundStyle(.secondary)
+                Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).foregroundStyle(
+                    .secondary)
             }.width(min: 70, ideal: 90)
             TableColumn("Connections", value: \.connections) { row in Text(verbatim: row.connections.formatted()).monospacedDigit() }.width(min: 62, ideal: 70)
             TableColumn("Denied", value: \.denied) { row in
@@ -266,10 +143,11 @@ struct DestinationsView: View {
         } primaryAction: { _ in
             showInspector = true
         }
-        .overlay { if rows.isEmpty { ContentUnavailableView.search(text: search) } }
+        .overlay { if rows.isEmpty { ContentUnavailableView.search(text: state.search) } }
     }
     private func records(for ids: Set<String>) -> [DestinationRecord] { log.records.filter { ids.contains($0.key) } }
     private func bytes(_ n: UInt64) -> String { Theme.bytes(n) }
+    private static func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).hour().minute()) }
 
     @ViewBuilder private func verdict(_ outcome: MonitorOutcome) -> some View {
         switch outcome {
@@ -303,7 +181,7 @@ struct DestinationsView: View {
         ContentUnavailableView {
             Label("No destinations recorded yet", systemImage: "list.bullet.rectangle")
         } description: {
-            let recording = store.settings.monitor.recordsDestinations
+            let recording = settingsStore.settings.monitor.recordsDestinations
             Text(
                 verbatim: tr(
                     """
@@ -314,8 +192,8 @@ struct DestinationsView: View {
                 )
                     + (recording ? "" : "\n\n" + tr("Recording is off right now.")))
         } actions: {
-            if !store.settings.monitor.recordDestinations {
-                Button("Turn On Recording") { store.settings.monitor.recordDestinations = true }
+            if !settingsStore.settings.monitor.recordDestinations {
+                Button("Turn On Recording") { settingsStore.settings.monitor.recordDestinations = true }
             } else if log.fileExists {
                 Button("Show CSV in Finder") { showInFinder() }
             }
@@ -348,67 +226,30 @@ struct DestinationsView: View {
             }.help("Show or hide the inspector")
         }
     }
-    private func showInFinder() {
-        if !log.showInFinder() { error = tr("There is no destinations file yet. It is written once a connection has been recorded.") }
-    }
+    private func showInFinder() { if let failed = screen.showInFinder() { state.receive(failed) } }
     private func exportCopy() {
-        let rows = visible(allRows).map(\.record)
+        let rows = state.visible(state.rows(of: log.records)).map(\.record)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "destinations.csv"
         panel.canCreateDirectories = true
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            do {
-                try log.export(rows, to: url)
-                notice = String(format: tr("Saved %d rows to %@."), rows.count, url.lastPathComponent)
-            } catch { self.error = String(describing: error) }
+            state.receive(screen.export(rows, to: url))
         }
     }
 
     // MARK: actions
 
-    private func run(_ success: String, _ work: () throws -> Void) {
-        do {
-            try work()
-            notice = success
-            model.simulation.refresh()
-            Task { await refreshStatuses() }
-        } catch { self.error = String(describing: error) }
+    /// Shows how an action ended and, when it changed the rules, re-reads the statuses at once.
+    private func take(_ outcome: DestinationActionOutcome) {
+        state.receive(outcome)
+        if outcome.succeeded { Task { state.receive(statuses: await screen.evaluateStatuses()) } }
     }
-    private func blockEverywhere(_ records: [DestinationRecord]) {
-        let servers = Array(Set(records.map { $0.destination.lowercased() })).sorted()
-        run(
-            servers.count == 1
-                ? String(format: tr("Blocked %@ for every program (in My Blocklist)."), servers[0])
-                : String(format: tr("Blocked %d servers for every program (in My Blocklist)."), servers.count)
-        ) {
-            for s in servers { try store.blockEverywhere(destination: s) }
-        }
-    }
-    private func blockForProgram(_ records: [DestinationRecord]) {
-        run(
-            records.count == 1
-                ? String(format: tr("Blocked %@ for %@."), records[0].destination, records[0].processName)
-                : String(format: tr("Blocked %d program and server pairs."), records.count)
-        ) {
-            for r in records { try store.blockForProgram(r) }
-        }
-    }
-    private func allow(_ records: [DestinationRecord], profile: Profile?) {
-        let where_ = profile.map { String(format: tr("in the profile %@"), $0.name) } ?? tr("in every profile")
-        run(
-            records.count == 1
-                ? String(format: tr("Allowed %@ to reach %@ %@."), records[0].processName, records[0].destination, where_)
-                : String(format: tr("Allowed %d program and server pairs %@."), records.count, where_)
-        ) {
-            for r in records { try store.allow(r, inProfile: profile?.id) }
-        }
-    }
-    private func showInMonitor(_ r: DestinationRecord) {
-        model.monitor.search = r.destination
-        model.windowOpener?("monitor")
-    }
+    private func blockEverywhere(_ records: [DestinationRecord]) { take(screen.blockEverywhere(records)) }
+    private func blockForProgram(_ records: [DestinationRecord]) { take(screen.blockForProgram(records)) }
+    private func allow(_ records: [DestinationRecord], profile: Profile?) { take(screen.allow(records, profile: profile)) }
+    private func showInMonitor(_ r: DestinationRecord) { screen.showInMonitor(r) }
     private func copy(_ lines: [String]) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
@@ -417,18 +258,18 @@ struct DestinationsView: View {
     /// The same actions in the context menu and under the inspector.
     @ViewBuilder private func actionMenu(records: [DestinationRecord]) -> some View {
         if !records.isEmpty {
-            let editable = !store.editingLocked
+            let editable = !settingsStore.editingLocked
             Button("Block Everywhere") { blockEverywhere(records) }.disabled(!editable)
             Button("Block for This Program") { blockForProgram(records) }.disabled(!editable)
             Menu("Allow in Profile") {
                 Button("All Profiles") { allow(records, profile: nil) }
-                if !store.profiles.isEmpty { Divider() }
-                ForEach(store.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
+                if !repository.profiles.isEmpty { Divider() }
+                ForEach(repository.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
             }.disabled(!editable)
             Divider()
             if records.count == 1 { Button("Show in Network Monitor") { showInMonitor(records[0]) } }
-            Button("Copy Server") { copy(Array(Set(records.map(\.destination))).sorted()) }
-            Button("Copy Program and Server") { copy(records.map { "\($0.processName) → \($0.destination)" }) }
+            Button("Copy Server") { copy(DestinationsScreenModel.serverLines(records)) }
+            Button("Copy Program and Server") { copy(DestinationsScreenModel.programAndServerLines(records)) }
         }
     }
 
@@ -460,45 +301,21 @@ struct DestinationsView: View {
                             Text(verbatim: r.destination).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                         }
                     }
-                    if statusesReady {
-                        statusLabel(statuses[r.key] ?? .unknown).font(.callout.weight(.medium))
-                        if let d = statuses[r.key], d.kind != .unknown {
+                    if state.statusesReady {
+                        statusLabel(state.status(of: r)).font(.callout.weight(.medium))
+                        if let d = state.statuses[r.key], d.kind != .unknown {
                             Text(verbatim: d.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                         }
                     }
                     actionButtons([r])
                     Divider()
-                    RuleFactsGrid(facts: facts(r))
+                    RuleFactsGrid(facts: screen.facts(r))
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
-    private func facts(_ r: DestinationRecord) -> [(String, String)] {
-        var f: [(String, String)] = [(tr("Program"), r.processPath), (tr("Server"), r.destination)]
-        if !r.addresses.isEmpty { f.append((tr("Addresses"), r.addresses.joined(separator: ", "))) }
-        if !r.ports.isEmpty { f.append((tr("Ports"), r.ports.map(String.init).joined(separator: ", "))) }
-        f.append((tr("Place"), Self.place(r)))
-        f.append((tr("Connections"), r.connections.formatted() + (r.denied > 0 ? " (" + String(format: tr("%d denied"), r.denied) + ")" : "")))
-        f.append((tr("Sent"), bytes(r.bytesSent)))
-        f.append((tr("Received"), bytes(r.bytesReceived)))
-        f.append((tr("First seen"), r.firstSeen.formatted(date: .abbreviated, time: .standard)))
-        f.append((tr("Last seen"), r.lastSeen.formatted(date: .abbreviated, time: .standard)))
-        f.append(
-            (
-                tr("Last verdict"),
-                {
-                    switch r.lastOutcome {
-                    case .allowed: tr("Allowed")
-                    case .denied: tr("Denied")
-                    case .unknown: tr("Unknown")
-                    }
-                }()
-            ))
-        if let id = r.lastRuleID, let rule = store.rule(id) { f.append((tr("Last rule"), RuleSummary.describe(rule))) }
-        return f
-    }
     private func actionButtons(_ records: [DestinationRecord]) -> some View {
-        let editable = !store.editingLocked
+        let editable = !settingsStore.editingLocked
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Button {
@@ -516,8 +333,8 @@ struct DestinationsView: View {
             HStack {
                 Menu {
                     Button("All Profiles") { allow(records, profile: nil) }
-                    if !store.profiles.isEmpty { Divider() }
-                    ForEach(store.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
+                    if !repository.profiles.isEmpty { Divider() }
+                    ForEach(repository.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
                 } label: {
                     Label("Allow in Profile", systemImage: "checkmark.circle")
                 }.fixedSize().disabled(!editable)
@@ -531,7 +348,7 @@ struct DestinationsView: View {
             }.controlSize(.small)
             HStack {
                 Button {
-                    copy(Array(Set(records.map(\.destination))).sorted())
+                    copy(DestinationsScreenModel.serverLines(records))
                 } label: {
                     Label("Copy Server", systemImage: "doc.on.doc")
                 }

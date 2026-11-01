@@ -266,7 +266,7 @@ actor FakeBackend: ConfigurationBackend {
         var r = domainRule(.deny, "example.com", id: "a")
         r.groupID = group.id
         try store.add(r)
-        try store.setEnabled(false, ruleIDs: ["a"])
+        try store.repository.setEnabled(false, ruleIDs: ["a"])
         await store.flushRemote()
         let applied = await backend.applied
         XCTAssertEqual(applied.count, 1, "queued edits go out as one change")
@@ -324,15 +324,15 @@ actor FakeBackend: ConfigurationBackend {
         await store.poll()
         XCTAssertEqual(store.metadata(for: "a").useCount, 7)
         XCTAssertEqual(store.metadata(for: "a").lastUsedAt, Date(timeIntervalSince1970: 1_800_000_100))
-        XCTAssertNil(store.ruleMetadata["gone"])
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .recentlyUsed).map(\.id), ["a"], "the Recently Used view follows the service-counted time")
+        XCTAssertNil(store.repository.ruleMetadata["gone"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .recentlyUsed).map(\.id), ["a"], "the Recently Used view follows the service-counted time")
     }
     func testSettingsAndMetadataRoundTripThroughTheServiceCopy() async throws {
         let backend = FakeBackend(rules: [domainRule(.allow, "a.example.com", id: "a")])
         let store = await attached(backend)
         store.settings.alert.timeoutSeconds = 77
         store.settings.dns.enabled = true
-        store.approve(ruleIDs: ["a"])
+        store.repository.approve(ruleIDs: ["a"])
         await store.pushSettingsNow()
         let revision = await backend.settingsRevision
         XCTAssertGreaterThan(revision, 0)
@@ -354,9 +354,9 @@ actor FakeBackend: ConfigurationBackend {
         let backend = FakeBackend()
         let store = await attached(backend, clock: clock)
         store.settings.alert.timeoutSeconds = 45
-        store.scheduleSettingsPush()
+        store.mirror.settingsSync.schedule()
         await clock.waitForSleepers()
-        let push = try XCTUnwrap(store.settingsPushTask)
+        let push = try XCTUnwrap(store.mirror.settingsSync.task)
         clock.advance(by: 0.4)
         await push.value
         let revision = await backend.settingsRevision
@@ -430,7 +430,7 @@ actor FakeBackend: ConfigurationBackend {
         r.groupID = g.id
         try store.add(r)
         await store.flushRemote()
-        try store.deleteGroup(g.id, deleteRules: false)
+        try store.repository.deleteGroup(g.id, deleteRules: false)
         await store.flushRemote()
         XCTAssertNil(store.syncMessage)
         let rule = await backend.configuration.policy.rules.first
@@ -475,10 +475,10 @@ actor RuleStoringSource: PromptSource {
     private func make(_ request: AlertRequest, store: RuleStore = makeStore()) async -> (AlertCoordinator, RuleStoringSource, RuleStore) {
         let source = RuleStoringSource([request])
         let c = AlertCoordinator()
-        c.source = source
-        c.authoring = store
-        c.settings = { store.settings.alert }
-        c.activeProfileID = { store.activeProfileID }
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.settings = { store.settings.alert }
+        c.context.activeProfileID = { store.activeProfileID }
         await c.refresh()
         return (c, source, store)
     }
@@ -489,9 +489,9 @@ actor RuleStoringSource: PromptSource {
     }
     func testRuleGoesToTheServiceWithoutTokensAndIsNotSavedTwice() async throws {
         let (c, source, store) = await make(serviceRequest())
-        XCTAssertTrue(AlertRuleBuilder.lifetimes(for: c.current!).contains(.untilQuit), "the service supplies the process instance")
-        c.choice.scope = .host
-        c.choice.lifetime = .untilQuit
+        XCTAssertTrue(AlertRuleBuilder.lifetimes(for: c.queue.current!).contains(.untilQuit), "the service supplies the process instance")
+        c.queue.choice.scope = .host
+        c.queue.choice.lifetime = .untilQuit
         await c.submit(.allow)
         let received = await source.received
         XCTAssertEqual(received.count, 1)
@@ -500,11 +500,11 @@ actor RuleStoringSource: PromptSource {
         XCTAssertNil(rule.lifetime?.token, "the service fills the token")
         XCTAssertTrue(store.rules.isEmpty, "the service stores the rule, the local store must not")
         XCTAssertTrue(c.status.contains("saved by the service"))
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
     }
     func testOnceSendsNoRule() async {
         let (c, source, _) = await make(serviceRequest())
-        c.choice.lifetime = .once
+        c.queue.choice.lifetime = .once
         await c.submit(.deny)
         let received = await source.received
         XCTAssertEqual(received.count, 1)
@@ -513,9 +513,9 @@ actor RuleStoringSource: PromptSource {
     func testRejectedRuleKeepsThePromptAndShowsTheReason() async {
         let (c, source, _) = await make(serviceRequest())
         await source.setFailure(AgentClientError.service(.invalid("Invalid hostname for r1")))
-        c.choice.lifetime = .forever
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
-        XCTAssertEqual(c.pending.count, 1)
+        XCTAssertEqual(c.queue.pending.count, 1)
         XCTAssertTrue(c.status.contains("rejected the rule"))
         XCTAssertTrue(c.status.contains("Invalid hostname for r1"))
         XCTAssertTrue(c.status.contains("still waiting"))
@@ -523,21 +523,21 @@ actor RuleStoringSource: PromptSource {
     func testWriterAuthorizationAndStalePrompt() async {
         let (c, source, _) = await make(serviceRequest())
         await source.setFailure(AgentClientError.service(.unauthorized))
-        c.choice.lifetime = .forever
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         XCTAssertTrue(c.status.contains("may not write"))
-        XCTAssertEqual(c.pending.count, 1)
+        XCTAssertEqual(c.queue.pending.count, 1)
         await source.setFailure(AgentClientError.service(.stalePrompt))
         await c.submit(.allow)
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
         XCTAssertTrue(c.status.contains("already answered"))
     }
     func testStorageFailureIsReportedAfterTheAnswerWasApplied() async {
         let (c, source, _) = await make(serviceRequest())
         await source.setOutcome(PromptOutcome(ruleStored: false, ruleError: "storage-failure"))
-        c.choice.lifetime = .forever
+        c.queue.choice.lifetime = .forever
         await c.submit(.deny)
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
         XCTAssertTrue(c.status.contains("did not store the rule: storage-failure"))
     }
 }
@@ -613,11 +613,11 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     func make(_ traffic: FakeTraffic) -> MonitorScreenModel {
         let m = MonitorScreenModel()
-        m.trafficSource = traffic
-        m.clock = ManualClock(now: now)
+        m.feed.trafficSource = traffic
+        m.feed.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         return m
     }
@@ -632,14 +632,14 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         ]
         let m = make(t)
         await m.refresh()
-        XCTAssertTrue(m.hasData)
+        XCTAssertTrue(m.feed.hasData)
         XCTAssertEqual(m.rows.map(\.title).sorted(), ["A", "curl"])
         XCTAssertEqual(m.totals.received, 1000)
         XCTAssertEqual(m.totals.denied, 1)
-        XCTAssertEqual(m.hiddenConnections, 3)
-        XCTAssertEqual(m.hiddenTraffic.received, 900)
-        XCTAssertEqual(m.chart.count, 2)
-        XCTAssertEqual(m.chart.last?.received, 700)
+        XCTAssertEqual(m.feed.hiddenConnections, 3)
+        XCTAssertEqual(m.feed.hiddenTraffic.received, 900)
+        XCTAssertEqual(m.feed.chart.count, 2)
+        XCTAssertEqual(m.feed.chart.last?.received, 700)
         XCTAssertEqual(t.lastQuery?.seenSince, Int64(now.timeIntervalSince1970) - 3600, "the range becomes a seenSince bound")
         m.hierarchy = .domain
         XCTAssertEqual(Set(m.rows.map(\.title)), ["example.com", "example.net"])
@@ -660,15 +660,15 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         XCTAssertEqual(Set(t.hidden), ["a", "b"])
         XCTAssertTrue(m.rows.isEmpty)
         XCTAssertNil(m.pendingHide)
-        XCTAssertTrue(m.status.contains("2 connection"))
+        XCTAssertTrue(m.feed.status.contains("2 connection"))
     }
     func testServiceErrorsAreShownNotSwallowed() async {
         let t = FakeTraffic()
         t.failure = AgentClientError.service(.unavailable)
         let m = make(t)
         await m.refresh()
-        XCTAssertFalse(m.hasData)
-        XCTAssertTrue(m.status.contains("does not offer"), m.status)
+        XCTAssertFalse(m.feed.hasData)
+        XCTAssertTrue(m.feed.status.contains("does not offer"), m.feed.status)
     }
     func testAllRangeSendsNoLowerBound() async {
         let t = FakeTraffic()
@@ -699,10 +699,10 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         await m.deactivate(.dnsProxy)
         XCTAssertEqual(built, 1)
     }
-    func testAppModelInstallsTheFactoryLazily() async {
-        let model = AppModel()
+    func testTheGraphInstallsTheFactoryLazily() async {
+        let model = AppGraph.testing()
         var built = 0
-        model.installActivatorFactory {
+        model.activation.setFactory {
             built += 1
             return StubSystemExtensionActivator()
         }

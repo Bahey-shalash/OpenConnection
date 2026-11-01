@@ -21,10 +21,10 @@ import PolicyWire
         await backend.setRequirements([try record("a"), try record("b")])
         let store = makeStore()
         await store.attach(backend)
-        XCTAssertEqual(store.codeRequirements.map(\.key), ["a", "b"])
-        await store.removeCodeRequirement(key: "a")
-        XCTAssertEqual(store.codeRequirements.map(\.key), ["b"])
-        await store.removeCodeRequirement(key: "missing")
+        XCTAssertEqual(store.mirror.status.codeRequirements.map(\.key), ["a", "b"])
+        await store.mirror.removeCodeRequirement(key: "a")
+        XCTAssertEqual(store.mirror.status.codeRequirements.map(\.key), ["b"])
+        await store.mirror.removeCodeRequirement(key: "missing")
         XCTAssertNotNil(store.syncMessage)
     }
     func testRecryptUsesTheKnownRevisionAndRemembersTheResult() async throws {
@@ -32,16 +32,16 @@ import PolicyWire
         await backend.setPush(false)
         let store = makeStore()
         await store.attach(backend)
-        let result = await store.recryptConfiguration(newKeyIdentifier: "key-2")
+        let result = await store.mirror.recryptConfiguration(newKeyIdentifier: "key-2")
         XCTAssertEqual(result?.keyIdentifier, "key-2")
-        XCTAssertEqual(store.lastRecrypt?.rewritten, ["configuration", "settings"])
+        XCTAssertEqual(store.mirror.status.lastRecrypt?.rewritten, ["configuration", "settings"])
         let calls = await backend.recrypts
         XCTAssertEqual(calls.map(\.1), ["key-2"])
         await backend.bump()  // a stale revision is refused and the store re-reads
-        let stale = await store.recryptConfiguration(newKeyIdentifier: "key-3")
+        let stale = await store.mirror.recryptConfiguration(newKeyIdentifier: "key-3")
         _ = stale
         let local = makeStore()
-        let none = await local.recryptConfiguration(newKeyIdentifier: "x")
+        let none = await local.mirror.recryptConfiguration(newKeyIdentifier: "x")
         XCTAssertNil(none)
     }
     func testLogCategoriesCanBeSetOneByOneOrAllAtOnce() async throws {
@@ -50,12 +50,12 @@ import PolicyWire
         await backend.setLogs(try ["policy", "xpc"].map { try FakeBackend.decode(["name": $0, "level": "notice", "subsystem": "org.example"]) })
         let store = makeStore()
         await store.attach(backend)
-        await store.refreshLogCategories()
-        XCTAssertEqual(store.logCategories.map(\.name), ["policy", "xpc"])
-        await store.setLogCategory("xpc", level: .debug)
-        XCTAssertEqual(store.logCategories.map(\.level), [.notice, .debug])
-        await store.setLogCategory("*", level: .off)
-        XCTAssertEqual(store.logCategories.map(\.level), [.off, .off])
+        await store.mirror.refreshLogCategories()
+        XCTAssertEqual(store.mirror.status.logCategories.map(\.name), ["policy", "xpc"])
+        await store.mirror.setLogCategory("xpc", level: .debug)
+        XCTAssertEqual(store.mirror.status.logCategories.map(\.level), [.notice, .debug])
+        await store.mirror.setLogCategory("*", level: .off)
+        XCTAssertEqual(store.mirror.status.logCategories.map(\.level), [.off, .off])
     }
 
     // identity change panel
@@ -104,14 +104,14 @@ import PolicyWire
         let source = IdentitySource([req])
         let store = makeStore()
         let c = AlertCoordinator()
-        c.source = source
-        c.authoring = store
-        c.settings = { store.settings.alert }
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.settings = { store.settings.alert }
         await c.refresh()
-        XCTAssertTrue(c.identityViaService(req))
+        XCTAssertTrue(c.identity.identityViaService(req))
         await c.resolveIdentity(.denyAnyConnection)
         XCTAssertEqual(source.actions, [.denyAnyConnection])
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
         XCTAssertTrue(c.status.contains("A deny rule for every connection"))
     }
     func testAcceptingTheModificationKeepsAskingWhenPolicyStillAsks() async throws {
@@ -127,13 +127,13 @@ import PolicyWire
         req = follow
         let store = makeStore()
         let c = AlertCoordinator()
-        c.source = source
-        c.authoring = store
-        c.settings = { store.settings.alert }
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.settings = { store.settings.alert }
         await c.refresh()
         await c.resolveIdentity(.acceptModification)
-        XCTAssertEqual(c.pending.count, 1)
-        XCTAssertNil(c.current?.identityChange, "the same prompt returns with its usual buttons")
+        XCTAssertEqual(c.queue.pending.count, 1)
+        XCTAssertNil(c.queue.current?.identityChange, "the same prompt returns with its usual buttons")
         XCTAssertTrue(c.status.contains("still needs your answer"))
     }
 }

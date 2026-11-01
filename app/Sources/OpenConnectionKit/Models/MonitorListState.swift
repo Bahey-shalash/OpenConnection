@@ -1,0 +1,106 @@
+import Foundation
+
+/// What one connection list has open and selected, and the lines it shows for the monitor's rows. A value, so each window keeps its own.
+public struct MonitorListState: Equatable, Sendable {
+    /// One line of the list.
+    public enum Item: Identifiable, Sendable {
+        case row(MonitorRow, depth: Int)
+        case more(parent: String, count: Int, depth: Int)
+        case hidden
+        public var id: String {
+            switch self {
+            case .row(let r, _): r.id
+            case .more(let p, _, _): "more:" + p
+            case .hidden: "hidden-connections"
+            }
+        }
+    }
+
+    public static let childLimit = 4, topLimit = 200
+    /// A click on a map pin opens the list down to the servers only when it is this short, and this deep.
+    static let openOnPlaceRowLimit = 40, openOnPlaceDepth = 3
+
+    public var selection: String?
+    public private(set) var expanded: Set<String> = []
+    /// Parents whose full child list is shown ("N more…" was clicked). The empty id stands for the top level.
+    public private(set) var showAll: Set<String> = []
+    private var seeded = false
+    /// A row name to select once the rows have arrived, for screenshots and checks.
+    private var pendingSelect: String?
+
+    public init(pendingSelect: String? = nil) { self.pendingSelect = pendingSelect }
+
+    /// The lines for `rows`: open parents show their first children, long lists a "more" line, and hidden traffic one line at the end.
+    public func items(_ rows: [MonitorRow], hasHidden: Bool) -> [Item] {
+        var out: [Item] = []
+        func add(_ r: MonitorRow, _ depth: Int) {
+            out.append(.row(r, depth: depth))
+            guard expanded.contains(r.id), let kids = r.children else { return }
+            let limit = showAll.contains(r.id) ? kids.count : Self.childLimit
+            for k in kids.prefix(limit) { add(k, depth + 1) }
+            if kids.count > limit { out.append(.more(parent: r.id, count: kids.count - limit, depth: depth + 1)) }
+        }
+        let limit = showAll.contains("") ? rows.count : Self.topLimit
+        for r in rows.prefix(limit) { add(r, 0) }
+        if rows.count > limit { out.append(.more(parent: "", count: rows.count - limit, depth: 0)) }
+        if hasHidden { out.append(.hidden) }
+        return out
+    }
+
+    /// The selected row, wherever it is in the tree.
+    public func selectedRow(in rows: [MonitorRow]) -> MonitorRow? { Self.find(selection, in: rows) }
+    private static func find(_ id: String?, in rows: [MonitorRow]) -> MonitorRow? {
+        guard let id else { return nil }
+        for r in rows {
+            if r.id == id { return r }
+            if let c = r.children, let f = find(id, in: c) { return f }
+        }
+        return nil
+    }
+
+    /// Ids from the top level down to the first row titled `title`.
+    public static func path(to title: String, in rows: [MonitorRow]) -> [String]? {
+        for r in rows {
+            if r.title == title { return [r.id] }
+            if let c = r.children, let rest = path(to: title, in: c) { return [r.id] + rest }
+        }
+        return nil
+    }
+
+    public mutating func toggle(_ id: String) {
+        if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
+    }
+    /// "N more…" was clicked.
+    public mutating func showAllChildren(of parent: String) { showAll.insert(parent) }
+    /// The first row to arrive starts open, once per list.
+    public mutating func seedFirstRow(_ first: String?) {
+        if !seeded, let first {
+            expanded.insert(first)
+            seeded = true
+        }
+    }
+    /// A click on a pin shows that place in the inspector, so the row selection gives way to it, and the (now filtered) list opens
+    /// down to the servers at that place.
+    public mutating func placesPicked(_ places: Set<String>, rows: [MonitorRow]) {
+        guard !places.isEmpty else { return }
+        selection = nil
+        var open = expanded
+        func openAll(_ rs: [MonitorRow], depth: Int) {
+            for r in rs where depth < Self.openOnPlaceDepth {
+                if let c = r.children {
+                    open.insert(r.id)
+                    openAll(c, depth: depth + 1)
+                }
+            }
+        }
+        if rows.count <= Self.openOnPlaceRowLimit { openAll(rows, depth: 0) }
+        expanded = open
+    }
+    /// Screenshots and checks: selects the asked-for row with its parents open, once it has arrived.
+    public mutating func selectPending(in rows: [MonitorRow]) {
+        guard let name = pendingSelect, let path = Self.path(to: name, in: rows) else { return }
+        pendingSelect = nil
+        expanded.formUnion(path.dropLast())
+        selection = path.last
+    }
+}

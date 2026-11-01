@@ -14,12 +14,12 @@ import PolicyCore
         let source = FakeSource(requests)
         let c = AlertCoordinator()
         let n = RecordingNotifier()
-        c.source = source
-        c.authoring = store
-        c.clock = clock
-        c.settings = { store.settings.alert }
-        c.activeProfileID = { store.activeProfileID }
-        c.notifier = n
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.clock = clock
+        c.context.settings = { store.settings.alert }
+        c.context.activeProfileID = { store.activeProfileID }
+        c.context.notifier = n
         await c.refresh()
         return (c, source, store, clock, n)
     }
@@ -45,20 +45,20 @@ import PolicyCore
     }
     func testSelectingATokenBuildsTheMatchingRule() async throws {
         let (c, _, store, _, _) = await make([sampleRequest(host: "www.example.org", port: 80)])
-        let token = try XCTUnwrap(AlertRuleBuilder.tokens(for: c.current!).first { $0.title == "Only www.example.org and port 80 TCP" })
-        c.select(token)
-        c.choice.lifetime = .forever
+        let token = try XCTUnwrap(AlertRuleBuilder.tokens(for: c.queue.current!).first { $0.title == "Only www.example.org and port 80 TCP" })
+        c.queue.select(token)
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         let r = try XCTUnwrap(store.rules.first)
         XCTAssertEqual(r.destination?.value, "www.example.org")
         XCTAssertEqual(RuleDraft.formatPorts(r.ports), "80")
         XCTAssertEqual(r.transport, .tcp)
-        XCTAssertEqual(c.selectedTokenID, token.id)
+        XCTAssertEqual(c.queue.selectedTokenID, token.id)
     }
     func testNotesAreStoredOnTheRule() async throws {
         let (c, _, store, _, _) = await make([sampleRequest()])
-        c.choice.notes = "for the nightly job"
-        c.choice.lifetime = .forever
+        c.queue.choice.notes = "for the nightly job"
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         XCTAssertTrue(store.rules.first?.notes?.hasSuffix("for the nightly job") == true)
     }
@@ -73,27 +73,27 @@ import PolicyCore
         n = await source.answers.count
         XCTAssertEqual(n, 0)
         clock.advance(by: 0.2)
-        c.choice.lifetime = .once
+        c.queue.choice.lifetime = .once
         await c.keyboardConfirm(.deny)
         n = await source.answers.count
         XCTAssertEqual(n, 1)
     }
     func testMinimizeBadgeAndKeepMinimized() async {
         let (c, _, _, _, _) = await make([sampleRequest(host: "a.example.com"), sampleRequest(host: "b.example.com")])
-        XCTAssertFalse(c.isMinimized)
-        c.minimize()
-        XCTAssertTrue(c.isMinimized)
-        c.choice.lifetime = .once
+        XCTAssertFalse(c.queue.isMinimized)
+        c.queue.minimize()
+        XCTAssertTrue(c.queue.isMinimized)
+        c.queue.choice.lifetime = .once
         await c.submit(.allow)
-        XCTAssertFalse(c.isMinimized, "a new alert opens expanded unless Keep Minimized is on")
-        c.keepMinimized = true
-        c.minimize()
-        c.choice.lifetime = .once
+        XCTAssertFalse(c.queue.isMinimized, "a new alert opens expanded unless Keep Minimized is on")
+        c.queue.keepMinimized = true
+        c.queue.minimize()
+        c.queue.choice.lifetime = .once
         c.enqueue(sampleRequest(host: "c.example.com"))
         await c.submit(.deny)
-        XCTAssertTrue(c.isMinimized, "Keep Minimized survives the next alert")
-        c.restore()
-        XCTAssertFalse(c.isMinimized)
+        XCTAssertTrue(c.queue.isMinimized, "Keep Minimized survives the next alert")
+        c.queue.restore()
+        XCTAssertFalse(c.queue.isMinimized)
     }
     func testTimeoutCountsDownNotifiesAndCanBeCancelled() async {
         let store = makeStore()
@@ -101,37 +101,37 @@ import PolicyCore
         store.settings.alert.timeoutSeconds = 2
         store.settings.alert.timeoutAction = .allow
         let (c, _, _, _, n) = await make([sampleRequest()], store: store)
-        XCTAssertEqual(c.remainingSeconds, 2)
-        XCTAssertEqual(c.totalSeconds, 2)
+        XCTAssertEqual(c.countdown.remainingSeconds, 2)
+        XCTAssertEqual(c.countdown.totalSeconds, 2)
         await c.tick()
-        XCTAssertEqual(c.remainingSeconds, 1)
+        XCTAssertEqual(c.countdown.remainingSeconds, 1)
         await c.tick()
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
         XCTAssertEqual(c.autoDecisions.first?.action, .allow)
         XCTAssertEqual(n.posted.last?.title, "Connection allowed automatically")
         c.enqueue(sampleRequest())
-        c.cancelAutomaticConfirmation()
+        c.countdown.cancel()
         await c.tick()
         await c.tick()
-        XCTAssertEqual(c.pending.count, 1, "Cancel Automatic Confirmation stops the timer")
+        XCTAssertEqual(c.queue.pending.count, 1, "Cancel Automatic Confirmation stops the timer")
     }
     func testNotificationsOnlyWhenTheAppIsNotActiveAndEnabled() async {
         let clock = ManualClock()
         let store = makeStore(clock)
         let c = AlertCoordinator()
         let n = RecordingNotifier()
-        c.notifier = n
-        c.clock = clock
-        c.settings = { store.settings.alert }
-        c.appIsActive = { true }
+        c.context.notifier = n
+        c.context.clock = clock
+        c.context.settings = { store.settings.alert }
+        c.context.appIsActive = { true }
         c.enqueue(sampleRequest(host: "a.example.com"))
         XCTAssertTrue(n.posted.isEmpty)
-        c.appIsActive = { false }
+        c.context.appIsActive = { false }
         c.enqueue(sampleRequest(host: "b.example.com"))
         XCTAssertEqual(n.posted.count, 1)
         XCTAssertEqual(n.posted[0].title, "Connection alert")
         XCTAssertTrue(n.posted[0].body.contains("b.example.com"))
-        c.notificationsEnabled = { _ in false }
+        c.context.notificationsEnabled = { _ in false }
         c.enqueue(sampleRequest(host: "c.example.com"))
         XCTAssertEqual(n.posted.count, 1)
     }
@@ -142,18 +142,18 @@ import PolicyCore
                 processInstanceID: instance)
         }
         let (c, _, _, _, _) = await make([req("a.example.com", "p1"), req("b.example.com", "p1"), req("c.example.com", "p2")])
-        XCTAssertFalse(c.isTerminated(c.current!))
-        c.processDidTerminate("p1")
-        XCTAssertTrue(c.isTerminated(c.current!))
-        XCTAssertEqual(c.siblings(of: c.current!).count, 1)
+        XCTAssertFalse(c.cancellation.isTerminated(c.queue.current!))
+        c.cancellation.processDidTerminate("p1")
+        XCTAssertTrue(c.cancellation.isTerminated(c.queue.current!))
+        XCTAssertEqual(c.cancellation.siblings(of: c.queue.current!).count, 1)
         c.cancelCurrent(all: true)
-        XCTAssertEqual(c.pending.count, 1)
-        XCTAssertEqual(c.current?.processInstanceID, "p2")
+        XCTAssertEqual(c.queue.pending.count, 1)
+        XCTAssertEqual(c.queue.current?.processInstanceID, "p2")
         XCTAssertTrue(c.status.contains("Cancelled 2"))
         c.enqueue(req("d.example.com", "p3"))
-        c.processDidTerminate("p2")
+        c.cancellation.processDidTerminate("p2")
         c.cancelCurrent()
-        XCTAssertEqual(c.pending.count, 1, "single cancel leaves other processes")
+        XCTAssertEqual(c.queue.pending.count, 1, "single cancel leaves other processes")
     }
     func testSignatureIssueReplacesTheReplyButtonsAndDeniesByTheTimer() async throws {
         let issue = SignatureIssue(kind: .suspicious, detail: "not trusted")
@@ -161,12 +161,12 @@ import PolicyCore
             flowID: "f", processPath: "/tmp/evil", remoteAddress: "203.0.113.9", remotePort: 443, verifiedHostnames: ["x.example.net"], processInstanceID: "i",
             signatureIssue: issue)
         let (c, source, store, _, _) = await make([r])
-        XCTAssertTrue(c.identityPanelVisible(c.current!))
+        XCTAssertTrue(c.identity.identityPanelVisible(c.queue.current!))
         XCTAssertEqual(issue.headline, "The program's signature is not trusted.")
-        XCTAssertNotNil(c.remainingSeconds, "a timer runs even though automatic confirmation is off")
+        XCTAssertNotNil(c.countdown.remainingSeconds, "a timer runs even though automatic confirmation is off")
         c.disableIdentityCheck()
-        XCTAssertFalse(c.identityPanelVisible(c.current!))
-        c.choice.lifetime = .forever
+        XCTAssertFalse(c.identity.identityPanelVisible(c.queue.current!))
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         XCTAssertNil(store.rules.first?.process?.codeIdentifier)
         XCTAssertEqual(store.rules.first?.process?.path, "/tmp/evil", "an unchecked program matches by path only")
@@ -177,7 +177,7 @@ import PolicyCore
             flowID: "g", processPath: "/tmp/evil2", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i2", signatureIssue: issue)
         c.enqueue(r2)
         store.settings.alert.timeoutSeconds = 1
-        for _ in 0..<40 where !c.pending.isEmpty { await c.tick() }
+        for _ in 0..<40 where !c.queue.pending.isEmpty { await c.tick() }
         XCTAssertEqual(c.autoDecisions.last?.action, .deny)
     }
     func testDenyAnyConnectionMakesAnExtraHighPriorityRule() async throws {
@@ -197,29 +197,29 @@ import PolicyCore
     func testAlertPriorityConnectionThenGeneralThenNewNetwork() async {
         let (c, _, _, _, _) = await make([])
         var network = true
-        c.newNetworkPending = { network }
-        XCTAssertEqual(c.nextKind, .newNetwork)
+        c.context.newNetworkPending = { network }
+        XCTAssertEqual(c.queue.nextKind, .newNetwork)
         let g = GeneralAlert(title: "Daemon", message: "Cannot connect")
-        c.postGeneral(g)
-        XCTAssertEqual(c.nextKind, .general)
+        c.queue.post(g)
+        XCTAssertEqual(c.queue.nextKind, .general)
         c.enqueue(sampleRequest())
-        XCTAssertEqual(c.nextKind, .connection, "connection alerts come first")
-        c.choice.lifetime = .once
+        XCTAssertEqual(c.queue.nextKind, .connection, "connection alerts come first")
+        c.queue.choice.lifetime = .once
         await c.submit(.allow)
-        XCTAssertEqual(c.nextKind, .general)
-        c.dismissGeneral(g.id)
-        XCTAssertEqual(c.nextKind, .newNetwork)
+        XCTAssertEqual(c.queue.nextKind, .general)
+        c.queue.dismissGeneral(g.id)
+        XCTAssertEqual(c.queue.nextKind, .newNetwork)
         network = false
-        XCTAssertNil(c.nextKind)
+        XCTAssertNil(c.queue.nextKind)
     }
     func testInactiveDefaultsAndLifetimeKeys() async {
         let store = makeStore()
         store.settings.alert.defaultScope = .domain
         store.settings.alert.defaultLifetime = .forever
         let (c, _, _, _, _) = await make([sampleRequest(host: "www.example.org")], store: store)
-        XCTAssertEqual(c.choice.scope, .domain)
-        XCTAssertEqual(c.choice.lifetime, .forever)
+        XCTAssertEqual(c.queue.choice.scope, .domain)
+        XCTAssertEqual(c.queue.choice.lifetime, .forever)
         XCTAssertEqual(
-            Set(AlertRuleBuilder.lifetimes(for: c.current!)), Set(LifetimeOption.alertOptions), "the whole lifetime set is offered when tokens are known")
+            Set(AlertRuleBuilder.lifetimes(for: c.queue.current!)), Set(LifetimeOption.alertOptions), "the whole lifetime set is offered when tokens are known")
     }
 }

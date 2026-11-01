@@ -136,7 +136,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
     public static let recentWindow: TimeInterval = 7 * 86_400
 
     public static func rules(
-        in store: RuleStore, item: RuleSidebarItem, search: String = "", changeKind: RecentChangeKind = .all, unusedPeriod: UnusedPeriod = .week,
+        in store: RuleRepository, item: RuleSidebarItem, search: String = "", changeKind: RecentChangeKind = .all, unusedPeriod: UnusedPeriod = .week,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> [Rule] {
         let blockGroups = Set(store.blocklists.map(\.id))
@@ -167,7 +167,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         case .profile(let id): result = ordinary.filter { $0.profileID == id }
         case .maintenance(let kind): result = maintenance(kind, ordinary: ordinary, store: store, unusedPeriod: unusedPeriod, fileExists: fileExists)
         case .suggestion(let kind):
-            result = kind == .alertTimeout ? ordinary.filter { $0.notes?.contains(RuleStore.alertTimeoutMarker) == true } : store.expiredTemporary
+            result = kind == .alertTimeout ? ordinary.filter { $0.notes?.contains(RuleRepository.alertTimeoutMarker) == true } : store.expiredTemporary
         }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !query.isEmpty {
@@ -189,7 +189,9 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Rules of one maintenance view. `fileExists` is injected so tests need no files.
-    static func maintenance(_ kind: MaintenanceKind, ordinary: [Rule], store: RuleStore, unusedPeriod: UnusedPeriod, fileExists: (String) -> Bool) -> [Rule] {
+    static func maintenance(_ kind: MaintenanceKind, ordinary: [Rule], store: RuleRepository, unusedPeriod: UnusedPeriod, fileExists: (String) -> Bool)
+        -> [Rule]
+    {
         switch kind {
         case .invalid:
             return ordinary.filter { r in
@@ -231,7 +233,9 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         return (try? e.encode(r)).flatMap { String(data: $0, encoding: .utf8) } ?? rule.id
     }
 
-    public static func count(in store: RuleStore, item: RuleSidebarItem, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
+    public static func count(in store: RuleRepository, item: RuleSidebarItem, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
+        -> Int
+    {
         rules(in: store, item: item, fileExists: fileExists).count
     }
 }

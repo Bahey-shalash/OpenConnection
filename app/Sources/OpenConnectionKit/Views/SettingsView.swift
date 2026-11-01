@@ -6,20 +6,20 @@ import PolicyWire
 /// The settings window: a toolbar of panes (icon + label), each pane a centered form. Layout follows the reference screenshots
 /// (20-settings-*); the symbols and colors are ours. Hot keys live in the Control Center and Monitor panes.
 public struct SettingsView: View {
-    @Bindable var model: AppModel
-    public init(model: AppModel) { self.model = model }
+    @Environment(Navigator.self) private var navigator
     public var body: some View {
-        TabView(selection: Binding(get: { model.settingsPane == .hotKeys ? .controlCenter : model.settingsPane }, set: { model.settingsPane = $0 })) {
-            GeneralPane(model: model).tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsPane.general)
-            ControlCenterPane(model: model).tabItem { Label("Control Center", systemImage: "menubar.rectangle") }.tag(SettingsPane.controlCenter)
-            AlertPane(model: model).tabItem { Label("Alert", systemImage: "bell.badge") }.tag(SettingsPane.alert)
-            MonitorPane(model: model).tabItem { Label("Monitor", systemImage: "chart.xyaxis.line") }.tag(SettingsPane.monitor)
-            ProfilesPane(model: model).tabItem { Label("Profiles", systemImage: "person.crop.square") }.tag(SettingsPane.profiles)
-            SecurityPane(model: model).tabItem { Label("Security", systemImage: "lock") }.tag(SettingsPane.security)
-            DNSPane(model: model).tabItem { Label("DNS", systemImage: "lock.shield") }.tag(SettingsPane.dns)
-            NotificationsPane(model: model).tabItem { Label("Notifications", systemImage: "bell") }.tag(SettingsPane.notifications)
-            UpdatePane(model: model).tabItem { Label("Update", systemImage: "arrow.down.circle") }.tag(SettingsPane.update)
-            AdvancedPane(model: model).tabItem { Label("Advanced", systemImage: "gearshape.2") }.tag(SettingsPane.advanced)
+        TabView(selection: Binding(get: { navigator.settingsPane == .hotKeys ? .controlCenter : navigator.settingsPane }, set: { navigator.settingsPane = $0 }))
+        {
+            GeneralPane().tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsPane.general)
+            ControlCenterPane().tabItem { Label("Control Center", systemImage: "menubar.rectangle") }.tag(SettingsPane.controlCenter)
+            AlertPane().tabItem { Label("Alert", systemImage: "bell.badge") }.tag(SettingsPane.alert)
+            MonitorPane().tabItem { Label("Monitor", systemImage: "chart.xyaxis.line") }.tag(SettingsPane.monitor)
+            ProfilesPane().tabItem { Label("Profiles", systemImage: "person.crop.square") }.tag(SettingsPane.profiles)
+            SecurityPane().tabItem { Label("Security", systemImage: "lock") }.tag(SettingsPane.security)
+            DNSPane().tabItem { Label("DNS", systemImage: "lock.shield") }.tag(SettingsPane.dns)
+            NotificationsPane().tabItem { Label("Notifications", systemImage: "bell") }.tag(SettingsPane.notifications)
+            UpdatePane().tabItem { Label("Update", systemImage: "arrow.down.circle") }.tag(SettingsPane.update)
+            AdvancedPane().tabItem { Label("Advanced", systemImage: "gearshape.2") }.tag(SettingsPane.advanced)
         }
     }
 }
@@ -39,12 +39,12 @@ private enum Pane {
 
 /// Pane frame: fixed window width, a scrolling centered column, and the "settings editing is off" banner above it.
 private struct PaneScaffold<Content: View>: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
     let height: CGFloat
     var locked = true
     @ViewBuilder let content: () -> Content
     var body: some View {
-        let editable = !locked || model.store.settings.security.allowSettingsEditing
+        let editable = !locked || settingsStore.settings.security.allowSettingsEditing
         VStack(spacing: 0) {
             if !editable { Banner(text: "Settings editing is turned off in Security. Re-enable it there.").padding([.horizontal, .top], 16) }
             ScrollView {
@@ -150,23 +150,27 @@ private func grid<Content: View>(@ViewBuilder _ content: () -> Content) -> some 
 // MARK: General
 
 struct GeneralPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(QuickControls.self) private var controls
+    @Environment(ActivationModel.self) private var activation
+    @Environment(Navigator.self) private var navigator
+    @Environment(RuleRepository.self) private var repository
     @State private var reviewingApps = false
     var body: some View {
-        @Bindable var store = model.store
-        PaneScaffold(model: model, height: 680) {
+        @Bindable var store = settingsStore
+        PaneScaffold(height: 680) {
             grid {
-                if let problem = store.lastError { Banner(text: problem, tint: .red) }
+                if let problem = repository.lastError { Banner(text: problem, tint: .red) }
                 SettingsRow(
                     label: "Network Filter",
-                    detail: model.filterEnabled
+                    detail: controls.filterEnabled
                         ? "Network connections are filtered according to the set of rules." : "No rules are applied while the filter is off."
                 ) {
-                    OnOffSwitch(title: "Network Filter", isOn: Binding(get: { model.filterEnabled }, set: { model.filterEnabled = $0 }))
+                    OnOffSwitch(title: "Network Filter", isOn: Binding(get: { controls.filterEnabled }, set: { controls.filterEnabled = $0 }))
                 }
                 SettingsRow(label: "Filter status") {
                     // The filter needs its extension and the policy service; the DNS proxy is separate (names, encrypted DNS).
-                    if model.activation.state(.filterExtension).isActive && model.activation.state(.policyDaemon).isActive {
+                    if activation.state(.filterExtension).isActive && activation.state(.policyDaemon).isActive {
                         StatusDot(text: "Running")
                     } else {
                         StatusDot(text: "Not installed or not active", tint: .secondary)
@@ -180,10 +184,12 @@ struct GeneralPane: View {
                     }.labelsHidden().fixedSize()
                 }
                 Divider()
-                SettingsRow(label: "Operation Mode", detail: model.operationMode.detail + " " + String(localized: "Blocklists stay effective in every mode.")) {
+                SettingsRow(
+                    label: "Operation Mode", detail: controls.operationMode.detail + " " + String(localized: "Blocklists stay effective in every mode.")
+                ) {
                     HStack(spacing: 8) {
-                        VerdictGlyph(action: Self.verdict(model.operationMode))
-                        Picker("Operation Mode", selection: Binding(get: { model.operationMode }, set: { model.operationMode = $0 })) {
+                        VerdictGlyph(action: Self.verdict(controls.operationMode))
+                        Picker("Operation Mode", selection: Binding(get: { controls.operationMode }, set: { controls.operationMode = $0 })) {
                             ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text($0.title).tag($0) }
                         }.labelsHidden().fixedSize()
                     }
@@ -195,7 +201,7 @@ struct GeneralPane: View {
                     isOn: $store.settings.general.allowApplePrograms)
                 CheckRow(
                     title: "Block All Traffic", detail: "Every new connection is denied until you turn this off. Loopback and OpenConnection keep working.",
-                    isOn: Binding(get: { model.blockAllTraffic }, set: { model.blockAllTraffic = $0 }))
+                    isOn: Binding(get: { controls.blockAllTraffic }, set: { controls.blockAllTraffic = $0 }))
                 SettingsRow(
                     label: "Installed Apps", detail: "Adds an allow rule for each signed app you pick from Applications, so they do not ask one by one."
                 ) {
@@ -205,13 +211,12 @@ struct GeneralPane: View {
                 CheckRow(title: "Show status in menu bar", isOn: $store.settings.general.showMenuBarExtra)
                 SettingsRow(label: "Help") {
                     Button("Show Welcome Tour…") {
-                        model.navigation = NavigationRequest(target: .welcome)
-                        model.windowOpener?("main")
+                        navigator.open(.welcome)
                     }
                 }
             }
         }
-        .sheet(isPresented: $reviewingApps) { InstalledAppsSheet(model: model) }
+        .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
     }
     /// The trade-off of each fail mode (owner decision 1): what passes while the service cannot decide, and what that costs.
     private static func failModeDetail(_ mode: FilterFailMode) -> String {
@@ -239,10 +244,10 @@ struct GeneralPane: View {
 // MARK: Control Center
 
 struct ControlCenterPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        @Bindable var store = model.store
-        PaneScaffold(model: model, height: 560) {
+        @Bindable var store = settingsStore
+        PaneScaffold(height: 560) {
             grid {
                 SettingsRow(label: "Menu Bar Icon") {
                     VStack(alignment: .leading, spacing: 8) {
@@ -287,7 +292,7 @@ struct ControlCenterPane: View {
                 }
                 CheckRow(title: "Expand Recently Denied", isOn: $store.settings.controlCenter.recentlyDeniedExpanded)
                 Divider()
-                ControlCenterHotKeyRow(model: model)
+                ControlCenterHotKeyRow()
             }
         }
     }
@@ -296,11 +301,11 @@ struct ControlCenterPane: View {
 // MARK: Alert
 
 struct AlertPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        @Bindable var store = model.store
+        @Bindable var store = settingsStore
         let timeoutOn = store.settings.alert.timeoutEnabled
-        PaneScaffold(model: model, height: 700) {
+        PaneScaffold(height: 700) {
             grid {
                 SettingsRow(label: "Port and protocol", detail: "Press D in an alert to reveal port and protocol choices.") {
                     Picker("Port and protocol", selection: $store.settings.alert.portDetail) { ForEach(PortDetail.allCases) { Text($0.title).tag($0) } }
@@ -360,13 +365,14 @@ struct AlertPane: View {
 // MARK: Monitor
 
 struct MonitorPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(DestinationLog.self) private var destinations
     @State private var newRange = ""
     @State private var confirmClearDestinations = false
     @State private var destinationsMessage: String?
     var body: some View {
-        @Bindable var store = model.store
-        PaneScaffold(model: model, height: 760) {
+        @Bindable var store = settingsStore
+        PaneScaffold(height: 760) {
             VStack(alignment: .leading, spacing: 24) {
                 grid {
                     SettingsRow(label: "Group connections") {
@@ -394,7 +400,7 @@ struct MonitorPane: View {
                         }.fixedSize()
                     }
                     Divider()
-                    MonitorHotKeyRow(model: model)
+                    MonitorHotKeyRow()
                     Divider()
                     CheckRow(title: "Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
                     CheckRow(title: "Keep the monitor above other windows", isOn: $store.settings.monitor.floatOnTop)
@@ -406,7 +412,7 @@ struct MonitorPane: View {
         }
         .confirmationDialog("Clear the destination list?", isPresented: $confirmClearDestinations, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
-                model.destinations.clearAndSave()
+                destinations.clearAndSave()
                 destinationsMessage = tr("The destination list was cleared.")
             }
             Button("Cancel", role: .cancel) {}
@@ -420,7 +426,7 @@ struct MonitorPane: View {
         }
     }
     private var historySection: some View {
-        @Bindable var store = model.store
+        @Bindable var store = settingsStore
         return CardSection("Connection History") {
             VStack(alignment: .leading, spacing: 4) {
                 OnOffSwitch(title: "Record connection history", isOn: $store.settings.monitor.recordHistory)
@@ -436,8 +442,8 @@ struct MonitorPane: View {
         }
     }
     private var destinationsSection: some View {
-        @Bindable var store = model.store
-        let log = model.destinations
+        @Bindable var store = settingsStore
+        let log = destinations
         return CardSection("Destinations") {
             VStack(alignment: .leading, spacing: 4) {
                 OnOffSwitch(title: "Record destinations", isOn: $store.settings.monitor.recordDestinations)
@@ -486,7 +492,7 @@ struct MonitorPane: View {
         }
     }
     private var rangeEditor: some View {
-        @Bindable var store = model.store
+        @Bindable var store = settingsStore
         let valid = AppSettings.validRange(newRange)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Additional IP ranges in the local network").font(.headline).foregroundStyle(.secondary).padding(.leading, 4).accessibilityAddTraits(.isHeader)
@@ -519,8 +525,8 @@ struct MonitorPane: View {
     }
     private func add() {
         let t = newRange.trimmingCharacters(in: .whitespaces)
-        if AppSettings.validRange(t), !model.store.settings.monitor.additionalLocalRanges.contains(t) {
-            model.store.settings.monitor.additionalLocalRanges.append(t)
+        if AppSettings.validRange(t), !settingsStore.settings.monitor.additionalLocalRanges.contains(t) {
+            settingsStore.settings.monitor.additionalLocalRanges.append(t)
             newRange = ""
         }
     }
@@ -529,11 +535,14 @@ struct MonitorPane: View {
 // MARK: Profiles (automatic switching)
 
 struct ProfilesPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ProfileController.self) private var profiles
+    @Environment(RuleRepository.self) private var repository
+    @Environment(ConfigurationMirror.self) private var mirror
     var body: some View {
-        @Bindable var store = model.store
+        @Bindable var store = settingsStore
         let on = store.settings.profiles.automaticSwitching
-        PaneScaffold(model: model, height: 700) {
+        PaneScaffold(height: 700) {
             VStack(alignment: .leading, spacing: 24) {
                 grid {
                     CheckRow(
@@ -552,7 +561,7 @@ struct ProfilesPane: View {
                         SettingsRow(label: "Profile") {
                             Picker("Profile", selection: $store.settings.profiles.unknownNetworkProfileID) {
                                 Text("None").tag(String?.none)
-                                ForEach(store.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+                                ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                             }.labelsHidden().fixedSize().disabled(!on)
                         }
                     }
@@ -568,24 +577,24 @@ struct ProfilesPane: View {
                         isOn: $store.settings.profiles.distinguishOpenVPNRemotes)
                     IndentRow {
                         Note(
-                            store.isRemote
+                            mirror.isRemote
                                 ? "Wi-Fi names need Location Services. The service switches profiles when its network discovery reports a change."
                                 : "Not connected to the service: switching happens only when a network adapter reports a change.")
                     }
                 }
-                if let q = model.profiles.networkQuestion {
+                if let q = profiles.networkQuestion {
                     CardSection("Unknown network") {
                         Text("Joined an unknown network" + (q.wifiSSID.map { ": \($0)" } ?? "") + ". Which profile should apply?")
-                        ForEach(store.profiles, id: \.id) { p in
-                            Button("Activate \(p.name) and remember") { try? model.profiles.answerNetworkQuestion(profileID: p.id, remember: true) }
+                        ForEach(repository.profiles, id: \.id) { p in
+                            Button("Activate \(p.name) and remember") { try? profiles.answerNetworkQuestion(profileID: p.id, remember: true) }
                         }
-                        Button("Deactivate profile") { try? model.profiles.answerNetworkQuestion(profileID: nil, remember: false) }
+                        Button("Deactivate profile") { try? profiles.answerNetworkQuestion(profileID: nil, remember: false) }
                     }
                 }
-                CardSection("Network") { NetworkStatusSection(model: model) }
+                CardSection("Network") { NetworkStatusSection() }
                 CardSection("Profiles") {
-                    if store.profiles.isEmpty { Note("No profiles yet. Create one with Add in the rules window.") }
-                    ForEach(store.profiles, id: \.id) { p in LabeledContent(p.name, value: "\(p.networks.count) network(s) · \(p.mode.title)") }
+                    if repository.profiles.isEmpty { Note("No profiles yet. Create one with Add in the rules window.") }
+                    ForEach(repository.profiles, id: \.id) { p in LabeledContent(p.name, value: "\(p.networks.count) network(s) · \(p.mode.title)") }
                 }
             }
         }
@@ -593,28 +602,31 @@ struct ProfilesPane: View {
 }
 
 struct NetworkStatusSection: View {
-    @Bindable var model: AppModel
+    @Environment(QuickControls.self) private var controls
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(RuleRepository.self) private var repository
     var body: some View {
-        let store = model.store
-        let s = store.settings.profiles
+        let s = settingsStore.settings.profiles
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent("Automatic switching", value: tr(s.automaticSwitching ? "On" : "Off"))
-            if let n = store.networkStatus, let snap = n.snapshot {
+            if let n = mirror.status.networkStatus, let snap = n.snapshot {
                 LabeledContent(
                     "Network",
                     value: snap.satisfied
                         ? [snap.interfaceKind?.rawValue, snap.ssid.map { "“\($0)”" }, snap.interfaceName].compactMap { $0 }.joined(separator: " · ")
                         : String(localized: "No usable connection"))
                 if let g = snap.gateway { LabeledContent("Gateway", value: g) }
-                if let id = n.matchedProfileID { LabeledContent("Matched profile", value: store.profiles.first { $0.id == id }?.name ?? id) }
+                if let id = n.matchedProfileID { LabeledContent("Matched profile", value: repository.profiles.first { $0.id == id }?.name ?? id) }
                 if let o = n.outcome { LabeledContent("Last decision", value: NetworkOutcomeText.text(o)) }
                 if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }
             } else {
-                Note(store.isRemote ? "The service has not reported a network yet." : "Network status comes from the policy service.")
+                Note(mirror.isRemote ? "The service has not reported a network yet." : "Network status comes from the policy service.")
             }
             LabeledContent(
-                "Active profile", value: model.activeProfileName + (store.activeProfileState.map { " (\(ActiveProfileText.source($0.source)))" } ?? ""))
-            if store.activeProfileState?.persisted == false {
+                "Active profile",
+                value: controls.activeProfileName + (mirror.status.activeProfileState.map { " (\(ActiveProfileText.source($0.source)))" } ?? ""))
+            if mirror.status.activeProfileState?.persisted == false {
                 Text("The service could not save the active profile; it applies until the next restart.").font(.caption).foregroundStyle(.orange)
             }
         }
@@ -646,19 +658,20 @@ enum ActiveProfileText {
 // MARK: Security
 
 struct SecurityPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
     var body: some View {
-        @Bindable var store = model.store
-        PaneScaffold(model: model, height: 760, locked: false) {
+        @Bindable var store = settingsStore
+        PaneScaffold(height: 760, locked: false) {
             VStack(alignment: .leading, spacing: 22) {
-                if !store.isRemote {
+                if !mirror.isRemote {
                     Banner(
                         text:
                             "These settings are enforced by the policy service. While it is not connected, only the rule, profile and settings "
                             + "locks in this app apply.",
                         tint: .orange)
                 }
-                if let m = store.syncMessage { Banner(text: m) }
+                if let m = mirror.syncMessage { Banner(text: m) }
                 CardSection("Editing") {
                     CheckBlock(
                         "Allow rule editing", detail: "With this off, rules, groups and blocklists cannot be created, changed or deleted in this app.",
@@ -697,21 +710,20 @@ struct SecurityPane: View {
                         isOn: $store.settings.security.verifyAssertedNames)
                     VStack(alignment: .leading, spacing: 8) {
                         CheckBlock("Verify the filter against the service's decisions", isOn: $store.settings.security.filterVerification)
-                        FilterVerificationSection(model: model).padding(.leading, 22)
+                        FilterVerificationSection().padding(.leading, 22)
                     }
                 }
-                CardSection("Remembered program signatures") { CodeRequirementsSection(model: model) }
+                CardSection("Remembered program signatures") { CodeRequirementsSection() }
             }
         }
     }
 }
 
 struct FilterVerificationSection: View {
-    @Bindable var model: AppModel
+    @Environment(ConfigurationMirror.self) private var mirror
     var body: some View {
-        let store = model.store
         VStack(alignment: .leading, spacing: 6) {
-            if let v = store.filterVerification {
+            if let v = mirror.status.filterVerification {
                 LabeledContent("Reports checked", value: "\(v.reportsChecked)")
                 LabeledContent("Mismatches", value: "\(v.mismatchCount)")
                 if let a = v.availability {
@@ -736,7 +748,7 @@ struct FilterVerificationSection: View {
                 }
                 if !v.enabled { Text("Checking is off.").font(.caption).foregroundStyle(.secondary) }
             } else {
-                Text(store.isRemote ? "No verification report yet." : "Available when the policy service is connected.").font(.caption).foregroundStyle(
+                Text(mirror.isRemote ? "No verification report yet." : "Available when the policy service is connected.").font(.caption).foregroundStyle(
                     .secondary)
             }
         }
@@ -753,16 +765,15 @@ enum FilterVerificationText {
 }
 
 struct CodeRequirementsSection: View {
-    @Bindable var model: AppModel
+    @Environment(ConfigurationMirror.self) private var mirror
     @State private var removing: CodeRequirementRecord?
     var body: some View {
-        let store = model.store
         VStack(alignment: .leading, spacing: 10) {
-            if !store.isRemote {
+            if !mirror.isRemote {
                 Note("The policy service keeps the signature of each program it has seen. Connect it to see the list.")
             } else {
-                if store.codeRequirements.isEmpty { Note("No program has been remembered yet.") }
-                ForEach(store.codeRequirements, id: \.key) { r in
+                if mirror.status.codeRequirements.isEmpty { Note("No program has been remembered yet.") }
+                ForEach(mirror.status.codeRequirements, id: \.key) { r in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text((r.path as NSString).lastPathComponent).font(.body.bold())
@@ -779,7 +790,7 @@ struct CodeRequirementsSection: View {
                     }
                 }
                 HStack {
-                    Button("Refresh") { Task { await store.refreshCodeRequirements() } }
+                    Button("Refresh") { Task { await mirror.refreshCodeRequirements() } }
                     Spacer()
                 }
                 Note("Removing one stops the identity check for that program. It is checked again the next time a rule is made for it.")
@@ -789,7 +800,7 @@ struct CodeRequirementsSection: View {
             "Remove the remembered signature?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible
         ) {
             Button("Remove", role: .destructive) {
-                if let r = removing { Task { await store.removeCodeRequirement(key: r.key) } }
+                if let r = removing { Task { await mirror.removeCodeRequirement(key: r.key) } }
                 removing = nil
             }
             Button("Cancel", role: .cancel) { removing = nil }
@@ -802,14 +813,17 @@ struct CodeRequirementsSection: View {
 // MARK: DNS
 
 struct DNSPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ActivationModel.self) private var activation
+    @Environment(DNSTestRunner.self) private var dnsTest
+    @Environment(RuleRepository.self) private var repository
     @Environment(\.openWindow) private var openWindow
     @State private var showExceptionSheet = false
     var body: some View {
-        @Bindable var store = model.store
+        @Bindable var store = settingsStore
         let dns = store.settings.dns
-        let encrypting = dns.isEncrypting(activeProfileID: store.activeProfileID)
-        PaneScaffold(model: model, height: 720) {
+        let encrypting = dns.isEncrypting(activeProfileID: repository.activeProfileID)
+        PaneScaffold(height: 720) {
             VStack(alignment: .leading, spacing: 22) {
                 grid {
                     SettingsRow(
@@ -822,15 +836,15 @@ struct DNSPane: View {
                     ) {
                         OnOffSwitch(title: "DNS Encryption", isOn: $store.settings.dns.enabled)
                     }
-                    if !model.activation.state(.dnsProxy).isActive {
+                    if !activation.state(.dnsProxy).isActive {
                         IndentRow {
                             Note("The DNS proxy is not running. Turn it on under Install and Activate; these settings are saved and apply once it runs.")
                         }
                     }
                     IndentRow {
                         HStack {
-                            Button("Open Dashboard…") { openWindow(id: "dns-dashboard") }
-                            Button("Open Log…") { openWindow(id: "dns-log") }
+                            Button("Open Dashboard…") { openWindow(.dnsDashboard) }
+                            Button("Open Log…") { openWindow(.dnsLog) }
                         }
                     }
                     SettingsRow(
@@ -869,7 +883,7 @@ struct DNSPane: View {
                             Spacer()
                             Text(verbatim: e.plainServer.isEmpty ? String(localized: "System DNS") : e.plainServer).foregroundStyle(.secondary).lineLimit(1)
                             PillBadge(
-                                text: e.profileID.flatMap { id in store.profiles.first { $0.id == id }?.name }
+                                text: e.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }
                                     ?? tr(e.profileID == nil ? "All profiles" : "Unknown profile"))
                             Button {
                                 store.settings.dns.exceptions.removeAll { $0.id == e.id }
@@ -887,18 +901,18 @@ struct DNSPane: View {
                         )
                     }
                 }
-                if !store.profiles.isEmpty {
+                if !repository.profiles.isEmpty {
                     CardSection("Profiles") {
-                        ForEach(store.profiles, id: \.id) { p in profileRow(p, store: store) }
+                        ForEach(repository.profiles, id: \.id) { p in profileRow(p, store: store) }
                         Note("While a profile is active it can turn encrypted DNS off or use its own resolvers. Its own exceptions apply as well.")
                     }
                 }
-                let problems = dns.problems(knownProfileIDs: Set(store.profiles.map(\.id)))
+                let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
                 if !problems.isEmpty { CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(.red) } } }
-                if model.canRunDNSTest {
+                if dnsTest.canRun {
                     CardSection("Test") {
                         HStack {
-                            Button("Run Test") { Task { await model.runDNSTest() } }
+                            Button("Run Test") { Task { await dnsTest.run() } }
                             Picker("Domain", selection: $store.settings.dns.testDomainIsCustom) {
                                 Text("Random domain").tag(false)
                                 Text("Custom domain").tag(true)
@@ -907,7 +921,7 @@ struct DNSPane: View {
                         if store.settings.dns.testDomainIsCustom {
                             TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
                         }
-                        if let r = model.dnsTestResult {
+                        if let r = dnsTest.result {
                             Note("\(r.domain): \(r.message)")
                         } else {
                             Note("Looks up a domain with the configured resolvers and reports the result.")
@@ -916,9 +930,9 @@ struct DNSPane: View {
                 }
             }
         }
-        .sheet(isPresented: $showExceptionSheet) { ExceptionSheet(model: model) }
+        .sheet(isPresented: $showExceptionSheet) { ExceptionSheet() }
     }
-    @ViewBuilder private func profileRow(_ p: Profile, store: RuleStore) -> some View {
+    @ViewBuilder private func profileRow(_ p: Profile, store: SettingsStore) -> some View {
         @Bindable var store = store
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -1002,7 +1016,8 @@ private struct ResolverEditor: View {
     }
 }
 private struct ExceptionSheet: View {
-    @Bindable var model: AppModel
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     @Environment(\.dismiss) private var dismiss
     @State private var domain = ""
     @State private var server = ""
@@ -1015,7 +1030,7 @@ private struct ExceptionSheet: View {
             TextField("Unencrypted DNS server IP (empty for system DNS)", text: $server).textFieldStyle(.roundedBorder)
             Picker("Effective", selection: $profileID) {
                 Text("In all profiles").tag(String?.none)
-                ForEach(model.store.profiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
+                ForEach(repository.profiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
             }
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             HStack {
@@ -1023,7 +1038,7 @@ private struct ExceptionSheet: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add") {
                     do {
-                        try model.store.settings.dns.addException(domain: domain, plainServer: server, profileID: profileID)
+                        try settingsStore.settings.dns.addException(domain: domain, plainServer: server, profileID: profileID)
                         dismiss()
                     } catch { self.error = String(describing: error) }
                 }
@@ -1036,10 +1051,10 @@ private struct ExceptionSheet: View {
 // MARK: Notifications
 
 struct NotificationsPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        @Bindable var store = model.store
-        PaneScaffold(model: model, height: 780) {
+        @Bindable var store = settingsStore
+        PaneScaffold(height: 780) {
             VStack(alignment: .leading, spacing: 22) {
                 CardSection("Rule Actions") {
                     CheckBlock(
@@ -1094,11 +1109,12 @@ struct NotificationsPane: View {
 // MARK: Update
 
 struct UpdatePane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(UpdateModel.self) private var updates
     var body: some View {
-        @Bindable var store = model.store
-        let updates = model.updates
-        PaneScaffold(model: model, height: 600) {
+        @Bindable var store = settingsStore
+        let updates = updates
+        PaneScaffold(height: 600) {
             VStack(alignment: .leading, spacing: 22) {
                 if let problem = updates.configurationProblem {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1130,7 +1146,7 @@ struct UpdatePane: View {
                 }
                 VStack(spacing: 8) {
                     HStack {
-                        Button("Check Now") { Task { await model.checkForUpdates() } }.disabled(!updates.isConfigured || updates.isBusy)
+                        Button("Check Now") { Task { await updates.check(force: true) } }.disabled(!updates.isConfigured || updates.isBusy)
                         if case .checking = updates.state { ProgressView().controlSize(.small) }
                         if case .installing = updates.state { ProgressView().controlSize(.small) }
                     }
@@ -1180,12 +1196,17 @@ struct UpdatePane: View {
 // MARK: Advanced
 
 struct AdvancedPane: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ActivationModel.self) private var activation
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(Simulation.self) private var simulation
+    @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(RuleRepository.self) private var repository
     @State private var message: String?
     @State private var restoring = ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_RESTORE"] == "1"
     var body: some View {
-        @Bindable var store = model.store
-        PaneScaffold(model: model, height: 760) {
+        @Bindable var store = settingsStore
+        PaneScaffold(height: 760) {
             VStack(alignment: .leading, spacing: 22) {
                 CardSection("Review") {
                     CheckBlock(
@@ -1213,14 +1234,14 @@ struct AdvancedPane: View {
                             set: { on in
                                 store.settings.advanced.packetFilterMonitoring = on
                                 Task {
-                                    if on { await model.activation.activate(.endpointSecurity) } else { await model.activation.deactivate(.endpointSecurity) }
+                                    if on { await activation.activate(.endpointSecurity) } else { await activation.deactivate(.endpointSecurity) }
                                 }
                             }))
-                    LabeledContent("Extension", value: model.activation.state(.endpointSecurity).title)
+                    LabeledContent("Extension", value: activation.state(.endpointSecurity).title)
                 }
                 CardSection("Statistics") {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let t = store.trafficStatus {
+                        if let t = mirror.status.trafficStatus {
                             LabeledContent("Statistics store", value: StatisticsText.state(t.state))
                             if t.state == .rollbackDetected {
                                 Banner(
@@ -1236,17 +1257,17 @@ struct AdvancedPane: View {
                             }
                             if t.droppedJobs > 0 { Note("\(t.droppedJobs) statistics events could not be recorded.") }
                         } else {
-                            Note(store.isRemote ? "No status reported yet." : "Statistics are kept by the policy service.")
+                            Note(mirror.isRemote ? "No status reported yet." : "Statistics are kept by the policy service.")
                         }
-                        if let p = model.monitor.statisticsProblem { Note(p) }
+                        if let p = monitor.feed.statisticsProblem { Note(p) }
                     }
                 }
-                EncryptionAndLoggingSection(model: model)
+                EncryptionAndLoggingSection()
                 CardSection("Diagnostics") { CheckBlock("Keep a diagnostic log", isOn: $store.settings.advanced.keepDiagnosticLog) }
                 CardSection("Backup") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            BackupExportMenu(model: model) { message = $0 }
+                            BackupExportMenu() { message = $0 }
                             Button("Restore Backup…") { restoring = true }
                         }
                         Note(
@@ -1269,11 +1290,11 @@ struct AdvancedPane: View {
                 }
             }
         }
-        .sheet(isPresented: $restoring) { BackupWizardView(model: model) }
+        .sheet(isPresented: $restoring) { BackupWizardView() }
     }
     private func export() {
         do {
-            let data = try model.store.exportBackup()
+            let data = try repository.exportBackup()
             let panel = NSSavePanel()
             panel.nameFieldStringValue = "OpenConnection Configuration.json"
             panel.allowedContentTypes = [.json]
@@ -1288,8 +1309,8 @@ struct AdvancedPane: View {
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try model.store.importBackup(Data(contentsOf: url))
-            model.simulation.refresh()
+            try repository.importBackup(Data(contentsOf: url))
+            simulation.refresh()
             message = "Imported \(url.lastPathComponent)."
         } catch { message = "Import failed: \(error)" }
     }
@@ -1307,15 +1328,14 @@ enum StatisticsText {
 }
 
 struct EncryptionAndLoggingSection: View {
-    @Bindable var model: AppModel
+    @Environment(ConfigurationMirror.self) private var mirror
     @State private var keyIdentifier = ""
     @State private var confirming = false
     @State private var busy = false
     var body: some View {
-        let store = model.store
         VStack(alignment: .leading, spacing: 22) {
             CardSection("Re-encrypt configuration") {
-                if !store.isRemote {
+                if !mirror.isRemote {
                     Note("Connect the policy service. An administrator can rewrite its encrypted files under a new key.")
                 } else {
                     HStack {
@@ -1323,7 +1343,7 @@ struct EncryptionAndLoggingSection: View {
                         Button(busy ? "Re-encrypting…" : "Re-encrypt…") { confirming = true }.disabled(
                             busy || keyIdentifier.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    if let r = store.lastRecrypt {
+                    if let r = mirror.status.lastRecrypt {
                         Note("Rewritten under “\(r.keyIdentifier)”: \(r.rewritten.joined(separator: ", ")). Revision \(r.revision).")
                     }
                     Note(
@@ -1333,22 +1353,22 @@ struct EncryptionAndLoggingSection: View {
                 }
             }
             CardSection("Logging") {
-                if !store.isRemote {
+                if !mirror.isRemote {
                     Note("The policy service writes to the system log. Connect it to change how much it writes.")
                 } else {
-                    if store.logCategories.isEmpty { Button("Load Categories") { Task { await store.refreshLogCategories() } } }
-                    ForEach(store.logCategories, id: \.name) { c in
+                    if mirror.status.logCategories.isEmpty { Button("Load Categories") { Task { await mirror.refreshLogCategories() } } }
+                    ForEach(mirror.status.logCategories, id: \.name) { c in
                         HStack {
                             Text(c.name.capitalized)
                             Spacer()
                             Picker(
-                                c.name.capitalized, selection: Binding(get: { c.level }, set: { l in Task { await store.setLogCategory(c.name, level: l) } })
+                                c.name.capitalized, selection: Binding(get: { c.level }, set: { l in Task { await mirror.setLogCategory(c.name, level: l) } })
                             ) { ForEach(LogLevel.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }.labelsHidden().fixedSize()
                         }
                     }
-                    if !store.logCategories.isEmpty {
+                    if !mirror.status.logCategories.isEmpty {
                         Menu("Set All Categories To") {
-                            ForEach(LogLevel.allCases, id: \.self) { l in Button(l.rawValue.capitalized) { Task { await store.setLogCategory("*", level: l) } }
+                            ForEach(LogLevel.allCases, id: \.self) { l in Button(l.rawValue.capitalized) { Task { await mirror.setLogCategory("*", level: l) } }
                             }
                         }.fixedSize()
                     }
@@ -1363,7 +1383,7 @@ struct EncryptionAndLoggingSection: View {
             Button("Re-encrypt") {
                 busy = true
                 Task {
-                    _ = await store.recryptConfiguration(newKeyIdentifier: keyIdentifier.trimmingCharacters(in: .whitespaces))
+                    _ = await mirror.recryptConfiguration(newKeyIdentifier: keyIdentifier.trimmingCharacters(in: .whitespaces))
                     busy = false
                 }
             }
@@ -1379,7 +1399,8 @@ struct EncryptionAndLoggingSection: View {
 /// The signed apps in Applications, with the ones that already have an allow rule left out. Signed apps start ticked,
 /// unsigned or ad hoc ones unticked; each ticked app gets an allow rule for any server.
 struct InstalledAppsSheet: View {
-    @Bindable var model: AppModel
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
     struct Candidate: Identifiable {
         let id: String
@@ -1422,7 +1443,7 @@ struct InstalledAppsSheet: View {
         .task { await load() }
     }
     private func load() async {
-        let covered = Set(model.store.rules.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil }.compactMap { $0.process?.path })
+        let covered = Set(repository.rules.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil }.compactMap { $0.process?.path })
         let found = await Task.detached(priority: .userInitiated) { () -> [(String, String, String)] in
             var out: [(String, String, String)] = []
             for dir in ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
@@ -1449,11 +1470,11 @@ struct InstalledAppsSheet: View {
                 r.notes = tr("Allowed as an app installed before OpenConnection.")
                 return r
             }
-            _ = try model.store.add(rules, approved: true)
+            _ = try repository.add(rules, approved: true)
         }
         // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
         apps = outcome.remaining
-        model.simulation.refresh()
+        simulation.refresh()
         if let error = outcome.error { problem = String(describing: error) } else { dismiss() }
     }
 }

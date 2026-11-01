@@ -140,7 +140,7 @@ private actor CountingAuthorizer: AdminAuthorizing {
         wizard.choose(data: file.data, name: "x.lsbackup")
         // Something else changes the service's rules while the user reads the review page.
         await backend.bump()
-        await store.reloadConfiguration()
+        await store.mirror.reloadConfiguration()
         await wizard.performImport()
         XCTAssertEqual(wizard.page, .chooseFile)
         XCTAssertNotNil(wizard.error, "the file must be chosen again after the rules changed")

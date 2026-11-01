@@ -39,13 +39,13 @@ import XCTest
         d.connectionSeen(id: "3", ruleID: nil, process: "p", host: "h", outcome: "allowed")
         d.connectionSeen(id: "4", ruleID: "missing", process: "p", host: "h", outcome: "allowed")
         XCTAssertTrue(n.posted.isEmpty)
-        try store.setEnabled(false, ruleIDs: ["r1"])
+        try store.repository.setEnabled(false, ruleIDs: ["r1"])
         d.connectionSeen(id: "5", ruleID: "r1", process: "p", host: "h", outcome: "allowed")
         XCTAssertTrue(n.posted.isEmpty, "a disabled rule shows nothing")
     }
     func testSimulationDecisionsAndMonitorConnectionsReachTheDispatcher() async throws {
         let n = RecordingNotifier()
-        let model = AppModel(notifier: n)
+        let model = AppGraph.testing(notifier: n)
         var r = domainRule(.deny, "example.com", id: "r1")
         r.notify = true
         try model.store.add(r)
@@ -57,7 +57,7 @@ import XCTest
         let t = FakeTraffic()
         let ts = Int64(model.store.now.timeIntervalSince1970)
         t.rows = [try FakeTraffic.row("svc-1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", rule: "r1", lastSeen: ts)]
-        model.monitor.trafficSource = t
+        model.monitor.feed.trafficSource = t
         await model.monitor.refresh()
         XCTAssertEqual(n.posted.count, 2)
     }

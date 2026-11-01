@@ -17,7 +17,7 @@ import PolicyCore
     func testAnEditMadeWhileTheServiceIsAwayIsRefused() async throws {
         let backend = FakeBackend(rules: [domainRule(.deny, "remote.example.com", id: "remote")])
         await backend.setPush(false)
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         try model.store.add(domainRule(.allow, "local.example.com", id: "local"))
         await model.store.attach(backend)
         XCTAssertTrue(model.store.isRemote)
@@ -25,17 +25,17 @@ import PolicyCore
         model.service.reconnecting = true
         model.service.onClient?(nil)
         XCTAssertTrue(model.store.isRemote, "the service's snapshot stays on screen")
-        XCTAssertTrue(model.store.serviceAway)
+        XCTAssertTrue(model.store.mirror.serviceAway)
         XCTAssertEqual(model.store.rules.map(\.id), ["remote"])
         XCTAssertThrowsError(try model.store.add(domainRule(.deny, "while-away.example.com", id: "away"))) {
-            XCTAssertEqual($0 as? StoreError, .invalid(RuleStore.serviceAwayMessage))
+            XCTAssertEqual($0 as? StoreError, .invalid(RuleRepository.serviceAwayMessage))
         }
         XCTAssertThrowsError(try model.store.delete(ruleIDs: ["remote"]))
         XCTAssertThrowsError(try model.store.addProfile(Profile(id: "p", name: "Away")))
         XCTAssertEqual(model.store.rules.map(\.id), ["remote"])
         // The reconnect attaches again: the service's rules, no local file in between, and edits work.
         await model.store.attach(backend)
-        XCTAssertFalse(model.store.serviceAway)
+        XCTAssertFalse(model.store.mirror.serviceAway)
         XCTAssertNoThrow(try model.store.add(domainRule(.deny, "after.example.com", id: "after")))
         await model.store.flushRemote()
         let service = await backend.configuration.policy.rules.map(\.id)
@@ -51,12 +51,12 @@ import PolicyCore
     func testALostServiceWithoutARetryReturnsToTheLocalConfiguration() async throws {
         let backend = FakeBackend(rules: [domainRule(.deny, "remote.example.com", id: "remote")])
         await backend.setPush(false)
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         try model.store.add(domainRule(.allow, "local.example.com", id: "local"))
         await model.store.attach(backend)
         model.service.onClient?(nil)
         XCTAssertFalse(model.store.isRemote)
-        XCTAssertFalse(model.store.serviceAway)
+        XCTAssertFalse(model.store.mirror.serviceAway)
         XCTAssertEqual(model.store.rules.map(\.id), ["local"])
     }
 }

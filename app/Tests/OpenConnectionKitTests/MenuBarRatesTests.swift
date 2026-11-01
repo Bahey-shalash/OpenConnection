@@ -44,9 +44,9 @@ final class DNSBlockingSettingTests: XCTestCase {
     func testBackgroundPollsStayLightUntilAViewWatches() async {
         let traffic = FakeTraffic()
         let m = MonitorScreenModel()
-        m.trafficSource = traffic
+        m.feed.trafficSource = traffic
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_000_000))
-        m.clock = clock
+        m.feed.clock = clock
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastQuery, "the first poll is full")
         traffic.lastQuery = nil
@@ -57,11 +57,11 @@ final class DNSBlockingSettingTests: XCTestCase {
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastQuery, "after 30 s the list is fetched again (destinations log, denied counts)")
         traffic.lastQuery = nil
-        m.watch()
+        m.feed.watch()
         clock.advance(by: 1)
         await m.refresh(background: true)
         XCTAssertNotNil(traffic.lastQuery, "a watching view gets every poll")
-        m.unwatch()
+        m.feed.unwatch()
         traffic.lastQuery = nil
         clock.advance(by: 1)
         await m.refresh()

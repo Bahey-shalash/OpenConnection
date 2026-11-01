@@ -26,7 +26,7 @@ import PolicyCore
 
     /// Pins invariants.md D25: the committed envelope decodes with schema 1, the settings, and compact metadata of the three members.
     func testTheCommittedEnvelopeDecodes() throws {
-        let decoded = try RuleStore.decodeEnvelope(GoldenFile.read("SettingsEnvelope", "envelope.json"))
+        let decoded = try SettingsEnvelope.decode(GoldenFile.read("SettingsEnvelope", "envelope.json"))
         XCTAssertEqual(decoded.schema, 1)
         XCTAssertEqual(decoded.settings, FixedAppState.settings())
         XCTAssertEqual(decoded.groups["GROUP-LIST"]?.builtInID, "ads")
@@ -63,6 +63,6 @@ import PolicyCore
         let settings = try XCTUnwrap(object["settings"] as? [String: Any])
         XCTAssertEqual((settings["alert"] as? [String: Any])?["timeoutSeconds"] as? Int, 77)
         XCTAssertEqual((object["groups"] as? [String: Any])?.count, 1)
-        XCTAssertNoThrow(try RuleStore.decodeEnvelope(data))
+        XCTAssertNoThrow(try SettingsEnvelope.decode(data))
     }
 }

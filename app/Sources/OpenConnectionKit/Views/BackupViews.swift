@@ -14,9 +14,9 @@ extension UTType {
 /// Restore wizard: choose a file, review what the file holds and what would be lost, confirm, see the result.
 /// There are no options here. The administrator prompt appears when the user confirms.
 struct BackupWizardView: View {
-    @Bindable var model: AppModel
+    @Environment(BackupController.self) private var backup
     @Environment(\.dismiss) private var dismiss
-    var controller: BackupController { model.backup }
+    var controller: BackupController { backup }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -140,7 +140,7 @@ struct BackupWizardView: View {
 
     /// The protected switches the file would change. They are applied only when the user agrees here.
     private var protectedSettings: some View {
-        @Bindable var controller = model.backup
+        @Bindable var controller = backup
         return ToolCard(tint: Theme.ask) {
             Label("This file would change these protected settings:", systemImage: "lock.trianglebadge.exclamationmark.fill").foregroundStyle(Theme.ask)
             ForEach(controller.settingChanges) { change in
@@ -181,7 +181,7 @@ struct BackupWizardView: View {
 
 /// The two ways to write a backup file.
 struct BackupExportMenu: View {
-    @Bindable var model: AppModel
+    @Environment(BackupController.self) private var backup
     var report: (String) -> Void
     var body: some View {
         Menu {
@@ -193,13 +193,13 @@ struct BackupExportMenu: View {
     }
     private func export(lossless: Bool) {
         do {
-            let result = try model.backup.exportBackup(lossless: lossless)
+            let result = try backup.exportBackup(lossless: lossless)
             let panel = NSSavePanel()
             panel.nameFieldStringValue = lossless ? "OpenConnection.lsbackup" : "Standard.lsbackup"
             panel.allowedContentTypes = UTType.configurationBackupTypes
             if panel.runModal() == .OK, let url = panel.url {
                 try result.data.write(to: url, options: .atomic)
-                report(model.backup.lastExportMessage ?? "Exported.")
+                report(backup.lastExportMessage ?? "Exported.")
             }
         } catch { report("Export failed: \(error)") }
     }

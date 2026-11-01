@@ -21,8 +21,8 @@ extension FakeBackend {
         XCTAssertTrue(store.isRemote)
         XCTAssertNotNil(store.syncMessage, "the user is told that the service's settings were not read")
         store.settings.alert.timeoutSeconds = 77
-        store.scheduleSettingsPush()
-        XCTAssertNil(store.settingsPushTask, "no push is scheduled over settings that were not read")
+        store.mirror.settingsSync.schedule()
+        XCTAssertNil(store.mirror.settingsSync.task, "no push is scheduled over settings that were not read")
         XCTAssertEqual(clock.sleeperCount, 0)
         await store.pushSettingsNow()
         let data = await backend.settingsData
@@ -38,7 +38,7 @@ extension FakeBackend {
         store.settings.alert.timeoutSeconds = 55
         await store.attach(backend)
         await clock.waitForSleepers()
-        let push = try XCTUnwrap(store.settingsPushTask)
+        let push = try XCTUnwrap(store.mirror.settingsSync.task)
         clock.advance(by: 0.4)
         await push.value
         let revision = await backend.settingsRevision
@@ -57,7 +57,7 @@ extension FakeBackend {
         await empty.setPush(false)
         await store.attach(empty)
         await clock.waitForSleepers()
-        let push = try XCTUnwrap(store.settingsPushTask)
+        let push = try XCTUnwrap(store.mirror.settingsSync.task)
         clock.advance(by: 0.4)
         await push.value
         let revision = await empty.settingsRevision

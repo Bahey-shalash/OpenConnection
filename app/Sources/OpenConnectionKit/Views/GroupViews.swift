@@ -20,21 +20,22 @@ private struct GroupInspectorTitle: View {
 }
 
 struct GroupInspector: View {
-    @Bindable var model: AppModel
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     let groupID: String
     @Binding var error: String?
     @State private var name = ""
     @State private var details = ""
     @State private var importStrategy: RuleImportStrategy?
     @State private var confirmDelete = false
-    private var store: RuleStore { model.store }
-    private var enabled: Bool { store.groups.first { $0.id == groupID }?.enabled ?? false }
+    private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
 
     var body: some View {
         Form {
             Section {
-                GroupInspectorTitle(title: store.groupName(groupID), symbol: "folder", tint: .teal)
-                if let d = store.groupMetadata[groupID]?.details, !d.isEmpty {
+                GroupInspectorTitle(title: repository.groupName(groupID), symbol: "folder", tint: .teal)
+                if let d = repository.groupMetadata[groupID]?.details, !d.isEmpty {
                     Text(verbatim: d).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Rules in this group switch on and off together.").foregroundStyle(.secondary)
@@ -49,16 +50,16 @@ struct GroupInspector: View {
                         get: { enabled },
                         set: { on in
                             do {
-                                try store.setGroupEnabled(on, groupID: groupID)
-                                model.simulation.refresh()
+                                try repository.setGroupEnabled(on, groupID: groupID)
+                                simulation.refresh()
                             } catch { self.error = String(describing: error) }
                         }))
-                if name != store.groupName(groupID) || details != (store.groupMetadata[groupID]?.details ?? "") {
-                    Button("Save Changes", action: commit).buttonStyle(.borderedProminent).disabled(store.editingLocked)
+                if name != repository.groupName(groupID) || details != (repository.groupMetadata[groupID]?.details ?? "") {
+                    Button("Save Changes", action: commit).buttonStyle(.borderedProminent).disabled(settingsStore.editingLocked)
                 }
-                SubscriptionStatusLine(model: model, groupID: groupID)
+                SubscriptionStatusLine(groupID: groupID)
             }
-            ProfileApplicability(model: model, groupID: groupID, error: $error)
+            ProfileApplicability(groupID: groupID, error: $error)
             Section("Rules") {
                 Menu("Import Rules…") {
                     Button("Merge, prefer existing") { importStrategy = .retainExisting }
@@ -66,7 +67,7 @@ struct GroupInspector: View {
                     Button("Replace existing rules") { importStrategy = .replaceGroup }
                 }
                 Button("Export Rules…") { export() }
-                Button("Delete Group…", role: .destructive) { confirmDelete = true }.disabled(store.editingLocked)
+                Button("Delete Group…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked)
             }
         }
         .formStyle(.grouped)
@@ -81,8 +82,8 @@ struct GroupInspector: View {
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
                 let rules = try decoder.decode([Rule].self, from: Data(contentsOf: url))
-                try store.importRules(rules, intoGroup: groupID, strategy: strategy)
-                model.simulation.refresh()
+                try repository.importRules(rules, intoGroup: groupID, strategy: strategy)
+                simulation.refresh()
             } catch { self.error = "Import failed: \(error)" }
         }
         .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -94,24 +95,24 @@ struct GroupInspector: View {
         }
     }
     private func load() {
-        name = store.groupName(groupID)
-        details = store.groupMetadata[groupID]?.details ?? ""
+        name = repository.groupName(groupID)
+        details = repository.groupMetadata[groupID]?.details ?? ""
     }
     private func commit() {
-        do { try store.renameGroup(groupID, name: name, details: details) } catch {
+        do { try repository.renameGroup(groupID, name: name, details: details) } catch {
             self.error = String(describing: error)
             load()
         }
     }
     private func remove(deleteRules: Bool) {
         do {
-            try store.deleteGroup(groupID, deleteRules: deleteRules)
-            model.simulation.refresh()
+            try repository.deleteGroup(groupID, deleteRules: deleteRules)
+            simulation.refresh()
         } catch { self.error = String(describing: error) }
     }
     private func export() {
         do {
-            let data = try store.exportRules(inGroup: groupID)
+            let data = try repository.exportRules(inGroup: groupID)
             let panel = NSSavePanel()
             panel.nameFieldStringValue = "\(name).json"
             panel.allowedContentTypes = [.json]
@@ -123,38 +124,40 @@ struct GroupInspector: View {
 /// "Applies in profiles": one switch per profile. A list or group applies in every profile unless a profile switches it off,
 /// so Work can let Microsoft telemetry through while Home keeps blocking it.
 private struct ProfileApplicability: View {
-    @Bindable var model: AppModel
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     let groupID: String
     @Binding var error: String?
-    private var store: RuleStore { model.store }
-    private var group: RuleGroup? { store.groups.first { $0.id == groupID } }
+    private var group: RuleGroup? { repository.groups.first { $0.id == groupID } }
     var body: some View {
         Section("Applies in profiles") {
-            if store.profiles.isEmpty {
+            if repository.profiles.isEmpty {
                 Text("There are no profiles yet, so this applies everywhere. Create a profile to let it through in one situation only.").font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(store.profiles, id: \.id) { p in
+                ForEach(repository.profiles, id: \.id) { p in
                     let off = group?.disabledInProfiles?.contains(p.id) ?? false
                     Toggle(
                         isOn: Binding(
                             get: { !off },
                             set: { on in
                                 do {
-                                    try store.setGroup(groupID, disabled: !on, inProfile: p.id)
-                                    model.simulation.refresh()
+                                    try repository.setGroup(groupID, disabled: !on, inProfile: p.id)
+                                    simulation.refresh()
                                 } catch { self.error = String(describing: error) }
                             })
                     ) {
                         HStack(spacing: 6) {
-                            Image(systemName: store.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(.indigo)
+                            Image(systemName: repository.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(.indigo)
                                 .accessibilityHidden(true)
                             Text(verbatim: p.name)
-                            if store.activeProfileID == p.id { PillBadge(text: tr("active now"), tint: .indigo) }
+                            if repository.activeProfileID == p.id { PillBadge(text: tr("active now"), tint: .indigo) }
                             Spacer(minLength: 0)
-                            Text(verbatim: store.group(groupID, appliesIn: p.id) ? tr("applies") : tr("let through")).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: repository.group(groupID, appliesIn: p.id) ? tr("applies") : tr("let through")).font(.caption).foregroundStyle(
+                                .secondary)
                         }
-                    }.toggleStyle(.switch).disabled(store.editingLocked || group?.enabled != true)
+                    }.toggleStyle(.switch).disabled(settingsStore.editingLocked || group?.enabled != true)
                 }
                 Text(
                     group?.enabled == true
@@ -167,15 +170,18 @@ private struct ProfileApplicability: View {
 }
 
 struct BlocklistInspector: View {
-    @Bindable var model: AppModel
+    @Environment(ListDownloader.self) private var lists
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
     let groupID: String
     @Binding var error: String?
     let importing: () -> Void
     @State private var updating = false
     @State private var confirmDelete = false
-    private var store: RuleStore { model.store }
-    private var meta: GroupMetadata? { store.groupMetadata[groupID] }
-    private var enabled: Bool { store.groups.first { $0.id == groupID }?.enabled ?? false }
+    private var meta: GroupMetadata? { repository.groupMetadata[groupID] }
+    private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var builtIn: BuiltInBlocklist? { meta?.builtInID.flatMap { id in BuiltInBlocklists.catalogue.first { $0.id == id } } }
     private var kindText: String {
         if let b = builtIn { return tr("Built-in list") + " · blocklists/" + b.id + ".txt" }
@@ -188,11 +194,11 @@ struct BlocklistInspector: View {
     }
 
     var body: some View {
-        let entries = store.rules(inGroup: groupID)
+        let entries = repository.rules(inGroup: groupID)
         Form {
             Section {
                 GroupInspectorTitle(
-                    title: builtIn.map { tr($0.name) } ?? store.groupName(groupID), symbol: builtIn != nil ? "eye.slash" : "hand.raised", tint: .red)
+                    title: builtIn.map { tr($0.name) } ?? repository.groupName(groupID), symbol: builtIn != nil ? "eye.slash" : "hand.raised", tint: .red)
                 Label {
                     Text(verbatim: kindText).textSelection(.enabled)
                 } icon: {
@@ -207,8 +213,8 @@ struct BlocklistInspector: View {
                         get: { enabled },
                         set: { on in
                             do {
-                                try store.setGroupEnabled(on, groupID: groupID)
-                                model.simulation.refresh()
+                                try repository.setGroupEnabled(on, groupID: groupID)
+                                simulation.refresh()
                             } catch { self.error = String(describing: error) }
                         })
                 ) {
@@ -220,12 +226,12 @@ struct BlocklistInspector: View {
                                 : "No entry of this list is checked."
                         ).font(.caption).foregroundStyle(.secondary)
                     }
-                }.toggleStyle(.switch).disabled(store.editingLocked)
+                }.toggleStyle(.switch).disabled(settingsStore.editingLocked)
             }
-            ProfileApplicability(model: model, groupID: groupID, error: $error)
+            ProfileApplicability(groupID: groupID, error: $error)
             Section("Details") {
                 RuleFactsGrid(facts: facts(entries))
-                SubscriptionStatusLine(model: model, groupID: groupID)
+                SubscriptionStatusLine(groupID: groupID)
                 if let e = meta?.lastError { Banner(text: e) }
             }
             Section("Actions") {
@@ -234,34 +240,34 @@ struct BlocklistInspector: View {
                         reload(item)
                     } label: {
                         Label("Reload from File", systemImage: "arrow.clockwise")
-                    }.disabled(store.editingLocked)
+                    }.disabled(settingsStore.editingLocked)
                     Text("Reads blocklists/\(item.id).txt again. Your on/off choices stay.").font(.caption).foregroundStyle(.secondary)
                 }
-                if (meta?.subscriptionURL != nil && (store.isRemote || model.canDownloadListsLocally)) || store.subscription(forGroup: groupID) != nil {
+                if (meta?.subscriptionURL != nil && (mirror.isRemote || lists.canDownloadLocally)) || mirror.subscription(forGroup: groupID) != nil {
                     Button(updating ? "Updating…" : "Update Now") { Task { await update() } }.disabled(updating)
                 }
-                Button("Import List File…", action: importing).disabled(store.editingLocked)
-                Button("Remove…", role: .destructive) { confirmDelete = true }.disabled(store.editingLocked)
+                Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
+                Button("Remove…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked)
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("Remove \(store.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Remove \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove Blocklist", role: .destructive) {
                 do {
-                    try store.deleteGroup(groupID, deleteRules: true)
-                    model.simulation.refresh()
+                    try repository.deleteGroup(groupID, deleteRules: true)
+                    simulation.refresh()
                 } catch { self.error = String(describing: error) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes its \(store.rules(inGroup: groupID).count) entries.")
+            Text("This removes its \(repository.rules(inGroup: groupID).count) entries.")
         }
     }
 
     private func reload(_ item: BuiltInBlocklist) {
         do {
-            try store.installBuiltIn(item)
-            model.simulation.refresh()
+            try repository.installBuiltIn(item)
+            simulation.refresh()
         } catch { self.error = String(describing: error) }
     }
 
@@ -272,29 +278,29 @@ struct BlocklistInspector: View {
         out.append(
             (
                 tr("Total"),
-                store.partialBlocklists[groupID].map {
+                mirror.partialBlocklists[groupID].map {
                     "\(entries.count + $0) " + tr("entries") + " (" + tr("not loaded: the service reply was too large") + ")"
                 } ?? "\(entries.count.formatted()) " + tr("entries")
             ))
         out.append((tr("Disabled"), "\(entries.filter { $0.enabled == false }.count.formatted()) " + tr("entries")))
-        out.append((tr("Unapproved"), "\(entries.filter { !store.metadata(for: $0.id).approved }.count.formatted()) " + tr("entries")))
+        out.append((tr("Unapproved"), "\(entries.filter { !repository.metadata(for: $0.id).approved }.count.formatted()) " + tr("entries")))
         out.append((tr("Checked"), meta?.lastChecked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
-        let used = entries.reduce(0) { $0 + store.metadata(for: $1.id).useCount }
+        let used = entries.reduce(0) { $0 + repository.metadata(for: $1.id).useCount }
         out.append((tr("Used"), "\(used.formatted())×"))
-        if let last = entries.compactMap({ store.metadata(for: $0.id).lastUsedAt }).max() {
+        if let last = entries.compactMap({ repository.metadata(for: $0.id).lastUsedAt }).max() {
             out.append((tr("Last"), last.formatted(date: .abbreviated, time: .shortened)))
         }
         return out
     }
 
     private func update() async {
-        if store.isRemote, let info = store.subscription(forGroup: groupID) {
+        if mirror.isRemote, let info = mirror.subscription(forGroup: groupID) {
             updating = true
             defer { updating = false }
             do {
-                let r = try await store.updateSubscription(info, force: false)
-                store.updateGroupMetadata(groupID) {
-                    $0.lastChecked = store.now
+                let r = try await mirror.updateSubscription(info, force: false)
+                repository.updateGroupMetadata(groupID) {
+                    $0.lastChecked = repository.now
                     $0.lastError = r.outcome == .failed ? SubscriptionText.outcome(r) : nil
                 }
             } catch { self.error = String(describing: error) }
@@ -305,12 +311,12 @@ struct BlocklistInspector: View {
         defer { updating = false }
         do {
             let url = try BlocklistParser.validateSubscriptionURL(text)
-            let data = try await model.fetcher.fetch(url: url)
-            _ = try store.importBlocklist(data, name: store.groupName(groupID), into: groupID, subscriptionURL: text)
-            model.simulation.refresh()
+            let data = try await lists.fetch(url: url)
+            _ = try repository.importBlocklist(data, name: repository.groupName(groupID), into: groupID, subscriptionURL: text)
+            simulation.refresh()
         } catch {
-            store.updateGroupMetadata(groupID) {
-                $0.lastChecked = store.now
+            repository.updateGroupMetadata(groupID) {
+                $0.lastChecked = repository.now
                 $0.lastError = String(describing: error)
             }
         }
@@ -318,15 +324,18 @@ struct BlocklistInspector: View {
 }
 
 struct ProfileInspector: View {
-    @Bindable var model: AppModel
+    @Environment(ProfileController.self) private var profiles
+    @Environment(QuickControls.self) private var controls
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     let profileID: String
     @Binding var error: String?
     @State private var name = ""
     @State private var newSSID = ""
     @State private var newVPN = ""
     @State private var confirmDelete = false
-    private var store: RuleStore { model.store }
-    private var profile: Profile? { store.profiles.first { $0.id == profileID } }
+    private var profile: Profile? { repository.profiles.first { $0.id == profileID } }
 
     var body: some View {
         if let profile {
@@ -336,9 +345,11 @@ struct ProfileInspector: View {
                     Text("Rules that apply only while this profile is active.").foregroundStyle(.secondary)
                 }
                 Section("Profile") {
-                    TextField("Profile name", text: $name).onSubmit { run { try model.profiles.rename(profileID, to: name) } }
-                    Toggle("Active", isOn: Binding(get: { store.activeProfileID == profileID }, set: { on in model.activateProfile(on ? profileID : nil) }))
-                    Picker("When activated", selection: Binding(get: { profile.mode }, set: { m in run { try model.profiles.setMode(m, for: profileID) } })) {
+                    TextField("Profile name", text: $name).onSubmit { run { try profiles.rename(profileID, to: name) } }
+                    Toggle(
+                        "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
+                    )
+                    Picker("When activated", selection: Binding(get: { profile.mode }, set: { m in run { try profiles.setMode(m, for: profileID) } })) {
                         ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text("Switch to \($0.title)").tag($0) }
                     }
                 }
@@ -355,7 +366,7 @@ struct ProfileInspector: View {
                             ).lineLimit(2)
                             Spacer()
                             Button {
-                                run { try model.profiles.removeNetwork(at: i, from: profileID) }
+                                run { try profiles.removeNetwork(at: i, from: profileID) }
                             } label: {
                                 Image(systemName: "minus.circle")
                             }.buttonStyle(.borderless).accessibilityLabel("Remove network")
@@ -365,7 +376,7 @@ struct ProfileInspector: View {
                         TextField("Wi-Fi name", text: $newSSID)
                         Button("Add Wi-Fi") {
                             run {
-                                try model.profiles.addNetwork(NetworkMatch(wifiSSID: newSSID.trimmingCharacters(in: .whitespaces)), to: profileID)
+                                try profiles.addNetwork(NetworkMatch(wifiSSID: newSSID.trimmingCharacters(in: .whitespaces)), to: profileID)
                                 newSSID = ""
                             }
                         }.disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -374,7 +385,7 @@ struct ProfileInspector: View {
                         TextField("VPN server", text: $newVPN)
                         Button("Add VPN") {
                             run {
-                                try model.profiles.addNetwork(NetworkMatch(vpnRemoteHostname: newVPN.trimmingCharacters(in: .whitespaces)), to: profileID)
+                                try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: newVPN.trimmingCharacters(in: .whitespaces)), to: profileID)
                                 newVPN = ""
                             }
                         }.disabled(newVPN.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -382,21 +393,21 @@ struct ProfileInspector: View {
                     Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Section { Button("Delete Profile…", role: .destructive) { confirmDelete = true }.disabled(store.editingLocked) }
+                Section { Button("Delete Profile…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked) }
             }
             .formStyle(.grouped)
-            .onAppear { name = profile.name }.onChange(of: profileID) { name = store.profiles.first { $0.id == profileID }?.name ?? "" }
+            .onAppear { name = profile.name }.onChange(of: profileID) { name = repository.profiles.first { $0.id == profileID }?.name ?? "" }
             .confirmationDialog("Delete \(profile.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Profile and Its Rules", role: .destructive) {
                     run {
-                        try store.deleteProfile(profileID, deleteRules: true)
-                        model.simulation.refresh()
+                        try repository.deleteProfile(profileID, deleteRules: true)
+                        simulation.refresh()
                     }
                 }
                 Button("Delete Profile, Keep Rules Disabled") {
                     run {
-                        try store.deleteProfile(profileID, deleteRules: false)
-                        model.simulation.refresh()
+                        try repository.deleteProfile(profileID, deleteRules: false)
+                        simulation.refresh()
                     }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -419,7 +430,7 @@ private struct SheetTile: View {
 }
 
 struct NewGroupSheet: View {
-    @Bindable var model: AppModel
+    @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var details = ""
@@ -449,8 +460,8 @@ struct NewGroupSheet: View {
     }
     private func create() {
         do {
-            let group = try model.store.addGroup(name: name, details: details)
-            if !active { try? model.store.setGroupEnabled(false, groupID: group.id) }
+            let group = try repository.addGroup(name: name, details: details)
+            if !active { try? repository.setGroupEnabled(false, groupID: group.id) }
             onCreated(group)
             dismiss()
         } catch { self.error = String(describing: error) }
@@ -458,7 +469,9 @@ struct NewGroupSheet: View {
 }
 
 struct NewBlocklistSheet: View {
-    @Bindable var model: AppModel
+    @Environment(ListDownloader.self) private var lists
+    @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var url: String
@@ -466,8 +479,7 @@ struct NewBlocklistSheet: View {
     @State private var busy = false
     var onCreated: (RuleGroup) -> Void
     /// `name` and `url` prefill the form, for a suggested public list.
-    init(model: AppModel, name: String = "", url: String = "", onCreated: @escaping (RuleGroup) -> Void) {
-        self.model = model
+    init(name: String = "", url: String = "", onCreated: @escaping (RuleGroup) -> Void) {
         self.onCreated = onCreated
         _name = State(initialValue: name)
         _url = State(initialValue: url)
@@ -505,10 +517,10 @@ struct NewBlocklistSheet: View {
     private func add() async {
         busy = true
         defer { busy = false }
-        if model.store.isRemote {
+        if mirror.isRemote {
             do {
-                _ = try await model.store.addSubscription(url: url, name: name, kind: .blocklist)
-                if let g = model.store.blocklists.first(where: { model.store.groupName($0.id) == name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+                _ = try await mirror.addSubscription(url: url, name: name, kind: .blocklist)
+                if let g = repository.blocklists.first(where: { repository.groupName($0.id) == name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
                     onCreated(g)
                 }
                 dismiss()
@@ -517,16 +529,16 @@ struct NewBlocklistSheet: View {
         }
         do {
             let valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces))
-            let group = try model.store.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
+            let group = try repository.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
             do {
                 // Without a downloader the list stays empty, to be filled from a file; no download is tried.
-                if model.canDownloadListsLocally {
-                    let data = try await model.fetcher.fetch(url: valid)
-                    _ = try model.store.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
+                if lists.canDownloadLocally {
+                    let data = try await lists.fetch(url: valid)
+                    _ = try repository.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
                 }
             } catch {
-                model.store.updateGroupMetadata(group.id) {
-                    $0.lastChecked = model.store.now
+                repository.updateGroupMetadata(group.id) {
+                    $0.lastChecked = repository.now
                     $0.lastError = String(describing: error)
                 }
             }
@@ -537,7 +549,9 @@ struct NewBlocklistSheet: View {
 }
 
 struct NewProfileSheet: View {
-    @Bindable var model: AppModel
+    @Environment(Navigator.self) private var navigator
+    @Environment(ProfileController.self) private var profiles
+    @Environment(QuickControls.self) private var controls
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var mode: OperationMode = .interactive
@@ -560,8 +574,7 @@ struct NewProfileSheet: View {
                         Text("No networks assigned. Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.")
                             .multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout)
                         Button("Open Settings") {
-                            model.settingsPane = .profiles
-                            model.settingsOpener?()
+                            navigator.showSettings(.profiles)
                         }
                     }.padding(12).frame(maxWidth: .infinity, minHeight: 96)
                 } else {
@@ -606,8 +619,8 @@ struct NewProfileSheet: View {
     }
     private func create() {
         do {
-            let profile = try model.profiles.create(name: name, mode: mode, networks: networks.map { NetworkMatch(wifiSSID: $0) })
-            if active { model.activateProfile(profile.id) }
+            let profile = try profiles.create(name: name, mode: mode, networks: networks.map { NetworkMatch(wifiSSID: $0) })
+            if active { controls.activateProfile(profile.id) }
             onCreated(profile)
             dismiss()
         } catch { self.error = String(describing: error) }

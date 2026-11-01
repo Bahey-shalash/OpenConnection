@@ -3,12 +3,16 @@ import SwiftUI
 /// Control Center widgets: small and large tiles in two columns, paged, with an edit mode (entered from the footer).
 /// Tiles follow the vendor panel: a symbol tile on the left, title and value right-aligned (spec section 3.1, item 7).
 struct DashboardView: View {
-    @Bindable var model: AppModel
+    @Environment(Navigator.self) private var navigator
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(DNSDashboardModel.self) private var dns
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
     @Binding var editing: Bool
     @State private var page = 0
-    private var widgets: [DashboardWidget] { model.store.settings.controlCenter.widgets }
-    private var bits: Bool { model.store.settings.controlCenter.rateUnit == .bits }
-    private func set(_ new: [DashboardWidget]) { model.store.settings.controlCenter.widgets = new }
+    private var widgets: [DashboardWidget] { settingsStore.settings.controlCenter.widgets }
+    private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
+    private func set(_ new: [DashboardWidget]) { settingsStore.settings.controlCenter.widgets = new }
 
     var body: some View {
         let pages = DashboardLayout.pages(widgets)
@@ -127,15 +131,13 @@ struct DashboardView: View {
         .help(Text(verbatim: w.kind.details))
         .accessibilityElement(children: .contain)
         .contextMenu {
-            Button("Show in Network Monitor") { model.windowOpener?("monitor") }
+            Button("Show in Network Monitor") { navigator.open(.monitor) }
             Button("Show Rules") {
-                model.navigation = NavigationRequest(target: .rules(w.kind == .blocked ? .all : .denied))
-                model.windowOpener?("main")
+                navigator.open(.rules(w.kind == .blocked ? .all : .denied))
             }
             if w.kind == .dnsEncryption || w.kind == .dnsLookups {
                 Button("DNS Encryption Settings…") {
-                    model.settingsPane = .dns
-                    model.settingsOpener?()
+                    navigator.showSettings(.dns)
                 }
             }
         }
@@ -171,7 +173,7 @@ struct DashboardView: View {
     }
 
     @ViewBuilder private func content(_ w: DashboardWidget) -> some View {
-        let d = model.monitor.daily
+        let d = monitor.feed.daily
         switch w.kind {
         case .trafficVolume:
             value(ByteFormat.string(d.sent + d.received, bits: bits))
@@ -184,14 +186,14 @@ struct DashboardView: View {
         case .sent: arrow(true, d.sent)
         case .received: arrow(false, d.received)
         case .trafficRate:
-            let last = model.monitor.recent.last
+            let last = monitor.feed.recent.last
             arrow(true, last?.sent ?? 0, suffix: "/s")
             arrow(false, last?.received ?? 0, suffix: "/s")
         case .denied: value("\(d.denied) ×", d.denied > 0 ? Theme.deny : .primary)
         case .blocked: value("\(d.blocked) ×")
-        case .dnsLookups: DNSLookupsWidgetContent(dns: model.dns, large: w.size == .large)
+        case .dnsLookups: DNSLookupsWidgetContent(dns: dns, large: w.size == .large)
         case .dnsEncryption:
-            let on = model.store.settings.dns.isEncrypting(activeProfileID: model.store.activeProfileID)
+            let on = settingsStore.settings.dns.isEncrypting(activeProfileID: repository.activeProfileID)
             Text(on ? tr("On") : tr("Off")).font(.callout.weight(.bold)).foregroundStyle(on ? Theme.allow : .secondary)
         }
     }

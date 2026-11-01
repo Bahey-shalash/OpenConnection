@@ -113,10 +113,11 @@ public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendabl
 }
 
 /// Keeps registrations in step with the saved shortcuts and reports problems per action.
-@MainActor public final class HotKeyCoordinator {
-    public private(set) var errors: [HotKeyAction: HotKeyValidation] = [:]
-    private let registrar: any HotKeyRegistering
-    public var perform: ((HotKeyAction) -> Void)? { didSet { registrar.onTrigger = perform } }
+@MainActor @Observable public final class HotKeyCoordinator {
+    /// Not tracked: the shortcut rows read it when the stored shortcut changes.
+    @ObservationIgnored public private(set) var errors: [HotKeyAction: HotKeyValidation] = [:]
+    @ObservationIgnored private let registrar: any HotKeyRegistering
+    @ObservationIgnored public var perform: ((HotKeyAction) -> Void)? { didSet { registrar.onTrigger = perform } }
     public init(registrar: any HotKeyRegistering) { self.registrar = registrar }
 
     public func apply(_ settings: AppSettings.HotKeys) {

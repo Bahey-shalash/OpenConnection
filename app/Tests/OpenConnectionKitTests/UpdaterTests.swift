@@ -61,32 +61,32 @@ private final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
         XCTAssertNil(UpdateEndpoint(feedURL: "https://example.org/a.json", publicKeyBase64: key).problem)
     }
     func testUnconfiguredCheckSaysSoAndNeverCallsTheUpdater() async {
-        let model = AppModel()
-        await model.checkForUpdates()
-        XCTAssertEqual(model.updateStatus, model.updates.configurationProblem)
+        let model = AppGraph.testing()
+        await model.updates.check(force: true)
+        XCTAssertEqual(model.updates.statusText, model.updates.configurationProblem)
         XCTAssertNotNil(model.store.settings.update.lastChecked)
-        let direct = AppModel(updater: FakeUpdater())
+        let direct = AppGraph.testing(updater: FakeUpdater())
         XCTAssertTrue(direct.updates.isConfigured)
     }
     func testCheckPushesTheUsersChoicesAndShowsTheOffer() async {
         let fake = FakeUpdater()
         fake.outcomes = [.success(.available(offer))]
-        let model = AppModel(updater: fake)
+        let model = AppGraph.testing(updater: fake)
         model.store.settings.update.channel = .beta
         model.store.settings.update.interval = UpdateInterval.weekly.rawValue
         model.store.settings.update.automaticChecks = false
-        await model.checkForUpdates()
+        await model.updates.check(force: true)
         XCTAssertEqual(fake.checks, [true], "Check Now forces the check")
         XCTAssertEqual(fake.applied.last?.0, .beta)
         XCTAssertEqual(fake.applied.last?.1, false)
         XCTAssertEqual(fake.applied.last?.2, 604_800)
         XCTAssertEqual(model.updates.offer, offer)
-        XCTAssertEqual(model.updateStatus, "Version 2.0 is available (beta).")
-        XCTAssertEqual(model.store.settings.update.lastResult, model.updateStatus)
+        XCTAssertEqual(model.updates.statusText, "Version 2.0 is available (beta).")
+        XCTAssertEqual(model.store.settings.update.lastResult, model.updates.statusText)
     }
     func testAutomaticCheckObeysTheSwitchAndIsNotForced() async {
         let fake = FakeUpdater()
-        let model = AppModel(updater: fake)
+        let model = AppGraph.testing(updater: fake)
         model.store.settings.update.automaticChecks = false
         await model.updates.checkIfDue()
         XCTAssertTrue(fake.checks.isEmpty)
@@ -97,22 +97,22 @@ private final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
     func testSkipInstallAndFailure() async {
         let fake = FakeUpdater()
         fake.outcomes = [.success(.available(offer)), .failure(UpdateModelTestError.network)]
-        let model = AppModel(updater: fake)
-        await model.checkForUpdates()
+        let model = AppGraph.testing(updater: fake)
+        await model.updates.check(force: true)
         model.updates.skipOffered()
         XCTAssertEqual(model.updates.skipped, ["2.0"])
         XCTAssertNil(model.updates.offer)
         model.updates.clearSkipped()
         XCTAssertTrue(model.updates.skipped.isEmpty)
-        await model.checkForUpdates()
-        XCTAssertTrue(model.updateStatus?.contains("The update failed") == true)
+        await model.updates.check(force: true)
+        XCTAssertTrue(model.updates.statusText?.contains("The update failed") == true)
         fake.outcomes = [.success(.available(offer))]
-        await model.checkForUpdates()
+        await model.updates.check(force: true)
         await model.updates.installOffered()
         XCTAssertEqual(model.updates.state, .installed("installed"))
         fake.outcomes = [.success(.available(offer))]
         fake.installResult = .failure(UpdateModelTestError.network)
-        await model.checkForUpdates()
+        await model.updates.check(force: true)
         await model.updates.installOffered()
         if case .failed = model.updates.state {} else { XCTFail("expected a failure") }
         model.updates.rollback()

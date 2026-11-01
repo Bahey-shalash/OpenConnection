@@ -4,6 +4,9 @@ import Observation
 import PolicyCore
 import PolicyWire
 
+/// What the monitor's middle column shows. The map and the log replace each other; with neither, the list and the chart fill the window.
+public enum MonitorCentre: Sendable { case map, log, none }
+
 /// What the Monitor window filters and shows: the preferences as settings, the filters, and every list made from the feed's connections.
 @MainActor @Observable public final class MonitorScreenModel {
     public let feed: MonitorFeed
@@ -17,6 +20,11 @@ import PolicyWire
     public let here = MyLocationProvider()
     public var search = ""
     public var pendingHide: MonitorRow?
+    /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
+    @ObservationIgnored public var loadDemoHistory: () async -> Void = {}
+
+    /// The map and the log are offered once per run in the map-first layout; after that the toolbar decides.
+    @ObservationIgnored private var firstOpenDone = false
 
     public init(clock: any WallClock = SystemClock()) {
         feed = MonitorFeed(clock: clock)
@@ -25,43 +33,69 @@ import PolicyWire
     }
 
     // MARK: preferences
-    public var readPreferences: () -> AppSettings.Monitor {
-        get { feed.readPreferences }
-        set { feed.readPreferences = newValue }
-    }
     private func edit(_ change: (inout AppSettings.Monitor) -> Void) {
-        var p = readPreferences()
+        var p = feed.readPreferences()
         change(&p)
         writePreferences(p)
     }
     public var hierarchy: MonitorHierarchy {
-        get { readPreferences().hierarchy }
+        get { feed.readPreferences().hierarchy }
         set { edit { $0.hierarchy = newValue } }
     }
     public var range: MonitorRange {
-        get { readPreferences().range }
+        get { feed.readPreferences().range }
         set { edit { $0.range = newValue } }
     }
     public var userScope: MonitorUserScope {
-        get { readPreferences().userScope }
+        get { feed.readPreferences().userScope }
         set { edit { $0.userScope = newValue } }
     }
     public var sort: MonitorSort {
-        get { readPreferences().sort }
+        get { feed.readPreferences().sort }
         set { edit { $0.sort = newValue } }
     }
     public var showLog: Bool {
-        get { readPreferences().showLog }
+        get { feed.readPreferences().showLog }
         set { edit { $0.showLog = newValue } }
     }
     public var includeLocalNetwork: Bool {
-        get { readPreferences().includeLocalNetwork }
+        get { feed.readPreferences().includeLocalNetwork }
         set { edit { $0.includeLocalNetwork = newValue } }
     }
     public var myLocation: AppSettings.ManualLocation? {
-        get { readPreferences().myLocation }
+        get { feed.readPreferences().myLocation }
         set { edit { $0.myLocation = newValue } }
     }
+
+    // MARK: the window
+    public var centre: MonitorCentre { geo.visible ? .map : showLog ? .log : .none }
+    /// The map on the first open of a run, and on every open when the launch environment asks for it (OPENCONNECTION_SHOW_MAP=1).
+    public func prepareForOpen(environment: [String: String]) {
+        if !firstOpenDone {
+            firstOpenDone = true
+            showLog = false
+            geo.visible = true
+        }
+        if environment["OPENCONNECTION_SHOW_MAP"] == "1" {
+            showLog = false
+            geo.visible = true
+        }
+    }
+    /// The log takes the map's place when turned on.
+    public func setLogShown(_ on: Bool) {
+        showLog = on
+        if on { geo.visible = false }
+    }
+    /// The map takes the log's place when turned on, and loads.
+    public func setMapShown(_ on: Bool) {
+        geo.visible = on
+        if on {
+            showLog = false
+            Task { await refresh() }
+        }
+    }
+    /// A filter button: on, or back to all when already on.
+    public func toggleFilter(_ value: MonitorFilter) { filter = filter == value ? .all : value }
 
     // MARK: lists
     /// The filters that can work for the connections shown: Incoming and Outgoing need a direction, which only the local history
@@ -73,7 +107,7 @@ import PolicyWire
     public var records: [MonitorConnection] {
         let all = MonitorAggregator.visible(
             feed.connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
-            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock.now())
+            additionalLocalRanges: feed.readPreferences().additionalLocalRanges, now: feed.clock.now())
         let places = geo.selectedLocations
         let placed = places.isEmpty ? all : all.filter { $0.location.map(places.contains) ?? false }
         return onlyPrivateRelay ? placed.filter(\.throughPrivateRelay) : placed
@@ -82,12 +116,12 @@ import PolicyWire
     public var privateRelayCount: Int {
         MonitorAggregator.visible(
             feed.connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
-            additionalLocalRanges: readPreferences().additionalLocalRanges, now: clock.now()
+            additionalLocalRanges: feed.readPreferences().additionalLocalRanges, now: feed.clock.now()
         ).filter(\.throughPrivateRelay).count
     }
     public var rows: [MonitorRow] {
         let rs = records
-        let now = clock.now()
+        let now = feed.clock.now()
         let start = range.seconds.map { now.addingTimeInterval(-$0) } ?? rs.map(\.firstSeen).min() ?? now.addingTimeInterval(-3600)
         return MonitorAggregator.sorted(MonitorAggregator.rows(rs, hierarchy: hierarchy, window: ActivityWindow(start: start, end: now)), by: sort)
     }
@@ -126,23 +160,4 @@ import PolicyWire
         await feed.hide(flowIDs: row.flowIDs)
         pendingHide = nil
     }
-
-    // MARK: forwarding for views
-    public var clock: any WallClock {
-        get { feed.clock }
-        set { feed.clock = newValue }
-    }
-    public var connections: [MonitorConnection] { feed.connections }
-    public var chart: [ChartPoint] { feed.chart }
-    public var recent: [ChartPoint] { feed.recent }
-    public var daily: DailySummary { feed.daily }
-    public var hiddenConnections: UInt64 { feed.hiddenConnections }
-    public var hiddenTraffic: TrafficCounter { feed.hiddenTraffic }
-    public var hasData: Bool { feed.hasData }
-    public var hasSource: Bool { feed.hasSource }
-    public var statisticsProblem: String? { feed.statisticsProblem }
-    public var status: String { feed.status }
-    public var busy: Bool { feed.busy }
-    public func watch() { feed.watch() }
-    public func unwatch() { feed.unwatch() }
 }

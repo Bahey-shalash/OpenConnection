@@ -166,7 +166,7 @@ public final class RoutingPromptSource: PromptSource {
 
 public enum SampleData {
     /// Synthetic rules for first-run exploration. Hostnames use reserved example domains.
-    @MainActor public static func load(into store: RuleStore) throws {
+    @MainActor public static func load(into store: RuleRepository) throws {
         var rules: [Rule] = []
         func rule(
             _ action: Action, process: IdentityPattern? = nil, dest: Destination? = nil, ports: [PortRange]? = nil, dir: Direction? = .outgoing,

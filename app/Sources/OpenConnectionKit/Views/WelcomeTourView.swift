@@ -29,14 +29,15 @@ struct TourModeChoice: Equatable {
     private(set) var picked: OperationMode?
     mutating func pick(_ mode: OperationMode) { picked = mode }
     func selected(current: OperationMode) -> OperationMode { picked ?? current }
-    @MainActor func apply(to model: AppModel) { if let picked { model.operationMode = picked } }
+    @MainActor func apply(to controls: QuickControls) { if let picked { controls.operationMode = picked } }
 }
 
 /// First-run tour. Our own words and drawings: what alerts are, how to choose a mode, where lists and groups come from, and
 /// where the Control Center and the Network Monitor are (spec section 10: Welcome, Intro, Mode, Blocklists and rule groups,
 /// Control Center, Network Monitor, Finish).
 struct WelcomeTourView: View {
-    @Bindable var model: AppModel
+    @Environment(QuickControls.self) private var controls
+    @Environment(SettingsStore.self) private var settingsStore
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
     @State private var modeChoice = TourModeChoice()
@@ -93,8 +94,8 @@ struct WelcomeTourView: View {
 
     private func go(_ delta: Int) { withAnimation(.easeInOut(duration: 0.2)) { page = min(max(page + delta, 0), pageCount - 1) } }
     private func finish() {
-        modeChoice.apply(to: model)
-        model.store.settings.general.welcomeShown = true
+        modeChoice.apply(to: controls)
+        settingsStore.settings.general.welcomeShown = true
         dismiss()
     }
 
@@ -125,7 +126,7 @@ struct WelcomeTourView: View {
     }
 
     private var modePage: some View {
-        let selected = modeChoice.selected(current: model.operationMode)
+        let selected = modeChoice.selected(current: controls.operationMode)
         return VStack(spacing: 16) {
             Image(systemName: "switch.2").font(.system(size: 44)).foregroundStyle(.tint).accessibilityHidden(true)
             Text("Choose how to begin").font(.title.bold())

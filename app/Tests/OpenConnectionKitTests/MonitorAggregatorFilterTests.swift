@@ -33,14 +33,14 @@ import PolicyWire
         let model = MonitorScreenModel()
         let traffic = FakeTraffic()
         traffic.rows = [try FakeTraffic.row("a", process: "/bin/a", host: nil, domain: nil, lastSeen: Int64(now.timeIntervalSince1970))]
-        model.trafficSource = traffic
-        model.clock = ManualClock(now: now)
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .all
-        model.readPreferences = { prefs }
+        model.feed.readPreferences = { prefs }
         await model.refresh()
         XCTAssertEqual(model.availableFilters, [.all, .allowed, .denied], "service rows carry no direction")
-        model.source = nil
+        model.feed.source = nil
         let local = MonitorScreenModel()
         XCTAssertEqual(local.availableFilters.count, 3)
     }

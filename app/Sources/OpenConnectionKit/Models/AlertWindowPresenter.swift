@@ -6,7 +6,7 @@ import Observation
 /// in a view, so it works with the menu bar item hidden and the main window closed (BUG-ACT-01, BUG-MDL-11). The host hands
 /// it the window actions at launch.
 @MainActor public final class AlertWindowPresenter {
-    public static let windowID = "alert"
+    public static let windowID = AppWindow.alert.id
     private let kind: @MainActor () -> AlertKind?
     private var open: ((String) -> Void)?
     private var dismiss: ((String) -> Void)?

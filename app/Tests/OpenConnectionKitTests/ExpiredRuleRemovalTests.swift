@@ -26,7 +26,7 @@ import PolicyCore
         XCTAssertEqual(try store.removeExpiredRules(), 1)
         XCTAssertEqual(store.rules.map(\.id), ["later", "forever"])
         XCTAssertEqual(store.expiredTemporary.map(\.id), ["soon"])
-        XCTAssertNil(store.ruleMetadata["soon"], "the metadata goes with the rule")
+        XCTAssertNil(store.repository.ruleMetadata["soon"], "the metadata goes with the rule")
     }
 
     /// Pins invariants.md F28: the last 200 expired rules are kept and none of them is saved to disk.
@@ -67,6 +67,6 @@ import PolicyCore
         try store.add(timed("old", deadline: clock.now().addingTimeInterval(5)))
         clock.advance(by: 3_600)
         XCTAssertEqual(store.rules.map(\.id), ["old"])
-        XCTAssertEqual(AppModel(notifier: RecordingNotifier()).backgroundTasksRunning, false, "the ticker starts only with start()")
+        XCTAssertEqual(AppGraph.testing(notifier: RecordingNotifier()).lifecycle.backgroundTasksRunning, false, "the ticker starts only with start()")
     }
 }

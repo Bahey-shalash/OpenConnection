@@ -33,8 +33,8 @@ import XCTest
     }
 
     func testEachNotificationKindFollowsItsSetting() {
-        let model = AppModel(notifier: RecordingNotifier())
-        let enabled = model.alerts.notificationsEnabled
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        let enabled = model.alerts.context.notificationsEnabled
         XCTAssertTrue(enabled(.connectionAlert), "connection alerts have no switch")
         model.store.settings.notifications.alertTimeout = false
         XCTAssertFalse(enabled(.alertTimeout))
@@ -50,46 +50,46 @@ import XCTest
     }
 
     func testAlertsReadTheStoreForTheirRulesAndDefaults() throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         model.store.settings.alert.timeoutSeconds = 77
-        XCTAssertEqual(model.alerts.settings().timeoutSeconds, 77)
+        XCTAssertEqual(model.alerts.context.settings().timeoutSeconds, 77)
         model.store.settings.advanced.markNewRulesUnapproved = true
-        XCTAssertTrue(model.alerts.markNewRulesUnapproved())
-        XCTAssertEqual(model.alerts.sessionUserID(), getuid(), "with no service the signed-in user is this process's")
+        XCTAssertTrue(model.alerts.context.markNewRulesUnapproved())
+        XCTAssertEqual(model.alerts.context.sessionUserID(), getuid(), "with no service the signed-in user is this process's")
         try model.store.addProfile(Profile(id: "p", name: "Work"))
         model.store.activeProfileID = "p"
-        XCTAssertEqual(model.alerts.activeProfileID(), "p")
-        _ = try XCTUnwrap(model.alerts.authoring).add(domainRule(.allow, "a.example.com", id: "from-alert"), approved: false)
+        XCTAssertEqual(model.alerts.context.activeProfileID(), "p")
+        _ = try XCTUnwrap(model.alerts.context.authoring).add(domainRule(.allow, "a.example.com", id: "from-alert"), approved: false)
         XCTAssertNotNil(model.store.rule("from-alert"))
         XCTAssertFalse(model.store.metadata(for: "from-alert").approved)
     }
 
     func testAPollRefreshesAlertsTheMonitorAndTheConfiguration() async throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         let backend = FakeBackend()
         await backend.setPush(false)
         await model.store.attach(backend)
         let traffic = FakeTraffic()
-        model.monitor.trafficSource = traffic
-        model.monitor.watch()
+        model.monitor.feed.trafficSource = traffic
+        model.monitor.feed.watch()
         await model.router.simulated.enqueue(sampleRequest())
         await backend.setRule(domainRule(.allow, "other.example.com", id: "elsewhere"))
         await model.service.onPoll?()
-        XCTAssertEqual(model.alerts.pending.count, 1, "the poll fetched the prompts")
+        XCTAssertEqual(model.alerts.queue.pending.count, 1, "the poll fetched the prompts")
         XCTAssertEqual(traffic.connectionCalls, 1, "the poll refreshed the monitor")
         XCTAssertNotNil(model.store.rule("elsewhere"), "the poll saw the service's new revision")
     }
 
     func testAPushedPromptHintRefreshesTheAlerts() async {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         await model.router.simulated.enqueue(sampleRequest())
         model.store.onPromptsChanged?()
-        await until("the hint fetched the prompts") { !model.alerts.pending.isEmpty }
+        await until("the hint fetched the prompts") { !model.alerts.queue.pending.isEmpty }
     }
 
     func testAnActiveProfileChangeReachesActivationAndTheSimulation() async throws {
         let activator = RecordingActivator()
-        let model = AppModel(activator: activator, notifier: RecordingNotifier())
+        let model = AppGraph.testing(activator: activator, notifier: RecordingNotifier())
         let before = model.simulation.notice
         try model.store.addProfile(Profile(id: "p", name: "Work"))
         model.store.activeProfileID = "p"
@@ -99,26 +99,26 @@ import XCTest
     }
 
     func testAnAnsweredAlertIsRecordedAndARemoteStorePolls() async throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         let backend = FakeBackend()
         await backend.setPush(false)
         await model.store.attach(backend)
         await model.router.simulated.enqueue(sampleRequest())
         await model.alerts.refresh()
         await backend.setRule(domainRule(.allow, "other.example.com", id: "elsewhere"))
-        model.alerts.choice.lifetime = .once
+        model.alerts.queue.choice.lifetime = .once
         await model.alerts.submit(.deny)
-        XCTAssertTrue(model.alerts.pending.isEmpty)
+        XCTAssertTrue(model.alerts.queue.pending.isEmpty)
         XCTAssertTrue(model.simulation.notice.hasPrefix("Evaluated"), "the answer was recorded in the simulation")
         await until("the answer started a poll") { model.store.rule("elsewhere") != nil }
     }
 
     func testFetchedConnectionsReachTheDestinationLogOnlyWhileRecording() async throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         let traffic = FakeTraffic()
         let seen = Int64(model.store.now.timeIntervalSince1970)
         traffic.rows = [try FakeTraffic.row("c1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", lastSeen: seen)]
-        model.monitor.trafficSource = traffic
+        model.monitor.feed.trafficSource = traffic
         model.store.settings.monitor.recordDestinations = false
         await model.monitor.refresh()
         XCTAssertTrue(model.destinations.records.isEmpty)
@@ -128,12 +128,12 @@ import XCTest
     }
 
     func testVerdictsUseTheSimulatedSessionWithNoService() {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         XCTAssertEqual(model.verdicts.loginSessionID(), "sim-session")
     }
 
     func testMonitorPreferencesAreTheSettingsAndDrivePartsThatFollowThem() throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         model.monitor.range = .day
         XCTAssertEqual(model.store.settings.monitor.range, .day)
         model.store.settings.monitor.sort = .name
@@ -146,21 +146,21 @@ import XCTest
         entry.groupID = list.id
         try model.store.add(entry)
         try model.store.add(domainRule(.deny, "b.example.com", id: "plain"))
-        XCTAssertEqual(model.monitor.blocklistRuleIDs(), ["entry"])
+        XCTAssertEqual(model.monitor.feed.blocklistRuleIDs(), ["entry"])
         let used = Date(timeIntervalSince1970: 1_800_000_000)
-        model.monitor.onRuleUse?(["plain": used])
+        model.monitor.feed.onRuleUse?(["plain": used])
         XCTAssertEqual(model.store.metadata(for: "plain").useCount, 1)
         XCTAssertEqual(model.store.metadata(for: "plain").lastUsedAt, used)
     }
 
     func testAClientReachesEveryConsumerAndLosingItClearsThem() async throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         let configuration = try AgentServiceConfiguration(
             serviceName: "local.openconnection.test.no-such-service", peerPin: .developer(team: "ABCDE12345", bundleIdentifier: "test.no-such-service"),
             privileged: false)
         let client = try AgentClient(configuration: configuration)
         model.service.onClient?(client)
-        XCTAssertNotNil(model.monitor.trafficSource)
+        XCTAssertNotNil(model.monitor.feed.trafficSource)
         XCTAssertNotNil(model.monitor.geo.source)
         XCTAssertNotNil(model.dns.source)
         await until("the failed attach reported and the simulation refreshed") {
@@ -168,7 +168,7 @@ import XCTest
         }
         XCTAssertFalse(model.store.isRemote, "a service that cannot be read leaves the local configuration in place")
         model.service.onClient?(nil)
-        XCTAssertNil(model.monitor.trafficSource)
+        XCTAssertNil(model.monitor.feed.trafficSource)
         XCTAssertNil(model.monitor.geo.source)
         XCTAssertNil(model.dns.source)
         client.disconnect()
@@ -180,7 +180,7 @@ import XCTest
         let files = InMemoryFileSystem()
         let log = URL(fileURLWithPath: "/oc-test/destinations.csv")
         let updater = CountingUpdater()
-        let model = AppModel(updater: updater, notifier: RecordingNotifier(), destinationLogURL: log, clock: clock, fileSystem: files)
+        let model = AppGraph.testing(updater: updater, notifier: RecordingNotifier(), destinationLogURL: log, clock: clock, fileSystem: files)
         model.store.settings.update.automaticChecks = true
         model.store.settings.alert.timeoutEnabled = true
         model.store.settings.alert.timeoutSeconds = 100
@@ -191,16 +191,16 @@ import XCTest
         let traffic = FakeTraffic()
         let seen = Int64(clock.now().timeIntervalSince1970)
         traffic.rows = [try FakeTraffic.row("c1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", lastSeen: seen)]
-        model.monitor.trafficSource = traffic
+        model.monitor.feed.trafficSource = traffic
         await model.monitor.refresh()
-        model.start()
+        model.lifecycle.start()
         func runTick() async {
             await clock.waitForSleepers()
             clock.advance(by: 1)
             await clock.waitForSleepers()
         }
         for _ in 1...4 { await runTick() }
-        XCTAssertEqual(model.alerts.remainingSeconds, 96, "the alert counts down every second")
+        XCTAssertEqual(model.alerts.countdown.remainingSeconds, 96, "the alert counts down every second")
         XCTAssertEqual(updater.checks, [], "no update check before five seconds")
         await runTick()
         XCTAssertEqual(updater.checks, [false], "the first check is a scheduled one at five seconds")

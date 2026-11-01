@@ -5,7 +5,7 @@ import PolicyCore
 @testable import OpenConnectionKit
 
 /// What the app model wires from the settings and which of its placeholders are still in place.
-@MainActor final class AppModelWiringTests: XCTestCase {
+@MainActor final class AppGraphWiringTests: XCTestCase {
     private struct WorkingTester: DNSLookupTesting {
         func test(domain: String, settings: DNSSettings) async -> DNSTestResult {
             DNSTestResult(domain: domain, ipv4: true, ipv6: true, encrypted: true, message: "ok")
@@ -17,23 +17,23 @@ import PolicyCore
 
     /// BUG-MDL-09: the shipped build has placeholders for the local DNS test and the local list download. The model says so.
     func testThePlaceholdersAreReported() {
-        let placeholders = AppModel(notifier: RecordingNotifier())
-        XCTAssertFalse(placeholders.canRunDNSTest)
-        XCTAssertFalse(placeholders.canDownloadListsLocally)
-        let real = AppModel(dnsTester: WorkingTester(), fetcher: WorkingFetcher(), notifier: RecordingNotifier())
-        XCTAssertTrue(real.canRunDNSTest)
-        XCTAssertTrue(real.canDownloadListsLocally)
+        let placeholders = AppGraph.testing(notifier: RecordingNotifier())
+        XCTAssertFalse(placeholders.dnsTest.canRun)
+        XCTAssertFalse(placeholders.lists.canDownloadLocally)
+        let real = AppGraph.testing(dnsTester: WorkingTester(), fetcher: WorkingFetcher(), notifier: RecordingNotifier())
+        XCTAssertTrue(real.dnsTest.canRun)
+        XCTAssertTrue(real.lists.canDownloadLocally)
     }
 
     /// DIP-ARCH-03: the clock the composition root hands to the model is the one every model reads.
     func testOneClockReachesEveryModel() {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_123))
-        let model = AppModel(notifier: RecordingNotifier(), clock: clock)
+        let model = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
         let expected = clock.now()
         XCTAssertEqual(model.clock.now(), expected)
         XCTAssertEqual(model.store.now, expected)
-        XCTAssertEqual(model.alerts.clock.now(), expected)
-        XCTAssertEqual(model.monitor.clock.now(), expected)
+        XCTAssertEqual(model.alerts.context.clock.now(), expected)
+        XCTAssertEqual(model.monitor.feed.clock.now(), expected)
         XCTAssertEqual(model.monitor.geo.clock.now(), expected)
         XCTAssertEqual(model.dns.clock.now(), expected)
         clock.advance(by: 5)
@@ -42,12 +42,12 @@ import PolicyCore
 
     /// BUG-MDL-10: the Monitor refreshes at the interval of Settings > Monitor, not on every two-second poll.
     func testTheMonitorRefreshesAtTheConfiguredInterval() async throws {
-        let model = AppModel(notifier: RecordingNotifier())
+        let model = AppGraph.testing(notifier: RecordingNotifier())
         let clock = ManualClock()
-        model.monitor.clock = clock
+        model.monitor.feed.clock = clock
         let traffic = FakeTraffic()
-        model.monitor.trafficSource = traffic
-        model.monitor.watch()  // a watched monitor refreshes in full, which is what the call count sees
+        model.monitor.feed.trafficSource = traffic
+        model.monitor.feed.watch()  // a watched monitor refreshes in full, which is what the call count sees
         model.store.settings.monitor.refreshSeconds = 6
         func refreshes() -> Int { traffic.connectionCalls }
         await model.service.onPoll?()

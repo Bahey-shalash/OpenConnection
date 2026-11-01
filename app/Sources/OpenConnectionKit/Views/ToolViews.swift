@@ -35,10 +35,9 @@ struct ToolNote: View {
 /// State of the network filter, DNS proxy, policy service and packet-filter monitor. The state is read from the system when the
 /// screen appears and on Refresh Status, because nothing is remembered across launches (spec section 10).
 struct ActivationView: View {
-    @Bindable var model: AppModel
+    @Environment(ActivationModel.self) private var activation
     @State private var confirming: ActivationComponent?
     @State private var confirmingUninstall = false
-    private var activation: ActivationModel { model.activation }
     private var requiredActive: Int { ActivationComponent.allCases.filter(\.required).filter { activation.state($0).isActive }.count }
     private var requiredTotal: Int { ActivationComponent.allCases.filter(\.required).count }
 
@@ -167,15 +166,15 @@ struct ActivationView: View {
 // MARK: Policy Service
 
 struct ServicePanel: View {
-    @Bindable var model: AppModel
-    private var agent: ServiceConnection { model.service }
+    @Environment(ServiceConnection.self) private var agent
+    @Environment(ConfigurationMirror.self) private var mirror
     var body: some View {
-        @Bindable var agent = model.service
+        @Bindable var agent = agent
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(
-                    title: "Policy Service", subtitle: model.store.isRemote ? String(localized: "Connected") : String(localized: "Not connected"),
-                    symbol: "server.rack", tint: model.store.isRemote ? Theme.allow : .gray)
+                    title: "Policy Service", subtitle: mirror.isRemote ? String(localized: "Connected") : String(localized: "Not connected"),
+                    symbol: "server.rack", tint: mirror.isRemote ? Theme.allow : .gray)
                 ToolCard(title: "Authenticated policy service") {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
                         SettingsRow(label: "Mach service name") { TextField("Installed Mach service name", text: $agent.serviceName).labelsHidden() }
@@ -214,7 +213,7 @@ struct ServicePanel: View {
                     Label {
                         Text(
                             verbatim: tr(
-                                model.store.isRemote
+                                mirror.isRemote
                                     ? """
                                     Connected: rules, groups, profiles and settings are read from and written to the service with revision checks. The \
                                     local configuration is kept aside and returns when you disconnect. Simulation uses the service's rules while \
@@ -227,11 +226,11 @@ struct ServicePanel: View {
                             )
                         ).fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: model.store.isRemote ? "link" : "externaldrive")
+                        Image(systemName: mirror.isRemote ? "link" : "externaldrive")
                     }
                     .font(.callout).foregroundStyle(.secondary)
                 }
-                if let message = model.store.syncMessage { Banner(text: message) }
+                if let message = mirror.syncMessage { Banner(text: message) }
             }.padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }.navigationTitle("Policy Service")
     }
@@ -241,15 +240,15 @@ struct ServicePanel: View {
 // MARK: Simulation
 
 struct SimulationView: View {
-    @Bindable var model: AppModel
+    @Environment(Simulation.self) private var sim
+    @Environment(ConfigurationMirror.self) private var mirror
     @State private var importing = false
-    private var sim: Simulation { model.simulation }
     var body: some View {
-        @Bindable var sim = model.simulation
+        @Bindable var sim = sim
         VStack(alignment: .leading, spacing: 12) {
             CategoryHeader(
                 title: "Simulation",
-                subtitle: model.store.isRemote ? String(localized: "Using the policy service's rules") : String(localized: "Using this app's rules"),
+                subtitle: mirror.isRemote ? String(localized: "Using the policy service's rules") : String(localized: "Using this app's rules"),
                 symbol: "testtube.2", tint: .purple)
             ToolCard(title: "Synthetic connection") {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {

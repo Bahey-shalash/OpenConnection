@@ -1,0 +1,317 @@
+import SwiftUI
+import PolicyCore
+
+/// The monitor's inspector: the selected row, else the places clicked on the map, else the summary of what shows.
+struct MonitorInspector: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    let row: MonitorRow?
+    @Binding var collapsed: Set<String>
+    /// Clears the row selection.
+    let showSummary: () -> Void
+
+    var body: some View {
+        if let row {
+            MonitorRowInspector(row: row, collapsed: $collapsed, showSummary: showSummary)
+        } else if monitor.geo.hasSelection {
+            MonitorPlaceInspector(collapsed: $collapsed)
+        } else {
+            MonitorSummaryInspector(collapsed: $collapsed)
+        }
+    }
+}
+
+/// A titled part of the inspector that the bar over it opens and closes.
+private struct InspectorSection<Content: View>: View {
+    let title: String
+    @Binding var collapsed: Set<String>
+    @ViewBuilder let content: () -> Content
+    init(_ title: String, collapsed: Binding<Set<String>>, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        _collapsed = collapsed
+        self.content = content
+    }
+    var body: some View {
+        let isOpen = Binding(get: { !collapsed.contains(title) }, set: { if $0 { collapsed.remove(title) } else { collapsed.insert(title) } })
+        VStack(alignment: .leading, spacing: 8) {
+            SectionBar(title: title, expanded: isOpen)
+            if isOpen.wrappedValue {
+                VStack(alignment: .leading, spacing: 8) { content() }.padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+/// One process or domain in a "top" list.
+private struct MonitorTopRow: View {
+    @Environment(SettingsStore.self) private var settingsStore
+    let row: MonitorRow
+    var body: some View {
+        let bits = settingsStore.settings.controlCenter.rateUnit == .bits
+        HStack(spacing: 10) {
+            EntityIcon(level: row.level, path: row.subtitle, size: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title).font(.body).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: String(format: tr("%@ down, %@ up"), ByteFormat.string(row.received, bits: bits), ByteFormat.string(row.sent, bits: bits))).font(
+                    .callout
+                ).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+/// Totals, counts and the top processes and domains of what shows.
+private struct MonitorSummaryInspector: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Binding var collapsed: Set<String>
+
+    var body: some View {
+        let t = monitor.totals
+        let facts = MonitorSummaryFacts(records: monitor.records)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                PaneHeader(
+                    symbol: "list.bullet", title: tr("Summary"), subtitle: String(format: tr("%d processes, %d domains"), facts.processes, facts.domains),
+                    padded: false)
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: t.sent)
+                    TrafficCapsule(direction: .received, bytes: t.received)
+                }
+                InspectorSection("Connections", collapsed: $collapsed) {
+                    statLine("xmark.rectangle", "\(t.denied) " + tr("denied"), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
+                    statLine("questionmark.square", "\(facts.unconfirmed) " + tr("unconfirmed"), active: false, action: nil)
+                    statLine("arrow.down.left.circle", "\(facts.incoming) " + tr("incoming"), active: monitor.filter == .incoming) {
+                        monitor.toggleFilter(.incoming)
+                    }
+                    if monitor.feed.hiddenConnections > 0 {
+                        statLine("eye.slash", "\(monitor.feed.hiddenConnections) " + tr("hidden"), active: false, action: nil)
+                    }
+                }
+                if !monitor.geo.markers.isEmpty {
+                    InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
+                }
+                InspectorSection("Statistics", collapsed: $collapsed) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Top Processes").font(.callout).foregroundStyle(.secondary)
+                        if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
+                        ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
+                        Text("Top Domains").font(.callout).foregroundStyle(.secondary).padding(.top, 6)
+                        if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
+                        ForEach(facts.topDomains) { MonitorTopRow(row: $0) }
+                    }
+                }
+            }.padding(14)
+        }
+    }
+
+    @ViewBuilder private func statLine(_ symbol: String, _ text: String, active: Bool, action: (() -> Void)?) -> some View {
+        let content = HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(.secondary).frame(width: 26)
+            Text(verbatim: text).font(.title3).monospacedDigit()
+            Spacer(minLength: 0)
+            if active { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor) }
+        }.contentShape(Rectangle())
+        if let action {
+            Button(action: action) { content }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: text)).accessibilityHint(
+                tr("Shows only these connections")
+            ).accessibilityAddTraits(active ? .isSelected : [])
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// The place or places clicked on the map: totals, the details of each and the processes that connected there.
+private struct MonitorPlaceInspector: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Binding var collapsed: Set<String>
+
+    var body: some View {
+        let geo = monitor.geo
+        let facts = MonitorPlaceFacts(markers: geo.markers, selection: geo.selection, records: monitor.records)
+        let chosen = facts.chosen
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                PaneHeader(
+                    symbol: facts.isLocalNetwork ? "house.fill" : "mappin.and.ellipse",
+                    title: facts.title, subtitle: "\(facts.connections) " + tr("connections"),
+                    padded: false)
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: facts.sent)
+                    TrafficCapsule(direction: .received, bytes: facts.received)
+                }
+                InspectorSection("Place", collapsed: $collapsed) {
+                    ForEach(chosen) { m in
+                        VStack(alignment: .leading, spacing: 4) {
+                            if chosen.count > 1 { Text(m.title).font(.callout.bold()).lineLimit(1) }
+                            LabeledContent("Connections", value: "\(m.connections)")
+                            LabeledContent("Open now", value: "\(m.active)")
+                            LabeledContent("Allowed / denied", value: "\(m.allowed) / \(m.denied)")
+                            LabeledContent("Last activity", value: m.lastSeen.formatted(date: .abbreviated, time: .standard))
+                            if let lat = m.latitude, let lon = m.longitude { LabeledContent("Coordinates", value: String(format: "%.2f, %.2f", lat, lon)) }
+                        }
+                    }
+                }
+                InspectorSection("Top Processes", collapsed: $collapsed) {
+                    if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
+                    ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
+                }
+                InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
+                Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link)
+            }.padding(14)
+        }
+    }
+}
+
+/// One row of the list: its program or server, the rules, the signature, its connections and where they went.
+private struct MonitorRowInspector: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(MonitorActions.self) private var actions
+    @Environment(RuleRepository.self) private var repository
+    @Environment(Navigator.self) private var navigator
+    let row: MonitorRow
+    @Binding var collapsed: Set<String>
+    let showSummary: () -> Void
+
+    var body: some View {
+        let facts = MonitorRowFacts(row: row, records: monitor.records(for: row))
+        let records = facts.records
+        let shown = facts.shown
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    EntityIcon(level: row.level, path: row.subtitle, size: 34)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.title).font(.title3.bold()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                        Text("\(row.connections) connection(s)").font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: row.sent)
+                    TrafficCapsule(direction: .received, bytes: row.received)
+                }
+                if row.level == .process, let path = facts.processPath ?? row.subtitle {
+                    InspectorSection("Process", collapsed: $collapsed) { ProcessFacts(path: path, via: row.via, userIDs: facts.userIDs) }
+                } else {
+                    InspectorSection("Server", collapsed: $collapsed) {
+                        Fact("Name", row.title)
+                        if !facts.addresses.isEmpty { Fact(facts.addresses.count == 1 ? "Address" : "Addresses", facts.addressText) }
+                        if !facts.ports.isEmpty { Fact(facts.ports.count == 1 ? "Port" : "Ports", facts.portText) }
+                        if let processPath = facts.processPath { Fact("Process", processPath) }
+                        if let via = row.via { Fact("Via", via) }
+                    }
+                }
+                InspectorSection("Rules", collapsed: $collapsed) { rulesSection(facts) }
+                if let signed = facts.signedPath { InspectorSection("Code Signature", collapsed: $collapsed) { CodeSignatureFacts(path: signed) } }
+                InspectorSection("Connection Details", collapsed: $collapsed) {
+                    Fact("Allowed / denied", "\(row.allowed) / \(row.denied)")
+                    if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
+                    ForEach(Array(shown)) { r in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                            Text(
+                                """
+                                \([r.transport?.uppercased(), r.direction?.rawValue, r.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")) · \
+                                \(r.lastSeen.formatted(date: .omitted, time: .shortened))
+                                """
+                            ).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
+                            if r.host == nil, let a = r.assertedHostname { Text("App claims \(a) (unverified)").font(.caption).foregroundStyle(.orange) }
+                        }.padding(.top, 2)
+                    }
+                    if records.count > shown.count {
+                        Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                InspectorSection("Geographic Information", collapsed: $collapsed) {
+                    if facts.places.isEmpty { Text("No location known for these servers.").font(.caption).foregroundStyle(.secondary) }
+                    ForEach(facts.places.prefix(MonitorRowFacts.shownPlaces), id: \.name) { place in
+                        HStack {
+                            Label(place.name, systemImage: "mappin").font(.callout).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(place.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Divider()
+                Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
+                Text("Hiding removes details from current history and keeps only aggregate traffic.").font(.caption).foregroundStyle(.secondary)
+                Button("Show Summary", action: showSummary).buttonStyle(.link)
+            }.padding(14)
+        }
+    }
+
+    /// The rules that decided these connections and the rules written for this program, each with a verdict dot, then the
+    /// allow and deny menus.
+    @ViewBuilder private func rulesSection(_ facts: MonitorRowFacts) -> some View {
+        let found = facts.rules(from: repository.rules)
+        if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.secondary) }
+        ForEach(found.rules.prefix(MonitorRowFacts.shownRules), id: \.id) { r in
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Circle().fill(r.action.tint).frame(width: 8, height: 8)
+                Text(verbatim: RuleSummary.describe(r)).font(.callout).lineLimit(2).opacity(r.enabled == false ? 0.5 : 1)
+            }
+        }
+        ForEach(found.missing, id: \.self) { id in Text("Rule \(id.prefix(8)) (no longer present)").font(.caption).foregroundStyle(.secondary) }
+        HStack {
+            Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
+            Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
+            Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link)
+        }.fixedSize()
+    }
+}
+
+/// A label and its value on two columns, as in the reference's inspector ("Path:  /Applications/…").
+struct Fact: View {
+    let label: String, value: String
+    init(_ label: String, _ value: String) {
+        self.label = label
+        self.value = value
+    }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: tr(label) + ":").font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 96, alignment: .trailing)
+            Text(verbatim: value).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(
+                maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Path, code identifier and user of a program. The signature is read off the main thread.
+private struct ProcessFacts: View {
+    let path: String
+    var via: String?
+    let userIDs: Set<UInt32>
+    @State private var signature: CodeSignatureInfo?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Fact("Path", path)
+            if let via { Fact("Via", via) }
+            if let id = signature?.identifier { Fact("Code ID", [signature?.teamIdentifier, id].compactMap { $0 }.joined(separator: "\n")) }
+            Fact("User", userIDs.isEmpty ? NSUserName() : userIDs.sorted().map { CodeSignatureInfo.userName($0) }.joined(separator: ", "))
+        }
+        .task(id: path) { signature = await CodeSignatureInfo.load(path: path) }
+    }
+}
+
+/// Who signed a program, from its signature on disk.
+struct CodeSignatureFacts: View {
+    let path: String
+    @State private var signature: CodeSignatureInfo?
+    @State private var loaded = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let s = signature {
+                Fact("Signed by", s.signerDescription)
+                if let team = s.teamIdentifier { Fact("Team", team) }
+                if let id = s.identifier { Fact("Identifier", id) }
+            } else if loaded {
+                Text("The program is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: path) {
+            signature = await CodeSignatureInfo.load(path: path)
+            loaded = true
+        }
+    }
+}

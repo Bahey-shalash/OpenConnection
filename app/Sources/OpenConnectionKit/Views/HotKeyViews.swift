@@ -76,21 +76,24 @@ let hotKeyNote = "A shortcut works from any app. It needs Control, Option or Com
 
 /// Control Center's shortcut row: bound to the stored combo, re-registers the shortcut on every change.
 struct ControlCenterHotKeyRow: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(HotKeyCoordinator.self) private var hotKeys
     var body: some View {
-        @Bindable var store = model.store
-        HotKeyRecorder(action: .controlCenter, combo: $store.settings.hotKeys.controlCenter, detail: hotKeyNote, problem: model.hotKeys.errors[.controlCenter])
-        { model.applyHotKeys() }
+        @Bindable var store = settingsStore
+        HotKeyRecorder(action: .controlCenter, combo: $store.settings.hotKeys.controlCenter, detail: hotKeyNote, problem: hotKeys.errors[.controlCenter]) {
+            hotKeys.apply(settingsStore.settings.hotKeys)
+        }
     }
 }
 
 /// Network Monitor's shortcut row.
 struct MonitorHotKeyRow: View {
-    @Bindable var model: AppModel
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(HotKeyCoordinator.self) private var hotKeys
     var body: some View {
-        @Bindable var store = model.store
-        HotKeyRecorder(action: .monitor, combo: $store.settings.hotKeys.monitor, detail: hotKeyNote, problem: model.hotKeys.errors[.monitor]) {
-            model.applyHotKeys()
+        @Bindable var store = settingsStore
+        HotKeyRecorder(action: .monitor, combo: $store.settings.hotKeys.monitor, detail: hotKeyNote, problem: hotKeys.errors[.monitor]) {
+            hotKeys.apply(settingsStore.settings.hotKeys)
         }
     }
 }

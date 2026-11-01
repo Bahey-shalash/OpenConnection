@@ -1,3 +1,4 @@
+import FileSystemPort
 import XCTest
 import PolicyCore
 @testable import OpenConnectionKit
@@ -72,25 +73,25 @@ import PolicyCore
     func testExportAppStateIsTheSameBytesAsTheStateFileAndImportsBack() throws {
         let data = try GoldenFile.read("PersistedState", "configuration.json")
         let store = makeStore()
-        try store.importBackup(data)
+        try store.repository.importBackup(data)
         XCTAssertEqual(try store.exportBackup(), data, "import then export reproduces the committed file byte for byte")
         XCTAssertEqual(store.rules.map(\.id), ["RULE-A", "RULE-B"])
         XCTAssertEqual(store.activeProfileID, "PROFILE-1")
         XCTAssertEqual(store.settings, FixedAppState.settings())
         XCTAssertEqual(store.metadata(for: "RULE-A").useCount, 3)
-        XCTAssertEqual(store.groupMetadata["GROUP-LIST"]?.kind, .builtIn)
+        XCTAssertEqual(store.repository.groupMetadata["GROUP-LIST"]?.kind, .builtIn)
         let other = makeStore()
-        XCTAssertThrowsError(try other.importBackup(Data("{}".utf8)), "a file without the five sections is refused")
+        XCTAssertThrowsError(try other.repository.importBackup(Data("{}".utf8)), "a file without the five sections is refused")
     }
 
     /// Pins invariants.md D19: the state directory comes from `OPENCONNECTION_STATE_DIR` and the file is `configuration.json`.
     func testTheStateDirectoryAndFileNameFollowTheEnvironment() throws {
         setenv("OPENCONNECTION_STATE_DIR", folder.path, 1)
         defer { unsetenv("OPENCONNECTION_STATE_DIR") }
-        let persistence = try XCTUnwrap(AppModel.defaultPersistence() as? JSONFilePersistence)
+        let persistence = try XCTUnwrap(AppLocations.persistence(fileSystem: LiveFileSystem()) as? JSONFilePersistence)
         XCTAssertEqual(persistence.url.standardizedFileURL.path, folder.appendingPathComponent("configuration.json").standardizedFileURL.path)
         XCTAssertEqual(
-            AppModel.defaultBackupDirectory().standardizedFileURL.path, folder.appendingPathComponent("Backups").standardizedFileURL.path)
+            AppLocations.backupDirectory().standardizedFileURL.path, folder.appendingPathComponent("Backups").standardizedFileURL.path)
     }
 
     /// Pins invariants.md D19: a store attached to the service does not write the local file.

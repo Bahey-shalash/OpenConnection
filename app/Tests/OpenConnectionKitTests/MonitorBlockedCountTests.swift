@@ -28,13 +28,13 @@ import PolicyWire
                 "hours", process: "/bin/b", host: "t.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 5 * 3_600)
         ]
         let model = MonitorScreenModel()
-        model.trafficSource = traffic
-        model.clock = ManualClock(now: now)
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = range
-        model.readPreferences = { prefs }
+        model.feed.readPreferences = { prefs }
         model.writePreferences = { prefs = $0 }
-        model.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.blocklistRuleIDs = { ["bl-1"] }
         await model.refresh()
         return model
     }
@@ -42,14 +42,14 @@ import PolicyWire
     /// Pins invariants.md K15: with the range at 24 hours or more the count is the blocklist denials of the last 24 hours.
     func testTheCountIsTheBlocklistDenialsOfTheLastDayWhenTheRangeCoversIt() async throws {
         let model = try await refreshed(range: .day)
-        XCTAssertEqual(model.daily.blocked, 2)
+        XCTAssertEqual(model.feed.daily.blocked, 2)
     }
 
     /// Pins invariants.md K15 (BUG-MDL-02): a short monitor range should not shrink the 24-hour count.
     func testTheCountShouldNotDependOnTheMonitorRange() async throws {
         let model = try await refreshed(range: .hour)
         XCTAssertEqual(model.records.count, 1, "the hour range lists only the recent denial")
-        XCTAssertEqual(model.daily.blocked, 2, "a denial 5 hours ago is still inside the last 24 hours")
+        XCTAssertEqual(model.feed.daily.blocked, 2, "a denial 5 hours ago is still inside the last 24 hours")
     }
 
     /// BUG-MDL-02: the count is not cut by the row limit of the list either. 1,500 blocklist denials, a list limited to 1,000.
@@ -61,12 +61,12 @@ import PolicyWire
                 "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - Int64($0))
         }
         let model = MonitorScreenModel()
-        model.trafficSource = traffic
-        model.clock = ManualClock(now: now)
-        model.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: now)
+        model.feed.blocklistRuleIDs = { ["bl-1"] }
         await model.refresh()
-        XCTAssertEqual(model.connections.count, 1_000, "the list is limited")
-        XCTAssertEqual(model.daily.blocked, 1_500)
+        XCTAssertEqual(model.feed.connections.count, 1_000, "the list is limited")
+        XCTAssertEqual(model.feed.daily.blocked, 1_500)
     }
 
     /// A traffic source that honours `limit`, `offset`, `seenSince` and `outcome` like the service.

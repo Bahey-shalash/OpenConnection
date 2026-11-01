@@ -14,25 +14,25 @@ import PolicyWire
         let store = store ?? makeStore(clock)
         let source = FakeSource(requests)
         let c = AlertCoordinator()
-        c.source = source
-        c.authoring = store
-        c.clock = clock
-        c.settings = { store.settings.alert }
-        c.activeProfileID = { store.activeProfileID }
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.clock = clock
+        c.context.settings = { store.settings.alert }
+        c.context.activeProfileID = { store.activeProfileID }
         await c.refresh()
         return (c, source, store, clock)
     }
     func testAllowForeverSavesHostRuleAndAnswersService() async throws {
         let req = sampleRequest()
         let (c, source, store, _) = await make([req])
-        XCTAssertEqual(c.current?.id, req.id)
-        c.choice.scope = .host
-        c.choice.lifetime = .forever
+        XCTAssertEqual(c.queue.current?.id, req.id)
+        c.queue.choice.scope = .host
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         let answers = await source.answers
         XCTAssertEqual(answers.count, 1)
         XCTAssertEqual(answers[0].1, .allow)
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
         let rule = try XCTUnwrap(store.rules.first)
         XCTAssertEqual(rule.action, .allow)
         XCTAssertEqual(rule.destination?.kind, .host)
@@ -45,16 +45,16 @@ import PolicyWire
     }
     func testOnceSavesNoRule() async {
         let (c, _, store, _) = await make([sampleRequest()])
-        c.choice.lifetime = .once
+        c.queue.choice.lifetime = .once
         await c.submit(.deny)
         XCTAssertTrue(store.rules.isEmpty)
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
     }
     func testScopesAndPortDetail() async throws {
         let (c, _, store, _) = await make([sampleRequest(), sampleRequest(host: nil)])
-        c.choice.scope = .domain
-        c.choice.lifetime = .forever
-        c.choice.portDetail = .specificPortAndProtocol
+        c.queue.choice.scope = .domain
+        c.queue.choice.lifetime = .forever
+        c.queue.choice.portDetail = .specificPortAndProtocol
         await c.submit(.deny)
         let r = try XCTUnwrap(store.rules.first)
         XCTAssertEqual(r.destination?.kind, .domain)
@@ -62,9 +62,9 @@ import PolicyWire
         XCTAssertEqual(RuleDraft.formatPorts(r.ports), "443")
         XCTAssertEqual(r.transport, .tcp)
         // Second request has no hostname, so the host scope falls back to the IP and "domain" is not offered.
-        XCTAssertFalse(AlertRuleBuilder.scopes(for: c.current!).contains(.domain))
-        c.choice.scope = .host
-        c.choice.lifetime = .forever
+        XCTAssertFalse(AlertRuleBuilder.scopes(for: c.queue.current!).contains(.domain))
+        c.queue.choice.scope = .host
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         XCTAssertEqual(store.rules.last?.destination?.kind, .ip)
         XCTAssertEqual(store.rules.last?.destination?.value, "203.0.113.7")
@@ -101,9 +101,9 @@ import PolicyWire
     func testServiceFailureKeepsPromptAndSavesNothing() async {
         let (c, source, store, _) = await make([sampleRequest()])
         await source.setFail(true)
-        c.choice.lifetime = .forever
+        c.queue.choice.lifetime = .forever
         await c.submit(.allow)
-        XCTAssertEqual(c.pending.count, 1)
+        XCTAssertEqual(c.queue.pending.count, 1)
         XCTAssertTrue(store.rules.isEmpty)
         XCTAssertTrue(c.status.contains("did not confirm"))
     }
@@ -112,7 +112,7 @@ import PolicyWire
         let store = makeStore(clock)
         store.settings.security.allowRuleEditing = false
         let (c, source, _, _) = await make([sampleRequest()], store: store)
-        c.choice.lifetime = .forever
+        c.queue.choice.lifetime = .forever
         await c.submit(.deny)
         let n = await source.answers.count
         XCTAssertEqual(n, 1)
@@ -124,12 +124,12 @@ import PolicyWire
         let b = sampleRequest(host: "b.example.com")
         let (c, _, store, _) = await make([a, b])
         store.settings.alert.defaultLifetime = .forever
-        XCTAssertEqual(c.current?.id, a.id)
-        XCTAssertEqual(c.queuedBehind, 1)
-        c.choice.lifetime = .once
+        XCTAssertEqual(c.queue.current?.id, a.id)
+        XCTAssertEqual(c.queue.queuedBehind, 1)
+        c.queue.choice.lifetime = .once
         await c.submit(.allow)
-        XCTAssertEqual(c.current?.id, b.id)
-        XCTAssertEqual(c.choice.lifetime, .forever, "the next alert starts from the configured defaults, not the last choice")
+        XCTAssertEqual(c.queue.current?.id, b.id)
+        XCTAssertEqual(c.queue.choice.lifetime, .forever, "the next alert starts from the configured defaults, not the last choice")
     }
     func testTimeoutDeniesAndSavesAnUntilQuitRule() async {
         let (c, source, store, _) = await make([sampleRequest()], store: nil)
@@ -138,15 +138,15 @@ import PolicyWire
         store.settings.alert.timeoutAction = .deny
         c.dismissCurrent()
         c.enqueue(sampleRequest())
-        XCTAssertEqual(c.remainingSeconds, 3)
+        XCTAssertEqual(c.countdown.remainingSeconds, 3)
         await c.tick()
         await c.tick()
-        XCTAssertEqual(c.remainingSeconds, 1)
-        XCTAssertTrue(c.pending.count == 1)
+        XCTAssertEqual(c.countdown.remainingSeconds, 1)
+        XCTAssertTrue(c.queue.pending.count == 1)
         await c.tick()
         XCTAssertEqual(c.autoDecisions.count, 1)
         XCTAssertEqual(c.autoDecisions.first?.action, .deny)
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
         let denied = await source.answers.map(\.1)
         XCTAssertEqual(denied, [.deny])
         XCTAssertEqual(store.rules.count, 1, "an automatic answer saves an Until Quit rule, like the timer's origin")
@@ -160,15 +160,15 @@ import PolicyWire
         store.settings.alert.timeoutSeconds = 2
         c.dismissCurrent()
         c.enqueue(sampleRequest())
-        c.cancelAutomaticConfirmation()
-        XCTAssertNil(c.remainingSeconds)
+        c.countdown.cancel()
+        XCTAssertNil(c.countdown.remainingSeconds)
         await c.tick()
-        XCTAssertEqual(c.pending.count, 1)
+        XCTAssertEqual(c.queue.pending.count, 1)
         c.dismissCurrent()
         c.enqueue(sampleRequest())
         await c.tick()
         await c.tick()
-        XCTAssertTrue(c.pending.isEmpty)
+        XCTAssertTrue(c.queue.pending.isEmpty)
     }
     func testPromptConversionKeepsVerifiedAndAssertedNamesSeparate() throws {
         var flow = Flow(

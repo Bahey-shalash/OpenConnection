@@ -86,12 +86,12 @@ import XCTest
         let m = MonitorScreenModel()
         var prefs = AppSettings.Monitor()
         prefs.range = .all
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         let ts = Date(timeIntervalSince1970: 1_800_000_000)
-        m.clock = ManualClock(now: ts)
+        m.feed.clock = ManualClock(now: ts)
         let t = FakeTraffic()
-        m.trafficSource = t
+        m.feed.trafficSource = t
         t.rows = [try FakeTraffic.row("1", process: "/usr/bin/curl", host: "a.example.org", domain: "example.org", lastSeen: Int64(ts.timeIntervalSince1970))]
         let exp = expectation(description: "refresh")
         Task {

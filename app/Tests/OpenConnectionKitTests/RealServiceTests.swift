@@ -99,7 +99,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         XCTAssertEqual(Set(store.rules.map(\.id)), ["blocked-1", "other-1"])
         // 3. Settings round trip through the service's encrypted copy.
         store.settings.alert.timeoutSeconds = 61
-        store.approve(ruleIDs: ["blocked-1"])
+        store.repository.approve(ruleIDs: ["blocked-1"])
         await store.pushSettingsNow()
         let copy = try await h.client.settings()
         XCTAssertGreaterThan(copy.revision, 0)
@@ -111,15 +111,15 @@ private struct FixedKeys: ConfigurationKeyProvider {
         // 4. A prompt answered with a rule: the service stores it and fills the lifetime token.
         guard case .pending = try await h.coordinator.evaluate(h.flow, principal: h.principal) else { return XCTFail("expected a prompt") }
         let alerts = AlertCoordinator()
-        alerts.source = h.client
-        alerts.authoring = store
-        alerts.settings = { store.settings.alert }
+        alerts.context.source = h.client
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
         await alerts.refresh()
-        let request = try XCTUnwrap(alerts.current)
+        let request = try XCTUnwrap(alerts.queue.current)
         XCTAssertTrue(request.serviceFillsTokens)
         XCTAssertEqual(request.remoteAddress, "192.0.2.77")
-        alerts.choice.scope = .host
-        alerts.choice.lifetime = .untilQuit
+        alerts.queue.choice.scope = .host
+        alerts.queue.choice.lifetime = .untilQuit
         await alerts.submit(.allow)
         XCTAssertTrue(alerts.status.contains("saved by the service"), alerts.status)
         let stored = try await h.client.configuration(includeBlocklistRules: true).configuration.policy.rules.first {
@@ -136,8 +136,8 @@ private struct FixedKeys: ConfigurationKeyProvider {
         XCTAssertNotNil(
             store.rule(rule.id),
             "known=\(store.knownRevision) service=\(revs.revision) ids=\(store.rules.map(\.id)) the pushed hint (or a later poll) "
-                + "shows the rule the service stored; push=\(store.pushActive) seq=\(String(describing: store.lastPushSequence)) "
-                + "pending=\(store.pendingOps.count) flushing=\(store.flushing) msg=\(store.syncMessage ?? "-")"
+                + "shows the rule the service stored; push=\(store.mirror.pushActive) seq=\(String(describing: store.mirror.lastPushSequence)) "
+                + "pending=\(store.mirror.pendingOps.count) flushing=\(store.mirror.flushing.busy) msg=\(store.syncMessage ?? "-")"
         )
         // 5. Once stores nothing.
         let flow2 = try TrustedFlowResolver.resolve(
@@ -146,27 +146,27 @@ private struct FixedKeys: ConfigurationKeyProvider {
                 remoteAddress: "192.0.2.78", remotePort: 9443, assertedHostname: nil, timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
         guard case .pending = try await h.coordinator.evaluate(flow2.flow, principal: flow2.principal) else { return XCTFail("expected a second prompt") }
         await alerts.refresh()
-        alerts.choice.lifetime = .once
+        alerts.queue.choice.lifetime = .once
         await alerts.submit(.deny)
         let after = try await h.client.configuration(includeBlocklistRules: true)
         XCTAssertEqual(after.configuration.policy.rules.filter { $0.notes?.contains("connection alert") == true }.count, 1, "once is answered, not stored")
 
         // 6. Monitor: statistics and hide through the traffic RPCs.
         let monitor = MonitorScreenModel()
-        monitor.trafficSource = h.client
+        monitor.feed.trafficSource = h.client
         var prefs = AppSettings.Monitor()
         prefs.range = .all
-        monitor.readPreferences = { prefs }
+        monitor.feed.readPreferences = { prefs }
         monitor.writePreferences = { prefs = $0 }
         await monitor.refresh()
-        XCTAssertTrue(monitor.hasData, monitor.status)
-        let ids = monitor.connections.map(\.id)
+        XCTAssertTrue(monitor.feed.hasData, monitor.feed.status)
+        let ids = monitor.feed.connections.map(\.id)
         XCTAssertTrue(ids.contains(Self.flow1) && ids.contains(Self.flow2), "\(ids)")
-        XCTAssertEqual(monitor.connections.first { $0.id == Self.flow2 }?.outcome, .denied)
+        XCTAssertEqual(monitor.feed.connections.first { $0.id == Self.flow2 }?.outcome, .denied)
         let row = try XCTUnwrap(monitor.rows.first)
         await monitor.hide(row)
-        XCTAssertTrue(monitor.connections.isEmpty, monitor.status)
-        XCTAssertGreaterThan(monitor.hiddenConnections, 0)
+        XCTAssertTrue(monitor.feed.connections.isEmpty, monitor.feed.status)
+        XCTAssertGreaterThan(monitor.feed.hiddenConnections, 0)
         // A client-side check mirrors the service: only canonical UUID flow IDs may be hidden.
         do {
             _ = try await h.client.hideConnections(flowIDs: ["not-a-uuid"])
@@ -180,10 +180,10 @@ private struct FixedKeys: ConfigurationKeyProvider {
         defer { teardown(h) }
         guard case .pending = try await h.coordinator.evaluate(h.flow, principal: h.principal) else { return XCTFail("expected a prompt") }
         let alerts = AlertCoordinator()
-        alerts.source = h.client
-        alerts.settings = { AppSettings.Alert() }
+        alerts.context.source = h.client
+        alerts.context.settings = { AppSettings.Alert() }
         await alerts.refresh()
-        let request = try XCTUnwrap(alerts.current)
+        let request = try XCTUnwrap(alerts.queue.current)
         // A rule whose action disagrees with the answer is refused by the service.
         var bad = Rule(id: "bad", action: .deny)
         bad.destination = Destination(.domain, "example.com")
@@ -192,8 +192,8 @@ private struct FixedKeys: ConfigurationKeyProvider {
             XCTFail("accepted")
         } catch { guard case AgentClientError.service(.invalid) = error else { return XCTFail("\(error)") } }
         await alerts.refresh()
-        XCTAssertEqual(alerts.pending.count, 1, "the prompt is still waiting")
-        XCTAssertTrue(AlertCoordinator.describe(AgentClientError.service(.invalid("x")), serviceStores: true).contains("still waiting"))
+        XCTAssertEqual(alerts.queue.pending.count, 1, "the prompt is still waiting")
+        XCTAssertTrue(AlertAnswering.describe(AgentClientError.service(.invalid("x")), serviceStores: true).contains("still waiting"))
     }
 
     func testProfilePushStatusAndCancelAgainstTheRealService() async throws {
@@ -202,11 +202,11 @@ private struct FixedKeys: ConfigurationKeyProvider {
         let store = makeStore(SystemClock())
         await store.attach(h.client)
         XCTAssertTrue(store.isRemote, store.syncMessage ?? "")
-        XCTAssertTrue(store.pushActive, "subscribeToChanges succeeded over XPC")
+        XCTAssertTrue(store.mirror.pushActive, "subscribeToChanges succeeded over XPC")
         // Status endpoints.
-        XCTAssertEqual(store.trafficStatus?.state, .ok)
-        XCTAssertNotNil(store.filterVerification)
-        XCTAssertNotNil(store.activeProfileState)
+        XCTAssertEqual(store.mirror.status.trafficStatus?.state, .ok)
+        XCTAssertNotNil(store.mirror.status.filterVerification)
+        XCTAssertNotNil(store.mirror.status.activeProfileState)
         // A profile is chosen through setActiveProfile and persisted by the service.
         let profiles = ProfileController(store: store)
         let p = try profiles.create(name: "Café", mode: .silentDeny)
@@ -237,13 +237,13 @@ private struct FixedKeys: ConfigurationKeyProvider {
         // Cancel: the test process is alive, so the service refuses.
         guard case .pending = try await h.coordinator.evaluate(h.flow, principal: h.principal) else { return XCTFail("expected a prompt") }
         let alerts = AlertCoordinator()
-        alerts.source = h.client
-        alerts.settings = { AppSettings.Alert() }
+        alerts.context.source = h.client
+        alerts.context.settings = { AppSettings.Alert() }
         await alerts.refresh()
-        let request = try XCTUnwrap(alerts.current)
+        let request = try XCTUnwrap(alerts.queue.current)
         XCTAssertNotEqual(request.processEnded, true, "a running process is not reported as ended")
         await alerts.cancel(all: false)
-        XCTAssertEqual(alerts.pending.count, 1, "the prompt of a running process stays")
+        XCTAssertEqual(alerts.queue.pending.count, 1, "the prompt of a running process stays")
         XCTAssertTrue(alerts.status.contains("still running") || alerts.status.contains("did not cancel"), alerts.status)
         // Subscriptions need a host-provided manager. This harness has none, so the service says so plainly.
         do {

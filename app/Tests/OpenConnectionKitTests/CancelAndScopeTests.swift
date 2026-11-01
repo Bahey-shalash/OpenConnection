@@ -45,18 +45,18 @@ actor CancelSource: PromptSource {
         let d = req("d.example.com", ended: nil)
         let source = CancelSource([a, b, c, d])
         let coordinator = AlertCoordinator()
-        coordinator.source = source
-        coordinator.settings = { AppSettings.Alert() }
+        coordinator.context.source = source
+        coordinator.context.settings = { AppSettings.Alert() }
         await coordinator.refresh()
-        XCTAssertTrue(coordinator.isTerminated(a))
-        XCTAssertFalse(coordinator.isTerminated(c))
-        XCTAssertFalse(coordinator.isTerminated(d), "unknown is not ended")
-        coordinator.processDidTerminate("/usr/bin/curl")
-        XCTAssertFalse(coordinator.isTerminated(c), "the service's word beats a local guess")
-        XCTAssertTrue(coordinator.isTerminated(d), "with no service answer a local report counts")
-        XCTAssertTrue(coordinator.hasEnded)
+        XCTAssertTrue(coordinator.cancellation.isTerminated(a))
+        XCTAssertFalse(coordinator.cancellation.isTerminated(c))
+        XCTAssertFalse(coordinator.cancellation.isTerminated(d), "unknown is not ended")
+        coordinator.cancellation.processDidTerminate("/usr/bin/curl")
+        XCTAssertFalse(coordinator.cancellation.isTerminated(c), "the service's word beats a local guess")
+        XCTAssertTrue(coordinator.cancellation.isTerminated(d), "with no service answer a local report counts")
+        XCTAssertTrue(coordinator.cancellation.hasEnded)
         await coordinator.cancel(all: true)
-        XCTAssertEqual(Set(coordinator.pending.map(\.id)), [c.id, d.id])
+        XCTAssertEqual(Set(coordinator.queue.pending.map(\.id)), [c.id, d.id])
         XCTAssertTrue(coordinator.status.contains("Cancelled 2"))
         let calls = await source.cancelled
         XCTAssertEqual(calls.first?.1, true)
@@ -67,33 +67,33 @@ actor CancelSource: PromptSource {
         let c = req("c.example.com", ended: false)
         let source = CancelSource([a, b, c])
         let coordinator = AlertCoordinator()
-        coordinator.source = source
-        coordinator.settings = { AppSettings.Alert() }
+        coordinator.context.source = source
+        coordinator.context.settings = { AppSettings.Alert() }
         await coordinator.refresh()
         await source.setRefuse(.invalid("process-running"))
         await coordinator.cancel(all: false)
-        XCTAssertEqual(coordinator.pending.count, 3)
+        XCTAssertEqual(coordinator.queue.pending.count, 3)
         XCTAssertTrue(coordinator.status.contains("still running"))
         await source.setRefuse(nil)
         await coordinator.cancelAllEnded()
-        XCTAssertEqual(coordinator.pending.map(\.id), [c.id])
+        XCTAssertEqual(coordinator.queue.pending.map(\.id), [c.id])
         XCTAssertTrue(coordinator.status.contains("Cancelled 2"))
     }
     func testMonitorAsksForOtherUsersOnlyWhenTheScopeSaysSo() async throws {
         let t = FakeTraffic()
         let m = MonitorScreenModel()
-        m.trafficSource = t
-        m.clock = ManualClock()
+        m.feed.trafficSource = t
+        m.feed.clock = ManualClock()
         var prefs = AppSettings.Monitor()
         prefs.range = .all
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         await m.refresh()
         XCTAssertNil(t.lastQuery?.includeOtherUsers)
         m.userScope = .all
         await m.refresh()
         XCTAssertEqual(t.lastQuery?.includeOtherUsers, true)
-        XCTAssertTrue(m.status.contains("all users"))
+        XCTAssertTrue(m.feed.status.contains("all users"))
         t.rows = [
             try FakeBackend.decode([
                 "connectionID": "1", "process": "/bin/a", "remotePort": 443, "outcome": "allowed", "firstSeen": 1, "lastSeen": 1_800_000_000, "bytesIn": 1,
@@ -101,18 +101,18 @@ actor CancelSource: PromptSource {
             ])
         ]
         await m.refresh()
-        XCTAssertEqual(m.connections.first?.userID, 502)
+        XCTAssertEqual(m.feed.connections.first?.userID, 502)
     }
     func testStatisticsProblemsAreShownAsProblemsNotJustErrors() async {
         let t = FakeTraffic()
         t.failure = AgentClientError.service(.invalid("statistics-rollback-detected"))
         let m = MonitorScreenModel()
-        m.trafficSource = t
+        m.feed.trafficSource = t
         await m.refresh()
-        XCTAssertTrue(m.statisticsProblem?.contains("rollback") == true)
-        XCTAssertFalse(m.hasData)
+        XCTAssertTrue(m.feed.statisticsProblem?.contains("rollback") == true)
+        XCTAssertFalse(m.feed.hasData)
         t.failure = nil
         await m.refresh()
-        XCTAssertNil(m.statisticsProblem, "it clears when statistics work again")
+        XCTAssertNil(m.feed.statisticsProblem, "it clears when statistics work again")
     }
 }

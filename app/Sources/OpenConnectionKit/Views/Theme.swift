@@ -13,13 +13,7 @@ enum Theme {
     static let cardCorner: CGFloat = 10
     static let panelBackground = Color.secondary.opacity(0.10)
     static let rowSpacing: CGFloat = 6
-    /// "0 B" rather than "Zero KB", otherwise the system's file-size style.
-    static func bytes(_ count: UInt64) -> String {
-        let f = ByteCountFormatter()
-        f.countStyle = .file
-        f.allowsNonnumericFormatting = false
-        return f.string(fromByteCount: Int64(clamping: count))
-    }
+    static func bytes(_ count: UInt64) -> String { ByteFormat.file(count) }
 }
 
 /// Title card at the top of a list: a tinted symbol tile, the category name and a count line ("15 rules").

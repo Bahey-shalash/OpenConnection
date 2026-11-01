@@ -11,11 +11,11 @@ import PolicyWire
     func model(_ conns: [MonitorConnection]) async -> MonitorScreenModel {
         let t = FakeTraffic()
         let m = MonitorScreenModel()
-        m.trafficSource = t
-        m.clock = ManualClock(now: now)
+        m.feed.trafficSource = t
+        m.feed.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .all
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         t.rows = conns.map { c in
             (try? FakeTraffic.row(
@@ -65,7 +65,7 @@ import PolicyWire
             conn("3", "/bin/c", host: "c.example.com", age: 4000, received: 99_999)
         ])
         XCTAssertEqual(m.topApps(now: now).map(\.title), ["b", "a"], "only the last five minutes, by traffic")
-        XCTAssertFalse(m.recent.isEmpty, "five-minute series for the Control Center chart")
+        XCTAssertFalse(m.feed.recent.isEmpty, "five-minute series for the Control Center chart")
         m.range = .hour
         XCTAssertEqual(m.records.count, 2, "the 4000 second old connection is outside the last hour")
     }

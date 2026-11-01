@@ -1,25 +1,66 @@
 import Foundation
 import Observation
 
-/// Where the app is asked to go: links and shortcuts come in here, and the windows and the main window's sections read the result.
+/// Where the app is asked to go: links, shortcuts and views come in here, and the windows read the result. A request for the main window
+/// stays here until that window takes it, so it also works when the window is closed and gets created by the request (BUG-ACT-04).
 @MainActor @Observable public final class Navigator {
-    /// Set by "Show Rules" actions. The rules list takes it as its search text and clears it.
-    public var ruleSearchRequest: String?
-    /// Link and hot-key destinations. The main window consumes it.
-    public var navigation: NavigationRequest?
+    /// Where the main window should go next. The window takes it with `deliverPending(to:)`.
+    public private(set) var pending: MainDestination?
     public var settingsPane: SettingsPane = .general
     /// Asks the host to open a window by id. Set when the scenes hand over their window actions.
     public var windowOpener: ((String) -> Void)?
     public var settingsOpener: (() -> Void)?
+    /// Told when the scenes hand over their window actions.
+    @ObservationIgnored var onWindowsAttached: ((_ open: @escaping (String) -> Void, _ dismiss: @escaping (String) -> Void) -> Void)?
     public private(set) var linkMessage: String?
     /// An address from a subscribe link, offered to the Subscriptions page.
     public var pendingSubscriptionURL: URL?
     private let monitor: MonitorScreenModel
-    private let store: RuleStore
+    private let repository: RuleRepository
 
-    public init(monitor: MonitorScreenModel, store: RuleStore) {
+    public init(monitor: MonitorScreenModel, repository: RuleRepository) {
         self.monitor = monitor
-        self.store = store
+        self.repository = repository
+    }
+
+    /// Gives the app the host's window actions, used by links, shortcuts and the alert window. The scenes call it at launch; a window may
+    /// call it again, which only replaces the actions.
+    public func attachWindows(open: @escaping (String) -> Void, dismiss: @escaping (String) -> Void) {
+        windowOpener = open
+        onWindowsAttached?(open, dismiss)
+    }
+
+    public func open(_ window: AppWindow) { windowOpener?(window.id) }
+
+    /// Asks the main window to go somewhere and opens it.
+    public func open(_ destination: MainDestination) {
+        pending = destination
+        open(.main)
+    }
+
+    /// Opens Rules searched for a program or server name.
+    public func showRules(for name: String) { open(.rules(.all, search: name)) }
+
+    /// Opens the settings window on a pane.
+    public func showSettings(_ pane: SettingsPane) {
+        settingsPane = pane
+        settingsOpener?()
+    }
+
+    /// The main window takes the request and clears it, so it is not applied twice.
+    public func deliverPending(to location: inout MainLocation) {
+        guard let destination = pending else { return }
+        pending = nil
+        switch destination {
+        case .groupNamed(let name):
+            if let group = repository.groups.first(where: { repository.groupName($0.id) == name || $0.id == name }) {
+                location.go(.rules(group.isBlocklist ? .blocklist(group.id) : .group(group.id)))
+            }
+        case .subscriptions(let offering):
+            if let offering { pendingSubscriptionURL = offering }
+            location.go(destination)
+        default: location.go(destination)
+        }
     }
 
     /// Opens what a link asks for. Returns the action, or nil when the link is not ours.
@@ -40,29 +81,20 @@ import Observation
                 monitor.filter = .denied
             case .stalled: linkMessage = "Stalled connections are not tracked yet. The monitor was opened."
             }
-            windowOpener?("monitor")
-        case .rules(let item, _):
-            navigation = NavigationRequest(target: .rules(item))
-            windowOpener?("main")
+            open(.monitor)
+        case .rules(let item, _): open(.rules(item))
         case .profile(let name):
-            if let p = store.profiles.first(where: { $0.name == name }) {
-                navigation = NavigationRequest(target: .profile(p.id))
-                windowOpener?("main")
+            if let p = repository.profiles.first(where: { $0.name == name }) {
+                open(.rules(.profile(p.id)))
             } else {
                 linkMessage = "No profile named “\(name)”."
             }
-        case .group(let digest):
-            navigation = NavigationRequest(target: .groupDigest(digest))
-            windowOpener?("main")
+        case .group(let digest): open(.groupNamed(digest))
         case .settings(let pane):
             if let pane { settingsPane = pane }
             settingsOpener?()
-        case .welcome:
-            navigation = NavigationRequest(target: .welcome)
-            windowOpener?("main")
-        case .subscribe(let u):
-            navigation = NavigationRequest(target: .subscribe(u))
-            windowOpener?("main")
+        case .welcome: open(.welcome)
+        case .subscribe(let u): open(.subscriptions(offering: u))
         case .importRules(let u): linkMessage = "Importing rules from \(u.host ?? "a link") is not supported yet. Download the file and use Import Rules."
         case .unsupported(let what): linkMessage = "This link is not supported: \(what)."
         }

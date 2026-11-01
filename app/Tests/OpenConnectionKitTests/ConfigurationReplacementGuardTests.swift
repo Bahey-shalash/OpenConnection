@@ -18,7 +18,7 @@ import PolicyCore
         let appState = try makeStoreWithRule().exportBackup()
         return [
             ("restoreBackup", { try store.restoreBackup(result) }), ("replace", { try store.replace(with: Policy(rules: [])) }),
-            ("importBackup", { try store.importBackup(appState) })
+            ("importBackup", { try store.repository.importBackup(appState) })
         ]
     }
     private func makeStoreWithRule() throws -> RuleStore {

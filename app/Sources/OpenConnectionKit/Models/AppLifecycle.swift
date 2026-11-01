@@ -35,7 +35,9 @@ import PolicyCore
         self.hotKeys = hotKeys
         self.navigator = navigator
         self.controls = controls
-        alertWindow = AlertWindowPresenter(kind: { [alerts] in alerts.nextKind })
+        let alertWindow = AlertWindowPresenter(kind: { [alerts] in alerts.queue.nextKind })
+        self.alertWindow = alertWindow
+        navigator.onWindowsAttached = { open, dismiss in alertWindow.attach(open: open, dismiss: dismiss) }
     }
 
     /// The app has launched. Reads the launch environment, then starts. `demo` fills the app with synthetic content when the environment
@@ -63,19 +65,12 @@ import PolicyCore
         return true
     }
 
-    /// Gives the app the host's window actions, used by links, shortcuts and the alert window. The scenes call it at launch;
-    /// a window may call it again, which only replaces the actions.
-    public func attachWindows(open: @escaping (String) -> Void, dismiss: @escaping (String) -> Void) {
-        navigator.windowOpener = open
-        alertWindow.attach(open: open, dismiss: dismiss)
-    }
-
     /// Registers the saved global shortcuts. Called at launch and after the shortcuts change.
     public func applyHotKeys() {
         hotKeys.perform = { [navigator] action in
             switch action {
-            case .controlCenter: navigator.windowOpener?("controlcenter")
-            case .monitor: navigator.windowOpener?("monitor")
+            case .controlCenter: navigator.open(.controlCenter)
+            case .monitor: navigator.open(.monitor)
             }
         }
         hotKeys.apply(store.settings.hotKeys)

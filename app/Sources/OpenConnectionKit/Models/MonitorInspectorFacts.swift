@@ -1,0 +1,118 @@
+import Foundation
+import PolicyCore
+
+/// What the monitor's Summary inspector counts in the connections shown.
+public struct MonitorSummaryFacts {
+    public let processes: Int
+    public let domains: Int
+    public let topProcesses: [MonitorRow]
+    public let topDomains: [MonitorRow]
+    public let unconfirmed: Int
+    public let incoming: Int
+
+    public init(records: [MonitorConnection]) {
+        processes = Set(records.map(\.processPath)).count
+        domains = Set(records.map { MonitorAggregator.domain(of: $0).key }).count
+        topProcesses = Array(MonitorAggregator.rows(records, hierarchy: .process).prefix(3))
+        topDomains = Array(MonitorAggregator.rows(records, hierarchy: .domain).prefix(3))
+        unconfirmed = records.filter { $0.outcome == .unknown }.count
+        incoming = records.filter { $0.direction == .incoming }.count
+    }
+}
+
+/// What the monitor's place inspector adds up for the places clicked on the map.
+public struct MonitorPlaceFacts {
+    public let chosen: [GeoMarker]
+    public let sent: UInt64
+    public let received: UInt64
+    public let connections: Int
+    public let topProcesses: [MonitorRow]
+
+    public init(markers: [GeoMarker], selection: Set<String>, records: [MonitorConnection]) {
+        chosen = markers.filter { selection.contains($0.id) }
+        sent = chosen.reduce(UInt64(0)) { $0 + $1.bytesOut }
+        received = chosen.reduce(UInt64(0)) { $0 + $1.bytesIn }
+        connections = chosen.reduce(0) { $0 + $1.connections }
+        topProcesses = Array(MonitorAggregator.rows(records, hierarchy: .process).prefix(5))
+    }
+
+    /// The place's name, or how many places.
+    public var title: String { chosen.count == 1 ? chosen[0].title : "\(chosen.count) " + tr("places") }
+    public var isLocalNetwork: Bool { chosen.first?.location.kind == .localNetwork }
+}
+
+/// What the monitor's row inspector works out from a row and its connections.
+public struct MonitorRowFacts {
+    /// How many connections the details list before pointing at the log, how many addresses and ports the Server section lists,
+    /// how many rules the Rules section lists and how many places.
+    public static let shownConnections = 50, shownAddresses = 6, shownPorts = 12, shownRules = 12, shownPlaces = 8
+
+    public let records: [MonitorConnection]
+    /// Where the connections went, busiest first, with how many went there.
+    public let places: [(name: String, count: Int)]
+    /// The app, also for an "App via helper" row (whose subtitle is the helper).
+    public let processPath: String?
+    /// The program whose signature the inspector shows.
+    public let signedPath: String?
+    public let addresses: [String]
+    public let ports: [UInt16]
+    public let userIDs: Set<UInt32>
+    private let row: MonitorRow
+
+    @MainActor public init(row: MonitorRow, records: [MonitorConnection]) {
+        self.row = row
+        self.records = records
+        places = Dictionary(grouping: records.compactMap { GeoMapModel.caption(for: $0.location) }, by: { $0 }).map { (name: $0.key, count: $0.value.count) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
+        let path = Set(records.map(\.processPath)).count == 1 ? records.first?.processPath : (row.level == .process ? row.subtitle : nil)
+        processPath = path
+        signedPath = row.via ?? path
+        addresses = Array(Set(records.map(\.remoteAddress))).sorted()
+        ports = Array(Set(records.compactMap(\.remotePort))).sorted()
+        userIDs = Set(records.compactMap(\.userID))
+    }
+
+    public var shown: ArraySlice<MonitorConnection> { records.prefix(Self.shownConnections) }
+    /// The addresses, cut off with "…" when there are many.
+    public var addressText: String {
+        addresses.prefix(Self.shownAddresses).joined(separator: "\n") + (addresses.count > Self.shownAddresses ? "\n…" : "")
+    }
+    public var portText: String { ports.prefix(Self.shownPorts).map(String.init).joined(separator: ", ") }
+
+    /// The rules that decided these connections and the rules written for this program, then the deciding rules that no longer exist.
+    public func rules(from all: [Rule]) -> (rules: [Rule], missing: [String]) {
+        let deciding = Set(records.compactMap(\.ruleID))
+        let rules = all.filter { r in
+            deciding.contains(r.id)
+                || (processPath != nil && r.process?.path == processPath && (row.via == nil || r.helper == nil || r.helper?.path == row.via))
+        }
+        return (rules, Array(deciding.subtracting(rules.map(\.id))).sorted())
+    }
+}
+
+extension MonitorRow {
+    /// What happened at the time: all allowed, all denied, or mixed (nil).
+    public var uniformOutcome: Bool? { denied == 0 && allowed > 0 ? true : allowed == 0 && denied > 0 ? false : nil }
+}
+
+/// The connection log's grouping: newest first, by day.
+public enum MonitorLog {
+    public struct Day: Sendable {
+        public let day: Date
+        public var items: [MonitorConnection]
+    }
+    public static func days(_ entries: [MonitorConnection], calendar: Calendar = .current) -> [Day] {
+        var out: [Day] = []
+        for c in entries {
+            let d = calendar.startOfDay(for: c.lastSeen)
+            if let i = out.indices.last, out[i].day == d { out[i].items.append(c) } else { out.append(Day(day: d, items: [c])) }
+        }
+        return out
+    }
+    public static func domainCount(_ entries: [MonitorConnection]) -> Int { Set(entries.map { MonitorAggregator.domain(of: $0).key }).count }
+    public static func dayTitle(_ day: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(day) { return tr("Today") }
+        if calendar.isDateInYesterday(day) { return tr("Yesterday") }
+        return day.formatted(date: .complete, time: .omitted)
+    }
+}

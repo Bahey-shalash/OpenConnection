@@ -12,7 +12,7 @@ import PolicyCore
         try locked.add(domainRule(.allow, "kept.example.com", id: "kept"))
         locked.settings.security.allowRuleEditing = false
         XCTAssertTrue(locked.editingLocked)
-        XCTAssertThrowsError(try locked.importBackup(backup)) { XCTAssertEqual($0 as? StoreError, .locked) }
+        XCTAssertThrowsError(try locked.repository.importBackup(backup)) { XCTAssertEqual($0 as? StoreError, .locked) }
         XCTAssertEqual(locked.rules.map(\.id), ["kept"])
         XCTAssertFalse(locked.settings.security.allowRuleEditing, "the lock cannot be lifted by the file")
     }
@@ -20,7 +20,7 @@ import PolicyCore
         let source = makeStore()
         try source.add(domainRule(.deny, "imported.example.com", id: "imported"))
         let target = makeStore()
-        try target.importBackup(try source.exportBackup())
+        try target.repository.importBackup(try source.exportBackup())
         XCTAssertEqual(target.rules.map(\.id), ["imported"])
     }
 }

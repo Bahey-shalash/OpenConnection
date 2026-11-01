@@ -96,12 +96,3 @@ public enum DeepLink {
         }
     }
 }
-
-/// Where the app should go after a link or a hot key. Windows read and clear it.
-public struct NavigationRequest: Equatable, Sendable {
-    public enum Target: Equatable, Sendable {
-        case rules(RuleSidebarItem), profile(String), groupDigest(String), subscribe(URL), welcome, alerts, overview, destinations, blocklists
-    }
-    public var target: Target
-    public var id = UUID()
-}

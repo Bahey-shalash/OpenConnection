@@ -10,7 +10,7 @@ import OpenConnectionKit
 
 @main struct OpenConnectionApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    var body: some Scene { OpenConnectionScenes(model: delegate.model) }
+    var body: some Scene { OpenConnectionScenes(graph: delegate.graph) }
 
     #if canImport(DNSResolver)
         static let factory: (@MainActor (AppGraph) -> any SystemExtensionActivating)? = { graph in
@@ -31,6 +31,6 @@ import OpenConnectionKit
 /// not the main window or the menu bar item is shown.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     // The composition root: one clock and one file system for the whole process.
-    let model = AppModel(graph: AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory))
-    func applicationDidFinishLaunching(_ notification: Notification) { model.graph.launch() }
+    let graph = AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
+    func applicationDidFinishLaunching(_ notification: Notification) { graph.launch() }
 }

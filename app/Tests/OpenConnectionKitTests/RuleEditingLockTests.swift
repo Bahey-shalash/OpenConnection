@@ -17,22 +17,23 @@ import PolicyCore
     /// Pins invariants.md F30: with the lock on, groups, blocklists and profile deletion cannot be created, changed or deleted.
     func testGroupsBlocklistsAndProfileDeletionAreRefusedWhileLocked() throws {
         let store = try lockedStore()
-        let group = try XCTUnwrap(store.ruleGroups.first)
+        let group = try XCTUnwrap(store.repository.ruleGroups.first)
         let list = try XCTUnwrap(store.blocklists.first)
         let refusals: [(String, () throws -> Void)] = [
-            ("addGroup", { _ = try store.addGroup(name: "New") }), ("setGroupEnabled", { try store.setGroupEnabled(false, groupID: group.id) }),
-            ("renameGroup", { try store.renameGroup(group.id, name: "Other", details: "") }),
-            ("deleteGroup", { try store.deleteGroup(group.id, deleteRules: true) }),
+            ("addGroup", { _ = try store.addGroup(name: "New") }), ("setGroupEnabled", { try store.repository.setGroupEnabled(false, groupID: group.id) }),
+            ("renameGroup", { try store.repository.renameGroup(group.id, name: "Other", details: "") }),
+            ("deleteGroup", { try store.repository.deleteGroup(group.id, deleteRules: true) }),
             ("importBlocklist", { _ = try store.importBlocklist(Data("ads.example.com\n".utf8), name: "x", into: list.id) }),
-            ("importRules", { try store.importRules([domainRule()], intoGroup: group.id, strategy: .retainExisting) }),
-            ("update", { try store.update(domainRule(.deny, "example.com", id: "a")) }), ("makePermanent", { try store.makePermanent(ruleIDs: ["a"]) }),
-            ("deleteProfile", { try store.deleteProfile("p1", deleteRules: true) }), ("replace", { try store.replace(with: Policy(rules: [])) })
+            ("importRules", { try store.repository.importRules([domainRule()], intoGroup: group.id, strategy: .retainExisting) }),
+            ("update", { try store.update(domainRule(.deny, "example.com", id: "a")) }),
+            ("makePermanent", { try store.repository.makePermanent(ruleIDs: ["a"]) }),
+            ("deleteProfile", { try store.repository.deleteProfile("p1", deleteRules: true) }), ("replace", { try store.replace(with: Policy(rules: [])) })
         ]
         for (name, attempt) in refusals {
             XCTAssertThrowsError(try attempt(), name) { XCTAssertEqual($0 as? StoreError, .locked, name) }
         }
         XCTAssertEqual(store.rules.map(\.id), ["a"])
-        XCTAssertEqual(store.groups.count, 2)
+        XCTAssertEqual(store.repository.groups.count, 2)
         XCTAssertEqual(store.profiles.map(\.id), ["p1"])
     }
 
@@ -42,7 +43,7 @@ import PolicyCore
         XCTAssertTrue(store.editingLocked)
         XCTAssertEqual(store.rules.count, 1)
         XCTAssertNotNil(store.rule("a"))
-        XCTAssertNoThrow(try store.exportRules(inGroup: "none"))
+        XCTAssertNoThrow(try store.repository.exportRules(inGroup: "none"))
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("oc-lock-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let persistence = JSONFilePersistence(url: dir.appendingPathComponent("configuration.json"))
@@ -88,11 +89,11 @@ import PolicyCore
         store.settings.security.allowRuleEditing = false
         let source = FakeSource([sampleRequest()])
         let alerts = AlertCoordinator()
-        alerts.source = source
-        alerts.authoring = store
-        alerts.settings = { store.settings.alert }
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
         await alerts.refresh()
-        alerts.choice.lifetime = .forever
+        alerts.queue.choice.lifetime = .forever
         await alerts.submit(.allow)
         let answers = await source.answers.map(\.1)
         XCTAssertEqual(answers, [.allow])

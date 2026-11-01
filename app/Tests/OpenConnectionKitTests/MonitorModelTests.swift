@@ -40,11 +40,11 @@ import PolicyWire
     }
     private func model(_ store: HistorySnapshotBuilder) async -> MonitorScreenModel {
         let m = MonitorScreenModel()
-        m.source = source(store)
-        m.clock = ManualClock(now: self.now)
+        m.feed.source = source(store)
+        m.feed.clock = ManualClock(now: self.now)
         var prefs = AppSettings.Monitor()
         prefs.range = .day
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         await m.refresh()
         return m
@@ -97,9 +97,9 @@ import PolicyWire
         let (store, _) = try await seed()
         let m = await model(store)
         m.hierarchy = .host
-        XCTAssertEqual(m.readPreferences().hierarchy, .host)
+        XCTAssertEqual(m.feed.readPreferences().hierarchy, .host)
         m.includeLocalNetwork = false
-        XCTAssertFalse(m.readPreferences().includeLocalNetwork)
+        XCTAssertFalse(m.feed.readPreferences().includeLocalNetwork)
     }
     func testHideRemovesDetailsButKeepsAggregates() async throws {
         let (store, _) = try await seed()
@@ -107,9 +107,9 @@ import PolicyWire
         let before = m.totals
         let row = try XCTUnwrap(m.rows.first { $0.title == "A" })
         await m.hide(row)
-        XCTAssertEqual(m.hiddenConnections, 2)
+        XCTAssertEqual(m.feed.hiddenConnections, 2)
         XCTAssertEqual(m.records.count, 2)
-        XCTAssertEqual(m.hiddenTraffic.received, 6000)
+        XCTAssertEqual(m.feed.hiddenTraffic.received, 6000)
         XCTAssertNil(m.rows.first { $0.title == "A" })
         XCTAssertEqual(before.received, 6020)
         XCTAssertNil(m.pendingHide)
@@ -117,32 +117,32 @@ import PolicyWire
     func testRefreshReportsHistoricalRuleUse() async throws {
         let (store, _) = try await seed()
         let m = MonitorScreenModel()
-        m.source = source(store)
+        m.feed.source = source(store)
         var used: [String: Date] = [:]
-        m.onRuleUse = { used = $0 }
+        m.feed.onRuleUse = { used = $0 }
         await m.refresh()
         XCTAssertEqual(Set(used.keys), ["rule-1", "rule-2"])
     }
     func testOtherUsersHistoryIsNotReadable() async throws {
         let (store, _) = try await seed()
         let m = MonitorScreenModel()
-        m.source = source(store, viewer: 777)
+        m.feed.source = source(store, viewer: 777)
         await m.refresh()
-        XCTAssertEqual(m.connections.count, 0)
-        XCTAssertTrue(m.hasData)
+        XCTAssertEqual(m.feed.connections.count, 0)
+        XCTAssertTrue(m.feed.hasData)
     }
     func testChartFollowsRange() async throws {
         let (store, _) = try await seed()
         let m = await model(store)
-        XCTAssertFalse(m.chart.isEmpty)
+        XCTAssertFalse(m.feed.chart.isEmpty)
         XCTAssertEqual(ByteFormat.string(1500), "1.5 KB")
         XCTAssertEqual(ByteFormat.string(10, bits: true), "80 b")
     }
     func testWithoutSourceReportsStatus() async {
         let m = MonitorScreenModel()
         await m.refresh()
-        XCTAssertFalse(m.hasData)
+        XCTAssertFalse(m.feed.hasData)
         XCTAssertTrue(m.rows.isEmpty)
-        XCTAssertTrue(m.status.contains("Not connected"))
+        XCTAssertTrue(m.feed.status.contains("Not connected"))
     }
 }

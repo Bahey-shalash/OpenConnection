@@ -23,7 +23,7 @@ import PolicyWire
         clock.advance(by: 10)
         try store.add(domainRule(.allow, "dup.example.com", id: "dup2"))
         func ids(_ k: MaintenanceKind, period: UnusedPeriod = .week) -> [String] {
-            RuleQuery.rules(in: store, item: .maintenance(k), unusedPeriod: period, fileExists: { $0.contains("Present") }).map(\.id).sorted()
+            RuleQuery.rules(in: store.repository, item: .maintenance(k), unusedPeriod: period, fileExists: { $0.contains("Present") }).map(\.id).sorted()
         }
         XCTAssertEqual(ids(.invalid), ["gone"])
         XCTAssertEqual(ids(.noIdentityCheck), ["gone"], "path-only rules")
@@ -33,7 +33,7 @@ import PolicyWire
         store.recordUse(ruleID: "signed")
         XCTAssertEqual(Set(ids(.unused, period: .month)), ["gone", "dup1", "dup2"], "a month without use; the signed rule was just used")
         XCTAssertEqual(ids(.unused, period: .threeMonths), [])
-        XCTAssertEqual(RuleQuery.count(in: store, item: .maintenance(.redundant), fileExists: { _ in true }), 1)
+        XCTAssertEqual(RuleQuery.count(in: store.repository, item: .maintenance(.redundant), fileExists: { _ in true }), 1)
     }
     func testExpiredTemporaryRulesBecomeSuggestionsAndCanBeMadePermanent() throws {
         let clock = ManualClock()
@@ -41,23 +41,23 @@ import PolicyWire
         var r = domainRule(.allow, "temp.example.com", id: "t")
         r.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
         try store.add(r)
-        XCTAssertTrue(RuleQuery.rules(in: store, item: .suggestion(.expiredTemporary)).isEmpty)
+        XCTAssertTrue(RuleQuery.rules(in: store.repository, item: .suggestion(.expiredTemporary)).isEmpty)
         clock.advance(by: 120)
         XCTAssertEqual(try store.removeExpiredRules(), 1)
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .suggestion(.expiredTemporary)).map(\.id), ["t"])
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .suggestion(.expiredTemporary)).map(\.id), ["t"])
         XCTAssertTrue(store.rules.isEmpty)
-        let permanent = try store.makeExpiredPermanent("t")
+        let permanent = try store.repository.makeExpiredPermanent("t")
         XCTAssertNil(permanent.lifetime)
         XCTAssertNotEqual(permanent.id, "t")
         XCTAssertEqual(store.rules.count, 1)
         XCTAssertTrue(store.expiredTemporary.isEmpty)
-        XCTAssertThrowsError(try store.makeExpiredPermanent("t"))
+        XCTAssertThrowsError(try store.repository.makeExpiredPermanent("t"))
         var r2 = domainRule(.deny, "x.example.com", id: "u")
         r2.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(1))
         try store.add(r2)
         clock.advance(by: 5)
         _ = try store.removeExpiredRules()
-        store.dismissExpired("u")
+        store.repository.dismissExpired("u")
         XCTAssertTrue(store.expiredTemporary.isEmpty)
     }
     func testAlertTimeoutRulesAreMarked() async throws {
@@ -67,22 +67,22 @@ import PolicyWire
         store.settings.alert.timeoutAction = .allow
         let c = AlertCoordinator()
         let source = FakeSource([sampleRequest()])
-        c.source = source
-        c.authoring = store
-        c.settings = { store.settings.alert }
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.settings = { store.settings.alert }
         await c.refresh()
         await c.tick()
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .suggestion(.alertTimeout)).count, 1, "the timer's rule is in the Alert Timeout suggestions")
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .suggestion(.alertTimeout)).count, 1, "the timer's rule is in the Alert Timeout suggestions")
         // A rule the user made by hand is not.
         let c2 = AlertCoordinator()
-        c2.source = FakeSource([sampleRequest(host: "b.example.org")])
-        c2.authoring = store
-        c2.settings = { store.settings.alert }
+        c2.context.source = FakeSource([sampleRequest(host: "b.example.org")])
+        c2.context.authoring = store.repository
+        c2.context.settings = { store.settings.alert }
         await c2.refresh()
-        c2.cancelAutomaticConfirmation()
-        c2.choice.lifetime = .forever
+        c2.countdown.cancel()
+        c2.queue.choice.lifetime = .forever
         await c2.submit(.allow)
         XCTAssertEqual(store.rules.count, 2)
-        XCTAssertEqual(RuleQuery.rules(in: store, item: .suggestion(.alertTimeout)).count, 1)
+        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .suggestion(.alertTimeout)).count, 1)
     }
 }

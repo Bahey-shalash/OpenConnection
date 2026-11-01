@@ -6,10 +6,10 @@ import PolicyCore
 @MainActor final class WelcomeTourKeepsTheModeTests: XCTestCase {
     func testFinishingTheTourWithoutPickingAModeKeepsTheCurrentMode() {
         for mode in [OperationMode.interactive, .silentAllow, .silentDeny] {
-            let model = AppModel()
-            model.operationMode = mode
-            TourModeChoice().apply(to: model)
-            XCTAssertEqual(model.operationMode, mode, "\(mode) must survive a tour that never chose a mode")
+            let model = AppGraph.testing()
+            model.controls.operationMode = mode
+            TourModeChoice().apply(to: model.controls)
+            XCTAssertEqual(model.controls.operationMode, mode, "\(mode) must survive a tour that never chose a mode")
         }
     }
     func testTheModePageShowsTheModeInForceUntilTheUserPicksOne() {
@@ -19,11 +19,11 @@ import PolicyCore
         XCTAssertEqual(choice.selected(current: .silentDeny), .silentAllow)
     }
     func testAModePickedInTheTourIsApplied() {
-        let model = AppModel()
-        XCTAssertEqual(model.operationMode, .interactive)
+        let model = AppGraph.testing()
+        XCTAssertEqual(model.controls.operationMode, .interactive)
         var choice = TourModeChoice()
         choice.pick(.silentAllow)
-        choice.apply(to: model)
-        XCTAssertEqual(model.operationMode, .silentAllow)
+        choice.apply(to: model.controls)
+        XCTAssertEqual(model.controls.operationMode, .silentAllow)
     }
 }

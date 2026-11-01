@@ -55,14 +55,14 @@ import XCTest
         XCTAssertFalse(dns.isEncrypting(activeProfileID: nil), "an incomplete resolver never claims encryption")
     }
     func testSettingsDriveAppState() throws {
-        let model = AppModel()
-        model.operationMode = .silentAllow
+        let model = AppGraph.testing()
+        model.controls.operationMode = .silentAllow
         XCTAssertEqual(model.store.mode, .silentAllow)
-        model.filterEnabled = false
+        model.controls.filterEnabled = false
         XCTAssertFalse(model.store.settings.general.filterEnabled)
-        XCTAssertEqual(model.alerts.settings().timeoutSeconds, 30)
+        XCTAssertEqual(model.alerts.context.settings().timeoutSeconds, 30)
         model.store.settings.alert.timeoutSeconds = 45
-        XCTAssertEqual(model.alerts.settings().timeoutSeconds, 45)
+        XCTAssertEqual(model.alerts.context.settings().timeoutSeconds, 45)
         model.store.settings.monitor.range = .day
         XCTAssertEqual(model.monitor.range, .day)
         model.monitor.hierarchy = .domain
@@ -71,11 +71,11 @@ import XCTest
         XCTAssertTrue(model.store.editingLocked)
     }
     func testDNSTestUsesInjectedCollaborator() async {
-        let model = AppModel()
-        await model.runDNSTest()
-        XCTAssertEqual(model.dnsTestResult?.encrypted, false)
-        await model.checkForUpdates()
-        XCTAssertTrue(model.updateStatus?.contains("No update feed is configured") == true)
+        let model = AppGraph.testing()
+        await model.dnsTest.run()
+        XCTAssertEqual(model.dnsTest.result?.encrypted, false)
+        await model.updates.check(force: true)
+        XCTAssertTrue(model.updates.statusText?.contains("No update feed is configured") == true)
         XCTAssertFalse(model.updates.isConfigured)
     }
 }

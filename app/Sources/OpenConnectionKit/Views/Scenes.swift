@@ -2,56 +2,91 @@ import SwiftUI
 import PolicyCore
 
 /// All windows of the application. The executable target declares `@main` and an app delegate that builds the `AppGraph` once, starts its
-/// lifecycle at launch and passes the model here.
+/// lifecycle at launch and passes the graph here. Each window's root gets the graph's parts in its environment (`appParts`), and its views
+/// declare which of them they read.
 public struct OpenConnectionScenes: Scene {
-    private let model: AppModel
-    private let start: String?
+    private let graph: AppGraph
+    private let start: MainDestination
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
-    public init(model: AppModel) {
-        self.model = model
-        start = ProcessInfo.processInfo.environment["OPENCONNECTION_START_SECTION"]
+    public init(graph: AppGraph) {
+        self.graph = graph
+        start = MainDestination(launchSection: ProcessInfo.processInfo.environment["OPENCONNECTION_START_SECTION"])
     }
 
     public var body: some Scene {
         Group { windows }
-            // The scene, not a window or the menu bar label, hands the window actions to the model when the app starts.
-            .onChange(of: ObjectIdentifier(model), initial: true) { [open = openWindow, dismiss = dismissWindow, model] _, _ in
-                model.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
+            // The scene, not a window or the menu bar label, hands the window actions to the navigator when the app starts.
+            .onChange(of: ObjectIdentifier(graph), initial: true) { [open = openWindow, dismiss = dismissWindow, navigator = graph.navigator] _, _ in
+                navigator.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
             }
     }
 
     @SceneBuilder private var windows: some Scene {
-        Window("OpenConnection", id: "main") {
-            MainWindowView(model: model, start: start)
+        Window("OpenConnection", id: AppWindow.main.id) {
+            MainWindowView(start: start).appParts(graph)
         }
         .defaultSize(width: 1180, height: 720)
         .commands {
             AboutCommand()
-            ProtectionCommands(model: model)
+            ProtectionCommands(controls: graph.controls, settings: graph.store.settingsStore)
         }
-        Window("About OpenConnection", id: "about") { AboutView() }.windowResizability(.contentSize)
-        Window("Network Monitor", id: "monitor") { MonitorWindowView(model: model) }.defaultSize(width: 1300, height: 800)
-        Window("DNS Encryption Dashboard", id: "dns-dashboard") { DNSDashboardView(model: model) }.defaultSize(width: 900, height: 700)
-        Window("DNS Encryption Log", id: "dns-log") { DNSLogView(model: model) }.defaultSize(width: 1000, height: 520)
-        Window("Control Center", id: "controlcenter") { MenuBarContent(model: model, detached: true) }.windowResizability(.contentSize)
-        Window("Connection Alert", id: "alert") { AlertWindowView(model: model) }.windowResizability(.contentSize).defaultPosition(.topTrailing)
+        Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
+        Window("Network Monitor", id: AppWindow.monitor.id) { MonitorWindowView().appParts(graph) }.defaultSize(width: 1300, height: 800)
+        Window("DNS Encryption Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().appParts(graph) }.defaultSize(width: 900, height: 700)
+        Window("DNS Encryption Log", id: AppWindow.dnsLog.id) { DNSLogView().appParts(graph) }.defaultSize(width: 1000, height: 520)
+        Window("Control Center", id: AppWindow.controlCenter.id) { MenuBarContent(detached: true).appParts(graph) }.windowResizability(.contentSize)
+        Window("Connection Alert", id: AppWindow.alert.id) { AlertWindowView().appParts(graph) }.windowResizability(.contentSize).defaultPosition(.topTrailing)
         MenuBarExtra(
             isInserted: Binding(
-                get: { model.store.settings.general.showMenuBarExtra },
+                get: { graph.store.settings.general.showMenuBarExtra },
                 set: { newValue in
                     // SwiftUI writes this binding while it updates the menu bar. Writing an unchanged value would re-enter the update.
-                    if newValue != model.store.settings.general.showMenuBarExtra { model.store.settings.general.showMenuBarExtra = newValue }
+                    if newValue != graph.store.settings.general.showMenuBarExtra { graph.store.settings.general.showMenuBarExtra = newValue }
                 })
         ) {
-            MenuBarContent(model: model)
+            MenuBarContent().appParts(graph)
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel().appParts(graph)
         }
         .menuBarExtraStyle(.window)
-        Settings { SettingsView(model: model) }
+        Settings { SettingsView().appParts(graph) }
     }
+}
+
+extension View {
+    /// Puts the graph's parts in the environment of a window's views. The one place they are handed over: a view asks for a part by its
+    /// type with `@Environment`, and `AppPartsInEnvironmentTests` checks that every part a view asks for is listed here.
+    func appParts(_ graph: AppGraph) -> some View {
+        environment(graph.store.settingsStore)
+            .environment(graph.store.repository)
+            .environment(graph.store.mirror)
+            .environment(graph.alerts)
+            .environment(graph.monitor)
+            .environment(graph.monitorActions)
+            .environment(graph.rulesScreen)
+            .environment(graph.destinationsScreen)
+            .environment(graph.profiles)
+            .environment(graph.activation)
+            .environment(graph.simulation)
+            .environment(graph.service)
+            .environment(graph.verdicts)
+            .environment(graph.updates)
+            .environment(graph.backup)
+            .environment(graph.dns)
+            .environment(graph.destinations)
+            .environment(graph.lists)
+            .environment(graph.hotKeys)
+            .environment(graph.navigator)
+            .environment(graph.controls)
+            .environment(graph.dnsTest)
+    }
+}
+
+extension OpenWindowAction {
+    /// Opens one of the app's windows.
+    func callAsFunction(_ window: AppWindow) { callAsFunction(id: window.id) }
 }
 
 /// Opens the About window (AboutView), which carries the attribution the location data's licence requires.
@@ -60,7 +95,7 @@ struct AboutCommand: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About OpenConnection") {
-                openWindow(id: "about")
+                openWindow(.about)
                 NSApp.activate(ignoringOtherApps: true)
             }
         }

@@ -84,19 +84,19 @@ import PolicyWire
         ]
         traffic.geo = try standard()
         let m = MonitorScreenModel()
-        m.trafficSource = traffic
+        m.feed.trafficSource = traffic
         m.geo.source = traffic
-        m.clock = ManualClock(now: Self.now)
+        m.feed.clock = ManualClock(now: Self.now)
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
-        m.readPreferences = { prefs }
+        m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
         m.geo.visible = true
         await m.refresh()
         XCTAssertEqual(m.records.count, 3)
-        XCTAssertEqual(m.connections.first { $0.id == "a" }?.location?.city, "Berlin")
-        XCTAssertEqual(GeoMapModel.caption(for: m.connections.first { $0.id == "a" }?.location), m.geo.markers.first { $0.id == "DE||Berlin" }?.title)
-        XCTAssertNil(GeoMapModel.caption(for: m.connections.first { $0.id == "c" }?.location))
+        XCTAssertEqual(m.feed.connections.first { $0.id == "a" }?.location?.city, "Berlin")
+        XCTAssertEqual(GeoMapModel.caption(for: m.feed.connections.first { $0.id == "a" }?.location), m.geo.markers.first { $0.id == "DE||Berlin" }?.title)
+        XCTAssertNil(GeoMapModel.caption(for: m.feed.connections.first { $0.id == "c" }?.location))
         m.geo.toggle("DE||Berlin")
         XCTAssertEqual(m.records.map(\.id), ["a"])
         m.geo.toggle("US||Ashburn", extend: true)

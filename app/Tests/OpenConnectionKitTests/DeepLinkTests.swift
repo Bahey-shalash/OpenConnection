@@ -50,32 +50,36 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertNil(parse("https://example.com"))
         XCTAssertEqual(parse("openconnection://unknown/x"), .unsupported("unknown"))
     }
-    @MainActor func testAppModelActsOnLinks() {
-        let model = AppModel()
+    @MainActor func testTheNavigatorActsOnLinks() {
+        let model = AppGraph.testing()
         var opened: [String] = []
-        model.windowOpener = { opened.append($0) }
+        model.navigator.windowOpener = { opened.append($0) }
         var settingsOpened = 0
-        model.settingsOpener = { settingsOpened += 1 }
-        model.handle(URL(string: "openconnection://monitor/showDeniedConnectionsWithinLast24Hours")!)
+        model.navigator.settingsOpener = { settingsOpened += 1 }
+        model.navigator.handle(URL(string: "openconnection://monitor/showDeniedConnectionsWithinLast24Hours")!)
         XCTAssertEqual(model.monitor.filter, .denied)
         XCTAssertEqual(model.monitor.range, .day)
         XCTAssertEqual(opened, ["monitor"])
-        model.handle(URL(string: "openconnection://monitor/selectAndZoomChart")!)
+        model.navigator.handle(URL(string: "openconnection://monitor/selectAndZoomChart")!)
         XCTAssertEqual(model.monitor.range, .fiveMinutes)
         XCTAssertEqual(model.monitor.filter, .all)
-        model.handle(URL(string: "openconnection://configuration/show-rules?filter=denied")!)
-        XCTAssertEqual(model.navigation?.target, .rules(.denied))
+        model.navigator.handle(URL(string: "openconnection://configuration/show-rules?filter=denied")!)
+        XCTAssertEqual(model.navigator.pending, .rules(.denied))
         XCTAssertEqual(opened.last, "main")
-        model.handle(URL(string: "openconnection://configuration/open-settings?id=dnsencryption")!)
-        XCTAssertEqual(model.settingsPane, .dns)
+        model.navigator.handle(URL(string: "openconnection://configuration/open-settings?id=dnsencryption")!)
+        XCTAssertEqual(model.navigator.settingsPane, .dns)
         XCTAssertEqual(settingsOpened, 1)
-        model.handle(URL(string: "openconnection://configuration/show-profile?name=Nope")!)
-        XCTAssertEqual(model.linkMessage, "No profile named “Nope”.")
+        model.navigator.handle(URL(string: "openconnection://configuration/show-profile?name=Nope")!)
+        XCTAssertEqual(model.navigator.linkMessage, "No profile named “Nope”.")
         _ = try? model.profiles.create(name: "Home")
-        model.handle(URL(string: "openconnection://configuration/show-profile?name=Home")!)
-        if case .profile(let id)? = model.navigation?.target { XCTAssertEqual(model.store.profiles.first?.id, id) } else { XCTFail("no profile navigation") }
-        model.handle(URL(string: "openconnection://monitor/showStalledConnections")!)
-        XCTAssertTrue(model.linkMessage?.contains("not tracked") == true)
-        XCTAssertNil(model.handle(URL(string: "https://example.com")!))
+        model.navigator.handle(URL(string: "openconnection://configuration/show-profile?name=Home")!)
+        if case .rules(.profile(let id), _)? = model.navigator.pending {
+            XCTAssertEqual(model.store.profiles.first?.id, id)
+        } else {
+            XCTFail("no profile navigation")
+        }
+        model.navigator.handle(URL(string: "openconnection://monitor/showStalledConnections")!)
+        XCTAssertTrue(model.navigator.linkMessage?.contains("not tracked") == true)
+        XCTAssertNil(model.navigator.handle(URL(string: "https://example.com")!))
     }
 }

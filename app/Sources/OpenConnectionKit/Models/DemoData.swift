@@ -174,7 +174,7 @@ final class DemoDNSSource: DNSSource {
 /// Optional synthetic content for screenshots and exploration, enabled with OPENCONNECTION_DEMO=1.
 @MainActor enum Demo {
     static func populate(_ model: AppGraph) async {
-        if model.store.rules.isEmpty { try? SampleData.load(into: model.store) }
+        if model.store.rules.isEmpty { try? SampleData.load(into: model.store.repository) }
         if model.profiles.profiles.isEmpty {
             _ = try? model.profiles.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "Example Wi-Fi")])
             _ = try? model.profiles.create(name: "Travel", mode: .interactive)

@@ -3,56 +3,58 @@ import PolicyWire
 
 /// Rule groups and blocklists that the policy service downloads and refreshes on a schedule.
 struct SubscriptionsView: View {
-    @Bindable var model: AppModel
+    @Environment(Navigator.self) private var navigator
+    @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
     @State private var showAdd = false
     @State private var removing: SubscriptionInfo?
     @State private var busy: Set<String> = []
     @State private var message: String?
-    private var store: RuleStore { model.store }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CategoryHeader(
                 title: "Online Lists",
-                subtitle: "\(store.subscriptions.count) " + tr(store.subscriptions.count == 1 ? "list from the web" : "lists from the web"),
+                subtitle: "\(mirror.status.subscriptions.count) " + tr(mirror.status.subscriptions.count == 1 ? "list from the web" : "lists from the web"),
                 symbol: "arrow.down.circle", tint: .teal)
             HStack {
                 Text("The policy service downloads each list over HTTPS and keeps its group up to date.").foregroundStyle(.secondary).fixedSize(
                     horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button {
-                    Task { await store.refreshSubscriptions() }
+                    Task { await mirror.refreshSubscriptions() }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
-                }.disabled(!store.isRemote)
+                }.disabled(!mirror.isRemote)
                 Button {
                     showAdd = true
                 } label: {
                     Label("Add List from the Web…", systemImage: "plus")
-                }.buttonStyle(.borderedProminent).disabled(!store.isRemote || store.editingLocked)
+                }.buttonStyle(.borderedProminent).disabled(!mirror.isRemote || settingsStore.editingLocked)
             }
-            if !store.isRemote {
+            if !mirror.isRemote {
                 Banner(text: "Connect the policy service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange)
             }
-            if let m = store.syncMessage { Banner(text: m) }
+            if let m = mirror.syncMessage { Banner(text: m) }
             if let message { Banner(text: message, tint: .blue) }
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    ForEach(store.subscriptions, id: \.descriptor.id) { info in row(info) }
+                    ForEach(mirror.status.subscriptions, id: \.descriptor.id) { info in row(info) }
                     suggested
                 }.frame(maxWidth: .infinity, alignment: .top)
             }
         }
         .padding(20).navigationTitle("Online Lists")
-        .sheet(isPresented: $showAdd) { AddSubscriptionSheet(model: model, url: model.pendingSubscriptionURL?.absoluteString ?? "") }
-        .onAppear { if model.pendingSubscriptionURL != nil { showAdd = true } }
+        .sheet(isPresented: $showAdd) { AddSubscriptionSheet(url: navigator.pendingSubscriptionURL?.absoluteString ?? "") }
+        .onAppear { if navigator.pendingSubscriptionURL != nil { showAdd = true } }
         .confirmationDialog(
-            "Remove \(removing.map { store.groupName($0.descriptor.groupID) } ?? "")?",
+            "Remove \(removing.map { repository.groupName($0.descriptor.groupID) } ?? "")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible
         ) {
             if let info = removing {
-                Button("Remove and Delete \(info.ruleCount) Rules", role: .destructive) { run { try await store.removeSubscription(info, deleteRules: true) } }
-                Button("Remove, Keep Rules as Ordinary Rules") { run { try await store.removeSubscription(info, deleteRules: false) } }
+                Button("Remove and Delete \(info.ruleCount) Rules", role: .destructive) { run { try await mirror.removeSubscription(info, deleteRules: true) } }
+                Button("Remove, Keep Rules as Ordinary Rules") { run { try await mirror.removeSubscription(info, deleteRules: false) } }
                 Button("Cancel", role: .cancel) {}
             }
         } message: {
@@ -63,12 +65,12 @@ struct SubscriptionsView: View {
     /// Public lists offered as one-click subscriptions. Nothing is downloaded until Subscribe is pressed.
     private var suggested: some View {
         ToolCard(title: "Suggested Public Lists") {
-            if store.subscriptions.isEmpty {
+            if mirror.status.subscriptions.isEmpty {
                 Text("No lists from the web yet. These public lists are a good start; each one is downloaded over HTTPS and kept up to date.").font(.callout)
                     .foregroundStyle(.secondary)
             }
             ForEach(BuiltInBlocklists.suggestedSubscriptions) { item in
-                let subscribed = store.subscriptions.contains { $0.descriptor.url == item.url }
+                let subscribed = mirror.status.subscriptions.contains { $0.descriptor.url == item.url }
                 HStack(spacing: 10) {
                     Image(systemName: "hand.raised.fill").foregroundStyle(.white).frame(width: 28, height: 28).background(
                         Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 7))
@@ -80,8 +82,8 @@ struct SubscriptionsView: View {
                     if subscribed {
                         Label("Added", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Theme.allow)
                     } else {
-                        Button("Add") { run { _ = try await store.addSubscription(url: item.url, name: item.name, kind: .blocklist) } }.disabled(
-                            !store.isRemote || store.editingLocked)
+                        Button("Add") { run { _ = try await mirror.addSubscription(url: item.url, name: item.name, kind: .blocklist) } }.disabled(
+                            !mirror.isRemote || settingsStore.editingLocked)
                     }
                 }
             }
@@ -99,13 +101,15 @@ struct SubscriptionsView: View {
                     .frame(width: 32, height: 32).background(
                         (info.descriptor.kind == .blocklist ? Color.indigo : Color.blue).gradient, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: store.groupName(info.descriptor.groupID)).font(.headline).lineLimit(1)
+                    Text(verbatim: repository.groupName(info.descriptor.groupID)).font(.headline).lineLimit(1)
                     Text(verbatim: info.descriptor.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 }
                 Spacer(minLength: 8)
                 PillBadge(text: tr(SubscriptionText.phase(info)), tint: phaseTint(info))
-                Toggle("Active", isOn: Binding(get: { info.descriptor.active }, set: { on in run { try await store.setSubscriptionActive(info, active: on) } }))
-                    .toggleStyle(.switch).labelsHidden()
+                Toggle(
+                    "Active", isOn: Binding(get: { info.descriptor.active }, set: { on in run { try await mirror.setSubscriptionActive(info, active: on) } })
+                )
+                .toggleStyle(.switch).labelsHidden()
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 2) {
                 GridRow {
@@ -162,7 +166,7 @@ struct SubscriptionsView: View {
                 get: { seconds },
                 set: { picked in
                     guard let interval = SubscriptionInterval(rawValue: picked) else { return }
-                    run { try await store.setSubscriptionSchedule(info, interval) }
+                    run { try await mirror.setSubscriptionSchedule(info, interval) }
                 })
         ) {
             ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0.rawValue) }
@@ -182,13 +186,14 @@ struct SubscriptionsView: View {
         busy.insert(info.descriptor.id)
         Task {
             defer { busy.remove(info.descriptor.id) }
-            do { message = SubscriptionText.outcome(try await store.updateSubscription(info, force: force)) } catch { message = String(describing: error) }
+            do { message = SubscriptionText.outcome(try await mirror.updateSubscription(info, force: force)) } catch { message = String(describing: error) }
         }
     }
 }
 
 struct AddSubscriptionSheet: View {
-    @Bindable var model: AppModel
+    @Environment(Navigator.self) private var navigator
+    @Environment(ConfigurationMirror.self) private var mirror
     @Environment(\.dismiss) private var dismiss
     @State var url = ""
     @State private var name = ""
@@ -231,12 +236,12 @@ struct AddSubscriptionSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(busy ? "Adding…" : "Add List") {
-                    model.pendingSubscriptionURL = nil
+                    navigator.pendingSubscriptionURL = nil
                     busy = true
                     Task {
                         defer { busy = false }
                         do {
-                            _ = try await model.store.addSubscription(url: url, name: name, kind: kind, interval: interval, disableNewAllowRules: disableAllow)
+                            _ = try await mirror.addSubscription(url: url, name: name, kind: kind, interval: interval, disableNewAllowRules: disableAllow)
                             dismiss()
                         } catch { self.error = String(describing: error) }
                     }
@@ -249,10 +254,10 @@ struct AddSubscriptionSheet: View {
 
 /// Subscription state shown above a group's or blocklist's rules.
 struct SubscriptionStatusLine: View {
-    @Bindable var model: AppModel
+    @Environment(ConfigurationMirror.self) private var mirror
     let groupID: String
     var body: some View {
-        if let info = model.store.subscription(forGroup: groupID) {
+        if let info = mirror.subscription(forGroup: groupID) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(
                     "\(SubscriptionText.phase(info)) · \(info.ruleCount) rules"

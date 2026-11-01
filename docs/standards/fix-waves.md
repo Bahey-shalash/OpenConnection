@@ -539,6 +539,28 @@ Item 8 stays with the UI rebuild, as decision 4 says.
   **VM check, 1 November 2026** (build `29892423`): twelve screens compared by pixel with the wave 5 build. Eight differ by
   0.14% or less (live counters) and the four with live data keep their layout. Launched hidden with no window, the app
   connected to the service. No crash; a renderbox fault at launch is logged by the wave 5 build too.
+- **Part B: screen models and navigation** (items 3 and 4). `AppModel` is deleted and no view names it. Views declare the
+  parts they read with typed `@Environment`, handed over in one place (`View.appParts`); explicit parameters would have
+  made the top-level views carry nearly every part, which is `AppModel` again. A missing part traps at run time, so
+  `AppPartsInEnvironmentTests` scans the views and `WindowRootsInEnvironmentTests` hosts every window root.
+  `MonitorListState`, `ChartWindow`, `MonitorInspectorFacts`, `RuleListQuery`, `RulesScreenModel` and
+  `DestinationsScreenModel` hold the rules that lived in views. `MainDestination`, `MainSection` and `MainLocation`
+  replace `MainSelection`, `NavigationRequest` and the split rule-scope and status-tab state; `Navigator` owns the pending
+  request. `MonitorView.swift` went from 1101 lines to 578, `RulesView.swift` 856 to 592, `DestinationsView.swift` 566 to
+  383. 111 tests added; two assertions changed to the new navigation type, and the rest of about 55 test files only
+  renamed. The moved rules were extracted verbatim and then tested, because no test could reach them inside views. One
+  behaviour difference: "Show Rules" while Rules shows another category now always applies its search.
+
+  **VM check, 1 November 2026** (build `29892468`): every window root and the twelve screens opened with no crash, and
+  their layout matches the wave 5 build (the larger pixel differences are a tooltip under the VM's pointer and a list
+  short enough to have no scrollbar). Clicking Ask switched the mode and the alert window opened by itself; ⌘Return
+  allowed, the Deny button refused at once and closed the window, "o" set Once, and clicking Block switched back. The
+  sidebar opened Destinations and Rules. Not exercised: the sheets, the toolbar's other menus, and "Show Rules" from the
+  monitor's row menu (right-clicks are not available to the test tools).
+
+  Found, older than this work: `openconnection://` links do not open from outside the app, because no `CFBundleURLTypes`
+  declares the scheme although `DeepLink` parses it. The sidebar's labels are clipped ("tivity") on the Activity page with
+  the window fully on screen, and show in full on other pages.
 
 ## Wave 7: tests and tooling to the standard
 

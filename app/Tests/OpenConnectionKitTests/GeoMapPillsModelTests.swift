@@ -67,11 +67,11 @@ import PolicyWire
             try FakeTraffic.row("plain", process: "/bin/a", host: "www.example.com", domain: "example.com", lastSeen: t - 10)
         ]
         let model = MonitorScreenModel()
-        model.trafficSource = traffic
-        model.clock = ManualClock(now: now)
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
         prefs.range = .hour
-        model.readPreferences = { prefs }
+        model.feed.readPreferences = { prefs }
         model.writePreferences = { prefs = $0 }
         XCTAssertEqual(model.privateRelayCount, 0, "no pill before anything is counted")
         await model.refresh()
