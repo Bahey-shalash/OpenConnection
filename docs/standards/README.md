@@ -57,6 +57,7 @@ every wave must keep passing are in [invariants.md](invariants.md).
 | [fix-waves.md](fix-waves.md) | Decisions for the owner and the proposed eight waves of work |
 | [defects.md](defects.md) | All 87 defects, the twelve to fix first, duplicates |
 | [size-review.md](size-review.md) | The size-review register read by `deployment/size-report.py` |
+| [testing.md](testing.md) | The test standard: Swift Testing conventions, the integration tag, shared helpers, the census guard |
 | [invariants.md](invariants.md) | 270 rows of behaviour and data every change must preserve: persisted data and identifiers, the XPC contract, filter and DNS decisions, import paths, what the owner relies on, defects not to carry over |
 
 Per-principle syntheses, which group every finding of one principle into systemic patterns and end in numbered

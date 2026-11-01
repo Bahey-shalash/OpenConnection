@@ -3,7 +3,7 @@
 # --------------
 # Layer: Tests
 # Description: The one review gate every change must pass (TST-ARCH-03): line length, formatter, identities,
-#              size report and the tests of every Swift package.
+#              size report, integration tags and the tests of every Swift package.
 #
 # Authors: Bahey Shalash
 # Version: 0.1
@@ -25,10 +25,20 @@ Checks, run in this order (standard library only):
                 that exist in the file.
 4. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
                 has no review row in docs/standards/size-review.md (FR-11).
-5. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
-                Package.swift, in a fixed order. The test count is the sum of each XCTest bundle's "All tests"
-                total, or the "Test run with N tests" (Swift Testing) number if larger; a failing exit code or a
-                reported failure fails the package. The full log of each package goes to <scratch>/<pkg>.log.
+5. integration-tags
+                Every Swift Testing file under a Tests folder that uses the `.integration` tag is named
+                `...IntegrationTests.swift`, and every file named so uses the tag. That name is what
+                `swift test --skip IntegrationTests` (unit suites alone) and `--filter IntegrationTests` select on, so
+                a tag without the name, or the name without the tag, would put a test in the wrong run. See
+                docs/standards/testing.md.
+6. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
+                Package.swift, in a fixed order. `swift test` prints XCTest and Swift Testing totals separately (one
+                XCTest "All tests" line and one Swift Testing "Test run" line per test bundle), and both are read:
+                the count is the XCTest total plus the Swift Testing total, and a package fails when its exit code is
+                not 0, when XCTest reports a failure, when Swift Testing reports a failed run or an issue, or when
+                no total of either framework could be read. The full log of each package goes to <scratch>/<pkg>.log.
+                Integration suites run by default, where the machine allows them; `--unit-only` runs the unit suites alone
+                and `--integration-only` the integration suites alone.
 
 The repository sits in an iCloud-synced folder, where building in place breaks code signing, so the tests
 need a scratch folder outside it: --scratch <dir> or the OPENCONNECTION_SCRATCH environment variable. Without
@@ -36,8 +46,11 @@ one the tests are refused. A scratch folder inside the repository, or the home f
 it, is refused too.
 
 Usage:
-    python3 deployment/check.py --scratch <dir>               all five checks
-    python3 deployment/check.py --skip-tests                  the first four only, no scratch needed
+    python3 deployment/check.py --scratch <dir>               all six checks
+    python3 deployment/check.py --skip-tests                  the first five only, no scratch needed
+    python3 deployment/check.py --unit-only --scratch <dir>   the tests without the integration suites
+    python3 deployment/check.py --integration-only --scratch <dir>
+                                                              only the integration suites
     python3 deployment/check.py --only identity,geo --scratch <dir>
                                                               the tests of those packages (other checks still run)
     python3 deployment/check.py --quiet --scratch <dir>       only the summary table
@@ -66,10 +79,15 @@ PACKAGES = ["ports", "clone", "wire", "service", "daemon", "platform", "platform
             "subscriptions", "updater", "cli", "app", "deployment"]
 FORMAT_BATCH = 100
 
+# swift test prints each framework's totals on its own: XCTest as "Test Suite 'All tests' ... Executed N tests, with F failures",
+# Swift Testing as "Test run with N tests in M suites passed|failed after T seconds[ with K issues]" (one line per test bundle).
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (\d+) failures?")
 ALL_TESTS = re.compile(r"Test Suite 'All tests' (?:passed|failed) at [^\n]*\n\s*Executed (\d+) tests?, with (\d+) failures?")
-SWIFT_TESTING = re.compile(r"Test run with (\d+) tests?")
-SWIFT_TESTING_FAILED = re.compile(r"Test run with \d+ tests? .*failed|with (\d+) issues?")
+SWIFT_TESTING_RUN = re.compile(r"Test run with (\d+) tests? in (\d+) suites? (passed|failed) after [\d.]+ seconds?(?: with (\d+) issues?)?")
+SWIFT_TESTING_FAILED_MARK = re.compile(r"^✘ Test run with", re.M)
+INTEGRATION_SUFFIX = "IntegrationTests"
+INTEGRATION_TAG = re.compile(r"\.tags\([^)]*\.integration\b")
+SWIFT_TESTING_FILE = re.compile(r"^\s*(?:@Test\b|@Suite\b)", re.M)
 
 
 class Quiet:
@@ -219,6 +237,31 @@ def check_size_report():
     return status == 0, detail if status != 0 else (detail or "no unreviewed items")
 
 
+def check_integration_tags(files):
+    """The `.integration` tag and the `...IntegrationTests` file name go together, so `--skip/--filter IntegrationTests` match the tag."""
+    problems, suites = [], 0
+    for path in files:
+        parts = path.split("/")
+        if "Tests" not in parts:
+            continue
+        with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        if not SWIFT_TESTING_FILE.search(text):
+            continue
+        tagged = INTEGRATION_TAG.search(text) is not None
+        named = os.path.basename(path)[:-len(".swift")].endswith(INTEGRATION_SUFFIX)
+        suites += named
+        if tagged and not named:
+            problems.append(f"{path}: uses .integration but is not named ...{INTEGRATION_SUFFIX}.swift")
+        if named and not tagged:
+            problems.append(f"{path}: is named ...{INTEGRATION_SUFFIX} but has no .tags(.integration)")
+    for problem in problems[:MAX_LISTED]:
+        say("    " + problem)
+    if problems:
+        return False, f"{len(problems)} files where the tag and the name disagree"
+    return True, f"{suites} integration suite files, tag and name agree"
+
+
 def scratch_problem(scratch):
     """Why the scratch folder is not acceptable, or None."""
     real = os.path.realpath(os.path.expanduser(scratch))
@@ -232,54 +275,73 @@ def scratch_problem(scratch):
 
 
 def parse_tests(output):
-    # Each XCTest bundle ends with its own "All tests" total, so a package with several test targets sums them.
+    """Reads both frameworks' totals from the output of one `swift test`.
+
+    Returns (xctest tests, xctest failures, swift testing tests, swift testing issues, failed, saw a total). A failed Swift
+    Testing run counts as a failure even when no issue number was printed."""
     bundles = ALL_TESTS.findall(output)
-    count = sum(int(executed) for executed, _ in bundles)
-    failures = sum(int(failed) for _, failed in bundles)
-    if not bundles:
-        for match in EXECUTED.finditer(output):
-            count = max(count, int(match.group(1)))
-            failures = max(failures, int(match.group(2)))
-    for match in SWIFT_TESTING.finditer(output):
-        count = max(count, int(match.group(1)))
-    if re.search(r"Test run with \d+ tests? .*failed", output) or re.search(r"✘ Test run", output):
-        failures = max(failures, 1)
-    return count, failures
+    xctest, xctest_failures = sum(int(n) for n, _ in bundles), sum(int(f) for _, f in bundles)
+    if not bundles:  # an older toolchain without the "All tests" line: the last "Executed" line is the total
+        executed = EXECUTED.findall(output)
+        if executed:
+            xctest, xctest_failures = int(executed[-1][0]), int(executed[-1][1])
+    runs = SWIFT_TESTING_RUN.findall(output)
+    testing = sum(int(tests) for tests, _, _, _ in runs)
+    issues = sum(int(count) for _, _, _, count in runs if count)
+    failed = any(result == "failed" for _, _, result, _ in runs) or SWIFT_TESTING_FAILED_MARK.search(output) is not None
+    return xctest, xctest_failures, testing, issues, failed, bool(bundles or runs)
 
 
-def check_tests(selected, scratch):
-    results, failed_packages = [], []
-    total = 0
+def check_tests(selected, scratch, mode="all"):
+    failed_packages = []
+    total = xctest_total = testing_total = 0
+    extra = {"unit": ["--skip", INTEGRATION_SUFFIX], "integration": ["--filter", INTEGRATION_SUFFIX]}.get(mode, [])
     os.makedirs(scratch, exist_ok=True)
     for name in selected:
         say(f"    {name}: swift test ...")
         started = time.time()
-        status, output = run(["swift", "test", "--package-path", os.path.join(ROOT, name), "--scratch-path", os.path.join(scratch, name)])
+        status, output = run(["swift", "test", "--package-path", os.path.join(ROOT, name), "--scratch-path", os.path.join(scratch, name)] + extra)
         with open(os.path.join(scratch, name + ".log"), "w", encoding="utf-8") as log:
             log.write(output)
-        count, failures = parse_tests(output)
-        total += count
-        ok = status == 0 and failures == 0
+        xctest, xctest_failures, testing, issues, testing_failed, saw_total = parse_tests(output)
+        xctest_total += xctest
+        testing_total += testing
+        total += xctest + testing
+        reasons = []
+        if status != 0:
+            reasons.append(f"exit status {status}")
+        if xctest_failures:
+            reasons.append(f"{xctest_failures} XCTest failures")
+        if testing_failed or issues:
+            reasons.append(f"Swift Testing run failed ({issues} issues)")
+        if not saw_total and mode != "integration":
+            reasons.append("no XCTest or Swift Testing total in the output")
         seconds = time.time() - started
-        say(f"    {name}: {'ok' if ok else 'FAILED'}, {count} tests, {failures} failures, {seconds:.0f}s")
-        if not ok:
+        say(f"    {name}: {'ok' if not reasons else 'FAILED'}, {xctest + testing} tests ({xctest} XCTest, {testing} Swift Testing), "
+            f"{xctest_failures + issues} failures, {seconds:.0f}s")
+        if reasons:
             failed_packages.append(name)
-            for line in [l for l in output.splitlines() if "error:" in l or "failed" in l][:5]:
+            say("      " + "; ".join(reasons))
+            for line in [l for l in output.splitlines() if "error:" in l or "failed" in l or "recorded an issue" in l][:5]:
                 say("      " + line.replace(ROOT + os.sep, ""))
             say(f"      full log: {os.path.join(scratch, name + '.log')}")
-        results.append((name, ok, count, failures))
-    detail = f"{len(selected)} packages, {total} tests"
+    detail = f"{len(selected)} packages, {total} tests ({xctest_total} XCTest, {testing_total} Swift Testing)"
+    if mode != "all":
+        detail += f", {mode} suites only"
     if failed_packages:
         detail += ", failed: " + ", ".join(failed_packages)
     return not failed_packages, detail
 
 
 def main():
-    parser = argparse.ArgumentParser(description="The review gate: line length, formatter, identities, size report, tests.")
+    parser = argparse.ArgumentParser(description="The review gate: line length, formatter, identities, size report, integration tags, tests.")
     parser.add_argument("--skip-tests", action="store_true", help="skip the test step (no scratch folder needed)")
     parser.add_argument("--only", metavar="PKG,...", help="run the test step only for these packages")
     parser.add_argument("--scratch", metavar="DIR", help="scratch root for swift test build folders (or OPENCONNECTION_SCRATCH)")
     parser.add_argument("--quiet", action="store_true", help="print only the summary table")
+    kinds = parser.add_mutually_exclusive_group()
+    kinds.add_argument("--unit-only", action="store_true", help="skip the suites named ...IntegrationTests (real Security, XPC, kernel, disk)")
+    kinds.add_argument("--integration-only", action="store_true", help="run only the suites named ...IntegrationTests")
     args = parser.parse_args()
     Quiet.enabled = args.quiet
 
@@ -310,11 +372,13 @@ def main():
     steps = [("line-length", lambda: check_line_length(files)),
              ("formatter", lambda: check_formatter(files)),
              ("identities", check_identities),
-             ("size-report", check_size_report)]
+             ("size-report", check_size_report),
+             ("integration-tags", lambda: check_integration_tags(files))]
     if args.skip_tests:
         summary_skip = ("tests", "skipped", "--skip-tests")
     else:
-        steps.append(("tests", lambda: check_tests(selected, scratch)))
+        mode = "unit" if args.unit_only else "integration" if args.integration_only else "all"
+        steps.append(("tests", lambda: check_tests(selected, scratch, mode)))
         summary_skip = None
 
     for index, (name, step) in enumerate(steps, 1):

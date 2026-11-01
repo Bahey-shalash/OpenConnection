@@ -1,26 +1,34 @@
-import XCTest
+import Foundation
+import Testing
+
 @testable import GeoLookup
 
-final class RobustnessTests: GeoTestCase {
-    func testWrongInputsAreRejected() throws {
-        XCTAssertThrowsError(try GeoDatabase(data: Data()))
-        XCTAssertThrowsError(try GeoDatabase(data: Data(repeating: 0, count: 500)))
+/// Damaged and truncated files: opening them fails, and lookups on them never crash.
+extension GeoDatabaseTests {
+    @Test("wrong inputs are rejected")
+    func wrongInputsAreRejected() throws {
+        #expect(throws: (any Error).self) { try GeoDatabase(data: Data()) }
+        #expect(throws: (any Error).self) { try GeoDatabase(data: Data(repeating: 0, count: 500)) }
         var data = try Fixture.build(Fixture.small).0
         data[8] = 9  // version
-        XCTAssertThrowsError(try GeoDatabase(data: data)) { XCTAssertEqual($0 as? GeoError, .unsupportedVersion(9)) }
+        #expect(throws: GeoError.unsupportedVersion(9)) { try GeoDatabase(data: data) }
         let good = try Fixture.build(Fixture.small).0
-        XCTAssertThrowsError(try GeoDatabase(data: good.prefix(good.count - 1)))
-        XCTAssertThrowsError(try GeoDatabase(data: good.prefix(300)))
+        #expect(throws: (any Error).self) { try GeoDatabase(data: good.prefix(good.count - 1)) }
+        #expect(throws: (any Error).self) { try GeoDatabase(data: good.prefix(300)) }
     }
-    func testChecksumDetectsAnyFlippedByte() throws {
+
+    @Test("checksum detects any flipped byte")
+    func checksumDetectsAnyFlippedByte() throws {
         let good = try Fixture.build(Fixture.small).0
         for position in stride(from: 0, to: good.count, by: 7) {
             var copy = good
             copy[position] ^= 0x55
-            XCTAssertThrowsError(try GeoDatabase(data: copy), "byte \(position)")
+            #expect(throws: (any Error).self, "byte \(position)") { try GeoDatabase(data: copy) }
         }
     }
-    func testCorruptedFilesNeverCrashLookups() throws {
+
+    @Test("corrupted files never crash lookups")
+    func corruptedFilesNeverCrashLookups() throws {
         let good = try Fixture.build(Fixture.synthetic(count: 300)).0
         var generator = SystemRandomNumberGenerator()
         var opened = 0
@@ -33,9 +41,11 @@ final class RobustnessTests: GeoTestCase {
             for key in stride(from: UInt32(16_777_216), to: 17_000_000, by: 4099) { _ = db.lookup(ipv4: key) }
             _ = try? db.validateDeeply()
         }
-        XCTAssertGreaterThan(opened, 50, "the fuzz must reach the lookup code")
+        #expect(opened > 50, "the fuzz must reach the lookup code")
     }
-    func testDeepValidationCatchesDamageThatTheChecksumWasToldToIgnore() throws {
+
+    @Test("deep validation catches damage that the checksum was told to ignore")
+    func deepValidationCatchesDamageThatTheChecksumWasToldToIgnore() throws {
         let good = try Fixture.build(Fixture.synthetic(count: 200)).0
         var caught = 0
         for position in stride(from: GeoFormat.headerSize + 100, to: good.count - 40, by: 997) {
@@ -43,6 +53,6 @@ final class RobustnessTests: GeoTestCase {
             copy[position] ^= 0xFF
             if let db = try? GeoDatabase(data: copy, verifyChecksum: false), (try? db.validateDeeply()) == nil { caught += 1 }
         }
-        XCTAssertGreaterThan(caught, 0)
+        #expect(caught > 0)
     }
 }

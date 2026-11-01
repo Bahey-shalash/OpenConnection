@@ -30,7 +30,8 @@ let package = Package(
                 "EndpointSecurityPlatform", .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyService", package: "service"),
                 .product(name: "PolicyCore", package: "clone"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"),
+                .product(name: "SharedTestSupport", package: "ports")
             ])
     ], swiftLanguageModes: [.v6]
 )

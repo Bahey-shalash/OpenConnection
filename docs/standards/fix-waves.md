@@ -600,3 +600,15 @@ the ground up (1 November 2026), so those remaining rules and today's layout fla
 
 **Exit:** `check.py` is the full review checklist of [rule-status.md](rule-status.md), and the register is reviewed
 again at the new commit.
+
+**Progress on branch `wave-7-tests-and-tooling`:**
+
+- **Pilot: Swift Testing conventions.** [testing.md](testing.md) sets them: one suite per production type in a file of
+  its name, behaviour-sentence names, `@Test(arguments:)` for tables, and a conversion table. Tests using real Security,
+  kernel calls, `swiftc` or real XPC carry `.tags(.integration)` and an `IntegrationTests` name, because `swift test`
+  selects by name only; `check.py` checks the two agree and has `--unit-only` and `--integration-only`. `SharedTestSupport`
+  in `ports` holds the tag, `ScratchFolder` and a Swift Testing `GoldenFile`. `check.py` adds both frameworks' totals and
+  fails on a failure in either, shown with a deliberately failing test of each kind. `test-census.py` reports tests,
+  table cases and checks per package against `test-census-before-wave-7.txt`, so a conversion cannot quietly lose a check.
+  `ports`, `geo`, `platform-es` and `wire` are converted, every package the same or higher in the census. No production
+  code changed and no golden changed.

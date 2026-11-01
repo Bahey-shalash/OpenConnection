@@ -18,7 +18,7 @@ let package = Package(
             name: "GeoLookupTests",
             dependencies: [
                 "GeoLookup", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ])
     ],
     swiftLanguageModes: [.v6]

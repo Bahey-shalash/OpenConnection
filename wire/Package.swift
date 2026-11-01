@@ -10,7 +10,7 @@ let package = Package(
         // Fixed values for golden files, shared with the PolicyService tests. Never linked into a product that ships.
         .library(name: "PolicyWireTestSupport", targets: ["PolicyWireTestSupport"])
     ],
-    dependencies: [.package(path: "../clone"), .package(path: "../identity")],
+    dependencies: [.package(path: "../clone"), .package(path: "../identity"), .package(path: "../ports")],
     targets: [
         .target(
             name: "PolicyWire",
@@ -31,12 +31,13 @@ let package = Package(
             name: "PolicyWireTests",
             dependencies: [
                 "PolicyWire", "PolicyWireTestSupport", .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity")
+                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "SharedTestSupport", package: "ports")
             ]),
         .testTarget(
             name: "AgentClientTests",
             dependencies: [
-                "AgentClient", "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
+                "AgentClient", "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
+                .product(name: "SharedTestSupport", package: "ports")
             ])
     ]
 )

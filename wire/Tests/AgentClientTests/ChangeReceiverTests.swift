@@ -1,10 +1,10 @@
-import XCTest
+import Testing
 import Foundation
 @testable import AgentClient
 import PolicyWire
 
-/// The client never depends on the push, and ignores a push that is larger than the service ever sends.
-final class PushSizeLimitsTests: XCTestCase {
+/// The client never depends on the push, and `ChangeReceiver` ignores a push that is larger than the service ever sends.
+struct ChangeReceiverTests {
     private func padded(_ json: String, to size: Int) -> Data {
         var data = Data(json.utf8)
         data.append(Data(repeating: UInt8(ascii: " "), count: max(0, size - data.count)))
@@ -12,29 +12,31 @@ final class PushSizeLimitsTests: XCTestCase {
     }
 
     /// Pins invariants.md X30: a change notification over 64 KiB is ignored and one at the limit is delivered.
-    func testAChangeNotificationOver64KiBIsIgnored() {
+    @Test("a change notification over 64 KiB is ignored, and one at the limit is delivered")
+    func changeNotificationOver64KiBIsIgnored() {
         let receiver = ChangeReceiver()
         let counter = LockedCounter()
         receiver.setHandler { note in counter.add(Int(note.sequence)) }
         let json = "{\"sequence\":5,\"kinds\":[\"configuration\"]}"
         receiver.serviceDidChange(payload: padded(json, to: 64 * 1024 + 1))
-        XCTAssertEqual(counter.values, [], "one byte over the limit")
+        #expect(counter.values == [], "one byte over the limit")
         receiver.serviceDidChange(payload: padded(json, to: 64 * 1024))
-        XCTAssertEqual(counter.values, [5], "exactly 64 KiB is accepted")
+        #expect(counter.values == [5], "exactly 64 KiB is accepted")
         receiver.serviceDidChange(payload: Data("not json".utf8))
-        XCTAssertEqual(counter.values, [5], "a payload that does not decode is ignored too")
+        #expect(counter.values == [5], "a payload that does not decode is ignored too")
     }
 
     /// Pins invariants.md X30: a DNS push over 2 MiB is ignored and one at the limit is delivered.
-    func testADNSPushOver2MiBIsIgnored() {
+    @Test("a DNS push over 2 MiB is ignored, and one at the limit is delivered")
+    func dnsPushOver2MiBIsIgnored() {
         let receiver = ChangeReceiver()
         let counter = LockedCounter()
         receiver.setDNSHandler { push in counter.add(Int(push.lastLogSequence)) }
         let json = "{\"sequence\":1,\"entries\":[],\"previousLogSequence\":4,\"lastLogSequence\":6}"
         receiver.dnsDidUpdate(payload: padded(json, to: 2 * 1024 * 1024 + 1))
-        XCTAssertEqual(counter.values, [])
+        #expect(counter.values == [])
         receiver.dnsDidUpdate(payload: padded(json, to: 2 * 1024 * 1024))
-        XCTAssertEqual(counter.values, [6])
+        #expect(counter.values == [6])
     }
 }
 

@@ -1,14 +1,16 @@
-import XCTest
+import Testing
 import Foundation
 import PolicyWire
 import PolicyWireTestSupport
+import SharedTestSupport
 
 /// Golden payload of the Endpoint Security extension's role (`LifecycleRPC`). The listener's limits are tested in PolicyService.
-final class LifecycleWireGoldenTests: XCTestCase {
+struct LifecycleWireGoldenTests {
     private typealias F = WireGoldenFixtures
 
     /// Pins invariants.md X43 and CC-SVC-06: the lifecycle batch travels in `WireCoding`.
-    func testBatchGolden() throws {
+    @Test("the lifecycle batch matches its golden")
+    func batchGolden() throws {
         let batch = ProcessLifecycleBatch(
             events: [
                 ProcessLifecycleEvent(
@@ -16,8 +18,8 @@ final class LifecycleWireGoldenTests: XCTestCase {
                     isPlatformBinary: true, codeSigningFlags: 0x2600_0001, sequence: 9),
                 ProcessLifecycleEvent(kind: .exit, auditToken: F.auditToken, exitStatus: 256, sequence: 10)
             ], droppedEvents: 2)
-        try GoldenFile.assertCodable(
+        try GoldenFile.expectCodable(
             batch, "LifecycleRPC", "ProcessLifecycleBatch.json", encoder: WireCoding.encoder, decoder: WireCoding.decoder)
-        XCTAssertEqual(ProcessLifecycleBatch.maximumEvents, 512)
+        #expect(ProcessLifecycleBatch.maximumEvents == 512)
     }
 }

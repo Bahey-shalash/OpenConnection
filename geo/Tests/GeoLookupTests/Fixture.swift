@@ -1,7 +1,8 @@
-import XCTest
 import Foundation
+
 @testable import GeoLookup
 
+/// Fixed inputs and builders shared by the geo suites.
 enum Fixture {
     static let small = """
         0.0.0.0,0.255.255.255,ZZ,ZZ,,,0,0
@@ -18,6 +19,8 @@ enum Fixture {
         2001:db9:1:5:8000::,2001:db9:1:ffff:ffff:ffff:ffff:ffff,AS,JP,Tokyo,Shinjuku,35.69,139.7
 
         """
+    /// `small` with its Mountain View place renamed, to tell one installed database from another.
+    static func csv(city: String) -> String { small.replacingOccurrences(of: "Mountain View", with: city) }
     static func metadata(month: String = "2026-10") -> GeoMetadata {
         GeoMetadata(
             sourceURL: "https://download.db-ip.com/free/dbip-city-lite-\(month).csv.gz", sourceFileName: "x.csv.gz",
@@ -54,14 +57,6 @@ enum Fixture {
         process.waitUntilExit()
         return data
     }
-    static func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("geo-tests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        addTeardownBlockCleanup(url)
-        return url
-    }
-    nonisolated(unsafe) static var cleanup: [URL] = []
-    static func addTeardownBlockCleanup(_ url: URL) { cleanup.append(url) }
     /// A CSV with `count` v4 ranges of 256 addresses each, place cycling through `places` cities, and a matching v6 part.
     static func synthetic(count: Int, places: Int = 7) -> String {
         var out = ""
@@ -78,12 +73,5 @@ enum Fixture {
             out += "\(v6(hi, low: "0:0:0:0")),\(v6(hi + 0xff, low: "ffff:ffff:ffff:ffff")),AS,JP,Tokyo,Town\(i % places),35.5,139.5\n"
         }
         return out
-    }
-}
-
-class GeoTestCase: XCTestCase {
-    override func tearDown() {
-        for url in Fixture.cleanup { try? FileManager.default.removeItem(at: url) }
-        Fixture.cleanup = []
     }
 }
