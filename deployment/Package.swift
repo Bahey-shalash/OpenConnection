@@ -24,7 +24,7 @@ let package = Package(
             dependencies: [
                 "DNSSettingsConversion", .product(name: "DNSProxyCore", package: "platform"), .product(name: "OpenConnectionKit", package: "app"),
                 .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ])
     ], swiftLanguageModes: [.v5]
 )

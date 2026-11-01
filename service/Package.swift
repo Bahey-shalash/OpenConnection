@@ -22,6 +22,6 @@ let package = Package(
                 .product(name: "ProcessIdentityTestSupport", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
                 .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ])
     ])

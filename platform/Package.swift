@@ -43,9 +43,9 @@ let package = Package(
                 .product(name: "PolicyCore", package: "clone"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
                 .product(name: "DNSResolver", package: "resolver"), .product(name: "Clocks", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ],
-            // The doubles and task helpers predate Swift 6 mode; they move with the one-suite-per-type work (TST-PLAT-03).
+            // The doubles and task helpers predate Swift 6 mode (TST-PLAT-03); the suites are Swift Testing and work in either mode.
             swiftSettings: [.swiftLanguageMode(.v5)])
     ], swiftLanguageModes: [.v6]
 )

@@ -1,13 +1,14 @@
-import XCTest
-import Foundation
 import DNSResolver
+import Foundation
 import PolicyWire
 import PortsTestSupport
+import Testing
+
 @testable import DNSProxyCore
 
-/// The proxy one start builds (SRP-PLAT-04), with a service channel: attribution only with the setting, and telemetry, blocking
-/// and the profile poll whenever the channel exists. `DNSProxyStartTests` pins the start without a channel through the provider.
-final class DNSProxyCompositionTests: XCTestCase {
+/// The proxy one start builds (SRP-PLAT-04), with a service channel: attribution only with the setting, and telemetry, blocking and
+/// the profile poll whenever the channel exists. `DNSProxyProviderTests` pins the start without a channel through the provider.
+struct DNSProxyCompositionTests {
     private final class Channel: DNSServiceChannel {
         func record(_ observation: DNSExchangeObservation) async -> Bool { true }
         func currentActiveProfile() async throws -> String? { nil }
@@ -22,27 +23,29 @@ final class DNSProxyCompositionTests: XCTestCase {
         return settings
     }
 
-    func testAChannelBringsTelemetryBlockingAndTheProfilePollAndAttributionFollowsTheSetting() throws {
+    @Test("a channel brings telemetry, blocking and the profile poll, and attribution follows the setting")
+    func aChannelBringsTelemetryBlockingAndTheProfilePollAndAttributionFollowsTheSetting() throws {
         let channel = Channel()
         for record in [true, false] {
             let graph = DNSProxyComposition.make(
                 settings: try settings(recordAttribution: record), channel: channel, systemResolvers: nil, clock: ManualClock())
-            XCTAssertEqual(graph.engine.handler.sink != nil, record)
-            XCTAssertNotNil(graph.engine.handler.telemetry)
-            XCTAssertNotNil(graph.engine.handler.blocker)
-            XCTAssertNotNil(graph.watcher)
-            XCTAssertNotNil(graph.reporter)
-            XCTAssertTrue(graph.engine.handler.upstream as? DNSRoutedUpstream === graph.router)
-            XCTAssertEqual(graph.router.activeProfile, "home")
+            #expect((graph.engine.handler.sink != nil) == record)
+            #expect(graph.engine.handler.telemetry != nil)
+            #expect(graph.engine.handler.blocker != nil)
+            #expect(graph.watcher != nil)
+            #expect(graph.reporter != nil)
+            #expect(graph.engine.handler.upstream as? DNSRoutedUpstream === graph.router)
+            #expect(graph.router.activeProfile == "home")
         }
     }
 
-    func testWithoutAChannelNothingTalksToTheService() throws {
+    @Test("without a channel nothing talks to the service")
+    func withoutAChannelNothingTalksToTheService() throws {
         let graph = DNSProxyComposition.make(settings: try settings(recordAttribution: true), channel: nil, systemResolvers: nil, clock: ManualClock())
-        XCTAssertNil(graph.engine.handler.sink)
-        XCTAssertNil(graph.engine.handler.telemetry)
-        XCTAssertNil(graph.engine.handler.blocker)
-        XCTAssertNil(graph.watcher)
-        XCTAssertNil(graph.reporter)
+        #expect(graph.engine.handler.sink == nil)
+        #expect(graph.engine.handler.telemetry == nil)
+        #expect(graph.engine.handler.blocker == nil)
+        #expect(graph.watcher == nil)
+        #expect(graph.reporter == nil)
     }
 }

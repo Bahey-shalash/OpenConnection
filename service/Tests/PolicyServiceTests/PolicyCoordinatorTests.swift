@@ -1,12 +1,19 @@
-import XCTest
+import Foundation
 import PolicyCore
-import PortsTestSupport
-@testable import PolicyService
 import PolicyWire
+import PortsTestSupport
+import Testing
 
-final class PolicyCoordinatorTests: XCTestCase, @unchecked Sendable {
+@testable import PolicyService
+
+struct PolicyCoordinatorTests {
+    let appleID = "audit-token:apple", otherID = "audit-token:other", ownID = "audit-token:own"
+    let exemptions = BlockAllExemptions(identities: [.init(team: "TEAM123456", codeIdentifiers: ["local.openconnection.app"])])
+    let neutral = TrafficControls(allowApplePrograms: false, blockAllTraffic: false)
+    let helperID = "audit-token:helper"
     let now = Date(timeIntervalSince1970: 1_000)
     var principal: AgentPrincipal { AgentPrincipal(userID: 501, sessionID: "session-A") }
+
     func flow(_ id: String = "flow-A") -> Flow {
         var result = Flow(
             id: id, process: ProcessIdentity(path: "/test/app", instanceID: "instance-A"), userID: 501, direction: .outgoing, transport: .tcp,
@@ -14,99 +21,121 @@ final class PolicyCoordinatorTests: XCTestCase, @unchecked Sendable {
         result.loginSessionID = "session-A"
         return result
     }
-    func testPromptBindingAndDuplicateResponse() async throws {
+
+    @Test("prompt binding and duplicate response")
+    func promptBindingAndDuplicateResponse() async throws {
         let service = try PolicyCoordinator(policy: Policy(rules: []), clock: ManualClock(now: now))
-        guard case .pending(let prompt) = try await service.evaluate(flow(), principal: principal) else { return XCTFail("Expected ask") }
-        guard case .pending(let repeated) = try await service.evaluate(flow(), principal: principal) else { return XCTFail("Expected same ask") }
-        XCTAssertEqual(prompt.token, repeated.token)
+        guard case .pending(let prompt) = try await service.evaluate(flow(), principal: principal) else {
+            Issue.record("Expected ask")
+            return
+        }
+        guard case .pending(let repeated) = try await service.evaluate(flow(), principal: principal) else {
+            Issue.record("Expected same ask")
+            return
+        }
+        #expect(prompt.token == repeated.token)
         let hidden = await service.outstandingPrompts(for: AgentPrincipal(userID: 502, sessionID: "session-A"))
-        XCTAssertTrue(hidden.isEmpty)
-        do {
+        #expect(hidden.isEmpty)
+        await #expect(throws: ServiceError.unauthorized, "Session spoof accepted") {
             _ = try await service.respond(token: prompt.token, action: .allow, principal: AgentPrincipal(userID: 501, sessionID: "session-B"))
-            XCTFail("Session spoof accepted")
-        } catch { XCTAssertEqual(error as? ServiceError, .unauthorized) }
+        }
         let result = try await service.respond(token: prompt.token, action: .allow, principal: principal)
-        XCTAssertEqual(result.action, .allow)
-        do {
+        #expect(result.action == .allow)
+        await #expect(throws: ServiceError.stalePrompt, "Duplicate response accepted") {
             _ = try await service.respond(token: prompt.token, action: .deny, principal: principal)
-            XCTFail("Duplicate response accepted")
-        } catch { XCTAssertEqual(error as? ServiceError, .stalePrompt) }
+        }
     }
-    func testIdentityMutationAndSessionClaimsRejected() async throws {
+
+    @Test("identity mutation and session claims rejected")
+    func identityMutationAndSessionClaimsRejected() async throws {
         let service = try PolicyCoordinator(policy: Policy(rules: []), clock: ManualClock(now: now))
         _ = try await service.evaluate(flow(), principal: principal)
         var changed = flow()
         changed.remoteAddress = "203.0.113.2"
-        do {
+        await #expect(throws: ServiceError.flowIdentityConflict, "Flow ID reuse accepted") {
             _ = try await service.evaluate(changed, principal: principal)
-            XCTFail("Flow ID reuse accepted")
-        } catch { XCTAssertEqual(error as? ServiceError, .flowIdentityConflict) }
+        }
         changed = flow("other")
         changed.userID = 0
-        do {
+        await #expect(throws: ServiceError.unauthorized, "Owner spoof accepted") {
             _ = try await service.evaluate(changed, principal: principal)
-            XCTFail("Owner spoof accepted")
-        } catch { XCTAssertEqual(error as? ServiceError, .unauthorized) }
+        }
     }
-    func testTimeoutAndPendingLimitDeny() async throws {
+
+    @Test("timeout and pending limit deny")
+    func timeoutAndPendingLimitDeny() async throws {
         let clock = ManualClock(now: now)
         let service = try PolicyCoordinator(policy: Policy(rules: []), maximumFlows: 3, maximumPending: 1, askDuration: 2, clock: clock)
-        guard case .pending(let prompt) = try await service.evaluate(flow(), principal: principal) else { return XCTFail() }
-        guard case .decided(let overflow) = try await service.evaluate(flow("second"), principal: principal) else { return XCTFail() }
-        XCTAssertEqual(overflow.action, .deny)
+        guard case .pending(let prompt) = try await service.evaluate(flow(), principal: principal) else {
+            Issue.record("failed")
+            return
+        }
+        guard case .decided(let overflow) = try await service.evaluate(flow("second"), principal: principal) else {
+            Issue.record("failed")
+            return
+        }
+        #expect(overflow.action == .deny)
         clock.advance(by: 2)
         let expired = await service.decision(for: "flow-A")
-        XCTAssertEqual(expired?.action, .deny)
-        do {
+        #expect(expired?.action == .deny)
+        await #expect(throws: ServiceError.stalePrompt, "Late response accepted") {
             clock.advance(by: 1)
             _ = try await service.respond(token: prompt.token, action: .allow, principal: principal)
-            XCTFail("Late response accepted")
-        } catch { XCTAssertEqual(error as? ServiceError, .stalePrompt) }
+        }
     }
-    func testRuleVerdictPreservedAcrossPolicyChange() async throws {
+
+    @Test("rule verdict preserved across policy change")
+    func ruleVerdictPreservedAcrossPolicyChange() async throws {
         let allow = Rule(id: "allow", action: .allow)
         let service = try PolicyCoordinator(policy: Policy(rules: [allow]), clock: ManualClock(now: now))
-        guard case .decided(let initial) = try await service.evaluate(flow(), principal: principal) else { return XCTFail() }
-        XCTAssertEqual(initial.action, .allow)
+        guard case .decided(let initial) = try await service.evaluate(flow(), principal: principal) else {
+            Issue.record("failed")
+            return
+        }
+        #expect(initial.action == .allow)
         try await service.replacePolicy(Policy(rules: [Rule(id: "deny", action: .deny)]))
         let historical = await service.decision(for: "flow-A")
-        XCTAssertEqual(historical?.action, .allow)
-        guard case .decided(let updated) = try await service.evaluate(flow("new"), principal: principal) else { return XCTFail() }
-        XCTAssertEqual(updated.action, .deny)
+        #expect(historical?.action == .allow)
+        guard case .decided(let updated) = try await service.evaluate(flow("new"), principal: principal) else {
+            Issue.record("failed")
+            return
+        }
+        #expect(updated.action == .deny)
     }
-    func testPolicyChangeAndStopCancelPending() async throws {
+
+    @Test("policy change and stop cancel pending")
+    func policyChangeAndStopCancelPending() async throws {
         let service = try PolicyCoordinator(policy: Policy(rules: []), clock: ManualClock(now: now))
         _ = try await service.evaluate(flow(), principal: principal)
         try await service.replacePolicy(Policy(rules: []))
         let cancelled = await service.decision(for: "flow-A")
-        XCTAssertEqual(cancelled?.action, .deny)
+        #expect(cancelled?.action == .deny)
         _ = try await service.evaluate(flow("other"), principal: principal)
         await service.stop()
         let stopped = await service.decision(for: "other")
-        XCTAssertEqual(stopped?.action, .deny)
-        do {
+        #expect(stopped?.action == .deny)
+        await #expect(throws: ServiceError.stopped, "Stopped service accepted flow") {
             _ = try await service.evaluate(flow("new"), principal: principal)
-            XCTFail("Stopped service accepted flow")
-        } catch { XCTAssertEqual(error as? ServiceError, .stopped) }
+        }
     }
-    func testProviderLeasePreventsTakeoverAndStaleConnectionRetirement() async throws {
+
+    @Test("provider lease prevents takeover and stale connection retirement")
+    func providerLeasePreventsTakeoverAndStaleConnectionRetirement() async throws {
         let service = try PolicyCoordinator(policy: Policy(rules: [Rule(id: "allow", action: .allow)]), clock: ManualClock(now: now))
         let first = UUID()
         let second = UUID()
         _ = try await service.evaluateProvider(flow(), principal: principal, owner: first)
-        do {
+        await #expect(throws: ServiceError.flowIdentityConflict, "Flow lease takeover") {
             _ = try await service.evaluateProvider(flow(), principal: principal, owner: second)
-            XCTFail("Flow lease takeover")
-        } catch { XCTAssertEqual(error as? ServiceError, .flowIdentityConflict) }
+        }
         let wrongRetire = await service.retireProvider(flowID: "flow-A", owner: second)
-        XCTAssertFalse(wrongRetire)
+        #expect(!wrongRetire)
         let retired = await service.retireProvider(flowID: "flow-A", owner: first)
-        XCTAssertTrue(retired)
+        #expect(retired)
         _ = try await service.evaluateProvider(flow(), principal: principal, owner: second)
         let staleRetire = await service.retireProvider(flowID: "flow-A", owner: first)
-        XCTAssertFalse(staleRetire)
+        #expect(!staleRetire)
         let result = try await service.providerDecision(for: "flow-A", owner: second)
-        XCTAssertEqual(result?.action, .allow)
+        #expect(result?.action == .allow)
     }
-
 }

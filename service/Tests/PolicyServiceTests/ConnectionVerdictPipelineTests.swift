@@ -1,13 +1,14 @@
-import XCTest
 import Foundation
 import PolicyCore
-@testable import PolicyService
 import PolicyWire
+import Testing
+
+@testable import PolicyService
 
 /// The verdict pipeline on its own (SRP-SVC-02): the stage order, which occasion applies the pending limit, the reason each occasion
-/// puts in front of an engine answer, and how a waiting prompt ends. `PolicyCoordinatorVerdictTests` runs the coordinator's four paths
+/// puts in front of an engine answer, and how a waiting prompt ends. `PolicyCoordinatorTests` runs the coordinator's four paths
 /// over it.
-final class ConnectionVerdictPipelineTests: XCTestCase {
+struct ConnectionVerdictPipelineTests {
     let exemptions = BlockAllExemptions(identities: [.init(team: "TEAM123456", codeIdentifiers: ["local.openconnection.app"])])
 
     func flow(instance: String = "audit-token:other", own: Bool = false) -> Flow {
@@ -20,13 +21,16 @@ final class ConnectionVerdictPipelineTests: XCTestCase {
         }
         return result
     }
+
     func engine(_ rules: [Rule] = [], for flow: Flow) throws -> Decision {
         var engine = try PolicyEngine(policy: Policy(rules: rules))
         return engine.evaluate(flow)
     }
+
     func pipeline(_ controls: TrafficControls = TrafficControls(), apple: Set<String> = ["audit-token:apple"]) -> ConnectionVerdictPipeline {
         ConnectionVerdictPipeline(controls: controls, exemptions: exemptions, appleVerifier: ScriptedApple(apple))
     }
+
     private func describe(_ verdict: ConnectionVerdictPipeline.Verdict) -> String {
         switch verdict {
         case .decided(let decision, let stage): "\(stage) \(decision.action.rawValue): \(decision.reason)"
@@ -34,95 +38,99 @@ final class ConnectionVerdictPipelineTests: XCTestCase {
         }
     }
 
-    func testBlockAllDecidesFirstAndConsultsNoRule() throws {
+    @Test("Block All decides first and consults no rule")
+    func blockAllDecidesFirstAndConsultsNoRule() throws {
         let decision = try engine(for: flow())
         var consulted = false
         let verdict = pipeline(TrafficControls(blockAllTraffic: true)).verdict(for: flow(), identityChange: nil, occasion: .policyChanged) {
             consulted = true
             return decision
         }
-        XCTAssertEqual(describe(verdict), "blockAll deny: \(TrafficControls.blockedReason)")
-        XCTAssertFalse(consulted)
+        #expect(describe(verdict) == "blockAll deny: \(TrafficControls.blockedReason)")
+        #expect(!consulted)
         // An exempt process is not blocked; it is then allowed as own traffic.
         let own = flow(instance: "audit-token:own", own: true)
         let ownDecision = try engine(for: own)
         let exempt = pipeline(TrafficControls(blockAllTraffic: true)).verdict(for: own, identityChange: nil, occasion: .admission(pendingFull: false)) {
             ownDecision
         }
-        XCTAssertEqual(describe(exempt), "ownTraffic allow: \(TrafficControls.ownTrafficReason)")
+        #expect(describe(exempt) == "ownTraffic allow: \(TrafficControls.ownTrafficReason)")
     }
 
-    func testOwnTrafficComesBeforeApplePrograms() throws {
+    @Test("own traffic is judged before Apple programs")
+    func ownTrafficComesBeforeApplePrograms() throws {
         let own = flow(instance: "audit-token:apple", own: true)
         let decision = try engine(for: own)
         let verdict = pipeline().verdict(for: own, identityChange: nil, occasion: .admission(pendingFull: false)) { decision }
-        XCTAssertEqual(describe(verdict), "ownTraffic allow: \(TrafficControls.ownTrafficReason)")
+        #expect(describe(verdict) == "ownTraffic allow: \(TrafficControls.ownTrafficReason)")
         let apple = flow(instance: "audit-token:apple")
         let appleDecision = try engine(for: apple)
         let allowed = pipeline().verdict(for: apple, identityChange: nil, occasion: .admission(pendingFull: false)) { appleDecision }
-        XCTAssertEqual(describe(allowed), "applePrograms allow: \(TrafficControls.appleAllowedReason)")
+        #expect(describe(allowed) == "applePrograms allow: \(TrafficControls.appleAllowedReason)")
         let off = pipeline(TrafficControls(allowApplePrograms: false)).verdict(for: apple, identityChange: nil, occasion: .admission(pendingFull: false)) {
             appleDecision
         }
-        XCTAssertEqual(describe(off), "ask")
+        #expect(describe(off) == "ask")
     }
 
-    func testTheOverlaysStepAsideForAnApplicationChange() throws {
+    @Test("the overlays step aside for an application change")
+    func theOverlaysStepAsideForAnApplicationChange() throws {
         let change = IdentityChange(severity: .modified, subjects: [])
         for subject in [flow(instance: "audit-token:apple"), flow(instance: "audit-token:own", own: true)] {
             let decision = try engine(for: subject)
             let verdict = pipeline().verdict(for: subject, identityChange: change, occasion: .controlsChanged) { decision }
-            XCTAssertEqual(describe(verdict), "ask", subject.process.instanceID ?? "")
+            #expect(describe(verdict) == "ask", "\(subject.process.instanceID ?? "")")
         }
     }
 
-    func testEachOccasionPutsItsOwnTextInFrontOfAnEngineAnswer() throws {
+    @Test(
+        "an occasion puts its own text in front of an engine answer",
+        arguments: [
+            (ConnectionVerdictPipeline.Occasion.admission(pendingFull: false), ""), (.controlsChanged, ""), (.policyChanged, "Policy changed: "),
+            (.identityResolved, "Application change resolved: ")
+        ])
+    func eachOccasionPutsItsOwnTextInFrontOfAnEngineAnswer(occasion: ConnectionVerdictPipeline.Occasion, prefix: String) throws {
         let deny = Rule(id: "deny-ip", action: .deny, destination: Destination(.ip, "203.0.113.9"))
         let decision = try engine([deny], for: flow())
-        let expected: [(ConnectionVerdictPipeline.Occasion, String)] = [
-            (.admission(pendingFull: false), ""), (.controlsChanged, ""), (.policyChanged, "Policy changed: "),
-            (.identityResolved, "Application change resolved: ")
-        ]
-        for (occasion, prefix) in expected {
-            let verdict = pipeline().verdict(for: flow(), identityChange: nil, occasion: occasion) { decision }
-            XCTAssertEqual(describe(verdict), "policy deny: \(prefix)\(decision.reason)", "\(occasion)")
-            guard case .decided(let decided, _) = verdict else { continue }
-            XCTAssertEqual(decided.ruleID, "deny-ip")
-            XCTAssertEqual(decided.policyEvidence?.ruleID, "deny-ip")
-        }
+        let verdict = pipeline().verdict(for: flow(), identityChange: nil, occasion: occasion) { decision }
+        #expect(describe(verdict) == "policy deny: \(prefix)\(decision.reason)", "\(occasion)")
+        guard case .decided(let decided, _) = verdict else { return }
+        #expect(decided.ruleID == "deny-ip")
+        #expect(decided.policyEvidence?.ruleID == "deny-ip")
     }
 
-    func testThePendingLimitDeniesOnlyANewFlow() throws {
+    @Test("the pending limit denies only a new flow")
+    func thePendingLimitDeniesOnlyANewFlow() throws {
         let decision = try engine(for: flow())
-        XCTAssertEqual(decision.action, .ask)
+        #expect(decision.action == .ask)
         let full = pipeline().verdict(for: flow(), identityChange: nil, occasion: .admission(pendingFull: true)) { decision }
-        XCTAssertEqual(describe(full), "pendingLimit deny: Pending prompt limit reached")
+        #expect(describe(full) == "pendingLimit deny: Pending prompt limit reached")
         let room = pipeline().verdict(for: flow(), identityChange: nil, occasion: .admission(pendingFull: false)) { decision }
-        XCTAssertEqual(describe(room), "ask")
+        #expect(describe(room) == "ask")
         // A flow already waiting is never denied for the limit.
         for occasion in [ConnectionVerdictPipeline.Occasion.controlsChanged, .policyChanged, .identityResolved] {
-            XCTAssertEqual(describe(pipeline().verdict(for: flow(), identityChange: nil, occasion: occasion) { decision }), "ask", "\(occasion)")
+            #expect(describe(pipeline().verdict(for: flow(), identityChange: nil, occasion: occasion) { decision }) == "ask", "\(occasion)")
         }
     }
 
-    func testHowAWaitingPromptEnds() throws {
+    @Test(
+        "a waiting prompt ends with the action, reason and rule of its end",
+        arguments: [
+            (ConnectionVerdictPipeline.PromptEnd.answered(.allow, ruleID: nil), Action.allow, "Authenticated user response", "asked" as String?),
+            (.answered(.deny, ruleID: "new"), .deny, "Authenticated user response with new rule", "new"),
+            (.expired, .deny, "Prompt deadline expired", "asked"), (.policyReplaced, .deny, "Policy changed while awaiting response", "asked"),
+            (.serviceStopped, .deny, "Policy service stopped", "asked"), (.cancelled, .deny, "Cancelled: the process ended", nil)
+        ])
+    func howAWaitingPromptEnds(end: ConnectionVerdictPipeline.PromptEnd, action: Action, reason: String, ruleID: String?) throws {
         let decision = try engine(for: flow())
         let prompt = Prompt(
             token: UUID(), flow: flow(), principal: AgentPrincipal(userID: 501, sessionID: "s"), ruleID: "asked", hideFromMonitor: true,
             policyEvidence: decision)
-        let ends: [(ConnectionVerdictPipeline.PromptEnd, Action, String, String?)] = [
-            (.answered(.allow, ruleID: nil), .allow, "Authenticated user response", "asked"),
-            (.answered(.deny, ruleID: "new"), .deny, "Authenticated user response with new rule", "new"),
-            (.expired, .deny, "Prompt deadline expired", "asked"), (.policyReplaced, .deny, "Policy changed while awaiting response", "asked"),
-            (.serviceStopped, .deny, "Policy service stopped", "asked"), (.cancelled, .deny, "Cancelled: the process ended", nil)
-        ]
-        for (end, action, reason, ruleID) in ends {
-            let decided = pipeline().ending(prompt, end)
-            XCTAssertEqual(decided.action, action, "\(end)")
-            XCTAssertEqual(decided.reason, reason, "\(end)")
-            XCTAssertEqual(decided.ruleID, ruleID, "\(end)")
-            XCTAssertTrue(decided.hideFromMonitor, "\(end)")
-            XCTAssertEqual(decided.policyEvidence?.action, .ask, "\(end): the original ask stays on record")
-        }
+        let decided = pipeline().ending(prompt, end)
+        #expect(decided.action == action, "\(end)")
+        #expect(decided.reason == reason, "\(end)")
+        #expect(decided.ruleID == ruleID, "\(end)")
+        #expect(decided.hideFromMonitor, "\(end)")
+        #expect(decided.policyEvidence?.action == .ask, "\(end): the original ask stays on record")
     }
 }

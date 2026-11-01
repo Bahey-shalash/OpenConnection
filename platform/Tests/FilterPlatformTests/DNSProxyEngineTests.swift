@@ -1,0 +1,197 @@
+import Clocks
+import DNSResolver
+import Foundation
+import PortsTestSupport
+import Testing
+
+@testable import DNSProxyCore
+
+/// `DNSProxyEngine`: the flows the proxy accepts, over fake datagram and stream flows that the test drives and a `ManualClock` where a
+/// flow waits on its idle timer. `eventually` is a hang guard: it ends a wait that a regression made endless.
+struct DNSProxyEngineTests {
+    private let token = Data(repeating: 9, count: 32)
+    private func engine(
+        _ upstream: ScriptedUpstream = .answering(), sink: RecordingSink? = RecordingSink(), limits: DNSProxyLimits = DNSProxyLimits(idleTimeout: 5),
+        clock: any WallClock = SystemClock()
+    ) -> DNSProxyEngine {
+        DNSProxyEngine(handler: DNSQueryHandler(upstream: upstream, sink: sink, maximumUDPPayload: 1232, clock: clock), limits: limits, clock: clock)
+    }
+    /// Yields until `condition` holds; false when it still does not after `timeout` seconds of real time (a regression made it endless).
+    private func eventually(_ timeout: TimeInterval = 3, _ condition: () -> Bool) async -> Bool {
+        let end = DispatchTime.now() + timeout
+        while DispatchTime.now() < end {
+            if condition() { return true }
+            await Task.yield()
+        }
+        return condition()
+    }
+
+    // MARK: UDP
+
+    @Test("UDP queries are answered to their own peers even when batched")
+    func udpQueriesAreAnsweredToTheirOwnPeersEvenWhenBatched() async throws {
+        let engine = engine()
+        let flow = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(flow, appAuditToken: token))
+        flow.push([(DNS.query("one.example", id: 1), 100), (DNS.query("two.example", id: 2), 200)])
+        let ok = await eventually { flow.writes.count == 2 }
+        #expect(ok)
+        let byPeer = Dictionary(uniqueKeysWithValues: flow.writes.map { ($0.1, DNS.id($0.0)) })
+        #expect(byPeer == [100: 1, 200: 2])
+        flow.fail()
+        await engine.waitForFlows()
+        #expect(flow.isClosed)
+        #expect(engine.activeFlowCount == 0)
+    }
+
+    @Test("UDP truncation then a TCP retry delivers the full answer and records once")
+    func udpTruncationThenTCPRetryDeliversFullAnswerAndRecordsOnce() async throws {
+        let sink = RecordingSink()
+        let upstream = ScriptedUpstream { query in
+            let host = DNSNameFixture.firstQuestionName(query)
+            return DNS.response(to: query, answers: (0..<50).map { DNS.a(host, UInt8($0)) })
+        }
+        let engine = engine(upstream, sink: sink)
+        let udp = FakeDatagramFlow()
+        let tcp = FakeStreamFlow()
+        #expect(engine.acceptDatagramFlow(udp, appAuditToken: token))
+        let query = DNS.query("large.example", id: 0x0A0B)
+        udp.push([(query, 1)])
+        let gotUDP = await eventually { udp.writes.count == 1 }
+        #expect(gotUDP)
+        #expect(DNS.flags(udp.writes[0].0) & 0x0200 != 0)
+        #expect(sink.observations.count == 0)
+        // The client now retries the same question over TCP, like a real stub resolver.
+        #expect(engine.acceptStreamFlow(tcp, appAuditToken: token))
+        tcp.push(try #require(DNSStreamFrameBuffer.encode(query)))
+        let gotTCP = await eventually { tcp.replies.count == 1 }
+        #expect(gotTCP)
+        #expect(DNS.count(tcp.replies[0], at: 6) == 50)
+        #expect(DNS.flags(tcp.replies[0]) & 0x0200 == 0)
+        #expect(sink.observations.count == 1)
+        await engine.stop()
+    }
+
+    @Test("a UDP flow closes when idle and an open failure is clean")
+    func udpFlowClosesWhenIdleAndOpenFailureIsClean() async throws {
+        let clock = ManualClock()
+        let engine = engine(limits: DNSProxyLimits(idleTimeout: 0.15), clock: clock)
+        let flow = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(flow, appAuditToken: token))
+        await clock.waitForSleepers(1)
+        clock.advance(by: 0.2)
+        await engine.waitForFlows()
+        #expect(flow.isClosed, "an idle flow must be closed by the proxy")
+        let failing = FakeDatagramFlow()
+        failing.openError = NSError(domain: "fake", code: 9)
+        #expect(engine.acceptDatagramFlow(failing, appAuditToken: token))
+        await engine.waitForFlows()
+        #expect(failing.isClosed)
+        #expect(engine.activeFlowCount == 0)
+    }
+
+    @Test("UDP overload drops excess queries instead of growing without bound")
+    func udpOverloadDropsExcessQueriesInsteadOfGrowingWithoutBound() async throws {
+        let gate = AsyncGate()
+        let upstream = ScriptedUpstream { query in
+            await gate.wait()
+            return DNS.response(to: query, answers: [])
+        }
+        let engine = engine(upstream, limits: DNSProxyLimits(maximumQueriesInFlightPerFlow: 2, idleTimeout: 5))
+        let flow = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(flow, appAuditToken: token))
+        flow.push((1...5).map { (DNS.query("q\($0).example", id: UInt16($0)), $0) })
+        let dropped = await eventually { engine.handler.statistics.snapshot.overloaded == 3 }
+        #expect(dropped)
+        await gate.open()
+        let answered = await eventually { flow.writes.count == 2 }
+        #expect(answered)
+        await engine.stop()
+    }
+
+    // MARK: TCP
+
+    @Test("TCP pipelined queries split across reads are all answered")
+    func tcpPipelinedQueriesSplitAcrossReadsAreAllAnswered() async throws {
+        let engine = engine()
+        let flow = FakeStreamFlow()
+        #expect(engine.acceptStreamFlow(flow, appAuditToken: token))
+        let stream =
+            try #require(DNSStreamFrameBuffer.encode(DNS.query("a.example", id: 1))) + #require(DNSStreamFrameBuffer.encode(DNS.query("b.example", id: 2)))
+        flow.push(stream.prefix(1))
+        flow.push(stream.dropFirst(1).prefix(20))
+        flow.push(stream.dropFirst(21))
+        let both = await eventually { flow.replies.count == 2 }
+        #expect(both)
+        #expect(Set(flow.replies.map(DNS.id)) == [1, 2])
+        await engine.stop()
+        #expect(flow.isClosed)
+    }
+
+    @Test("TCP malformed framing closes the flow and is counted")
+    func tcpMalformedFramingClosesTheFlowAndIsCounted() async throws {
+        let engine = engine()
+        let flow = FakeStreamFlow()
+        #expect(engine.acceptStreamFlow(flow, appAuditToken: token))
+        flow.push(Data([0, 3, 1, 2, 3]))
+        await engine.waitForFlows()
+        #expect(flow.isClosed)
+        #expect(engine.handler.statistics.snapshot.malformedStreams == 1)
+        #expect(flow.replies.isEmpty)
+    }
+
+    @Test("a TCP client half-close still gets the in-flight answers")
+    func tcpClientHalfCloseStillGetsInFlightAnswers() async throws {
+        let gate = AsyncGate()
+        let upstream = ScriptedUpstream { query in
+            await gate.wait()
+            return DNS.response(to: query, answers: [DNS.a("late.example", 5)])
+        }
+        let engine = engine(upstream)
+        let flow = FakeStreamFlow()
+        #expect(engine.acceptStreamFlow(flow, appAuditToken: token))
+        flow.push(try #require(DNSStreamFrameBuffer.encode(DNS.query("late.example", id: 7))))
+        flow.endOfStream()
+        await until("the query reaches the resolver") { upstream.received.count == 1 }
+        #expect(!flow.isClosed, "flow must stay open until the pending answer is written")
+        await gate.open()
+        await engine.waitForFlows()
+        #expect(flow.replies.map(DNS.id) == [7])
+        #expect(flow.isClosed)
+        #expect(flow.writesBeforeClose == 1, "the flow was closed only after the pending answer was written")
+    }
+
+    // MARK: limits and stop
+
+    @Test("the flow limit and a stop reject new flows so the system handles them")
+    func flowLimitAndStopRejectNewFlowsSoTheSystemHandlesThem() async throws {
+        let engine = engine(limits: DNSProxyLimits(maximumFlows: 2, idleTimeout: 5))
+        let first = FakeDatagramFlow()
+        let second = FakeStreamFlow()
+        let third = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(first, appAuditToken: nil))
+        #expect(engine.acceptStreamFlow(second, appAuditToken: nil))
+        #expect(!engine.acceptDatagramFlow(third, appAuditToken: nil))
+        await engine.stop()
+        #expect(first.isClosed)
+        #expect(second.isClosed)
+        #expect(engine.activeFlowCount == 0)
+        #expect(!engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: nil))
+    }
+
+    @Test("a stop cancels queries stuck in the resolver")
+    func stopCancelsQueriesStuckInTheResolver() async throws {
+        let clock = ManualClock()
+        let upstream = ScriptedUpstream { _ in
+            try await clock.sleep(for: 60)
+            return Data()
+        }
+        let engine = engine(upstream, clock: clock)
+        let flow = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(flow, appAuditToken: token))
+        flow.push([(DNS.query("stuck.example"), 1)])
+        await clock.waitForSleepers(2)  // the flow's idle watch and the stuck query
+        await engine.stop()  // returns only once the query has ended, so the clock was never moved
+        #expect(flow.writes.isEmpty, "a cancelled query must not produce a late reply")
+    }
+}

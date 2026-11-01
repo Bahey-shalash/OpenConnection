@@ -619,3 +619,10 @@ again at the new commit.
   production code found, not fixed: `HTTPSDNSTransport`'s default initializers share one process-wide pool, so
   `closeConnections()` on one closes them for all; a future timestamp in `PersistentTrafficHistory` throws
   `invalidConfiguration`; a `Generation.swift` comment says 56 bytes where the file is 48.
+- **Second batch: `service`, `daemon`, `platform`, `deployment`.** Converted with no production or golden change, every original
+  test mapped by name. The wave 2 decision table keeps every row, each now a named case that fails alone: its provider half
+  (10 rows) runs as unit tests, its bridge half (11 + 10 + 2 rows) uses real XPC and is tagged integration, so `--unit-only`
+  skips it and the default `check.py` run does not. About half of `service` is integration, because `ServiceHarness` runs real
+  pinned XPC listeners; moving it behind fakes needs a production seam. Parallel runs exposed three test races (a scheduler
+  pass in `daemon`, a late push in `service`, the process-wide `ServiceLog` sink), fixed in the tests. Old test names remain in
+  the area documents and `defects.md`, which are the audit's record.

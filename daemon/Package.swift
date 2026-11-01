@@ -35,6 +35,7 @@ let package = Package(
                 .product(name: "SubscriptionUpdater", package: "subscriptions"), .product(name: "GeoLookup", package: "geo"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),
-                .product(name: "GroupMembershipPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "GroupMembershipPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
+                .product(name: "SharedTestSupport", package: "ports")
             ])
     ])

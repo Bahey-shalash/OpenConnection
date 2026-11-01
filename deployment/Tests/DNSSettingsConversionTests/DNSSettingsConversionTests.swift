@@ -1,91 +1,114 @@
-import XCTest
-import Foundation
 import DNSResolver
+import Foundation
 import OpenConnectionKit
+import Testing
+
 @testable import DNSProxyCore
 @testable import DNSSettingsConversion
 
-final class DNSSettingsConversionTests: XCTestCase {
+struct DNSSettingsConversionTests {
     private func enabled() -> DNSSettings {
         var settings = DNSSettings()
         settings.enabled = true
         return settings
     }
 
+    private func isInvalidResolver(_ error: DNSSettingsConversionError?) -> Bool {
+        if case .invalidResolver? = error { return true }
+        return false
+    }
+
     /// Encryption off still runs the proxy for name attribution, but only towards the system's resolvers. Exceptions and per-profile
     /// resolvers the user kept for when encryption is on are not applied.
-    func testEncryptionOffAttributesNamesThroughTheSystemResolversOnly() throws {
+    @Test("with encryption off the proxy attributes names through the system resolvers only")
+    func encryptionOffAttributesNamesThroughTheSystemResolversOnly() throws {
         var app = DNSSettings()
         try app.addException(domain: "lab.example", plainServer: "192.0.2.53")
         app.disabledInProfiles = ["travel"]
         let settings = try DNSProxySettings(appSettings: app, activeProfile: "travel")
-        XCTAssertEqual(settings.source, .system)
-        XCTAssertTrue(settings.recordAttribution)
-        XCTAssertTrue(settings.exceptions.isEmpty)
-        XCTAssertTrue(settings.profiles.isEmpty)
-        XCTAssertEqual(settings.activeProfile, "travel")
-        XCTAssertEqual(settings.routingTable.decide(name: DNSDomain("www.example.com")!, activeProfile: nil).target, .system)
-        XCTAssertEqual(settings.routingTable.decide(name: DNSDomain("www.lab.example")!, activeProfile: nil).target, .system)
+        #expect(settings.source == .system)
+        #expect(settings.recordAttribution)
+        #expect(settings.exceptions.isEmpty)
+        #expect(settings.profiles.isEmpty)
+        #expect(settings.activeProfile == "travel")
+        #expect(settings.routingTable.decide(name: DNSDomain("www.example.com")!, activeProfile: nil).target == .system)
+        #expect(settings.routingTable.decide(name: DNSDomain("www.lab.example")!, activeProfile: nil).target == .system)
     }
 
-    func testExceptionsBecomeAllProfileRulesWithOptionalPlainServer() throws {
+    @Test("exceptions become all-profile rules with an optional plain server")
+    func exceptionsBecomeAllProfileRulesWithOptionalPlainServer() throws {
         var app = enabled()
         try app.addException(domain: "Corp.Example")
         try app.addException(domain: "lab.example", plainServer: "192.0.2.53")
         let settings = try DNSProxySettings(appSettings: app)
-        XCTAssertEqual(settings.exceptions.map { $0.domain.description }, ["corp.example", "lab.example"])
-        XCTAssertNil(settings.exceptions[0].server, "blank server means the system resolver")
-        XCTAssertEqual(settings.exceptions[1].server, try ResolverEndpoint(kind: .udp, host: "192.0.2.53"))
-        XCTAssertTrue(settings.exceptions.allSatisfy { $0.profile == nil })
-        guard case .explicit = settings.source else { return XCTFail("expected explicit resolvers") }
-        XCTAssertNil(settings.activeProfile)
-        XCTAssertTrue(settings.profiles.isEmpty)
+        #expect(settings.exceptions.map { $0.domain.description } == ["corp.example", "lab.example"])
+        #expect(settings.exceptions[0].server == nil, "blank server means the system resolver")
+        let labServer = try ResolverEndpoint(kind: .udp, host: "192.0.2.53")
+        #expect(settings.exceptions[1].server == labServer)
+        #expect(settings.exceptions.allSatisfy { $0.profile == nil })
+        guard case .explicit = settings.source else {
+            Issue.record("expected explicit resolvers")
+            return
+        }
+        #expect(settings.activeProfile == nil)
+        #expect(settings.profiles.isEmpty)
     }
 
-    func testDisableInProfileAndActiveProfileAreCarried() throws {
+    @Test("a profile that disables encryption and the active profile are carried")
+    func disableInProfileAndActiveProfileAreCarried() throws {
         var app = enabled()
         app.disabledInProfiles = ["travel", "cafe"]
         let settings = try DNSProxySettings(appSettings: app, activeProfile: "travel")
-        XCTAssertEqual(settings.profiles, ["travel": .encryptionOff, "cafe": .encryptionOff])
-        XCTAssertEqual(settings.activeProfile, "travel")
-        XCTAssertEqual(settings.routingTable.decide(name: DNSDomain("www.example.com")!, activeProfile: settings.activeProfile).target, .system)
-        XCTAssertEqual(settings.routingTable.decide(name: DNSDomain("www.example.com")!, activeProfile: "home").reason, .base)
+        #expect(settings.profiles == ["travel": .encryptionOff, "cafe": .encryptionOff])
+        #expect(settings.activeProfile == "travel")
+        #expect(settings.routingTable.decide(name: DNSDomain("www.example.com")!, activeProfile: settings.activeProfile).target == .system)
+        #expect(settings.routingTable.decide(name: DNSDomain("www.example.com")!, activeProfile: "home").reason == .base)
     }
 
-    func testAnInvalidExceptionOrProfileIsRejectedNotDropped() {
+    @Test("an invalid exception or profile is rejected, not dropped")
+    func invalidExceptionOrProfileIsRejectedNotDropped() {
         var app = enabled()
         app.exceptions = [DNSException(domain: "bad domain")]
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app)) { XCTAssertEqual($0 as? DNSSettingsConversionError, .invalidException("bad domain")) }
+        #expect(throws: DNSSettingsConversionError.invalidException("bad domain")) { try DNSProxySettings(appSettings: app) }
         app = enabled()
         app.exceptions = [DNSException(domain: "ok.example", plainServer: "dns.example")]
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app))
+        #expect(throws: (any Error).self) { try DNSProxySettings(appSettings: app) }
         app = enabled()
         app.disabledInProfiles = [""]
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app))
+        #expect(throws: (any Error).self) { try DNSProxySettings(appSettings: app) }
     }
 
-    func testDoHPresetKeepsTheURLHostAndCarriesTheBootstrapAddress() throws {
+    @Test("a DoH preset keeps the URL host and carries the bootstrap address")
+    func dohPresetKeepsTheURLHostAndCarriesTheBootstrapAddress() throws {
         var app = enabled()
         app.primary = DNSResolverChoice(preset: "Quad9", dnsProtocol: .https)
         app.secondary = nil
-        guard case .explicit(let primary, _) = try DNSProxySettings(appSettings: app).source else { return XCTFail() }
-        XCTAssertEqual(primary.kind, .https)
-        XCTAssertEqual(primary.host, "dns.quad9.net")
-        XCTAssertEqual(primary.url?.absoluteString, "https://dns.quad9.net/dns-query")
-        XCTAssertEqual(primary.bootstrapAddress, "9.9.9.9", "the preset's published address is used, so the first lookup needs no DNS")
+        guard case .explicit(let primary, _) = try DNSProxySettings(appSettings: app).source else {
+            Issue.record("expected explicit resolvers")
+            return
+        }
+        #expect(primary.kind == .https)
+        #expect(primary.host == "dns.quad9.net")
+        #expect(primary.url?.absoluteString == "https://dns.quad9.net/dns-query")
+        #expect(primary.bootstrapAddress == "9.9.9.9", "the preset's published address is used, so the first lookup needs no DNS")
     }
 
-    func testDoTPresetConnectsToTheBootstrapAddressAndAuthenticatesTheName() throws {
+    @Test("a DoT preset connects to the bootstrap address and authenticates the name")
+    func dotPresetConnectsToTheBootstrapAddressAndAuthenticatesTheName() throws {
         var app = enabled()
         app.primary = DNSResolverChoice(preset: "Quad9", dnsProtocol: .tls)
         app.secondary = nil
-        guard case .explicit(let primary, _) = try DNSProxySettings(appSettings: app).source else { return XCTFail() }
-        XCTAssertEqual(primary.host, "9.9.9.9")
-        XCTAssertEqual(primary.serverName, "dns.quad9.net")
-        XCTAssertNil(primary.bootstrapAddress)
+        guard case .explicit(let primary, _) = try DNSProxySettings(appSettings: app).source else {
+            Issue.record("expected explicit resolvers")
+            return
+        }
+        #expect(primary.host == "9.9.9.9")
+        #expect(primary.serverName == "dns.quad9.net")
+        #expect(primary.bootstrapAddress == nil)
     }
 
-    func testCustomDoHWithPinAndUserBootstrapSurvivesThePropertyListRoundTrip() throws {
+    @Test("a custom DoH resolver with a pin and a bootstrap address survives the property list round trip")
+    func customDoHWithPinAndUserBootstrapSurvivesThePropertyListRoundTrip() throws {
         var app = enabled()
         let pin = Data(repeating: 0x5a, count: 32)
         app.primary = DNSResolverChoice(
@@ -95,86 +118,103 @@ final class DNSSettingsConversionTests: XCTestCase {
         try app.addException(domain: "corp.example", plainServer: "192.0.2.53")
         app.disabledInProfiles = ["travel"]
         let settings = try DNSProxySettings(appSettings: app, activeProfile: "work")
-        guard case .explicit(let primary, _) = settings.source else { return XCTFail() }
-        XCTAssertEqual(primary.bootstrapAddress, "192.0.2.44")
-        XCTAssertEqual(primary.spkiSHA256, pin)
-        XCTAssertEqual(primary.port, 8443)
+        guard case .explicit(let primary, _) = settings.source else {
+            Issue.record("expected explicit resolvers")
+            return
+        }
+        #expect(primary.bootstrapAddress == "192.0.2.44")
+        #expect(primary.spkiSHA256 == pin)
+        #expect(primary.port == 8443)
         let data = try PropertyListSerialization.data(fromPropertyList: settings.providerConfiguration(), format: .binary, options: 0)
         let decoded = try DNSProxySettings(options: PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        XCTAssertEqual(decoded, settings)
+        #expect(decoded == settings)
     }
 
-    func testExceptionScopeIsKeptPerProfile() throws {
+    @Test("an exception keeps its scope per profile")
+    func exceptionScopeIsKeptPerProfile() throws {
         var app = enabled()
         try app.addException(domain: "corp.example", plainServer: "192.0.2.53")
         try app.addException(domain: "corp.example", plainServer: "192.0.2.99", profileID: "work")
         try app.addException(domain: "lab.example", profileID: "home")
         let settings = try DNSProxySettings(appSettings: app, activeProfile: "work")
-        XCTAssertEqual(settings.exceptions.map(\.profile), [nil, "work", "home"])
+        #expect(settings.exceptions.map(\.profile) == [nil, "work", "home"])
         let name = DNSDomain("www.corp.example")!
         let inWork = settings.routingTable.decide(name: name, activeProfile: "work")
-        XCTAssertEqual(inWork.target, .plain(try ResolverEndpoint(kind: .udp, host: "192.0.2.99")), "the work-specific exception beats the all-profiles one")
+        let workServer = try ResolverEndpoint(kind: .udp, host: "192.0.2.99")
+        #expect(inWork.target == .plain(workServer), "the work-specific exception beats the all-profiles one")
         let inHome = settings.routingTable.decide(name: name, activeProfile: "home")
-        XCTAssertEqual(inHome.target, .plain(try ResolverEndpoint(kind: .udp, host: "192.0.2.53")))
+        let allProfilesServer = try ResolverEndpoint(kind: .udp, host: "192.0.2.53")
+        #expect(inHome.target == .plain(allProfilesServer))
         let labElsewhere = settings.routingTable.decide(name: DNSDomain("a.lab.example")!, activeProfile: "work")
-        XCTAssertEqual(labElsewhere.reason, .base, "an exception scoped to another profile does not apply")
+        #expect(labElsewhere.reason == .base, "an exception scoped to another profile does not apply")
     }
 
-    func testProfileResolversBecomePerProfileOverridesWithBootstrap() throws {
+    @Test("profile resolvers become per-profile overrides with their bootstrap address")
+    func profileResolversBecomePerProfileOverridesWithBootstrap() throws {
         var app = enabled()
         app.profileResolvers["work"] = DNSProfileResolver(
             primary: DNSResolverChoice(preset: "Cloudflare", dnsProtocol: .https),
             secondary: DNSResolverChoice(dnsProtocol: .tls, host: "dot.corp.example", bootstrapAddress: "192.0.2.77"))
         app.disabledInProfiles = ["cafe"]
         let settings = try DNSProxySettings(appSettings: app, activeProfile: "work")
-        guard case .resolver(let primary, let secondary)? = settings.profiles["work"] else { return XCTFail("expected a resolver override") }
-        XCTAssertEqual(primary.kind, .https)
-        XCTAssertEqual(primary.host, "cloudflare-dns.com")
-        XCTAssertEqual(primary.bootstrapAddress, "1.1.1.1")
-        XCTAssertEqual(secondary?.kind, .tls)
-        XCTAssertEqual(secondary?.host, "192.0.2.77")
-        XCTAssertEqual(secondary?.serverName, "dot.corp.example")
-        XCTAssertEqual(settings.profiles["cafe"], .encryptionOff)
+        guard case .resolver(let primary, let secondary)? = settings.profiles["work"] else {
+            Issue.record("expected a resolver override")
+            return
+        }
+        #expect(primary.kind == .https)
+        #expect(primary.host == "cloudflare-dns.com")
+        #expect(primary.bootstrapAddress == "1.1.1.1")
+        #expect(secondary?.kind == .tls)
+        #expect(secondary?.host == "192.0.2.77")
+        #expect(secondary?.serverName == "dot.corp.example")
+        #expect(settings.profiles["cafe"] == .encryptionOff)
         // Routing: the work profile's own resolver, the base elsewhere, nothing encrypted in the cafe.
         let name = DNSDomain("www.example.com")!
-        guard case .encrypted(let routed, _) = settings.routingTable.decide(name: name, activeProfile: "work").target else { return XCTFail() }
-        XCTAssertEqual(routed.host, "cloudflare-dns.com")
-        XCTAssertEqual(settings.routingTable.decide(name: name, activeProfile: "cafe").target, .system)
-        XCTAssertEqual(settings.routingTable.decide(name: name, activeProfile: "home").reason, .base)
+        if case .encrypted(let routed, _) = settings.routingTable.decide(name: name, activeProfile: "work").target {
+            #expect(routed.host == "cloudflare-dns.com")
+        } else {
+            Issue.record("expected an encrypted target in the work profile")
+        }
+        #expect(settings.routingTable.decide(name: name, activeProfile: "cafe").target == .system)
+        #expect(settings.routingTable.decide(name: name, activeProfile: "home").reason == .base)
         // And it survives the property list the OS hands the extension.
         let data = try PropertyListSerialization.data(fromPropertyList: settings.providerConfiguration(), format: .binary, options: 0)
-        XCTAssertEqual(try DNSProxySettings(options: PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]), settings)
+        #expect(try DNSProxySettings(options: PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]) == settings)
     }
 
-    func testBootstrapIsCarriedForEveryEncryptedProtocolIncludingDoH() throws {
-        for (proto, expectsConnectHost) in [(DNSProtocolChoice.https, "dns.example"), (.tls, "192.0.2.10"), (.quic, "192.0.2.10")] {
-            var app = enabled()
-            app.secondary = nil
-            app.primary = DNSResolverChoice(
-                dnsProtocol: proto, host: "dns.example", url: proto == .https ? "https://dns.example/dns-query" : "", bootstrapAddress: "192.0.2.10")
-            guard case .explicit(let primary, _) = try DNSProxySettings(appSettings: app).source else { return XCTFail() }
-            XCTAssertEqual(primary.host, expectsConnectHost, "\(proto)")
-            XCTAssertEqual(primary.bootstrapAddress, proto == .https ? "192.0.2.10" : nil, "\(proto)")
+    @Test(
+        "a bootstrap address is carried for every encrypted protocol, DoH included",
+        arguments: [(DNSProtocolChoice.https, "dns.example"), (.tls, "192.0.2.10"), (.quic, "192.0.2.10")])
+    func bootstrapIsCarriedForEveryEncryptedProtocol(proto: DNSProtocolChoice, expectsConnectHost: String) throws {
+        var app = enabled()
+        app.secondary = nil
+        app.primary = DNSResolverChoice(
+            dnsProtocol: proto, host: "dns.example", url: proto == .https ? "https://dns.example/dns-query" : "", bootstrapAddress: "192.0.2.10")
+        guard case .explicit(let primary, _) = try DNSProxySettings(appSettings: app).source else {
+            Issue.record("expected explicit resolvers")
+            return
         }
+        #expect(primary.host == expectsConnectHost, "\(proto)")
+        #expect(primary.bootstrapAddress == (proto == .https ? "192.0.2.10" : nil), "\(proto)")
     }
 
-    func testInvalidProfileScopedInputIsRejectedNotDropped() {
+    @Test("invalid profile-scoped input is rejected, not dropped")
+    func invalidProfileScopedInputIsRejectedNotDropped() {
         var app = enabled()
         app.exceptions = [DNSException(domain: "ok.example", profileID: "")]
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app)) {
-            XCTAssertEqual($0 as? DNSSettingsConversionError, .invalidException("ok.example in profile "))
-        }
+        #expect(throws: DNSSettingsConversionError.invalidException("ok.example in profile ")) { try DNSProxySettings(appSettings: app) }
         app = enabled()
         app.profileResolvers["work"] = DNSProfileResolver(primary: DNSResolverChoice(dnsProtocol: .tls, host: ""))
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app)) {
-            guard case .invalidResolver? = $0 as? DNSSettingsConversionError else { return XCTFail("\($0)") }
-        }
+        let resolverError = #expect(throws: DNSSettingsConversionError.self) { try DNSProxySettings(appSettings: app) }
+        #expect(isInvalidResolver(resolverError), "\(String(describing: resolverError))")
         app = enabled()
         app.profileResolvers["work"] = DNSProfileResolver(primary: DNSResolverChoice(preset: "Quad9", dnsProtocol: .https))
         app.disabledInProfiles = ["work"]
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app), "a profile cannot both turn encryption off and have its own resolver")
+        #expect(throws: (any Error).self, "a profile cannot both turn encryption off and have its own resolver") {
+            try DNSProxySettings(appSettings: app)
+        }
         app = enabled()
         app.profileResolvers[""] = DNSProfileResolver(primary: DNSResolverChoice(preset: "Quad9", dnsProtocol: .https))
-        XCTAssertThrowsError(try DNSProxySettings(appSettings: app))
+        #expect(throws: (any Error).self) { try DNSProxySettings(appSettings: app) }
     }
 }

@@ -5,15 +5,17 @@ import PolicyCore
 import PolicyService
 import PolicyWire
 import PortsTestSupport
+import SharedTestSupport
+import Testing
 import TrafficStats
-import XCTest
 
 @testable import DaemonHost
 
 /// The one-time import of the retired history archive (history-store-design.md, section 4, plan step 8), with the archive the retired
 /// store wrote (`monitor/Tests/Golden/ConnectionHistory/history-rich.enc`, key 32 bytes of 0x01) in a fault-injecting file system and
 /// the statistics store in a real folder.
-final class LegacyHistoryImportTests: XCTestCase {
+struct LegacyHistoryImportTests {
+    private let scratch = ScratchFolder("oc-legacy-import")
     private let historyKey = SymmetricKey(data: Data(repeating: 0x01, count: 32))
     private let trafficKey = SymmetricKey(data: Data(repeating: 0x09, count: 32))
     private let archiveURL = URL(fileURLWithPath: "/var/oc/history.enc")
@@ -26,16 +28,6 @@ final class LegacyHistoryImportTests: XCTestCase {
                 .deletingLastPathComponent().appendingPathComponent("monitor/Tests/Golden/ConnectionHistory/history-rich.enc")
             return try Data(contentsOf: url)
         }
-    }
-
-    private func folder() throws -> URL {
-        let url = URL(fileURLWithPath: "/private/tmp/oc-legacy-import-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        addTeardownBlock {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.appendingPathComponent("traffic").path)
-            try? FileManager.default.removeItem(at: url)
-        }
-        return url
     }
 
     private func hub(_ folder: URL) throws -> TrafficStatsHub {
@@ -65,99 +57,106 @@ final class LegacyHistoryImportTests: XCTestCase {
         await hub.drain()
     }
 
-    func testRulesOneToThreeAndTheArchiveIsDeletedOnceDurable() async throws {
-        let folder = try folder()
+    @Test("rules one to three apply and the archive is deleted once the import is durable")
+    func rulesOneToThreeApplyAndTheArchiveIsDeletedOnceTheImportIsDurable() async throws {
+        let folder = try scratch.privateDirectory()
         let hub = try hub(folder)
         await seed(hub)
         let fileSystem = files(with: try rich)
         let outcome = await run(fileSystem, into: hub)
-        XCTAssertEqual(outcome, .imported(LegacyImportReport(completed: 1, added: 3, refused: 0, hidden: 1)))
-        XCTAssertFalse(fileSystem.exists(archiveURL), "deleted once the import is durable")
+        #expect(outcome == .imported(LegacyImportReport(completed: 1, added: 3, refused: 0, hidden: 1)))
+        #expect(!fileSystem.exists(archiveURL), "deleted once the import is durable")
         let alphaHistory = try await hub.historySnapshot(userID: 501)
-        XCTAssertEqual(alphaHistory.connections.map(\.descriptor.flowID), ["closed", "idle", "blocked"], "rule 1, rule 2, and rule 3 hid secret")
-        let closed = try XCTUnwrap(alphaHistory.connections.first)
-        XCTAssertEqual(closed.descriptor.processInstanceID, "audit-token:501-closed", "rule 1: the archive's detail")
-        XCTAssertEqual(closed.latest?.sequence, 2)
-        XCTAssertEqual(closed.latest?.cumulative, TrafficCounter(), "rule 1 touches no counter: the store counted the same traffic")
+        #expect(alphaHistory.connections.map(\.descriptor.flowID) == ["closed", "idle", "blocked"], "rule 1, rule 2, and rule 3 hid secret")
+        let closed = try #require(alphaHistory.connections.first)
+        #expect(closed.descriptor.processInstanceID == "audit-token:501-closed", "rule 1: the archive's detail")
+        #expect(closed.latest?.sequence == 2)
+        #expect(closed.latest?.cumulative == TrafficCounter(), "rule 1 touches no counter: the store counted the same traffic")
         let beta = try await hub.historySnapshot(userID: 502)
-        XCTAssertEqual(beta.connections.map(\.descriptor.flowID), ["beta"])
-        XCTAssertEqual(beta.totalTraffic, TrafficCounter(sent: 7, received: 8), "rule 2: its bytes")
+        #expect(beta.connections.map(\.descriptor.flowID) == ["beta"])
+        #expect(beta.totalTraffic == TrafficCounter(sent: 7, received: 8), "rule 2: its bytes")
         // Durable: a store opened afresh holds the same.
         let reopened = try self.hub(folder)
         let again = try await reopened.historySnapshot(userID: 501)
-        XCTAssertEqual(again.connections.map(\.descriptor.flowID), ["closed", "idle", "blocked"])
+        #expect(again.connections.map(\.descriptor.flowID) == ["closed", "idle", "blocked"])
     }
 
-    func testRunningItTwiceChangesNothing() async throws {
-        let folder = try folder()
+    @Test("running the import twice changes nothing")
+    func runningTheImportTwiceChangesNothing() async throws {
+        let folder = try scratch.privateDirectory()
         let hub = try hub(folder)
         await seed(hub)
         let archive = try rich
         _ = await run(files(with: archive), into: hub)
         let once = try await hub.historySnapshot(userID: 501)
         let outcome = await run(files(with: archive), into: hub)
-        XCTAssertEqual(outcome, .imported(LegacyImportReport()))
+        #expect(outcome == .imported(LegacyImportReport()))
         let twice = try await hub.historySnapshot(userID: 501)
-        XCTAssertEqual(twice, once)
+        #expect(twice == once)
     }
 
-    func testACrashBetweenTheCompactionAndTheDeleteImportsAgainHarmlessly() async throws {
-        let folder = try folder()
+    @Test("a crash between the compaction and the delete imports again harmlessly")
+    func crashBetweenTheCompactionAndTheDeleteImportsAgainHarmlessly() async throws {
+        let folder = try scratch.privateDirectory()
         let hub = try hub(folder)
         let fileSystem = files(with: try rich)
         fileSystem.failNext(.remove, at: archiveURL)
         let first = await run(fileSystem, into: hub)
-        XCTAssertEqual(first, .importedNotDeleted(LegacyImportReport(added: 4)))
-        XCTAssertTrue(fileSystem.exists(archiveURL))
+        #expect(first == .importedNotDeleted(LegacyImportReport(added: 4)))
+        #expect(fileSystem.exists(archiveURL))
         // The next start: a new store on the same files imports again, which adds nothing, and deletes the archive.
         let restarted = try self.hub(folder)
         let second = await run(fileSystem, into: restarted)
-        XCTAssertEqual(second, .imported(LegacyImportReport()))
-        XCTAssertFalse(fileSystem.exists(archiveURL))
+        #expect(second == .imported(LegacyImportReport()))
+        #expect(!fileSystem.exists(archiveURL))
         let snapshot = try await restarted.historySnapshot(userID: 501)
-        XCTAssertEqual(snapshot.connections.count, 3, "each flow once")
-        XCTAssertEqual(snapshot.totalTraffic, TrafficCounter(sent: 31, received: 902))
+        #expect(snapshot.connections.count == 3, "each flow once")
+        #expect(snapshot.totalTraffic == TrafficCounter(sent: 31, received: 902))
     }
 
-    func testACrashBetweenTheImportAndTheCompactionLeavesTheArchive() async throws {
-        let folder = try folder()
+    @Test("a crash between the import and the compaction leaves the archive")
+    func crashBetweenTheImportAndTheCompactionLeavesTheArchive() async throws {
+        let folder = try scratch.privateDirectory()
         let hub = try hub(folder)
         let traffic = folder.appendingPathComponent("traffic")
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: traffic.path) }
         // The compaction cannot write its snapshot: the import is in memory only when the process ends.
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: traffic.path)
         let fileSystem = files(with: try rich)
         let outcome = await run(fileSystem, into: hub)
-        XCTAssertEqual(outcome, .failed)
-        XCTAssertTrue(fileSystem.exists(archiveURL))
+        #expect(outcome == .failed)
+        #expect(fileSystem.exists(archiveURL))
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: traffic.path)
         let restarted = try self.hub(folder)
         let before = try await restarted.historySnapshot(userID: 501)
-        XCTAssertTrue(before.connections.isEmpty, "nothing of the import reached the disk")
+        #expect(before.connections.isEmpty, "nothing of the import reached the disk")
         let retried = await run(fileSystem, into: restarted)
-        XCTAssertEqual(retried, .imported(LegacyImportReport(added: 4)))
-        XCTAssertFalse(fileSystem.exists(archiveURL))
+        #expect(retried == .imported(LegacyImportReport(added: 4)))
+        #expect(!fileSystem.exists(archiveURL))
     }
 
-    func testAnArchiveThatCannotBeReadIsLeftInPlace() async throws {
-        let folder = try folder()
+    @Test("an archive that cannot be read is left in place")
+    func archiveThatCannotBeReadIsLeftInPlace() async throws {
+        let folder = try scratch.privateDirectory()
         let hub = try hub(folder)
         let damaged = Data("not an archive".utf8)
         let broken = files(with: damaged)
         let unreadable = await run(broken, into: hub)
-        XCTAssertEqual(unreadable, .unreadable("damaged"))
-        XCTAssertEqual(try broken.read(archiveURL), damaged, "untouched")
+        #expect(unreadable == .unreadable("damaged"))
+        #expect(try broken.read(archiveURL) == damaged, "untouched")
         let other = files(with: try rich)
         let wrongKey = await run(other, into: hub, key: SymmetricKey(data: Data(repeating: 0x02, count: 32)))
-        XCTAssertEqual(wrongKey, .unreadable("wrong key or damaged"))
-        XCTAssertTrue(other.exists(archiveURL))
+        #expect(wrongKey == .unreadable("wrong key or damaged"))
+        #expect(other.exists(archiveURL))
         let none = await run(files(with: nil), into: hub)
-        XCTAssertEqual(none, .nothingToImport)
+        #expect(none == .nothingToImport)
     }
 
     /// The downgrade case seen from this build: a store it cannot read (here a per-user version it does not know, as version 4 is to
     /// the build before it) makes the statistics unavailable, touches no file, and the archive waits for a usable store.
-    func testAStoreThisBuildCannotReadIsLeftUntouchedAndTheArchiveWaits() async throws {
-        let folder = try folder()
+    @Test("a store this build cannot read is left untouched and the archive waits")
+    func storeThisBuildCannotReadIsLeftUntouchedAndTheArchiveWaits() async throws {
+        let folder = try scratch.privateDirectory()
         let first = try hub(folder)
         await seed(first)
         _ = await run(files(with: try rich), into: first)
@@ -166,15 +165,18 @@ final class LegacyHistoryImportTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: traffic.path).sorted()
         let before = try names.map { try Data(contentsOf: traffic.appendingPathComponent($0)) }
         let newer = try hub(folder)
-        guard case .unavailable = await newer.integrity else { return XCTFail("a store this build cannot read is unavailable") }
+        guard case .unavailable = await newer.integrity else {
+            Issue.record("a store this build cannot read is unavailable")
+            return
+        }
         let status = await newer.status()
-        XCTAssertEqual(status.state, .unavailable)
+        #expect(status.state == .unavailable)
         let fileSystem = files(with: try rich)
         let outcome = await run(fileSystem, into: newer)
-        XCTAssertEqual(outcome, .storeUnavailable)
-        XCTAssertTrue(fileSystem.exists(archiveURL))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: traffic.path).sorted(), names)
-        XCTAssertEqual(try names.map { try Data(contentsOf: traffic.appendingPathComponent($0)) }, before, "no file was touched")
+        #expect(outcome == .storeUnavailable)
+        #expect(fileSystem.exists(archiveURL))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: traffic.path).sorted() == names)
+        #expect(try names.map { try Data(contentsOf: traffic.appendingPathComponent($0)) } == before, "no file was touched")
     }
 
     /// Rewrites the first user's per-user snapshot version to 5 and seals the snapshot again: `OCTSNP01`, the sequence, then the box
@@ -200,9 +202,9 @@ final class LegacyHistoryImportTests: XCTestCase {
         _ = varint()  // users
         _ = varint()  // the first user's ID
         _ = varint()  // the length of its bytes
-        XCTAssertEqual(plain[position], 4, "a version 4 partition")
+        #expect(plain[position] == 4, "a version 4 partition")
         plain[position] = 5
         let sealed = try AES.GCM.seal(plain, using: key, authenticating: head)
-        try (head + XCTUnwrap(sealed.combined)).write(to: url)
+        try (head + #require(sealed.combined)).write(to: url)
     }
 }

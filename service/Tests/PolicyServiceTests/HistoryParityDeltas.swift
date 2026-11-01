@@ -1,5 +1,5 @@
 import Foundation
-import XCTest
+import Testing
 
 /// A difference between the answers recorded from the two history stores (`Golden/HistoryParity/`, plan step 1) and the one store's
 /// answers, named after history-store-design.md, section 6. A delta changes the recorded replies at named places, and checks both the
@@ -20,20 +20,20 @@ struct ParityDelta {
 
     /// Applies the delta to `expected` (a copy of the recorded replies) after checking each change against the recording and against
     /// the one store's `produced` replies.
-    func apply(to expected: inout Any, produced: Any, user: UInt32, file: StaticString = #filePath, line: UInt = #line) {
+    func apply(to expected: inout Any, produced: Any, user: UInt32, sourceLocation: SourceLocation = #_sourceLocation) {
         guard users.contains(user) else { return }
         for change in changes {
             switch change {
             case .replace(let path, let recorded, let now):
                 let place = path.map { "\($0)" }.joined(separator: " / ")
-                XCTAssertTrue(Self.same(Self.value(at: path, in: expected), recorded), "\(name): recorded \(place)", file: file, line: line)
-                XCTAssertTrue(Self.same(Self.value(at: path, in: produced), now), "\(name): now \(place)", file: file, line: line)
+                #expect(Self.same(Self.value(at: path, in: expected), recorded), "\(name): recorded \(place)", sourceLocation: sourceLocation)
+                #expect(Self.same(Self.value(at: path, in: produced), now), "\(name): now \(place)", sourceLocation: sourceLocation)
                 Self.set(now, at: path, in: &expected)
             case .insert(let path, let items):
                 var list = Self.value(at: path, in: expected) as? [Any] ?? []
                 for (index, item) in items.sorted(by: { $0.index < $1.index }) { list.insert(item, at: min(index, list.count)) }
                 let place = path.map { "\($0)" }.joined(separator: " / ")
-                XCTAssertTrue(Self.same(Self.value(at: path, in: produced), list), "\(name): now \(place)", file: file, line: line)
+                #expect(Self.same(Self.value(at: path, in: produced), list), "\(name): now \(place)", sourceLocation: sourceLocation)
                 Self.set(list, at: path, in: &expected)
             }
         }

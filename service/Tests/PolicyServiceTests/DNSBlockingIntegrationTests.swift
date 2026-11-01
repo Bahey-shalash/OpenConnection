@@ -1,0 +1,190 @@
+import Clocks
+import Foundation
+import PolicyCore
+import PolicyWire
+import ProcessIdentityBoundary
+import SharedTestSupport
+import Testing
+
+@testable import PolicyService
+
+private final class FakeIdentities: DNSQueryIdentityResolving, @unchecked Sendable {
+    private let lock = NSLock()
+    private var table: [Data: DNSQueryIdentity] = [:]
+    func set(_ token: Data, _ identity: DNSQueryIdentity) {
+        lock.lock()
+        table[token] = identity
+        lock.unlock()
+    }
+    func identity(forAuditToken token: Data) -> DNSQueryIdentity? {
+        lock.lock()
+        defer { lock.unlock() }
+        return table[token]
+    }
+}
+
+/// DNS blocking decisions over real code-pinned anonymous XPC: one answer per query, the process the service resolves, the settings
+/// and the profile that switch it off.
+@Suite(.tags(.integration))
+struct DNSBlockingIntegrationTests {
+    private let me = geteuid()
+    private let curlToken = Data(repeating: 1, count: AuditProcessIdentity.auditTokenByteCount)
+    private let safariToken = Data(repeating: 2, count: AuditProcessIdentity.auditTokenByteCount)
+    private let ghostToken = Data(repeating: 3, count: AuditProcessIdentity.auditTokenByteCount)
+
+    private func deny(_ id: String, _ kind: DestinationKind, _ value: String, group: String? = nil, process: String? = nil) -> Rule {
+        var rule = Rule(id: id, action: .deny, destination: Destination(kind, value))
+        rule.groupID = group
+        if let process { rule.process = IdentityPattern(path: process) }
+        return rule
+    }
+
+    private func identities() -> FakeIdentities {
+        let fake = FakeIdentities()
+        fake.set(curlToken, DNSQueryIdentity(process: ProcessIdentity(path: "/usr/bin/curl", instanceID: "c"), userID: me, loginSessionID: nil))
+        fake.set(
+            safariToken,
+            DNSQueryIdentity(process: ProcessIdentity(path: "/Applications/Safari.app/Contents/MacOS/Safari", instanceID: "s"), userID: me, loginSessionID: nil)
+        )
+        return fake
+    }
+
+    private func ask(_ h: ServiceHarness, _ provider: NSXPCConnection, _ queries: [(String, Data)]) async throws -> DNSBlockReply {
+        let request = DNSBlockRequest(queries: queries.map { DNSBlockQuery(name: $0.0, queryType: 1, appAuditToken: $0.1) })
+        let payload = try WireCoding.encoder.encode(request)
+        return try WireCoding.decoder.decode(
+            DNSBlockReply.self, from: try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: payload, withReply: $1) })
+    }
+
+    private let list = RuleGroup(id: "list", isBlocklist: true)
+
+    @Test("batch answers one per query with rule and group")
+    func batchAnswersOnePerQueryWithRuleAndGroup() async throws {
+        let h = try await ServiceHarness.make(
+            rules: [deny("t", .domain, "tracker.example", group: "list"), deny("host", .host, "ads.example")], groups: [list], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let reply = try await ask(
+            h, provider, [("a.tracker.example", curlToken), ("ads.example", safariToken), ("fine.example", curlToken), ("x.ads.example", curlToken)])
+        #expect(reply.blockingEnabled)
+        #expect(
+            reply.answers == [
+                DNSBlockAnswer(blocked: true, ruleID: "t", groupID: "list"), DNSBlockAnswer(blocked: true, ruleID: "host", groupID: nil), .allowed, .allowed
+            ])
+    }
+
+    @Test("process is resolved by the service from the audit token")
+    func processIsResolvedByTheServiceFromTheAuditToken() async throws {
+        let h = try await ServiceHarness.make(rules: [deny("curl-only", .domain, "social.example", process: "/usr/bin/curl")], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let reply = try await ask(h, provider, [("social.example", curlToken), ("social.example", safariToken), ("social.example", ghostToken)])
+        #expect(reply.answers.map(\.blocked) == [true, false, false], "an unresolvable token is an unknown process: a rule naming a process does not apply")
+        let unscoped = try await ServiceHarness.make(rules: [deny("any", .domain, "x.example")], queryIdentity: identities())
+        defer { Task { await unscoped.shutdown() } }
+        let again = try await ask(unscoped, unscoped.connectProvider(), [("x.example", ghostToken)])
+        #expect(again.answers.map(\.blocked) == [true])
+    }
+
+    @Test("the real audit token resolution matches the filter identity")
+    func realAuditTokenResolutionMatchesTheFilterIdentity() async throws {
+        // Production resolver (TrustedFlowResolver) on this test process's own token.
+        let h = try await ServiceHarness.make(rules: [])
+        defer { Task { await h.shutdown() } }
+        let live = TrustedDNSQueryIdentityResolver(resolver: .ownProcess, clock: SystemClock())
+        let resolved = try #require(live.identity(forAuditToken: h.token))
+        #expect(resolved.userID == me)
+        #expect(resolved.process.path.hasPrefix("/"))
+        #expect(live.identity(forAuditToken: Data(repeating: 0, count: 3)) == nil)
+        let scoped = try await ServiceHarness.make(rules: [deny("mine", .domain, "mine.example", process: resolved.process.path)])
+        defer { Task { await scoped.shutdown() } }
+        let reply = try await ask(scoped, scoped.connectProvider(), [("mine.example", scoped.token)])
+        #expect(reply.answers.first?.ruleID == "mine")
+    }
+
+    @Test("allow rule keeps a name resolvable")
+    func allowRuleKeepsANameResolvable() async throws {
+        var allow = Rule(id: "ok", action: .allow, destination: Destination(.host, "ok.tracker.example"))
+        allow.process = IdentityPattern(path: "/usr/bin/curl")
+        let h = try await ServiceHarness.make(rules: [deny("t", .domain, "tracker.example", group: "list"), allow], groups: [list], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let reply = try await ask(h, h.connectProvider(), [("ok.tracker.example", safariToken), ("other.tracker.example", safariToken)])
+        #expect(reply.answers.map(\.blocked) == [false, true])
+    }
+
+    @Test("setting off disables blocking and on restores it")
+    func settingOffDisablesBlockingAndOnRestoresIt() async throws {
+        let h = try await ServiceHarness.make(rules: [deny("t", .domain, "tracker.example")], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        func apply(_ json: String) async throws {
+            let current = await h.configuration.settings()
+            _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: current.revision, data: Data(json.utf8)))
+        }
+        let initial = try await ask(h, provider, [("tracker.example", curlToken)])
+        #expect(initial.answers.map(\.blocked) == [true], "on by default")
+        try await apply(#"{"schema":1,"settings":{"dns":{"dnsBlocking":false}}}"#)
+        let off = try await ask(h, provider, [("tracker.example", curlToken)])
+        #expect(!off.blockingEnabled)
+        #expect(off.answers == [.allowed])
+        try await apply(#"{"schema":1,"settings":{"dns":{"dnsBlocking":true}}}"#)
+        let on = try await ask(h, provider, [("tracker.example", curlToken)])
+        #expect(on.blockingEnabled)
+        #expect(on.answers.map(\.blocked) == [true])
+    }
+
+    @Test("profile switch rebuilds the matcher")
+    func profileSwitchRebuildsTheMatcher() async throws {
+        var group = list
+        group.disabledInProfiles = ["work"]
+        let h = try await ServiceHarness.make(
+            rules: [deny("t", .domain, "telemetry.example", group: "list")], groups: [group], profiles: [Profile(id: "work", name: "Work")],
+            queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let before = try await ask(h, provider, [("telemetry.example", curlToken)])
+        #expect(before.answers.map(\.blocked) == [true])
+        _ = try await h.configuration.setActiveProfile("work")
+        let during = try await ask(h, provider, [("telemetry.example", curlToken)])
+        #expect(during.answers.map(\.blocked) == [false], "a group switched off for the active profile does not block")
+        _ = try await h.configuration.setActiveProfile(nil)
+        let after = try await ask(h, provider, [("telemetry.example", curlToken)])
+        #expect(after.answers.map(\.blocked) == [true])
+    }
+
+    @Test("blocked queries count in the rule usage")
+    func blockedQueriesCountInTheRuleUsage() async throws {
+        let h = try await ServiceHarness.make(rules: [deny("t", .domain, "tracker.example")], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        _ = try await ask(h, provider, [("a.tracker.example", curlToken), ("b.tracker.example", curlToken), ("fine.example", curlToken)])
+        await h.hub.drain()
+        let usage = try await h.hub.ruleUsage()
+        #expect(usage.map(\.ruleID) == ["t"])
+        #expect(usage.first?.matchCount == 2)
+    }
+
+    @Test("malformed and oversized requests are refused")
+    func malformedAndOversizedRequestsAreRefused() async throws {
+        let h = try await ServiceHarness.make(rules: [deny("t", .domain, "tracker.example")], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        await #expect(throws: ServiceReplyError.invalid("Malformed block request")) {
+            _ = try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: Data("nope".utf8), withReply: $1) }
+        }
+        let empty = try WireCoding.encoder.encode(DNSBlockRequest(queries: []))
+        await #expect(throws: ServiceReplyError.invalid("Query count")) {
+            _ = try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: empty, withReply: $1) }
+        }
+        let many = try WireCoding.encoder.encode(
+            DNSBlockRequest(
+                queries: Array(repeating: DNSBlockQuery(name: "a.example", queryType: 1, appAuditToken: curlToken), count: DNSBlockRequest.maximumQueries + 1)))
+        await #expect(throws: ServiceReplyError.invalid("Query count")) {
+            _ = try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: many, withReply: $1) }
+        }
+        // A name longer than a DNS name is never blocked, however the rules read.
+        let long = String(repeating: "a", count: 300) + ".tracker.example"
+        let reply = try await ask(h, provider, [(long, curlToken), ("", curlToken)])
+        #expect(reply.answers == [.allowed, .allowed])
+    }
+}

@@ -1,12 +1,16 @@
 import CryptoKit
-import Foundation
-import XCTest
 import FileSystemPort
-@testable import DaemonHost
+import Foundation
 import PolicyCore
+import SharedTestSupport
+import Testing
 import TrafficStats
 
-final class ConfigurationInitializerTests: XCTestCase {
+@testable import DaemonHost
+
+struct ConfigurationInitializerTests {
+    private let scratch = ScratchFolder("daemon-init")
+
     private func settings(_ folder: URL) throws -> DaemonSettings {
         let json: [String: Any] = [
             "providerTeam": "A1B2C3D4E5", "providerBundleIdentifier": "local.openconnection.provider", "agentTeam": "A1B2C3D4E5",
@@ -17,30 +21,23 @@ final class ConfigurationInitializerTests: XCTestCase {
         ]
         return try JSONDecoder().decode(DaemonSettings.self, from: JSONSerialization.data(withJSONObject: json))
     }
-    private func folder() throws -> URL {
-        let url = URL(fileURLWithPath: "/private/tmp/daemon-init-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        TestDirectoryCleanup.track(url)
-        return url
-    }
 
-    func testWritesAnEmptySilentAllowConfigurationOnceThatTheHostCanOpen() async throws {
-        let dir = try folder()
-        let opts = try settings(dir)
+    @Test("an empty Silent Allow configuration is written once and the host can open it")
+    func emptySilentAllowConfigurationIsWrittenOnceAndTheHostCanOpenIt() async throws {
+        let opts = try settings(try scratch.privateDirectory())
         let keys = try KeychainKeyProvider(account: opts.keychainAccount, keyIdentifier: opts.keyIdentifier, backend: FixedKeychain())
         let revision = try await ConfigurationInitializer.initialize(settings: opts, keys: keys, fileSystem: LiveFileSystem())
-        XCTAssertEqual(revision, 1)
+        #expect(revision == 1)
         let stored = try await EncryptedConfigurationStore(url: URL(fileURLWithPath: opts.configurationPath), keys: keys).load()
-        let configuration = try XCTUnwrap(stored).configuration
-        XCTAssertTrue(configuration.policy.rules.isEmpty)
-        XCTAssertEqual(configuration.policy.mode, .silentAllow, "a fresh install must not make flows wait for prompts")
-        XCTAssertEqual(configuration.policy.filterEnabled, true)
-        XCTAssertEqual(stored?.keyIdentifier, opts.keyIdentifier)
+        let configuration = try #require(stored).configuration
+        #expect(configuration.policy.rules.isEmpty)
+        #expect(configuration.policy.mode == .silentAllow, "a fresh install must not make flows wait for prompts")
+        #expect(configuration.policy.filterEnabled == true)
+        #expect(stored?.keyIdentifier == opts.keyIdentifier)
         // A second run never replaces it.
-        do {
+        await #expect(throws: ConfigurationInitializer.InitializationError.configurationExists, "replaced an existing configuration") {
             try await ConfigurationInitializer.initialize(settings: opts, keys: keys, fileSystem: LiveFileSystem())
-            XCTFail("replaced an existing configuration")
-        } catch { XCTAssertEqual(error as? ConfigurationInitializer.InitializationError, .configurationExists) }
+        }
         // The host starts from it.
         var environment = HostEnvironment.testing()
         environment.generationCounter = InMemoryGenerationCounter()
@@ -48,14 +45,13 @@ final class ConfigurationInitializerTests: XCTestCase {
         _ = runtime
     }
 
-    func testFailsWithoutTheProvisionedKeyAndWritesNothing() async throws {
-        let dir = try folder()
-        let opts = try settings(dir)
+    @Test("without the provisioned key nothing is written")
+    func withoutTheProvisionedKeyNothingIsWritten() async throws {
+        let opts = try settings(try scratch.privateDirectory())
         struct NoKeys: ConfigurationKeyProvider { func key(for identifier: String) throws -> SymmetricKey { throw KeyProviderError.invalidIdentifier } }
-        do {
+        await #expect(throws: (any Error).self, "wrote without a key") {
             try await ConfigurationInitializer.initialize(settings: opts, keys: NoKeys(), fileSystem: LiveFileSystem())
-            XCTFail("wrote without a key")
-        } catch {}
-        XCTAssertFalse(FileManager.default.fileExists(atPath: opts.configurationPath))
+        }
+        #expect(!FileManager.default.fileExists(atPath: opts.configurationPath))
     }
 }

@@ -1,0 +1,46 @@
+import DNSResolver
+import Foundation
+import NetworkExtension
+import Testing
+
+@testable import DNSProxyCore
+@testable import FilterPlatform
+
+/// `DNSProxySystemResolvers`: the system resolvers come from the NetworkExtension DNS settings, then from the global configuration (N19).
+struct DNSProxySystemResolversTests {
+    @Test("the system resolver mapping uses only advertised servers and names")
+    func systemResolverMappingUsesOnlyAdvertisedServersAndNames() throws {
+        let cleartext = NEDNSSettings(servers: ["192.0.2.1", "192.0.2.2", "192.0.2.1"])
+        let mapped = try DNSProxySystemResolvers.endpoints(from: [cleartext])
+        #expect(try mapped.primary == ResolverEndpoint(kind: .udp, host: "192.0.2.1"))
+        #expect(try mapped.secondary == ResolverEndpoint(kind: .udp, host: "192.0.2.2"))
+        let tls = NEDNSOverTLSSettings(servers: ["2001:db8::53"])
+        tls.serverName = "dot.example"
+        let https = NEDNSOverHTTPSSettings(servers: ["192.0.2.9"])
+        https.serverURL = URL(string: "https://doh.example/dns-query")
+        let encrypted = try DNSProxySystemResolvers.endpoints(from: [tls, https])
+        #expect(try encrypted.primary == ResolverEndpoint(kind: .tls, host: "2001:db8::53", serverName: "dot.example"))
+        #expect(encrypted.secondary?.kind == .https)
+        #expect(encrypted.secondary?.host == "doh.example")
+        #expect(throws: DNSProxyError.noUsableSystemResolver) { try DNSProxySystemResolvers.endpoints(from: nil) }
+        // The global configuration fallback: plain DNS, first two distinct usable servers, scoped link-local accepted.
+        let global = try DNSProxySystemResolvers.endpoints(fromServers: ["fe80::21c:42ff:fe00:18%en0", "not an address", "10.211.55.1", "10.211.55.1"])
+        #expect(global.primary.host == "10.211.55.1")
+        #expect(global.secondary?.host == "fe80::21c:42ff:fe00:18%en0", "routable addresses come first")
+        #expect(global.primary.kind == .udp)
+        #expect(throws: (any Error).self) { try DNSProxySystemResolvers.endpoints(fromServers: []) }
+        #expect(throws: (any Error).self) { try DNSProxySystemResolvers.endpoints(from: [NEDNSSettings(servers: ["not an address!"])]) }
+    }
+
+    /// Pins invariants.md N19: the NetworkExtension view wins over the global configuration, and an empty one is not enough.
+    /// (The `State:/Network/Global/DNS` read has no seam, so the fallback branch is not exercised.)
+    /// Pins invariants.md N19: the NetworkExtension view wins over the global configuration, and an empty one is not enough.
+    /// (The `State:/Network/Global/DNS` read has no seam, so the fallback branch is not exercised.)
+    @Test("the NetworkExtension view is used before the global configuration")
+    func theNetworkExtensionViewIsUsedBeforeTheGlobalConfiguration() throws {
+        let current = try #require(DNSProxySystemResolvers.current([NEDNSSettings(servers: ["192.0.2.1", "192.0.2.2"])]))
+        #expect(try current.primary == ResolverEndpoint(kind: .udp, host: "192.0.2.1"))
+        #expect(try current.secondary == ResolverEndpoint(kind: .udp, host: "192.0.2.2"))
+        #expect(throws: (any Error).self) { try DNSProxySystemResolvers.endpoints(from: [NEDNSSettings(servers: [])]) }
+    }
+}

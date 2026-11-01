@@ -1,13 +1,20 @@
-import XCTest
 import Clocks
 import Foundation
+import PolicyCore
 import PolicyService
-@testable import DNSProxyCore
-@testable import FilterPlatform
 import PolicyWire
+import PortsTestSupport
+import Testing
 
-/// `DNSBlockGate.verdict`: the answer of the service always wins over the gate's own timer (BUG-PLAT-01).
-final class DNSBlockGateTests: XCTestCase {
+@testable import DNSProxyCore
+
+/// `DNSBlockGate`: the answer of the service always wins over the gate's own timer (BUG-PLAT-01), answers are cached per application
+/// and name, concurrent lookups share one request, and a slow or dead service fails open (N07). The gate is driven through a query
+/// handler over a `FakeBlockChecker` and a `ManualClock`.
+struct DNSBlockGateTests {
+    private let token = Data(repeating: 7, count: 32)
+    private let blocked = DNSBlockCheckResult.blocked(DNSBlockVerdict(ruleID: "rule-1", groupID: "list-1"))
+
     private struct BlockingChecker: DNSBlockChecking {
         func check(_ queries: [DNSBlockQuery]) async -> [DNSBlockCheckResult] {
             queries.map { _ in .blocked(DNSBlockVerdict(ruleID: "rule", groupID: "list")) }
@@ -17,7 +24,8 @@ final class DNSBlockGateTests: XCTestCase {
     /// Pins invariants.md K20 and N07: a service that answers "blocked" in time is never reported as unavailable, and never
     /// suspends checking. Before the fix, cancelling the timer before delivering the answer let the woken timer report
     /// `.unavailable` first.
-    func testABlockedAnswerIsNeverReplacedByTheCancelledTimer() async {
+    @Test("a blocked answer is never replaced by the cancelled timer")
+    func aBlockedAnswerIsNeverReplacedByTheCancelledTimer() async {
         let gate = DNSBlockGate(checker: BlockingChecker(), timeout: 5, cacheLifetime: 0, retryAfterFailure: 5)
         let token = Data(repeating: 7, count: 32)
         let lookups = 20_000
@@ -28,14 +36,15 @@ final class DNSBlockGateTests: XCTestCase {
             return await group.reduce(0, +)
         }
         // The loss needed the cancelled timer to run before the answer was delivered, about one lookup in 20,000, so this run
-        // rarely caught it; `testATimerWhoseSleepWasCancelledNeverReportsUnavailable` catches the cause on every run.
-        XCTAssertEqual(lost, 0, "blocked answers reported as unavailable")
+        // rarely caught it; `aTimerWhoseSleepWasCancelledNeverReportsUnavailable` catches the cause on every run.
+        #expect(lost == 0, "blocked answers reported as unavailable")
     }
 
     /// Pins invariants.md K20 (BUG-PLAT-01) on every run: the gate's sleep ends with cancellation at once (what a cancelled timer's
     /// sleep does) before the service answers "blocked". The cancelled timer reports nothing, so the block is answered and checking is
     /// not suspended. Before the fix the timer swallowed the cancellation and reported `.unavailable` first.
-    func testATimerWhoseSleepWasCancelledNeverReportsUnavailable() async {
+    @Test("a timer whose sleep was cancelled never reports unavailable")
+    func aTimerWhoseSleepWasCancelledNeverReportsUnavailable() async {
         let sleeps = SleepCounter()
         let answer = AsyncGate()
         let gate = DNSBlockGate(
@@ -46,10 +55,104 @@ final class DNSBlockGateTests: XCTestCase {
         for _ in 0..<20 { await Task.yield() }  // the cancelled timer runs to its end before the service answers
         await answer.open()
         let verdict = await lookup.value
-        XCTAssertEqual(verdict, DNSBlockVerdict(ruleID: "rule", groupID: "list"), "the block is answered")
+        #expect(verdict == DNSBlockVerdict(ruleID: "rule", groupID: "list"), "the block is answered")
         let next = await gate.verdict(name: "other.example", queryType: 1, token: token)
-        XCTAssertNotNil(next)
-        XCTAssertEqual(gate.requestCount, 2, "checking was not suspended as if the service had failed")
+        #expect(next != nil)
+        #expect(gate.requestCount == 2, "checking was not suspended as if the service had failed")
+    }
+
+    @Test("an answer is cached per application and name for the lifetime")
+    func answersAreCachedPerApplicationAndNameForTheLifetime() async throws {
+        let clock = ManualClock()
+        let r = blockingRig(lifetime: 30, clock: clock) { $0.set("tracker.example", self.blocked) }
+        let other = Data(repeating: 8, count: 32)
+        for _ in 0..<3 { _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token) }
+        _ = await r.handler.handle(DNS.query("TRACKER.example", type: 28), channel: .datagram, appAuditToken: token)
+        #expect(r.checker.queries.count == 1, "repeats and other types of the same name cost no round trip, whatever the case")
+        _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: other)
+        #expect(r.checker.queries.count == 2, "another application is asked separately")
+        // Allowed answers are cached too.
+        for _ in 0..<3 { _ = await r.handler.handle(DNS.query("fine.example"), channel: .datagram, appAuditToken: token) }
+        #expect(r.checker.queries.count == 3)
+        clock.advance(by: 29)
+        _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token)
+        #expect(r.checker.queries.count == 3, "still cached after 29 s")
+        clock.advance(by: 2)
+        r.checker.set("tracker.example", .allowed)
+        let reply = try #require(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
+        #expect(r.checker.queries.count == 4, "asked again after the lifetime")
+        #expect(r.upstream.received.count == 4, "three fine.example lookups and now the unblocked name: the policy change shows")
+        #expect(try DNSWireParser.parse(reply).answers.count == 1)
+    }
+
+    @Test("concurrent lookups of one name share one request")
+    func concurrentLookupsOfOneNameShareOneRequest() async throws {
+        let clock = ManualClock()
+        let r = blockingRig(clock: clock) {
+            $0.set("tracker.example", self.blocked)
+            $0.delay = 0.1
+        }
+        let a = Task { await r.handler.handle(DNS.query("tracker.example", type: 1), channel: .datagram, appAuditToken: self.token) }
+        let aaaa = Task { await r.handler.handle(DNS.query("tracker.example", type: 28), channel: .datagram, appAuditToken: self.token) }
+        await clock.waitForSleepers(3)  // the shared request's delay and each lookup's deadline
+        clock.advance(by: 0.1)
+        let replies = await [a.value, aaaa.value]
+        #expect(replies.compactMap { $0 }.count == 2)
+        #expect(r.checker.queries.count == 1)
+        #expect(r.gate.requestCount == 1)
+        #expect(r.upstream.received.isEmpty)
+    }
+
+    @Test("the cache is bounded and keeps the newest entry")
+    func cacheIsBounded() async {
+        let checker = FakeBlockChecker(clock: SystemClock())
+        let gate = DNSBlockGate(checker: checker, cacheLimit: 8)
+        for index in 0..<40 { _ = await gate.verdict(name: "n\(index).example", queryType: 1, token: token) }
+        _ = await gate.verdict(name: "n39.example", queryType: 1, token: token)
+        #expect(checker.queries.count == 40, "the newest entry is still cached")
+    }
+
+    @Test("a slow service fails open within the deadline and is not cached")
+    func slowServiceFailsOpenWithinTheDeadlineAndIsNotCached() async throws {
+        let clock = ManualClock()
+        let r = blockingRig(timeout: 0.05, retryAfterFailure: 1, clock: clock) {
+            $0.set("tracker.example", self.blocked)
+            $0.delay = 0.4
+        }
+        let first = Task { await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: self.token) }
+        await clock.waitForSleepers(2)  // the slow service and the gate's deadline
+        clock.advance(by: 0.05)
+        let firstReply = await first.value
+        let reply = try #require(firstReply)
+        #expect(clock.sleeperCount == 1, "the query did not wait for the slow service")
+        #expect(r.upstream.received.count == 1, "forwarded normally")
+        #expect(try DNSWireParser.parse(reply).answers.count == 1)
+        #expect(r.handler.statistics.snapshot.blocked == 0)
+        // While suspended the service is not asked at all, so a dead service costs one deadline, not one per query.
+        _ = await r.handler.handle(DNS.query("other.example"), channel: .datagram, appAuditToken: token)
+        #expect(r.checker.queries.count == 1)
+        // The late answer fills the cache once the suspension is over, so the next query is blocked without a new request.
+        clock.advance(by: 0.4)
+        await until("the slow service answered") { r.checker.completed == 1 }
+        clock.advance(by: 2)
+        let next = try #require(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
+        #expect(try DNSWireParser.parse(next).answers.first.map { $0.ttl } == 60)
+        #expect(r.upstream.received.count == 2, "only the first and the unrelated name were forwarded")
+    }
+
+    @Test("an unavailable service means resolve normally and ask again later")
+    func unavailableServiceMeansResolveNormallyAndAskAgainLater() async throws {
+        let clock = ManualClock()
+        let r = blockingRig(retryAfterFailure: 1, clock: clock) { $0.fallback = .unavailable }
+        for _ in 0..<2 { _ = await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token) }
+        #expect(r.upstream.received.count == 2)
+        #expect(r.checker.queries.count == 1, "suspended after the failure")
+        clock.advance(by: 1.5)
+        r.checker.fallback = .blocked(DNSBlockVerdict(ruleID: "r", groupID: nil))
+        let reply = try #require(await r.handler.handle(DNS.query("tracker.example"), channel: .datagram, appAuditToken: token))
+        #expect(r.checker.queries.count == 2)
+        #expect(r.upstream.received.count == 2, "blocked once the service answers again")
+        #expect(try DNSWireParser.parse(reply).answers.count == 1)
     }
 }
 
