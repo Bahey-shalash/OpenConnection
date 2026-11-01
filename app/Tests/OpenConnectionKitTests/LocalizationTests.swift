@@ -13,8 +13,12 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(root["sourceLanguage"] as? String, "en")
         return root["strings"] as! [String: [String: Any]]
     }
+    /// The German text of an entry; for an entry with plural variants, the text for "other", which has the key's placeholders.
     private func german(_ entry: [String: Any]) -> String? {
-        ((((entry["localizations"] as? [String: Any])?["de"] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"]) as? String
+        let de = (entry["localizations"] as? [String: Any])?["de"] as? [String: Any]
+        if let text = (de?["stringUnit"] as? [String: Any])?["value"] as? String { return text }
+        let plural = (de?["variations"] as? [String: Any])?["plural"] as? [String: Any]
+        return ((plural?["other"] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
     }
     private func placeholders(_ s: String) -> [String] {
         (try! NSRegularExpression(pattern: "%(?:[0-9]+\\$)?(?:lld|ld|d|@|f)")).matches(in: s, range: NSRange(s.startIndex..., in: s)).map {

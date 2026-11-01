@@ -6,10 +6,10 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     case emptyName, duplicateName, switchingNotAllowed, unknown
     public var description: String {
         switch self {
-        case .emptyName: "Enter a profile name."
-        case .duplicateName: "A profile with that name already exists."
-        case .switchingNotAllowed: "Profile switching is turned off in Security settings."
-        case .unknown: "That profile no longer exists."
+        case .emptyName: tr("Enter a profile name.")
+        case .duplicateName: tr("A profile with that name already exists.")
+        case .switchingNotAllowed: tr("Profile switching is turned off in Security settings.")
+        case .unknown: tr("That profile no longer exists.")
         }
     }
 }
@@ -78,22 +78,22 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         do {
             if let match = store.configuration.automaticProfile(for: context) {
                 try activate(match.id)
-                lastSwitchNote = "Switched to \(match.name)."
-                onSwitch?("Profile \(match.name) is active.")
+                lastSwitchNote = tr("Switched to %@.", match.name)
+                onSwitch?(tr("Profile %@ is active.", match.name))
                 return
             }
             let s = store.settings.profiles
             switch s.unknownNetwork {
             case .ask:
                 networkQuestion = context
-                lastSwitchNote = "Unknown network. Choose a profile."
+                lastSwitchNote = tr("Unknown network. Choose a profile.")
             case .deactivate:
                 try activate(nil)
-                lastSwitchNote = "Unknown network. Profile deactivated."
-            case .nothing: lastSwitchNote = "Unknown network. No change."
+                lastSwitchNote = tr("Unknown network. Profile deactivated.")
+            case .nothing: lastSwitchNote = tr("Unknown network. No change.")
             case .activate:
                 try activate(s.unknownNetworkProfileID)
-                lastSwitchNote = "Unknown network. Applied the chosen default profile."
+                lastSwitchNote = tr("Unknown network. Applied the chosen default profile.")
             }
         } catch { lastSwitchNote = String(describing: error) }
     }
@@ -120,7 +120,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     func activate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
     func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
     func activeProfileDidChange(_ id: String?) {}
-    func uninstallAll() async -> String { "Nothing to uninstall." }
+    func uninstallAll() async -> String { tr("Nothing to uninstall.") }
 }
 
 @MainActor @Observable public final class ActivationModel {
@@ -161,7 +161,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         if let factory {
             activator = factory()
             self.factory = nil
-            log.append("Created the deployment controller on request")
+            log.append(tr("Created the deployment controller on request"))
         }
         return activator
     }
@@ -169,19 +169,19 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         guard !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
-        log.append("Requested activation of \(c.title)")
+        log.append(tr("Requested activation of %@", c.title))
         let s = await realActivator().activate(c)
         states[c] = s
-        log.append("\(c.title): \(s.title)")
+        log.append(tr("%@: %@", c.title, s.title))
     }
     public func deactivate(_ c: ActivationComponent) async {
         guard !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
-        log.append("Requested removal of \(c.title)")
+        log.append(tr("Requested removal of %@", c.title))
         let s = await realActivator().deactivate(c)
         states[c] = s
-        log.append("\(c.title): \(s.title)")
+        log.append(tr("%@: %@", c.title, s.title))
     }
     public private(set) var uninstalling = false
     /// Removes every component, including ones this app session did not install (state is not remembered across launches).
@@ -189,7 +189,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         guard !uninstalling else { return }
         uninstalling = true
         defer { uninstalling = false }
-        log.append("Requested uninstall of OpenConnection")
+        log.append(tr("Requested uninstall of OpenConnection"))
         let result = await realActivator().uninstallAll()
         log.append(result)
         for c in ActivationComponent.allCases { states[c] = .notInstalled }

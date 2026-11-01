@@ -42,9 +42,9 @@ struct MonitorLogPane: View {
                         Button {
                             withAnimation { proxy.scrollTo(first.id, anchor: .top) }
                         } label: {
-                            Image(systemName: "arrow.up.to.line").padding(7).background(.regularMaterial, in: Circle())
+                            Image(systemName: "arrow.up.to.line").padding(Theme.Spacing.pt7).background(.regularMaterial, in: Circle())
                         }
-                        .buttonStyle(.plain).help("Scroll to the newest entry").accessibilityLabel("Scroll to the newest entry").padding(10)
+                        .buttonStyle(.plain).help("Scroll to the newest entry").accessibilityLabel("Scroll to the newest entry").padding(Theme.Spacing.pt10)
                     }
                 }
             }

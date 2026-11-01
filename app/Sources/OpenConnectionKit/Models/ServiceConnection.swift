@@ -14,7 +14,7 @@ import PolicyWire
     public var useExactDevelopmentHash = false
     public var developmentHash = ""
     public var privilegedService = true
-    public private(set) var status = "Not configured. No policy daemon has been deployed."
+    public private(set) var status = tr("Not configured. No policy daemon has been deployed.")
     public private(set) var busy = false
     public private(set) var authenticated = false
     public private(set) var principalDescription: String?
@@ -89,7 +89,7 @@ import PolicyWire
             let next = try AgentClient(configuration: configuration())
             client = next
             let activeGeneration = generation
-            status = "Connecting to configured service…"
+            status = tr("Connecting to configured service…")
             busy = true
             polling = Task { [weak self, clock] in
                 var first = true
@@ -102,8 +102,8 @@ import PolicyWire
                             self.authenticated = true
                             self.sessionID = next.principal.sessionID
                             self.userID = next.principal.userID
-                            self.principalDescription = "UID \(next.principal.userID) · \(next.principal.sessionID)"
-                            self.status = "Authenticated user-agent service · \(self.principalDescription!). This does not prove filter activation."
+                            self.principalDescription = tr("UID %lld · %@", Int(next.principal.userID), next.principal.sessionID)
+                            self.status = tr("Authenticated user-agent service · %@. This does not prove filter activation.", self.principalDescription ?? "")
                             self.reconnecting = false
                             self.onClient?(next)
                         }
@@ -117,10 +117,14 @@ import PolicyWire
                         self.reconnecting = self.reconnectAutomatically
                         self.onClient?(nil)
                         guard self.reconnectAutomatically else {
-                            self.status = "Service request failed: \(error). Reconnect after resolving deployment or identity configuration."
+                            self.status = tr(
+                                "Service request failed: %@. Reconnect after resolving deployment or identity configuration.", String(describing: error))
                             return
                         }
-                        self.status = was ? "Lost the policy service; reconnecting…" : "Policy service not reachable (\(error)); retrying…"
+                        self.status =
+                            was
+                            ? tr("Lost the policy service; reconnecting…")
+                            : tr("Policy service not reachable (%@); retrying…", String(describing: error))
                         do { try await clock.sleep(for: self.retryDelay) } catch { return }
                         guard self.generation == activeGeneration else { return }
                         self.tearDown()
@@ -133,7 +137,7 @@ import PolicyWire
                 _ = first
             }
         } catch {
-            status = "Configuration rejected: \(error)"
+            status = tr("Configuration rejected: %@", String(describing: error))
             busy = false
             if reconnecting {
                 reconnecting = false
@@ -145,7 +149,7 @@ import PolicyWire
         let wasReconnecting = reconnecting
         reconnecting = false
         let was = tearDown()
-        status = "Disconnected. Live filtering status is unavailable."
+        status = tr("Disconnected. Live filtering status is unavailable.")
         if was || wasReconnecting { onClient?(nil) }
     }
     /// Stops the poll and drops the client. Returns whether the connection was authenticated.

@@ -122,7 +122,7 @@ public struct AppPorts {
         }
         profiles.onSwitch = { [store, notifier] note in
             guard store.settings.notifications.profileSwitching else { return }
-            notifier.post(kind: .profileSwitch, title: "Profile changed", body: note)
+            notifier.post(kind: .profileSwitch, title: tr("Profile changed"), body: note)
         }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
         simulation.onDecision = { [ruleActions] flow, decision in

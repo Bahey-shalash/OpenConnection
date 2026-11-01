@@ -19,7 +19,7 @@ import PolicyWire
     public private(set) var hasData = false
     /// Set when the service reports that its statistics are paused (rollback detected) or unavailable.
     public private(set) var statisticsProblem: String?
-    public private(set) var status = "Not connected to the policy service."
+    public private(set) var status = tr("Not connected to the policy service.")
     public private(set) var busy = false
     /// The last five minutes for the Control Center chart: sent above the axis, received below, denied marked.
     public private(set) var recent: [ChartPoint] = []
@@ -100,7 +100,7 @@ import PolicyWire
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now)
         } catch {
-            status = "Statistics request failed: \(ServiceText.describe(error: error))"
+            status = tr("Statistics request failed: %@", ServiceText.describe(error: error))
             if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = ServiceText.describe(error: error) }
         }
     }
@@ -127,8 +127,8 @@ import PolicyWire
         statisticsProblem = nil
         status =
             readPreferences().userScope == .all
-            ? "Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules."
-            : "Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules."
+            ? tr("Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules.")
+            : tr("Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules.")
     }
     private func refresh(history source: any HistorySource) async {
         busy = true
@@ -136,11 +136,11 @@ import PolicyWire
         do {
             let s = try await source.fetchHistory()
             apply(s)
-            status = "History for UID \(s.userID). Outcomes are as recorded and are not re-evaluated against current rules."
+            status = tr("History for UID %lld. Outcomes are as recorded and are not re-evaluated against current rules.", Int(s.userID))
             var used: [String: Date] = [:]
             for c in connections { if let id = c.ruleID { used[id] = max(used[id] ?? .distantPast, c.lastSeen) } }
             if !used.isEmpty { onRuleUse?(used) }
-        } catch { status = "History request failed: \(error)" }
+        } catch { status = tr("History request failed: %@", String(describing: error)) }
     }
     private func apply(_ s: UserHistorySnapshot) {
         connections = s.connections.map(MonitorConnection.init(history:)).map {
@@ -203,16 +203,16 @@ import PolicyWire
                 busy = false
                 await refresh(traffic: trafficSource, light: false)
                 busy = true
-                status = "Identifying details for \(r.hiddenInTraffic) connection(s) were removed from the service's statistics."
+                status = tr("Identifying details for %lld connections were removed from the service's statistics.", count: r.hiddenInTraffic)
             } else if let source {
                 for id in flowIDs { try await source.hide(flowID: id) }
                 apply(try await source.fetchHistory())
-                status = "Identifying details for \(flowIDs.count) connection(s) were removed from current history and aggregated."
+                status = tr("Identifying details for %lld connections were removed from current history and aggregated.", count: flowIDs.count)
             } else {
-                status = "Not connected."
+                status = tr("Not connected.")
             }
         } catch {
-            status = "Hide was not confirmed: \(ServiceText.describe(error: error)). Refresh before retrying."
+            status = tr("Hide was not confirmed: %@. Refresh before retrying.", ServiceText.describe(error: error))
             if let source, trafficSource == nil, let s = try? await source.fetchHistory() { apply(s) }
         }
     }

@@ -20,15 +20,15 @@ public enum SubscriptionInterval: Double, CaseIterable, Identifiable, Sendable {
 public enum SubscriptionText {
     public static func phase(_ info: SubscriptionInfo) -> String {
         switch info.phase {
-        case .neverUpdated: "Not updated yet"
-        case .upToDate: "Up to date"
-        case .failing: "Failing (\(info.consecutiveFailures) in a row)"
-        case .disabled: "Inactive"
+        case .neverUpdated: tr("Not updated yet")
+        case .upToDate: tr("Up to date")
+        case .failing: tr("Failing (%lld in a row)", info.consecutiveFailures)
+        case .disabled: tr("Inactive")
         }
     }
     /// "Cosmetic rules ignored: 120", sorted, with our own wording for the known keys and the raw key otherwise.
     public static func parseCounts(_ info: SubscriptionInfo) -> [String] {
-        (info.parseCounts ?? [:]).sorted { $0.key < $1.key }.map { key, value in "\(label(key)): \(value)" }
+        (info.parseCounts ?? [:]).sorted { $0.key < $1.key }.map { key, value in tr("%@: %lld", label(key), value) }
     }
     static func label(_ key: String) -> String {
         let known = [
@@ -36,7 +36,7 @@ public enum SubscriptionText {
             "ipv4": "IPv4 entries", "ipv6": "IPv6 entries", "ipv4Entries": "IPv4 entries", "ipv6Entries": "IPv6 entries",
             "cosmetic": "Cosmetic rules ignored", "unsupported": "Unsupported rules"
         ]
-        if let k = known[key] { return k }
+        if let k = known[key] { return tr(k) }
         // Split camelCase into words.
         var out = ""
         for ch in key {
@@ -47,10 +47,12 @@ public enum SubscriptionText {
     }
     public static func outcome(_ r: SubscriptionUpdateResult) -> String {
         switch r.outcome {
-        case .updated: return r.applied ? "Updated. \(r.info.ruleCount) rules applied." : "Downloaded, but not applied: \(r.applyError ?? "unknown reason")."
-        case .notModified: return "Already up to date."
-        case .skipped: return "Not due yet."
-        default: return "Update failed: \(r.detail ?? r.info.lastError ?? "unknown reason")."
+        case .updated:
+            return r.applied
+                ? tr("Updated. %lld rules applied.", count: r.info.ruleCount) : tr("Downloaded, but not applied: %@.", r.applyError ?? tr("unknown reason"))
+        case .notModified: return tr("Already up to date.")
+        case .skipped: return tr("Not due yet.")
+        default: return tr("Update failed: %@.", r.detail ?? r.info.lastError ?? tr("unknown reason"))
         }
     }
 }
@@ -60,16 +62,16 @@ extension ConfigurationMirror {
     @discardableResult public func addSubscription(
         url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true
     ) async throws -> SubscriptionInfo {
-        guard let backend, isRemote else { throw StoreError.invalid("Online lists are managed by the policy service. Connect it first.") }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Online lists are managed by the policy service. Connect it first.")) }
         try repository.guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the list.") }
+        guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the list.")) }
         guard !repository.groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-            throw StoreError.invalid("A group named \(trimmed) already exists.")
+            throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
         }
         let valid: URL
         do { valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces)) } catch {
-            throw StoreError.invalid("The address must use HTTPS and carry no credentials or fragment.")
+            throw StoreError.invalid(tr("The address must use HTTPS and carry no credentials or fragment."))
         }
         let groupID = UUID().uuidString
         let descriptor = SubscriptionDescriptor(
@@ -90,7 +92,7 @@ extension ConfigurationMirror {
     public func subscription(forGroup id: String) -> SubscriptionInfo? { status.subscriptions.first { $0.descriptor.groupID == id } }
 
     public func removeSubscription(_ info: SubscriptionInfo, deleteRules: Bool) async throws {
-        guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
             throw StoreError.invalid(Self.describeSync(error))
@@ -108,7 +110,7 @@ extension ConfigurationMirror {
         repository.persist()
     }
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {
-        guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         await reloadConfiguration()
@@ -116,7 +118,7 @@ extension ConfigurationMirror {
     }
     /// How often the list is fetched from now on: only when asked, weekly or monthly.
     public func setSubscriptionSchedule(_ info: SubscriptionInfo, _ interval: SubscriptionInterval) async throws {
-        guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch {
             throw StoreError.invalid(Self.describeSync(error))
@@ -125,7 +127,7 @@ extension ConfigurationMirror {
     }
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
-        guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
         let result: SubscriptionUpdateResult
         do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         if result.applied { await reloadConfiguration() }
@@ -143,29 +145,33 @@ public enum ServiceText {
     }
     public static func describe(_ reply: ServiceReplyError) -> String {
         switch reply {
-        case .revisionConflict: return "The rules changed elsewhere, so your last change was not applied. The list was reloaded."
+        case .revisionConflict: return tr("The rules changed elsewhere, so your last change was not applied. The list was reloaded.")
         case .invalid(let why):
             switch reply.failure {
             case .statisticsRollbackDetected?:
-                return
-                    "The statistics store is older than the service recorded (a rollback was detected). Statistics are paused until an "
-                    + "administrator accepts the restored data."
+                return tr(
+                    """
+                    The statistics store is older than the service recorded (a rollback was detected). Statistics are paused until an \
+                    administrator accepts the restored data.
+                    """)
             case .statisticsUnavailable?:
-                return "The statistics store could not be opened, so statistics are unavailable. Decisions are not affected."
+                return tr("The statistics store could not be opened, so statistics are unavailable. Decisions are not affected.")
             case .identityChangePending?:
-                return "This connection is waiting for a decision about a changed program. Answer the signature panel in the alert first."
-            case .processRunning?: return "The service says this process is still running, so its attempt cannot be cancelled."
-            case nil: return "The service rejected the change: \(why)."
+                return tr("This connection is waiting for a decision about a changed program. Answer the signature panel in the alert first.")
+            case .processRunning?: return tr("The service says this process is still running, so its attempt cannot be cancelled.")
+            case nil: return tr("The service rejected the change: %@.", why)
             }
         case .unauthorized:
-            return
-                "The service refused this change. Either this user is not an administrator and global rule editing is off, or the change came from "
-                + "a Terminal or scripting host that Security settings do not allow."
-        case .storageFailure: return "The service could not save the change."
-        case .unavailable: return "The service does not offer this."
-        case .stopped: return "The service is shutting down."
-        case .stalePrompt: return "That connection was already answered or has expired."
-        case .other(let m): return "The service answered: \(m)."
+            return tr(
+                """
+                The service refused this change. Either this user is not an administrator and global rule editing is off, or the change came from \
+                a Terminal or scripting host that Security settings do not allow.
+                """)
+        case .storageFailure: return tr("The service could not save the change.")
+        case .unavailable: return tr("The service does not offer this.")
+        case .stopped: return tr("The service is shutting down.")
+        case .stalePrompt: return tr("That connection was already answered or has expired.")
+        case .other(let m): return tr("The service answered: %@.", m)
         }
     }
 }

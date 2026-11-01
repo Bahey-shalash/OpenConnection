@@ -1,27 +1,5 @@
 import Foundation
 
-public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
-    case general, controlCenter, alert, monitor, profiles, security, dns, notifications, update, hotKeys, advanced
-    public var id: String { rawValue }
-    /// Names used in links: the vendor-style identifiers map onto our panes.
-    static func fromLink(_ text: String) -> SettingsPane? {
-        switch text.lowercased() {
-        case "general": .general
-        case "controlcenter": .controlCenter
-        case "alert": .alert
-        case "monitor": .monitor
-        case "profiles", "aps": .profiles
-        case "security": .security
-        case "dns", "dnsencryption": .dns
-        case "notifications": .notifications
-        case "update": .update
-        case "hotkeys": .hotKeys
-        case "advanced": .advanced
-        default: nil
-        }
-    }
-}
-
 public enum MonitorFocus: Equatable, Sendable {
     case chart, stalled, totalTraffic24h, sentTraffic24h, receivedTraffic24h, denied24h
 }

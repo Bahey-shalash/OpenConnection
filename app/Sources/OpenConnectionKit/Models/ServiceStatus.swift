@@ -73,7 +73,7 @@ extension ConfigurationMirror {
     /// Rewrites the service's encrypted files under a new key identifier. Administrator only. Queued edits go first.
     @discardableResult public func recryptConfiguration(newKeyIdentifier: String) async -> RecryptResult? {
         guard let backend else {
-            syncMessage = "Connect the policy service first."
+            syncMessage = tr("Connect the policy service first.")
             return nil
         }
         await flushRemote()
@@ -95,7 +95,7 @@ extension ConfigurationMirror {
     /// refusal is shown in `syncMessage`. Returns what went away, or nil.
     @discardableResult public func eraseHistory(includeRuleUsage: Bool = false) async -> EraseHistoryResult? {
         guard let backend else {
-            syncMessage = "Connect the policy service first."
+            syncMessage = tr("Connect the policy service first.")
             return nil
         }
         do {

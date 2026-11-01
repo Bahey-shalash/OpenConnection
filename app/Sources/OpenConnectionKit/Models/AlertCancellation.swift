@@ -33,8 +33,7 @@ import PolicyWire
         let others = all ? siblings(of: request).map(\.id) : []
         let drop = Set([request.id] + others)
         queue.remove(drop)
-        let status =
-            drop.count > 1 ? "Cancelled \(drop.count) connection attempts by \(request.processName)." : "Cancelled the attempt by \(request.processName)."
+        let status = Self.cancelledText(count: drop.count, process: request.processName)
         return Outcome(status: status, queueChanged: true)
     }
     /// Cancels through the service when it offers that (it checks itself that the process ended), else locally.
@@ -44,7 +43,7 @@ import PolicyWire
             let tokens = Set(try await source.cancel(request, includeOthers: all))
             let name = request.processName
             queue.remove(tokens)
-            let status = tokens.count > 1 ? "Cancelled \(tokens.count) connection attempts by \(name)." : "Cancelled the attempt by \(name)."
+            let status = Self.cancelledText(count: tokens.count, process: name)
             return Outcome(status: status, queueChanged: true)
         } catch { return Outcome(status: Self.describe(error), queueChanged: false) }
     }
@@ -54,22 +53,26 @@ import PolicyWire
             do {
                 let tokens = Set(try await source.cancelAllEnded())
                 queue.remove(tokens)
-                return Outcome(status: "Cancelled \(tokens.count) attempt(s) of ended processes.", queueChanged: true)
+                return Outcome(status: tr("Cancelled %lld attempts of ended processes.", count: tokens.count), queueChanged: true)
             } catch { return Outcome(status: Self.describe(error), queueChanged: false) }
         }
         let ended = queue.pending.filter { isTerminated($0) }.map(\.id)
         queue.remove(ended)
-        return Outcome(status: "Cancelled \(ended.count) attempt(s) of ended processes.", queueChanged: true)
+        return Outcome(status: tr("Cancelled %lld attempts of ended processes.", count: ended.count), queueChanged: true)
+    }
+    /// What the status line says after cancelling: one attempt, or several of the same process.
+    static func cancelledText(count: Int, process: String) -> String {
+        count > 1 ? tr("Cancelled %lld connection attempts by %@.", count: count, process) : tr("Cancelled the attempt by %@.", process)
     }
     static func describe(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error {
             switch reply {
             case _ where reply.failure == .processRunning:
-                return "The service says this process is still running, so its attempt cannot be cancelled."
-            case .unauthorized: return "The service refused to cancel this attempt."
-            default: return "The service did not cancel the attempt (\(reply.wire))."
+                return tr("The service says this process is still running, so its attempt cannot be cancelled.")
+            case .unauthorized: return tr("The service refused to cancel this attempt.")
+            default: return tr("The service did not cancel the attempt (%@).", reply.wire)
             }
         }
-        return "Could not cancel: \(error)"
+        return tr("Could not cancel: %@", String(describing: error))
     }
 }

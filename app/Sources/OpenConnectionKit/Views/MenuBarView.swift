@@ -14,39 +14,28 @@ public struct MenuBarLabel: View {
     @Environment(\.dismissWindow) private var dismissWindow
     public var body: some View {
         let cc = settingsStore.settings.controlCenter
-        let symbol: String = {
-            if !controls.filterEnabled { return cc.inactivityWarning ? "exclamationmark.shield" : "shield.slash" }
-            if !alerts.queue.pending.isEmpty { return "bell.badge" }
-            if controls.operationMode != .interactive && cc.silentModeSymbol {
-                return controls.operationMode == .silentAllow ? "shield.lefthalf.filled" : "shield.checkered"
-            }
-            return "shield"
-        }()
-        let flashing =
-            cc.flashOnBlocked && (monitor.recentlyDenied(now: repository.now).first.map { repository.now.timeIntervalSince($0.lastSeen) < 10 } ?? false)
+        let status = MenuBarStatus(
+            filterEnabled: controls.filterEnabled, inactivityWarning: cc.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
+            operationMode: controls.operationMode, silentModeSymbol: cc.silentModeSymbol, flashOnBlocked: cc.flashOnBlocked,
+            lastDeniedAt: monitor.recentlyDenied(now: repository.now).first?.lastSeen, now: repository.now)
         HStack(spacing: 3) {
             if cc.menuBarStyle == .rates {
                 // The symbol only when something needs attention (filter off, an alert, a denial just now).
-                if symbol != "shield" && symbol != "shield.lefthalf.filled" && symbol != "shield.checkered" || flashing {
-                    Image(systemName: symbol).foregroundStyle(flashing ? .red : .primary)
+                if status.showsSymbol(besideRates: true) {
+                    Image(systemName: status.symbol).foregroundStyle(status.flashing ? .red : .primary)
                 }
                 let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
                 Image(nsImage: MenuBarRates.image(sent: r.sent, received: r.received, bits: cc.rateUnit == .bits))
             } else {
-                Image(systemName: symbol).foregroundStyle(flashing ? .red : .primary)
+                Image(systemName: status.symbol).foregroundStyle(status.flashing ? .red : .primary)
                 if cc.numericRates { Text(rateText).font(.caption.monospacedDigit()) }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: statusDescription))
+        .accessibilityLabel(Text(verbatim: status.accessibilityDescription))
         // The scenes attach the window actions and the model opens the alert window and registers shortcuts at launch. This
         // only repeats the attach, which replaces the actions and starts nothing.
         .task { navigator.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }
-    }
-    private var statusDescription: String {
-        if !controls.filterEnabled { return String(localized: "OpenConnection, network filter off") }
-        if !alerts.queue.pending.isEmpty { return String(localized: "OpenConnection, connection alert pending") }
-        return "OpenConnection, " + controls.operationMode.title
     }
     private var rateText: String {
         let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
@@ -64,8 +53,6 @@ public struct MenuBarLabel: View {
         let bucket = points.count > 1 && now.timeIntervalSince(last.date) < step ? points[points.count - 2] : last
         return (UInt64(Double(bucket.sent) / step), UInt64(Double(bucket.received) / step))
     }
-    /// Brighter than the window colors, for the menu bar's translucent background.
-    static let sent = Color(red: 0.86, green: 0.55, blue: 1.0), received = Color(red: 0.45, green: 0.72, blue: 1.0)
     /// Lit cells out of `cells`: logarithmic from 100 B/s (one cell) to 10 MB/s (all).
     static func level(_ rate: UInt64, cells: Int = 6) -> Int {
         guard rate >= 100 else { return 0 }
@@ -74,13 +61,13 @@ public struct MenuBarLabel: View {
     static func image(sent: UInt64, received: UInt64, bits: Bool) -> NSImage {
         let view = HStack(spacing: 4) {
             VStack(alignment: .trailing, spacing: -1) {
-                Text(verbatim: ByteFormat.string(sent, bits: bits) + "/s").foregroundStyle(Self.sent)
-                Text(verbatim: ByteFormat.string(received, bits: bits) + "/s").foregroundStyle(Self.received)
+                Text(verbatim: ByteFormat.string(sent, bits: bits) + "/s").foregroundStyle(Theme.menuBarSent)
+                Text(verbatim: ByteFormat.string(received, bits: bits) + "/s").foregroundStyle(Theme.menuBarReceived)
             }
-            .font(.system(size: 10, weight: .bold).monospacedDigit()).frame(width: 64, alignment: .trailing)
+            .font(.system(size: Theme.FontSize.pt10, weight: .bold).monospacedDigit()).frame(width: 64, alignment: .trailing)
             VStack(spacing: 2) {
-                cells(level(sent), Self.sent)
-                cells(level(received), Self.received)
+                cells(level(sent), Theme.menuBarSent)
+                cells(level(received), Theme.menuBarReceived)
             }
         }
         .frame(height: 22)
@@ -92,7 +79,8 @@ public struct MenuBarLabel: View {
     }
     private static func cells(_ lit: Int, _ tint: Color) -> some View {
         HStack(spacing: 1.5) {
-            ForEach(0..<6, id: \.self) { i in RoundedRectangle(cornerRadius: 1).fill(i < lit ? tint : Color.white.opacity(0.28)).frame(width: 3.5, height: 7.5)
+            ForEach(0..<6, id: \.self) { i in
+                RoundedRectangle(cornerRadius: Theme.Radius.pt1).fill(i < lit ? tint : Color.white.opacity(0.28)).frame(width: 3.5, height: 7.5)
             }
         }
     }
@@ -143,9 +131,9 @@ public struct MenuBarContent: View {
             case .mode:
                 picker(
                     title: "Operation Mode",
-                    choices: [OperationMode.interactive, .silentAllow, .silentDeny].map { mode in
+                    choices: OperationMode.allCases.map { mode in
                         PickerChoice(
-                            id: mode.rawValue, symbol: Self.modeSymbol(mode), tint: Self.modeTint(mode), title: mode.title, detail: mode.detail,
+                            id: mode.rawValue, symbol: mode.symbol, tint: mode.verdict.tint, title: mode.title, detail: mode.detail,
                             selected: controls.operationMode == mode
                         ) {
                             controls.operationMode = mode
@@ -158,7 +146,7 @@ public struct MenuBarContent: View {
                     choices: [
                         PickerChoice(
                             id: "none", symbol: "person.crop.circle.badge.xmark", tint: .gray, title: tr("No Profile"),
-                            detail: String(localized: "No profile is active."), selected: repository.activeProfileID == nil
+                            detail: tr("No profile is active."), selected: repository.activeProfileID == nil
                         ) {
                             controls.activateProfile(nil)
                             page = .home
@@ -167,7 +155,7 @@ public struct MenuBarContent: View {
                         + repository.profiles.map { p in
                             PickerChoice(
                                 id: p.id, symbol: "person.crop.square", tint: .accentColor, title: p.name,
-                                detail: String(localized: "Switches to \(p.mode.title)."), selected: repository.activeProfileID == p.id
+                                detail: tr("Switches to %@.", p.mode.title), selected: repository.activeProfileID == p.id
                             ) {
                                 controls.activateProfile(p.id)
                                 page = .home
@@ -175,7 +163,7 @@ public struct MenuBarContent: View {
                         })
             }
         }
-        .padding(12).frame(width: 360)
+        .padding(Theme.Spacing.pt12).frame(width: 360)
         .onAppear {
             monitor.feed.watch()
             Task { await monitor.refresh() }
@@ -187,11 +175,6 @@ public struct MenuBarContent: View {
             }
         }
     }
-
-    private static func modeSymbol(_ mode: OperationMode) -> String {
-        mode == .interactive ? "bell.fill" : mode == .silentAllow ? "checkmark" : "hand.raised.fill"
-    }
-    private static func modeTint(_ mode: OperationMode) -> Color { mode == .interactive ? .orange : mode == .silentAllow ? Theme.allow : Theme.deny }
 
     // MARK: home
 
@@ -215,7 +198,7 @@ public struct MenuBarContent: View {
             StatusStrip(text: tr("The network filter is not running. Showing policy state only."), symbol: "info.circle", tint: .orange)
         }
         if service.configured && !service.authenticated && !service.busy {
-            StatusStrip(text: String(localized: "The policy service is not connected: \(service.status)"), symbol: "exclamationmark.triangle", tint: .red)
+            StatusStrip(text: tr("The policy service is not connected: %@", service.status), symbol: "exclamationmark.triangle", tint: .red)
         }
     }
 
@@ -226,8 +209,8 @@ public struct MenuBarContent: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 wideTile(
-                    title: "Operation Mode", value: controls.operationMode.title, symbol: Self.modeSymbol(controls.operationMode),
-                    tint: Self.modeTint(controls.operationMode), chevron: false
+                    title: "Operation Mode", value: controls.operationMode.title, symbol: controls.operationMode.symbol,
+                    tint: controls.operationMode.verdict.tint, chevron: false
                 ) { page = .mode }
                 filterButton
             }
@@ -244,7 +227,7 @@ public struct MenuBarContent: View {
                     let on = settingsStore.settings.notifications.enablePlaySoundRules
                     iconTile(
                         symbol: on ? "speaker.wave.2.fill" : "speaker.slash.fill", tint: on ? .accentColor : .gray,
-                        label: tr("Sound") + ": " + (on ? tr("On") : tr("Off")), hint: String(localized: "Turn sound rules on or off")
+                        label: on ? tr("Sound: On") : tr("Sound: Off"), hint: tr("Turn sound rules on or off")
                     ) { settingsStore.settings.notifications.enablePlaySoundRules.toggle() }
                 }
             }
@@ -256,12 +239,14 @@ public struct MenuBarContent: View {
         Button {
             controls.filterEnabled.toggle()
         } label: {
-            Image(systemName: controls.filterEnabled ? "network.badge.shield.half.filled" : "network.slash").font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(
-                    (controls.filterEnabled ? Color.accentColor : Color.gray).gradient, in: RoundedRectangle(cornerRadius: 9)
-                )
-                .padding(8).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
+            Image(systemName: controls.filterEnabled ? "network.badge.shield.half.filled" : "network.slash").font(
+                .system(size: Theme.FontSize.pt19, weight: .semibold)
+            )
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34).background(
+                (controls.filterEnabled ? Color.accentColor : Color.gray).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9)
+            )
+            .padding(Theme.Spacing.pt8).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(
@@ -279,17 +264,17 @@ public struct MenuBarContent: View {
             navigator.open(.activity)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: on > 0 ? "eye.slash.fill" : "eye.slash").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background((on > 0 ? Color.red : Color.gray).gradient, in: RoundedRectangle(cornerRadius: 8))
+                Image(systemName: on > 0 ? "eye.slash.fill" : "eye.slash").font(.system(size: Theme.FontSize.pt14, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background((on > 0 ? Color.red : Color.gray).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Telemetry Blocking").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Text(verbatim: installed.isEmpty ? tr("No lists added yet") : String(localized: "\(on) of \(installed.count) lists")).font(
+                    Text(verbatim: installed.isEmpty ? tr("No lists added yet") : tr("%lld of %lld lists", on, installed.count)).font(
                         .callout.weight(.semibold)
                     ).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(Text("Open the Blocklists section to switch lists on or off, per profile"))
@@ -298,8 +283,8 @@ public struct MenuBarContent: View {
     private func wideTile(title: String, value: String, symbol: String, tint: Color, chevron: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(tint.gradient, in: RoundedRectangle(cornerRadius: 8))
+                Image(systemName: symbol).font(.system(size: Theme.FontSize.pt15, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: tr(title)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Text(verbatim: value).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
@@ -307,7 +292,7 @@ public struct MenuBarContent: View {
                 Spacer(minLength: 0)
                 if chevron { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary) }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(Text(verbatim: tr(title) + ": " + value))
@@ -315,9 +300,9 @@ public struct MenuBarContent: View {
 
     private func iconTile(symbol: String, tint: Color, label: String, hint: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 32, height: 32).background(tint.gradient, in: RoundedRectangle(cornerRadius: 8))
-                .padding(8).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt16, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 32, height: 32).background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+                .padding(Theme.Spacing.pt8).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(Text(verbatim: hint)).accessibilityLabel(Text(verbatim: label))
     }
@@ -328,13 +313,15 @@ public struct MenuBarContent: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "bell.badge.fill").foregroundStyle(Theme.ask)
-                Text(verbatim: String(localized: "\(alerts.queue.pending.count) pending: \(current.processName) → \(current.displayHost)")).font(
+                Text(verbatim: tr("%lld pending: %@ → %@", alerts.queue.pending.count, current.processName, current.displayHost)).font(
                     .callout.weight(.medium)
                 ).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 10).padding(.vertical, 7).background(Theme.ask.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+            .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt7).background(
+                Theme.ask.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.cardCorner)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(Text("Open the connection alert"))
@@ -354,7 +341,7 @@ public struct MenuBarContent: View {
                 ForEach(apps) { a in appRow(a, peak: peak) }
             }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
     }
 
@@ -364,9 +351,9 @@ public struct MenuBarContent: View {
                 if let path = a.subtitle, let icon = IconCache.icon(forExecutable: path) {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    Image(systemName: "terminal").font(.system(size: 11, weight: .medium)).foregroundStyle(.white).frame(
+                    Image(systemName: "terminal").font(.system(size: Theme.FontSize.pt11, weight: .medium)).foregroundStyle(.white).frame(
                         maxWidth: .infinity, maxHeight: .infinity
-                    ).background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: 5))
+                    ).background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt5))
                 }
             }.frame(width: 22, height: 22)
             Text(verbatim: a.title).font(.callout).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
@@ -445,7 +432,8 @@ public struct MenuBarContent: View {
     }
     private func peakLabel(_ value: UInt64, _ tint: Color) -> some View {
         Text(verbatim: ByteFormat.string(value, bits: bits)).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 2).background(tint.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
+            .padding(.horizontal, Theme.Spacing.pt6).padding(.vertical, Theme.Spacing.pt2).background(
+                tint.opacity(0.55), in: RoundedRectangle(cornerRadius: Theme.Radius.pt5))
     }
 
     // MARK: temporary verdicts and recently denied
@@ -463,7 +451,7 @@ public struct MenuBarContent: View {
                         Text(verbatim: countdown(v.remaining(at: repository.now))).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(
                             v.action.tint
                         )
-                        .padding(.horizontal, 7).padding(.vertical, 2).background(v.action.tint.opacity(0.18), in: Capsule())
+                        .padding(.horizontal, Theme.Spacing.pt7).padding(.vertical, Theme.Spacing.pt2).background(v.action.tint.opacity(0.18), in: Capsule())
                         Button {
                             verdicts.cancel(v.id)
                         } label: {
@@ -473,7 +461,7 @@ public struct MenuBarContent: View {
                     }
                 }
             }
-            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
         }
     }
@@ -487,7 +475,7 @@ public struct MenuBarContent: View {
             } label: {
                 HStack(spacing: 8) {
                     Text(verbatim: "\(denied.count)").font(.callout.monospacedDigit().weight(.bold)).foregroundStyle(denied.isEmpty ? Color.secondary : .white)
-                        .frame(minWidth: 24).padding(.horizontal, 4).padding(.vertical, 2).background(
+                        .frame(minWidth: 24).padding(.horizontal, Theme.Spacing.pt4).padding(.vertical, Theme.Spacing.pt2).background(
                             denied.isEmpty ? AnyShapeStyle(Color.secondary.opacity(0.2)) : AnyShapeStyle(Theme.deny), in: Capsule())
                     Text("Recently Denied").font(.callout.weight(.semibold))
                     Spacer(minLength: 0)
@@ -502,7 +490,7 @@ public struct MenuBarContent: View {
                 ForEach(denied.prefix(5)) { r in deniedRow(r) }
             }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
     }
 
@@ -523,7 +511,7 @@ public struct MenuBarContent: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
-            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(Text(verbatim: String(localized: "Actions for \(r.processName)")))
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(Text(verbatim: tr("Actions for %@", r.processName)))
         }
     }
 
@@ -542,10 +530,10 @@ public struct MenuBarContent: View {
             SettingsLink { footerIcon("gearshape") }.buttonStyle(.plain).help(Text("Settings…")).accessibilityLabel(Text("Settings…"))
             footerButton("power", "Quit OpenConnection") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
-        .padding(.top, 2)
+        .padding(.top, Theme.Spacing.pt2)
     }
     private func footerIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 14)).frame(width: 28, height: 24).contentShape(Rectangle())
+        Image(systemName: symbol).font(.system(size: Theme.FontSize.pt14)).frame(width: 28, height: 24).contentShape(Rectangle())
     }
     private func footerButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { footerIcon(symbol) }.buttonStyle(.plain).help(Text(verbatim: tr(label))).accessibilityLabel(Text(verbatim: tr(label)))
@@ -569,8 +557,10 @@ public struct MenuBarContent: View {
                     ForEach(choices) { c in
                         Button(action: c.pick) {
                             HStack(spacing: 10) {
-                                Image(systemName: c.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(.white).frame(width: 30, height: 30)
-                                    .background(c.tint.gradient, in: RoundedRectangle(cornerRadius: 8))
+                                Image(systemName: c.symbol).font(.system(size: Theme.FontSize.pt14, weight: .bold)).foregroundStyle(.white).frame(
+                                    width: 30, height: 30
+                                )
+                                .background(c.tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(verbatim: c.title).font(.callout.weight(.semibold)).lineLimit(1)
                                     Text(verbatim: c.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -578,7 +568,7 @@ public struct MenuBarContent: View {
                                 Spacer(minLength: 0)
                                 if c.selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
                             }
-                            .padding(8).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            .padding(Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             .background(
                                 c.selected ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(Theme.panelBackground),
                                 in: RoundedRectangle(cornerRadius: Theme.cardCorner))
@@ -608,8 +598,8 @@ private struct StatusStrip: View {
         } icon: {
             Image(systemName: symbol)
         }
-        .font(.caption).foregroundStyle(tint).padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .font(.caption).foregroundStyle(tint).padding(Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
     }
 }
 

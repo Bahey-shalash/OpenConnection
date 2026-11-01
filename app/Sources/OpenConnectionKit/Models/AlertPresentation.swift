@@ -1,0 +1,91 @@
+import Foundation
+import PolicyCore
+
+/// What the connection alert shows that depends on the request or the queue: how many scope rows, the warnings, the code line, the countdown
+/// sentence and the count of waiting alerts. The views draw these as they are.
+public enum AlertPresentation {
+    /// Scope rows shown before D is pressed (or while "Always show port and protocol choices" is off), and the most shown after.
+    static let tokenLimit = 5, revealedTokenLimit = 8
+
+    /// The scope rows to show: with `revealed` also the port and protocol variants of the domain and subnet rows, up to the revealed limit.
+    static func tokens(for request: AlertRequest, revealed: Bool) -> [AlertToken] {
+        let all = AlertRuleBuilder.tokens(for: request)
+        return Array(all.filter { revealed || !$0.advanced }.prefix(revealed ? revealedTokenLimit : tokenLimit))
+    }
+
+    /// How an alert that waits for no answer is settled by itself: a program that failed its identity check is always denied, others
+    /// follow the setting.
+    static func automaticAction(for request: AlertRequest, configured: TimeoutAction) -> TimeoutAction {
+        request.signatureIssue != nil ? .deny : configured
+    }
+    /// "Automatically allowed in 12 seconds", for the countdown strip.
+    static func countdownText(_ action: TimeoutAction, seconds: Int) -> String {
+        switch action {
+        case .allow: tr("Automatically allowed in %lld seconds", count: seconds)
+        case .deny: tr("Automatically denied in %lld seconds", count: seconds)
+        case .cancel: tr("Automatically cancelled in %lld seconds", count: seconds)
+        }
+    }
+
+    /// The Warnings tab: one sentence for each thing that makes this alert unusual.
+    static func warnings(for request: AlertRequest) -> [String] {
+        var warnings: [String] = []
+        if request.evidenceUnresolved {
+            warnings.append(
+                tr("Rules disagree or evidence is incomplete for this connection, so the policy asks you.") + " "
+                    + (request.limitations.first.map(DecisionLimitationText.text) ?? ""))
+        }
+        if request.verifiedHostnames.isEmpty, let asserted = request.assertedHostname {
+            warnings.append(tr("The application claims the name %@, but no DNS lookup confirms it. The address is shown instead.", asserted))
+        }
+        if request.askRuleID != nil { warnings.append(tr("This alert is shown because an Ask rule matches the connection.")) }
+        if let name = request.bestName, name.hasPrefix("xn--") || name.contains(".xn--") {
+            warnings.append(tr("%@ is an internationalized name. Check the spelling carefully.", name))
+        }
+        return warnings
+    }
+    /// The Warnings tab's label: with the count when there are warnings.
+    static func warningsTitle(count: Int) -> String { count == 0 ? tr("Warnings") : tr("Warnings (%lld)", count) }
+
+    /// The Code row: who signed the program, as far as it is known.
+    static func codeText(for request: AlertRequest) -> String {
+        switch (request.processTeam, request.processCodeID) {
+        case let (team?, code?): tr("Signed by team %@, %@", team, code)
+        case let (team?, nil): tr("Signed by team %@", team)
+        case let (nil, code?): tr("%@, no developer team", code)
+        default: tr("No code identity. A path rule will be made.")
+        }
+    }
+    /// The Connection row: protocol, direction and port ("TCP · outgoing · port 443").
+    static func connectionText(for request: AlertRequest) -> String {
+        tr("%@ · %@ · port %@", request.transport.title, request.direction.title.lowercased(), request.remotePort.map(String.init) ?? tr("unknown"))
+    }
+    /// The Address row, with a note for an address in the local network.
+    static func addressText(for request: AlertRequest) -> String {
+        request.isLocalNetwork ? tr("%@ (local network)", request.remoteAddress) : request.remoteAddress
+    }
+
+    /// The subtitle of the Connection Alerts page: how many alerts wait.
+    static func pendingSubtitle(count: Int) -> String { count == 0 ? tr("No pending connections") : tr("%lld pending connections", count: count) }
+    /// The corner badge's tooltip.
+    static func pendingBadgeHelp(count: Int) -> String { tr("%lld pending connections. Click to open.", count: count) }
+    /// What a screen reader says for the corner badge.
+    static func pendingBadgeLabel(count: Int) -> String { tr("%lld pending connection alerts", count: count) }
+}
+
+/// The core engine's notes on a decision it could not make, as the Warnings tab shows them. The engine writes them in English; each is a
+/// catalogue entry here so the German alert reads German. A note this table does not know is shown as the engine wrote it.
+enum DecisionLimitationText {
+    /// Every note the policy core can attach (`Verdict.swift` and `NameEvaluation.swift`).
+    static let known: [String] = [
+        "Trusted-signature information is missing; an allow requirement cannot be treated as satisfied",
+        "Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established",
+        "A tied once-rule cannot be consumed without a unique selected rule",
+        "Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained",
+        "Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)",
+        "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)",
+        "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)",
+        "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)"
+    ]
+    static func text(_ note: String) -> String { known.contains(note) ? tr(note) : note }
+}

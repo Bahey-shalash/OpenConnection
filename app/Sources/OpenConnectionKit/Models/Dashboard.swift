@@ -5,26 +5,26 @@ public enum WidgetKind: String, Codable, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .trafficVolume: String(localized: "Traffic Volume / 24h")
-        case .sent: String(localized: "Sent / 24h")
-        case .received: String(localized: "Received / 24h")
-        case .trafficRate: String(localized: "Traffic Rate")
-        case .denied: String(localized: "Denied / 24h")
-        case .blocked: String(localized: "Blocked / 24h")
-        case .dnsLookups: String(localized: "DNS Lookups")
-        case .dnsEncryption: String(localized: "DNS Encryption")
+        case .trafficVolume: tr("Traffic Volume / 24h")
+        case .sent: tr("Sent / 24h")
+        case .received: tr("Received / 24h")
+        case .trafficRate: tr("Traffic Rate")
+        case .denied: tr("Denied / 24h")
+        case .blocked: tr("Blocked / 24h")
+        case .dnsLookups: tr("DNS Lookups")
+        case .dnsEncryption: tr("DNS Encryption")
         }
     }
     public var details: String {
         switch self {
-        case .trafficVolume: String(localized: "Sent and received traffic in the last 24 hours")
-        case .sent: String(localized: "Sent traffic in the last 24 hours")
-        case .received: String(localized: "Received traffic in the last 24 hours")
-        case .trafficRate: String(localized: "Current upload and download rates")
-        case .denied: String(localized: "Connections denied by rules or blocklists in the last 24 hours")
-        case .blocked: String(localized: "Connections denied by blocklists in the last 24 hours")
-        case .dnsLookups: String(localized: "Encrypted DNS lookups in the DNS proxy's latest report")
-        case .dnsEncryption: String(localized: "Whether DNS lookups are encrypted")
+        case .trafficVolume: tr("Sent and received traffic in the last 24 hours")
+        case .sent: tr("Sent traffic in the last 24 hours")
+        case .received: tr("Received traffic in the last 24 hours")
+        case .trafficRate: tr("Current upload and download rates")
+        case .denied: tr("Connections denied by rules or blocklists in the last 24 hours")
+        case .blocked: tr("Connections denied by blocklists in the last 24 hours")
+        case .dnsLookups: tr("Encrypted DNS lookups in the DNS proxy's latest report")
+        case .dnsEncryption: tr("Whether DNS lookups are encrypted")
         }
     }
     public var symbol: String {
@@ -76,6 +76,32 @@ public enum DashboardLayout {
             used += need
         }
         return pages.last?.isEmpty == true && pages.count > 1 ? Array(pages.dropLast()) : pages
+    }
+    /// The kinds of widget that are not on the Control Center yet, in the order of `WidgetKind.allCases`: what Add Widget offers.
+    public static func missing(from widgets: [DashboardWidget]) -> [WidgetKind] {
+        WidgetKind.allCases.filter { kind in !widgets.contains { $0.kind == kind } }
+    }
+    /// One page as rows of two columns: a large tile fills a whole row, small tiles pair up (a small tile left over stands alone).
+    public static func rows(_ items: [DashboardWidget]) -> [[DashboardWidget]] {
+        var rows: [[DashboardWidget]] = []
+        var open: [DashboardWidget] = []
+        for w in items {
+            if w.size == .large {
+                if !open.isEmpty {
+                    rows.append(open)
+                    open = []
+                }
+                rows.append([w])
+            } else {
+                open.append(w)
+                if open.count == 2 {
+                    rows.append(open)
+                    open = []
+                }
+            }
+        }
+        if !open.isEmpty { rows.append(open) }
+        return rows
     }
     public static func add(_ kind: WidgetKind, to widgets: [DashboardWidget]) -> [DashboardWidget] {
         widgets.contains { $0.kind == kind } ? widgets : widgets + [DashboardWidget(kind)]

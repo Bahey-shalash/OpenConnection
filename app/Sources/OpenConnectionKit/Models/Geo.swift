@@ -114,11 +114,11 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
             selection = selection.filter { key in result.groups.contains { $0.key == key } }
             status = Self.statusText(result)
         } catch {
-            status = tr("The location summary could not be read:") + " " + ServiceText.describe(error: error)
+            status = tr("The location summary could not be read: %@", ServiceText.describe(error: error))
         }
     }
     static func statusText(_ s: TrafficGeoSummary) -> String {
-        var text = "\(s.totalConnections) " + tr("connections")
+        var text = tr("%lld connections", count: s.totalConnections)
         if !s.databaseAvailable { text += ". " + tr("The service has no location database, so only the local network can be told apart.") }
         if s.truncated { text += ". " + tr("Only the most recent connections were examined.") }
         return text
@@ -127,6 +127,6 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
 
 extension TrafficSource {
     public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
-        throw StoreError.invalid("The service does not offer a location summary.")
+        throw StoreError.invalid(tr("The service does not offer a location summary."))
     }
 }

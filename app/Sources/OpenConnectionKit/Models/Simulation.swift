@@ -26,14 +26,14 @@ public final class RoutingPromptSource: PromptSource {
         return await service.resolvesIdentityChange(request)
     }
     public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
-        guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
+        guard let service = current() else { throw StoreError.invalid(tr("The service is not connected.")) }
         return try await service.resolveIdentityChange(request, action: action)
     }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
         if (try? await simulated.fetchRequests().contains(where: { $0.id == request.id })) == true {
             return try await respond(to: request, action: action, rule: rule)
         }
-        guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
+        guard let service = current() else { throw StoreError.invalid(tr("The service is not connected.")) }
         return try await service.respond(to: request, action: action, rule: rule, rememberIdentity: rememberIdentity)
     }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?) async throws -> PromptOutcome {
@@ -41,7 +41,7 @@ public final class RoutingPromptSource: PromptSource {
             try await simulated.respond(to: request, action: action)
             return PromptOutcome()
         }
-        guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
+        guard let service = current() else { throw StoreError.invalid(tr("The service is not connected.")) }
         return try await service.respond(to: request, action: action, rule: rule)
     }
     public func cancelsViaService(_ request: AlertRequest) async -> Bool {
@@ -59,7 +59,7 @@ public final class RoutingPromptSource: PromptSource {
             try await simulated.respond(to: request, action: action)
             return
         }
-        guard let service = current() else { throw StoreError.invalid("The service is not connected.") }
+        guard let service = current() else { throw StoreError.invalid(tr("The service is not connected.")) }
         try await service.respond(to: request, action: action)
     }
 }
@@ -79,7 +79,7 @@ public final class RoutingPromptSource: PromptSource {
     public var hostname = "example.com"
     public var address = "203.0.113.10"
     public var port = "443"
-    public var notice = "Simulation workspace. Live network filtering is not connected."
+    public var notice = tr("Simulation workspace. Live network filtering is not connected.")
     public var selectedAction: Action = .deny
     private var answers: [String: Action] = [:]
     public var onDecision: ((Flow, Decision) -> Void)?
@@ -102,7 +102,7 @@ public final class RoutingPromptSource: PromptSource {
     }
     public func simulate() {
         guard let remotePort = UInt16(port) else {
-            notice = "Port must be 0-65535."
+            notice = tr("Port must be 0-65535.")
             return
         }
         var flow = Flow(
@@ -134,7 +134,7 @@ public final class RoutingPromptSource: PromptSource {
             entries = list
             let pending = list.filter { $0.decision.action == .ask && $0.answeredAs == nil && $0.flow.id == flows.first?.id && store.mode == .interactive }
             for p in pending { enqueueAlert(for: p.flow, evidence: p.decision) }
-            notice = "Evaluated \(flows.count) synthetic flows with \(store.rules.count) rules. No live filtering."
+            notice = tr("Evaluated %lld synthetic flows with %lld rules. No live filtering.", flows.count, store.rules.count)
         } catch { notice = String(describing: error) }
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {
@@ -160,7 +160,7 @@ public final class RoutingPromptSource: PromptSource {
             try store.replace(with: policy)
             store.mode = policy.mode ?? .interactive
             refresh()
-        } catch { notice = "Import failed: \(error)" }
+        } catch { notice = tr("Import failed: %@", String(describing: error)) }
     }
 }
 

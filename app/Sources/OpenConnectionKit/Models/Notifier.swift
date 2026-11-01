@@ -72,7 +72,7 @@ public enum NotificationKind: String, Sendable, CaseIterable {
         }
         let n = store.settings.notifications
         if rule.notify == true && n.enableShowNotificationRules && store.isActive(rule) {
-            notifier.post(kind: .ruleNotification, title: "Rule matched", body: "\(process) → \(host) was \(outcome).")
+            notifier.post(kind: .ruleNotification, title: tr("Rule matched"), body: tr("%@ → %@ was %@.", process, host, outcome))
         }
         if rule.playSound == true && n.enablePlaySoundRules && store.isActive(rule) { notifier.playSound(named: n.soundName) }
     }

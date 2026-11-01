@@ -28,7 +28,7 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
         123: "←", 124: "→", 125: "↓", 126: "↑"
     ]
-    public var keyName: String { Self.keyNames[keyCode] ?? "Key \(keyCode)" }
+    public var keyName: String { Self.keyNames[keyCode].map(tr) ?? tr("Key %lld", Int(keyCode)) }
     /// Like ⌃⌥⌘M, in the order the system shows modifiers.
     public var display: String {
         (modifiers & UInt32(controlKey) != 0 ? "⌃" : "") + (modifiers & UInt32(optionKey) != 0 ? "⌥" : "")
@@ -39,17 +39,17 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
 public enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
     case controlCenter, monitor
     public var id: String { rawValue }
-    public var title: String { self == .controlCenter ? String(localized: "Show Control Center") : String(localized: "Show Network Monitor") }
+    public var title: String { self == .controlCenter ? tr("Show Control Center") : tr("Show Network Monitor") }
 }
 
 public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendable {
     case needsModifier, reserved(String), duplicate(HotKeyAction), unavailable
     public var description: String {
         switch self {
-        case .needsModifier: String(localized: "Use at least one of Control, Option or Command, so the shortcut does not fire while typing.")
-        case .reserved(let name): String(localized: "\(name) is a system shortcut. Choose another.")
-        case .duplicate(let a): String(localized: "That combination is already used for “\(a.title)”.")
-        case .unavailable: String(localized: "Another app already holds that combination.")
+        case .needsModifier: tr("Use at least one of Control, Option or Command, so the shortcut does not fire while typing.")
+        case .reserved(let name): tr("%@ is a system shortcut. Choose another.", name)
+        case .duplicate(let a): tr("That combination is already used for “%@”.", a.title)
+        case .unavailable: tr("Another app already holds that combination.")
         }
     }
     private static let reservedCombos: [(UInt32, UInt32, String)] = [

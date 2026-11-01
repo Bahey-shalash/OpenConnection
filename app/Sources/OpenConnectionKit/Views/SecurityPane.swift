@@ -1,0 +1,139 @@
+import SwiftUI
+import PolicyCore
+import PolicyWire
+
+struct SecurityPane: View {
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
+    var body: some View {
+        @Bindable var store = settingsStore
+        PaneScaffold(.security, locked: false) {
+            VStack(alignment: .leading, spacing: 22) {
+                if !mirror.isRemote {
+                    Banner(
+                        text:
+                            "These settings are enforced by the policy service. While it is not connected, only the rule, profile and settings "
+                            + "locks in this app apply.",
+                        tint: .orange)
+                }
+                if let m = mirror.syncMessage { Banner(text: m) }
+                CardSection("Editing") {
+                    CheckBlock(
+                        "Allow rule editing", detail: "With this off, rules, groups and blocklists cannot be created, changed or deleted in this app.",
+                        isOn: $store.settings.security.allowRuleEditing)
+                    CheckBlock(
+                        "Allow profile switching", detail: "With this off, the menu bar and profile controls cannot change the active profile.",
+                        isOn: $store.settings.security.allowProfileSwitching)
+                    CheckBlock(
+                        "Allow settings editing", detail: "With this off, the other settings panes are read-only here.",
+                        isOn: $store.settings.security.allowSettingsEditing)
+                    CheckBlock(
+                        "Allow global rule editing",
+                        detail:
+                            "Rules that apply to every user, groups, online lists and whole-configuration imports need an administrator unless "
+                            + "this is on. Without it, a standard user may change only their own rules that belong to no group.",
+                        isOn: $store.settings.security.allowGlobalRuleEditing)
+                }
+                CardSection("Automation") {
+                    CheckBlock(
+                        "Allow access via Terminal", detail: "Changes sent from a program started by a terminal are refused unless this is on.",
+                        isOn: $store.settings.security.allowTerminalAccess)
+                    CheckBlock(
+                        "Allow GUI scripting access",
+                        detail: "Changes sent from a script host are refused unless this is on. Both checks go by the program's path, not its signature.",
+                        isOn: $store.settings.security.allowGUIScripting)
+                }
+                CardSection("Privacy and verification") {
+                    CheckBlock(
+                        "Hide my connections from other users", detail: "When on, even an administrator's monitor shows only their own connections.",
+                        isOn: $store.settings.security.hideConnectionsFromOtherUsers)
+                    CheckBlock(
+                        "Verify server names asserted by processes",
+                        detail:
+                            "Asserted names are never treated as verified names by the policy engine. This toggle only controls whether the alert "
+                            + "warns about unverified names. The service does not read it.",
+                        isOn: $store.settings.security.verifyAssertedNames)
+                    VStack(alignment: .leading, spacing: 8) {
+                        CheckBlock("Verify the filter against the service's decisions", isOn: $store.settings.security.filterVerification)
+                        FilterVerificationSection().padding(.leading, Theme.Spacing.pt22)
+                    }
+                }
+                CardSection("Remembered program signatures") { CodeRequirementsSection() }
+            }
+        }
+    }
+}
+
+struct FilterVerificationSection: View {
+    @Environment(ConfigurationMirror.self) private var mirror
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let v = mirror.status.filterVerification {
+                LabeledContent("Reports checked", value: "\(v.reportsChecked)")
+                LabeledContent("Mismatches", value: "\(v.mismatchCount)")
+                if let a = v.availability {
+                    LabeledContent("Connections without a decision", value: "\(a.withoutDecision)")
+                    LabeledContent("At a full queue (overload)", value: "\(a.overloaded)")
+                    LabeledContent("Blocked without a decision", value: "\(a.denied)")
+                }
+                if v.mismatchCount > 0 {
+                    Banner(
+                        text:
+                            "The filter reported verdicts that differ from the service's decisions. A mismatch does not stop anything; it is "
+                            + "evidence to look at."
+                    )
+                }
+                ForEach(Array(v.recent.enumerated()), id: \.offset) { _, m in
+                    Text(verbatim: SettingsText.filterMismatchLine(m)).font(.caption).foregroundStyle(.secondary)
+                }
+                if !v.enabled { Text("Checking is off.").font(.caption).foregroundStyle(.secondary) }
+            } else {
+                Text(mirror.isRemote ? "No verification report yet." : "Available when the policy service is connected.").font(.caption).foregroundStyle(
+                    .secondary)
+            }
+        }
+    }
+}
+
+struct CodeRequirementsSection: View {
+    @Environment(ConfigurationMirror.self) private var mirror
+    @State private var removing: CodeRequirementRecord?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !mirror.isRemote {
+                Note("The policy service keeps the signature of each program it has seen. Connect it to see the list.")
+            } else {
+                if mirror.status.codeRequirements.isEmpty { Note("No program has been remembered yet.") }
+                ForEach(mirror.status.codeRequirements, id: \.key) { r in
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((r.path as NSString).lastPathComponent).font(.body.bold())
+                            Text(r.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: SettingsText.signatureLine(r)).font(.caption)
+                            Text(verbatim: tr("Remembered %@", r.updatedAt.formatted(date: .abbreviated, time: .shortened))).font(.caption2).foregroundStyle(
+                                .secondary)
+                        }
+                        Spacer()
+                        Button("Remove…", role: .destructive) { removing = r }
+                    }
+                }
+                HStack {
+                    Button("Refresh") { Task { await mirror.refreshCodeRequirements() } }
+                    Spacer()
+                }
+                Note("Removing one stops the identity check for that program. It is checked again the next time a rule is made for it.")
+            }
+        }
+        .confirmationDialog(
+            "Remove the remembered signature?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                if let r = removing { Task { await mirror.removeCodeRequirement(key: r.key) } }
+                removing = nil
+            }
+            Button("Cancel", role: .cancel) { removing = nil }
+        } message: {
+            Text(removing.map { ($0.path as NSString).lastPathComponent } ?? "")
+        }
+    }
+}

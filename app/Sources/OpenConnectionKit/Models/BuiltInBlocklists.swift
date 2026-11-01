@@ -55,9 +55,9 @@ public enum BuiltInBlocklists {
         return Bundle.main.resourceURL?.appendingPathComponent("blocklists", isDirectory: true)
     }
     public static func data(for item: BuiltInBlocklist, in directory: URL?) throws -> Data {
-        guard let directory else { throw StoreError.invalid("The built-in blocklists are not part of this build.") }
+        guard let directory else { throw StoreError.invalid(tr("The built-in blocklists are not part of this build.")) }
         do { return try Data(contentsOf: directory.appendingPathComponent(item.id + ".txt")) } catch {
-            throw StoreError.invalid("Could not read the built-in list \(item.id).txt.")
+            throw StoreError.invalid(tr("Could not read the built-in list %@.txt.", item.id))
         }
     }
 }

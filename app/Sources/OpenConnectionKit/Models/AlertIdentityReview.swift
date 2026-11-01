@@ -32,23 +32,28 @@ import PolicyWire
         var outcome = Outcome()
         do {
             let r = try await source.resolveIdentityChange(request, action: action)
-            if let ruleError = r.ruleError { outcome.status = "The flow was denied, but the deny rule was not stored: \(ruleError)." }
+            if let ruleError = r.ruleError { outcome.status = tr("The flow was denied, but the deny rule was not stored: %@.", ruleError) }
             if r.answered {
                 queue.remove([request.id])
-                let verdict = r.answeredAs.map { $0 == .allow ? "Allowed" : $0 == .deny ? "Denied" : "Answered" } ?? "Answered"
+                let verdict =
+                    r.answeredAs.map {
+                        $0 == .allow
+                            ? tr("Allowed %@.", request.processName)
+                            : $0 == .deny ? tr("Denied %@.", request.processName) : tr("Answered %@.", request.processName)
+                    } ?? tr("Answered %@.", request.processName)
                 outcome.status =
-                    "\(verdict) \(request.processName). "
+                    verdict + " "
                     + (action == .denyAnyConnection
-                        ? "A deny rule for every connection of this program was made."
-                        : action == .acceptModification ? "The new signature was accepted." : "Its identity is no longer checked.")
+                        ? tr("A deny rule for every connection of this program was made.")
+                        : action == .acceptModification ? tr("The new signature was accepted.") : tr("Its identity is no longer checked."))
                 outcome.queueChanged = true
                 outcome.answered = r.answeredAs ?? .deny
             } else if let next = r.next, queue.replace(request.id, with: next) {
                 outcome.queueChanged = true
                 outcome.status =
                     action == .acceptModification
-                    ? "The new signature was accepted. The connection still needs your answer."
-                    : "Identity checking is off for \(request.processName). The connection still needs your answer."
+                    ? tr("The new signature was accepted. The connection still needs your answer.")
+                    : tr("Identity checking is off for %@. The connection still needs your answer.", request.processName)
             }
         } catch { outcome.status = Self.describe(error) }
         return outcome
@@ -60,12 +65,12 @@ import PolicyWire
             }
             return ServiceText.describe(reply)
         }
-        return "The service did not answer: \(error)"
+        return tr("The service did not answer: %@", String(describing: error))
     }
 
     /// Stops validating this process: rules made in this alert match by path only. Returns the status text.
     func disableCheck(for request: AlertRequest) -> String {
         identityCheckDisabled.insert(request.id)
-        return "Identity checks are off for \(request.processName) in this alert. The rule matches by path only."
+        return tr("Identity checks are off for %@ in this alert. The rule matches by path only.", request.processName)
     }
 }

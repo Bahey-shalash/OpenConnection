@@ -11,52 +11,52 @@ public enum RuleSummary {
         return tr("Any Process")
     }
     public static func destinationText(_ destination: Destination?) -> String {
-        guard let destination else { return "any server" }
+        guard let destination else { return tr("any server") }
         let values = destination.values ?? destination.value.map { [$0] } ?? []
-        let joined = values.count > 2 ? "\(values[0]) and \(values.count - 1) more" : values.joined(separator: ", ")
+        let joined = values.count > 2 ? tr("%@ and %lld more", values[0], values.count - 1) : values.joined(separator: ", ")
         switch destination.kind {
-        case .any: return "any server"
-        case .host: return "host \(joined)"
-        case .domain: return "domain \(joined)"
-        case .ip: return "address \(joined)"
-        case .cidr: return "range \(joined)"
-        case .localNetwork: return "the local network"
-        case .multicast: return "multicast addresses"
-        case .broadcast: return "broadcast addresses"
-        case .bonjour: return "Bonjour names"
+        case .any: return tr("any server")
+        case .host: return tr("host %@", joined)
+        case .domain: return tr("domain %@", joined)
+        case .ip: return tr("address %@", joined)
+        case .cidr: return tr("range %@", joined)
+        case .localNetwork: return tr("the local network")
+        case .multicast: return tr("multicast addresses")
+        case .broadcast: return tr("broadcast addresses")
+        case .bonjour: return tr("Bonjour names")
         }
     }
     public static func describe(_ rule: Rule) -> String {
-        var parts = [rule.action == .ask ? "ask about" : rule.action.rawValue]
+        var parts = [rule.action == .ask ? tr("ask about") : tr(rule.action.rawValue)]
         switch rule.direction {
-        case .some(.incoming): parts.append("incoming")
-        case .some(.outgoing): parts.append("outgoing")
-        case .none: parts.append("any-direction")
+        case .some(.incoming): parts.append(tr("incoming"))
+        case .some(.outgoing): parts.append(tr("outgoing"))
+        case .none: parts.append(tr("any-direction"))
         }
-        parts.append(rule.transport.map { "\($0.rawValue.uppercased()) connections" } ?? "connections")
-        parts.append(rule.direction == .incoming ? "from" : "to")
+        parts.append(rule.transport.map { tr("%@ connections", $0.rawValue.uppercased()) } ?? tr("connections"))
+        parts.append(rule.direction == .incoming ? tr("from") : tr("to"))
         parts.append(destinationText(rule.destination))
         let ports = RuleDraft.formatPorts(rule.ports)
-        if !ports.isEmpty { parts.append("on port \(ports)") }
-        if let via = rule.helper { parts.append("via \(processName(via))") }
-        if let p = rule.protocolNumber { parts.append("(IP protocol \(p))") }
+        if !ports.isEmpty { parts.append(tr("on port %@", ports)) }
+        if let via = rule.helper { parts.append(tr("via %@", processName(via))) }
+        if let p = rule.protocolNumber { parts.append(tr("(IP protocol %@)", String(p))) }
         return parts.joined(separator: " ")
     }
     public static func lifetimeText(_ lifetime: Lifetime?, now: Date) -> String? {
         guard let lifetime else { return nil }
         switch lifetime.kind {
         case .forever: return nil
-        case .once: return "Once"
+        case .once: return tr("Once")
         case .untilDate:
-            guard let deadline = lifetime.deadline else { return "Until date" }
-            if lifetime.hasExpired(at: now) { return "Expired" }
+            guard let deadline = lifetime.deadline else { return tr("Until date") }
+            if lifetime.hasExpired(at: now) { return tr("Expired") }
             let f = RelativeDateTimeFormatter()
             f.unitsStyle = .short
-            return "Expires " + f.localizedString(for: deadline, relativeTo: now)
-        case .untilProcessExit: return "Until quit"
-        case .untilLogout: return "Until logout"
-        case .untilRestart: return "Until restart"
-        case .untilLogin: return "Until login"
+            return tr("Expires %@", f.localizedString(for: deadline, relativeTo: now))
+        case .untilProcessExit: return tr("Until quit")
+        case .untilLogout: return tr("Until logout")
+        case .untilRestart: return tr("Until restart")
+        case .untilLogin: return tr("Until login")
         }
     }
 }

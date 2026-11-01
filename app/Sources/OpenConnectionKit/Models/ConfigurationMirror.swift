@@ -109,7 +109,7 @@ import PolicyWire
             if SettingsEnvelope.isEmpty(settings.data) { settingsSync.schedule() }
         } catch {
             if serviceAway { detach() }
-            syncMessage = "Could not read the service configuration: \(error). Using the local configuration."
+            syncMessage = tr("Could not read the service configuration: %@. Using the local configuration.", String(describing: error))
         }
     }
     /// The service connection dropped and the app is reconnecting. The service's last snapshot stays on screen and edits are
@@ -169,7 +169,7 @@ import PolicyWire
                 snap = try await backend.snapshot(includeBlocklistRules: false)
             }
             applyConfiguration(snap)
-        } catch { syncMessage = "Could not reload the service configuration: \(error)" }
+        } catch { syncMessage = tr("Could not reload the service configuration: %@", String(describing: error)) }
     }
     /// A settings push moved the service's revisions: with nothing of ours in flight, the configuration revision it reports is the one we hold.
     func settingsWereWritten(serviceRevision: UInt64) {
@@ -236,7 +236,7 @@ import PolicyWire
     }
     static func describeSync(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error { return ServiceText.describe(reply) }
-        return "The service could not be reached: \(error)"
+        return tr("The service could not be reached: %@", String(describing: error))
     }
 
     // MARK: push
@@ -301,6 +301,6 @@ import PolicyWire
                 repository.applyUsage(try await backend.ruleUsage())
                 await refreshStatus()
             }
-        } catch { syncMessage = "Lost contact with the service: \(error)" }
+        } catch { syncMessage = tr("Lost contact with the service: %@", String(describing: error)) }
     }
 }

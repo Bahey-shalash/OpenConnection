@@ -119,7 +119,9 @@ public struct MainWindowView: View {
                     MainSection.rules
                 )
                 .help("Allow and deny rules for programs and servers")
-                SidebarRow(title: tr("Blocklists"), symbol: "hand.raised", tint: .red, count: lists.isEmpty ? nil : lists.filter(\.enabled).count).tag(
+                SidebarRow(
+                    title: tr("Blocklists"), symbol: "hand.raised", tint: Theme.Kind.blocklist.tint, count: lists.isEmpty ? nil : lists.filter(\.enabled).count
+                ).tag(
                     MainSection.blocklists
                 )
                 .help("Telemetry and tracker lists, and DNS blocking")
@@ -128,7 +130,8 @@ public struct MainWindowView: View {
             }
             Section("Setup") {
                 SidebarRow(
-                    title: tr("Profiles"), symbol: "person.crop.square", tint: .indigo, count: repository.profiles.isEmpty ? nil : repository.profiles.count
+                    title: tr("Profiles"), symbol: "person.crop.square", tint: Theme.Kind.profile.tint,
+                    count: repository.profiles.isEmpty ? nil : repository.profiles.count
                 ).tag(
                     MainSection.profiles)
                 SidebarRow(title: tr("Status"), symbol: running ? "checkmark.seal.fill" : "exclamationmark.triangle.fill", tint: running ? .green : .orange)

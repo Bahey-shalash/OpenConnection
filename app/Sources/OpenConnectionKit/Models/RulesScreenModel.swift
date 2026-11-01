@@ -157,6 +157,15 @@ extension RuleSidebarItem {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         let r = try repository.importBlocklist(Data(contentsOf: url), name: repository.groupName(groupID), into: groupID)
-        controls.notice = "Imported \(r.imported) entries" + (r.rejectedLines.isEmpty ? "." : "; skipped \(r.rejectedLines.count) invalid lines.")
+        controls.notice = ImportNotice.text(imported: r.imported, rejected: r.rejectedLines.count)
+    }
+}
+
+/// What the notice says after entries were added to a blocklist from a file.
+enum ImportNotice {
+    static func text(imported: Int, rejected: Int) -> String {
+        rejected == 0
+            ? tr("Imported %lld entries.", count: imported)
+            : tr("%@; skipped %@.", tr("Imported %lld entries", count: imported), tr("%lld invalid lines", count: rejected))
     }
 }

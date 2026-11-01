@@ -79,7 +79,7 @@ import Observation
             case .denied24h:
                 monitor.range = .day
                 monitor.filter = .denied
-            case .stalled: linkMessage = "Stalled connections are not tracked yet. The monitor was opened."
+            case .stalled: linkMessage = tr("Stalled connections are not tracked yet. The monitor was opened.")
             }
             open(.monitor)
         case .rules(let item, _): open(.rules(item))
@@ -87,7 +87,7 @@ import Observation
             if let p = repository.profiles.first(where: { $0.name == name }) {
                 open(.rules(.profile(p.id)))
             } else {
-                linkMessage = "No profile named “\(name)”."
+                linkMessage = tr("No profile named “%@”.", name)
             }
         case .group(let digest): open(.groupNamed(digest))
         case .settings(let pane):
@@ -95,8 +95,9 @@ import Observation
             settingsOpener?()
         case .welcome: open(.welcome)
         case .subscribe(let u): open(.subscriptions(offering: u))
-        case .importRules(let u): linkMessage = "Importing rules from \(u.host ?? "a link") is not supported yet. Download the file and use Import Rules."
-        case .unsupported(let what): linkMessage = "This link is not supported: \(what)."
+        case .importRules(let u):
+            linkMessage = tr("Importing rules from %@ is not supported yet. Download the file and use Import Rules.", u.host ?? tr("a link"))
+        case .unsupported(let what): linkMessage = tr("This link is not supported: %@.", what)
         }
         return action
     }

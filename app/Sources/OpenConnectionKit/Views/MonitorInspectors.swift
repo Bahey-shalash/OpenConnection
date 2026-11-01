@@ -35,7 +35,7 @@ private struct InspectorSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionBar(title: title, expanded: isOpen)
             if isOpen.wrappedValue {
-                VStack(alignment: .leading, spacing: 8) { content() }.padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 8) { content() }.padding(.horizontal, Theme.Spacing.pt6).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -78,13 +78,13 @@ private struct MonitorSummaryInspector: View {
                     TrafficCapsule(direction: .received, bytes: t.received)
                 }
                 InspectorSection("Connections", collapsed: $collapsed) {
-                    statLine("xmark.rectangle", "\(t.denied) " + tr("denied"), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
-                    statLine("questionmark.square", "\(facts.unconfirmed) " + tr("unconfirmed"), active: false, action: nil)
-                    statLine("arrow.down.left.circle", "\(facts.incoming) " + tr("incoming"), active: monitor.filter == .incoming) {
+                    statLine("xmark.rectangle", tr("%lld denied", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
+                    statLine("questionmark.square", tr("%lld unconfirmed", facts.unconfirmed), active: false, action: nil)
+                    statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
                         monitor.toggleFilter(.incoming)
                     }
                     if monitor.feed.hiddenConnections > 0 {
-                        statLine("eye.slash", "\(monitor.feed.hiddenConnections) " + tr("hidden"), active: false, action: nil)
+                        statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
                     }
                 }
                 if !monitor.geo.markers.isEmpty {
@@ -95,12 +95,12 @@ private struct MonitorSummaryInspector: View {
                         Text("Top Processes").font(.callout).foregroundStyle(.secondary)
                         if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
                         ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
-                        Text("Top Domains").font(.callout).foregroundStyle(.secondary).padding(.top, 6)
+                        Text("Top Domains").font(.callout).foregroundStyle(.secondary).padding(.top, Theme.Spacing.pt6)
                         if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
                         ForEach(facts.topDomains) { MonitorTopRow(row: $0) }
                     }
                 }
-            }.padding(14)
+            }.padding(Theme.Spacing.pt14)
         }
     }
 
@@ -134,7 +134,7 @@ private struct MonitorPlaceInspector: View {
             VStack(alignment: .leading, spacing: 12) {
                 PaneHeader(
                     symbol: facts.isLocalNetwork ? "house.fill" : "mappin.and.ellipse",
-                    title: facts.title, subtitle: "\(facts.connections) " + tr("connections"),
+                    title: facts.title, subtitle: tr("%lld connections", count: facts.connections),
                     padded: false)
                 HStack(spacing: 8) {
                     TrafficCapsule(direction: .sent, bytes: facts.sent)
@@ -158,7 +158,7 @@ private struct MonitorPlaceInspector: View {
                 }
                 InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
                 Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link)
-            }.padding(14)
+            }.padding(Theme.Spacing.pt14)
         }
     }
 }
@@ -183,7 +183,7 @@ private struct MonitorRowInspector: View {
                     EntityIcon(level: row.level, path: row.subtitle, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.title).font(.title3.bold()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                        Text("\(row.connections) connection(s)").font(.callout).foregroundStyle(.secondary)
+                        Text("\(row.connections) connections").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -210,14 +210,9 @@ private struct MonitorRowInspector: View {
                     ForEach(Array(shown)) { r in
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                            Text(
-                                """
-                                \([r.transport?.uppercased(), r.direction?.rawValue, r.outcome.rawValue].compactMap { $0 }.joined(separator: " · ")) · \
-                                \(r.lastSeen.formatted(date: .omitted, time: .shortened))
-                                """
-                            ).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
+                            Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
                             if r.host == nil, let a = r.assertedHostname { Text("App claims \(a) (unverified)").font(.caption).foregroundStyle(.orange) }
-                        }.padding(.top, 2)
+                        }.padding(.top, Theme.Spacing.pt2)
                     }
                     if records.count > shown.count {
                         Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.secondary)
@@ -237,7 +232,7 @@ private struct MonitorRowInspector: View {
                 Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
                 Text("Hiding removes details from current history and keeps only aggregate traffic.").font(.caption).foregroundStyle(.secondary)
                 Button("Show Summary", action: showSummary).buttonStyle(.link)
-            }.padding(14)
+            }.padding(Theme.Spacing.pt14)
         }
     }
 

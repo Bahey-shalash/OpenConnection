@@ -1,5 +1,6 @@
 import SwiftUI
 import PolicyCore
+import PolicyWire
 
 extension Action {
     var title: String {
@@ -18,13 +19,38 @@ extension Action {
     }
     var tint: Color {
         switch self {
-        case .allow: .green
-        case .deny: .red
-        case .ask: .orange
+        case .allow: Theme.allow
+        case .deny: Theme.deny
+        case .ask: Theme.ask
         }
     }
 }
+/// What each operation mode is called and shown as. `allCases` is the one list of modes the pickers offer.
 extension OperationMode {
+    /// The verdict a connection that no rule covers gets: Ask for Alert, Allow for Silent Allow, Deny for Silent Deny.
+    var verdict: Action {
+        switch self {
+        case .interactive: .ask
+        case .silentAllow: .allow
+        case .silentDeny: .deny
+        }
+    }
+    /// The symbol of the mode in the Control Center's mode list.
+    var symbol: String {
+        switch self {
+        case .interactive: "bell.fill"
+        case .silentAllow: "checkmark"
+        case .silentDeny: "hand.raised.fill"
+        }
+    }
+    /// Short names for the toolbar: what happens to a connection that no rule covers.
+    var shortTitle: String {
+        switch self {
+        case .interactive: tr("Ask")
+        case .silentAllow: tr("Allow")
+        case .silentDeny: tr("Block")
+        }
+    }
     var title: String {
         switch self {
         case .interactive: tr("Alert")
@@ -40,6 +66,8 @@ extension OperationMode {
         }
     }
 }
+extension RatesDisplay { var title: String { tr(rawValue.capitalized) } }
+extension LogLevel { var title: String { tr(rawValue.capitalized) } }
 extension Direction { var title: String { self == .incoming ? tr("Incoming") : tr("Outgoing") } }
 extension Transport { var title: String { rawValue.uppercased() } }
 extension DestinationKind {
@@ -84,8 +112,8 @@ struct Banner: View {
             Text(verbatim: tr(text))
         } icon: {
             Image(systemName: "exclamationmark.triangle")
-        }.font(.callout).padding(8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 6)).textSelection(.enabled)
+        }.font(.callout).padding(Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6)).textSelection(.enabled)
     }
 }
 

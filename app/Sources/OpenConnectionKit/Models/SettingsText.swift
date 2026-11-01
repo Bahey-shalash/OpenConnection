@@ -1,0 +1,156 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// The words of the settings panes that depend on a value: what a choice means, what the service reported, what a list holds. The panes
+/// show them as they are.
+enum SettingsText {
+    /// The trade-off of each fail mode (owner decision 1): what passes while the service cannot decide, and what that costs.
+    static func failModeDetail(_ mode: FilterFailMode) -> String {
+        switch mode {
+        case .denyOnOverload:
+            tr(
+                """
+                Connections beyond the 256 already waiting for a decision are blocked, so no program can get past the filter by opening many at \
+                once. While the service is down or too slow, connections still pass.
+                """)
+        case .denyAll:
+            tr(
+                """
+                Every connection no decision reaches is blocked, including all traffic while the service is down. Takes effect once the \
+                filter has heard from the service.
+                """)
+        case .allow, .unknown:
+            tr(
+                """
+                While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but a program that \
+                opens hundreds of connections at once gets the rest through.
+                """)
+        }
+    }
+
+    /// The Alert pane's note under the confirm option.
+    static func confirmKeysDetail(confirmWithReturnAndEscape: Bool) -> String {
+        confirmWithReturnAndEscape ? tr("Return allows, Escape denies.") : tr("Only ⌘-Return allows and ⌥-Return denies.")
+    }
+
+    /// The network as the Profiles pane names it: "Wi-Fi · “Home” · en0", or that there is no usable connection.
+    static func networkLine(_ snapshot: NetworkSnapshot) -> String {
+        snapshot.satisfied
+            ? [snapshot.interfaceKind?.rawValue, snapshot.ssid.map { "“\($0)”" }, snapshot.interfaceName].compactMap { $0 }.joined(separator: " · ")
+            : tr("No usable connection")
+    }
+    /// "Home (chosen by you)": the active profile and, once the service says, how it became active.
+    static func activeProfileLine(name: String, source: ActiveProfileSource?) -> String {
+        name + (source.map { " (\(activeProfileSource($0)))" } ?? "")
+    }
+    static func activeProfileSource(_ source: ActiveProfileSource) -> String {
+        switch source {
+        case .startup: tr("at start")
+        case .restored: tr("restored")
+        case .manual: tr("chosen by you")
+        case .automatic: tr("switched automatically")
+        }
+    }
+    static func networkOutcome(_ outcome: NetworkSwitchOutcome) -> String {
+        switch outcome {
+        case .switched: tr("Switched to the matching profile")
+        case .unchanged: tr("The matching profile was already active")
+        case .noMatch: tr("No profile matches this network")
+        case .unknownNetworkProfile: tr("Applied the profile chosen for unknown networks")
+        case .disabled: tr("Automatic switching is off")
+        case .offline: tr("No usable connection")
+        }
+    }
+    /// The question about a network the app does not know: "Joined an unknown network: Home. Which profile should apply?"
+    static func unknownNetworkQuestion(ssid: String?) -> String {
+        ssid.map { tr("Joined an unknown network: %@. Which profile should apply?", $0) } ?? tr("Joined an unknown network. Which profile should apply?")
+    }
+    /// A profile in the Profiles list: "Home — 2 networks · Alert".
+    static func profileSummary(networks: Int, mode: String) -> String { tr("%@ · %@", tr("%lld networks", count: networks), mode) }
+
+    static func filterMismatchKind(_ kind: FilterMismatchKind) -> String {
+        switch kind {
+        case .allowedWithoutAllowDecision: tr("allow reported without an allow decision")
+        case .deniedAllowedFlow: tr("deny reported for an allowed flow")
+        case .unknownFlow: tr("report for a flow the service never admitted")
+        }
+    }
+    /// One recent mismatch: "14:02:11 · deny reported for an allowed flow · decided allow, reported deny".
+    static func filterMismatchLine(_ mismatch: FilterMismatch) -> String {
+        tr(
+            "%@ · %@ · decided %@, reported %@", mismatch.at.formatted(date: .omitted, time: .standard), filterMismatchKind(mismatch.kind),
+            mismatch.decided?.rawValue ?? tr("nothing"), mismatch.reported.rawValue)
+    }
+    static func statisticsState(_ state: TrafficStoreState) -> String {
+        switch state {
+        case .ok: tr("Working")
+        case .rollbackDetected: tr("Rollback detected")
+        case .unavailable: tr("Unavailable")
+        case .unknown(let text): text
+        }
+    }
+
+    /// A remembered program signature: who signed it and how often changes to it were accepted.
+    static func signatureLine(_ record: CodeRequirementRecord) -> String {
+        [IdentityText.kind(record.signatureKind), record.teamIdentifier.map { tr("Team %@", $0) }, record.identifier].compactMap { $0 }
+            .joined(separator: " · ") + (record.acceptedModifications > 0 ? " · " + tr("accepted changes %lld", record.acceptedModifications) : "")
+    }
+
+    /// What the DNS Encryption switch explains, for the setting and whether the resolvers really encrypt now.
+    static func dnsEncryptionDetail(enabled: Bool, encrypting: Bool) -> String {
+        guard enabled else { return tr("Lookups are not encrypted.") }
+        return encrypting
+            ? tr("Lookups use the resolvers below once the DNS proxy is active.")
+            : tr("Not encrypting: the primary resolver is incomplete, or DNS encryption is disabled in the active profile.")
+    }
+
+    /// The badge of a DNS exception: the profile it applies in, all profiles, or a profile that is gone.
+    static func exceptionScope(profileID: String?, profileName: String?) -> String {
+        profileName ?? (profileID == nil ? tr("All profiles") : tr("Unknown profile"))
+    }
+
+    /// A network a profile applies in: its Wi-Fi name, VPN, interface and fingerprint, as far as they are set ("Wi-Fi Home, Interface en0").
+    static func networkMatchLine(_ match: NetworkMatch) -> String {
+        [
+            match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map { tr("VPN %@", $0) },
+            match.interfaceName.map { tr("Interface %@", $0) }, match.networkFingerprint.map { tr("Network %@…", String($0.prefix(8))) }
+        ].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The line under the destination file's location: the problem, when it was last written, or that nothing was written yet.
+    static func destinationFileLine(rows: Int, fileExists: Bool, lastSaved: Date?, problem: String?) -> String {
+        if let problem { return problem }
+        if fileExists, let lastSaved {
+            return tr("%lld rows, last written %@", count: rows, lastSaved.formatted(date: .omitted, time: .standard))
+        }
+        return tr("%lld rows", count: rows) + (fileExists ? "" : " · " + tr("The file is written once a connection has been recorded."))
+    }
+}
+
+/// The additional local-network ranges the Monitor pane lists.
+enum LocalRangeEntry {
+    /// The text to add to the list, or nil when it is not a valid range or is on the list already.
+    static func accepted(_ text: String, existing: [String]) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return AppSettings.validRange(trimmed) && !existing.contains(trimmed) ? trimmed : nil
+    }
+}
+
+/// The status dot beside a DNS resolver: whether lookups really use it now.
+enum ResolverStatus: Equatable {
+    case active, idle, inactive
+    /// The primary resolver answers every lookup while encryption works.
+    static func primary(encrypting: Bool) -> ResolverStatus { encrypting ? .active : .inactive }
+    /// The secondary resolver waits until the primary fails or is slow.
+    static func secondary(encrypting: Bool) -> ResolverStatus { encrypting ? .idle : .inactive }
+    var text: String {
+        switch self {
+        case .active: tr("Active")
+        case .idle: tr("Idle")
+        case .inactive: tr("Inactive")
+        }
+    }
+    /// Shown green: the resolver is in use or ready.
+    var isLive: Bool { self != .inactive }
+}

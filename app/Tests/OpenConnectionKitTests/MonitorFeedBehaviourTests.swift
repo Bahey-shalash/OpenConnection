@@ -98,6 +98,7 @@ import XCTest
     }
 
     func testHidingClearsTheRequestRefreshesAndReportsTheCount() async throws {
+        try useShippedCatalogue()
         let traffic = FakeTraffic()
         let (m, _) = make(traffic)
         traffic.rows = [
@@ -110,7 +111,7 @@ import XCTest
         XCTAssertNil(m.pendingHide)
         XCTAssertEqual(traffic.hidden, ["a"])
         XCTAssertTrue(m.feed.connections.isEmpty, "the list was fetched again after the hide")
-        XCTAssertEqual(m.feed.status, "Identifying details for 1 connection(s) were removed from the service's statistics.")
+        XCTAssertEqual(m.feed.status, "Identifying details for 1 connection were removed from the service's statistics.")
         XCTAssertFalse(m.feed.busy)
     }
 

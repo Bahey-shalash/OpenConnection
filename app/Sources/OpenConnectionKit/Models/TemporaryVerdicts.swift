@@ -73,12 +73,12 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         case .host: rule.destination = Destination(.host, title)
         case .address: rule.destination = Destination(.ip, title)
         }
-        if level == .process, rule.process?.path?.isEmpty != false { throw StoreError.invalid("The application's path is unknown.") }
+        if level == .process, rule.process?.path?.isEmpty != false { throw StoreError.invalid(tr("The application's path is unknown.")) }
         rule.notes = "Created from the Control Center."
         switch duration {
         case .fiveMinutes: rule.lifetime = Lifetime(.untilDate, deadline: store.now.addingTimeInterval(Self.duration))
         case .untilLogout:
-            guard let session = loginSessionID() else { throw StoreError.invalid("The login session is not known, so Until Logout is not available.") }
+            guard let session = loginSessionID() else { throw StoreError.invalid(tr("The login session is not known, so Until Logout is not available.")) }
             rule.lifetime = Lifetime(.untilLogout, token: session)
         case .permanent: rule.id = UUID().uuidString  // permanent verdicts are ordinary rules, not timers
         }

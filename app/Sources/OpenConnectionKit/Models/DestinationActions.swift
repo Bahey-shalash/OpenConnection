@@ -49,9 +49,9 @@ public struct DestinationStatus: Equatable, Sendable {
             var status = DestinationStatus(kind: d.action == .deny ? .blocked : .allowed, blocklistName: nil, ruleID: d.ruleID, detail: "")
             if let hit = d.blocklistHit, d.action == .deny {
                 status.blocklistName = hit.groupID.flatMap { groupNames[$0] }
-                status.detail = tr("Blocklist") + ": " + (status.blocklistName ?? hit.entry ?? "")
+                status.detail = tr("Blocklist: %@", status.blocklistName ?? hit.entry ?? "")
             } else if let id = d.ruleID, let rule = rules[id] {
-                status.detail = tr("Rule") + ": " + RuleSummary.describe(rule)
+                status.detail = tr("Rule: %@", RuleSummary.describe(rule))
             } else {
                 status.detail = tr("Rule")
             }
@@ -118,7 +118,7 @@ extension RuleRepository {
     @discardableResult public func blockEverywhere(destination server: String) throws -> Rule {
         try guardEditing()
         let target = Self.everywhereDestination(server)
-        guard let value = target.value, !value.isEmpty else { throw StoreError.invalid("This destination has no name or address to block.") }
+        guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This destination has no name or address to block.")) }
         let group = try myBlocklist()
         if let existing = rules(inGroup: group.id).first(where: { Self.same($0.destination, target) }) {
             if !group.enabled { try setGroupEnabled(true, groupID: group.id) }

@@ -17,7 +17,8 @@ private struct ProcessIcon: View {
             if let image {
                 Image(nsImage: image).resizable().interpolation(.high)
             } else {
-                Image(systemName: incoming ? "arrow.down.app.fill" : "app.dashed").resizable().scaledToFit().padding(6).foregroundStyle(.secondary)
+                Image(systemName: incoming ? "arrow.down.app.fill" : "app.dashed").resizable().scaledToFit().padding(Theme.Spacing.pt6).foregroundStyle(
+                    .secondary)
             }
         }
         .frame(width: 48, height: 48)
@@ -53,18 +54,7 @@ struct AlertCardView: View {
     @FocusState private var noteFieldFocused: Bool
     private var terminated: Bool { alerts.cancellation.isTerminated(request) }
     private var siblings: Int { alerts.cancellation.siblings(of: request).count }
-    private var warnings: [String] {
-        var w: [String] = []
-        if request.evidenceUnresolved {
-            w.append("Rules disagree or evidence is incomplete for this connection, so the policy asks you. " + (request.limitations.first ?? ""))
-        }
-        if request.verifiedHostnames.isEmpty, let asserted = request.assertedHostname {
-            w.append("The application claims the name \(asserted), but no DNS lookup confirms it. The address is shown instead.")
-        }
-        if request.askRuleID != nil { w.append("This alert is shown because an Ask rule matches the connection.") }
-        if let h = request.bestName, h.hasPrefix("xn--") || h.contains(".xn--") { w.append("\(h) is an internationalized name. Check the spelling carefully.") }
-        return w
-    }
+    private var warnings: [String] { AlertPresentation.warnings(for: request) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -74,10 +64,10 @@ struct AlertCardView: View {
             countdown
             Text(verbatim: alerts.status).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
         }
-        .padding(18)
+        .padding(Theme.Spacing.pt18)
         .onAppear { notes = "" }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: String(localized: "Connection alert: \(request.processName)")))
+        .accessibilityLabel(Text(verbatim: tr("Connection alert: %@", request.processName)))
         .confirmationDialog("Cancel all \(siblings + 1) attempts?", isPresented: $confirmCancelAll, titleVisibility: .visible) {
             Button("Cancel All", role: .destructive) { Task { await alerts.cancel(all: true) } }
             Button("Review Others") { Task { await alerts.cancel(all: false) } }
@@ -102,21 +92,20 @@ struct AlertCardView: View {
             Text("A replaced or tampered copy of this program would no longer be noticed. Rules made here will match by path only.")
         }
     }
-    private var autoWord: String {
-        let a = request.signatureIssue != nil ? TimeoutAction.deny : settingsStore.settings.alert.timeoutAction
-        return a == .allow ? "allowed" : a == .deny ? "denied" : "cancelled"
+    private var automaticAction: TimeoutAction {
+        AlertPresentation.automaticAction(for: request, configured: settingsStore.settings.alert.timeoutAction)
     }
 
     @ViewBuilder private var countdown: some View {
         if let remaining = alerts.countdown.remainingSeconds, let total = alerts.countdown.totalSeconds {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Automatically \(autoWord) in \(remaining) seconds").font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: AlertPresentation.countdownText(automaticAction, seconds: remaining)).font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Cancel Automatic Confirmation") { alerts.countdown.cancel() }.buttonStyle(.link).font(.caption)
                 }
                 ProgressView(value: Double(total - remaining), total: Double(max(total, 1))).progressViewStyle(.linear).controlSize(.small)
-                    .accessibilityLabel(Text("Automatic confirmation")).accessibilityValue(Text("\(remaining) seconds left"))
+                    .accessibilityLabel(Text("Automatic confirmation")).accessibilityValue(Text(verbatim: tr("%lld seconds left", count: remaining)))
             }
         }
     }
@@ -157,7 +146,8 @@ struct AlertCardView: View {
             }
             Spacer(minLength: 0)
             if alerts.queue.queuedBehind > 0 {
-                Text("\(alerts.queue.queuedBehind) more…").font(.caption).padding(.horizontal, 8).padding(.vertical, 2).background(.quaternary, in: Capsule())
+                Text("\(alerts.queue.queuedBehind) more…").font(.caption).padding(.horizontal, Theme.Spacing.pt8).padding(.vertical, Theme.Spacing.pt2)
+                    .background(.quaternary, in: Capsule())
             }
         }
     }
@@ -170,7 +160,7 @@ struct AlertCardView: View {
                 Text("Details").tag(InfoTab.details)
                 Text("Origin").tag(InfoTab.origin)
                 Text("Notes").tag(InfoTab.notes)
-                (warnings.isEmpty ? Text("Warnings") : Text("Warnings (\(warnings.count))")).tag(InfoTab.warnings)
+                Text(verbatim: AlertPresentation.warningsTitle(count: warnings.count)).tag(InfoTab.warnings)
             }.pickerStyle(.segmented).labelsHidden()
             Group {
                 switch tab {
@@ -191,7 +181,7 @@ struct AlertCardView: View {
                 }
             }.frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
         }
-        .padding(10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+        .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
     }
     /// Who is asking, as LuLu shows it: the helper, the chain of parent processes, the signer, and a VirusTotal lookup.
     private var origin: some View {
@@ -199,7 +189,7 @@ struct AlertCardView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(verbatim: request.processName).font(.callout.weight(.semibold))
                 if let helper = request.helperPath {
-                    Text(verbatim: "via " + (helper as NSString).lastPathComponent).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: tr("via %@", (helper as NSString).lastPathComponent)).font(.callout).foregroundStyle(.secondary)
                 }
             }
             if let chain = request.ancestry, !chain.isEmpty {
@@ -207,7 +197,7 @@ struct AlertCardView: View {
                     HStack(spacing: 4) {
                         Text(verbatim: String(repeating: "  ", count: i) + "└ ").foregroundStyle(.tertiary)
                         Text(verbatim: parent.path.map { ($0 as NSString).lastPathComponent } ?? tr("unknown")).font(.callout)
-                        Text(verbatim: "pid \(parent.pid)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(verbatim: tr("pid %lld", Int(parent.pid))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }.help(Text(verbatim: parent.path ?? ""))
                 }
             } else {
@@ -222,35 +212,19 @@ struct AlertCardView: View {
             .buttonStyle(.link).font(.callout).help("Opens VirusTotal's page for this program's SHA-256 in your browser. Nothing is uploaded.")
         }
     }
-    private var codeText: String {
-        switch (request.processTeam, request.processCodeID) {
-        case let (team?, code?): String(localized: "Signed by team \(team), \(code)")
-        case let (team?, nil): String(localized: "Signed by team \(team)")
-        case let (nil, code?): String(localized: "\(code), no developer team")
-        default: String(localized: "No code identity. A path rule will be made.")
-        }
-    }
     private var details: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
             GridRow {
                 Text("Address").foregroundStyle(.secondary)
-                Text(verbatim: request.isLocalNetwork ? String(localized: "\(request.remoteAddress) (local network)") : request.remoteAddress).textSelection(
-                    .enabled)
+                Text(verbatim: AlertPresentation.addressText(for: request)).textSelection(.enabled)
             }
             GridRow {
                 Text("Connection").foregroundStyle(.secondary)
-                Text(
-                    verbatim: String(
-                        localized:
-                            """
-                            \(request.transport.title) · \(request.direction.title.lowercased()) · port \
-                            \(request.remotePort.map(String.init) ?? String(localized: "unknown"))
-                            """
-                    ))
+                Text(verbatim: AlertPresentation.connectionText(for: request))
             }
             GridRow {
                 Text("Code").foregroundStyle(.secondary)
-                Text(verbatim: codeText).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: AlertPresentation.codeText(for: request)).fixedSize(horizontal: false, vertical: true)
             }
             GridRow {
                 Text("Path").foregroundStyle(.secondary)
@@ -259,7 +233,7 @@ struct AlertCardView: View {
             if let a = request.assertedHostname, request.verifiedHostnames.isEmpty {
                 GridRow {
                     Text("App claims").foregroundStyle(.secondary)
-                    Text(verbatim: String(localized: "\(a) (not confirmed by DNS)")).foregroundStyle(Theme.ask)
+                    Text(verbatim: tr("%@ (not confirmed by DNS)", a)).foregroundStyle(Theme.ask)
                 }
             }
             if request.verifiedHostnames.count > 1 {
@@ -274,9 +248,7 @@ struct AlertCardView: View {
     // MARK: reply
 
     private var tokens: [AlertToken] {
-        let all = AlertRuleBuilder.tokens(for: request)
-        let reveal = showDetails || settingsStore.settings.alert.alwaysShowPortDetails
-        return Array(all.filter { reveal || !$0.advanced }.prefix(reveal ? 8 : 5))
+        AlertPresentation.tokens(for: request, revealed: showDetails || settingsStore.settings.alert.alwaysShowPortDetails)
     }
     private var replyPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -307,8 +279,8 @@ struct AlertCardView: View {
                             Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
                             Text(verbatim: t.title).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
-                        }.padding(.vertical, 3).padding(.horizontal, 6).contentShape(Rectangle())
-                            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        }.padding(.vertical, Theme.Spacing.pt3).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
+                            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
                     }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
                 }
                 HStack {
@@ -320,7 +292,7 @@ struct AlertCardView: View {
                     Button(showDetails ? "Fewer Options" : "More Options") { showDetails.toggle() }.buttonStyle(.link).font(.caption).keyboardShortcut(
                         "d", modifiers: []
                     ).disabled(plainKeysBlocked)
-                }.padding(.horizontal, 6).padding(.top, 2)
+                }.padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt2)
             }
             HStack(spacing: 8) {
                 Button {
@@ -339,38 +311,33 @@ struct AlertCardView: View {
                     Task { await alerts.submit(.deny) }
                 } label: {
                     Text("Deny").frame(minWidth: 62)
-                }.help(Text(settingsStore.settings.alert.confirmWithReturnAndEscape ? "Deny (Esc)" : "Deny (⌥Return)"))
+                }.help(Text(verbatim: answerHelp(.deny)))
                 Button {
                     Task { await alerts.submit(.allow) }
                 } label: {
                     Text("Allow").frame(minWidth: 62)
-                }.buttonStyle(.borderedProminent).tint(Theme.allow).help(
-                    Text(settingsStore.settings.alert.confirmWithReturnAndEscape ? "Allow (Return)" : "Allow (⌘Return)"))
+                }.buttonStyle(.borderedProminent).tint(Theme.allow).help(Text(verbatim: answerHelp(.allow)))
             }.controlSize(.large).disabled(alerts.busy)
             shortcuts
         }
     }
     /// Keys without a modifier are typing while the notes field has focus.
     private var plainKeysBlocked: Bool { !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused) }
-    /// Invisible buttons carry the alert's keyboard shortcuts. Answering by key is ignored for the first second.
+    /// "Allow (Return)": the tooltip of an answer button, naming the key from the shortcut table.
+    private func answerHelp(_ action: Action) -> String {
+        let key = AlertShortcut.keyName(for: action, confirmWithReturnAndEscape: settingsStore.settings.alert.confirmWithReturnAndEscape) ?? ""
+        return action == .allow ? tr("Allow (%@)", key) : tr("Deny (%@)", key)
+    }
+    /// Invisible buttons carry the alert's keyboard shortcuts, one for each row of `AlertShortcut.all`. Answering by key is ignored for the
+    /// first second.
     private var shortcuts: some View {
         let strict = settingsStore.settings.alert.confirmWithReturnAndEscape
         return HStack(spacing: 0) {
-            Button("") { Task { await alerts.keyboardConfirm(.allow) } }.keyboardShortcut(
-                strict ? KeyboardShortcut(.return, modifiers: []) : KeyboardShortcut(.return, modifiers: .command)
-            ).disabled(strict && plainKeysBlocked)
-            Button("") { Task { await alerts.keyboardConfirm(.deny) } }.keyboardShortcut(
-                strict ? KeyboardShortcut(.escape, modifiers: []) : KeyboardShortcut(.return, modifiers: .option)
-            ).disabled(strict && plainKeysBlocked)
-            Button("") { alerts.queue.choice.lifetime = .forever }.keyboardShortcut("f", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.queue.choice.lifetime = .once }.keyboardShortcut("o", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.queue.choice.lifetime = .duration(LifetimeDuration.oneMinute) }.keyboardShortcut("0", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.queue.choice.lifetime = .untilQuit }.keyboardShortcut("q", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.queue.choice.lifetime = .untilLogout }.keyboardShortcut("l", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { alerts.queue.choice.lifetime = .untilRestart }.keyboardShortcut("r", modifiers: []).disabled(plainKeysBlocked)
-            Button("") { if repository.activeProfileID != nil { alerts.queue.choice.onlyInActiveProfile.toggle() } }.keyboardShortcut("p", modifiers: [])
-                .disabled(
-                    plainKeysBlocked)
+            ForEach(Array(AlertShortcut.all.enumerated()), id: \.offset) { _, shortcut in
+                Button("") { Task { await shortcut.perform(on: alerts, hasActiveProfile: repository.activeProfileID != nil) } }
+                    .keyboardShortcut(shortcut.chord(confirmWithReturnAndEscape: strict).keyboardShortcut)
+                    .disabled(!shortcut.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: noteFieldFocused))
+            }
         }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
 
@@ -387,7 +354,10 @@ struct AlertCardView: View {
                 change.severity == .suspicious ? Theme.deny : Theme.ask)
             ForEach(Array(change.subjects.enumerated()), id: \.offset) { _, subject in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: (subject.role == .helper ? tr("Via") + " " : "") + (subject.path as NSString).lastPathComponent).font(.subheadline.bold())
+                    Text(
+                        verbatim: subject.role == .helper
+                            ? tr("Via %@", (subject.path as NSString).lastPathComponent) : (subject.path as NSString).lastPathComponent
+                    ).font(.subheadline.bold())
                     Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 2) {
                         GridRow {
                             Text("").gridColumnAlignment(.leading)
@@ -470,15 +440,15 @@ struct MinimizedAlertBadge: View {
             VStack(spacing: 4) {
                 Image(systemName: "bell.badge.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(Theme.ask, .primary)
                 Text(verbatim: "\(alerts.queue.pending.count)").font(.headline.monospacedDigit())
-            }.frame(width: 94, height: 78).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.secondary.opacity(0.3)))
+            }.frame(width: 94, height: 78).background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Color.secondary.opacity(0.3)))
         }.buttonStyle(.plain)
             .contextMenu {
                 Button("Show Alert") { alerts.queue.restore() }
                 Toggle("Keep Minimized", isOn: Binding(get: { alerts.queue.keepMinimized }, set: { alerts.queue.keepMinimized = $0 }))
             }
-            .help(Text("\(alerts.queue.pending.count) pending connection(s). Click to open."))
-            .accessibilityLabel(Text(verbatim: String(localized: "\(alerts.queue.pending.count) pending connection alerts")))
+            .help(Text(verbatim: AlertPresentation.pendingBadgeHelp(count: alerts.queue.pending.count)))
+            .accessibilityLabel(Text(verbatim: AlertPresentation.pendingBadgeLabel(count: alerts.queue.pending.count)))
     }
 }
 
@@ -490,8 +460,9 @@ private struct AlertHeading: View {
     var caption: String?
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40).background(
-                tint.gradient, in: RoundedRectangle(cornerRadius: 9))
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt20, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
+                .background(
+                    tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
             VStack(alignment: .leading, spacing: 1) {
                 if let caption { Text(verbatim: tr(caption)).font(.caption).foregroundStyle(.secondary) }
                 Text(verbatim: title).font(.title3.bold()).lineLimit(2)
@@ -512,7 +483,7 @@ struct GeneralAlertCard: View {
                 Spacer()
                 Button("OK") { alerts.queue.dismissGeneral(alert.id) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
-        }.padding(18)
+        }.padding(Theme.Spacing.pt18)
     }
 }
 
@@ -527,7 +498,7 @@ struct NewNetworkAlertCard: View {
         let context = profiles.networkQuestion
         VStack(alignment: .leading, spacing: 12) {
             AlertHeading(
-                symbol: "wifi", tint: .blue, title: context?.wifiSSID.map { "“\($0)”" } ?? String(localized: "A network without a readable name"),
+                symbol: "wifi", tint: .blue, title: context?.wifiSSID.map { "“\($0)”" } ?? tr("A network without a readable name"),
                 caption: "Automatic Profile Switching")
             if context?.wifiSSID == nil { Banner(text: "The Wi-Fi name could not be read. Location Services must allow it.") }
             Text("A new network has been detected. Choose an action that shall be performed whenever this network is joined:").font(.callout).foregroundStyle(
@@ -536,8 +507,8 @@ struct NewNetworkAlertCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 row("none", "Do nothing")
                 row("deactivate", "Deactivate the active profile")
-                ForEach(repository.profiles, id: \.id) { row($0.id, String(localized: "Activate “\($0.name)”")) }
-            }.padding(4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+                ForEach(repository.profiles, id: \.id) { row($0.id, tr("Activate “%@”", $0.name)) }
+            }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             HStack {
                 TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder)
                 Button("Create and Choose") {
@@ -569,7 +540,7 @@ struct NewNetworkAlertCard: View {
                     } catch { self.error = String(describing: error) }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
-        }.padding(18)
+        }.padding(Theme.Spacing.pt18)
     }
     private func row(_ id: String, _ title: String) -> some View {
         let selected = choice == id
@@ -580,8 +551,8 @@ struct NewNetworkAlertCard: View {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
                 Text(verbatim: tr(title)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-            }.padding(.vertical, 4).padding(.horizontal, 6).contentShape(Rectangle())
-                .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            }.padding(.vertical, Theme.Spacing.pt4).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
+                .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -612,8 +583,7 @@ struct AlertQueueView: View {
     @Environment(AlertCoordinator.self) private var alerts
     @Environment(ServiceConnection.self) private var service
     private var subtitle: String {
-        let n = alerts.queue.pending.count
-        return n == 0 ? tr("No pending connections") : "\(n) " + tr(n == 1 ? "pending connection" : "pending connections")
+        AlertPresentation.pendingSubtitle(count: alerts.queue.pending.count)
     }
     var body: some View {
         ScrollView {
@@ -650,7 +620,7 @@ struct AlertQueueView: View {
                         }
                     }.frame(maxWidth: 560)
                 }
-            }.padding(20).frame(maxWidth: .infinity, alignment: .topLeading)
+            }.padding(Theme.Spacing.pt20).frame(maxWidth: .infinity, alignment: .topLeading)
         }.navigationTitle("Connection Alerts")
     }
     private func alertBox<C: View>(@ViewBuilder _ content: () -> C) -> some View {

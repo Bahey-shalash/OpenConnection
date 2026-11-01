@@ -11,7 +11,7 @@ enum RuleOwnerInfo {
         guard let id else { return tr("Anyone") }
         if id == 0 { return tr("System") }
         if id == getuid() { return tr("Me") }
-        return tr("User") + " \(id)"
+        return tr("User %lld", Int(id))
     }
     static func symbol(_ id: UInt32?) -> String {
         guard let id else { return "person.2" }
@@ -115,7 +115,7 @@ struct RuleEditorView: View {
                 }
                 Section("Action") {
                     Picker("Verdict", selection: $draft.action) {
-                        ForEach([Action.allow, .deny, .ask], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                        ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }.pickerStyle(.segmented)
                     Picker("Direction", selection: $draft.direction) {
                         Text("Any").tag(Direction?.none)
@@ -183,7 +183,7 @@ struct RuleEditorView: View {
                 Button(isNew ? "Cancel" : "Revert") { revert() }.keyboardShortcut(isNew ? .cancelAction : nil).disabled(!isNew && !changed)
                 Button(isNew ? "Create Rule" : "Save") { save() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                     draft.hasErrors || locked || !changed)
-            }.padding(10)
+            }.padding(Theme.Spacing.pt10)
         }
     }
 
@@ -207,7 +207,8 @@ struct RuleEditorView: View {
                 if style == .inspector && !isNew && !draft.enabled { PillBadge(text: tr("Disabled")) }
             }
             Text(verbatim: sentence).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                .padding(10).background(draft.action.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 8)).textSelection(.enabled)
+                .padding(Theme.Spacing.pt10).background(draft.action.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(
+                    .enabled)
             if !isNew {
                 stateNotices
                 RuleFactsGrid(facts: facts)
@@ -285,8 +286,8 @@ private struct EditorNotice: View {
             Spacer(minLength: 4)
             if let buttonTitle, let action { Button(buttonTitle, action: action).controlSize(.small) }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
     }
 }
 
@@ -295,7 +296,7 @@ private struct IdentityEditor: View {
     @Binding var draft: RuleDraft.IdentityDraft
     let options: [IdentificationMode]
     var body: some View {
-        Picker(label, selection: $draft.mode) { ForEach(options) { Text($0.title).tag($0) } }
+        Picker(LocalizedStringKey(label), selection: $draft.mode) { ForEach(options) { Text($0.title).tag($0) } }
         switch draft.mode {
         case .path: TextField("Executable path", text: $draft.path)
         case .codeID: TextField("Code identifier (for example com.example.app)", text: $draft.codeIdentifier)

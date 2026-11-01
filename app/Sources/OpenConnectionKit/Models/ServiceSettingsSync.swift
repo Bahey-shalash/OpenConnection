@@ -36,9 +36,13 @@ struct SettingsEnvelope: Codable {
 /// Keeps the settings object in step with the service: reads it into the settings store and the repository, and pushes local changes
 /// after a short delay. Owned by the mirror, whose backend it uses.
 @MainActor final class ServiceSettingsSync {
-    static let unreadableMessage =
-        "The service holds settings this version of OpenConnection cannot read, so they were left as they are. "
-        + "Settings changed here are not sent to the service."
+    static var unreadableMessage: String {
+        tr(
+            """
+            The service holds settings this version of OpenConnection cannot read, so they were left as they are. \
+            Settings changed here are not sent to the service.
+            """)
+    }
     /// The revision of the service's settings object last read or written.
     var knownRevision: UInt64 = 0
     /// The scheduled push. It stays set after it ran, until a direct push or leaving service mode clears it.
@@ -120,12 +124,12 @@ struct SettingsEnvelope: Codable {
             mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
             if case AgentClientError.service(.revisionConflict(_)) = error {
-                mirror.syncMessage = "Settings changed elsewhere; the service's copy was loaded."
+                mirror.syncMessage = tr("Settings changed elsewhere; the service's copy was loaded.")
                 if let snap = try? await backend.settingsSnapshot() { apply(snap) }
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
-                mirror.syncMessage = "Settings were not saved: \(ConfigurationMirror.describeSync(error))"
+                mirror.syncMessage = tr("Settings were not saved: %@", ConfigurationMirror.describeSync(error))
             }
         }
     }

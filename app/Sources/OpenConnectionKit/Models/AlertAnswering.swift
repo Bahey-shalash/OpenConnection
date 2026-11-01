@@ -45,7 +45,7 @@ struct AlertAnswer: Equatable {
                     priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID())
             }
         } catch {
-            return .kept("\(error). Choose a different scope or lifetime.")
+            return .kept(tr("%@. Choose a different scope or lifetime.", String(describing: error)))
         }
         let source = context.source
         let serviceStores = await source?.storesRules(for: request) ?? false
@@ -58,13 +58,15 @@ struct AlertAnswer: Equatable {
         } catch {
             if case AgentClientError.service(.stalePrompt) = error {
                 queue.remove([request.id])
-                return .stale("That connection was already answered or has expired.")
+                return .stale(tr("That connection was already answered or has expired."))
             }
             return .kept(Self.describe(error, serviceStores: serviceStores && rule != nil))
         }
         queue.remove([request.id])
-        var message = "\(answer.action == .allow ? "Allowed" : "Denied") \(request.processName) to \(request.displayHost)."
-        if let rule { message += keep(rule, of: answer, serviceStores: serviceStores, outcome: outcome) }
+        var message =
+            answer.action == .allow
+            ? tr("Allowed %@ to %@.", request.processName, request.displayHost) : tr("Denied %@ to %@.", request.processName, request.displayHost)
+        if let rule { message += " " + keep(rule, of: answer, serviceStores: serviceStores, outcome: outcome) }
         return .answered(message, rule: rule)
     }
     /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text.
@@ -73,13 +75,14 @@ struct AlertAnswer: Equatable {
         guard serviceStores else {
             do {
                 _ = try context.authoring?.add(rule, approved: approved)
-                return approved ? " Rule saved." : " Rule saved for your review under Unapproved."
-            } catch { return " The verdict was sent, but the rule was not saved: \(error)" }
+                return approved ? tr("Rule saved.") : tr("Rule saved for your review under Unapproved.")
+            } catch { return tr("The verdict was sent, but the rule was not saved: %@", String(describing: error)) }
         }
         var message =
-            outcome.ruleStored ? " Rule saved by the service." : " The service answered but did not store the rule: \(outcome.ruleError ?? "unknown reason")."
+            outcome.ruleStored
+            ? tr("Rule saved by the service.") : tr("The service answered but did not store the rule: %@.", outcome.ruleError ?? tr("unknown reason"))
         if outcome.ruleStored, let id = outcome.ruleID, !approved { context.authoring?.markUnapprovedWhenSeen(id) }
-        if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " The program's signature was remembered." }
+        if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " " + tr("The program's signature was remembered.") }
         return message
     }
     /// A readable message for a failed answer. A rejected rule leaves the prompt pending, so say so.
@@ -87,15 +90,15 @@ struct AlertAnswer: Equatable {
         if case AgentClientError.service(let reply) = error {
             switch reply {
             case .invalid(let why):
-                return
-                    "The service rejected the \(serviceStores ? "rule" : "answer"): \(why). The connection is still waiting. Change the scope or "
-                    + "lifetime, or answer with Once."
-            case .unauthorized: return "The service refused this change: this user may not write rules. The connection is still waiting."
-            case .storageFailure: return "The service could not save the answer. The connection is still waiting."
-            case .stopped, .unavailable: return "The service is not available. The connection is still waiting."
-            default: return "The service did not confirm the answer (\(reply.wire)). Refresh before answering again."
+                return serviceStores
+                    ? tr("The service rejected the rule: %@. The connection is still waiting. Change the scope or lifetime, or answer with Once.", why)
+                    : tr("The service rejected the answer: %@. The connection is still waiting. Change the scope or lifetime, or answer with Once.", why)
+            case .unauthorized: return tr("The service refused this change: this user may not write rules. The connection is still waiting.")
+            case .storageFailure: return tr("The service could not save the answer. The connection is still waiting.")
+            case .stopped, .unavailable: return tr("The service is not available. The connection is still waiting.")
+            default: return tr("The service did not confirm the answer (%@). Refresh before answering again.", String(describing: reply.wire))
             }
         }
-        return "The service did not confirm the answer. Refresh before answering again: \(error)"
+        return tr("The service did not confirm the answer. Refresh before answering again: %@", String(describing: error))
     }
 }

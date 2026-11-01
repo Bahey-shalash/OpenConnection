@@ -120,7 +120,7 @@ public final class PackageUpdater: SoftwareUpdating {
                 stagingRoot: support.appendingPathComponent("Updates/staging"), backupDirectory: support.appendingPathComponent("Updates/previous"))
             let store = FilePreferencesStore(url: support.appendingPathComponent("Updates/updates.json"), fileSystem: fileSystem)
             return PackageUpdater(controller: UpdateController(configuration: configuration, store: store, fileSystem: fileSystem, clock: clock), store: store)
-        } catch { return UnconfiguredUpdater(reason: tr("This copy of the app cannot be updated:") + " \(error)") }
+        } catch { return UnconfiguredUpdater(reason: tr("This copy of the app cannot be updated: %@", String(describing: error))) }
     }
 
     public var configurationProblem: String? { nil }
@@ -149,15 +149,15 @@ public final class PackageUpdater: SoftwareUpdating {
         // The offer is looked up again so a stale button cannot install something the signed feed no longer lists.
         guard case .available(let item) = try await controller.checkForUpdate(force: true), item.version.description == offer.version, item.build == offer.build
         else {
-            throw UpdateError.malformedFeed("the feed no longer offers version \(offer.version)")
+            throw UpdateError.malformedFeed(tr("the feed no longer offers version %@", offer.version))
         }
         let stagedUpdate = try await controller.stage(item)
         let receipt = try controller.install(stagedUpdate)
-        return tr("Version") + " \(receipt.installed.version) " + tr("is installed. Quit and reopen OpenConnection to use it.")
+        return tr("Version %@ is installed. Quit and reopen OpenConnection to use it.", "\(receipt.installed.version)")
     }
     public func rollback() throws -> String {
         let receipt = try controller.rollbackToPrevious()
-        return tr("Version") + " \(receipt.installed.version) " + tr("is back. Quit and reopen OpenConnection to use it.")
+        return tr("Version %@ is back. Quit and reopen OpenConnection to use it.", "\(receipt.installed.version)")
     }
 }
 
@@ -193,7 +193,7 @@ public final class PackageUpdater: SoftwareUpdating {
         case .checking: tr("Checking for updates…")
         case .upToDate: tr("OpenConnection is up to date.")
         case .notDue: tr("No check was due.")
-        case .available(let o): tr("Version") + " \(o.version) " + tr("is available") + (o.channel == "beta" ? " (" + tr("beta") + ")" : "") + "."
+        case .available(let o): o.channel == "beta" ? tr("Version %@ is available (beta).", o.version) : tr("Version %@ is available.", o.version)
         case .installing(let m): m
         case .installed(let m): m
         case .failed(let m): m
@@ -244,7 +244,7 @@ public final class PackageUpdater: SoftwareUpdating {
         updater.skip(version: o.version)
         skipped = updater.skippedVersions()
         state = .idle
-        store.settings.update.lastResult = tr("Version") + " \(o.version) " + tr("will be skipped.")
+        store.settings.update.lastResult = tr("Version %@ will be skipped.", o.version)
     }
     public func clearSkipped() {
         updater.clearSkipped()
@@ -254,7 +254,7 @@ public final class PackageUpdater: SoftwareUpdating {
         guard let o = offer, !running else { return }
         running = true
         defer { running = false }
-        state = .installing(tr("Downloading and checking version") + " \(o.version)…")
+        state = .installing(tr("Downloading and checking version %@…", o.version))
         do {
             state = .installed(try await updater.install(o))
             record(statusText)
@@ -271,6 +271,6 @@ public final class PackageUpdater: SoftwareUpdating {
     }
     static func describe(_ error: Error) -> String {
         if let e = error as? StoreError, case .invalid(let m) = e { return m }
-        return tr("The update failed:") + " \(error)"
+        return tr("The update failed: %@", String(describing: error))
     }
 }

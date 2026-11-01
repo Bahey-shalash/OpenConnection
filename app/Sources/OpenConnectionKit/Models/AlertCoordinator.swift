@@ -13,7 +13,7 @@ import PolicyWire
     public let identity: AlertIdentityReview
     public let cancellation: AlertCancellation
     private let answering: AlertAnswering
-    public private(set) var status = "No service connected."
+    public private(set) var status = tr("No service connected.")
     public private(set) var busy = false
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
@@ -35,10 +35,10 @@ import PolicyWire
         guard let source = context.source else { return }
         do {
             let added = queue.merge(try await source.fetchRequests())
-            status = "\(queue.pending.count) pending"
+            status = tr("%lld pending", queue.pending.count)
             for r in added { queue.announce(r) }
             syncFront()
-        } catch { status = "Could not read prompts: \(error)" }
+        } catch { status = tr("Could not read prompts: %@", String(describing: error)) }
     }
     public func enqueue(_ request: AlertRequest) {
         guard queue.add(request) else { return }
@@ -86,7 +86,7 @@ import PolicyWire
     public func dismissCurrent() {
         guard let request = queue.current else { return }
         queue.remove([request.id])
-        status = "Dismissed \(request.processName) without an answer. The service decides when it expires."
+        status = tr("Dismissed %@ without an answer. The service decides when it expires.", request.processName)
         frontLeft()
     }
 
@@ -96,7 +96,7 @@ import PolicyWire
     public func tick() async {
         guard let request = queue.current, countdown.advance() else { return }
         let settings = context.settings()
-        let action: TimeoutAction = request.signatureIssue != nil ? .deny : settings.timeoutAction
+        let action = AlertPresentation.automaticAction(for: request, configured: settings.timeoutAction)
         // The automatic answer saves an Until Quit rule when it can, as the timer's own origin.
         var automatic = AlertChoice(defaults: settings)
         let token = AlertRuleBuilder.defaultToken(for: request, choice: automatic)
@@ -115,7 +115,7 @@ import PolicyWire
                 autoDecisions.append((request, verdict))
                 if context.notificationsEnabled(.alertTimeout) {
                     context.notifier?.post(
-                        kind: .alertTimeout, title: verdict == .allow ? "Connection allowed automatically" : "Connection denied automatically",
+                        kind: .alertTimeout, title: verdict == .allow ? tr("Connection allowed automatically") : tr("Connection denied automatically"),
                         body: "\(request.processName) → \(request.displayHost)")
                 }
             }

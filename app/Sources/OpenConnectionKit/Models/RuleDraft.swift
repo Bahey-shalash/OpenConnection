@@ -78,13 +78,13 @@ public struct RuleDraft: Equatable, Sendable {
             switch mode {
             case .any, .trustedSignature: return []
             case .path:
-                if empty(path) { return [.init(field: label, message: "Enter an executable path.", severity: .error)] }
-                if !path.hasPrefix("/") { return [.init(field: label, message: "A path must be absolute.", severity: .error)] }
+                if empty(path) { return [.init(field: label, message: tr("Enter an executable path."), severity: .error)] }
+                if !path.hasPrefix("/") { return [.init(field: label, message: tr("A path must be absolute."), severity: .error)] }
             case .codeID:
-                if empty(codeIdentifier) { return [.init(field: label, message: "Enter a code identifier.", severity: .error)] }
+                if empty(codeIdentifier) { return [.init(field: label, message: tr("Enter a code identifier."), severity: .error)] }
             case .teamAndCodeID:
                 if empty(codeIdentifier) || empty(teamIdentifier) {
-                    return [.init(field: label, message: "Enter both a developer team and a code identifier.", severity: .error)]
+                    return [.init(field: label, message: tr("Enter both a developer team and a code identifier."), severity: .error)]
                 }
             }
             return []
@@ -174,11 +174,11 @@ public struct RuleDraft: Equatable, Sendable {
         for part in parts {
             let pieces = part.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard pieces.count == 1 || pieces.count == 2, let low = UInt16(pieces[0]) else {
-                throw PolicyError.invalid("Port '\(part)' must be 0-65535 or a range such as 8000-8100.")
+                throw PolicyError.invalid(tr("Port '%@' must be 0-65535 or a range such as 8000-8100.", part))
             }
             if pieces.count == 2 {
-                guard let high = UInt16(pieces[1]) else { throw PolicyError.invalid("Port '\(part)' must be 0-65535 or a range such as 8000-8100.") }
-                guard high >= low else { throw PolicyError.invalid("The end of range '\(part)' is below its start.") }
+                guard let high = UInt16(pieces[1]) else { throw PolicyError.invalid(tr("Port '%@' must be 0-65535 or a range such as 8000-8100.", part)) }
+                guard high >= low else { throw PolicyError.invalid(tr("The end of range '%@' is below its start.", part)) }
                 result.append(PortRange(low, high))
             } else {
                 result.append(PortRange(low))
@@ -196,57 +196,57 @@ public struct RuleDraft: Equatable, Sendable {
         issues += process.issues("Process")
         issues += via.issues("Via")
         if via.mode != .any && process.mode == .any {
-            issues.append(.init(field: "Via", message: "A via process is normally combined with a specific process.", severity: .warning))
+            issues.append(.init(field: "Via", message: tr("A via process is normally combined with a specific process."), severity: .warning))
         }
         if !ports.trimmingCharacters(in: .whitespaces).isEmpty {
             do { _ = try Self.parsePorts(ports) } catch { issues.append(.init(field: "Ports", message: String(describing: error), severity: .error)) }
         }
         if needsDestinationText {
             let values = destinationValues
-            if values.isEmpty { issues.append(.init(field: "Remote", message: "Enter at least one \(destinationKind.rawValue).", severity: .error)) }
+            if values.isEmpty { issues.append(.init(field: "Remote", message: tr("Enter at least one %@.", destinationKind.rawValue), severity: .error)) }
             for value in values where !PolicyValidator.isValid(Destination(destinationKind, value)) {
-                issues.append(.init(field: "Remote", message: "'\(value)' is not a valid \(destinationKind.rawValue).", severity: .error))
+                issues.append(.init(field: "Remote", message: tr("'%@' is not a valid %@.", value, destinationKind.rawValue), severity: .error))
             }
             if values.count > 1 {
                 if destinationKind == .cidr {
                     issues.append(
                         .init(
-                            field: "Remote", message: "An IP range takes a single value. Use an address list or separate rules for several ranges.",
+                            field: "Remote", message: tr("An IP range takes a single value. Use an address list or separate rules for several ranges."),
                             severity: .error))
                 } else {
                     var list = Destination(destinationKind)
                     list.values = values
                     if !PolicyValidator.isValid(list) {
-                        issues.append(.init(field: "Remote", message: "The list is not valid as one endpoint.", severity: .error))
+                        issues.append(.init(field: "Remote", message: tr("The list is not valid as one endpoint."), severity: .error))
                     }
                 }
             }
         }
         if destinationKind != .any && !needsDestinationText && !destinationText.isEmpty {
-            issues.append(.init(field: "Remote", message: "This destination type takes no value; the text is ignored.", severity: .warning))
+            issues.append(.init(field: "Remote", message: tr("This destination type takes no value; the text is ignored."), severity: .warning))
         }
         if transport == .other {
             issues.append(
                 .init(
-                    field: "Protocol", message: "Other protocols need a raw protocol number, which PolicyCore rejects today. Choose TCP, UDP or ICMP.",
+                    field: "Protocol", message: tr("Other protocols need a raw protocol number, which PolicyCore rejects today. Choose TCP, UDP or ICMP."),
                     severity: .error))
         }
         if !customProtocolNumber.isEmpty {
             if UInt32(customProtocolNumber).map({ $0 <= 255 }) != true {
-                issues.append(.init(field: "Protocol", message: "Protocol number must be 0-255.", severity: .error))
+                issues.append(.init(field: "Protocol", message: tr("Protocol number must be 0-255."), severity: .error))
             }
         }
         if Lifetime(lifetimeKind, deadline: deadline).hasExpired(at: now) {
-            issues.append(.init(field: "Lifetime", message: "The expiry is in the past, so the rule would never apply.", severity: .warning))
+            issues.append(.init(field: "Lifetime", message: tr("The expiry is in the past, so the rule would never apply."), severity: .warning))
         }
         if lifetimeKind.requiresToken && lifetimeToken.trimmingCharacters(in: .whitespaces).isEmpty {
             issues.append(
                 .init(
-                    field: "Lifetime", message: "This lifetime needs the identifier of the process instance, login session or boot it belongs to.",
+                    field: "Lifetime", message: tr("This lifetime needs the identifier of the process instance, login session or boot it belongs to."),
                     severity: .error))
         }
-        if restrictToUser && userID > 100_000 { issues.append(.init(field: "User", message: "Unusual user ID.", severity: .warning)) }
-        if Int32(exactly: priority) == nil { issues.append(.init(field: "Priority", message: "Priority must fit a 32-bit integer.", severity: .error)) }
+        if restrictToUser && userID > 100_000 { issues.append(.init(field: "User", message: tr("Unusual user ID."), severity: .warning)) }
+        if Int32(exactly: priority) == nil { issues.append(.init(field: "Priority", message: tr("Priority must fit a 32-bit integer."), severity: .error)) }
         return issues
     }
     /// Only the "expiry is in the past" warning depends on the time, so the checks for errors pass a time before any deadline.

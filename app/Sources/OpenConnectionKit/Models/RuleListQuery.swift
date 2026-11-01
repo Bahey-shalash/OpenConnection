@@ -15,10 +15,10 @@ public struct RuleRow: Identifiable, Sendable {
     public var summary: String { RuleSummary.describe(rule) }
     public var status: String {
         var parts: [String] = []
-        if !meta.approved { parts.append("Unapproved") }
+        if !meta.approved { parts.append(tr("Unapproved")) }
         if let l = RuleSummary.lifetimeText(rule.lifetime, now: now) { parts.append(l) }
-        if (rule.priority ?? 0) > 0 { parts.append("Priority") }
-        if meta.useCount > 0 { parts.append("Used \(meta.useCount)×") }
+        if (rule.priority ?? 0) > 0 { parts.append(tr("Priority")) }
+        if meta.useCount > 0 { parts.append(tr("Used %lld×", meta.useCount)) }
         return parts.joined(separator: " · ")
     }
     /// The server text of a rule ("doubleclick.net"), used by blocklist entries.

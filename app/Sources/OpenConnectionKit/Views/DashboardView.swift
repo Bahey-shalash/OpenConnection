@@ -38,7 +38,7 @@ struct DashboardView: View {
             Button("Done") { editing = false }.buttonStyle(.borderedProminent).controlSize(.small)
         }
     }
-    private var missing: [WidgetKind] { WidgetKind.allCases.filter { k in !widgets.contains { $0.kind == k } } }
+    private var missing: [WidgetKind] { DashboardLayout.missing(from: widgets) }
 
     private func pager(count: Int, current: Int) -> some View {
         HStack(spacing: 8) {
@@ -63,31 +63,9 @@ struct DashboardView: View {
         }.frame(maxWidth: .infinity)
     }
 
-    /// Two columns: a large tile fills a whole row, small tiles pair up.
-    private static func rows(_ items: [DashboardWidget]) -> [[DashboardWidget]] {
-        var rows: [[DashboardWidget]] = []
-        var open: [DashboardWidget] = []
-        for w in items {
-            if w.size == .large {
-                if !open.isEmpty {
-                    rows.append(open)
-                    open = []
-                }
-                rows.append([w])
-            } else {
-                open.append(w)
-                if open.count == 2 {
-                    rows.append(open)
-                    open = []
-                }
-            }
-        }
-        if !open.isEmpty { rows.append(open) }
-        return rows
-    }
     private func grid(_ items: [DashboardWidget]) -> some View {
         VStack(spacing: 6) {
-            ForEach(Array(Self.rows(items).enumerated()), id: \.offset) { _, row in
+            ForEach(Array(DashboardLayout.rows(items).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 6) {
                     ForEach(row) { w in tile(w) }
                     if row.count == 1 && row[0].size == .small { Color.clear.frame(maxWidth: .infinity) }
@@ -102,8 +80,8 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    Image(systemName: w.kind.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28).background(Color.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 7))
+                    Image(systemName: w.kind.symbol).font(.system(size: Theme.FontSize.pt13, weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28).background(Color.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
                     if editing {
                         Button {
                             set(DashboardLayout.remove(w.kind, from: widgets))
@@ -111,7 +89,7 @@ struct DashboardView: View {
                             Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Theme.deny)
                         }
                         .buttonStyle(.plain).offset(x: -5, y: -5).help(Text("Remove Widget")).accessibilityLabel(
-                            Text(verbatim: String(localized: "Remove Widget: \(w.kind.title)")))
+                            Text(verbatim: tr("Remove Widget: %@", w.kind.title)))
                     }
                 }
                 VStack(alignment: .trailing, spacing: 1) {
@@ -121,7 +99,7 @@ struct DashboardView: View {
             }
             if editing { editControls(w) }
         }
-        .padding(8).frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
+        .padding(Theme.Spacing.pt8).frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
         .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
         .overlay {
             if editing {

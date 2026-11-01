@@ -70,7 +70,7 @@ extension RuleRepository {
     }
     func requireCompleteForReplacement() throws {
         if link?.holdsPartialBlocklists == true {
-            throw StoreError.invalid("The service sent only part of its blocklists, so the whole configuration cannot be replaced from here.")
+            throw StoreError.invalid(tr("The service sent only part of its blocklists, so the whole configuration cannot be replaced from here."))
         }
     }
 }

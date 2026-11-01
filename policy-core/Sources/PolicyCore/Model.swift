@@ -2,8 +2,8 @@ import Foundation
 
 public enum Direction: String, Codable, Sendable { case incoming, outgoing }
 public enum Transport: String, Codable, Sendable { case tcp, udp, icmp, other }
-public enum Action: String, Codable, Sendable { case allow, deny, ask }
-public enum OperationMode: String, Codable, Sendable { case interactive, silentAllow, silentDeny }
+public enum Action: String, Codable, Sendable, CaseIterable { case allow, deny, ask }
+public enum OperationMode: String, Codable, Sendable, CaseIterable { case interactive, silentAllow, silentDeny }
 public enum DestinationKind: String, Codable, Sendable { case any, host, domain, ip, cidr, localNetwork, multicast, broadcast, bonjour }
 /// Rule lifetimes. Vendor lifetimes and their stored values are Permanent 0 (`forever`), UntilQuit 1
 /// (`untilProcessExit`), UntilExpiryDate 2 (`untilDate`), UntilLogin 3 (`untilLogin`), UntilLogout 4 (`untilLogout`)

@@ -13,7 +13,7 @@ struct ToolCard<Content: View>: View {
             if let title { Text(verbatim: tr(title)).font(.callout.weight(.semibold)).foregroundStyle(.secondary) }
             content()
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading)
         .background((tint ?? Color.secondary).opacity(tint == nil ? 0.08 : 0.12), in: RoundedRectangle(cornerRadius: Theme.cardCorner))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(Color.secondary.opacity(0.15)))
     }
@@ -45,7 +45,7 @@ struct ActivationView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(
-                    title: "Install and Activate", subtitle: String(localized: "\(requiredActive) of \(requiredTotal) required components active"),
+                    title: "Install and Activate", subtitle: tr("%lld of %lld required components active", requiredActive, requiredTotal),
                     symbol: "shield.lefthalf.filled", tint: activation.canRunFilter ? Theme.allow : Theme.ask)
                 Text(
                     """
@@ -78,7 +78,7 @@ struct ActivationView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-            }.padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+            }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }
         .navigationTitle("Install and Activate")
         .task { await activation.refreshFromSystem() }
@@ -114,8 +114,8 @@ struct ActivationView: View {
         let state = activation.state(c)
         return ToolCard {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: Self.symbol(c)).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 36, height: 36).background(color(state).gradient, in: RoundedRectangle(cornerRadius: 9))
+                Image(systemName: Self.symbol(c)).font(.system(size: Theme.FontSize.pt17, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36).background(color(state).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(verbatim: c.title).font(.headline)
@@ -173,7 +173,7 @@ struct ServicePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(
-                    title: "Policy Service", subtitle: mirror.isRemote ? String(localized: "Connected") : String(localized: "Not connected"),
+                    title: "Policy Service", subtitle: mirror.isRemote ? tr("Connected") : tr("Not connected"),
                     symbol: "server.rack", tint: mirror.isRemote ? Theme.allow : .gray)
                 ToolCard(title: "Authenticated policy service") {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
@@ -231,7 +231,7 @@ struct ServicePanel: View {
                     .font(.callout).foregroundStyle(.secondary)
                 }
                 if let message = mirror.syncMessage { Banner(text: message) }
-            }.padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+            }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }.navigationTitle("Policy Service")
     }
     private var statusTint: Color { agent.authenticated ? Theme.allow : agent.busy ? Theme.ask : agent.configured ? .gray : Theme.deny }
@@ -248,7 +248,7 @@ struct SimulationView: View {
         VStack(alignment: .leading, spacing: 12) {
             CategoryHeader(
                 title: "Simulation",
-                subtitle: mirror.isRemote ? String(localized: "Using the policy service's rules") : String(localized: "Using this app's rules"),
+                subtitle: mirror.isRemote ? tr("Using the policy service's rules") : tr("Using this app's rules"),
                 symbol: "testtube.2", tint: .purple)
             ToolCard(title: "Synthetic connection") {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
@@ -280,7 +280,7 @@ struct SimulationView: View {
                 .frame(minHeight: 160)
             Text(verbatim: sim.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }
-        .padding(20).navigationTitle("Simulation")
+        .padding(Theme.Spacing.pt20).navigationTitle("Simulation")
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
             switch r {
             case .success(let url): sim.importPolicy(url)
@@ -300,9 +300,9 @@ struct SimulationView: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
-                Text(verbatim: e.answeredAs.map { tr("Answered") + " " + $0.title } ?? e.decision.action.title).bold()
-                Text(verbatim: e.decision.ruleID.map { tr("Rule") + " " + $0.prefix(8) } ?? tr("Operation Mode")).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: e.answeredAs.map { tr("Answered %@", $0.title) } ?? e.decision.action.title).bold()
+                Text(verbatim: e.decision.ruleID.map { tr("Rule %@", String($0.prefix(8))) } ?? tr("Operation Mode")).font(.caption).foregroundStyle(.secondary)
             }
-        }.padding(.vertical, 3)
+        }.padding(.vertical, Theme.Spacing.pt3)
     }
 }

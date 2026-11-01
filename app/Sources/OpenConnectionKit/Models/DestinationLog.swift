@@ -149,7 +149,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             dirty = false
             lastSaved = clock.now()
             lastError = loadProblem
-        } catch { lastError = "Could not write \(fileURL.lastPathComponent): \(fileFailureText(error))" }
+        } catch { lastError = tr("Could not write %@: %@", fileURL.lastPathComponent, fileFailureText(error)) }
     }
     /// Forgets every row and deletes nothing else. The next save writes an empty file.
     public func clear() {
@@ -281,7 +281,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                     records = parsed
                     byKey = Dictionary(records.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
                 } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "it does not start with the destination header row"])
+                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: tr("it does not start with the destination header row")])
                 }
             } catch { keepUnreadable(fileURL, error) }
         }
@@ -295,13 +295,15 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
         do {
             let kept = try UnreadableFile.setAside(url, at: clock.now(), fileSystem: fileSystem)
             loadProblem =
-                "\(name) could not be read (\(fileFailureText(error))). "
-                + "It was kept as \(kept.lastPathComponent), and the destination history starts empty."
+                tr(
+                    "%@ could not be read (%@). It was kept as %@, and the destination history starts empty.", name, fileFailureText(error),
+                    kept.lastPathComponent)
         } catch {
             savingBlocked = true
             loadProblem =
-                "\(name) could not be read and could not be moved aside (\(fileFailureText(error))). "
-                + "Destinations are not saved, so the file is not overwritten."
+                tr(
+                    "%@ could not be read and could not be moved aside (%@). Destinations are not saved, so the file is not overwritten.", name,
+                    fileFailureText(error))
         }
         lastError = loadProblem
     }

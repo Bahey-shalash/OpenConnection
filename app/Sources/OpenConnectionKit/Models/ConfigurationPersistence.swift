@@ -89,7 +89,7 @@ final class LocalConfigurationFile {
         do {
             try persistence.save(state)
             return nil
-        } catch { return "Could not save configuration: \(error.localizedDescription)" }
+        } catch { return tr("Could not save configuration: %@", error.localizedDescription) }
     }
 
     /// What to tell the user when the saved configuration could not be read, and whether saving must stay off.
@@ -98,16 +98,18 @@ final class LocalConfigurationFile {
         do {
             if let kept = try persistence.setAsideUnreadable(at: date) {
                 return (
-                    "The saved configuration could not be read (\(reason)). "
-                        + "It was kept as \(kept.lastPathComponent), and OpenConnection started with an empty one.", false
+                    tr(
+                        "The saved configuration could not be read (%@). It was kept as %@, and OpenConnection started with an empty one.", reason,
+                        kept.lastPathComponent), false
                 )
             }
         } catch {
             return (
-                "The saved configuration could not be read (\(reason)) and could not be moved aside (\(error.localizedDescription)). "
-                    + "Changes are not saved, so the file is not overwritten.", true
+                tr(
+                    "The saved configuration could not be read (%@) and could not be moved aside (%@). Changes are not saved, so the file is not overwritten.",
+                    reason, error.localizedDescription), true
             )
         }
-        return ("The saved configuration could not be read (\(reason)). Changes are not saved, so the file is not overwritten.", true)
+        return (tr("The saved configuration could not be read (%@). Changes are not saved, so the file is not overwritten.", reason), true)
     }
 }

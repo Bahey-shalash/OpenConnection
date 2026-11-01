@@ -9,14 +9,13 @@ struct SubscriptionsView: View {
     @Environment(RuleRepository.self) private var repository
     @State private var showAdd = false
     @State private var removing: SubscriptionInfo?
-    @State private var busy: Set<String> = []
-    @State private var message: String?
+    @State private var commands = SubscriptionCommands()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CategoryHeader(
                 title: "Online Lists",
-                subtitle: "\(mirror.status.subscriptions.count) " + tr(mirror.status.subscriptions.count == 1 ? "list from the web" : "lists from the web"),
+                subtitle: SubscriptionPresentation.listCountText(mirror.status.subscriptions.count),
                 symbol: "arrow.down.circle", tint: .teal)
             HStack {
                 Text("The policy service downloads each list over HTTPS and keeps its group up to date.").foregroundStyle(.secondary).fixedSize(
@@ -37,7 +36,7 @@ struct SubscriptionsView: View {
                 Banner(text: "Connect the policy service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange)
             }
             if let m = mirror.syncMessage { Banner(text: m) }
-            if let message { Banner(text: message, tint: .blue) }
+            if let message = commands.message { Banner(text: message, tint: .blue) }
             ScrollView {
                 LazyVStack(spacing: 10) {
                     ForEach(mirror.status.subscriptions, id: \.descriptor.id) { info in row(info) }
@@ -45,7 +44,7 @@ struct SubscriptionsView: View {
                 }.frame(maxWidth: .infinity, alignment: .top)
             }
         }
-        .padding(20).navigationTitle("Online Lists")
+        .padding(Theme.Spacing.pt20).navigationTitle("Online Lists")
         .sheet(isPresented: $showAdd) { AddSubscriptionSheet(url: navigator.pendingSubscriptionURL?.absoluteString ?? "") }
         .onAppear { if navigator.pendingSubscriptionURL != nil { showAdd = true } }
         .confirmationDialog(
@@ -73,7 +72,7 @@ struct SubscriptionsView: View {
                 let subscribed = mirror.status.subscriptions.contains { $0.descriptor.url == item.url }
                 HStack(spacing: 10) {
                     Image(systemName: "hand.raised.fill").foregroundStyle(.white).frame(width: 28, height: 28).background(
-                        Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 7))
+                        Color.indigo.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: item.name).font(.callout.weight(.semibold)).lineLimit(1)
                         Text(verbatim: tr(item.summary)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -91,15 +90,23 @@ struct SubscriptionsView: View {
         }
     }
 
-    private func phaseTint(_ info: SubscriptionInfo) -> Color { info.phase == .failing ? Theme.deny : info.phase == .upToDate ? Theme.allow : .secondary }
+    private func phaseTint(_ info: SubscriptionInfo) -> Color {
+        switch SubscriptionPresentation.tone(info) {
+        case .failing: Theme.deny
+        case .healthy: Theme.allow
+        case .quiet: .secondary
+        }
+    }
 
     @ViewBuilder private func row(_ info: SubscriptionInfo) -> some View {
         ToolCard {
             HStack(spacing: 10) {
-                Image(systemName: info.descriptor.kind == .blocklist ? "hand.raised.fill" : "folder.fill").font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(
-                        (info.descriptor.kind == .blocklist ? Color.indigo : Color.blue).gradient, in: RoundedRectangle(cornerRadius: 8))
+                Image(systemName: info.descriptor.kind == .blocklist ? "hand.raised.fill" : "folder.fill").font(
+                    .system(size: Theme.FontSize.pt15, weight: .semibold)
+                )
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32).background(
+                    (info.descriptor.kind == .blocklist ? Color.indigo : Color.blue).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: repository.groupName(info.descriptor.groupID)).font(.headline).lineLimit(1)
                     Text(verbatim: info.descriptor.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -114,20 +121,15 @@ struct SubscriptionsView: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 2) {
                 GridRow {
                     Text("Rules").foregroundStyle(.secondary)
-                    Text(
-                        verbatim: "\(info.ruleCount)" + (info.rejectedLineCount > 0 ? ", " + String(localized: "\(info.rejectedLineCount) lines rejected") : "")
-                    )
+                    Text(verbatim: SubscriptionPresentation.rulesText(info))
                 }
                 GridRow {
                     Text("Last success").foregroundStyle(.secondary)
-                    Text(verbatim: info.lastSuccess.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Never"))
+                    Text(verbatim: SubscriptionPresentation.lastSuccessText(info))
                 }
                 GridRow {
                     Text("Next update").foregroundStyle(.secondary)
-                    Text(
-                        verbatim: info.descriptor.active
-                            ? (info.nextDue.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "When you choose Update Now"))
-                            : String(localized: "Not scheduled"))
+                    Text(verbatim: SubscriptionPresentation.nextUpdateText(info))
                 }
                 GridRow {
                     Text("Schedule").foregroundStyle(.secondary)
@@ -146,14 +148,14 @@ struct SubscriptionsView: View {
                     }
                 }
             }.font(.callout)
-            if let e = info.lastError { Banner(text: String(localized: "Last update failed: \(e)")) }
+            if let e = info.lastError { Banner(text: tr("Last update failed: %@", e)) }
             HStack {
                 Button("Update Now") { run(update: info, force: false) }
                 Button("Update Without Cache") { run(update: info, force: true) }
                 Spacer()
-                if busy.contains(info.descriptor.id) { ProgressView().controlSize(.small) }
+                if commands.isBusy(info) { ProgressView().controlSize(.small) }
                 Button("Remove…", role: .destructive) { removing = info }
-            }.disabled(busy.contains(info.descriptor.id))
+            }.disabled(commands.isBusy(info))
         }
     }
 
@@ -170,24 +172,15 @@ struct SubscriptionsView: View {
                 })
         ) {
             ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0.rawValue) }
-            if SubscriptionInterval(rawValue: seconds) == nil { Text(verbatim: String(localized: "Every \(Int(seconds / 3600)) hours")).tag(seconds) }
+            if SubscriptionInterval(rawValue: seconds) == nil { Text(verbatim: SubscriptionPresentation.customIntervalText(seconds: seconds)).tag(seconds) }
         }.labelsHidden().fixedSize()
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
-        Task {
-            do {
-                try await work()
-                message = nil
-            } catch { message = String(describing: error) }
-        }
+        Task { await commands.run(work) }
     }
     private func run(update info: SubscriptionInfo, force: Bool) {
-        busy.insert(info.descriptor.id)
-        Task {
-            defer { busy.remove(info.descriptor.id) }
-            do { message = SubscriptionText.outcome(try await mirror.updateSubscription(info, force: force)) } catch { message = String(describing: error) }
-        }
+        Task { await commands.update(info) { try await mirror.updateSubscription(info, force: force) } }
     }
 }
 
@@ -259,10 +252,7 @@ struct SubscriptionStatusLine: View {
     var body: some View {
         if let info = mirror.subscription(forGroup: groupID) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(
-                    "\(SubscriptionText.phase(info)) · \(info.ruleCount) rules"
-                        + (info.lastSuccess.map { " · updated \($0.formatted(.relative(presentation: .named)))" } ?? "")
-                ).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: SubscriptionPresentation.statusLine(info)).font(.caption).foregroundStyle(.secondary)
                 if let counts = Optional(SubscriptionText.parseCounts(info)), !counts.isEmpty {
                     Text(counts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
                 }

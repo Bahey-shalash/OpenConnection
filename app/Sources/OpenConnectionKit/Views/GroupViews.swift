@@ -12,7 +12,7 @@ private struct GroupInspectorTitle: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(.white).frame(width: 34, height: 34)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).accessibilityHidden(true)
             Text(verbatim: title).font(.title3.weight(.semibold)).lineLimit(2).truncationMode(.tail)
             Spacer(minLength: 0)
         }
@@ -34,7 +34,7 @@ struct GroupInspector: View {
     var body: some View {
         Form {
             Section {
-                GroupInspectorTitle(title: repository.groupName(groupID), symbol: "folder", tint: .teal)
+                GroupInspectorTitle(title: repository.groupName(groupID), symbol: "folder", tint: Theme.Kind.group.tint)
                 if let d = repository.groupMetadata[groupID]?.details, !d.isEmpty {
                     Text(verbatim: d).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -84,7 +84,7 @@ struct GroupInspector: View {
                 let rules = try decoder.decode([Rule].self, from: Data(contentsOf: url))
                 try repository.importRules(rules, intoGroup: groupID, strategy: strategy)
                 simulation.refresh()
-            } catch { self.error = "Import failed: \(error)" }
+            } catch { self.error = tr("Import failed: %@", String(describing: error)) }
         }
         .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
@@ -149,10 +149,12 @@ private struct ProfileApplicability: View {
                             })
                     ) {
                         HStack(spacing: 6) {
-                            Image(systemName: repository.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(.indigo)
-                                .accessibilityHidden(true)
+                            Image(systemName: repository.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(
+                                Theme.Kind.profile.tint
+                            )
+                            .accessibilityHidden(true)
                             Text(verbatim: p.name)
-                            if repository.activeProfileID == p.id { PillBadge(text: tr("active now"), tint: .indigo) }
+                            if repository.activeProfileID == p.id { PillBadge(text: tr("active now"), tint: Theme.Kind.profile.tint) }
                             Spacer(minLength: 0)
                             Text(verbatim: repository.group(groupID, appliesIn: p.id) ? tr("applies") : tr("let through")).font(.caption).foregroundStyle(
                                 .secondary)
@@ -183,22 +185,15 @@ struct BlocklistInspector: View {
     private var meta: GroupMetadata? { repository.groupMetadata[groupID] }
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var builtIn: BuiltInBlocklist? { meta?.builtInID.flatMap { id in BuiltInBlocklists.catalogue.first { $0.id == id } } }
-    private var kindText: String {
-        if let b = builtIn { return tr("Built-in list") + " · blocklists/" + b.id + ".txt" }
-        switch meta?.kind ?? .local {
-        case .subscribed: return tr("Online list, updates automatically")
-        case .imported: return tr("Imported list")
-        case .builtIn: return tr("Built-in list")
-        case .local: return tr("Your own list")
-        }
-    }
+    private var kindText: String { BlocklistFacts.originText(builtIn: builtIn, kind: meta?.kind ?? .local) }
 
     var body: some View {
         let entries = repository.rules(inGroup: groupID)
         Form {
             Section {
                 GroupInspectorTitle(
-                    title: builtIn.map { tr($0.name) } ?? repository.groupName(groupID), symbol: builtIn != nil ? "eye.slash" : "hand.raised", tint: .red)
+                    title: builtIn.map { tr($0.name) } ?? repository.groupName(groupID), symbol: builtIn != nil ? "eye.slash" : "hand.raised",
+                    tint: Theme.Kind.blocklist.tint)
                 Label {
                     Text(verbatim: kindText).textSelection(.enabled)
                 } icon: {
@@ -272,25 +267,8 @@ struct BlocklistInspector: View {
     }
 
     private func facts(_ entries: [Rule]) -> [(String, String)] {
-        var out: [(String, String)] = []
-        if let url = meta?.subscriptionURL { out.append((tr("URL"), url)) }
-        if let b = builtIn { out.append((tr("File"), "blocklists/" + b.id + ".txt")) }
-        out.append(
-            (
-                tr("Total"),
-                mirror.partialBlocklists[groupID].map {
-                    "\(entries.count + $0) " + tr("entries") + " (" + tr("not loaded: the service reply was too large") + ")"
-                } ?? "\(entries.count.formatted()) " + tr("entries")
-            ))
-        out.append((tr("Disabled"), "\(entries.filter { $0.enabled == false }.count.formatted()) " + tr("entries")))
-        out.append((tr("Unapproved"), "\(entries.filter { !repository.metadata(for: $0.id).approved }.count.formatted()) " + tr("entries")))
-        out.append((tr("Checked"), meta?.lastChecked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
-        let used = entries.reduce(0) { $0 + repository.metadata(for: $1.id).useCount }
-        out.append((tr("Used"), "\(used.formatted())×"))
-        if let last = entries.compactMap({ repository.metadata(for: $0.id).lastUsedAt }).max() {
-            out.append((tr("Last"), last.formatted(date: .abbreviated, time: .shortened)))
-        }
-        return out
+        BlocklistFacts.rows(
+            entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID], metadata: { repository.metadata(for: $0) })
     }
 
     private func update() async {
@@ -341,7 +319,7 @@ struct ProfileInspector: View {
         if let profile {
             Form {
                 Section {
-                    GroupInspectorTitle(title: profile.name, symbol: "person.crop.square", tint: .indigo)
+                    GroupInspectorTitle(title: profile.name, symbol: "person.crop.square", tint: Theme.Kind.profile.tint)
                     Text("Rules that apply only while this profile is active.").foregroundStyle(.secondary)
                 }
                 Section("Profile") {
@@ -350,7 +328,7 @@ struct ProfileInspector: View {
                         "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
                     )
                     Picker("When activated", selection: Binding(get: { profile.mode }, set: { m in run { try profiles.setMode(m, for: profileID) } })) {
-                        ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text("Switch to \($0.title)").tag($0) }
+                        ForEach(OperationMode.allCases, id: \.self) { Text("Switch to \($0.title)").tag($0) }
                     }
                 }
                 Section("Networks that activate this profile automatically") {
@@ -358,12 +336,7 @@ struct ProfileInspector: View {
                     ForEach(Array(profile.networks.enumerated()), id: \.offset) { i, n in
                         HStack {
                             Image(systemName: n.vpnRemoteHostname != nil ? "lock.shield" : "wifi").foregroundStyle(.secondary).accessibilityHidden(true)
-                            Text(
-                                [
-                                    n.wifiSSID.map { "Wi-Fi \($0)" }, n.vpnRemoteHostname.map { "VPN \($0)" }, n.interfaceName.map { "Interface \($0)" },
-                                    n.networkFingerprint.map { "Network \($0.prefix(8))…" }
-                                ].compactMap { $0 }.joined(separator: ", ")
-                            ).lineLimit(2)
+                            Text(verbatim: SettingsText.networkMatchLine(n)).lineLimit(2)
                             Spacer()
                             Button {
                                 run { try profiles.removeNetwork(at: i, from: profileID) }
@@ -424,8 +397,8 @@ private struct SheetTile: View {
     let symbol: String
     let tint: Color
     var body: some View {
-        Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
+        Image(systemName: symbol).font(.system(size: Theme.FontSize.pt20, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9)).accessibilityHidden(true)
     }
 }
 
@@ -441,13 +414,13 @@ struct NewGroupSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                SheetTile(symbol: "folder", tint: .teal)
+                SheetTile(symbol: "folder", tint: Theme.Kind.group.tint)
                 TextField("Group name", text: $name, prompt: Text("Untitled Rule Group")).textFieldStyle(.roundedBorder).font(.title3)
             }
             Text("Description").font(.headline)
-            TextEditor(text: $details).font(.body).frame(height: 90).padding(4)
-                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 6)).overlay(
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+            TextEditor(text: $details).font(.body).frame(height: 90).padding(Theme.Spacing.pt4)
+                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6)).overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.pt6).strokeBorder(Color.secondary.opacity(0.3)))
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()
             HStack {
@@ -456,7 +429,7 @@ struct NewGroupSheet: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Create Group") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
             }
-        }.padding(20).frame(width: 420)
+        }.padding(Theme.Spacing.pt20).frame(width: 420)
     }
     private func create() {
         do {
@@ -487,7 +460,7 @@ struct NewBlocklistSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                SheetTile(symbol: "hand.raised", tint: .red)
+                SheetTile(symbol: "hand.raised", tint: Theme.Kind.blocklist.tint)
                 Text("New Blocklist").font(.title3.weight(.semibold))
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
@@ -512,7 +485,7 @@ struct NewBlocklistSheet: View {
                 Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                     busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty)
             }
-        }.padding(20).frame(width: 460)
+        }.padding(Theme.Spacing.pt20).frame(width: 460)
     }
     private func add() async {
         busy = true
@@ -564,7 +537,7 @@ struct NewProfileSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                SheetTile(symbol: "person.crop.square", tint: .indigo)
+                SheetTile(symbol: "person.crop.square", tint: Theme.Kind.profile.tint)
                 TextField("Profile name", text: $name, prompt: Text("Untitled Profile")).textFieldStyle(.roundedBorder).font(.title3)
             }
             Text("Activate this profile automatically when joining one of these Wi-Fi networks:").font(.callout)
@@ -576,7 +549,7 @@ struct NewProfileSheet: View {
                         Button("Open Settings") {
                             navigator.showSettings(.profiles)
                         }
-                    }.padding(12).frame(maxWidth: .infinity, minHeight: 96)
+                    }.padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, minHeight: 96)
                 } else {
                     ForEach(Array(networks.enumerated()), id: \.offset) { i, ssid in
                         HStack {
@@ -588,18 +561,18 @@ struct NewProfileSheet: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                             }.buttonStyle(.borderless).accessibilityLabel("Remove network")
-                        }.padding(.horizontal, 10).padding(.vertical, 5)
+                        }.padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5)
                     }
                 }
                 Divider()
                 HStack {
                     TextField("Wi-Fi name", text: $newSSID).onSubmit(addSSID)
                     Button("Add Wi-Fi", action: addSSID).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
-                }.padding(8)
+                }.padding(Theme.Spacing.pt8)
             }
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
             Picker("Operation mode when active", selection: $mode) {
-                ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text($0.title).tag($0) }
+                ForEach(OperationMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()
@@ -609,7 +582,7 @@ struct NewProfileSheet: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
             }
-        }.padding(20).frame(width: 460)
+        }.padding(Theme.Spacing.pt20).frame(width: 460)
     }
     private func addSSID() {
         let s = newSSID.trimmingCharacters(in: .whitespaces)

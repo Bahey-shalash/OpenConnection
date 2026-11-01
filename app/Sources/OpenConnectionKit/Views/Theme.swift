@@ -7,12 +7,8 @@ enum Theme {
     static let allow = Color.green
     static let deny = Color.red
     static let ask = Color.orange
-    /// Upload / download, as in the monitor's traffic capsules and charts.
-    static let sent = Color(red: 0.62, green: 0.38, blue: 0.86)
-    static let received = Color(red: 0.25, green: 0.48, blue: 0.92)
-    static let cardCorner: CGFloat = 10
+    static let cardCorner = Radius.pt10
     static let panelBackground = Color.secondary.opacity(0.10)
-    static let rowSpacing: CGFloat = 6
     static func bytes(_ count: UInt64) -> String { ByteFormat.file(count) }
 }
 
@@ -24,15 +20,15 @@ struct CategoryHeader: View {
     var tint: Color = .accentColor
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 44, height: 44).background(tint.gradient, in: RoundedRectangle(cornerRadius: 9))
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt22, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 44, height: 44).background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: tr(title)).font(.title2.weight(.semibold))
                 if let subtitle { Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(Theme.Spacing.pt12)
         .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.cardCorner))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(tint.opacity(0.25)))
     }
@@ -51,11 +47,11 @@ struct InfoPanel: View {
                 Label {
                     Text(verbatim: tr(title)).font(.title2.weight(.semibold))
                 } icon: {
-                    Image(systemName: symbol).font(.system(size: 26, weight: .light))
+                    Image(systemName: symbol).font(.system(size: Theme.FontSize.pt26, weight: .light))
                 }
                 Text(verbatim: tr(text)).foregroundStyle(.secondary)
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -66,7 +62,7 @@ struct PillBadge: View {
     var tint: Color = .secondary
     var body: some View {
         Text(verbatim: text).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(tint)
-            .padding(.horizontal, 7).padding(.vertical, 2)
+            .padding(.horizontal, Theme.Spacing.pt7).padding(.vertical, Theme.Spacing.pt2)
             .overlay(Capsule().strokeBorder(tint.opacity(0.6)))
             .fixedSize().layoutPriority(1)  // the rule text next to it truncates first
     }
@@ -96,8 +92,8 @@ struct TrafficCapsule: View {
             Spacer(minLength: 4)
             Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold))
         }
-        .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 7)
-        .background(tint.opacity(0.75), in: RoundedRectangle(cornerRadius: 9))
+        .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
+        .background(tint.opacity(0.75), in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
     }
 }
 
@@ -110,8 +106,8 @@ struct AllowDenyChip: View {
             half(symbol: "xmark", active: allowed == false, tint: Theme.deny) { onChange?(false) }
             half(symbol: "checkmark", active: allowed == true, tint: Theme.allow) { onChange?(true) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.35)))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt6))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt6).strokeBorder(Color.secondary.opacity(0.35)))
     }
     private func half(symbol: String, active: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -152,8 +148,8 @@ struct SectionBar: View {
                 Text(verbatim: tr(title)).font(.callout.weight(.medium))
                 Spacer()
             }
-            .foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 7))
+            .foregroundStyle(.secondary).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt6)
+            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

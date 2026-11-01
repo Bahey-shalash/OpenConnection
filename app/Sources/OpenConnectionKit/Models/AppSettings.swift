@@ -43,7 +43,7 @@ extension LifetimeOption: @retroactive Identifiable {
             case LifetimeDuration.oneDay: tr("For 1 day")
             case LifetimeDuration.sevenDays: tr("For 7 days")
             case LifetimeDuration.thirtyDays: tr("For 30 days")
-            default: tr("For \(Int(s)) seconds")
+            default: tr("For %lld seconds", count: Int(s))
             }
         }
     }
@@ -512,6 +512,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
 // MARK: DNS
 public struct DNSResolverChoice: Codable, Equatable, Sendable {
+    /// What a secondary resolver starts as when the person turns it on: Cloudflare over TLS.
+    public static var secondaryDefault: DNSResolverChoice { DNSResolverChoice(preset: "Cloudflare", dnsProtocol: .tls) }
     public var preset: String?  // nil means custom
     public var dnsProtocol: DNSProtocolChoice = .https
     public var host = ""
@@ -557,39 +559,43 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
     public func validate() -> [String] {
         var out: [String] = []
         if let preset, let p = DNSPresets.all.first(where: { $0.name == preset }) {
-            if !p.protocols.contains(dnsProtocol) { out.append("\(p.name) does not offer \(dnsProtocol.short) in this list.") }
+            if !p.protocols.contains(dnsProtocol) { out.append(tr("%@ does not offer %@ in this list.", p.name, dnsProtocol.short)) }
             return out
         }
         let h = host.trimmingCharacters(in: .whitespaces)
-        if h.isEmpty { out.append("Enter the server host.") } else if h.contains("/") || h.contains(" ") { out.append("Host must be a name or address only.") }
+        if h.isEmpty {
+            out.append(tr("Enter the server host."))
+        } else if h.contains("/") || h.contains(" ") {
+            out.append(tr("Host must be a name or address only."))
+        }
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty {
             if !IPAddressSyntax.isValid(b) {
-                out.append("The bootstrap address must be a numeric IP address.")
+                out.append(tr("The bootstrap address must be a numeric IP address."))
             } else if IPAddressSyntax.isValid(h) {
-                out.append("A bootstrap address is only for resolvers given by name.")
+                out.append(tr("A bootstrap address is only for resolvers given by name."))
             }
         }
-        if let port, port == 0 { out.append("Port must be 1-65535.") }
+        if let port, port == 0 { out.append(tr("Port must be 1-65535.")) }
         let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
         if !pin.isEmpty {
             if let data = Data(base64Encoded: pin) {
-                if data.count != 32 { out.append("SPKI pin must be a base64 SHA-256 hash (32 bytes).") }
+                if data.count != 32 { out.append(tr("SPKI pin must be a base64 SHA-256 hash (32 bytes).")) }
             } else {
-                out.append("SPKI pin is not valid base64.")
+                out.append(tr("SPKI pin is not valid base64."))
             }
-            if !dnsProtocol.isEncrypted { out.append("A pin only applies to encrypted protocols.") }
+            if !dnsProtocol.isEncrypted { out.append(tr("A pin only applies to encrypted protocols.")) }
         }
         if dnsProtocol == .https {
             let u = url.trimmingCharacters(in: .whitespaces)
             if u.isEmpty {
-                out.append("Enter the DoH URL.")
+                out.append(tr("Enter the DoH URL."))
             } else if (try? BlocklistParser.validateSubscriptionURL(u)) == nil {
-                out.append("The DoH URL must use HTTPS and carry no credentials or fragment.")
+                out.append(tr("The DoH URL must use HTTPS and carry no credentials or fragment."))
             }
         }
         return out
     }
-    public var displayName: String { preset ?? (host.isEmpty ? "Custom" : host) }
+    public var displayName: String { preset ?? (host.isEmpty ? tr("Custom") : host) }
 }
 public struct DNSPreset: Sendable {
     public let name: String
@@ -695,11 +701,11 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         case invalidDomain, invalidServer, invalidProfile, duplicate, tooMany
         public var description: String {
             switch self {
-            case .invalidDomain: "Enter a valid domain name: letters, digits, hyphens and underscores, in ASCII (punycode for international names)."
-            case .invalidServer: "The unencrypted server must be an IP address or empty."
-            case .invalidProfile: "That profile identifier is not valid."
-            case .duplicate: "There is already an exception for that domain in that scope."
-            case .tooMany: "At most 1024 exceptions are supported."
+            case .invalidDomain: tr("Enter a valid domain name: letters, digits, hyphens and underscores, in ASCII (punycode for international names).")
+            case .invalidServer: tr("The unencrypted server must be an IP address or empty.")
+            case .invalidProfile: tr("That profile identifier is not valid.")
+            case .duplicate: tr("There is already an exception for that domain in that scope.")
+            case .tooMany: tr("At most 1024 exceptions are supported.")
             }
         }
     }
@@ -741,33 +747,33 @@ public struct DNSSettings: Codable, Equatable, Sendable {
     public func problems(knownProfileIDs: Set<String>? = nil) -> [String] {
         var out: [String] = []
         if enabled {
-            out += primary.validate().map { "Primary resolver: \($0)" }
-            out += (secondary?.validate() ?? []).map { "Secondary resolver: \($0)" }
+            out += primary.validate().map { tr("Primary resolver: %@", $0) }
+            out += (secondary?.validate() ?? []).map { tr("Secondary resolver: %@", $0) }
         }
-        if exceptions.count > Self.maximumExceptions { out.append("At most 1024 exceptions are supported.") }
+        if exceptions.count > Self.maximumExceptions { out.append(tr("At most 1024 exceptions are supported.")) }
         var seen = Set<String>()
         for e in exceptions {
             guard let d = Self.normalizedDomain(e.domain) else {
-                out.append("Exception \(e.domain): not a valid domain.")
+                out.append(tr("Exception %@: not a valid domain.", e.domain))
                 continue
             }
-            if !Self.validServer(e.plainServer) { out.append("Exception \(d): the unencrypted server must be an IP address.") }
+            if !Self.validServer(e.plainServer) { out.append(tr("Exception %@: the unencrypted server must be an IP address.", d)) }
             if let p = e.profileID {
                 if !Self.validProfileID(p) {
-                    out.append("Exception \(d): invalid profile.")
+                    out.append(tr("Exception %@: invalid profile.", d))
                 } else if let known = knownProfileIDs, !known.contains(p) {
-                    out.append("Exception \(d): its profile no longer exists.")
+                    out.append(tr("Exception %@: its profile no longer exists.", d))
                 }
             }
-            if !seen.insert(d + "|" + (e.profileID ?? "")).inserted { out.append("Exception \(d): listed twice for the same scope.") }
+            if !seen.insert(d + "|" + (e.profileID ?? "")).inserted { out.append(tr("Exception %@: listed twice for the same scope.", d)) }
         }
         let both = Set(disabledInProfiles).intersection(profileResolvers.keys)
-        for id in both.sorted() { out.append("Profile \(id) cannot both turn encryption off and use its own resolver.") }
-        if Set(disabledInProfiles).union(profileResolvers.keys).count > Self.maximumProfiles { out.append("At most 256 profiles can change DNS.") }
+        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own resolver.", id)) }
+        if Set(disabledInProfiles).union(profileResolvers.keys).count > Self.maximumProfiles { out.append(tr("At most 256 profiles can change DNS.")) }
         for (id, r) in profileResolvers.sorted(by: { $0.key < $1.key }) {
-            if !Self.validProfileID(id) { out.append("Profile resolver: invalid profile identifier.") }
-            out += r.primary.validate().map { "Profile \(id) primary resolver: \($0)" }
-            out += (r.secondary?.validate() ?? []).map { "Profile \(id) secondary resolver: \($0)" }
+            if !Self.validProfileID(id) { out.append(tr("Profile resolver: invalid profile identifier.")) }
+            out += r.primary.validate().map { tr("Profile %@ primary resolver: %@", id, $0) }
+            out += (r.secondary?.validate() ?? []).map { tr("Profile %@ secondary resolver: %@", id, $0) }
         }
         return out
     }

@@ -39,7 +39,7 @@ struct DNSDashboardView: View {
                     timeChart
                 }
                 Text(dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            }.padding(18)
+            }.padding(Theme.Spacing.pt18)
         }
         .frame(minWidth: 640, minHeight: 520)
         .navigationTitle("DNS")
@@ -61,15 +61,16 @@ struct DNSDashboardView: View {
             Text(title).font(.headline)
             content()
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+        .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading).background(
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
     }
     private func figure(_ title: LocalizedStringKey, _ value: String, tint: Color = .primary) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Text(value).font(.title3.monospacedDigit().bold()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .padding(.horizontal, 10).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading).background(
-            Color(nsColor: .controlBackgroundColor).opacity(0.7), in: RoundedRectangle(cornerRadius: 8)
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt7).frame(maxWidth: .infinity, alignment: .leading).background(
+            Color(nsColor: .controlBackgroundColor).opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)
         )
         .accessibilityElement(children: .combine)
     }
@@ -115,7 +116,8 @@ struct DNSDashboardView: View {
                         .help("Adds a rule that allows this name for every program, so it resolves again")
                 }
             }
-            Toggle("Block names on blocklists in DNS", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).toggleStyle(.switch).padding(.top, 4)
+            Toggle("Block names on blocklists in DNS", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).toggleStyle(.switch).padding(
+                .top, Theme.Spacing.pt4)
         }
     }
     private func allow(_ name: String) {
@@ -233,7 +235,8 @@ struct DNSDashboardView: View {
                 }.font(.caption).foregroundStyle(Theme.deny)
             }
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+        .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading).background(
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
     }
     private static func symbol(_ k: DNSResolverCard.Kind) -> String {
         switch k {
@@ -264,7 +267,7 @@ struct DNSLogView: View {
         let entries = dns.visibleEntries
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "list.bullet.rectangle").font(.system(size: 22)).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "list.bullet.rectangle").font(.system(size: Theme.FontSize.pt22)).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("DNS Encryption Log").font(.title3.weight(.semibold))
                     Text("\(entries.count) of \(dns.entries.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
@@ -281,7 +284,7 @@ struct DNSLogView: View {
                     Label(dns.paused ? tr("Resume") : tr("Pause"), systemImage: dns.paused ? "play.fill" : "pause.fill")
                 }
                 .tint(dns.paused ? Theme.ask : nil).help(dns.paused ? "Resume and read what was missed" : "Stop the list from changing")
-            }.padding(.horizontal, 12).padding(.vertical, 8)
+            }.padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt8)
             Divider()
             Group {
                 Table(entries.map(DNSLogRow.init), selection: $selection) {
@@ -353,7 +356,7 @@ struct DNSLogView: View {
                 Spacer()
                 if dns.missed > 0 { Text("\(dns.missed) entries were lost between reads.").font(.caption).foregroundStyle(Theme.ask) }
                 if !dns.loggingActive && dns.subscribed { Text("The proxy is not producing log entries.").font(.caption).foregroundStyle(Theme.ask) }
-            }.padding(.horizontal, 12).padding(.vertical, 6).background(.bar)
+            }.padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt6).background(.bar)
         }
         .searchable(text: Bindable(dns).filterText, prompt: Text("Filter by name, process or resolver"))
         .navigationTitle("DNS")
@@ -367,7 +370,7 @@ struct DNSLogView: View {
         guard e.outcome == .blocked else { return nil }
         let group = e.groupID.flatMap { id in repository.groups.first { $0.id == id }?.name }
         let rule = e.ruleID.flatMap { repository.rule($0) }.map(RuleSummary.describe)
-        return tr("Blocked by") + " " + ([group, rule].compactMap { $0 }.joined(separator: ": ").nonEmptyOr(tr("a deny rule")))
+        return tr("Blocked by %@", [group, rule].compactMap { $0 }.joined(separator: ": ").nonEmptyOr(tr("a deny rule")))
     }
     private func delta(_ e: DNSLogEntry, in entries: [DNSLogEntry]) -> String {
         guard let i = entries.firstIndex(where: { $0.sequence == e.sequence }), i > 0 else { return "" }
@@ -376,7 +379,7 @@ struct DNSLogView: View {
     }
     private func connection(_ e: DNSLogEntry) -> String {
         var parts = [e.process.map { ($0 as NSString).lastPathComponent }, e.route.rawValue]
-        if showUser, let u = e.userID { parts.append("uid \(u)") }
+        if showUser, let u = e.userID { parts.append(tr("uid %lld", Int(u))) }
         return parts.compactMap { $0 }.joined(separator: " · ")
     }
     private func status(_ e: DNSLogEntry) -> String {

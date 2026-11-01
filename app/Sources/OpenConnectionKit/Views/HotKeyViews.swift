@@ -15,16 +15,16 @@ struct HotKeyRecorder: View {
         SettingsRow(label: action.title, detail: detail) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(verbatim: recording ? String(localized: "Press the keys…") : (combo?.display ?? String(localized: "Not set")))
+                    Text(verbatim: recording ? tr("Press the keys…") : (combo?.display ?? tr("Not set")))
                         .font(.body.monospaced()).foregroundStyle(combo == nil && !recording ? .secondary : .primary)
-                        .lineLimit(1).frame(minWidth: 130).padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                        .lineLimit(1).frame(minWidth: 130).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6).strokeBorder(
+                            RoundedRectangle(cornerRadius: Theme.Radius.pt6).strokeBorder(
                                 recording ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: recording ? 2 : 1)
                         )
                         .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: action.title)).accessibilityValue(
-                            Text(verbatim: combo?.display ?? String(localized: "Not set")))
+                            Text(verbatim: combo?.display ?? tr("Not set")))
                     Button(recording ? "Cancel" : "Record") { recording ? stop() : start() }
                     Button("Clear") {
                         combo = nil

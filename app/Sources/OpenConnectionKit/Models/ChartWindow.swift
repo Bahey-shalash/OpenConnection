@@ -58,7 +58,7 @@ public struct ChartWindow: Equatable, Sendable {
         f.allowedUnits = [.day, .hour, .minute, .second]
         f.maximumUnitCount = 2
         guard let text = f.string(from: max(step, last.date.timeIntervalSince(first.date) + step)) else { return range.title }
-        return tr("Last") + " " + text
+        return tr("Last %@", text)
     }
 }
 

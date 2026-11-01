@@ -11,7 +11,7 @@ struct AppTile: View {
                 .frame(width: size, height: size)
                 .background(
                     LinearGradient(
-                        colors: [Color(red: 0.28, green: 0.62, blue: 0.98), Color(red: 0.16, green: 0.36, blue: 0.86)], startPoint: .top, endPoint: .bottom),
+                        colors: [Theme.appIconTop, Theme.appIconBottom], startPoint: .top, endPoint: .bottom),
                     in: RoundedRectangle(cornerRadius: size * 0.225)
                 )
                 .shadow(color: .black.opacity(0.25), radius: size * 0.05, y: size * 0.03)
@@ -69,7 +69,7 @@ struct WelcomeTourView: View {
                         } label: {
                             Circle().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 8, height: 8)
                         }
-                        .buttonStyle(.plain).accessibilityLabel(Text(verbatim: String(localized: "Page \(i + 1)"))).accessibilityAddTraits(
+                        .buttonStyle(.plain).accessibilityLabel(Text(verbatim: tr("Page %lld", i + 1))).accessibilityAddTraits(
                             i == page ? .isSelected : [])
                     }
                 }
@@ -88,7 +88,7 @@ struct WelcomeTourView: View {
                 } else {
                     Button("Finish") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 }
-            }.padding(14)
+            }.padding(Theme.Spacing.pt14)
         }.frame(width: 720, height: 500)
     }
 
@@ -106,11 +106,11 @@ struct WelcomeTourView: View {
             AppTile(size: 128)
             VStack(spacing: 2) {
                 Text("Welcome to").font(.title2)
-                Text("OpenConnection").font(.system(size: 38, weight: .bold))
+                Text("OpenConnection").font(.system(size: Theme.FontSize.pt38, weight: .bold))
             }
             Text("OpenConnection shows which programs on your Mac connect to the network, and lets you decide which connections may happen.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 440)
-        }.padding(24)
+        }.padding(Theme.Spacing.pt24)
     }
 
     private var alertPage: some View {
@@ -128,7 +128,7 @@ struct WelcomeTourView: View {
     private var modePage: some View {
         let selected = modeChoice.selected(current: controls.operationMode)
         return VStack(spacing: 16) {
-            Image(systemName: "switch.2").font(.system(size: 44)).foregroundStyle(.tint).accessibilityHidden(true)
+            Image(systemName: "switch.2").font(.system(size: Theme.FontSize.pt44)).foregroundStyle(.tint).accessibilityHidden(true)
             Text("Choose how to begin").font(.title.bold())
             Text("You can change this at any time in the menu bar.").foregroundStyle(.secondary)
             VStack(spacing: 8) {
@@ -137,9 +137,10 @@ struct WelcomeTourView: View {
                         modeChoice.pick(m)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: m == .interactive ? "bell.fill" : "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                            Image(systemName: m == .interactive ? "bell.fill" : "checkmark").font(.system(size: Theme.FontSize.pt16, weight: .bold))
+                                .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
-                                .background((m == .interactive ? Theme.ask : Theme.allow).gradient, in: RoundedRectangle(cornerRadius: 8))
+                                .background((m == .interactive ? Theme.ask : Theme.allow).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: tr(m == .interactive ? "Show connection alerts" : "Allow connections silently")).font(.headline)
                                 Text(
@@ -153,7 +154,7 @@ struct WelcomeTourView: View {
                             Image(systemName: selected == m ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(
                                 selected == m ? Color.accentColor : .secondary)
                         }
-                        .padding(10).contentShape(Rectangle())
+                        .padding(Theme.Spacing.pt10).contentShape(Rectangle())
                         .background(
                             selected == m ? Color.accentColor.opacity(0.14) : Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)
                         )
@@ -161,7 +162,7 @@ struct WelcomeTourView: View {
                     }.buttonStyle(.plain).accessibilityAddTraits(selected == m ? .isSelected : [])
                 }
             }.frame(maxWidth: 480)
-        }.padding(24)
+        }.padding(Theme.Spacing.pt24)
     }
 
     private var listsPage: some View {
@@ -203,7 +204,7 @@ struct WelcomeTourView: View {
     private var finishPage: some View {
         VStack(spacing: 18) {
             AppTile(size: 128, badge: "checkmark.circle.fill")
-            Text("Ready to go!").font(.system(size: 34, weight: .bold))
+            Text("Ready to go!").font(.system(size: Theme.FontSize.pt34, weight: .bold))
             Text(
                 """
                 Rules you make appear in the list on the left. New ones can wait under Unapproved until you have looked at them. Live filtering also \
@@ -211,7 +212,7 @@ struct WelcomeTourView: View {
                 """
             )
             .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 460)
-        }.padding(24)
+        }.padding(Theme.Spacing.pt24)
     }
 }
 
@@ -225,7 +226,7 @@ private struct TourPage<Art: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 24) {
             VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.tint).accessibilityHidden(true)
+                Image(systemName: symbol).font(.system(size: Theme.FontSize.pt34)).foregroundStyle(.tint).accessibilityHidden(true)
                 Text(verbatim: tr(title)).font(.largeTitle.bold())
                 Text(verbatim: tr(intro)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 10) {
@@ -244,7 +245,7 @@ private struct TourPage<Art: View>: View {
                 Spacer(minLength: 0)
             }.frame(maxWidth: .infinity, alignment: .leading)
             art().frame(width: 290).accessibilityHidden(true)
-        }.padding(.horizontal, 30).padding(.vertical, 26)
+        }.padding(.horizontal, Theme.Spacing.pt30).padding(.vertical, Theme.Spacing.pt26)
     }
 }
 
@@ -253,9 +254,9 @@ private struct TourPage<Art: View>: View {
 private struct MockFrame<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 8, content: content).padding(12)
-            .background(.background, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.secondary.opacity(0.3)))
+        VStack(alignment: .leading, spacing: 8, content: content).padding(Theme.Spacing.pt12)
+            .background(.background, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Color.secondary.opacity(0.3)))
             .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
     }
 }
@@ -271,7 +272,8 @@ private struct MockAlert: View {
                     placeholderBar(120)
                 }
             }
-            Text("Forever").font(.caption).padding(.horizontal, 8).padding(.vertical, 3).background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+            Text("Forever").font(.caption).padding(.horizontal, Theme.Spacing.pt8).padding(.vertical, Theme.Spacing.pt3).background(
+                .quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.pt5))
             HStack {
                 Image(systemName: "circle").foregroundStyle(.secondary)
                 Text("Any connection").font(.caption)
@@ -283,10 +285,12 @@ private struct MockAlert: View {
             }
             HStack(spacing: 6) {
                 Spacer()
-                Text("Deny").font(.caption.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 4).background(
-                    .quaternary, in: RoundedRectangle(cornerRadius: 6))
-                Text("Allow").font(.caption.weight(.medium)).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 4).background(
-                    Theme.allow, in: RoundedRectangle(cornerRadius: 6))
+                Text("Deny").font(.caption.weight(.medium)).padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt4).background(
+                    .quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
+                Text("Allow").font(.caption.weight(.medium)).foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt14).padding(
+                    .vertical, Theme.Spacing.pt4
+                ).background(
+                    Theme.allow, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
             }
         }
     }
@@ -328,7 +332,7 @@ private struct MockControlCenter: View {
         MockFrame {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white).frame(width: 24, height: 24).background(
-                    Theme.allow.gradient, in: RoundedRectangle(cornerRadius: 6))
+                    Theme.allow.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Operation Mode").font(.caption2).foregroundStyle(.secondary)
                     Text("Silent Allow").font(.caption.weight(.semibold))
@@ -349,7 +353,7 @@ private struct MockControlCenter: View {
                 Capsule().fill(Theme.received).frame(width: 60, height: 5)
             }
             HStack(spacing: 6) {
-                Text("3").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 7).background(Theme.deny, in: Capsule())
+                Text("3").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt7).background(Theme.deny, in: Capsule())
                 Text("Recently Denied").font(.caption.weight(.semibold))
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
@@ -369,7 +373,7 @@ private struct MockMonitor: View {
                     HStack(spacing: 0) {
                         Image(systemName: "xmark").frame(width: 18, height: 14).background(.quaternary)
                         Image(systemName: "checkmark").foregroundStyle(.white).frame(width: 18, height: 14).background(Color.accentColor)
-                    }.font(.system(size: 8, weight: .bold)).clipShape(RoundedRectangle(cornerRadius: 4))
+                    }.font(.system(size: Theme.FontSize.pt8, weight: .bold)).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt4))
                 }
             }
             Divider()
@@ -378,7 +382,7 @@ private struct MockMonitor: View {
                 Label("received", systemImage: "arrow.down").font(.caption2).foregroundStyle(Theme.received)
                 Spacer()
             }
-            Image(systemName: "map").font(.system(size: 54, weight: .ultraLight)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            Image(systemName: "map").font(.system(size: Theme.FontSize.pt54, weight: .ultraLight)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
         }
     }
 }
@@ -394,16 +398,16 @@ struct AboutView: View {
         let short = info?["CFBundleShortVersionString"] as? String
         let build = info?["CFBundleVersion"] as? String
         switch (short, build) {
-        case let (s?, b?): return String(localized: "Version \(s) (\(b))")
-        case let (s?, nil): return String(localized: "Version \(s)")
-        default: return String(localized: "Development build")
+        case let (s?, b?): return tr("Version %@ (%@)", s, b)
+        case let (s?, nil): return tr("Version %@", s)
+        default: return tr("Development build")
         }
     }
     var body: some View {
         HStack(spacing: 28) {
             AppTile(size: 140)
             VStack(alignment: .leading, spacing: 6) {
-                Text("OpenConnection").font(.system(size: 34, weight: .bold))
+                Text("OpenConnection").font(.system(size: Theme.FontSize.pt34, weight: .bold))
                 Text(verbatim: version).foregroundStyle(.secondary)
                 Text("Original network filter and monitor.").foregroundStyle(.secondary)
                 Spacer(minLength: 14)
@@ -411,7 +415,7 @@ struct AboutView: View {
                     .popover(isPresented: $showAcknowledgments, arrowEdge: .bottom) { acknowledgments }
             }
         }
-        .padding(28).frame(width: 520, height: 220, alignment: .leading)
+        .padding(Theme.Spacing.pt28).frame(width: 520, height: 220, alignment: .leading)
     }
     private var acknowledgments: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -419,6 +423,6 @@ struct AboutView: View {
             Text(verbatim: GeoAttribution.text + " (CC BY 4.0)").font(.callout)
             Link(GeoAttribution.url.absoluteString, destination: GeoAttribution.url).font(.callout)
             Link(GeoAttribution.licenseURL.absoluteString, destination: GeoAttribution.licenseURL).font(.callout)
-        }.padding(16).frame(width: 320, alignment: .leading)
+        }.padding(Theme.Spacing.pt16).frame(width: 320, alignment: .leading)
     }
 }

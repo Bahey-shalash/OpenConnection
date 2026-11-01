@@ -37,7 +37,7 @@ public struct MonitorPlaceFacts {
     }
 
     /// The place's name, or how many places.
-    public var title: String { chosen.count == 1 ? chosen[0].title : "\(chosen.count) " + tr("places") }
+    public var title: String { chosen.count == 1 ? chosen[0].title : tr("%lld places", count: chosen.count) }
     public var isLocalNetwork: Bool { chosen.first?.location.kind == .localNetwork }
 }
 
@@ -73,6 +73,11 @@ public struct MonitorRowFacts {
     }
 
     public var shown: ArraySlice<MonitorConnection> { records.prefix(Self.shownConnections) }
+    /// The second line of a connection in the Connection Details: protocol, direction, outcome and the time ("TCP · outgoing · allowed · 14:02").
+    public static func detailLine(_ c: MonitorConnection) -> String {
+        let facts = [c.transport?.uppercased(), c.direction.map { tr($0.rawValue) }, tr(c.outcome.rawValue)].compactMap { $0 }.joined(separator: " · ")
+        return facts + " · " + c.lastSeen.formatted(date: .omitted, time: .shortened)
+    }
     /// The addresses, cut off with "…" when there are many.
     public var addressText: String {
         addresses.prefix(Self.shownAddresses).joined(separator: "\n") + (addresses.count > Self.shownAddresses ? "\n…" : "")

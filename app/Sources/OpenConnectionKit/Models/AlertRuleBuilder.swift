@@ -35,7 +35,7 @@ public enum AlertRuleBuilder {
     /// "port 443 TCP" for TCP and UDP, "ICMP" for protocols without ports, nil for a protocol the rules cannot name.
     static func portPhrase(_ r: AlertRequest) -> String? {
         switch r.transport {
-        case .tcp, .udp: r.remotePort.map { "port \($0) \(r.transport.title)" } ?? r.transport.title
+        case .tcp, .udp: r.remotePort.map { tr("port %@ %@", String($0), r.transport.title) } ?? r.transport.title
         case .icmp: r.transport.title
         case .other: nil
         }
@@ -65,28 +65,30 @@ public enum AlertRuleBuilder {
     /// subnet instead of one hostname or address, never a `*` pattern.
     public static func tokens(for request: AlertRequest) -> [AlertToken] {
         var out: [AlertToken] = []
-        let from = request.direction == .incoming ? "Only from " : "Only "
+        let incoming = request.direction == .incoming
         let phrase = portPhrase(request)
         let hasHost = request.bestName != nil || IPAddressSyntax.isValid(request.remoteAddress)
         func destination(_ label: String, _ scope: AlertScopeKind, advancedWithPort: Bool = false) {
-            out.append(AlertToken(scope: scope, detail: .anyPortAndProtocol, title: from + label, advanced: false))
+            out.append(
+                AlertToken(scope: scope, detail: .anyPortAndProtocol, title: incoming ? tr("Only from %@", label) : tr("Only %@", label), advanced: false))
             if let phrase {
-                out.append(AlertToken(scope: scope, detail: .specificPortAndProtocol, title: "\(from)\(label) and \(phrase)", advanced: advancedWithPort))
+                let title = incoming ? tr("Only from %@ and %@", label, phrase) : tr("Only %@ and %@", label, phrase)
+                out.append(AlertToken(scope: scope, detail: .specificPortAndProtocol, title: title, advanced: advancedWithPort))
             }
         }
         if hasHost { destination(request.displayHost, .host) }
         if let name = request.bestName, let domain = registrableDomain(name), domain != name.lowercased() {
-            destination("domain \(domain)", .domain, advancedWithPort: true)
+            destination(tr("domain %@", domain), .domain, advancedWithPort: true)
         }
-        if request.bestName == nil, let net = subnet(of: request.remoteAddress) { destination("subnet \(net)", .subnet, advancedWithPort: true) }
+        if request.bestName == nil, let net = subnet(of: request.remoteAddress) { destination(tr("subnet %@", net), .subnet, advancedWithPort: true) }
         if request.isLocalNetwork {
             out.append(
                 AlertToken(
-                    scope: .localNetwork, detail: .anyPortAndProtocol, title: request.direction == .incoming ? "Only from local network" : "Only local network",
+                    scope: .localNetwork, detail: .anyPortAndProtocol, title: incoming ? tr("Only from local network") : tr("Only local network"),
                     advanced: false))
         }
-        if let phrase { out.append(AlertToken(scope: .port, detail: .specificPortAndProtocol, title: "Only \(phrase)", advanced: false)) }
-        out.append(AlertToken(scope: .anyServer, detail: .anyPortAndProtocol, title: "Any connection", advanced: false))
+        if let phrase { out.append(AlertToken(scope: .port, detail: .specificPortAndProtocol, title: tr("Only %@", phrase), advanced: false)) }
+        out.append(AlertToken(scope: .anyServer, detail: .anyPortAndProtocol, title: tr("Any connection"), advanced: false))
         return out
     }
     /// The default row, in the vendor's order: destination with port and protocol if the setting asks for specific ones, else
@@ -152,18 +154,23 @@ public enum AlertRuleBuilder {
     /// Domain suffix of a hostname from the Public Suffix List when the app can find it, else the last two labels.
     public static func registrableDomain(_ host: String) -> String? { RegistrableDomain.of(host) }
     public static func summary(for request: AlertRequest) -> String {
-        let verb = request.direction == .incoming ? "wants to accept an incoming connection from" : "wants to connect to"
-        let port = request.remotePort.map { " on port \($0)" } ?? ""
-        return "\(request.processName) \(verb) \(request.displayHost)\(port)"
+        let name = request.processName
+        let host = request.displayHost
+        let port = request.remotePort.map(String.init)
+        if request.direction == .incoming {
+            return port.map { tr("%@ wants to accept an incoming connection from %@ on port %@", name, host, $0) }
+                ?? tr("%@ wants to accept an incoming connection from %@", name, host)
+        }
+        return port.map { tr("%@ wants to connect to %@ on port %@", name, host, $0) } ?? tr("%@ wants to connect to %@", name, host)
     }
     public static func scopeText(_ scope: AlertScopeKind, for request: AlertRequest) -> String {
         switch scope {
-        case .host: "Only \(request.displayHost)"
-        case .domain: "Domain \(request.bestName.flatMap(registrableDomain) ?? request.displayHost)"
-        case .subnet: "Subnet \(subnet(of: request.remoteAddress) ?? request.displayHost)"
-        case .anyServer: "Any server"
-        case .port: "Only port \(request.remotePort.map(String.init) ?? "?")"
-        case .localNetwork: "Only the local network"
+        case .host: tr("Only %@", request.displayHost)
+        case .domain: tr("Domain %@", request.bestName.flatMap(registrableDomain) ?? request.displayHost)
+        case .subnet: tr("Subnet %@", subnet(of: request.remoteAddress) ?? request.displayHost)
+        case .anyServer: tr("Any server")
+        case .port: tr("Only port %@", request.remotePort.map(String.init) ?? "?")
+        case .localNetwork: tr("Only the local network")
         }
     }
 
@@ -176,14 +183,14 @@ public enum AlertRuleBuilder {
         case .once, .forever: return nil
         case .untilQuit:
             guard request.serviceFillsTokens || request.processInstanceID != nil else {
-                throw StoreError.invalid("The process instance is unknown, so Until quit cannot be used.")
+                throw StoreError.invalid(tr("The process instance is unknown, so Until quit cannot be used."))
             }
             return Lifetime(.untilProcessExit, token: request.serviceFillsTokens ? nil : request.processInstanceID)
         case .untilLogout:
-            guard request.serviceFillsTokens || request.loginSessionID != nil else { throw StoreError.invalid("The login session is unknown.") }
+            guard request.serviceFillsTokens || request.loginSessionID != nil else { throw StoreError.invalid(tr("The login session is unknown.")) }
             return Lifetime(.untilLogout, token: request.serviceFillsTokens ? nil : request.loginSessionID)
         case .untilRestart:
-            guard request.serviceFillsTokens || request.bootID != nil else { throw StoreError.invalid("The boot session is unknown.") }
+            guard request.serviceFillsTokens || request.bootID != nil else { throw StoreError.invalid(tr("The boot session is unknown.")) }
             return Lifetime(.untilRestart, token: request.serviceFillsTokens ? nil : request.bootID)
         case .duration(let seconds): return Lifetime(.untilDate, deadline: now.addingTimeInterval(seconds))
         }
@@ -199,7 +206,7 @@ public enum AlertRuleBuilder {
         for request: AlertRequest, action: Action, choice: AlertChoice, activeProfileID: String?, now: Date, priority: Int = 0, pathOnly: Bool = false,
         automatic: Bool = false, ownerUserID: UInt32? = nil
     ) throws -> Rule? {
-        guard action == .allow || action == .deny else { throw StoreError.invalid("Only Allow and Deny can be saved from an alert.") }
+        guard action == .allow || action == .deny else { throw StoreError.invalid(tr("Only Allow and Deny can be saved from an alert.")) }
         if choice.lifetime == .once { return nil }
         var rule = Rule(id: UUID().uuidString, action: action, priority: priority)
         if let code = request.processCodeID, !pathOnly {
@@ -214,14 +221,14 @@ public enum AlertRuleBuilder {
         case .host: rule.destination = request.bestName.map { Destination(.host, $0) } ?? Destination(.ip, request.remoteAddress)
         case .domain:
             guard let domain = request.bestName.flatMap(registrableDomain) else {
-                throw StoreError.invalid("This connection has no verified hostname to build a domain from.")
+                throw StoreError.invalid(tr("This connection has no verified hostname to build a domain from."))
             }
             rule.destination = Destination(.domain, domain)
         case .subnet:
-            guard let net = subnet(of: request.remoteAddress) else { throw StoreError.invalid("This connection has no address to build a subnet from.") }
+            guard let net = subnet(of: request.remoteAddress) else { throw StoreError.invalid(tr("This connection has no address to build a subnet from.")) }
             rule.destination = Destination(.cidr, net)
         case .anyServer: break
-        case .port: guard portPhrase(request) != nil else { throw StoreError.invalid("This connection has no port or protocol to restrict to.") }
+        case .port: guard portPhrase(request) != nil else { throw StoreError.invalid(tr("This connection has no port or protocol to restrict to.")) }
         case .localNetwork: rule.destination = Destination(.localNetwork)
         }
         if choice.portDetail != .anyPortAndProtocol || choice.scope == .port {

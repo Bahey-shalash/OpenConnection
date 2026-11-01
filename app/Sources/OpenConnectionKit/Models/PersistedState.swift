@@ -38,8 +38,8 @@ public enum StoreError: Error, Equatable, CustomStringConvertible, Sendable {
     case locked, notFound, invalid(String)
     public var description: String {
         switch self {
-        case .locked: "Rule editing is turned off in Security settings."
-        case .notFound: "That item no longer exists."
+        case .locked: tr("Rule editing is turned off in Security settings.")
+        case .notFound: tr("That item no longer exists.")
         case .invalid(let m): m
         }
     }

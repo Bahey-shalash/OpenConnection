@@ -5,17 +5,6 @@ import PolicyWire
 // The main window's sections after the redesign (design/DESIGN.md): one window, a sidebar of at most two levels, and the
 // app-wide state (filter, mode, profile, Block All) in the toolbar of every section.
 
-/// Short names for the operation mode, for the toolbar: what happens to a connection that no rule covers.
-extension OperationMode {
-    var shortTitle: String {
-        switch self {
-        case .interactive: tr("Ask")
-        case .silentAllow: tr("Allow")
-        case .silentDeny: tr("Block")
-        }
-    }
-}
-
 // MARK: Rules with a scope bar
 
 /// Rules with the categories as a scope bar instead of sidebar rows (sidebars show at most two levels).
@@ -50,7 +39,7 @@ struct RulesSection: View {
                 .menuStyle(.button).fixedSize().help("Rule groups, recent changes and rules to review")
                 Spacer()
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
+            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt8)
             Divider()
             RulesContentView(item: scope, embedded: true, searchRequest: $searchRequest).id(scope)
         }
@@ -64,7 +53,7 @@ struct RulesSection: View {
                 Text(verbatim: item.title)
                 Text(verbatim: RuleQuery.count(in: repository, item: item).formatted()).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
             }
-            .font(.callout.weight(on ? .semibold : .regular)).padding(.horizontal, 10).padding(.vertical, 4)
+            .font(.callout.weight(on ? .semibold : .regular)).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
             .foregroundStyle(on ? .white : .primary)
             .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.panelBackground), in: Capsule())
         }
@@ -104,7 +93,7 @@ struct BlocklistsPage: View {
                     topBlocked.frame(width: 340)
                 }
             }
-            .padding(20)
+            .padding(Theme.Spacing.pt20)
         }
         .navigationTitle("Blocklists")
         .errorAlert($problem)
@@ -135,7 +124,7 @@ struct BlocklistsPage: View {
             }
             if !activation.state(.dnsProxy).isActive { Banner(text: "The DNS proxy is not running, so names still resolve. Turn it on in Status.") }
         }
-        .padding(16).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 14))
+        .padding(Theme.Spacing.pt16).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
     }
     private func figure(_ value: String, _ label: String, tint: Color = .primary) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -205,7 +194,9 @@ struct BlocklistsPage: View {
             Toggle("Active", isOn: Binding(get: { g.enabled }, set: { on in act { try repository.setGroupEnabled(on, groupID: g.id) } }))
                 .toggleStyle(.switch).labelsHidden().disabled(settingsStore.editingLocked)
         }
-        .padding(.horizontal, 12).padding(.vertical, 9).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt9).background(
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt10)
+        )
         .accessibilityElement(children: .contain)
     }
 
@@ -214,10 +205,10 @@ struct BlocklistsPage: View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.triangle.2.circlepath").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
             if let problem = sub.lastError {
-                Text(verbatim: tr("Could not update:") + " " + problem).font(.caption).foregroundStyle(Theme.deny).lineLimit(1)
+                Text(verbatim: tr("Could not update: %@", problem)).font(.caption).foregroundStyle(Theme.deny).lineLimit(1)
             } else {
                 Text(
-                    verbatim: sub.lastSuccess.map { tr("Updates automatically, last") + " " + $0.formatted(.relative(presentation: .named)) }
+                    verbatim: sub.lastSuccess.map { tr("Updates automatically, last %@", $0.formatted(.relative(presentation: .named))) }
                         ?? tr("Updates automatically")
                 ).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -242,7 +233,7 @@ struct BlocklistsPage: View {
                 }
             }
         }
-        .padding(14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 12))
+        .padding(Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
     }
     private func allow(_ name: String) {
         var r = Rule(id: UUID().uuidString, action: .allow, destination: Destination(.host, name))
@@ -267,7 +258,7 @@ struct DNSPage: View {
                 Text("Dashboard").tag(0)
                 Text("Log").tag(1)
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 8)
+            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, Theme.Spacing.pt8)
             Divider()
             if tab == 0 { DNSDashboardView() } else { DNSLogView() }
         }
@@ -301,7 +292,7 @@ struct ProfilesPage: View {
                 profileRow(nil)
                 ForEach(repository.profiles, id: \.id) { profileRow($0) }
                 if repository.profiles.isEmpty { Text("No profiles yet. Rules without a profile apply everywhere.").foregroundStyle(.secondary) }
-            }.padding(20)
+            }.padding(Theme.Spacing.pt20)
         }
         .navigationTitle("Profiles")
     }
@@ -328,7 +319,8 @@ struct ProfilesPage: View {
                     .disabled(!settingsStore.settings.security.allowProfileSwitching)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt9).background(
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt10))
     }
 }
 
@@ -343,7 +335,7 @@ struct StatusPage: View {
                 Text("Policy Service").tag(StatusTab.service)
                 Text("Simulation").tag(StatusTab.simulation)
                 Text("Alert Queue").tag(StatusTab.alerts)
-            }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 8)
+            }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, Theme.Spacing.pt8)
             Divider()
             switch tab {
             case .components: ActivationView()

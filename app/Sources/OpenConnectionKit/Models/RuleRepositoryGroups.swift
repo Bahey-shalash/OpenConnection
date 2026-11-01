@@ -9,9 +9,9 @@ extension RuleRepository {
     ) throws -> RuleGroup {
         try guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the group.") }
+        guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the group.")) }
         guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-            throw StoreError.invalid("A group named \(trimmed) already exists.")
+            throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
         }
         let group = RuleGroup(id: UUID().uuidString, enabled: true, isBlocklist: isBlocklist)
         var candidate = policy
@@ -33,10 +33,10 @@ extension RuleRepository {
     public func renameGroup(_ id: String, name: String, details: String) throws {
         try guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the group.") }
+        guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the group.")) }
         guard var meta = groupMetadata[id] else { throw StoreError.notFound }
         if groupMetadata.contains(where: { $0.key != id && $0.value.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            throw StoreError.invalid("A group named \(trimmed) already exists.")
+            throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
         }
         meta.name = trimmed
         meta.details = details
@@ -77,7 +77,7 @@ extension RuleRepository {
         try guardEditing()
         let parsed = try BlocklistParser.parse(data)
         if let existing, link?.isPartial(blocklist: existing) == true {
-            throw StoreError.invalid("The service sent only part of this blocklist, so it cannot be refreshed from here.")
+            throw StoreError.invalid(tr("The service sent only part of this blocklist, so it cannot be refreshed from here."))
         }
         let group: RuleGroup
         if let existing, let g = groups.first(where: { $0.id == existing && $0.isBlocklist }) {

@@ -103,27 +103,17 @@ struct GeoMapView: View {
     @State private var searchingPlace = false
     static let world = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 25, longitude: 10), span: MKCoordinateSpan(latitudeDelta: 130, longitudeDelta: 300))
-    private static let pinBlue = Color(red: 0.20, green: 0.30, blue: 0.44)
 
     // MARK: what is drawn
 
-    private var highlightedMarkers: [GeoMarker] { highlighted.isEmpty ? [] : geo.placed.filter { highlighted.contains($0.location) } }
-    private var selectedMarkers: [GeoMarker] { geo.placed.filter { geo.selection.contains($0.id) } }
-    /// The places that matter right now: the selected row's, else the pins that were clicked, else every place.
-    private var focus: [GeoMarker] {
-        if !highlightedMarkers.isEmpty { return highlightedMarkers }
-        if !selectedMarkers.isEmpty { return selectedMarkers }
-        return geo.placed
-    }
-    private var hasFocus: Bool { !highlightedMarkers.isEmpty || !selectedMarkers.isEmpty }
-    /// The places whose arcs are drawn thick and bright: the focus, or with no selection the busiest places with a connection open now.
-    private var strongTargets: [GeoMarker] { hasFocus ? Array(focus.prefix(40)) : Array(geo.placed.filter { $0.active > 0 }.prefix(3)) }
-    /// Pills are drawn for the focus and, with no selection, for the eight busiest places.
-    private var labelled: Set<String> { Set((hasFocus ? focus.prefix(12) : geo.placed.prefix(8)).map(\.id)) }
-    /// Changes with the selection: the camera goes to it.
-    private var focusKey: String { hasFocus ? focus.map(\.id).sorted().joined(separator: ",") + (closeUp ? "|close" : "") : "" }
-    /// Changes as places come and go with the traffic: the camera follows them until it is moved by hand.
-    private var placesKey: String { hasFocus ? "" : geo.placed.map(\.id).sorted().joined(separator: ",") }
+    /// Which places matter right now, and which get arcs and pills (see `GeoMapFocus`).
+    private var mapFocus: GeoMapFocus { GeoMapFocus(placed: geo.placed, highlighted: highlighted, selection: geo.selection, closeUp: closeUp) }
+    private var highlightedMarkers: [GeoMarker] { mapFocus.highlightedMarkers }
+    private var focus: [GeoMarker] { mapFocus.focus }
+    private var hasFocus: Bool { mapFocus.hasFocus }
+    private var labelled: Set<String> { mapFocus.labelled }
+    private var focusKey: String { mapFocus.focusKey }
+    private var placesKey: String { mapFocus.placesKey }
     private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
     /// Places that cannot be drawn (local network, unknown), docked at the left edge of the map.
     private var docked: [GeoMarker] { geo.unplaced }
@@ -144,9 +134,8 @@ struct GeoMapView: View {
     }
     /// A thin pale arc to every place (up to 150), and on top of them the thick ones.
     private var arcs: [Arc] {
-        let strongIDs = Set(strongTargets.map(\.id))
-        let thin = geo.placed.prefix(150).filter { !strongIDs.contains($0.id) }.compactMap { arc(to: $0, strong: false) }
-        return thin + strongTargets.compactMap { arc(to: $0, strong: true) }
+        let focus = mapFocus
+        return focus.thinTargets.compactMap { arc(to: $0, strong: false) } + focus.strongTargets.compactMap { arc(to: $0, strong: true) }
     }
     private static let tropics: [Double] = [66.56, 23.44, 0, -23.44, -66.56]
 
@@ -156,10 +145,12 @@ struct GeoMapView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if look == .plot { plot } else { map }
-                lookMenu.padding(10)
+                lookMenu.padding(Theme.Spacing.pt10)
             }
-            .overlay(alignment: .bottomTrailing) { if look != .plot { zoomButtons.padding(.trailing, 12 + trailingInset).padding(.bottom, 34) } }
-            .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, 10) } }
+            .overlay(alignment: .bottomTrailing) {
+                if look != .plot { zoomButtons.padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34) }
+            }
+            .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, Theme.Spacing.pt10) } }
             .onGeometryChange(for: CGSize.self) {
                 $0.size
             } action: {
@@ -220,7 +211,7 @@ struct GeoMapView: View {
                 DockItem(
                     id: m.id, title: m.title, symbol: nil, count: m.connections, chosen: geo.selection.contains(m.id), denied: m.onlyDenied,
                     active: m.active > 0,
-                    help: "\(m.title): \(m.connections) connection(s), \(ByteFormat.string(m.bytes, bits: bits))"
+                    help: GeoPlaceText.help(m, bytes: ByteFormat.string(m.bytes, bits: bits))
                 ) { geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command)) })
         }
         return items
@@ -232,17 +223,21 @@ struct GeoMapView: View {
                 Text(verbatim: item.title).font(.callout.weight(.semibold)).lineLimit(1)
                 Text("\(item.count)").font(.caption.monospacedDigit()).opacity(0.75)
             }
-            .foregroundStyle(.white).padding(.horizontal, rounded ? 12 : 0).padding(.leading, rounded ? 0 : 8).padding(.trailing, rounded ? 0 : 12).padding(
+            .foregroundStyle(.white).padding(.horizontal, rounded ? Theme.Spacing.pt12 : 0).padding(.leading, rounded ? 0 : Theme.Spacing.pt8).padding(
+                .trailing, rounded ? 0 : Theme.Spacing.pt12
+            ).padding(
                 .vertical, 4
             )
             .background(
-                item.chosen ? Color.accentColor : (item.denied ? Theme.deny.opacity(0.8) : Self.pinBlue),
+                item.chosen ? Color.accentColor : (item.denied ? Theme.deny.opacity(0.8) : Theme.Map.pill),
                 in: UnevenRoundedRectangle(
-                    topLeadingRadius: rounded ? 12 : 0, bottomLeadingRadius: rounded ? 12 : 0, bottomTrailingRadius: 12, topTrailingRadius: 12)
+                    topLeadingRadius: rounded ? Theme.Radius.pt12 : 0, bottomLeadingRadius: rounded ? Theme.Radius.pt12 : 0,
+                    bottomTrailingRadius: Theme.Radius.pt12, topTrailingRadius: Theme.Radius.pt12)
             )
             .overlay(
                 UnevenRoundedRectangle(
-                    topLeadingRadius: rounded ? 12 : 0, bottomLeadingRadius: rounded ? 12 : 0, bottomTrailingRadius: 12, topTrailingRadius: 12
+                    topLeadingRadius: rounded ? Theme.Radius.pt12 : 0, bottomLeadingRadius: rounded ? Theme.Radius.pt12 : 0,
+                    bottomTrailingRadius: Theme.Radius.pt12, topTrailingRadius: Theme.Radius.pt12
                 ).strokeBorder(Color.white.opacity(rounded ? 0.25 : 0))
             )
             .shadow(color: .black.opacity(0.35), radius: 2, y: 1).fixedSize()
@@ -285,7 +280,7 @@ struct GeoMapView: View {
             // Required by the licence of the location data.
             Link(geo.attribution, destination: geo.attributionURL).font(.caption).lineLimit(1).fixedSize().layoutPriority(2)
             Link("CC BY 4.0", destination: GeoAttribution.licenseURL).font(.caption).lineLimit(1).fixedSize().layoutPriority(2)
-        }.padding(.leading, 12).padding(.trailing, 12 + trailingInset).padding(.vertical, 5).background(.bar)
+        }.padding(.leading, Theme.Spacing.pt12).padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.vertical, Theme.Spacing.pt5).background(.bar)
     }
 
     // MARK: controls
@@ -299,7 +294,9 @@ struct GeoMapView: View {
             Image(systemName: look.symbol).frame(width: 30, height: 28)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.12)))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.pt8).strokeBorder(Color.white.opacity(0.12))
+        )
         .help("Map style. Plot draws the places on a plain grid without map tiles, for use offline.").accessibilityLabel("Map style")
     }
 
@@ -326,8 +323,8 @@ struct GeoMapView: View {
                     Image(systemName: "minus").font(.title3).frame(width: 34, height: 34).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Zoom out").accessibilityLabel("Zoom out")
-            }.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 17)).overlay(
-                RoundedRectangle(cornerRadius: 17).strokeBorder(Color.white.opacity(0.12)))
+            }.background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt17)).overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.pt17).strokeBorder(Color.white.opacity(0.12)))
         }
     }
 
@@ -429,7 +426,7 @@ struct GeoMapView: View {
     // MARK: map
 
     private var map: some View {
-        mapContent.overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, 34) } }
+        mapContent.overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, Theme.Spacing.pt34) } }
     }
     private var mapContent: some View {
         Map(position: $position, interactionModes: [.pan, .zoom]) {
@@ -452,7 +449,7 @@ struct GeoMapView: View {
                             MapPolyline(coordinates: points).stroke(Theme.allow, lineWidth: 3)
                         }
                     } else {
-                        MapPolyline(coordinates: points).stroke(Color(red: 0.78, green: 0.88, blue: 1).opacity(0.5), lineWidth: 1.4)
+                        MapPolyline(coordinates: points).stroke(Theme.Map.arc.opacity(0.5), lineWidth: 1.4)
                     }
                 }
             }
@@ -463,7 +460,7 @@ struct GeoMapView: View {
                 if !anyChosen || item.chosen {
                     MapPolyline(coordinates: [me.coordinate, dockCoordinate(i)])
                         .stroke(
-                            item.chosen ? Color.accentColor.opacity(0.9) : Color(red: 0.78, green: 0.88, blue: 1).opacity(0.55),
+                            item.chosen ? Color.accentColor.opacity(0.9) : Theme.Map.arc.opacity(0.55),
                             lineWidth: item.chosen ? 2 : 1.6)
                 }
                 Annotation(item.title, coordinate: dockCoordinate(i), anchor: dockBelow ? .top : .bottom) { dockPill(item, rounded: true) }.annotationTitles(
@@ -501,22 +498,25 @@ struct GeoMapView: View {
 
     private var emptyNote: some View {
         Text(geo.databaseAvailable ? "No located connections in this range." : "No locations to show.")
-            .font(.callout).foregroundStyle(.secondary).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+            .font(.callout).foregroundStyle(.secondary).padding(Theme.Spacing.pt8).background(
+                .regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
     }
 
     /// My Location: a round dark-blue pin with a laptop and a light ring, without a caption, as in the reference. Where it
     /// was found (set by hand, or the time zone) is in the tooltip; setting it by hand is in the map menu.
     private var myPin: some View {
-        Image(systemName: "laptopcomputer").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: 36, height: 36).background(Color(red: 0.16, green: 0.25, blue: 0.40), in: Circle())
+        Image(systemName: "laptopcomputer").font(.system(size: Theme.FontSize.pt15, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: 36, height: 36).background(Theme.Map.me, in: Circle())
             .overlay(Circle().strokeBorder(Color.white.opacity(0.75), lineWidth: 2.5)).shadow(color: .black.opacity(0.4), radius: 3)
             .help(me.title + (me.city.isEmpty ? "" : ": " + me.city) + "\n" + sourceHelp)
             .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title))
     }
 
-    private func pill(_ text: String, tint: Color = Self.pinBlue) -> some View {
-        Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize().padding(.horizontal, 9).padding(.vertical, 3)
-            .background(tint, in: Capsule()).overlay(Capsule().strokeBorder(Color.white.opacity(0.25))).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+    private func pill(_ text: String, tint: Color = Theme.Map.pill) -> some View {
+        Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize().padding(.horizontal, Theme.Spacing.pt9).padding(
+            .vertical, Theme.Spacing.pt3
+        )
+        .background(tint, in: Capsule()).overlay(Capsule().strokeBorder(Color.white.opacity(0.25))).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
     }
 
     /// A light disc with a blue ring, a little larger with more traffic. The ring turns orange or red when connections were denied.
@@ -524,22 +524,22 @@ struct GeoMapView: View {
         let r = GeoMapModel.radius(bytes: m.bytes, maximum: geo.maximumBytes, smallest: 7, largest: 14)
         let chosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
         let faded = hasFocus && !chosen
-        let ring: Color = m.onlyDenied ? Theme.deny : m.denied > 0 ? Theme.ask : Color(red: 0.42, green: 0.53, blue: 0.66)
-        let caption = m.location.city ?? m.title
+        let ring: Color = m.onlyDenied ? Theme.deny : m.denied > 0 ? Theme.ask : Theme.Map.ring
+        let caption = GeoPlaceText.pillCaption(m)
         return Button {
             geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))
         } label: {
             ZStack {
                 Circle().fill(ring.opacity(0.35)).frame(width: r * 2 + 6, height: r * 2 + 6)
-                Circle().fill(Color(white: 0.86)).frame(width: r * 2, height: r * 2)
+                Circle().fill(Theme.Map.disc).frame(width: r * 2, height: r * 2)
                 Circle().strokeBorder(chosen ? Color.white : ring, lineWidth: chosen ? 3.5 : 3).frame(width: r * 2 + 1, height: r * 2 + 1)
             }
             .shadow(color: .black.opacity(0.35), radius: 3)
             .overlay(alignment: .top) { if chosen || labelled.contains(m.id) { pill(caption).offset(y: -r - 18) } }
             .opacity(faded ? 0.5 : 1)
         }.buttonStyle(.plain)
-            .help("\(m.title): \(m.connections) connection(s), \(ByteFormat.string(m.bytes, bits: bits))")
-            .accessibilityLabel(Text("\(m.title), \(m.connections) connection(s), \(ByteFormat.string(m.bytes, bits: bits))"))
+            .help(Text(verbatim: GeoPlaceText.help(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
+            .accessibilityLabel(Text(verbatim: GeoPlaceText.accessibilityLabel(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
             .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
@@ -595,19 +595,20 @@ struct GeoPlacesList: View {
                         Image(systemName: icon(m)).foregroundStyle(m.onlyDenied ? Theme.deny : .secondary).frame(width: 20)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(m.title).lineLimit(1).truncationMode(.tail)
-                            Text("\(m.connections) connection(s)" + (m.denied > 0 ? ", \(m.denied) denied" : "")).font(.caption2).foregroundStyle(
+                            Text(verbatim: GeoPlaceText.rowDetail(m)).font(.caption2).foregroundStyle(
                                 m.denied > 0 ? Theme.deny : .secondary
                             ).lineLimit(1)
                         }
                         Spacer(minLength: 4)
                         Text(ByteFormat.string(m.bytes, bits: bits)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 4).contentShape(Rectangle())
-                    .background(selected ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .padding(.horizontal, Theme.Spacing.pt6).padding(.vertical, Theme.Spacing.pt4).contentShape(Rectangle())
+                    .background(selected ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }
             if !showAll, markers.count > limit {
-                Button("\(markers.count - limit) more…") { showAll = true }.buttonStyle(.plain).font(.callout).padding(.leading, 34).padding(.vertical, 4)
+                Button("\(markers.count - limit) more…") { showAll = true }.buttonStyle(.plain).font(.callout).padding(.leading, Theme.Spacing.pt34).padding(
+                    .vertical, Theme.Spacing.pt4)
             }
         }
     }
@@ -650,7 +651,7 @@ private struct PlaceSearchSheet: View {
                 Button("Search") { Task { await search() } }.keyboardShortcut(.defaultAction).disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(16).frame(width: 420, height: 340)
+        .padding(Theme.Spacing.pt16).frame(width: 420, height: 340)
     }
     private func search() async {
         let request = MKLocalSearch.Request()

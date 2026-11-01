@@ -521,7 +521,10 @@ the service.
 
 Item 8 stays with the UI rebuild, as decision 4 says.
 
-**Progress on branch `wave-6-the-app`:**
+**Done 1 November 2026 on branch `wave-6-the-app`.** Against the exit: no view takes `AppModel`, which is deleted. The rules
+of the Monitor, Rules, Destinations, alert, settings, menu bar and blocklist views have tests; the view rules still without
+one are listed under part C. The owner has decided that, once the features are done, the UI is rethought and rebuilt from
+the ground up (1 November 2026), so those remaining rules and today's layout flaws wait for that rebuild. Item by item:
 
 - **Part A: composition root and models** (items 1 and 2). `AppGraph`, built once by the app delegate, builds every model
   from `AppPorts` and wires them; `AppGraph.live` builds the real adapters. `AppLifecycle` runs the ticker, the service
@@ -561,6 +564,29 @@ Item 8 stays with the UI rebuild, as decision 4 says.
   Found, older than this work: `openconnection://` links do not open from outside the app, because no `CFBundleURLTypes`
   declares the scheme although `DeepLink` parses it. The sidebar's labels are clipped ("tivity") on the Activity page with
   the window fully on screen, and show in full on other pages.
+- **Part C: tables, tokens and text** (items 5 to 7, and the exit's remaining rules). `SettingsPane.tabs` is the one list
+  of panes and their heights, `SettingsView.swift` (1492 lines to 31) is split by pane, `OperationMode` and `Action` are
+  `CaseIterable` with one presentation, `Theme.Kind` holds the kind colours, and `AlertShortcut.all` is the table of the
+  nine alert keys. `ThemeTokens.swift` holds the spacing, radius and font values in use, and `ThemeTokensTests` fails on a
+  literal outside it. No value was merged: the doc comments list where the same purpose uses different values (card padding
+  has seven), as input for the rebuild. The contrast test checks 23 colour pairs in light and dark and records the 15 that
+  miss WCAG AA today with their ratios, so a change either way fails it. All user text goes through the catalogue (1110
+  entries to 1854, all with German) with 36 plural entries, so "1 connection(s)" reads "1 connection". Persisted and wire
+  text stays untranslated. About 75 tests added, for the alert, menu bar, blocklist, dashboard, map and subscription rules.
+  One existing assertion changed, for the plural wording. View rules still without a test: `GeoMapView`'s fit, dock and
+  zoom, `AlertCardView`'s identity panel and "N more" badge, `AddSubscriptionSheet`'s button enabling, `DNSPane`'s profile
+  rows and exception sheet, the installed-apps scan, `MenuBarContent`'s widget and footer, and the tints of `TrafficCapsule`
+  and `AllowDenyChip`.
+
+  **VM check, 1 November 2026** (build `29892539`): compared by pixel with the part B build, all ten settings panes, Alerts,
+  Blocklists and Profiles are identical, and only live data differs on the rest. "o" set Once and ⌘Return allowed through
+  the shortcut table, the Deny button refused and closed the alert, and the app opened in German. Not exercised: the sheets
+  and plain-key shortcuts while typing in the Notes field (the table test covers those).
+
+  Found while testing: the VM test tool leaves Return held down after ⌘Return, and the repeating key answered each new alert
+  as soon as the one-second guard ended, storing an allow rule. With the key released, alerts wait. The guard worked, but
+  a Return held by a person would do the same, so an alert should ignore key repeats. Not fixed: SwiftUI's keyboard
+  shortcuts do not expose repeats, so it needs its own change.
 
 ## Wave 7: tests and tooling to the standard
 

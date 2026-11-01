@@ -25,10 +25,10 @@ private struct ProtectionStatusControls: View {
                 controls.filterEnabled
                     ? "Every connection is checked. Switch off to let everything through." : "Nothing is filtered. Switch on to check every connection.")
             Picker("Connections no rule covers", selection: $controls.operationMode) {
-                ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
+                ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help(Text(verbatim: tr("Connections no rule covers:") + " " + controls.operationMode.detail))
+            .help(Text(verbatim: tr("Connections no rule covers: %@", controls.operationMode.detail)))
             Menu {
                 Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
                     Text("No Profile").tag(String?.none)
@@ -65,7 +65,7 @@ public struct ProtectionCommands: Commands {
         CommandMenu("Protection") {
             Toggle("Network Filter", isOn: $controls.filterEnabled).keyboardShortcut("f", modifiers: [.command, .shift])
             Picker("Connections No Rule Covers", selection: $controls.operationMode) {
-                ForEach([OperationMode.interactive, .silentAllow, .silentDeny], id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
+                ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
             }
             Divider()
             Toggle("Block All Traffic", isOn: $controls.blockAllTraffic).keyboardShortcut("b", modifiers: [.command, .shift])
@@ -85,7 +85,7 @@ struct BlockAllBanner: View {
                 Spacer()
                 Button("Turn Off") { controls.blockAllTraffic = false }.controlSize(.small)
             }
-            .padding(.horizontal, 14).padding(.vertical, 7).background(Theme.deny.opacity(0.14))
+            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7).background(Theme.deny.opacity(0.14))
         }
     }
 }

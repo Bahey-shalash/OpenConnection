@@ -36,8 +36,8 @@ public enum ActivationState: Equatable, Sendable {
         case .requested: tr("Request sent")
         case .awaitingUserApproval: tr("Waiting for approval in System Settings")
         case .active: tr("Active")
-        case .failed(let m): "Failed: \(m)"
-        case .unavailable(let m): "Unavailable: \(m)"
+        case .failed(let m): tr("Failed: %@", m)
+        case .unavailable(let m): tr("Unavailable: %@", m)
         }
     }
     public var isActive: Bool { self == .active }
@@ -66,7 +66,7 @@ extension SystemExtensionActivating {
     public private(set) var profileChanges: [String?] = []
     public func activeProfileDidChange(_ id: String?) { profileChanges.append(id) }
     private let reason: String
-    public init(reason: String = "this build is unsigned. Activation needs a signed build with the NetworkExtension entitlement.") { self.reason = reason }
+    public init(reason: String = tr("this build is unsigned. Activation needs a signed build with the NetworkExtension entitlement.")) { self.reason = reason }
     public func state(of component: ActivationComponent) -> ActivationState { .unavailable(reason) }
     public func activate(_ component: ActivationComponent) async -> ActivationState {
         requests.append((component, true))
@@ -79,7 +79,7 @@ extension SystemExtensionActivating {
     public private(set) var uninstallRequests = 0
     public func uninstallAll() async -> String {
         uninstallRequests += 1
-        return "Unavailable: \(reason)"
+        return tr("Unavailable: %@", reason)
     }
 }
 
@@ -238,7 +238,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
             evidenceUnresolved: prompt.policyEvidence.map { $0.selectionStatus == .unresolved || $0.selectionStatus == .ambiguousAttribution } ?? false,
             limitations: prompt.policyEvidence?.limitations ?? [], askRuleID: prompt.ruleID, serviceFillsTokens: true,
             signatureIssue: f.process.signatureTrusted == false
-                ? SignatureIssue(kind: .suspicious, detail: "The operating system reports this program's code signature as not trusted.") : nil,
+                ? SignatureIssue(kind: .suspicious, detail: tr("The operating system reports this program's code signature as not trusted.")) : nil,
             processEnded: prompt.processEnded, identityChange: prompt.identityChange)
         ancestry = prompt.ancestry
     }
@@ -287,7 +287,7 @@ extension PromptSource {
     }
     public func resolvesIdentityChange(_ request: AlertRequest) async -> Bool { false }
     public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
-        throw StoreError.invalid("The service does not offer this.")
+        throw StoreError.invalid(tr("The service does not offer this."))
     }
     public func cancelsViaService(_ request: AlertRequest) async -> Bool { false }
     public func cancel(_ request: AlertRequest, includeOthers: Bool) async throws -> [UUID] { [request.id] }
@@ -333,7 +333,7 @@ public actor SimulatedPromptSource: PromptSource {
     public func enqueue(_ request: AlertRequest) { queue.append(request) }
     public func fetchRequests() async throws -> [AlertRequest] { queue }
     public func respond(to request: AlertRequest, action: Action) async throws {
-        guard queue.contains(where: { $0.id == request.id }) else { throw AgentClientError.remote("Prompt is no longer pending") }
+        guard queue.contains(where: { $0.id == request.id }) else { throw AgentClientError.remote(tr("Prompt is no longer pending")) }
         queue.removeAll { $0.id == request.id }
         answered.append((request.id, action))
     }
@@ -361,14 +361,14 @@ public protocol DNSLookupTesting: Sendable { func test(domain: String, settings:
 public struct UnavailableDNSLookupTester: DNSLookupTesting {
     public init() {}
     public func test(domain: String, settings: DNSSettings) async -> DNSTestResult {
-        DNSTestResult(domain: domain, ipv4: false, ipv6: false, encrypted: false, message: "No resolver is connected to this app, so no lookup was made.")
+        DNSTestResult(domain: domain, ipv4: false, ipv6: false, encrypted: false, message: tr("No resolver is connected to this app, so no lookup was made."))
     }
 }
 public protocol SubscriptionFetching: Sendable { func fetch(url: URL) async throws -> Data }
 public struct UnavailableSubscriptionFetcher: SubscriptionFetching {
     public init() {}
     public func fetch(url: URL) async throws -> Data {
-        throw StoreError.invalid("Downloading lists needs the networking helper, which is not connected. Import a downloaded file instead.")
+        throw StoreError.invalid(tr("Downloading lists needs the networking helper, which is not connected. Import a downloaded file instead."))
     }
 }
 
@@ -407,7 +407,7 @@ public protocol ConfigurationBackend: Sendable {
     func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?)
 }
 extension ConfigurationBackend {
-    private func unsupported<T>() throws -> T { throw StoreError.invalid("The service does not offer this.") }
+    private func unsupported<T>() throws -> T { throw StoreError.invalid(tr("The service does not offer this.")) }
     public func activeProfile() async throws -> ActiveProfileState { try unsupported() }
     public func setActiveProfile(_ id: String?) async throws -> ActiveProfileState { try unsupported() }
     public func networkStatus() async throws -> NetworkStatus { try unsupported() }
@@ -453,7 +453,7 @@ public protocol TrafficSource: Sendable {
 }
 extension TrafficSource {
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
-        throw StoreError.invalid("The service does not offer a destination list.")
+        throw StoreError.invalid(tr("The service does not offer a destination list."))
     }
 }
 extension AgentClient: TrafficSource {

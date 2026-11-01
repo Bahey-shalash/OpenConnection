@@ -28,7 +28,7 @@ struct DestinationsView: View {
             if let problem = log.lastError { Banner(text: problem) }
             if all.isEmpty { emptyState } else { table(rows) }
         }
-        .padding([.horizontal, .top], 12)
+        .padding([.horizontal, .top], Theme.Spacing.pt12)
         .navigationTitle(tr("Destinations"))
         // The count line once, in the title bar, instead of a second title card under it.
         .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
@@ -68,7 +68,7 @@ struct DestinationsView: View {
                 Image(systemName: "xmark")
             }.buttonStyle(.borderless).accessibilityLabel(Text("Dismiss"))
         }
-        .padding(8).background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        .padding(Theme.Spacing.pt8).background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
     }
 
     // MARK: filters
@@ -153,7 +153,8 @@ struct DestinationsView: View {
         switch outcome {
         case .allowed: VerdictGlyph(action: .allow, size: 14)
         case .denied: VerdictGlyph(action: .deny, size: 14)
-        case .unknown: Image(systemName: "questionmark.circle").font(.system(size: 14)).foregroundStyle(.secondary).accessibilityLabel(Text("Unknown"))
+        case .unknown:
+            Image(systemName: "questionmark.circle").font(.system(size: Theme.FontSize.pt14)).foregroundStyle(.secondary).accessibilityLabel(Text("Unknown"))
         }
     }
     @ViewBuilder private func statusLabel(_ status: DestinationStatus?) -> some View {
@@ -289,7 +290,7 @@ struct DestinationsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(verbatim: String(format: tr("%d destinations selected"), chosen.count)).font(.title3.weight(.semibold))
                     actionButtons(chosen)
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if let r = chosen.first {
             ScrollView {
@@ -310,7 +311,7 @@ struct DestinationsView: View {
                     actionButtons([r])
                     Divider()
                     RuleFactsGrid(facts: screen.facts(r))
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

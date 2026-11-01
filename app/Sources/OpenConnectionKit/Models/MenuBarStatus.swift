@@ -1,0 +1,43 @@
+import Foundation
+import PolicyCore
+
+/// What the menu bar item shows: which symbol, whether a denial just happened, and what a screen reader says.
+/// The symbol says the most urgent thing: the filter is off, an alert waits, a silent mode is on, or all is well.
+public struct MenuBarStatus: Equatable, Sendable {
+    /// A denial flashes the symbol red for this many seconds.
+    static let flashSeconds: TimeInterval = 10
+    /// The symbols that mean nothing needs attention.
+    private static let calmSymbols: Set<String> = ["shield", "shield.lefthalf.filled", "shield.checkered"]
+
+    public let symbol: String
+    /// A connection was denied in the last few seconds and the setting "Flash when a connection is blocked" is on.
+    public let flashing: Bool
+    public let accessibilityDescription: String
+
+    public init(
+        filterEnabled: Bool, inactivityWarning: Bool, hasPendingAlert: Bool, operationMode: OperationMode, silentModeSymbol: Bool, flashOnBlocked: Bool,
+        lastDeniedAt: Date?, now: Date
+    ) {
+        if !filterEnabled {
+            symbol = inactivityWarning ? "exclamationmark.shield" : "shield.slash"
+        } else if hasPendingAlert {
+            symbol = "bell.badge"
+        } else if operationMode != .interactive && silentModeSymbol {
+            symbol = operationMode == .silentAllow ? "shield.lefthalf.filled" : "shield.checkered"
+        } else {
+            symbol = "shield"
+        }
+        flashing = flashOnBlocked && (lastDeniedAt.map { now.timeIntervalSince($0) < Self.flashSeconds } ?? false)
+        if !filterEnabled {
+            accessibilityDescription = tr("OpenConnection, network filter off")
+        } else if hasPendingAlert {
+            accessibilityDescription = tr("OpenConnection, connection alert pending")
+        } else {
+            accessibilityDescription = tr("OpenConnection, %@", operationMode.title)
+        }
+    }
+
+    /// With the traffic meters beside it, the symbol only shows when something needs attention: the filter is off, an alert waits or a
+    /// connection was just denied. Without them it always shows.
+    public func showsSymbol(besideRates: Bool) -> Bool { !besideRates || !Self.calmSymbols.contains(symbol) || flashing }
+}

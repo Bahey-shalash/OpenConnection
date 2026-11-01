@@ -98,13 +98,13 @@ public enum BackupError: Error, Equatable, CustomStringConvertible, Sendable {
     case unreadable(String), notAuthorized, changedSinceReview, tooLarge, refused(String), notJSON(String)
     public var description: String {
         switch self {
-        case .unreadable(let m): tr("This file cannot be read. Choose another one.") + " (\(m))"
+        case .unreadable(let m): tr("This file cannot be read. Choose another one. (%@)", m)
         case .notAuthorized: tr("Administrator permission was not given. Nothing was changed.")
         case .changedSinceReview: tr("The rules changed since you chose the file. Choose it again to review the result.")
         case .tooLarge: tr("That file is larger than a backup can be.")
         case .refused(let m): m
         case .notJSON(let kind):
-            tr("This file is in a format OpenConnection does not read:") + " \(kind). " + tr("Only .lsbackup files in the JSON format are supported.")
+            tr("This file is in a format OpenConnection does not read: %@. Only .lsbackup files in the JSON format are supported.", kind)
         }
     }
 }
@@ -234,7 +234,7 @@ public struct BackupOutcome: Equatable, Sendable {
         let result = try LSBackup.export(store.configuration, options: options)
         lastExport = result.report
         lastExportMessage =
-            "\(result.report.carriedRuleCount) / \(result.report.sourceRuleCount) " + tr("rules are in the file.")
+            tr("%lld / %lld rules are in the file.", result.report.carriedRuleCount, result.report.sourceRuleCount)
             + (result.report.hasLoss ? " " + tr("Some information cannot be stored in this format.") : "")
         return result
     }
@@ -275,10 +275,10 @@ public struct BackupOutcome: Equatable, Sendable {
         switch LSBackup.sniff(data) {
         case .json: break
         case .replicatedLog:
-            error = BackupError.notJSON("replicated log (.xpl)").description
+            error = BackupError.notJSON(tr("replicated log (.xpl)")).description
             return
         case .legacy:
-            error = BackupError.notJSON("legacy").description
+            error = BackupError.notJSON(tr("legacy")).description
             return
         case .unknown:
             error = BackupError.unreadable(tr("unknown format")).description
@@ -339,7 +339,7 @@ public struct BackupOutcome: Equatable, Sendable {
             let state = try store.exportBackup()
             copyPath = try vault.saveCopy(lsbackup: current.data, appState: state, now: clock.now()).path
         } catch {
-            self.error = tr("A copy of the current configuration could not be made, so nothing was restored.") + " (\(error))"
+            self.error = tr("A copy of the current configuration could not be made, so nothing was restored. (%@)", String(describing: error))
             return
         }
         do {

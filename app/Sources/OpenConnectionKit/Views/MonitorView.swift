@@ -52,7 +52,7 @@ public struct MonitorWindowView: View {
             "Remove identifying details?", isPresented: Binding(get: { monitor.pendingHide != nil }, set: { if !$0 { monitor.pendingHide = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Hide \(monitor.pendingHide?.flowIDs.count ?? 0) connection(s)", role: .destructive) {
+            Button("Hide \(monitor.pendingHide?.flowIDs.count ?? 0) connections", role: .destructive) {
                 if let r = monitor.pendingHide { Task { await monitor.hide(r) } }
             }
             Button("Cancel", role: .cancel) { monitor.pendingHide = nil }
@@ -140,7 +140,9 @@ public struct MonitorWindowView: View {
             FilterBar()
             if monitor.geo.hasSelection { placeFilterChip }
             if monitor.onlyPrivateRelay { relayFilterChip }
-            if let problem = monitor.feed.statisticsProblem { Banner(text: problem, tint: .red).padding(.horizontal, 12).padding(.bottom, 6) }
+            if let problem = monitor.feed.statisticsProblem {
+                Banner(text: problem, tint: .red).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6)
+            }
             if !monitor.feed.hasData {
                 ContentUnavailableView {
                     Label("No service history", systemImage: "clock")
@@ -155,7 +157,8 @@ public struct MonitorWindowView: View {
             // Only when something needs saying: the normal "Statistics from the policy service…" line was noise.
             if !monitor.feed.status.hasPrefix("Statistics from the policy service") {
                 Text(monitor.feed.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 5).lineLimit(1).truncationMode(.tail).help(monitor.feed.status).textSelection(.enabled)
+                    .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt5).lineLimit(1).truncationMode(.tail).help(monitor.feed.status)
+                    .textSelection(.enabled)
             }
             if showChart {
                 Divider()
@@ -169,11 +172,14 @@ public struct MonitorWindowView: View {
         let names = monitor.geo.markers.filter { monitor.geo.selection.contains($0.id) }.map(\.title)
         return HStack(spacing: 6) {
             Image(systemName: "mappin.circle.fill").foregroundStyle(Color.accentColor)
-            Text(verbatim: names.count == 1 ? names[0] : "\(names.count) " + tr("places")).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.tail)
+            Text(verbatim: names.count == 1 ? names[0] : tr("%lld places", count: names.count)).font(.callout.weight(.medium)).lineLimit(1).truncationMode(
+                .tail)
             Spacer(minLength: 4)
             Button("Show All Places") { monitor.geo.clearSelection() }.buttonStyle(.link).font(.callout)
         }
-        .padding(.horizontal, 10).padding(.vertical, 5).background(Color.accentColor.opacity(0.14), in: Capsule()).padding(.horizontal, 12).padding(.bottom, 6)
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5).background(Color.accentColor.opacity(0.14), in: Capsule()).padding(
+            .horizontal, Theme.Spacing.pt12
+        ).padding(.bottom, Theme.Spacing.pt6)
         .accessibilityElement(children: .contain)
     }
 
@@ -184,7 +190,9 @@ public struct MonitorWindowView: View {
             Spacer(minLength: 4)
             Button("Show All") { monitor.onlyPrivateRelay = false }.buttonStyle(.link).font(.callout)
         }
-        .padding(.horizontal, 10).padding(.vertical, 5).background(Color.accentColor.opacity(0.14), in: Capsule()).padding(.horizontal, 12).padding(.bottom, 6)
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5).background(Color.accentColor.opacity(0.14), in: Capsule()).padding(
+            .horizontal, Theme.Spacing.pt12
+        ).padding(.bottom, Theme.Spacing.pt6)
     }
 
     private func connectionList(_ rows: [MonitorRow], selected: MonitorRow?) -> some View {
@@ -207,7 +215,8 @@ public struct MonitorWindowView: View {
                 } label: {
                     Text("\(count) more…").font(.callout).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain).padding(.leading, CGFloat(depth) * ConnectionListRow.indent + 36).padding(.vertical, 2).frame(
+                .buttonStyle(.plain).padding(.leading, CGFloat(depth) * ConnectionListRow.indent + Theme.Spacing.pt36).padding(.vertical, Theme.Spacing.pt2)
+                .frame(
                     maxWidth: .infinity, alignment: .leading
                 )
                 .selectionDisabled()
@@ -256,7 +265,7 @@ public struct MonitorWindowView: View {
             .overlay(alignment: .topTrailing) {
                 if showInspector {
                     inspector(selected).frame(width: Self.panelWidth).frame(maxHeight: .infinity)
-                        .glassPanel(cornerRadius: 14).padding(8).padding(.bottom, 26)
+                        .glassPanel(cornerRadius: Theme.Radius.pt14).padding(Theme.Spacing.pt8).padding(.bottom, Theme.Spacing.pt26)
                 }
             }
         } else {
@@ -288,7 +297,7 @@ private struct MonitorChartPanel: View {
             TrafficChart(points: pts, bits: settingsStore.settings.controlCenter.rateUnit == .bits).frame(height: 96)
             controls(count: all.count, pts)
         }
-        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10).background(.bar)
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.top, Theme.Spacing.pt8).padding(.bottom, Theme.Spacing.pt10).background(.bar)
     }
 
     private func controls(count: Int, _ pts: [ChartPoint]) -> some View {
@@ -299,16 +308,16 @@ private struct MonitorChartPanel: View {
                     if !window.zoomOut(count: count), let longer { monitor.range = longer }
                 }
                 chartButton("plus.magnifyingglass", "Zoom in", disabled: !window.canZoomIn(count: count)) { window.zoomIn() }
-            }.padding(.horizontal, 4).background(Theme.panelBackground, in: Capsule())
+            }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("chevron.left", "Earlier", disabled: !window.canPageEarlier(count: count)) { window.pageEarlier(count: count) }
                 Text(verbatim: ChartWindow.spanText(pts, range: monitor.range)).font(.callout).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                 chartButton("chevron.right", "Later", disabled: window.isAtNewest) { window.pageLater(count: count) }
-            }.padding(.horizontal, 4).background(Theme.panelBackground, in: Capsule())
+            }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("arrow.right.to.line", "Newest", disabled: window.isAtNewest) { window.showNewest() }
                 chartButton("binoculars", "Show the whole range", disabled: window.isWholeRange) { window.reset() }
-            }.padding(.horizontal, 4).background(Theme.panelBackground, in: Capsule())
+            }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
         }
     }
 
@@ -364,15 +373,16 @@ private struct FilterBar: View {
             }
             .menuStyle(.borderlessButton).fixedSize().help("Select displayed time range").accessibilityLabel(Text("Time range: \(monitor.range.title)"))
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt6)
         .background(.quaternary.opacity(0.6), in: Capsule())
         .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.2)))
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt10)
     }
     private func toggle(_ symbol: String, _ help: LocalizedStringKey, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 26, height: 22)
-                .foregroundStyle(on ? Color.white : .secondary).background(on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt13, weight: .medium)).frame(width: 26, height: 22)
+                .foregroundStyle(on ? Color.white : .secondary).background(
+                    on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
         }
         .buttonStyle(.plain).help(help).accessibilityLabel(Text(help)).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -444,7 +454,7 @@ private struct ActivityStrip: View {
                 if down > 0 { context.fill(Path(CGRect(x: x, y: mid, width: bw, height: down)), with: .color(Theme.received)) }
             }
         }
-        .frame(width: 48, height: 16).clipShape(RoundedRectangle(cornerRadius: 3))
+        .frame(width: 48, height: 16).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt3))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Sent \(ByteFormat.string(totalSent, bits: bits)), received \(ByteFormat.string(totalReceived, bits: bits))"))
         .help("↑ \(ByteFormat.string(totalSent, bits: bits))  ↓ \(ByteFormat.string(totalReceived, bits: bits))")
@@ -476,7 +486,8 @@ private struct ConnectionListRow: View {
             }.buttonStyle(.plain).opacity(expandable ? 1 : 0).disabled(!expandable).accessibilityLabel(expanded ? "Collapse" : "Expand")
             EntityIcon(level: row.level, path: row.subtitle, size: depth == 0 ? 20 : 16)
             HStack(spacing: 4) {
-                Text(row.title).font(.system(size: depth == 0 ? 13.5 : 12.5, weight: depth == 0 ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
+                Text(row.title).font(.system(size: depth == 0 ? Theme.FontSize.pt13_5 : Theme.FontSize.pt12_5, weight: depth == 0 ? .semibold : .regular))
+                    .lineLimit(1).truncationMode(.middle)
                 if row.connections > 1 { Text("(\(row.connections))").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if onMap {
                     Image(systemName: "binoculars.fill").font(.caption).foregroundStyle(.secondary).help("The map shows where these connections went")
@@ -504,8 +515,8 @@ private struct HiddenRow: View {
         HStack(spacing: 6) {
             Color.clear.frame(width: 12, height: 1)
             Image(systemName: "eye.slash").font(.caption).foregroundStyle(.white).frame(width: 20, height: 20).background(
-                Color.gray.gradient, in: RoundedRectangle(cornerRadius: 5))
-            Text("Hidden Connections").font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                Color.gray.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt5))
+            Text("Hidden Connections").font(.system(size: Theme.FontSize.pt13_5, weight: .semibold)).lineLimit(1)
             if connections > 0 { Text("(\(connections))").font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength: 6)
             Text(ByteFormat.string(sent + received, bits: bits)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
@@ -522,14 +533,14 @@ struct PaneHeader: View {
     var padded = true
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 24, weight: .regular)).foregroundStyle(.secondary).frame(width: 36)
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt24, weight: .regular)).foregroundStyle(.secondary).frame(width: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).font(.title2.weight(.bold)).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, padded ? 14 : 0).padding(.vertical, padded ? 10 : 0).accessibilityElement(children: .combine)
+        .padding(.horizontal, padded ? Theme.Spacing.pt14 : 0).padding(.vertical, padded ? Theme.Spacing.pt10 : 0).accessibilityElement(children: .combine)
     }
 }
 
@@ -540,7 +551,7 @@ private struct TrafficChart: View {
     var body: some View {
         if points.isEmpty {
             Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
         } else {
             let step = ChartWindow.step(points)
             let top = max(1, Double(points.map { max($0.sent, $0.received) }.max() ?? 1)) * 1.1

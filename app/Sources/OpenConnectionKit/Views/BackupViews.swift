@@ -21,8 +21,8 @@ struct BackupWizardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "clock.arrow.circlepath").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 40, height: 40).background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 9))
+                Image(systemName: "clock.arrow.circlepath").font(.system(size: Theme.FontSize.pt20, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
                 Text("Restore Configuration").font(.title2.weight(.semibold))
                 Spacer()
                 steps
@@ -33,7 +33,7 @@ struct BackupWizardView: View {
             case .finished: finished
             }
         }
-        .padding(22).frame(width: 560, height: 560, alignment: .topLeading)
+        .padding(Theme.Spacing.pt22).frame(width: 560, height: 560, alignment: .topLeading)
         .onAppear { controller.reset() }
     }
 
@@ -49,7 +49,7 @@ struct BackupWizardView: View {
             ForEach(0..<3, id: \.self) { i in
                 Capsule().fill(i <= stepIndex ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == stepIndex ? 22 : 8, height: 8)
             }
-        }.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: String(localized: "Step \(stepIndex + 1) of 3")))
+        }.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: tr("Step %lld of 3", stepIndex + 1)))
     }
 
     private func problem(_ error: String) -> some View {
@@ -58,8 +58,8 @@ struct BackupWizardView: View {
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill")
         }
-        .foregroundStyle(Theme.deny).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(
-            Theme.deny.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(Theme.deny).padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading).background(
+            Theme.deny.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
     }
 
     private var chooseFile: some View {

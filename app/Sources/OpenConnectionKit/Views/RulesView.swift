@@ -13,9 +13,9 @@ extension RuleSidebarItem {
         case .recentlyUsed: .yellow
         case .temporary: .green
         case .unapproved: .indigo
-        case .group: .teal
-        case .blocklist: .red
-        case .profile: .indigo
+        case .group: Theme.Kind.group.tint
+        case .blocklist: Theme.Kind.blocklist.tint
+        case .profile: Theme.Kind.profile.tint
         case .maintenance(let k):
             switch k {
             case .invalid: .orange
@@ -97,14 +97,14 @@ struct RulesContentView: View {
                     }
                 } else {
                     CategoryHeader(title: headerTitle, subtitle: subtitle(list.count), symbol: item.symbol, tint: item.rulesTint)
-                        .overlay(alignment: .trailing) { headerAction.padding(.trailing, 14) }
+                        .overlay(alignment: .trailing) { headerAction.padding(.trailing, Theme.Spacing.pt14) }
                     explanationLine
                 }
                 controlBar(list: list)
                 notices
                 if isBlocklist { blocklistTable(list) } else { ruleList(list) }
             }
-            .padding([.horizontal, .top], 12)
+            .padding([.horizontal, .top], Theme.Spacing.pt12)
             if showInspector {
                 Divider()
                 inspector(list).frame(minWidth: 300, idealWidth: 360, maxWidth: 460).background(.background.secondary)
@@ -123,7 +123,7 @@ struct RulesContentView: View {
                 }
             ).frame(width: 520, height: 640)
         }
-        .confirmationDialog("Delete \(selection.count) rule\(selection.count == 1 ? "" : "s")?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Delete \(selection.count) rules?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 apply {
                     try screen.delete(Array(selection))
@@ -199,21 +199,21 @@ struct RulesContentView: View {
             Toggle(isOn: membership($query.filter.verdicts, .allow)) { Label("Allowing rules", systemImage: "checkmark.circle") }
             Toggle(isOn: membership($query.filter.verdicts, .deny)) { Label("Denying rules", systemImage: "xmark.circle") }
             Toggle(isOn: membership($query.filter.directions, .incoming)) { Label("Incoming connections", systemImage: "arrow.down.left.circle") }
-            Divider().padding(.vertical, 2)
+            Divider().padding(.vertical, Theme.Spacing.pt2)
             Text("Process Owner").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(RuleOwnerKind.allCases, id: \.self) { k in Toggle(isOn: membership($query.filter.owners, k)) { Label(k.title, systemImage: k.symbol) } }
-            Divider().padding(.vertical, 2)
+            Divider().padding(.vertical, Theme.Spacing.pt2)
             Text("Process Type").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(RuleProcessKind.allCases, id: \.self) { k in
                 Toggle(isOn: membership($query.filter.processKinds, k)) { Label(k.title, systemImage: k.symbol) }
             }
-            Divider().padding(.vertical, 2)
+            Divider().padding(.vertical, Theme.Spacing.pt2)
             Text("Server").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach([DestinationKind.any, .domain, .host, .ip], id: \.self) { k in Toggle(k.title, isOn: membership($query.filter.servers, k)) }
-            Divider().padding(.vertical, 2)
+            Divider().padding(.vertical, Theme.Spacing.pt2)
             Button("Reset Filters") { query.filter = RuleFilter() }.disabled(!query.filter.isActive)
         }
-        .toggleStyle(.checkbox).padding(14).frame(minWidth: 230)
+        .toggleStyle(.checkbox).padding(Theme.Spacing.pt14).frame(minWidth: 230)
     }
 
     // MARK: header controls and notices
@@ -241,7 +241,7 @@ struct RulesContentView: View {
             Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityHidden(true)
             Text(verbatim: item.explanation).foregroundStyle(.secondary).lineLimit(2)
             Spacer(minLength: 0)
-        }.font(.callout).padding(.horizontal, 4)
+        }.font(.callout).padding(.horizontal, Theme.Spacing.pt4)
     }
 
     @ViewBuilder private func controlBar(list: [RuleRow]) -> some View {
@@ -340,7 +340,7 @@ struct RulesContentView: View {
                         }
                     }
                 } label: {
-                    Text(verbatim: tr("Process") + " · " + query.sort.title(dateOrdered: dateOrdered)).lineLimit(1)
+                    Text(verbatim: tr("Process · %@", query.sort.title(dateOrdered: dateOrdered))).lineLimit(1)
                 }
                 .menuStyle(.borderlessButton).fixedSize().frame(width: 150, alignment: .leading).help("Sort rules")
                 Image(systemName: "person").frame(width: 20).help("Process owner").accessibilityLabel("Process owner")
@@ -349,8 +349,8 @@ struct RulesContentView: View {
                 Text("Rule")
                 Spacer()
             }
-            .font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: 7))
+            .font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5)
+            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
             List(selection: $selection) {
                 ForEach(RuleEntry.entries(list, sort: query.sort, item: item)) { e in
                     RuleLine(
@@ -472,7 +472,7 @@ struct RulesContentView: View {
                     Text("Ran out \(d.formatted(date: .abbreviated, time: .shortened)).").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
         } else if selection.count == 1, let id = selection.first, let rule = repository.rule(id) {
             RuleEditorView(now: repository.now, rule: rule, style: .inspector, onDone: { screen.ruleEdited() }).id(
                 rule.id + "\(repository.metadata(for: rule.id).modifiedAt.timeIntervalSince1970)")
@@ -509,7 +509,7 @@ struct RulesContentView: View {
                     Label("Delete…", systemImage: "trash")
                 }.disabled(settingsStore.editingLocked)
                 Spacer()
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
         } else {
             switch item {
             case .group(let id): GroupInspector(groupID: id, error: $error)
@@ -550,11 +550,11 @@ private struct RuleLine: View {
             Spacer(minLength: 4)
             if let t = RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) { Text(verbatim: t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            if let p = row.profileName { PillBadge(text: p, tint: .indigo).frame(maxWidth: 110) }
+            if let p = row.profileName { PillBadge(text: p, tint: Theme.Kind.profile.tint).frame(maxWidth: 110) }
             if let g = row.groupName { PillBadge(text: g).frame(maxWidth: 140) }
         }
         .opacity(row.active ? 1 : 0.5)
-        .padding(.vertical, 2).padding(.top, showProcess ? 4 : 0)
+        .padding(.vertical, Theme.Spacing.pt2).padding(.top, showProcess ? Theme.Spacing.pt4 : 0)
         .accessibilityElement(children: .contain)
     }
 
@@ -577,7 +577,7 @@ private struct RuleLine: View {
     }
     @ViewBuilder private var statusIcon: some View {
         if !row.meta.approved {
-            Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.blue).help("Unapproved").accessibilityLabel("Unapproved")
+            Image(systemName: "circle.fill").font(.system(size: Theme.FontSize.pt8)).foregroundStyle(.blue).help("Unapproved").accessibilityLabel("Unapproved")
         } else if let kind = row.rule.lifetime?.kind, kind != .forever {
             Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? "Temporary")
                 .accessibilityLabel("Temporary")
