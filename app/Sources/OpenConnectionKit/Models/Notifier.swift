@@ -22,13 +22,14 @@ public enum NotificationKind: String, Sendable, CaseIterable {
     public func playSound(named name: String) { sounds.append(name) }
 }
 
-/// Posts through `UNUserNotificationCenter` when the process is a real app bundle (not a test runner or a bare executable).
+/// Posts through `UNUserNotificationCenter` when the process is a real app bundle (not a test runner or a bare executable). A test runner is
+/// not an `.app`, and test graphs use `RecordingNotifier`, so nothing here looks for a test framework.
 @MainActor public final class SystemNotifier: UserNotifying {
     private var asked = false
     public init() {}
     private var available: Bool {
         ProcessInfo.processInfo.environment["OPENCONNECTION_NO_NOTIFICATIONS"] == nil && Bundle.main.bundleIdentifier != nil
-            && Bundle.main.bundleURL.pathExtension == "app" && NSClassFromString("XCTestCase") == nil
+            && Bundle.main.bundleURL.pathExtension == "app"
     }
     public func post(kind: NotificationKind, title: String, body: String) {
         guard available else { return }

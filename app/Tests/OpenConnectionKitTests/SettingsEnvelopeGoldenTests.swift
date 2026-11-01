@@ -21,12 +21,12 @@ import PolicyCore
 
     /// Pins invariants.md D25: the envelope's bytes (schema 1, sorted keys, ISO 8601) match the committed file.
     func testTheEnvelopeEncodesToTheCommittedBytes() throws {
-        try GoldenFile.assertMatches(pushEncoder().encode(envelope()), "SettingsEnvelope", "envelope.json")
+        try LegacyGoldenFile.assertMatches(pushEncoder().encode(envelope()), "SettingsEnvelope", "envelope.json")
     }
 
     /// Pins invariants.md D25: the committed envelope decodes with schema 1, the settings, and compact metadata of the three members.
     func testTheCommittedEnvelopeDecodes() throws {
-        let decoded = try SettingsEnvelope.decode(GoldenFile.read("SettingsEnvelope", "envelope.json"))
+        let decoded = try SettingsEnvelope.decode(LegacyGoldenFile.read("SettingsEnvelope", "envelope.json"))
         XCTAssertEqual(decoded.schema, 1)
         XCTAssertEqual(decoded.settings, FixedAppState.settings())
         XCTAssertEqual(decoded.groups["GROUP-LIST"]?.builtInID, "ads")
@@ -34,7 +34,7 @@ import PolicyCore
         XCTAssertEqual(
             decoded.rules["RULE-A"], SettingsEnvelope.CompactRule(created: FixedAppState.created, modified: FixedAppState.modified, approved: true))
         XCTAssertEqual(decoded.rules["RULE-B"]?.approved, false)
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: GoldenFile.read("SettingsEnvelope", "envelope.json")) as? [String: Any])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: LegacyGoldenFile.read("SettingsEnvelope", "envelope.json")) as? [String: Any])
         XCTAssertEqual(object.keys.sorted(), ["groups", "rules", "schema", "settings"])
         let rule = try XCTUnwrap((object["rules"] as? [String: [String: Any]])?["RULE-A"])
         XCTAssertEqual(rule.keys.sorted(), ["approved", "created", "modified"], "usage counts are not in the envelope")

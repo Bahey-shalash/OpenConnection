@@ -1,0 +1,182 @@
+import PortsTestSupport
+import PolicyCore
+import PolicyService
+import AgentClient
+@testable import OpenConnectionKit
+import PolicyWire
+import Foundation
+import Testing
+
+/// The DNS dashboard's model with a fake DNS source: the subscription, the log and the cards.
+@MainActor struct DNSDashboardModelTests {
+    func make(_ entries: [DNSLogEntry] = []) throws -> (DNSDashboardModel, FakeDNS) {
+        let fake = try FakeDNS()
+        fake.set(entries)
+        let m = DNSDashboardModel()
+        m.source = fake
+        return (m, fake)
+    }
+
+    @Test("starting subscribes, fills the log and builds the cards")
+    func startSubscribesFillsTheLogAndBuildsTheCards() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1), try FakeDNS.entry(2)])
+        await m.acquire()
+        #expect(m.subscribed)
+        #expect(fake.hasHandler)
+        #expect(m.entries.map(\.sequence) == [1, 2])
+        #expect(m.lastSequence == 2)
+        #expect(m.summary?.queryCount == 10)
+        #expect(m.cards.map(\.kind) == [.primary, .secondary])
+        #expect(abs((m.cards[0].averageMilliseconds ?? 0) - 20) <= 0.001)
+        #expect(m.cards[1].failovers == 4)
+        #expect(m.failovers == 4)
+        #expect(abs((m.cards[1].successRate ?? 0) - 0.75) <= 0.001)
+        #expect(m.queriesByProtocol.map(\.name) == ["https", "tls"])
+        #expect(m.routes.map(\.count) == [2, 8])
+    }
+
+    @Test("other users are asked for only when the monitor scope is all")
+    func otherUsersAreAskedForOnlyWhenTheMonitorScopeIsAll() async throws {
+        let (m, fake) = try make()
+        await m.acquire()
+        #expect(fake.subscriptions.last?.includeOtherUsers == nil)
+        #expect(fake.filters.last?.includeOtherUsers == nil)
+        await m.release()
+        m.includeOtherUsers = { true }
+        await m.acquire()
+        #expect(fake.subscriptions.last?.includeOtherUsers == true)
+        #expect(fake.filters.last?.includeOtherUsers == true)
+    }
+
+    @Test("pushed entries and metrics are appended")
+    func pushedEntriesAndMetricsAreAppended() async throws {
+        let (m, _) = try make([try FakeDNS.entry(1)])
+        await m.acquire()
+        m.handle(
+            try FakeDNS.push(
+                1, entries: [try FakeDNS.entry(2), try FakeDNS.entry(3, outcome: "timeout")], previous: 1, metrics: try FakeDNS.snapshot(queries: 20)))
+        #expect(m.entries.map(\.sequence) == [1, 2, 3])
+        #expect(m.summary?.queryCount == 20)
+        #expect(m.samples.count == 1)
+        m.handle(try FakeDNS.push(2, entries: [try FakeDNS.entry(3, outcome: "timeout")], previous: 2))
+        #expect(m.entries.count == 3, "an entry already shown is not added twice")
+    }
+
+    @Test("a gap in the sequence catches up from the service")
+    func gapInTheSequenceCatchesUpFromTheService() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1)])
+        await m.acquire()
+        fake.set([try FakeDNS.entry(1), try FakeDNS.entry(2), try FakeDNS.entry(3), try FakeDNS.entry(4)])
+        m.handle(try FakeDNS.push(5, entries: [try FakeDNS.entry(4)], previous: 3))  // 2 and 3 were lost
+        await until("the log catches up from the service") { m.entries.count == 4 }
+        #expect(m.entries.map(\.sequence) == [1, 2, 3, 4])
+        #expect(fake.filters.last?.afterSequence == 1)
+    }
+
+    @Test("pausing freezes the list and resuming reads what was missed")
+    func pauseFreezesTheListAndResumeReadsWhatWasMissed() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1)])
+        await m.acquire()
+        await m.setPaused(true)
+        m.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(2)], previous: 1))
+        #expect(m.entries.map(\.sequence) == [1], "paused: nothing changes")
+        fake.set([try FakeDNS.entry(1), try FakeDNS.entry(2), try FakeDNS.entry(3)])
+        await m.setPaused(false)
+        #expect(m.entries.map(\.sequence) == [1, 2, 3])
+    }
+
+    @Test("clearing hides earlier entries but new ones still arrive")
+    func clearHidesEarlierEntriesButNewOnesStillArrive() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1), try FakeDNS.entry(2)])
+        await m.acquire()
+        m.clear()
+        #expect(m.entries.isEmpty)
+        fake.set([try FakeDNS.entry(1), try FakeDNS.entry(2), try FakeDNS.entry(3)])
+        await m.catchUp()
+        #expect(m.entries.map(\.sequence) == [3])
+    }
+
+    @Test("the filters match text, errors and process")
+    func filtersMatchTextErrorsAndProcess() async throws {
+        let (m, _) = try make([
+            try FakeDNS.entry(1, name: "tracker.example.net"), try FakeDNS.entry(2, outcome: "timeout", name: "slow.example.org"),
+            try FakeDNS.entry(3, name: "www.example.org", process: "/Applications/Browser.app/Contents/MacOS/Browser")
+        ])
+        await m.acquire()
+        m.errorsOnly = true
+        #expect(m.visibleEntries.map(\.sequence) == [2])
+        m.errorsOnly = false
+        m.filterText = "tracker"
+        #expect(m.visibleEntries.map(\.sequence) == [1])
+        m.filterText = "browser"
+        #expect(m.visibleEntries.map(\.sequence) == [3])
+        m.filterText = "TIMEOUT"
+        #expect(m.visibleEntries.map(\.sequence) == [2])
+        m.filterText = ""
+        #expect(m.visibleEntries.count == 3)
+    }
+
+    @Test("the subscription lives while any window is open")
+    func subscriptionLivesWhileAnyWindowIsOpen() async throws {
+        let (m, fake) = try make()
+        await m.acquire()
+        await m.acquire()
+        #expect(fake.subscribeCount == 1)
+        await m.release()
+        #expect(fake.unsubscribeCount == 0)
+        #expect(m.subscribed)
+        await m.release()
+        #expect(fake.unsubscribeCount == 1)
+        #expect(!m.subscribed)
+        #expect(!fake.hasHandler)
+    }
+
+    @Test("an old service or a missing source is reported")
+    func oldServiceOrMissingSourceIsReported() async throws {
+        let (m, fake) = try make()
+        fake.failure = StoreError.invalid("unavailable")
+        await m.acquire()
+        #expect(!m.subscribed)
+        #expect(m.status.contains("could not be read"))
+        let none = DNSDashboardModel()
+        await none.acquire()
+        #expect(!none.subscribed)
+    }
+
+    @Test("the samples are bounded and a stale report is shown")
+    func samplesAreBoundedAndStaleIsReported() async throws {
+        let (m, _) = try make()
+        for i in 0..<(DNSDashboardModel.sampleLimit + 10) {
+            var s = try FakeDNS.snapshot(queries: 5)
+            s.receivedAt = Date(timeIntervalSince1970: 1_800_000_000 + Double(i))
+            m.apply(s)
+        }
+        #expect(m.samples.count == DNSDashboardModel.sampleLimit)
+        m.apply(try FakeDNS.snapshot(queries: 5, stale: true))
+        #expect(m.stale)
+    }
+
+    @Test("the log is bounded")
+    func logIsBounded() async throws {
+        let (m, fake) = try make((1...UInt64(DNSDashboardModel.entryLimit + 50)).map { try! FakeDNS.entry($0) })
+        _ = fake
+        await m.acquire()
+        #expect(m.entries.count <= DNSDashboardModel.entryLimit)
+        #expect(m.entries.last?.sequence == UInt64(DNSDashboardModel.entryLimit + 50))
+    }
+
+    @Test("the demo source works through the model")
+    func demoSourceWorksThroughTheModel() async throws {
+        let clock = ManualClock()
+        let m = DNSDashboardModel(clock: clock)
+        m.source = DemoDNSSource(clock: clock)
+        await m.acquire()
+        #expect(!m.entries.isEmpty)
+        #expect(m.cards.count == 3)
+        let shown = m.entries.count
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        await until("the demo source pushes an entry") { m.entries.count > shown }
+        await m.release()
+    }
+}

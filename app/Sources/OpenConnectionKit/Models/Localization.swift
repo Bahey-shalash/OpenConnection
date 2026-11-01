@@ -21,8 +21,11 @@ public enum Catalogue {
             })
     }
     private static let current = OSAllocatedUnfairLock(initialState: Lookup.bundle)
+    /// A lookup a test installs for its own scope only (`Catalogue.$scoped.withValue(...)`). It follows the task that set it and the tasks that task
+    /// starts, so tests running side by side each read their own catalogue. The app never sets it, and without it `lookup` is the process's.
+    @TaskLocal static var scoped: Lookup?
     public static var lookup: Lookup {
-        get { current.withLock { $0 } }
+        get { scoped ?? current.withLock { $0 } }
         set { current.withLock { $0 = newValue } }
     }
 }

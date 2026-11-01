@@ -1,0 +1,40 @@
+@testable import OpenConnectionKit
+import Foundation
+import Testing
+
+/// What the navigator does with a deep link: the window it opens, the pane, the filter and the message.
+@MainActor struct NavigatorTests {
+    @Test("the navigator acts on links")
+    @MainActor func navigatorActsOnLinks() {
+        let model = AppGraph.testing()
+        var opened: [String] = []
+        model.navigator.windowOpener = { opened.append($0) }
+        var settingsOpened = 0
+        model.navigator.settingsOpener = { settingsOpened += 1 }
+        model.navigator.handle(URL(string: "openconnection://monitor/showDeniedConnectionsWithinLast24Hours")!)
+        #expect(model.monitor.filter == .denied)
+        #expect(model.monitor.range == .day)
+        #expect(opened == ["monitor"])
+        model.navigator.handle(URL(string: "openconnection://monitor/selectAndZoomChart")!)
+        #expect(model.monitor.range == .fiveMinutes)
+        #expect(model.monitor.filter == .all)
+        model.navigator.handle(URL(string: "openconnection://configuration/show-rules?filter=denied")!)
+        #expect(model.navigator.pending == .rules(.denied))
+        #expect(opened.last == "main")
+        model.navigator.handle(URL(string: "openconnection://configuration/open-settings?id=dnsencryption")!)
+        #expect(model.navigator.settingsPane == .dns)
+        #expect(settingsOpened == 1)
+        model.navigator.handle(URL(string: "openconnection://configuration/show-profile?name=Nope")!)
+        #expect(model.navigator.linkMessage == "No profile named “Nope”.")
+        _ = try? model.profiles.create(name: "Home")
+        model.navigator.handle(URL(string: "openconnection://configuration/show-profile?name=Home")!)
+        if case .rules(.profile(let id), _)? = model.navigator.pending {
+            #expect(model.store.profiles.first?.id == id)
+        } else {
+            Issue.record("no profile navigation")
+        }
+        model.navigator.handle(URL(string: "openconnection://monitor/showStalledConnections")!)
+        #expect(model.navigator.linkMessage?.contains("not tracked") == true)
+        #expect(model.navigator.handle(URL(string: "https://example.com")!) == nil)
+    }
+}

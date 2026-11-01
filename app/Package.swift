@@ -10,7 +10,7 @@ let package = Package(
         .package(path: "../updater"), .package(path: "../geo"), .package(path: "../ports")
     ],
     targets: [
-        // Models (view models, stores, protocols) and SwiftUI views. Kept out of the executable so XCTest can reach them. The service is
+        // Models (view models, stores, protocols) and SwiftUI views. Kept out of the executable so the tests can reach them. The service is
         // reached through the wire package's `AgentClient`; only the tests link `PolicyService`, to run a real one.
         .target(
             name: "OpenConnectionKit",
@@ -31,7 +31,8 @@ let package = Package(
                 .product(name: "ProcessIdentityBoundary", package: "identity"),
                 .product(name: "TrafficStats", package: "monitor"), .product(name: "OpenConnectionUpdater", package: "updater"),
                 .product(name: "GeoLookup", package: "geo"), .product(name: "Clocks", package: "ports"),
-                .product(name: "FileSystemPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "FileSystemPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
+                .product(name: "SharedTestSupport", package: "ports")
             ])
     ]
 )

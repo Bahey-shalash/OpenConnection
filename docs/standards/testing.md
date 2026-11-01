@@ -110,6 +110,55 @@ and the test **stops there**, where an `XCTAssertEqual(try ...)` recorded a fail
 unless `--parallel` is given), so a suite that shares anything with another test must be `.serialized` (which orders only the
 tests of that suite) or stop sharing. `deinit` and `defer` run when the test ends.
 
+## Process-wide state (the app package)
+
+`.serialized` orders the tests of one suite. It does nothing about a test in another suite, so it cannot protect one test from
+state that another test changes. State the whole process shares is therefore never changed by a test: the test installs its own
+value for its own scope, and production code reads that value first. Three things in the app were shared, and each has a scope:
+
+| Shared state | Test scope (`app/Tests/OpenConnectionKitTests/`) | Production side |
+|---|---|---|
+| `Catalogue.lookup` (the text `tr` answers) | `@Test(.shippedCatalogue("de"))` or `.shippedCatalogue()` (English), on a test or a suite (`ShippedCatalogue.swift`) | `Catalogue.scoped`, a `@TaskLocal` that `lookup` reads before the process's own |
+| `RegistrableDomain`'s public suffix list | `@Suite(.publicSuffixList)` for the pinned list, `.noPublicSuffixList` for none (`GlobalStateScopes.swift`) | `RegistrableDomain.scoped`, a `@TaskLocal` that `of` and `usesPublicSuffixList` read first |
+| the process environment (`OPENCONNECTION_STATE_DIR`, `OPENCONNECTION_SETTINGS_PANE`) | pass `environment: [...]` to `AppGraph.live`, `AppGraph.launch` and `AppLocations`; never call `setenv` | those take the environment as a parameter that defaults to the process's |
+
+Rules for a test that touches any of them:
+
+- **Use the trait, not the setter.** `useShippedCatalogue()` and `RegistrableDomain.use(_:)` set the process-wide value. They stay for the
+  XCTest suites that are not converted (XCTest runs one test at a time and never beside Swift Testing), and are deleted with the last
+  of them. A Swift Testing file never calls them, nor `setenv`, `umask` or `chdir`.
+- **Without a trait a test sees the process's value**: the bundle lookup, whose answer is the key itself, no public suffix list, and
+  the real environment. A test that asserts on English text without a catalogue is correct; a test that asserts on a registrable
+  domain must say `.publicSuffixList`; a test that needs no list at all and runs where a list could be installed says `.noPublicSuffixList`.
+- **A task-local follows the test's task and the tasks that task starts** (`Task { }`, `async let`, task groups, `await` into another
+  actor). It does not follow `Task.detached`, a dispatch queue, a `Thread`, a notification callback or an XPC reply. If text or a
+  domain is produced there and the test asserts on it, assert on a value the test's own task read, or inject the dependency.
+- **Another shared thing gets a seam of the same kind**, written in the same pass as the test: a `@TaskLocal` that production reads
+  first, or a parameter that defaults to the process's value. `UserDefaults`, `NSApp`, `NSPasteboard` and the static caches
+  (`CodeSignature.cache`, the icon caches in the views) are not touched by a unit test today; a test that needs one adds the
+  seam first and lists it in this table.
+- **`@MainActor` suites interleave at every `await`.** A test must not depend on what another test did, in which order, or on the
+  main actor being idle between two awaits. `until(_:)` yields instead of sleeping; it is for an effect the code under test already started.
+- **`AppGraph.testing(...)` touches nothing outside the test**: a `ManualClock`, an `InMemoryFileSystem`, a recording notifier, a backup
+  vault in memory. A test that wants the system clock or the disk says so with an argument, and is then an integration test.
+
+Which app suites are integration (rule 7), so the groups still to convert decide the same way:
+
+- `RealServiceTests`, and anything that starts a real `PolicyService`, opens real XPC (an `AgentClient` to a Mach service or an anonymous
+  listener) or asks the process for its own code identity: `...IntegrationTests`, tagged. Done: `AgentClientServiceIntegrationTests`,
+  `AppGraphServiceClientIntegrationTests`.
+- The view-hosting suite (`WindowRootsInEnvironmentTests`) draws SwiftUI in an `NSHostingView`. That needs a window-server session and the
+  process's one `NSApplication`, which a sandbox without IPC does not have, and its views read the system (app icons through `NSWorkspace`): it is
+  integration, `WindowRootsInEnvironmentIntegrationTests`, tagged.
+- A suite that reads the repository's own sources or shipped files (`AppPartsTests`, `DecisionLimitationTextTests`, `BuiltInBlocklistsTests`)
+  stays unit: it only reads, and nothing outside the repository is touched.
+- A suite that asks Launch Services or the system type database (`BackupFileTypeIntegrationTests`) is integration: the answer depends on
+  which applications are installed on the machine.
+
+`AppGraph.live(...)` is the one place a unit test builds the real wiring: it constructs `SystemNotifier`, `CarbonHotKeys` and the
+admin authoriser without calling them, reads only the environment it is given, and installs the bundled public suffix list only when the process carries
+that resource, which a test runner does not.
+
 ## Integration tests
 
 An *integration* suite needs the real machine (rule 7). It carries the one shared tag and a name that ends in
@@ -207,3 +256,5 @@ The count is static: a `for` loop is one assertion however many rows it has, and
 4. Tag and rename the integration suites (rule 7). Check `swift test --skip IntegrationTests` is green and `--filter IntegrationTests` runs them.
 5. Delete the package's XCTest `GoldenFile`, base test cases and temporary-folder helpers.
 6. Census `--compare`, `swift format lint --strict`, lines of at most 160 characters, size-review rows for the moved files, then `check.py`.
+7. Before reporting, map every original test to its successor by name (`git show HEAD:<path>`). The census can hide a dropped test
+   when new table cases raise the totals.

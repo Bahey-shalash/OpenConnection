@@ -1,0 +1,167 @@
+import PortsTestSupport
+import PolicyCore
+@testable import OpenConnectionKit
+import Foundation
+import Testing
+
+/// The alert's countdown and default answer, and the one-second guard on keyboard answers.
+extension AlertCoordinatorTests {
+    private struct Rig {
+        let alerts: AlertCoordinator
+        let source: FakeSource
+        let store: RuleStore
+        let clock: ManualClock
+        let notifier: RecordingNotifier
+    }
+
+    private func rig(_ requests: [AlertRequest] = [], configure: (RuleStore) -> Void = { _ in }) async -> Rig {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        configure(store)
+        let source = FakeSource(requests)
+        let alerts = AlertCoordinator()
+        let notifier = RecordingNotifier()
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.clock = clock
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.notifier = notifier
+        await alerts.refresh()
+        return Rig(alerts: alerts, source: source, store: store, clock: clock, notifier: notifier)
+    }
+
+    /// Pins invariants.md F33: automatic answers are off by default, with 30 seconds and the answer Deny, and then no countdown runs.
+    @Test("the countdown is off by default, with thirty seconds and the answer Deny")
+    func countdownIsOffByDefaultWithThirtySecondsAndDeny() async {
+        let alert = AppSettings.Alert()
+        #expect(!alert.timeoutEnabled)
+        #expect(alert.timeoutSeconds == 30)
+        #expect(alert.timeoutAction == .deny)
+        let r = await rig([sampleRequest()])
+        #expect(r.alerts.countdown.remainingSeconds == nil, "no countdown for an ordinary prompt")
+        await r.alerts.tick()
+        #expect(r.alerts.queue.pending.count == 1)
+    }
+
+    /// Pins invariants.md F33: a prompt with a code-signature issue is always counted down, and always answered Deny.
+    @Test("a signature issue is always counted down and answered Deny")
+    func signatureIssueIsAlwaysCountedDownAndDenied() async {
+        let issue = SignatureIssue(kind: .modified, detail: "changed")
+        let request = AlertRequest(
+            flowID: "f", processPath: "/tmp/p", processCodeID: "com.example.p", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
+            signatureIssue: issue)
+        let r = await rig([request]) { $0.settings.alert.timeoutAction = .allow }
+        #expect(r.alerts.countdown.remainingSeconds == 30)
+        for _ in 0..<30 { await r.alerts.tick() }
+        let answers = await r.source.answers.map(\.1)
+        #expect(answers == [.deny], "the setting says allow, the identity problem says deny")
+    }
+
+    /// Pins invariants.md F33: at zero the default answer is sent with an Until Quit rule marked with the timeout text, stored unapproved,
+    /// and a notification is posted.
+    @Test("at zero the default answer makes an unapproved, marked Until Quit rule and notifies")
+    func atZeroTheDefaultAnswerMakesAnUnapprovedMarkedUntilQuitRuleAndNotifies() async throws {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 2
+            $0.settings.alert.timeoutAction = .deny
+        }
+        #expect(r.alerts.countdown.remainingSeconds == 2)
+        await r.alerts.tick()
+        await r.alerts.tick()
+        let rule = try #require(r.store.rules.first)
+        #expect(rule.action == .deny)
+        #expect(rule.lifetime?.kind == .untilProcessExit)
+        #expect(rule.notes?.contains(RuleRepository.alertTimeoutMarker) == true)
+        #expect(!r.store.metadata(for: rule.id).approved, "stored unapproved")
+        #expect(r.notifier.posted.map(\.kind).filter { $0 == .alertTimeout }.count == 1)
+        #expect(r.alerts.autoDecisions.map(\.action) == [.deny])
+    }
+
+    /// Pins invariants.md F33: when the process cannot be waited for the automatic answer is Once, which saves no rule.
+    @Test("without an Until Quit token the automatic answer is Once and saves no rule")
+    func withoutUntilQuitTheAutomaticAnswerIsOnceAndSavesNoRule() async {
+        let r = await rig([sampleRequest(instance: nil)]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 1
+            $0.settings.alert.timeoutAction = .allow
+        }
+        await r.alerts.tick()
+        let answers = await r.source.answers.map(\.1)
+        #expect(answers == [.allow])
+        #expect(r.store.rules.isEmpty)
+    }
+
+    /// Pins invariants.md F33: the answer "Cancel" only dismisses the alert locally and tells the service nothing.
+    @Test("the answer Cancel only dismisses the alert locally")
+    func cancelOnlyDismissesTheAlertLocally() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 1
+            $0.settings.alert.timeoutAction = .cancel
+        }
+        await r.alerts.tick()
+        #expect(r.alerts.queue.pending.isEmpty)
+        let answers = await r.source.answers
+        #expect(answers.isEmpty)
+        #expect(r.store.rules.isEmpty)
+        #expect(!r.notifier.posted.contains { $0.kind == .alertTimeout })
+    }
+
+    /// Pins invariants.md F35: a keyboard answer is ignored until a full second after the alert appeared, and works at one second.
+    @Test("a keyboard answer is ignored until one second after the alert appears")
+    func keyboardAnswerIsIgnoredUntilOneSecondAfterTheAlertAppears() async {
+        let r = await rig([sampleRequest()])
+        r.alerts.queue.choice.lifetime = .once
+        await r.alerts.keyboardConfirm(.allow)
+        r.clock.advance(by: 0.9)
+        await r.alerts.keyboardConfirm(.allow)
+        var count = await r.source.answers.count
+        #expect(count == 0, "at 0.9 s nothing happens")
+        r.clock.advance(by: 0.1)
+        await r.alerts.keyboardConfirm(.allow)
+        count = await r.source.answers.count
+        #expect(count == 1, "at 1.0 s the key answers")
+    }
+
+    /// Pins invariants.md K16 (BUG-MDL-03): a failed automatic answer should keep the deadline, so a later tick retries or denies.
+    @Test("a failed automatic answer keeps the countdown, so a later tick retries")
+    func failedAutomaticAnswerKeepsTheCountdownSoALaterTickRetries() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 1
+            $0.settings.alert.timeoutAction = .deny
+        }
+        await r.source.setFail(true)
+        await r.alerts.tick()
+        #expect(r.alerts.queue.pending.count == 1, "the answer failed, the prompt is still waiting")
+        await r.source.setFail(false)
+        await r.alerts.tick()
+        let answered = await r.source.answers.count
+        #expect(r.alerts.countdown.remainingSeconds != nil || answered > 0, "after the next tick a deny is sent or the countdown restarts")
+        #expect(answered == 1, "the retry went through")
+        #expect(r.alerts.queue.pending.isEmpty)
+    }
+
+    /// BUG-MDL-03: the deadline stays through several failures, and from the second one the deny is sent without a rule.
+    @Test("a repeated failure falls back to a deny without a rule")
+    func repeatedFailureFallsBackToADenyWithoutARule() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 1
+            $0.settings.alert.timeoutAction = .deny
+        }
+        await r.source.setFail(true)
+        for _ in 0..<3 {
+            await r.alerts.tick()
+            #expect(r.alerts.countdown.remainingSeconds != nil, "the countdown is still running")
+            #expect(r.alerts.queue.pending.count == 1)
+        }
+        await r.source.setFail(false)
+        await r.alerts.tick()
+        let answers = await r.source.answers.map(\.1)
+        #expect(answers == [.deny])
+        #expect(r.store.rules.isEmpty, "after failed attempts the verdict is sent without a rule")
+        #expect(r.alerts.countdown.remainingSeconds == nil)
+    }
+}

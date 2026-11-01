@@ -9,7 +9,16 @@ import TrafficStats
 public enum RegistrableDomain {
     private static let list = Mutex<PublicSuffixList?>(nil)
 
-    public static var usesPublicSuffixList: Bool { list.withLock { $0 != nil } }
+    /// The list a test installs for its own scope only (`RegistrableDomain.$scoped.withValue(Scope(list: ...))`), including no list at all. It
+    /// follows the task that set it and the tasks that task starts, so tests running side by side each see their own. The app never sets it.
+    struct Scope: Sendable { let list: PublicSuffixList? }
+    @TaskLocal static var scoped: Scope?
+    private static var current: PublicSuffixList? {
+        if let scoped { return scoped.list }
+        return list.withLock { $0 }
+    }
+
+    public static var usesPublicSuffixList: Bool { current != nil }
     public static func use(_ newList: PublicSuffixList?) { list.withLock { $0 = newList } }
 
     /// Loads the pinned list only when its resource is present. `Bundle.module` aborts the process when the resource
@@ -23,6 +32,6 @@ public enum RegistrableDomain {
     }
 
     public static func of(_ host: String) -> String? {
-        list.withLock { $0 }?.registrableDomain(of: host)
+        current?.registrableDomain(of: host)
     }
 }

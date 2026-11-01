@@ -15,7 +15,7 @@ import PolicyCore
     func testTheLocalStateFileIsPlainPrettyJSONWithSortedKeysAndMode0600() throws {
         let persistence = JSONFilePersistence(url: folder.appendingPathComponent("configuration.json"))
         try persistence.save(FixedAppState.state())
-        try GoldenFile.assertMatches(Data(contentsOf: persistence.url), "PersistedState", "configuration.json")
+        try LegacyGoldenFile.assertMatches(Data(contentsOf: persistence.url), "PersistedState", "configuration.json")
         let mode = try FileManager.default.attributesOfItem(atPath: persistence.url.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
         let text = String(decoding: try Data(contentsOf: persistence.url), as: UTF8.self)
@@ -28,8 +28,8 @@ import PolicyCore
 
     /// Pins invariants.md D19 and D27: a committed file of that form loads with every value, key name and `kind` string.
     func testTheCommittedFileLoadsWithRulesMetadataAndSettings() throws {
-        _ = try GoldenFile.read("PersistedState", "configuration.json")
-        let loaded = try XCTUnwrap(JSONFilePersistence(url: GoldenFile.url("PersistedState", "configuration.json")).load())
+        _ = try LegacyGoldenFile.read("PersistedState", "configuration.json")
+        let loaded = try XCTUnwrap(JSONFilePersistence(url: LegacyGoldenFile.url("PersistedState", "configuration.json")).load())
         XCTAssertEqual(loaded.configuration.policy.rules.map(\.id), ["RULE-A", "RULE-B"])
         XCTAssertEqual(loaded.configuration.policy.mode, .silentDeny)
         XCTAssertEqual(loaded.configuration.profiles.map(\.id), ["PROFILE-1"])
@@ -71,7 +71,7 @@ import PolicyCore
 
     /// Pins invariants.md D21 and M29: the export file is the same bytes as the state file, and importing it gives the state back.
     func testExportAppStateIsTheSameBytesAsTheStateFileAndImportsBack() throws {
-        let data = try GoldenFile.read("PersistedState", "configuration.json")
+        let data = try LegacyGoldenFile.read("PersistedState", "configuration.json")
         let store = makeStore()
         try store.repository.importBackup(data)
         XCTAssertEqual(try store.exportBackup(), data, "import then export reproduces the committed file byte for byte")
