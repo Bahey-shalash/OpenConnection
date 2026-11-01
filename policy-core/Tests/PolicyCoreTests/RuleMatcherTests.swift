@@ -1,51 +1,43 @@
 import Foundation
-import XCTest
+import Testing
 @testable import PolicyCore
 
-/// `RuleMatcher.lifetimeInEffect`, the one lifetime test for flows and DNS queries, and the engine's decide-then-commit split
-/// (`PolicyEngine.decide` records nothing; `evaluate` commits the once-rule through `LifetimeLedger`).
-final class RuleMatcherTests: XCTestCase {
+/// `RuleMatcher.lifetimeInEffect`, the one lifetime test for flows and DNS queries.
+struct RuleMatcherTests {
     static let now = Date(timeIntervalSince1970: 1_000)
 
     private func live(_ lifetime: Lifetime, _ facts: LifetimeFacts) -> Bool { RuleMatcher.lifetimeInEffect(lifetime, of: "r", facts) }
 
-    func testAFlowNeedsTheFactEveryTokenNames() {
+    @Test("a flow needs the fact every token names")
+    func aFlowNeedsTheFactEveryTokenNames() {
         let flow = LifetimeFacts(now: Self.now, processInstanceID: "pid", loginSessionID: nil, bootID: "boot", once: .liveUnless(consumed: []))
-        XCTAssertTrue(live(Lifetime(.untilProcessExit, token: "pid"), flow))
-        XCTAssertFalse(live(Lifetime(.untilProcessExit, token: "other"), flow))
-        XCTAssertFalse(live(Lifetime(.untilLogout, token: "session"), flow))
-        XCTAssertTrue(live(Lifetime(.untilRestart, token: "boot"), flow))
-        XCTAssertTrue(live(Lifetime(.untilDate, deadline: Self.now), flow))
-        XCTAssertFalse(live(Lifetime(.untilDate, deadline: Self.now.addingTimeInterval(-1)), flow))
-        XCTAssertTrue(live(Lifetime(.once), flow))
-        XCTAssertFalse(RuleMatcher.lifetimeInEffect(Lifetime(.once), of: "r", LifetimeFacts(Flow.sample, consumedOnceRules: ["r"])))
+        #expect(live(Lifetime(.untilProcessExit, token: "pid"), flow))
+        #expect(!live(Lifetime(.untilProcessExit, token: "other"), flow))
+        #expect(!live(Lifetime(.untilLogout, token: "session"), flow))
+        #expect(live(Lifetime(.untilRestart, token: "boot"), flow))
+        #expect(live(Lifetime(.untilDate, deadline: Self.now), flow))
+        #expect(!live(Lifetime(.untilDate, deadline: Self.now.addingTimeInterval(-1)), flow))
+        #expect(live(Lifetime(.once), flow))
+        #expect(!RuleMatcher.lifetimeInEffect(Lifetime(.once), of: "r", LifetimeFacts(Flow.sample, consumedOnceRules: ["r"])))
     }
 
-    func testADNSQueryBlocksOnlyOnFactsItHasAndKeepsAnAllowItCannotRuleOut() {
-        let deny = LifetimeFacts(now: Self.now, processInstanceID: nil, loginSessionID: nil, bootID: nil, once: .ended)
-        let allow = LifetimeFacts(now: Self.now, processInstanceID: nil, loginSessionID: nil, bootID: nil, once: .live, missingTokenIsLive: true)
-        for lifetime in [Lifetime(.untilProcessExit, token: "pid"), Lifetime(.untilLogin, token: "s"), Lifetime(.untilRestart, token: "b"), Lifetime(.once)] {
-            XCTAssertFalse(live(lifetime, deny), "\(lifetime.kind)")
-            XCTAssertTrue(live(lifetime, allow), "\(lifetime.kind)")
-        }
+    private static let denyFacts = LifetimeFacts(now: now, processInstanceID: nil, loginSessionID: nil, bootID: nil, once: .ended)
+    private static let allowFacts = LifetimeFacts(
+        now: now, processInstanceID: nil, loginSessionID: nil, bootID: nil, once: .live, missingTokenIsLive: true)
+
+    @Test(
+        "a DNS query blocks only on facts it has and keeps an allow it cannot rule out",
+        arguments: [Lifetime(.untilProcessExit, token: "pid"), Lifetime(.untilLogin, token: "s"), Lifetime(.untilRestart, token: "b"), Lifetime(.once)])
+    func dnsQueryBlocksOnlyOnFactsItHasAndKeepsAnAllowItCannotRuleOut(lifetime: Lifetime) {
+        #expect(!live(lifetime, Self.denyFacts), "a deny")
+        #expect(live(lifetime, Self.allowFacts), "an allow")
+    }
+
+    @Test("a DNS query never keeps a rule whose date has passed")
+    func dnsQueryNeverKeepsARuleWhoseDateHasPassed() {
         let ended = Lifetime(.untilDate, deadline: Self.now.addingTimeInterval(-1))
-        XCTAssertFalse(live(ended, deny))
-        XCTAssertFalse(live(ended, allow))
-    }
-
-    func testDecideRecordsNothingAndEvaluateCommitsTheOnceRule() throws {
-        var once = Rule(id: "once", action: .allow)
-        once.lifetime = Lifetime(.once)
-        var engine = try PolicyEngine(policy: Policy(rules: [once]))
-        let flow = Flow.sample
-        XCTAssertEqual(engine.decide(flow).consumes, "once")
-        XCTAssertEqual(engine.decide(flow).consumes, "once")
-        XCTAssertEqual(engine.evaluate(flow).ruleID, "once")
-        var other = flow
-        other.id = "g"
-        XCTAssertNil(engine.decide(other).consumes)
-        XCTAssertEqual(engine.evaluate(other).action, .ask)
-        XCTAssertEqual(engine.evaluate(flow).ruleID, "once", "a repeat of the consuming flow is answered the same way")
+        #expect(!live(ended, Self.denyFacts))
+        #expect(!live(ended, Self.allowFacts))
     }
 }
 

@@ -1,0 +1,121 @@
+import Foundation
+import PolicyCore
+import SharedTestSupport
+import Testing
+
+@testable import SubscriptionUpdater
+
+/// How a downloaded list is merged into the policy: the import strategies and the `.lsrules` parsers.
+extension SubscriptionUpdaterTests {
+    @Test("applying a strategy preserves the disabled state")
+    func strategyApplicationPreservesDisabledState() async throws {
+        net.reset { _ in self.text("a.example.com\nb.example.com\n") }
+        let u = try makeUpdater()
+        try await u.add(config(strategy: .replaceGroup))
+        var r = try await u.update(id: "s1", policy: emptyPolicy())
+        var policy = r.policy
+        // User disables one entry (false-positive handling) and the whole group stays enabled/disabled as-is.
+        let disabledID = try #require(policy.rules.first { $0.destination?.value == "a.example.com" }).id
+        let idx = try #require(policy.rules.firstIndex { $0.id == disabledID })
+        policy.rules[idx].enabled = false
+        policy.groups![0].enabled = false
+        // Also an unrelated group's rule must be untouched.
+        policy.groups!.append(RuleGroup(id: "other"))
+        var other = Rule(id: "o1", action: .allow, destination: Destination(.domain, "keep.example"))
+        other.groupID = "other"
+        policy.rules.append(other)
+        clock.advance(by: 3601)
+        net.reset { _ in self.text("a.example.com\nc.example.com\n", etag: "\"v2\"") }
+        r = try await u.update(id: "s1", policy: policy)
+        #expect(r.outcome == .updated(ruleCount: 2))
+        let inGroup = r.policy.rules.filter { $0.groupID == "g1" }
+        #expect(Set(inGroup.compactMap { $0.destination?.value }) == ["a.example.com", "c.example.com"])
+        #expect(inGroup.first { $0.id == disabledID }?.enabled == false)
+        #expect(inGroup.first { $0.destination?.value == "c.example.com" }?.enabled != false)
+        #expect(r.policy.groups?.first { $0.id == "g1" }?.enabled == false)
+        #expect(r.policy.rules.contains { $0.id == "o1" })
+    }
+
+    @Test("retain-existing keeps the existing rules and adds new ones")
+    func retainExistingKeepsExistingRulesAndAddsNew() async throws {
+        net.reset { _ in self.text("a.example.com\n") }
+        let u = try makeUpdater()
+        try await u.add(config(strategy: .retainExisting))
+        var r = try await u.update(id: "s1", policy: emptyPolicy())
+        var policy = r.policy
+        policy.rules[0].enabled = false
+        clock.advance(by: 3601)
+        net.reset { _ in self.text("a.example.com\nb.example.com\n", etag: "\"v2\"") }
+        r = try await u.update(id: "s1", policy: policy)
+        #expect(r.policy.rules.count == 2)
+        #expect(r.policy.rules.filter { $0.enabled == false }.count == 1)
+        // Removed upstream entries stay under retainExisting (documented behavior of that strategy).
+        clock.advance(by: 3601)
+        net.reset { _ in self.text("b.example.com\n", etag: "\"v3\"") }
+        r = try await u.update(id: "s1", policy: r.policy)
+        #expect(r.policy.rules.count == 2)
+    }
+
+    @Test("an injected .lsrules parser is used and new allow rules arrive disabled")
+    func lsrulesInjectedParserAndNewAllowRulesDisabled() async throws {
+        let group = LockedBox<String?>(nil)
+        let parser: LSRulesParser = { data, groupID in
+            group.value = groupID
+            var allow = Rule(id: "r-allow", action: .allow, destination: Destination(.domain, "ok.example.com"))
+            var deny = Rule(id: "r-deny", action: .deny, destination: Destination(.domain, "bad.example.com"))
+            allow.groupID = groupID
+            deny.groupID = groupID
+            return [allow, deny]
+        }
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(#"{"name":"x","rules":[]}"#.utf8)) }
+        let u = try makeUpdater(lsrules: parser)
+        try await u.add(config(kind: .ruleGroup))
+        let r = try await u.update(id: "s1", policy: Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true, isBlocklist: false)]))
+        #expect(group.value == "g1")
+        #expect(r.outcome == .updated(ruleCount: 2))
+        #expect(r.policy.rules.first { $0.id == "r-allow" }?.enabled == false)
+        #expect(r.policy.rules.first { $0.id == "r-deny" }?.enabled != false)
+    }
+
+    @Test("the PolicyCore parser imports a real document")
+    func lsrulesPolicyCoreParserImportsRealDocument() async throws {
+        let body =
+            #"{"name":"Updates","rules":[{"action":"allow","process":"/Applications/LaunchBar.app/Contents/MacOS/LaunchBar","#
+            + #""remote-hosts":"sw-update.obdev.at"},{"action":"deny","process":"any","remote-domains":["bad.example.com"]}],"future-key":1}"#
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8)) }
+        let u = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        try await u.add(config(kind: .ruleGroup))
+        let r = try await u.update(id: "s1", policy: Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true, isBlocklist: false)]))
+        #expect(r.outcome == .updated(ruleCount: 2))
+        #expect(r.policy.rules.allSatisfy { $0.groupID == "g1" })
+    }
+
+    @Test("a rule group without a parser, a domain list for it, or allow rules in a blocklist fail")
+    func lsrulesWithoutParserOrForBlocklistWithAllowFails() async throws {
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data("{}".utf8)) }
+        let u = try makeUpdater(lsrules: nil)
+        try await u.add(config(kind: .ruleGroup))
+        let r = try await u.update(id: "s1", policy: emptyPolicy())
+        let m = try #require(r.outcome.failureMessage, "expected failure")
+        #expect(m.contains("parser"), "\(m)")
+        // Domain list for a rule group is rejected too.
+        net.reset { _ in self.text("ads.example.com\n") }
+        clock.advance(by: 100_000)
+        let r2 = try await u.update(id: "s1", policy: emptyPolicy())
+        #expect(r2.outcome.failureMessage != nil, "expected failure")
+        // Blocklist kind with allow rules in .lsrules
+        let dir2 = URL(fileURLWithPath: "/subs-2")
+        try fileSystem.createDirectory(dir2, mode: 0o700)
+        let p: LSRulesParser = { _, g in
+            var a = Rule(id: "x", action: .allow, destination: Destination(.domain, "a.example"))
+            a.groupID = g
+            return [a]
+        }
+        let u2 = try makeUpdater(lsrules: p, directory: dir2)
+        try await u2.add(config(kind: .blocklist))
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data("{}".utf8)) }
+        let r3 = try await u2.update(id: "s1", policy: emptyPolicy())
+        let m3 = try #require(r3.outcome.failureMessage, "expected failure")
+        #expect(m3.contains("deny-only"), "\(m3)")
+    }
+}

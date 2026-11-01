@@ -1,16 +1,16 @@
 import CryptoKit
-import XCTest
+import Foundation
+import SharedTestSupport
+import Testing
 
 @testable import TrafficStats
 
 /// Golden `traffic.snapshot` and `traffic.log` written by the current code with the fixed test key.
-final class PersistentTrafficHistoryGoldenTests: XCTestCase {
+struct PersistentTrafficHistoryGoldenTests {
+    let scratch = ScratchFolder("traffic-golden")
     private let key = TrafficStoreFixture.key
 
-    override func setUp() async throws {
-        try await TrafficStoreFixture.recordIfRequested()
-    }
-
+    init() async throws { try await GoldenRecording.shared.recordOnce() }
     private func aad(_ magic: String, _ seq: UInt64) -> Data {
         var d = Data(magic.utf8)
         for i in 0..<8 { d.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }
@@ -23,46 +23,48 @@ final class PersistentTrafficHistoryGoldenTests: XCTestCase {
     }
 
     /// Pins invariants.md D36: the committed store opens, replays its journal and reports no damage.
-    func testCommittedStoreOpensAndReplaysItsJournal() async throws {
-        let dir = try TrafficStoreFixture.copyOfGoldenStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
+    @Test("committed store opens and replays its journal")
+    func committedStoreOpensAndReplaysItsJournal() async throws {
+        let dir = try TrafficStoreFixture.copyOfGoldenStore(at: scratch.storeDirectory())
         let store = try PersistentTrafficHistory(directory: dir, key: key, durable: false, clock: TrafficStoreFixture.clock)
         let recovery = await store.recovery
-        XCTAssertEqual(recovery.replayedRecords, 2)
-        XCTAssertEqual(recovery.skippedStaleRecords, 0)
-        XCTAssertEqual(recovery.discardedTailBytes, 0)
-        XCTAssertFalse(recovery.createdFresh)
-        XCTAssertFalse(recovery.generationCounterInitialized)
+        #expect(recovery.replayedRecords == 2)
+        #expect(recovery.skippedStaleRecords == 0)
+        #expect(recovery.discardedTailBytes == 0)
+        #expect(!recovery.createdFresh)
+        #expect(!recovery.generationCounterInitialized)
         let generation = await store.generation
-        XCTAssertEqual(generation, 4)
+        #expect(generation == 4)
         let history = await store.history
-        XCTAssertEqual(history.users, [0, 7])
+        #expect(history.users == [0, 7])
         let all = history.counters(.all)
-        XCTAssertEqual(all.bytesIn, 30)
-        XCTAssertEqual(all.bytesOut, 5)
-        XCTAssertEqual(all.connections, 2)
-        XCTAssertEqual(history.counters(.process, name: "team.app.B").bytesIn, 20)
+        #expect(all.bytesIn == 30)
+        #expect(all.bytesOut == 5)
+        #expect(all.connections == 2)
+        #expect(history.counters(.process, name: "team.app.B").bytesIn == 20)
     }
 
     /// Pins invariants.md D36: snapshot file layout (magic, u64 little-endian sequence, one combined AES-GCM box with magic+sequence as AAD).
-    func testSnapshotFileLayout() throws {
+    @Test("snapshot file layout")
+    func snapshotFileLayout() throws {
         let data = try GoldenFile.read(TrafficStoreFixture.topic, "traffic.snapshot")
-        XCTAssertEqual(Array(data.prefix(8)), Array("OCTSNP01".utf8))
-        XCTAssertEqual(Array(data[8..<16]), [2, 0, 0, 0, 0, 0, 0, 0], "snapshot sequence is the compaction's generation")
+        #expect(Array(data.prefix(8)) == Array("OCTSNP01".utf8))
+        #expect(Array(data[8..<16]) == [2, 0, 0, 0, 0, 0, 0, 0], "snapshot sequence is the compaction's generation")
         let plain = try open(data.dropFirst(16), magic: "OCTSNP01", seq: 2)
-        XCTAssertEqual(plain.first, 2, "multi-user container version byte (D37)")
-        XCTAssertThrowsError(try open(data.dropFirst(16), magic: "OCTSNP01", seq: 3), "the sequence is authenticated")
-        XCTAssertThrowsError(try open(data.dropFirst(16), magic: "OCTLOG01", seq: 2), "the magic is authenticated")
+        #expect(plain.first == 2, "multi-user container version byte (D37)")
+        #expect(throws: (any Error).self, "the sequence is authenticated") { try open(data.dropFirst(16), magic: "OCTSNP01", seq: 3) }
+        #expect(throws: (any Error).self, "the magic is authenticated") { try open(data.dropFirst(16), magic: "OCTLOG01", seq: 2) }
     }
 
     /// Pins invariants.md D36 and D37: journal framing (u32 length, u64 sequence, sealed batch) and the batch's operations.
-    func testJournalFramingAndOperations() throws {
+    @Test("journal framing and operations")
+    func journalFramingAndOperations() throws {
         let data = [UInt8](try GoldenFile.read(TrafficStoreFixture.topic, "traffic.log"))
-        XCTAssertEqual(Array(data.prefix(8)), Array("OCTLOG01".utf8))
+        #expect(Array(data.prefix(8)) == Array("OCTLOG01".utf8))
         var pos = 8
         var records: [(seq: UInt64, plain: [UInt8])] = []
         while pos < data.count {
-            XCTAssertLessThanOrEqual(pos + 12, data.count)
+            #expect(pos + 12 <= data.count)
             let length = Int(data[pos]) | Int(data[pos + 1]) << 8 | Int(data[pos + 2]) << 16 | Int(data[pos + 3]) << 24
             var seq: UInt64 = 0
             for i in 0..<8 { seq |= UInt64(data[pos + 4 + i]) << UInt64(8 * i) }
@@ -70,30 +72,30 @@ final class PersistentTrafficHistoryGoldenTests: XCTestCase {
             records.append((seq, try open(sealed, magic: "OCTLOG01", seq: seq)))
             pos += 12 + length
         }
-        XCTAssertEqual(pos, data.count)
-        XCTAssertEqual(records.map(\.seq), [3, 4], "records continue after the snapshot's sequence")
+        #expect(pos == data.count)
+        #expect(records.map(\.seq) == [3, 4], "records continue after the snapshot's sequence")
         for (record, expected) in zip(records, [TrafficStoreFixture.record3, TrafficStoreFixture.record4]) {
             var reader = ByteReader(record.plain)
             let count = try reader.count()
-            XCTAssertEqual(count, expected.count)
+            #expect(count == expected.count)
             var decoded: [HistoryOperation] = []
             for _ in 0..<count { decoded.append(try HistoryOperation.decode(from: &reader)) }
-            XCTAssertTrue(reader.atEnd)
-            XCTAssertEqual(decoded, expected)
+            #expect(reader.atEnd)
+            #expect(decoded == expected)
             var writer = ByteWriter()
             writer.uv(UInt64(expected.count))
             for op in expected { op.encode(into: &writer) }
-            XCTAssertEqual(record.plain, writer.bytes, "re-encoding the operations gives the committed plaintext")
+            #expect(record.plain == writer.bytes, "re-encoding the operations gives the committed plaintext")
         }
         // Tags in the first record: 65 (open with helper and user), 33 + 2 (data with user); the second: 2 (rule match without user).
-        XCTAssertEqual(records[0].plain[1], 65)
-        XCTAssertEqual(records[1].plain[1], 2)
+        #expect(records[0].plain[1] == 65)
+        #expect(records[1].plain[1] == 2)
     }
 
     /// Pins invariants.md D36: recovery stops at the first torn record and truncates it, keeping the earlier one.
-    func testTornTailOfCommittedJournalIsTruncated() async throws {
-        let dir = try TrafficStoreFixture.copyOfGoldenStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
+    @Test("torn tail of committed journal is truncated")
+    func tornTailOfCommittedJournalIsTruncated() async throws {
+        let dir = try TrafficStoreFixture.copyOfGoldenStore(at: scratch.storeDirectory())
         let logURL = dir.appendingPathComponent("traffic.log")
         let full = try Data(contentsOf: logURL)
         try full.dropLast(5).write(to: logURL)
@@ -101,11 +103,11 @@ final class PersistentTrafficHistoryGoldenTests: XCTestCase {
         let store = try PersistentTrafficHistory(
             directory: dir, key: key, durable: false, generationProtection: .custom(counter), clock: TrafficStoreFixture.clock)
         let recovery = await store.recovery
-        XCTAssertEqual(recovery.replayedRecords, 1)
-        XCTAssertGreaterThan(recovery.discardedTailBytes, 0)
+        #expect(recovery.replayedRecords == 1)
+        #expect(recovery.discardedTailBytes > 0)
         let size = try FileManager.default.attributesOfItem(atPath: logURL.path)[.size] as? Int
-        XCTAssertEqual(size, full.count - 5 - recovery.discardedTailBytes)
+        #expect(size == full.count - 5 - recovery.discardedTailBytes)
         let generation = await store.generation
-        XCTAssertEqual(generation, 3)
+        #expect(generation == 3)
     }
 }

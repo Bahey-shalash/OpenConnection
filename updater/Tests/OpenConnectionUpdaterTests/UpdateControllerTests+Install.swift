@@ -1,0 +1,111 @@
+import Foundation
+import Testing
+
+@testable import OpenConnectionUpdater
+
+/// Installing a staged update: the swap, its fallback and every way it rolls back or leaves the app untouched.
+extension UpdateControllerTests {
+    private func installedFolderEntries() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: installDir.path) }
+
+    @Test("an install replaces the app and keeps the previous version")
+    func installReplacesAndKeepsPrevious() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller()
+        let receipt = try c.install(try await c.stage(item))
+        #expect(Fixture.marker(running) == "new")
+        #expect(receipt.previous.build == 10)
+        #expect(Fixture.marker(receipt.backup) == "old")
+        #expect(stagingItems().isEmpty, "staging not cleaned: \(stagingItems())")
+        #expect(try installedFolderEntries() == ["OpenConnection.app"], "no temp siblings may remain")
+    }
+
+    @Test("an install rolls back when the post-install verification fails")
+    func rollbackWhenPostInstallVerificationFails() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(verifier: CountingVerifier(passes: 2))  // staging and the copy before the swap pass, installed copy fails
+        let staged = try await c.stage(item)
+        let error = #expect(throws: UpdateError.self) { try c.install(staged) }
+        #expect(error?.isRolledBack == true, "\(String(describing: error))")
+        #expect(Fixture.marker(running) == "old")
+        #expect(try BundleInfo.read(from: running).build == 10)
+        #expect(try installedFolderEntries() == ["OpenConnection.app"])
+    }
+
+    @Test("an install refused on the copy before the swap leaves the app untouched")
+    func installRefusedOnTheCopyBeforeTheSwapLeavesTheAppUntouched() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(verifier: CountingVerifier(passes: 1))  // staging passes, the copy about to be swapped in fails
+        let staged = try await c.stage(item)
+        #expect(throws: UpdateError.codeSignatureInvalid("installed copy")) { try c.install(staged) }
+        #expect(Fixture.marker(running) == "old")
+        #expect(try installedFolderEntries() == ["OpenConnection.app"])
+        #expect(stagingItems().isEmpty, "staging not cleaned: \(stagingItems())")
+    }
+
+    @Test("an unsupported swap falls back to renames")
+    func swapUnsupportedFallsBackToRenames() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(fileSystem: FlakyFileSystem(failOn: [.swap]))
+        let receipt = try c.install(try await c.stage(item))
+        #expect(Fixture.marker(running) == "new")
+        #expect(Fixture.marker(receipt.backup) == "old")
+    }
+
+    @Test("the fallback rolls back when the second rename fails")
+    func fallbackRollsBackWhenSecondRenameFails() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(fileSystem: FlakyFileSystem(failOn: [.swap], failMoves: [1]))  // move #0 target->backup ok, #1 sibling->target fails
+        let staged = try await c.stage(item)
+        #expect(throws: (any Error).self) { try c.install(staged) }
+        #expect(Fixture.marker(running) == "old")
+        #expect(try installedFolderEntries() == ["OpenConnection.app"])
+    }
+
+    @Test("an install rolls back when retiring the old copy fails")
+    func rollbackWhenRetiringOldCopyFails() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(fileSystem: FlakyFileSystem(failMoves: [0]))  // swap ok, then moving old into the backup folder fails
+        let staged = try await c.stage(item)
+        let error = #expect(throws: UpdateError.self) { try c.install(staged) }
+        #expect(error?.isRolledBack == true, "\(String(describing: error))")
+        #expect(Fixture.marker(running) == "old")
+    }
+
+    @Test("a copy failure leaves the install untouched")
+    func copyFailureLeavesInstallUntouched() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(fileSystem: FlakyFileSystem(failOn: [.copy]))
+        let staged = try await c.stage(item)
+        #expect(throws: (any Error).self) { try c.install(staged) }
+        #expect(Fixture.marker(running) == "old")
+        #expect(try installedFolderEntries() == ["OpenConnection.app"])
+    }
+
+    @Test("only one previous version is kept")
+    func onlyOnePreviousVersionKept() async throws {
+        let c1 = try controller()
+        let i1 = Fixture.item()
+        serveDownload(i1)
+        _ = try c1.install(try await c1.stage(i1))
+        // second update 2.0 -> 3.0
+        var cfg = c1.configuration
+        cfg.currentBuild = 20
+        cfg.currentVersion = Version("2.0")!
+        let c2 = UpdateController(
+            configuration: cfg, store: store, transport: net, verifier: FakeVerifier(),
+            unarchiver: FakeUnarchiver(source: try newApp(version: "3.0", build: 30)))
+        let i2 = Fixture.item(version: "3.0", build: 30)
+        serveDownload(i2)
+        _ = try c2.install(try await c2.stage(i2))
+        let kept = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("backup").path)
+        #expect(kept.count == 1)
+        #expect(kept[0].contains("2.0-20"), "\(kept)")
+    }
+}

@@ -1,20 +1,27 @@
 import CryptoKit
+import Foundation
 import HTTPTransport
 import PortsTestSupport
-import XCTest
+import SharedTestSupport
+import Testing
 
 @testable import OpenConnectionUpdater
 
 /// DIP-UPD-02: what an answer means is decided by `HTTPSClient` and `ResponsePolicy`; the transport is a script.
-final class HTTPSClientTests: XCTestCase {
-    let feed = URL(string: "https://updates.example.org/appcast.json")!
-    let archive = URL(string: "https://updates.example.org/OpenConnection-2.0.zip")!
-    let net = ScriptedHTTPTransport()
-    var destination: URL!
+struct HTTPSClientTests {
+    private let feed = URL(string: "https://updates.example.org/appcast.json")!
+    private let archive = URL(string: "https://updates.example.org/OpenConnection-2.0.zip")!
+    private let net = ScriptedHTTPTransport()
+    private let scratch = ScratchFolder("updater-client")
 
-    override func setUp() { destination = Fixture.tempDir().appendingPathComponent("download.bin") }
-    override func tearDown() { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+    /// One transport failure and the check on the error the client turns it into.
+    struct Failure: Sendable, CustomTestStringConvertible {
+        let transport: HTTPTransportError
+        let matches: @Sendable (Error?) -> Bool
+        var testDescription: String { "\(transport)" }
+    }
 
+    private func destination() throws -> URL { try scratch.directory().appendingPathComponent("download.bin") }
     private func client(hosts: Set<String> = ["updates.example.org"], limits: NetworkLimits = NetworkLimits()) -> HTTPSClient {
         HTTPSClient(transport: net, allowedHosts: hosts, limits: limits)
     }
@@ -25,85 +32,94 @@ final class HTTPSClientTests: XCTestCase {
         } catch { return error }
     }
 
-    func testFeedStatusTable() async {
-        for status in [204, 301, 304, 404, 503] {
-            let net = ScriptedHTTPTransport()
-            net.on(feed, .response(status: status))
-            let error = await failure { _ = try await HTTPSClient(transport: net, allowedHosts: [], limits: NetworkLimits()).fetchFeed(feed) }
-            XCTAssertEqual(error as? UpdateError, .httpStatus(status), "status \(status)")
-        }
+    @Test("a feed answered with any other status than 200 is an HTTP status error", arguments: [204, 301, 304, 404, 503])
+    func feedStatusIsRefused(status: Int) async {
+        let net = ScriptedHTTPTransport()
+        net.on(feed, .response(status: status))
+        let error = await failure { _ = try await HTTPSClient(transport: net, allowedHosts: [], limits: NetworkLimits()).fetchFeed(feed) }
+        #expect(error as? UpdateError == .httpStatus(status), "status \(status)")
     }
 
-    func testFeedBodyIsReturnedOn200() async throws {
+    @Test("the feed body is returned on 200")
+    func feedBodyIsReturnedOn200() async throws {
         net.on(feed, .response(status: 200, body: Data("feed".utf8)))
         let data = try await client().fetchFeed(feed)
-        XCTAssertEqual(data, Data("feed".utf8))
+        #expect(data == Data("feed".utf8))
     }
 
-    func testTransportFailuresMapOntoUpdateErrorsAndCancellationStaysDistinct() async {
-        let rows: [(HTTPTransportError, (Error?) -> Bool)] = [
-            (.timedOut, { ($0 as? UpdateError) == .network("the request timed out") }),
-            (.tooManyRedirects, { ($0 as? UpdateError) == .network("too many redirects") }),
-            (.transport("connection reset"), { ($0 as? UpdateError) == .network("connection reset") }),
-            (.cancelled, { $0 is CancellationError })
-        ]
-        for (transportError, matches) in rows {
-            let net = ScriptedHTTPTransport()
-            net.on(feed, .failure(transportError))
-            let error = await failure { _ = try await HTTPSClient(transport: net, allowedHosts: [], limits: NetworkLimits()).fetchFeed(feed) }
-            XCTAssertTrue(matches(error), "\(transportError) became \(String(describing: error))")
-        }
+    @Test(
+        "a transport failure maps onto an update error and cancellation stays distinct",
+        arguments: [
+            Failure(transport: .timedOut, matches: { ($0 as? UpdateError) == .network("the request timed out") }),
+            Failure(transport: .tooManyRedirects, matches: { ($0 as? UpdateError) == .network("too many redirects") }),
+            Failure(transport: .transport("connection reset"), matches: { ($0 as? UpdateError) == .network("connection reset") }),
+            Failure(transport: .cancelled, matches: { $0 is CancellationError })
+        ])
+    func transportFailureMapsOntoUpdateErrors(row: Failure) async {
+        let net = ScriptedHTTPTransport()
+        net.on(feed, .failure(row.transport))
+        let error = await failure { _ = try await HTTPSClient(transport: net, allowedHosts: [], limits: NetworkLimits()).fetchFeed(feed) }
+        #expect(row.matches(error), "\(row.transport) became \(String(describing: error))")
     }
 
-    func testRefusedFirstURLIsRejectedBeforeAnyRequest() async {
+    @Test("a refused first URL is rejected before any request")
+    func refusedFirstURLIsRejectedBeforeAnyRequest() async {
         let plain = URL(string: "http://updates.example.org/appcast.json")!
         let other = URL(string: "https://cdn.evil.example/appcast.json")!
         let insecure = await failure { _ = try await client().fetchFeed(plain) }
         let foreign = await failure { _ = try await client().fetchFeed(other) }
-        XCTAssertEqual(insecure as? UpdateError, .insecureURL(plain.absoluteString))
-        XCTAssertEqual(foreign as? UpdateError, .disallowedHost("cdn.evil.example"))
-        XCTAssertTrue(net.requests.isEmpty)
+        #expect(insecure as? UpdateError == .insecureURL(plain.absoluteString))
+        #expect(foreign as? UpdateError == .disallowedHost("cdn.evil.example"))
+        #expect(net.requests.isEmpty)
     }
 
-    func testRedirectInsideTheAllowedHostsIsFollowed() async throws {
+    @Test("a redirect inside the allowed hosts is followed")
+    func redirectInsideTheAllowedHostsIsFollowed() async throws {
         let mirror = URL(string: "https://updates.example.org/v2/appcast.json")!
         net.on(feed, .redirect(to: mirror))
         net.on(mirror, .response(status: 200, body: Data("moved".utf8)))
         let data = try await client().fetchFeed(feed)
-        XCTAssertEqual(data, Data("moved".utf8))
+        #expect(data == Data("moved".utf8))
     }
 
-    func testRedirectLoopIsANetworkError() async {
+    @Test("a redirect loop is a network error")
+    func redirectLoopIsANetworkError() async {
         net.on(feed, .redirect(to: feed))
         let error = await failure { _ = try await client().fetchFeed(feed) }
-        XCTAssertEqual(error as? UpdateError, .network("too many redirects"))
+        #expect(error as? UpdateError == .network("too many redirects"))
     }
 
-    func testDownloadChecksSizeThenHash() async throws {
+    @Test("a download is checked for size and then hash")
+    func downloadChecksSizeThenHash() async throws {
         let payload = Data("payload".utf8)
         let hash = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        let destination = try destination()
         net.on(archive, .response(status: 200, body: payload))
         try await client().download(archive, to: destination, expectedSize: 7, expectedSHA256: hash.uppercased())
-        XCTAssertEqual(try Data(contentsOf: destination), payload)
+        #expect(try Data(contentsOf: destination) == payload)
         let short = await failure { try await client().download(archive, to: destination, expectedSize: 7, expectedSHA256: "00") }
-        XCTAssertEqual(short as? UpdateError, .hashMismatch)
+        #expect(short as? UpdateError == .hashMismatch)
         let tooSmall = await failure { try await client().download(archive, to: destination, expectedSize: 9, expectedSHA256: hash) }
-        XCTAssertEqual(tooSmall as? UpdateError, .sizeMismatch(expected: 9, actual: 7))
+        #expect(tooSmall as? UpdateError == .sizeMismatch(expected: 9, actual: 7))
     }
 
-    func testDownloadLimitIsTheSmallerOfTheSignedSizeAndTheGlobalCap() async {
+    @Test("the download limit is the smaller of the signed size and the global cap")
+    func downloadLimitIsTheSmallerOfTheSignedSizeAndTheGlobalCap() async throws {
+        let destination = try destination()
         net.on(archive, .response(status: 200, body: Data(count: 50)))
         var limits = NetworkLimits()
         limits.maxDownloadBytes = 20
         let capped = await failure { try await client(limits: limits).download(archive, to: destination, expectedSize: 40, expectedSHA256: "00") }
-        XCTAssertEqual(capped as? UpdateError, .oversize(limit: 20))
+        #expect(capped as? UpdateError == .oversize(limit: 20))
         let signed = await failure { try await client().download(archive, to: destination, expectedSize: 10, expectedSHA256: "00") }
-        XCTAssertEqual(signed as? UpdateError, .oversize(limit: 10))
+        #expect(signed as? UpdateError == .oversize(limit: 10))
     }
 
-    func testDownloadStatusIsCheckedBeforeSizeAndHash() async {
+    @Test("the download status is checked before size and hash")
+    func downloadStatusIsCheckedBeforeSizeAndHash() async throws {
+        let destination = try destination()
         net.on(archive, .response(status: 404, body: Data("missing".utf8)))
         let error = await failure { try await client().download(archive, to: destination, expectedSize: 7, expectedSHA256: "00") }
-        XCTAssertEqual(error as? UpdateError, .httpStatus(404))
+        #expect(error as? UpdateError == .httpStatus(404))
     }
 }

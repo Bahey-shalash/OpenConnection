@@ -20,7 +20,7 @@ let package = Package(
             name: "ProcessIdentityBoundaryTests",
             dependencies: [
                 "ProcessIdentityBoundary", "ProcessIdentityTestSupport", "AuditTokenSupport", .product(name: "Clocks", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ])
     ]
 )

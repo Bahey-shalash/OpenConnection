@@ -17,7 +17,8 @@ let package = Package(
             name: "SubscriptionUpdaterTests",
             dependencies: [
                 "SubscriptionUpdater", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
-                .product(name: "HTTPTransport", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "HTTPTransport", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
+                .product(name: "SharedTestSupport", package: "ports")
             ])
     ]
 )

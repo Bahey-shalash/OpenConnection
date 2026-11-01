@@ -1,0 +1,29 @@
+import Foundation
+import SharedTestSupport
+import Testing
+
+@testable import ProcessIdentityBoundary
+
+/// `ResponsibleProcess` against the live kernel lookups, from this test process.
+@Suite(.tags(.integration))
+struct ResponsibleProcessIntegrationTests {
+    /// Whatever the responsible process of the test runner is (Xcode, a terminal, launchd), the answer is a coherent identity or nil.
+    @Test("the live responsible lookup of this process is valid or nil")
+    func liveResponsibleLookupOfThisProcessIsValidOrNil() throws {
+        let token = try AuditProcessIdentity.currentProcessAuditToken()
+        let me = try AuditProcessIdentity.inspectToken(token)
+        let rawPID = ResponsibleProcess.Environment.live.responsiblePID(me.pid)
+        if let found = ResponsibleProcess.identity(forAuditToken: token) {
+            #expect(found.subject.pid > 1)
+            #expect(found.subject.pid != me.pid)
+            #expect(found.subject.pid == rawPID)
+            #expect(found.executablePath != nil)
+        }
+        // Own audit token through the task-name-port route equals the task_info route.
+        let viaPID = try #require(ResponsibleProcess.Environment.live.auditToken(me.pid))
+        #expect(viaPID == token)
+        #expect(ResponsibleProcess.Environment.live.startMicros(me.pid) != nil)
+        #expect(ResponsibleProcess.Environment.live.auditToken(-5) == nil)
+        #expect(ResponsibleProcess.identity(forAuditToken: Data([1, 2, 3])) == nil)
+    }
+}

@@ -22,7 +22,8 @@ let package = Package(
             name: "OpenConnectionUpdaterTests",
             dependencies: [
                 "OpenConnectionUpdater", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
-                .product(name: "HTTPTransport", package: "ports"), .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "HTTPTransport", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
+                .product(name: "SharedTestSupport", package: "ports")
             ])
     ]
 )

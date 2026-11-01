@@ -612,3 +612,10 @@ again at the new commit.
   table cases and checks per package against `test-census-before-wave-7.txt`, so a conversion cannot quietly lose a check.
   `ports`, `geo`, `platform-es` and `wire` are converted, every package the same or higher in the census. No production
   code changed and no golden changed.
+- **First batch: `clone`, `resolver`, `monitor`, `identity`, `subscriptions`, `updater`, `cli`.** Converted with no production
+  or golden change, each passing three runs. The census alone is not enough: table cases raise its totals and hid two
+  accidental losses (2 tests in `resolver`, 4 in `clone`), so every package now also maps each original test to its successor
+  by name, and the pilot's four packages get the same check before the wave closes. The full check runs 2353 tests. Odd
+  production code found, not fixed: `HTTPSDNSTransport`'s default initializers share one process-wide pool, so
+  `closeConnections()` on one closes them for all; a future timestamp in `PersistentTrafficHistory` throws
+  `invalidConfiguration`; a `Generation.swift` comment says 56 bytes where the file is 48.

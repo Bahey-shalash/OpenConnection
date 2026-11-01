@@ -1,10 +1,10 @@
 import Foundation
-import XCTest
+import Testing
 @testable import PolicyCore
 
 /// `CandidateRanking.credit`, the one credit walk the engine and `DNSBlockMatcher` share (BUG-CORE-02, SRP-CORE-01). Candidates
 /// here are plain list positions, so each case states the ranking it assumes.
-final class CandidateRankingTests: XCTestCase {
+struct CandidateRankingTests {
     struct Hit {
         let position: Int
         let kind: DestinationKind
@@ -34,40 +34,45 @@ final class CandidateRankingTests: XCTestCase {
         return (result.winners.map(\.position), result.outcomes.map(\.position))
     }
 
-    func testAnOrdinaryCandidateOutrankedForCertainIsDroppedAndTiesCreditListOrder() {
-        XCTAssertEqual(credit(ordinary: [3, 1, 2], outranks: [[1, 2]]).outcomes, [1, 3])
-        XCTAssertEqual(credit(ordinary: [3, 1, 2], outranks: [[1, 2]]).winners, [3, 1])
+    @Test("an ordinary candidate outranked for certain is dropped and ties credit list order")
+    func anOrdinaryCandidateOutrankedForCertainIsDroppedAndTiesCreditListOrder() {
+        #expect(credit(ordinary: [3, 1, 2], outranks: [[1, 2]]).outcomes == [1, 3])
+        #expect(credit(ordinary: [3, 1, 2], outranks: [[1, 2]]).winners == [3, 1])
     }
 
-    func testAddressHitsBeatHostHitsBeatDomainHitsAndTheLongestSuffixWins() {
+    @Test("address hits beat host hits beat domain hits and the longest suffix wins")
+    func addressHitsBeatHostHitsBeatDomainHitsAndTheLongestSuffixWins() {
         let hits = [Hit(position: 0, kind: .domain, suffix: 7), Hit(position: 1, kind: .domain, suffix: 11), Hit(position: 2, kind: .host, suffix: 0)]
-        XCTAssertEqual(credit(ordinary: [], hits: hits).outcomes, [2])
-        XCTAssertEqual(credit(ordinary: [], hits: Array(hits.prefix(2))).outcomes, [1])
-        XCTAssertEqual(credit(ordinary: [], hits: hits + [Hit(position: 3, kind: .cidr, suffix: 0), Hit(position: 4, kind: .ip, suffix: 0)]).outcomes, [3, 4])
+        #expect(credit(ordinary: [], hits: hits).outcomes == [2])
+        #expect(credit(ordinary: [], hits: Array(hits.prefix(2))).outcomes == [1])
+        #expect(credit(ordinary: [], hits: hits + [Hit(position: 3, kind: .cidr, suffix: 0), Hit(position: 4, kind: .ip, suffix: 0)]).outcomes == [3, 4])
     }
 
-    func testTheGatewayDecidesWhetherAHitReplacesEachWinner() {
+    @Test("the gateway decides whether a hit replaces each winner")
+    func theGatewayDecidesWhetherAHitReplacesEachWinner() {
         let hit = [Hit(position: 9, kind: .domain, suffix: 5)]
-        XCTAssertEqual(credit(ordinary: [4], hits: hit).outcomes, [4])
-        XCTAssertEqual(credit(ordinary: [4], hits: hit, replaces: [[4, 9]]).outcomes, [9])
+        #expect(credit(ordinary: [4], hits: hit).outcomes == [4])
+        #expect(credit(ordinary: [4], hits: hit, replaces: [[4, 9]]).outcomes == [9])
         // One hit replacing two winners is credited once.
-        XCTAssertEqual(credit(ordinary: [4, 6], hits: hit, replaces: [[4, 9], [6, 9]]).outcomes, [9])
-        XCTAssertEqual(credit(ordinary: [4, 6], hits: hit, replaces: [[6, 9]]).outcomes, [4, 9])
+        #expect(credit(ordinary: [4, 6], hits: hit, replaces: [[4, 9], [6, 9]]).outcomes == [9])
+        #expect(credit(ordinary: [4, 6], hits: hit, replaces: [[6, 9]]).outcomes == [4, 9])
     }
 
-    func testNoCandidatesCreditNothing() {
-        XCTAssertEqual(credit(ordinary: []).outcomes, [])
+    @Test("no candidates credit nothing")
+    func noCandidatesCreditNothing() {
+        #expect(credit(ordinary: []).outcomes == [])
     }
 
-    func testTheGatewayAnswersByTheHitsKind() throws {
+    @Test("the gateway answers by the hits kind")
+    func theGatewayAnswersByTheHitsKind() throws {
         let compiled = try PolicyValidator.validate(Policy(rules: []))
         let ranking = CandidateRanking(compiled: compiled)
         // A name rule at priority 0 gives way to a blocklist hit; a higher priority or an address destination keeps its verdict (F23).
         let name = Rule(id: "n", action: .allow, destination: Destination(.domain, "example.com"))
         let raised = Rule(id: "p", action: .allow, priority: 5, destination: Destination(.domain, "example.com"))
         let address = Rule(id: "a", action: .allow, destination: Destination(.ip, "203.0.113.9"))
-        XCTAssertTrue(try ranking.blocklistHitReplaces(name, hitKind: .domain))
-        XCTAssertFalse(try ranking.blocklistHitReplaces(raised, hitKind: .domain))
-        XCTAssertFalse(try ranking.blocklistHitReplaces(address, hitKind: .host))
+        #expect(try ranking.blocklistHitReplaces(name, hitKind: .domain))
+        #expect(!(try ranking.blocklistHitReplaces(raised, hitKind: .domain)))
+        #expect(!(try ranking.blocklistHitReplaces(address, hitKind: .host)))
     }
 }

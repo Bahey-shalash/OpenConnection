@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+@testable import PolicyCore
+
+/// `HostnameNormalizer`: the ACE form of a name (spec row 10) and the plain ASCII name a setting takes verbatim (SRP-CFG-06).
+struct HostnameNormalizerTests {
+    @Test(
+        "a name is written in ACE form as the recovered vectors say",
+        arguments: [
+            ("bücher.example", "xn--bcher-kva.example"),
+            // Row 24: the trailing dot is kept.
+            ("MÜNCHEN.de.", "xn--mnchen-3ya.de."),
+            // IDNA-2003 folds the sharp s.
+            ("Straße.example", "strasse.example"),
+            // Nameprep maps joiners to nothing.
+            ("a\u{200D}b.example", "ab.example"), ("Example.COM", "example.com"), ("xn--bcher-kva.example", "xn--bcher-kva.example"),
+            ("例え.テスト", "xn--r8jz45g.xn--zckzah"),
+            // Fullwidth letters and the ideographic full stop map.
+            ("ＥＸＡＭＰＬＥ。ｃｏｍ", "example.com"), ("a_b.example", "a_b.example"), ("ex\u{00AD}ample.com", "example.com")
+        ])
+    func nameIsWrittenInACEFormAsThePrecedenceVectorsSay(name: String, expected: String) {
+        #expect(HostnameNormalizer.aceName(name) == expected)
+    }
+
+    @Test("a trailing dot can be stripped on request")
+    func trailingDotCanBeStrippedOnRequest() {
+        #expect(HostnameNormalizer.aceName("MÜNCHEN.de.", trailingDot: .stripOne) == "xn--mnchen-3ya.de")
+    }
+
+    @Test(
+        "a malformed name has no ACE form",
+        arguments: [
+            "", ".", "a..b", ".a", "-a.example", "a-.example", "a b.example", "a/b", "a..", "example.com..",
+            String(repeating: "a", count: 64) + ".example", String(repeating: "ü", count: 60) + ".example",
+            Array(repeating: String(repeating: "a", count: 50), count: 6).joined(separator: ".")
+        ])
+    func malformedNameHasNoACEForm(name: String) {
+        #expect(HostnameNormalizer.aceName(name) == nil)
+    }
+
+    @Test(
+        "an ASCII name is kept in its canonical form",
+        arguments: [
+            ("Corp.Example.com.", "corp.example.com"),
+            // A single label is a name.
+            ("  lan\t", "lan"), ("_srv.local", "_srv.local"), ("xn--bcher-kva.de", "xn--bcher-kva.de"),
+            (String(repeating: "a", count: 63) + ".com", String(repeating: "a", count: 63) + ".com")
+        ])
+    func asciiNameIsKeptInItsCanonicalForm(name: String, expected: String) {
+        #expect(HostnameNormalizer.asciiName(name) == expected)
+    }
+
+    @Test(
+        "a name that is not plain ASCII is refused",
+        arguments: [
+            "", ".", "bad domain!", "-x.com", "x-.com", "a..b", "a.b..", String(repeating: "a", count: 64) + ".com", "bücher.de", "bücher.de.",
+            "ｅxample.com", "example\u{3002}com", "a b.com", "x@y.com",
+            // 255 bytes
+            Array(repeating: String(repeating: "a", count: 63), count: 4).joined(separator: ".")
+        ])
+    func nameThatIsNotPlainASCIIIsRefused(text: String) {
+        #expect(HostnameNormalizer.asciiName(text) == nil)
+    }
+}

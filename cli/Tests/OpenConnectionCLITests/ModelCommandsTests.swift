@@ -1,0 +1,179 @@
+import AgentClient
+import Foundation
+import PolicyCore
+import PolicyService
+import PolicyWire
+import SharedTestSupport
+import Testing
+
+@testable import OpenConnectionCLI
+
+/// `export-model` and `restore-model`. The vendor format is in `ModelCommandsTests+BackupFormat.swift`.
+struct ModelCommandsTests {
+    private func service() -> FakeService { FakeService(configuration: sampleConfiguration()) }
+
+    @Test("export to stdout and file")
+    func exportToStdoutAndFile() async throws {
+        let s = service()
+        s.settingsData = Data(#"{"settings":{"security":{"allowTerminalAccess":true}}}"#.utf8)
+        s.settingsRevision = 3
+        let files = MemoryFiles()
+        let v11 = await invoke(["export-model"], service: s, files: files)
+        let r = v11
+        #expect(r.status == 0, "\(r.err)")
+        let model = try WireCoding.decoder.decode(ModelFile.self, from: Data(r.out.utf8))
+        #expect(model.format == "OpenConnection.Model")
+        #expect(model.revision == 7)
+        #expect(model.settingsRevision == 3)
+        #expect(model.configuration.policy.rules.count == 3)
+        #expect(model.configuration.profiles.count == 2)
+        #expect(model.settings?.lookup("settings.security.allowTerminalAccess") == .bool(true))
+        let v12 = await invoke(["export-model", "/tmp/m.json"], service: s, files: files)
+        let f = v12
+        #expect(f.status == 0)
+        #expect(f.err.contains("Exported revision 7"))
+        #expect(files["/tmp/m.json"] != nil)
+        let v13 = await invoke(["export-model", "/tmp/m.json"], service: s, files: files)
+        let again = v13
+        #expect(again.status == 1)
+        #expect(again.err.contains("--force"))
+        let v14 = await invoke(["export-model", "--force", "/tmp/m.json"], service: s, files: files)
+        let forced = v14
+        #expect(forced.status == 0)
+    }
+
+    @Test("restore round trip with revision check")
+    func restoreRoundTripWithRevisionCheck() async throws {
+        let source = service()
+        source.settingsData = Data(#"{"a":1}"#.utf8)
+        source.settingsRevision = 1
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        let target = FakeService()
+        target.revision = 20
+        target.settingsRevision = 5
+        let v15 = await invoke(["restore-model", "/tmp/m.json"], service: target, files: files)
+        let r = v15
+        #expect(r.status == 0, "\(r.err)")
+        #expect(r.out.contains("Restored 3 rules, 2 groups, 2 profiles, settings"), "\(r.out)")
+        #expect(target.configuration.policy.rules.map(\.id) == ["r1", "r2", "r3"])
+        #expect(target.revision == 21)
+        #expect(try JSONValue.parse(target.settingsData).lookup("a") == .number(1))
+        #expect(target.settingsRevision == 6)
+        #expect(target.calls == ["updateConfiguration(20)", "updateSettings(5)"], "each write names the revision read just before")
+    }
+
+    @Test("restore refuses when someone else writes in between")
+    func restoreRefusesWhenSomeoneElseWritesInBetween() async {
+        let source = service()
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        let target = FakeService()
+        target.raceBeforeNextWrite = true
+        let r = await invoke(["restore-model", "/tmp/m.json"], service: target, files: files)
+        #expect(r.status == 1)
+        #expect(r.err.contains("changed meanwhile"), "\(r.err)")
+        #expect(target.configuration.policy.rules.isEmpty, "nothing was applied")
+    }
+
+    @Test("restore expect revision and dry run")
+    func restoreExpectRevisionAndDryRun() async {
+        let source = service()
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        let target = FakeService()
+        target.revision = 4
+        let wrong = await invoke(["restore-model", "--expect-revision", "9", "/tmp/m.json"], service: target, files: files)
+        #expect(wrong.status == 1)
+        #expect(wrong.err.contains("revision 4, not 9"))
+        let dry = await invoke(["restore-model", "-n", "--expect-revision", "4", "/tmp/m.json"], service: target, files: files)
+        #expect(dry.status == 0)
+        #expect(dry.out.hasPrefix("Dry run"))
+        #expect(target.revision == 4)
+        #expect(target.calls.isEmpty)
+        let v16 = await invoke(["restore-model", "--expect-revision", "x", "/tmp/m.json"], service: target, files: files)
+        let nan = v16
+        #expect(nan.status == 2)
+    }
+
+    @Test("restore user listing and mapping")
+    func restoreUserListingAndMapping() async throws {
+        let source = service()
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        let target = FakeService()
+        let list = await invoke(["restore-model", "-l", "/tmp/m.json"], service: target, files: files)
+        #expect(list.out.contains("user 501: 1 rules") && list.out.contains("user 502: 1 rules") && list.out.contains("global rules): 1 rules"), "\(list.out)")
+        #expect(target.calls.isEmpty)
+        let mapped = await invoke(["restore-model", "-m", "501 > 600", "/tmp/m.json"], service: target, files: files)
+        #expect(mapped.status == 0, "\(mapped.err)")
+        #expect(mapped.out.contains("1 rules of unmapped users dropped"))
+        let rules = Dictionary(uniqueKeysWithValues: target.configuration.policy.rules.map { ($0.id, $0.userID) })
+        #expect((rules["r1"] ?? 0) == 600)
+        #expect(target.configuration.policy.rules.first { $0.id == "r2" } == nil)
+        #expect(target.configuration.policy.rules.count == 2)
+        let v17 = await invoke(["restore-model", "-m", "nonsense", "/tmp/m.json"], service: target, files: files)
+        let bad = v17
+        #expect(bad.status == 2)
+    }
+
+    @Test("restore from stdin preserve terminal access and no settings")
+    func restoreFromStdinPreserveTerminalAccessAndNoSettings() async throws {
+        let source = service()
+        source.settingsData = Data(#"{"settings":{"security":{"allowTerminalAccess":false}}}"#.utf8)
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        files.stdin = files["/tmp/m.json"]!
+        let target = FakeService()
+        target.settingsData = Data(#"{"settings":{"security":{"allowTerminalAccess":true}}}"#.utf8)
+        let v18 = await invoke(["restore-model", "-t"], service: target, files: files)
+        let r = v18
+        #expect(r.status == 0, "\(r.err)")
+        #expect(try JSONValue.parse(target.settingsData).lookup("settings.security.allowTerminalAccess") == .bool(true), "kept on although the file says off")
+        let without = FakeService()
+        without.settingsData = Data(#"{"keep":1}"#.utf8)
+        let v19 = await invoke(["restore-model", "--no-settings"], service: without, files: files)
+        let n = v19
+        #expect(n.status == 0)
+        #expect(try JSONValue.parse(without.settingsData).lookup("keep") == .number(1))
+        #expect(without.calls == ["updateConfiguration(7)"])
+        let v20 = await invoke(["restore-model", "-p", "secret"], service: target, files: files)
+        let pw = v20
+        #expect(pw.status == 3)
+    }
+
+    @Test("restore rejects garbage and invalid models")
+    func restoreRejectsGarbageAndInvalidModels() async throws {
+        let files = MemoryFiles()
+        let target = FakeService()
+        files["/tmp/bad"] = Data("not json".utf8)
+        let v21 = await invoke(["restore-model", "/tmp/bad"], service: target, files: files).status
+        #expect(v21 == 1)
+        files["/tmp/wrong"] = Data(#"{"format":"Other","schema":1}"#.utf8)
+        let v22 = await invoke(["restore-model", "/tmp/wrong"], service: target, files: files).status
+        #expect(v22 == 1)
+        let v23 = await invoke(["restore-model", "/tmp/missing"], service: target, files: files).status
+        #expect(v23 == 1)
+        // A model with a rule that refers to an unknown profile fails local validation and is never sent.
+        let source = service()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        var text = String(decoding: files["/tmp/m.json"]!, as: UTF8.self)
+        text = text.replacingOccurrences(of: #""id" : "r1""#, with: #""id" : "r1", "profileID" : "ghost""#)
+        files["/tmp/invalid"] = Data(text.utf8)
+        let r = await invoke(["restore-model", "/tmp/invalid"], service: target, files: files)
+        #expect(r.status == 1, "\(r.err + r.out)")
+        #expect(target.calls.isEmpty)
+    }
+
+    @Test("restore reports service refusal")
+    func restoreReportsServiceRefusal() async {
+        let source = service()
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        let target = FakeService()
+        target.failNextUpdateWith = .unauthorized
+        let r = await invoke(["restore-model", "/tmp/m.json"], service: target, files: files)
+        #expect(r.status == 1)
+        #expect(r.err.contains("not authorised"))
+    }
+}

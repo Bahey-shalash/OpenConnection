@@ -1,0 +1,133 @@
+import AgentClient
+import Foundation
+import PolicyCore
+import PolicyService
+import PolicyWire
+import SharedTestSupport
+import Testing
+
+@testable import OpenConnectionCLI
+
+/// The preference commands and `restrictions`.
+struct SettingsCommandsTests {
+    private func service() -> FakeService { FakeService(configuration: sampleConfiguration()) }
+
+    @Test("preferences list read write remove")
+    func preferencesListReadWriteRemove() async throws {
+        let s = service()
+        s.settingsData = Data(#"{"settings":{"security":{"allowTerminalAccess":false},"alert":{"timeoutSeconds":30}},"name":"x"}"#.utf8)
+        let list = await invoke(["list-preferences"], service: s)
+        #expect(list.out == "name = x\nsettings.alert.timeoutSeconds = 30\nsettings.security.allowTerminalAccess = false\n")
+        let v24 = await invoke(["list-preferences", "-u"], service: s)
+        let user = v24
+        #expect(user.out == "")
+        #expect(user.err.contains("machine-wide"))
+        let v25 = await invoke(["list-preferences", "-g", "-u"], service: s)
+        let both = v25
+        #expect(both.status == 2)
+        let v26 = await invoke(["read-preference", "settings.alert.timeoutSeconds"], service: s)
+        let one = v26
+        #expect(one.out == "30\n")
+        let v27 = await invoke(["read-preference", "name", "settings.security.allowTerminalAccess"], service: s)
+        let many = v27
+        #expect(many.out == "name = x\nsettings.security.allowTerminalAccess = false\n")
+        let v28 = await invoke(["read-preference", "-j", "name"], service: s)
+        let json = v28
+        #expect(json.out == "\"x\"\n")
+        let v29 = await invoke(["read-preference", "nope"], service: s)
+        let missing = v29
+        #expect(missing.status == 1)
+        #expect(missing.err.contains("nope"))
+        let v30 = await invoke(["read-preference"], service: s)
+        let noKey = v30
+        #expect(noKey.status == 2)
+
+        let w = await invoke(["write-preference", "settings.alert.timeoutSeconds", "45"], service: s)
+        #expect(w.status == 0, "\(w.err)")
+        #expect(try JSONValue.parse(s.settingsData).lookup("settings.alert.timeoutSeconds") == .number(45))
+        #expect(s.settingsRevision == 1)
+        _ = await invoke(["write-preference", "-s", "label", "123"], service: s)
+        #expect(try JSONValue.parse(s.settingsData).lookup("label") == .string("123"))
+        _ = await invoke(["write-preference", "newflag", "true"], service: s)
+        #expect(try JSONValue.parse(s.settingsData).lookup("newflag") == .bool(true))
+        let v31 = await invoke(["write-preference", "-r", "name"], service: s)
+        let rm = v31
+        #expect(rm.status == 0)
+        #expect(try JSONValue.parse(s.settingsData).lookup("name") == nil)
+        let v32 = await invoke(["write-preference", "-r", "name"], service: s)
+        let rmMissing = v32
+        #expect(rmMissing.status == 1)
+        let v33 = await invoke(["write-preference", "k"], service: s)
+        let noValue = v33
+        #expect(noValue.status == 2)
+        let v34 = await invoke(["write-preference", "-r", "k", "v"], service: s)
+        let both2 = v34
+        #expect(both2.status == 2)
+    }
+
+    /// The fail mode (owner decision 1) is a preference like any other: `settings.general.filterFailMode`, read by the service.
+    @Test("the fail mode is written and read as a preference")
+    func theFailModeIsWrittenAndReadAsAPreference() async throws {
+        let s = service()
+        s.settingsData = Data(#"{"schema":1,"settings":{"general":{"filterEnabled":true}}}"#.utf8)
+        let written = await invoke(["write-preference", "settings.general.filterFailMode", "denyOnOverload"], service: s)
+        #expect(written.status == 0, "\(written.err)")
+        #expect(ServiceSettings(json: s.settingsData).filterFailMode == .denyOnOverload)
+        let read = await invoke(["read-preference", "settings.general.filterFailMode"], service: s)
+        #expect(read.out == "denyOnOverload\n")
+        let removed = await invoke(["write-preference", "-r", "settings.general.filterFailMode"], service: s)
+        #expect(removed.status == 0, "\(removed.err)")
+        #expect(ServiceSettings(json: s.settingsData).filterFailMode == .allow, "without the key the mode is allow")
+    }
+
+    @Test("write preference surfaces revision conflict")
+    func writePreferenceSurfacesRevisionConflict() async {
+        let s = service()
+        s.settingsRevision = 0
+        let v35 = await invoke(["write-preference", "a", "1"], service: s)
+        let task = v35
+        #expect(task.status == 0)
+        // A stale revision from another writer is reported with the current number.
+        let r = ServiceReplyError.revisionConflict(current: 9)
+        #expect(Format.describe(r) == "the configuration changed meanwhile (now revision 9); run the command again")
+    }
+
+    @Test("restrictions reports settings and origin")
+    func restrictionsReportsSettingsAndOrigin() async throws {
+        let s = service()
+        s.settingsData = Data(#"{"settings":{"security":{"allowTerminalAccess":false,"allowGlobalRuleEditing":true}}}"#.utf8)
+        let direct = await invoke(["restrictions"], service: s)
+        #expect(
+            direct.out.contains("Writing from this client:      allowed by settings") && direct.out.contains("Allow terminal access:         off")
+                && direct.out.contains("Allow global rule editing:     on"), "\(direct.out)")
+        #expect(direct.out.contains("members of the 'admin' group"), "the default writers come from the service's table")
+        let terminal = await invoke(["restrictions"], service: s, origin: .terminal)
+        #expect(terminal.out.contains("refused by the service") && terminal.out.contains("matching setting is off"), "\(terminal.out)")
+        let json = await invoke(["restrictions", "-j"], service: s, origin: .terminal)
+        let report = try JSONDecoder().decode(SettingsCommands.Report.self, from: Data(json.out.utf8))
+        #expect(report.userID == 501)
+        #expect(report.writesBlockedByOrigin)
+        #expect(report.clientOrigin == "terminal")
+        s.settingsData = Data(#"{"allowCommandLineAccess":true}"#.utf8)
+        let v52 = await invoke(["restrictions"], service: s, origin: .terminal).out
+        #expect(v52.contains("allowed by settings"))
+        #expect(s.calls == [], "restrictions never writes")
+    }
+
+    /// The service says whether the caller is a configuration writer; the command reports it rather than guessing.
+    @Test("restrictions reports the services writer standing")
+    func restrictionsReportsTheServicesWriterStanding() async throws {
+        let s = service()
+        let older = await invoke(["restrictions"], service: s).out
+        #expect(older.contains("Configuration writer:          not reported by the service"), "\(older)")
+        s.callerIsWriter = false
+        let user = await invoke(["restrictions"], service: s).out
+        #expect(user.contains("Configuration writer:          no") && user.contains("Writing from this client:      own rules only"), "\(user)")
+        #expect(user.contains("does not count this user as one"), "\(user)")
+        s.callerIsWriter = true
+        let writer = await invoke(["restrictions"], service: s).out
+        #expect(writer.contains("Configuration writer:          yes") && writer.contains("Writing from this client:      allowed\n"), "\(writer)")
+        let json = await invoke(["restrictions", "-j"], service: s)
+        #expect(try JSONDecoder().decode(SettingsCommands.Report.self, from: Data(json.out.utf8)).isWriter == true)
+    }
+}

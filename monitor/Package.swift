@@ -21,6 +21,6 @@ let package = Package(
             name: "TrafficStatsTests",
             dependencies: [
                 "TrafficStats", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
-                .product(name: "PortsTestSupport", package: "ports")
+                .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ])
     ])

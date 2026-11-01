@@ -1,7 +1,14 @@
 import CryptoKit
 import Foundation
+import SharedTestSupport
+import Testing
 
 @testable import TrafficStats
+
+extension ScratchFolder {
+    /// A directory that does not exist yet, inside a fresh one of the scratch folder: the place a store creates itself in.
+    func storeDirectory() throws -> URL { try directory().appendingPathComponent("store") }
+}
 
 /// The fixed input behind `Golden/TrafficStore/`: one compaction (snapshot at sequence 2) and two journal records (3 and 4).
 enum TrafficStoreFixture {
@@ -25,6 +32,8 @@ enum TrafficStoreFixture {
     ]
     static let record4: [HistoryOperation] = [.ruleMatch(ruleID: "r1", at: t0 + 5)]
 
+    static let files = ["traffic.snapshot", "traffic.log", "traffic.generation"]
+
     /// Builds the three store files in `directory` with the fixed key.
     static func build(in directory: URL) async throws {
         let store = try PersistentTrafficHistory(directory: directory, key: key, durable: false, clock: clock)
@@ -34,22 +43,20 @@ enum TrafficStoreFixture {
         try await store.recordRuleMatch(ruleID: "r1", at: t0 + 5)
     }
 
-    static let files = ["traffic.snapshot", "traffic.log", "traffic.generation"]
-
-    /// Records the goldens when requested.
-    static func recordIfRequested(file: String = #filePath) async throws {
-        guard GoldenFile.isRecording else { return }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("octgolden-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try await build(in: dir)
-        for name in files { try GoldenFile.record(Data(contentsOf: dir.appendingPathComponent(name)), topic, name, file: file) }
+    /// The history the committed `snapshot-payload.bin` encodes: two users, a helper path and one rule match.
+    static func fixedHistory() throws -> TrafficHistory {
+        var history = try TrafficHistory(configuration: HistoryConfiguration(), salt: Array(repeating: 7, count: 16))
+        for event in beforeSnapshot + record3.compactMap({ if case .event(let e) = $0 { e } else { nil } }) {
+            #expect(history.apply(.event(event)) == nil)
+        }
+        history.apply(.ruleMatch(ruleID: "r1", at: t0 + 5))
+        return history
     }
 
-    /// A writable copy of the committed store.
-    static func copyOfGoldenStore(file: String = #filePath) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("octgolden-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        for name in files { try GoldenFile.read(topic, name, file: file).write(to: dir.appendingPathComponent(name)) }
-        return dir
+    /// A writable copy of the committed store at `directory`, which does not exist yet.
+    static func copyOfGoldenStore(at directory: URL, filePath: String = #filePath) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for name in files { try GoldenFile.read(topic, name, filePath: filePath).write(to: directory.appendingPathComponent(name)) }
+        return directory
     }
 }
