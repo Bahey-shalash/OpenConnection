@@ -85,7 +85,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         return rule
     }
 
-    @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorModel, duration: VerdictDuration) -> Bool {
+    @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         let connections = monitor.records(for: row)
         return apply(action: action, connections: connections, level: row.level, title: row.title, via: row.via, duration: duration)
     }

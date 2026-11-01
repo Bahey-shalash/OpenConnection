@@ -1,0 +1,101 @@
+import AgentClient
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// One answer to an alert: the verdict, and who gave it.
+struct AlertAnswer: Equatable {
+    /// A person clicked, or the timer ran out. A timer answer that already failed once is sent without a rule.
+    enum Origin: Equatable {
+        case person
+        case timer(sendsRule: Bool)
+    }
+    var action: Action
+    /// Extra priority for the rule (the deny-any-connection panel).
+    var priority = 0
+    var origin = Origin.person
+    var isAutomatic: Bool { origin != .person }
+    var sendsRule: Bool { if case .timer(let sends) = origin { sends } else { true } }
+}
+
+/// Sends an answer: builds the rule from the choice, answers through the source and saves the rule where it belongs.
+@MainActor final class AlertAnswering {
+    /// How an answer ended. Each case carries the status text.
+    enum Outcome {
+        /// Nothing changed: the alert is still waiting.
+        case kept(String)
+        /// The source no longer knows this alert, and it left the queue.
+        case stale(String)
+        /// The alert was answered and left the queue.
+        case answered(String, rule: Rule?)
+    }
+    private let context: AlertContext
+    private let queue: AlertQueue
+    init(context: AlertContext, queue: AlertQueue) {
+        self.context = context
+        self.queue = queue
+    }
+
+    func send(_ answer: AlertAnswer, for request: AlertRequest, pathOnly: Bool) async -> Outcome {
+        var rule: Rule?
+        do {
+            if answer.sendsRule {
+                rule = try AlertRuleBuilder.rule(
+                    for: request, action: answer.action, choice: queue.choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
+                    priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID())
+            }
+        } catch {
+            return .kept("\(error). Choose a different scope or lifetime.")
+        }
+        let source = context.source
+        let serviceStores = await source?.storesRules(for: request) ?? false
+        var outcome = PromptOutcome()
+        do {
+            if let source {
+                outcome = try await source.respond(
+                    to: request, action: answer.action, rule: serviceStores ? rule : nil, rememberIdentity: serviceStores && rule != nil ? true : nil)
+            }
+        } catch {
+            if case AgentClientError.service(.stalePrompt) = error {
+                queue.remove([request.id])
+                return .stale("That connection was already answered or has expired.")
+            }
+            return .kept(Self.describe(error, serviceStores: serviceStores && rule != nil))
+        }
+        queue.remove([request.id])
+        var message = "\(answer.action == .allow ? "Allowed" : "Denied") \(request.processName) to \(request.displayHost)."
+        if let rule { message += keep(rule, of: answer, serviceStores: serviceStores, outcome: outcome) }
+        return .answered(message, rule: rule)
+    }
+    /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text.
+    private func keep(_ rule: Rule, of answer: AlertAnswer, serviceStores: Bool, outcome: PromptOutcome) -> String {
+        let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
+        guard serviceStores else {
+            do {
+                _ = try context.authoring?.add(rule, approved: approved)
+                return approved ? " Rule saved." : " Rule saved for your review under Unapproved."
+            } catch { return " The verdict was sent, but the rule was not saved: \(error)" }
+        }
+        var message =
+            outcome.ruleStored ? " Rule saved by the service." : " The service answered but did not store the rule: \(outcome.ruleError ?? "unknown reason")."
+        if outcome.ruleStored, let id = outcome.ruleID, !approved { context.authoring?.markUnapprovedWhenSeen(id) }
+        if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " The program's signature was remembered." }
+        return message
+    }
+    /// A readable message for a failed answer. A rejected rule leaves the prompt pending, so say so.
+    static func describe(_ error: any Error, serviceStores: Bool) -> String {
+        if case AgentClientError.service(let reply) = error {
+            switch reply {
+            case .invalid(let why):
+                return
+                    "The service rejected the \(serviceStores ? "rule" : "answer"): \(why). The connection is still waiting. Change the scope or "
+                    + "lifetime, or answer with Once."
+            case .unauthorized: return "The service refused this change: this user may not write rules. The connection is still waiting."
+            case .storageFailure: return "The service could not save the answer. The connection is still waiting."
+            case .stopped, .unavailable: return "The service is not available. The connection is still waiting."
+            default: return "The service did not confirm the answer (\(reply.wire)). Refresh before answering again."
+            }
+        }
+        return "The service did not confirm the answer. Refresh before answering again: \(error)"
+    }
+}

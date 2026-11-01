@@ -1,0 +1,306 @@
+import AgentClient
+import Clocks
+import Foundation
+import Observation
+import PolicyCore
+import PolicyWire
+
+/// The link between the repository and the policy service. In local mode it does nothing. Attached, the service's rules, groups,
+/// profiles and settings replace the local ones; edits go out as operations, and what the service reports comes back in.
+@MainActor @Observable public final class ConfigurationMirror: ConfigurationLink {
+    /// Where the configuration lives. `away` keeps the service's last snapshot on screen, read-only, while the connection is re-established.
+    enum State {
+        case local
+        case remote(any ConfigurationBackend)
+        case away(any ConfigurationBackend)
+    }
+    private(set) var state = State.local
+    /// Mode in force according to the service (the active profile's mode), nil in local mode.
+    private(set) var remoteEffectiveMode: OperationMode?
+    public private(set) var pushActive = false
+    /// The last batch sent to the service was refused. Cleared by the next accepted batch.
+    public internal(set) var lastChangeFailed = false
+    /// Latest sync problem or notice from the service. Cleared by the next successful exchange.
+    public internal(set) var syncMessage: String?
+    /// Blocklist group id to the number of entries the service did not send (replies stay below the size limit).
+    public internal(set) var partialBlocklists: [String: Int] = [:]
+    public let status = ServiceStatus()
+    /// Set by the host so that a pushed prompt change makes the alert list refresh at once.
+    public var onPromptsChanged: (() -> Void)?
+
+    @ObservationIgnored var knownRevision: UInt64 = 0
+    @ObservationIgnored var pendingOps: [ConfigurationOperation] = []
+    @ObservationIgnored let flushing = AsyncTurnstile()
+    @ObservationIgnored private var applyingRemote = false
+    @ObservationIgnored private var localBackup: PersistedState?
+    @ObservationIgnored var pollCounter = 0
+    @ObservationIgnored var lastPushSequence: UInt64?
+    @ObservationIgnored private var profileRequestID = 0
+    @ObservationIgnored private var profileTask: Task<Void, Never>?
+    @ObservationIgnored private(set) lazy var settingsSync = ServiceSettingsSync(mirror: self, repository: repository, settings: settings, clock: clock)
+    let repository: RuleRepository
+    private let settings: SettingsStore
+    let clock: any WallClock
+
+    init(repository: RuleRepository, settings: SettingsStore, clock: any WallClock) {
+        self.repository = repository
+        self.settings = settings
+        self.clock = clock
+    }
+
+    var backend: (any ConfigurationBackend)? {
+        switch state {
+        case .local: nil
+        case .remote(let backend), .away(let backend): backend
+        }
+    }
+    public var isRemote: Bool { if case .local = state { false } else { true } }
+    /// The service connection dropped and is being re-established: the service's last snapshot stays on screen, read-only.
+    public var serviceAway: Bool { if case .away = state { true } else { false } }
+
+    // MARK: what the repository asks
+
+    var isApplyingRemote: Bool { applyingRemote }
+    var effectiveMode: OperationMode? { remoteEffectiveMode }
+    var holdsPartialBlocklists: Bool { isRemote && !partialBlocklists.isEmpty }
+    func isPartial(blocklist groupID: String) -> Bool { partialBlocklists[groupID] != nil }
+    func send(_ operations: [ConfigurationOperation]) {
+        guard isRemote, !applyingRemote, !operations.isEmpty else { return }
+        pendingOps.append(contentsOf: operations)
+        Task { await flushOperations() }
+    }
+    func modeChanged(to mode: OperationMode) {
+        guard isRemote else { return }
+        remoteEffectiveMode = mode
+        send([.setOperationMode(mode)])
+    }
+    func localStateChanged() {
+        if !applyingRemote { settingsSync.schedule() }
+    }
+    /// Writes the service's state into the repository: nothing written here is sent back.
+    func applying(_ write: () -> Void) {
+        applyingRemote = true
+        defer { applyingRemote = false }
+        write()
+    }
+
+    // MARK: attach / detach
+
+    /// Switches to service mode: the service's rules, groups, profiles and settings replace the local ones until `detach()`.
+    public func attach(_ backend: any ConfigurationBackend) async {
+        guard !isRemote || serviceAway else { return }
+        // After a drop the screen holds the service's copy, so the local copy to return to is the one taken at the first attach.
+        let backup = serviceAway ? (localBackup ?? repository.snapshot()) : repository.snapshot()
+        do {
+            let snap: ConfigurationSnapshot
+            do { snap = try await backend.snapshot(includeBlocklistRules: true) } catch AgentClientError.oversizedReply {
+                snap = try await backend.snapshot(includeBlocklistRules: false)
+            }
+            let settings = try await backend.settingsSnapshot()
+            localBackup = backup
+            state = .remote(backend)
+            applyConfiguration(snap)
+            settingsSync.apply(settings)
+            syncMessage = nil
+            await refreshStatus()
+            await startPush()
+            if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
+            // Seed the service only when it holds no settings at all. Settings it holds but this build cannot read stay untouched.
+            if SettingsEnvelope.isEmpty(settings.data) { settingsSync.schedule() }
+        } catch {
+            if serviceAway { detach() }
+            syncMessage = "Could not read the service configuration: \(error). Using the local configuration."
+        }
+    }
+    /// The service connection dropped and the app is reconnecting. The service's last snapshot stays on screen and edits are
+    /// refused (`guardEditing`), so nothing made now is lost to the reconnect. `attach` ends this; `detach` leaves it for local mode.
+    public func suspendRemote() {
+        guard case .remote(let backend) = state else { return }
+        state = .away(backend)
+        settingsSync.cancelScheduled()
+        backend.setChangeHandler(nil)
+        pendingOps = []
+        pushActive = false
+        lastPushSequence = nil
+        syncMessage = RuleRepository.serviceAwayMessage
+    }
+    public func detach() {
+        guard isRemote else { return }
+        settingsSync.cancelScheduled()
+        settingsSync.forgetUnreadable()
+        let old = backend
+        Task { _ = try? await old?.unsubscribeFromChanges() }
+        old?.setChangeHandler(nil)
+        state = .local
+        pendingOps = []
+        remoteEffectiveMode = nil
+        partialBlocklists = [:]
+        pushActive = false
+        lastPushSequence = nil
+        status.clearLive()
+        if let backup = localBackup {
+            repository.policy = backup.configuration.policy
+            repository.profiles = backup.configuration.profiles
+            repository.ruleMetadata = backup.ruleMetadata
+            repository.groupMetadata = backup.groupMetadata
+            settings.settings = backup.settings
+            applying { repository.activeProfileID = backup.activeProfileID }
+        }
+        localBackup = nil
+        syncMessage = nil
+    }
+
+    func applyConfiguration(_ snap: ConfigurationSnapshot) {
+        applying {
+            repository.policy = snap.configuration.policy
+            repository.profiles = snap.configuration.profiles
+            knownRevision = snap.revision
+            remoteEffectiveMode = snap.effectiveMode
+            repository.activeProfileID = snap.activeProfileID
+            partialBlocklists = snap.omittedRuleCounts.filter { $0.value > 0 }
+            repository.reconcileMetadata()
+        }
+    }
+    func reloadConfiguration() async {
+        guard let backend else { return }
+        do {
+            let snap: ConfigurationSnapshot
+            do { snap = try await backend.snapshot(includeBlocklistRules: partialBlocklists.isEmpty) } catch AgentClientError.oversizedReply {
+                snap = try await backend.snapshot(includeBlocklistRules: false)
+            }
+            applyConfiguration(snap)
+        } catch { syncMessage = "Could not reload the service configuration: \(error)" }
+    }
+    /// A settings push moved the service's revisions: with nothing of ours in flight, the configuration revision it reports is the one we hold.
+    func settingsWereWritten(serviceRevision: UInt64) {
+        if serviceRevision != knownRevision && pendingOps.isEmpty && !flushing.busy { knownRevision = serviceRevision }
+    }
+
+    // MARK: active profile
+
+    /// Sends the profile choice through `setActiveProfile`. A refusal puts the service's profile back and says why.
+    func requestActiveProfile(_ id: String?) {
+        profileRequestID += 1
+        let ticket = profileRequestID
+        profileTask = Task {
+            await flushOperations()
+            guard let backend, ticket == profileRequestID else { return }
+            do {
+                let state = try await backend.setActiveProfile(id)
+                guard ticket == profileRequestID else { return }
+                status.activeProfileState = state
+                syncMessage = nil
+                await reloadConfiguration()  // the profile's operation mode is part of the effective mode
+            } catch {
+                guard ticket == profileRequestID else { return }
+                syncMessage = Self.describeSync(error)
+                if let state = try? await backend.activeProfile() {
+                    status.activeProfileState = state
+                    applying { repository.activeProfileID = state.profileID }
+                }
+            }
+        }
+    }
+
+    // MARK: operations
+
+    /// Sends queued operations in order, at most 5,000 per change. A conflict or rejection drops what is queued, reloads the
+    /// service's state and reports it, so the screen never keeps changes the service does not have.
+    public func flushRemote() async {
+        await flushOperations()
+        await profileTask?.value
+    }
+    func flushOperations() async {
+        await flushing.waitForTurn()
+        guard let backend, !pendingOps.isEmpty else { return }
+        flushing.enter()
+        defer { flushing.leave() }
+        while !pendingOps.isEmpty {
+            let batch = Array(pendingOps.prefix(5_000))
+            pendingOps.removeFirst(batch.count)
+            do {
+                let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: batch))
+                knownRevision = result.revision
+                remoteEffectiveMode = result.effectiveMode
+                applying { repository.activeProfileID = result.activeProfileID }
+                syncMessage = nil
+                lastChangeFailed = false
+            } catch {
+                lastChangeFailed = true
+                pendingOps = []
+                syncMessage = Self.describeSync(error)
+                await reloadConfiguration()
+                return
+            }
+        }
+    }
+    static func describeSync(_ error: any Error) -> String {
+        if case AgentClientError.service(let reply) = error { return ServiceText.describe(reply) }
+        return "The service could not be reached: \(error)"
+    }
+
+    // MARK: push
+
+    /// Subscribes to pushed hints. Polling continues at a lower rate, because hints can be lost.
+    private func startPush() async {
+        guard let backend else { return }
+        backend.setChangeHandler { [weak self] note in Task { @MainActor in await self?.handleChange(note) } }
+        do {
+            let first = try await backend.subscribeToChanges()
+            lastPushSequence = first.sequence
+            pushActive = true
+        } catch {
+            pushActive = false
+            backend.setChangeHandler(nil)
+        }
+    }
+    /// A pushed change hint: re-read only what the kinds name. A gap in the sequence means a hint was lost, so everything is re-read.
+    public func handleChange(_ note: ChangeNotification) async {
+        guard let backend, isRemote else { return }
+        let gap = lastPushSequence.map { note.sequence > $0 + 1 } ?? false
+        lastPushSequence = note.sequence
+        let kinds = gap ? Set(ChangeKind.allCases) : Set(note.kinds)
+        if kinds.contains(.configuration) || kinds.contains(.activeProfile), pendingOps.isEmpty, !flushing.busy { await reloadConfiguration() }
+        if kinds.contains(.configuration) || kinds.contains(.activeProfile) { scheduleRevisionCheck() }
+        if kinds.contains(.settings), settingsSync.task == nil, !settingsSync.pushInFlight, let snap = try? await backend.settingsSnapshot(),
+            snap.revision != settingsSync.knownRevision
+        {
+            settingsSync.apply(snap)
+        }
+        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile() {
+            status.activeProfileState = s
+            applying { repository.activeProfileID = s.profileID }
+        }
+        if kinds.contains(.subscriptions) { status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions }
+        if kinds.contains(.network) { status.networkStatus = try? await backend.networkStatus() }
+        if kinds.contains(.filterVerification) { status.filterVerification = try? await backend.filterVerification() }
+        if kinds.contains(.prompts) { onPromptsChanged?() }
+    }
+    /// A hint can be delivered just before the service has finished saving. One cheap check shortly afterwards catches that.
+    private func scheduleRevisionCheck() {
+        Task { [weak self, clock] in
+            try? await clock.sleep(for: 0.3)
+            guard let self, let backend = self.backend, self.pendingOps.isEmpty, !self.flushing.busy else { return }
+            if let revs = try? await backend.revisions(), revs.revision != self.knownRevision { await self.reloadConfiguration() }
+        }
+    }
+
+    // MARK: polling
+
+    /// Called every couple of seconds while connected. Reloads when the service's revisions moved and refreshes usage now and then.
+    public func poll() async {
+        guard let backend, !flushing.busy, pendingOps.isEmpty, !settingsSync.pushInFlight else { return }
+        pollCounter += 1
+        // With push working, polling is only a safety net.
+        if pushActive, pollCounter % 6 != 0 { return }
+        do {
+            let revs = try await backend.revisions()
+            if revs.revision != knownRevision { await reloadConfiguration() }
+            if revs.settingsRevision != settingsSync.knownRevision, settingsSync.task == nil { settingsSync.apply(try await backend.settingsSnapshot()) }
+            if pollCounter % 3 == 1 || pushActive {
+                repository.applyUsage(try await backend.ruleUsage())
+                await refreshStatus()
+            }
+        } catch { syncMessage = "Lost contact with the service: \(error)" }
+    }
+}

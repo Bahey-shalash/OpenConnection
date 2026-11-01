@@ -66,7 +66,7 @@ import PolicyWire
             try FakeTraffic.row("relay", process: "/bin/a", host: "mask.icloud.com", domain: "icloud.com", lastSeen: t - 10),
             try FakeTraffic.row("plain", process: "/bin/a", host: "www.example.com", domain: "example.com", lastSeen: t - 10)
         ]
-        let model = MonitorModel()
+        let model = MonitorScreenModel()
         model.trafficSource = traffic
         model.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()

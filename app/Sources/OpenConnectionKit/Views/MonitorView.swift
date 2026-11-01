@@ -20,7 +20,7 @@ public struct MonitorWindowView: View {
     @State private var zoom = 0
     @State private var pageBack = 0
     @Environment(\.openWindow) private var openWindow
-    private var monitor: MonitorModel { model.monitor }
+    private var monitor: MonitorScreenModel { model.monitor }
     private var bits: Bool { model.store.settings.controlCenter.rateUnit == .bits }
     private static let childLimit = 4, topLimit = 200, minWindow = 6
 
@@ -255,7 +255,7 @@ public struct MonitorWindowView: View {
                 } description: {
                     Text(monitor.status + " Connect the policy service in the main window, or load demonstration history below.")
                 } actions: {
-                    Button("Show Demonstration History") { Task { await DemoHistory.install(in: model) } }
+                    Button("Show Demonstration History") { Task { await DemoHistory.install(in: model.graph) } }
                 }
             } else {
                 connectionList(rows, selected: selected)
@@ -831,7 +831,7 @@ private extension MonitorRange {
 
 /// Search field with the incoming and denied filters and the time-range button, as one rounded bar.
 private struct FilterBar: View {
-    @Bindable var monitor: MonitorModel
+    @Bindable var monitor: MonitorScreenModel
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -1097,40 +1097,5 @@ private struct TrafficChart: View {
                     """
                 ))
         }
-    }
-}
-
-/// Fills a history in memory with made-up connections so the monitor can be explored without the service.
-@MainActor enum DemoHistory {
-    static func install(in model: AppModel) async {
-        let now = model.clock.now()
-        var history = HistorySnapshotBuilder(userID: 501)
-        let apps = ["/Applications/Example.app/Contents/MacOS/Example", "/usr/bin/curl", "/System/Library/example-daemon"]
-        let hosts = [["api.example.com", "cdn.example.com"], ["example.org"], ["tracker.example.net", "ads.example.net"]]
-        var seq: UInt64 = 1
-        for (i, app) in apps.enumerated() {
-            for (j, host) in hosts[i].enumerated() {
-                let verdict: HistoricalVerdict = host.contains("tracker") || host.contains("ads") ? .denied : .allowed
-                var reports: [TrafficObservation] = []
-                if verdict == .allowed {
-                    for step in 1...4 {
-                        reports.append(
-                            TrafficObservation(
-                                sequence: seq, observedAt: now.addingTimeInterval(-Double(270 - step * 60)), sent: UInt64(step * 4_000 * (i + 1)),
-                                received: UInt64(step * 90_000 * (j + 1))))
-                        seq += 1
-                    }
-                }
-                history.add(
-                    ConnectionDescriptor(
-                        flowID: UUID().uuidString, userID: 501, processInstanceID: "demo-\(i)", executablePath: app,
-                        remoteAddress: "203.0.113.\(10 + i * 4 + j)",
-                        remotePort: 443, verifiedHostnames: [host],
-                        startedAt: now.addingTimeInterval(-Double(verdict == .denied ? 90 + j * 40 : 280 + j * 20)), historicalVerdict: verdict),
-                    reports: reports)
-            }
-        }
-        model.monitor.source = SnapshotHistorySource(snapshot: history.snapshot(now: now), viewer: 501)
-        await model.monitor.refresh()
     }
 }

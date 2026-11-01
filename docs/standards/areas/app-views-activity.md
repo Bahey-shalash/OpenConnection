@@ -246,6 +246,7 @@ coordinator's answers and send intents. The two places where it decides for itse
 - **Fix direction:** an `AppLifecycle` object built by the composition root starts the service connection, the ticker and the
   shortcuts at launch, and exposes `windowOpener` through the environment. A small `AlertWindowController` opens and closes
   the alert window from `alerts.nextKind`, owned outside any view.
+- **Status:** wave 6 part A. The delegate builds the graph and `AppGraph.launch` runs `AppLifecycle`. The scene hands over its window actions; the main window and the menu bar label only repeat that attach.
 
 #### SRP-ACT-06 `DestinationsView` owns filtering, status scheduling, export and action composition
 - **Severity:** Medium

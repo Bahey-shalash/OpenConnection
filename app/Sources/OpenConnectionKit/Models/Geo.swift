@@ -114,7 +114,7 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
             selection = selection.filter { key in result.groups.contains { $0.key == key } }
             status = Self.statusText(result)
         } catch {
-            status = tr("The location summary could not be read:") + " " + MonitorModel.describe(error)
+            status = tr("The location summary could not be read:") + " " + ServiceText.describe(error: error)
         }
     }
     static func statusText(_ s: TrafficGeoSummary) -> String {

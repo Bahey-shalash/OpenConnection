@@ -1,0 +1,126 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+extension RuleRepository {
+    // MARK: groups and blocklists
+    @discardableResult public func addGroup(
+        name: String, details: String = "", kind: GroupKind = .local, isBlocklist: Bool = false, subscriptionURL: String? = nil
+    ) throws -> RuleGroup {
+        try guardEditing()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the group.") }
+        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            throw StoreError.invalid("A group named \(trimmed) already exists.")
+        }
+        let group = RuleGroup(id: UUID().uuidString, enabled: true, isBlocklist: isBlocklist)
+        var candidate = policy
+        candidate.groups = (candidate.groups ?? []) + [group]
+        try commit(candidate)
+        groupMetadata[group.id] = GroupMetadata(name: trimmed, details: details, kind: kind, subscriptionURL: subscriptionURL)
+        emit([.upsertGroup(group)])
+        persist()
+        return group
+    }
+    public func setGroupEnabled(_ enabled: Bool, groupID: String) throws {
+        try guardEditing()
+        guard let i = groups.firstIndex(where: { $0.id == groupID }) else { throw StoreError.notFound }
+        var candidate = policy
+        candidate.groups?[i].enabled = enabled
+        try commit(candidate)
+        emit([.upsertGroup(candidate.groups![i])])
+    }
+    public func renameGroup(_ id: String, name: String, details: String) throws {
+        try guardEditing()
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the group.") }
+        guard var meta = groupMetadata[id] else { throw StoreError.notFound }
+        if groupMetadata.contains(where: { $0.key != id && $0.value.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            throw StoreError.invalid("A group named \(trimmed) already exists.")
+        }
+        meta.name = trimmed
+        meta.details = details
+        groupMetadata[id] = meta
+        persist()
+    }
+    public func updateGroupMetadata(_ id: String, _ change: (inout GroupMetadata) -> Void) {
+        guard var meta = groupMetadata[id] else { return }
+        change(&meta)
+        groupMetadata[id] = meta
+        persist()
+    }
+    public func deleteGroup(_ id: String, deleteRules: Bool) throws {
+        try guardEditing()
+        var candidate = policy
+        candidate.groups?.removeAll { $0.id == id }
+        let members = candidate.rules.filter { $0.groupID == id }.map(\.id)
+        if deleteRules {
+            candidate.rules.removeAll { $0.groupID == id }
+        } else {
+            for i in candidate.rules.indices where candidate.rules[i].groupID == id {
+                candidate.rules[i].groupID = nil
+                candidate.rules[i].enabled = false
+            }
+        }
+        try commit(candidate)
+        groupMetadata.removeValue(forKey: id)
+        if deleteRules { for m in members { ruleMetadata.removeValue(forKey: m) } } else { approveNot(members) }
+        // Kept rules are rewritten first, because the service refuses to delete a group that rules still reference.
+        emit((deleteRules ? [] : members.compactMap { m in rule(m).map { .upsertRule($0) } }) + [.deleteGroup(id: id, deleteRules: deleteRules)])
+        persist()
+    }
+
+    /// Imports a blocklist's domains into a (new or existing) blocklist group. Parsing is `BlocklistParser`; no network.
+    @discardableResult public func importBlocklist(_ data: Data, name: String, into existing: String? = nil, subscriptionURL: String? = nil) throws -> (
+        group: RuleGroup, imported: Int, rejectedLines: [Int]
+    ) {
+        try guardEditing()
+        let parsed = try BlocklistParser.parse(data)
+        if let existing, link?.isPartial(blocklist: existing) == true {
+            throw StoreError.invalid("The service sent only part of this blocklist, so it cannot be refreshed from here.")
+        }
+        let group: RuleGroup
+        if let existing, let g = groups.first(where: { $0.id == existing && $0.isBlocklist }) {
+            group = g
+        } else {
+            group = try addGroup(name: name, kind: subscriptionURL == nil ? .imported : .subscribed, isBlocklist: true, subscriptionURL: subscriptionURL)
+        }
+        let incoming = BlocklistParser.rules(from: parsed, groupID: group.id)
+        let present = Set(policy.rules.filter { $0.groupID == group.id }.map(\.id))
+        var candidate = policy
+        // Replace the list's contents so a refresh removes entries the publisher dropped.
+        candidate.rules.removeAll { $0.groupID == group.id }
+        candidate.rules.append(contentsOf: incoming)
+        try commit(candidate)
+        let incomingIDs = Set(incoming.map(\.id))
+        // Only the difference is sent; the group itself was already sent by addGroup.
+        emit(present.subtracting(incomingIDs).sorted().map { .deleteRule(id: $0) } + incoming.filter { !present.contains($0.id) }.map { .upsertRule($0) })
+        let unapproved = settings.advanced.markNewBlocklistEntriesUnapproved
+        for r in incoming where !present.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !unapproved) }
+        for id in present.subtracting(incoming.map(\.id)) { ruleMetadata.removeValue(forKey: id) }
+        updateGroupMetadata(group.id) {
+            $0.lastChecked = now
+            $0.lastChanged = now
+            $0.lastError = nil
+        }
+        return (group, incoming.count, parsed.rejectedLineNumbers)
+    }
+    /// Merges a rule file (our JSON policy format) into a group with a chosen strategy.
+    public func importRules(_ rules: [Rule], intoGroup id: String, strategy: RuleImportStrategy) throws {
+        try guardEditing()
+        let before = Set(policy.rules.map(\.id))
+        do { policy = try RuleImporter.merge(rules, into: policy, groupID: id, strategy: strategy) } catch {
+            throw StoreError.invalid(String(describing: error))
+        }
+        for r in policy.rules where !before.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved) }
+        let after = Set(policy.rules.map(\.id))
+        emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + policy.rules.filter { !before.contains($0.id) }.map { .upsertRule($0) })
+        persist()
+    }
+    public func exportRules(inGroup id: String) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(rules(inGroup: id))
+    }
+}

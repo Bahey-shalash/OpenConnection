@@ -1,0 +1,200 @@
+import AppKit
+import Clocks
+import FileSystemPort
+import Foundation
+import PolicyCore
+
+/// Everything the app's models need from outside the model layer. `AppGraph.live` builds the real ones; a test passes its own. There are no
+/// defaults, so a graph cannot be built with a forgotten part.
+public struct AppPorts {
+    public var clock: any WallClock
+    public var fileSystem: any FileSystem
+    public var persistence: any ConfigurationPersisting
+    public var activator: any SystemExtensionActivating
+    public var dnsTester: any DNSLookupTesting
+    public var updater: any SoftwareUpdating
+    public var fetcher: any SubscriptionFetching
+    public var notifier: any UserNotifying
+    public var hotKeyRegistrar: any HotKeyRegistering
+    public var adminAuthorizer: any AdminAuthorizing
+    public var backupVault: any BackupVaulting
+    public var destinationLogURL: URL?
+
+    public init(
+        clock: any WallClock, fileSystem: any FileSystem, persistence: any ConfigurationPersisting, activator: any SystemExtensionActivating,
+        dnsTester: any DNSLookupTesting, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
+        hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, backupVault: any BackupVaulting, destinationLogURL: URL?
+    ) {
+        self.clock = clock
+        self.fileSystem = fileSystem
+        self.persistence = persistence
+        self.activator = activator
+        self.dnsTester = dnsTester
+        self.updater = updater
+        self.fetcher = fetcher
+        self.notifier = notifier
+        self.hotKeyRegistrar = hotKeyRegistrar
+        self.adminAuthorizer = adminAuthorizer
+        self.backupVault = backupVault
+        self.destinationLogURL = destinationLogURL
+    }
+}
+
+/// The composition root: builds every model of the process once, at launch, outside any `Scene`, and tells them about each other.
+/// What runs because the app runs is its `lifecycle`.
+@MainActor public final class AppGraph {
+    /// The time of the process, handed to every model.
+    public let clock: any WallClock
+    public let store: RuleStore
+    public let router = RoutingPromptSource()
+    public let alerts: AlertCoordinator
+    public let monitor: MonitorScreenModel
+    public let profiles: ProfileController
+    public let activation: ActivationModel
+    public let simulation: Simulation
+    public let service: ServiceConnection
+    public let verdicts: TemporaryVerdicts
+    public let notifier: any UserNotifying
+    public let ruleActions: RuleActionDispatcher
+    public let updates: UpdateModel
+    public let backup: BackupController
+    public let dns: DNSDashboardModel
+    /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` and `recordHistory` are on.
+    public let destinations: DestinationLog
+    public let fetcher: any SubscriptionFetching
+    public let hotKeys: HotKeyCoordinator
+    public let navigator: Navigator
+    public let controls: QuickControls
+    public let dnsTest: DNSTestRunner
+    public let lifecycle: AppLifecycle
+
+    public init(ports: AppPorts) {
+        clock = ports.clock
+        let store = RuleStore(persistence: ports.persistence, clock: clock)
+        self.store = store
+        alerts = AlertCoordinator(clock: clock)
+        monitor = MonitorScreenModel(clock: clock)
+        service = ServiceConnection(clock: clock)
+        dns = DNSDashboardModel(clock: clock)
+        destinations = DestinationLog(fileURL: ports.destinationLogURL, clock: clock, fileSystem: ports.fileSystem)
+        profiles = ProfileController(store: store)
+        activation = ActivationModel(activator: ports.activator)
+        simulation = Simulation(store: store, router: router, alerts: alerts)
+        verdicts = TemporaryVerdicts(store: store)
+        notifier = ports.notifier
+        ruleActions = RuleActionDispatcher(store: store, notifier: ports.notifier)
+        hotKeys = HotKeyCoordinator(registrar: ports.hotKeyRegistrar)
+        updates = UpdateModel(store: store, updater: ports.updater)
+        backup = BackupController(store: store, authorizer: ports.adminAuthorizer, vault: ports.backupVault, clock: clock)
+        fetcher = ports.fetcher
+        navigator = Navigator(monitor: monitor, store: store)
+        controls = QuickControls(store: store, simulation: simulation, profiles: profiles)
+        dnsTest = DNSTestRunner(store: store, tester: ports.dnsTester)
+        lifecycle = AppLifecycle(
+            clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
+            hotKeys: hotKeys,
+            navigator: navigator, controls: controls)
+        wireConfiguration()
+        wireAlerts()
+        wireMonitor()
+        wireService()
+    }
+
+    /// The app has launched: runs the lifecycle, with the demonstration content when the launch environment asks for it (OPENCONNECTION_DEMO=1).
+    public func launch(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        lifecycle.launch(environment: environment) { Task { await Demo.populate(self) } }
+    }
+
+    /// False while the list fetcher is the placeholder: a local (no service) list cannot be downloaded, only imported from a file.
+    /// With the service connected it downloads the lists itself.
+    public var canDownloadListsLocally: Bool { !(fetcher is UnavailableSubscriptionFetcher) }
+
+    private func wireConfiguration() {
+        store.onPromptsChanged = { [alerts] in Task { await alerts.refresh() } }
+        store.onActiveProfileChange = { [activation, simulation] id in
+            activation.activeProfileDidChange(id)
+            simulation.refresh()
+        }
+        profiles.onSwitch = { [store, notifier] note in
+            guard store.settings.notifications.profileSwitching else { return }
+            notifier.post(kind: .profileSwitch, title: "Profile changed", body: note)
+        }
+        verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
+        simulation.onDecision = { [ruleActions] flow, decision in
+            guard let id = decision.ruleID else { return }
+            ruleActions.connectionSeen(
+                id: flow.id, ruleID: id, process: (flow.process.path as NSString).lastPathComponent, host: flow.verifiedHostnames?.first ?? flow.remoteAddress,
+                outcome: decision.action.rawValue)
+        }
+    }
+
+    private func wireAlerts() {
+        alerts.source = router
+        alerts.notifier = notifier
+        alerts.authoring = store.repository
+        alerts.notificationsEnabled = { [store] kind in
+            let n = store.settings.notifications
+            switch kind {
+            case .connectionAlert: return true
+            case .alertTimeout: return n.alertTimeout
+            case .profileSwitch: return n.profileSwitching
+            case .silentMode: return n.silentModeConnections
+            case .subscription: return n.subscriptionUpdates
+            case .ruleNotification: return n.enableShowNotificationRules
+            }
+        }
+        alerts.appIsActive = { NSApplication.shared.isActive }
+        alerts.newNetworkPending = { [profiles] in profiles.networkQuestion != nil }
+        alerts.settings = { [store] in store.settings.alert }
+        alerts.activeProfileID = { [store] in store.activeProfileID }
+        alerts.sessionUserID = { [service] in service.userID ?? getuid() }
+        alerts.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }
+        alerts.onAnswered = { [simulation, store] request, action, _ in
+            simulation.recordAnswer(request: request, action: action)
+            if store.isRemote { Task { await store.poll() } }
+        }
+    }
+
+    private func wireMonitor() {
+        monitor.readPreferences = { [store] in store.settings.monitor }
+        monitor.writePreferences = { [store] in store.settings.monitor = $0 }
+        monitor.feed.onConnections = { [store, destinations, ruleActions] list in
+            if store.settings.monitor.recordsDestinations { destinations.merge(list) }
+            for c in list {
+                ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
+            }
+        }
+        monitor.feed.blocklistRuleIDs = { [store] in
+            let b = Set(store.blocklists.map(\.id))
+            return Set(store.rules.filter { $0.groupID.map(b.contains) ?? false }.map(\.id))
+        }
+        monitor.feed.onRuleUse = { [store] used in for (id, date) in used { store.recordUse(ruleID: id, at: date) } }
+        dns.includeOtherUsers = { [monitor] in monitor.userScope == .all }
+    }
+
+    private func wireService() {
+        service.onClient = { [weak self] client in
+            guard let self else { return }
+            self.router.setService(client)
+            self.monitor.feed.trafficSource = client
+            self.monitor.geo.source = client
+            self.dns.source = client
+            if let client {
+                Task {
+                    await self.store.attach(client)
+                    self.lifecycle.installBuiltInBlocklistsOnce()
+                    self.simulation.refresh()
+                }
+            } else {
+                // A drop that is being retried keeps the service's snapshot read-only. Anything else returns to the local file.
+                if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
+                self.simulation.refresh()
+            }
+        }
+        service.onPoll = { [alerts, monitor, store] in
+            await alerts.refresh()
+            if monitor.feed.scheduledRefreshIsDue() { await monitor.refresh(background: true) }
+            await store.poll()
+        }
+    }
+}

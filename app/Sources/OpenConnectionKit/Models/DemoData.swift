@@ -1,5 +1,7 @@
 import Foundation
+import PolicyCore
 import PolicyWire
+import Synchronization
 import AgentClient
 import Clocks
 
@@ -16,8 +18,8 @@ enum DemoData {
         return TrafficLocation(kind: .located, countryCode: p.country, continentCode: nil, region: nil, city: p.city, latitude: p.lat, longitude: p.lon)
     }
 
-    @MainActor static func installGeoAndDNS(in model: AppModel) {
-        model.monitor.locate = { location(for: $0) }
+    @MainActor static func installGeoAndDNS(in model: AppGraph) {
+        model.monitor.feed.locate = { location(for: $0) }
         model.monitor.geo.source = DemoTrafficSource(clock: model.clock)
         model.dns.source = DemoDNSSource(clock: model.clock)
     }
@@ -60,7 +62,7 @@ struct DemoTrafficSource: TrafficSource {
 }
 
 /// Reports the same numbers each time and adds a log entry every second or so while subscribed.
-final class DemoDNSSource: DNSSource, @unchecked Sendable {
+final class DemoDNSSource: DNSSource {
     private struct State {
         var handler: (@Sendable (DNSPush) -> Void)?
         var task: Task<Void, Never>?
@@ -68,12 +70,11 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
         var log: [DNSLogEntry] = []
         var pushes: UInt64 = 0
     }
-    private let state = NSLock()
-    private var s = State()
+    private let state = Mutex(State())
     private let clock: any WallClock
     init(clock: any WallClock = SystemClock()) { self.clock = clock }
     private static let names = ["api.example.com", "cdn.example.org", "tracker.example.net", "mail.example.com", "updates.example.org", "www.example.net"]
-    private func with<T>(_ body: (inout State) -> T) -> T { state.withLock { body(&s) } }
+    private func with<T>(_ body: (inout State) -> T) -> T { state.withLock { body(&$0) } }
 
     private func makeEntry(_ n: UInt64) -> DNSLogEntry {
         let name = Self.names[Int(n) % Self.names.count]
@@ -168,4 +169,56 @@ final class DemoDNSSource: DNSSource, @unchecked Sendable {
         }
     }
     func setUpdateHandler(_ handler: (@Sendable (DNSPush) -> Void)?) { with { $0.handler = handler } }
+}
+
+/// Optional synthetic content for screenshots and exploration, enabled with OPENCONNECTION_DEMO=1.
+@MainActor enum Demo {
+    static func populate(_ model: AppGraph) async {
+        if model.store.rules.isEmpty { try? SampleData.load(into: model.store) }
+        if model.profiles.profiles.isEmpty {
+            _ = try? model.profiles.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "Example Wi-Fi")])
+            _ = try? model.profiles.create(name: "Travel", mode: .interactive)
+        }
+        DemoData.installGeoAndDNS(in: model)
+        await DemoHistory.install(in: model)
+        model.verdicts.denyTemporarily(processPath: "/usr/bin/ssh")
+        model.simulation.processPath = "/usr/bin/curl"
+        model.simulation.hostname = "files.example.org"
+        model.simulation.simulate()
+    }
+}
+
+/// Fills a history in memory with made-up connections so the monitor can be explored without the service.
+@MainActor enum DemoHistory {
+    static func install(in model: AppGraph) async {
+        let now = model.clock.now()
+        var history = HistorySnapshotBuilder(userID: 501)
+        let apps = ["/Applications/Example.app/Contents/MacOS/Example", "/usr/bin/curl", "/System/Library/example-daemon"]
+        let hosts = [["api.example.com", "cdn.example.com"], ["example.org"], ["tracker.example.net", "ads.example.net"]]
+        var seq: UInt64 = 1
+        for (i, app) in apps.enumerated() {
+            for (j, host) in hosts[i].enumerated() {
+                let verdict: HistoricalVerdict = host.contains("tracker") || host.contains("ads") ? .denied : .allowed
+                var reports: [TrafficObservation] = []
+                if verdict == .allowed {
+                    for step in 1...4 {
+                        reports.append(
+                            TrafficObservation(
+                                sequence: seq, observedAt: now.addingTimeInterval(-Double(270 - step * 60)), sent: UInt64(step * 4_000 * (i + 1)),
+                                received: UInt64(step * 90_000 * (j + 1))))
+                        seq += 1
+                    }
+                }
+                history.add(
+                    ConnectionDescriptor(
+                        flowID: UUID().uuidString, userID: 501, processInstanceID: "demo-\(i)", executablePath: app,
+                        remoteAddress: "203.0.113.\(10 + i * 4 + j)",
+                        remotePort: 443, verifiedHostnames: [host],
+                        startedAt: now.addingTimeInterval(-Double(verdict == .denied ? 90 + j * 40 : 280 + j * 20)), historicalVerdict: verdict),
+                    reports: reports)
+            }
+        }
+        model.monitor.feed.source = SnapshotHistorySource(snapshot: history.snapshot(now: now), viewer: 501)
+        await model.monitor.refresh()
+    }
 }

@@ -1,0 +1,141 @@
+import AgentClient
+import Clocks
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// Settings and app-only metadata stored in the service's opaque settings object. The service keeps it encrypted and
+/// versioned and never reads it. Usage numbers are not stored here (the service counts them) and blocklist entries
+/// carry no metadata, which keeps the object far below the 256 KiB limit.
+struct SettingsEnvelope: Codable {
+    struct CompactRule: Codable, Equatable {
+        var created: Date
+        var modified: Date
+        var approved: Bool
+    }
+    var schema = 1
+    var settings: AppSettings
+    var groups: [String: GroupMetadata]
+    var rules: [String: CompactRule]
+
+    static func decode(_ data: Data) throws -> SettingsEnvelope {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return try d.decode(SettingsEnvelope.self, from: data)
+    }
+    func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(self)
+    }
+    /// The service has never stored settings (an empty object, or nothing).
+    static func isEmpty(_ data: Data) -> Bool { data.isEmpty || data == Data("{}".utf8) }
+}
+
+/// Keeps the settings object in step with the service: reads it into the settings store and the repository, and pushes local changes
+/// after a short delay. Owned by the mirror, whose backend it uses.
+@MainActor final class ServiceSettingsSync {
+    static let unreadableMessage =
+        "The service holds settings this version of OpenConnection cannot read, so they were left as they are. "
+        + "Settings changed here are not sent to the service."
+    /// The revision of the service's settings object last read or written.
+    var knownRevision: UInt64 = 0
+    /// The scheduled push. It stays set after it ran, until a direct push or leaving service mode clears it.
+    private(set) var task: Task<Void, Never>?
+    /// The service's settings envelope could not be decoded. Local settings are then never pushed over it.
+    private(set) var envelopeUnreadable = false
+    private let inFlight = AsyncTurnstile()
+    private weak var mirror: ConfigurationMirror?
+    private let repository: RuleRepository
+    private let settings: SettingsStore
+    private let clock: any WallClock
+
+    init(mirror: ConfigurationMirror, repository: RuleRepository, settings: SettingsStore, clock: any WallClock) {
+        self.mirror = mirror
+        self.repository = repository
+        self.settings = settings
+        self.clock = clock
+    }
+    var pushInFlight: Bool { inFlight.busy }
+
+    /// Drops a scheduled push: the connection is gone or going.
+    func cancelScheduled() {
+        task?.cancel()
+        task = nil
+    }
+    func forgetUnreadable() { envelopeUnreadable = false }
+
+    func apply(_ snap: SettingsSnapshot) {
+        knownRevision = snap.revision
+        if SettingsEnvelope.isEmpty(snap.data) {
+            envelopeUnreadable = false
+            return
+        }
+        guard let envelope = try? SettingsEnvelope.decode(snap.data) else {
+            // Written by another version. Pushing the local copy would replace it, so settings stay local until detach.
+            envelopeUnreadable = true
+            mirror?.syncMessage = Self.unreadableMessage
+            return
+        }
+        envelopeUnreadable = false
+        mirror?.applying {
+            settings.settings = envelope.settings
+            for (id, meta) in envelope.groups where repository.groups.contains(where: { $0.id == id }) { repository.groupMetadata[id] = meta }
+            for (id, meta) in envelope.rules where repository.rule(id) != nil {
+                var m = repository.ruleMetadata[id] ?? RuleMetadata(createdAt: meta.created)
+                m.createdAt = meta.created
+                m.modifiedAt = meta.modified
+                m.approved = meta.approved
+                repository.ruleMetadata[id] = m
+            }
+        }
+    }
+
+    func schedule() {
+        guard !envelopeUnreadable else { return }
+        task?.cancel()
+        task = Task { [weak self, clock] in
+            try? await clock.sleep(for: 0.4)
+            guard !Task.isCancelled else { return }
+            await self?.perform()
+        }
+    }
+    /// Sends settings and metadata to the service now, replacing any scheduled push. On a revision conflict the service's copy wins.
+    func pushNow() async {
+        cancelScheduled()
+        await perform()
+    }
+    /// The push itself. It must not cancel `task`: the scheduled push runs inside that task, and cancelling it
+    /// made the service call fail with CancellationError ("Settings were not saved").
+    private func perform() async {
+        guard let mirror, let backend = mirror.backend, !envelopeUnreadable else { return }
+        await inFlight.waitForTurn()
+        inFlight.enter()
+        defer { inFlight.leave() }
+        do {
+            let data = try envelope().encoded()
+            let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
+            knownRevision = revs.settingsRevision
+            mirror.settingsWereWritten(serviceRevision: revs.revision)
+        } catch {
+            if case AgentClientError.service(.revisionConflict(_)) = error {
+                mirror.syncMessage = "Settings changed elsewhere; the service's copy was loaded."
+                if let snap = try? await backend.settingsSnapshot() { apply(snap) }
+            } else if error is CancellationError {
+                // Superseded by a newer push; that one reports its own result.
+            } else {
+                mirror.syncMessage = "Settings were not saved: \(ConfigurationMirror.describeSync(error))"
+            }
+        }
+    }
+    private func envelope() -> SettingsEnvelope {
+        var compact: [String: SettingsEnvelope.CompactRule] = [:]
+        let blockIDs = Set(repository.blocklists.map(\.id))
+        let blockRules = Set(repository.policy.rules.filter { $0.groupID.map(blockIDs.contains) ?? false }.map(\.id))
+        for (id, m) in repository.ruleMetadata where !blockRules.contains(id) {
+            compact[id] = .init(created: m.createdAt, modified: m.modifiedAt, approved: m.approved)
+        }
+        return SettingsEnvelope(settings: settings.settings, groups: repository.groupMetadata, rules: compact)
+    }
+}

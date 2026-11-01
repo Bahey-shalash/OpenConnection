@@ -6,7 +6,7 @@ import PolicyCore
 import PolicyWire
 
 /// Configuration and connection state for the pinned policy service. Replaces the earlier prompt-owning workspace:
-/// prompts now go to `AlertCoordinator` and history to `MonitorModel` through the clients this object publishes.
+/// prompts now go to `AlertCoordinator` and history to `MonitorFeed` through the clients this object publishes.
 @MainActor @Observable public final class ServiceConnection {
     public var serviceName = ""
     public var developerTeam = ""

@@ -1,0 +1,110 @@
+import Foundation
+import Observation
+import PolicyCore
+import PolicyWire
+
+/// What the policy service last reported about itself. nil and empty until read, and in local mode.
+@MainActor @Observable public final class ServiceStatus {
+    public internal(set) var activeProfileState: ActiveProfileState?
+    public internal(set) var networkStatus: NetworkStatus?
+    public internal(set) var filterVerification: FilterVerificationStatus?
+    public internal(set) var trafficStatus: TrafficStoreStatus?
+    public internal(set) var subscriptions: [SubscriptionInfo] = []
+    /// Signature requirements the service remembers for programs (Settings > Security).
+    public internal(set) var codeRequirements: [CodeRequirementRecord] = []
+    public internal(set) var logCategories: [LogCategoryInfo] = []
+    public internal(set) var lastRecrypt: RecryptResult?
+
+    /// Leaving service mode. The lists Settings read on demand stay until they are read again.
+    func clearLive() {
+        activeProfileState = nil
+        networkStatus = nil
+        filterVerification = nil
+        trafficStatus = nil
+        subscriptions = []
+    }
+}
+
+// MARK: calls that read or change the service's state beside the configuration
+
+extension ConfigurationMirror {
+    /// Reads the service's status endpoints. A missing one only leaves its part empty.
+    public func refreshStatus() async {
+        guard let backend else { return }
+        if let s = try? await backend.activeProfile() {
+            status.activeProfileState = s
+            applying { repository.activeProfileID = s.profileID }
+        }
+        status.networkStatus = try? await backend.networkStatus()
+        status.filterVerification = try? await backend.filterVerification()
+        status.trafficStatus = try? await backend.trafficStatus()
+        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.codeRequirements = (try? await backend.codeRequirements()) ?? status.codeRequirements
+    }
+    public func refreshSubscriptions() async {
+        guard let backend else { return }
+        do { status.subscriptions = try await backend.subscriptions() } catch { syncMessage = Self.describeSync(error) }
+    }
+    public func refreshCodeRequirements() async {
+        guard let backend else { return }
+        do { status.codeRequirements = try await backend.codeRequirements() } catch { syncMessage = Self.describeSync(error) }
+    }
+    public func removeCodeRequirement(key: String) async {
+        guard let backend else { return }
+        do {
+            status.codeRequirements = try await backend.removeCodeRequirement(key: key)
+            syncMessage = nil
+        } catch { syncMessage = Self.describeSync(error) }
+    }
+    public func refreshLogCategories() async {
+        guard let backend else { return }
+        do {
+            status.logCategories = try await backend.logCategories()
+            syncMessage = nil
+        } catch { syncMessage = Self.describeSync(error) }
+    }
+    public func setLogCategory(_ name: String, level: LogLevel) async {
+        guard let backend else { return }
+        do {
+            status.logCategories = try await backend.setLogCategory(name: name, level: level)
+            syncMessage = nil
+        } catch { syncMessage = Self.describeSync(error) }
+    }
+    /// Rewrites the service's encrypted files under a new key identifier. Administrator only. Queued edits go first.
+    @discardableResult public func recryptConfiguration(newKeyIdentifier: String) async -> RecryptResult? {
+        guard let backend else {
+            syncMessage = "Connect the policy service first."
+            return nil
+        }
+        await flushRemote()
+        do {
+            let r = try await backend.recryptConfiguration(expectedRevision: knownRevision, newKeyIdentifier: newKeyIdentifier)
+            knownRevision = r.revision
+            settingsSync.knownRevision = r.settingsRevision
+            status.lastRecrypt = r
+            syncMessage = nil
+            return r
+        } catch {
+            syncMessage = Self.describeSync(error)
+            await reloadConfiguration()
+            return nil
+        }
+    }
+
+    /// Deletes the service's recorded history of every user (the rule usage stays unless `includeRuleUsage`). A writer's call; a
+    /// refusal is shown in `syncMessage`. Returns what went away, or nil.
+    @discardableResult public func eraseHistory(includeRuleUsage: Bool = false) async -> EraseHistoryResult? {
+        guard let backend else {
+            syncMessage = "Connect the policy service first."
+            return nil
+        }
+        do {
+            let result = try await backend.eraseHistory(includeRuleUsage: includeRuleUsage)
+            syncMessage = nil
+            return result
+        } catch {
+            syncMessage = Self.describeSync(error)
+            return nil
+        }
+    }
+}

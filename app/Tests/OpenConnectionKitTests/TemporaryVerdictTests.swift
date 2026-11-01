@@ -83,7 +83,7 @@ import XCTest
     func testMonitorRowAppliesAVerdictToItsConnections() throws {
         let store = makeStore()
         let v = TemporaryVerdicts(store: store)
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         var prefs = AppSettings.Monitor()
         prefs.range = .all
         m.readPreferences = { prefs }

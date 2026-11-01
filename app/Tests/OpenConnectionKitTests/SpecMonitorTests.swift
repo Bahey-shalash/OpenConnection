@@ -8,9 +8,9 @@ import PolicyWire
     override func setUp() async throws { RegistrableDomain.use(PublicSuffixList.bundled) }
     override func tearDown() async throws { RegistrableDomain.use(nil) }
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    func model(_ conns: [MonitorConnection]) async -> MonitorModel {
+    func model(_ conns: [MonitorConnection]) async -> MonitorScreenModel {
         let t = FakeTraffic()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.trafficSource = t
         m.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()

@@ -81,7 +81,7 @@ actor CancelSource: PromptSource {
     }
     func testMonitorAsksForOtherUsersOnlyWhenTheScopeSaysSo() async throws {
         let t = FakeTraffic()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.trafficSource = t
         m.clock = ManualClock()
         var prefs = AppSettings.Monitor()
@@ -106,7 +106,7 @@ actor CancelSource: PromptSource {
     func testStatisticsProblemsAreShownAsProblemsNotJustErrors() async {
         let t = FakeTraffic()
         t.failure = AgentClientError.service(.invalid("statistics-rollback-detected"))
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.trafficSource = t
         await m.refresh()
         XCTAssertTrue(m.statisticsProblem?.contains("rollback") == true)

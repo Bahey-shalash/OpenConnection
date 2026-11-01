@@ -25,7 +25,13 @@ extension Action {
     }
 }
 extension OperationMode {
-    var title: String { AppModel.title(for: self) }
+    var title: String {
+        switch self {
+        case .interactive: tr("Alert")
+        case .silentAllow: tr("Silent Allow")
+        case .silentDeny: tr("Silent Deny")
+        }
+    }
     var detail: String {
         switch self {
         case .interactive: tr("Asks about every connection that no rule covers.")

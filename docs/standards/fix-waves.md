@@ -519,6 +519,27 @@ the service.
 
 **Exit:** no view takes `AppModel`, and every view-model rule has a test.
 
+Item 8 stays with the UI rebuild, as decision 4 says.
+
+**Progress on branch `wave-6-the-app`:**
+
+- **Part A: composition root and models** (items 1 and 2). `AppGraph`, built once by the app delegate, builds every model
+  from `AppPorts` and wires them; `AppGraph.live` builds the real adapters. `AppLifecycle` runs the ticker, the service
+  connection, shortcuts, the alert window and the extension status, with or without a window (BUG-ACT-01 and 02 stay
+  fixed). `AppModel` (315 code lines to about 71) holds the graph and forwards for the views until part B.
+  `RuleStore` (985 lines over two files to 191) is a front over `RuleRepository`, `ConfigurationMirror` and
+  `SettingsStore`. `MonitorModel` is `MonitorFeed` and `MonitorScreenModel`. `AlertCoordinator` runs `AlertQueue`,
+  `AlertCountdown`, `AlertAnswering`, `AlertIdentityReview` and `AlertCancellation`. `Navigator`, `QuickControls` and
+  `DNSTestRunner` have their own types. One `@unchecked Sendable` is left in the kit. 40 tests added, no assertion
+  changed, no format changed. One deliberate difference: cancelling an alert uses the alert in front when asked, where
+  the old code could re-read the front across a suspension and cancel a different alert. Open: `settingsSync.task` may
+  stay set after a scheduled push, so the service's settings would not be applied until the next direct push (as before;
+  needs its own check); the countdown still counts ticks rather than a deadline.
+
+  **VM check, 1 November 2026** (build `29892423`): twelve screens compared by pixel with the wave 5 build. Eight differ by
+  0.14% or less (live counters) and the four with live data keep their layout. Launched hidden with no window, the app
+  connected to the service. No crash; a renderbox fault at launch is logged by the wave 5 build too.
+
 ## Wave 7: tests and tooling to the standard
 
 - Swift Testing in every package, one suite per production type, behaviour-sentence names, parameterised tables

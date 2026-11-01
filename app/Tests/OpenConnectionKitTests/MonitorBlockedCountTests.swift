@@ -18,7 +18,7 @@ import PolicyWire
         func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await base.geoSummary(query) }
     }
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
-    private func refreshed(range: MonitorRange) async throws -> MonitorModel {
+    private func refreshed(range: MonitorRange) async throws -> MonitorScreenModel {
         let ts = Int64(now.timeIntervalSince1970)
         let traffic = WindowedTraffic()
         traffic.base.rows = [
@@ -27,7 +27,7 @@ import PolicyWire
             try FakeTraffic.row(
                 "hours", process: "/bin/b", host: "t.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 5 * 3_600)
         ]
-        let model = MonitorModel()
+        let model = MonitorScreenModel()
         model.trafficSource = traffic
         model.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()
@@ -60,7 +60,7 @@ import PolicyWire
             try FakeTraffic.row(
                 "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - Int64($0))
         }
-        let model = MonitorModel()
+        let model = MonitorScreenModel()
         model.trafficSource = traffic
         model.clock = ManualClock(now: now)
         model.blocklistRuleIDs = { ["bl-1"] }

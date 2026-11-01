@@ -30,7 +30,7 @@ import PolicyWire
     }
 
     func testTheDirectionFiltersAreOfferedOnlyWhenARowHasADirection() async throws {
-        let model = MonitorModel()
+        let model = MonitorScreenModel()
         let traffic = FakeTraffic()
         traffic.rows = [try FakeTraffic.row("a", process: "/bin/a", host: nil, domain: nil, lastSeen: Int64(now.timeIntervalSince1970))]
         model.trafficSource = traffic
@@ -41,7 +41,7 @@ import PolicyWire
         await model.refresh()
         XCTAssertEqual(model.availableFilters, [.all, .allowed, .denied], "service rows carry no direction")
         model.source = nil
-        let local = MonitorModel()
+        let local = MonitorScreenModel()
         XCTAssertEqual(local.availableFilters.count, 3)
     }
 

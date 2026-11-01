@@ -152,7 +152,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         XCTAssertEqual(after.configuration.policy.rules.filter { $0.notes?.contains("connection alert") == true }.count, 1, "once is answered, not stored")
 
         // 6. Monitor: statistics and hide through the traffic RPCs.
-        let monitor = MonitorModel()
+        let monitor = MonitorScreenModel()
         monitor.trafficSource = h.client
         var prefs = AppSettings.Monitor()
         prefs.range = .all

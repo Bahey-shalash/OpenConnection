@@ -2,23 +2,15 @@ import Foundation
 import Observation
 import PolicyCore
 import PolicyWire
+import Synchronization
 
 /// Routes alert traffic to the live service when one is connected, and to the synthetic queue otherwise.
-public final class RoutingPromptSource: PromptSource, @unchecked Sendable {
-    private let lock = NSLock()
-    private var service: (any PromptSource)?
+public final class RoutingPromptSource: PromptSource {
+    private let service = Mutex<(any PromptSource)?>(nil)
     public let simulated = SimulatedPromptSource()
     public init() {}
-    public func setService(_ s: (any PromptSource)?) {
-        lock.lock()
-        service = s
-        lock.unlock()
-    }
-    private func current() -> (any PromptSource)? {
-        lock.lock()
-        defer { lock.unlock() }
-        return service
-    }
+    public func setService(_ s: (any PromptSource)?) { service.withLock { $0 = s } }
+    private func current() -> (any PromptSource)? { service.withLock { $0 } }
     public func fetchRequests() async throws -> [AlertRequest] {
         let local = try await simulated.fetchRequests()
         guard let service = current() else { return local }

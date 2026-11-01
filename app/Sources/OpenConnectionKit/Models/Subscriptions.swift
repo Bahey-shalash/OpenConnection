@@ -55,16 +55,16 @@ public enum SubscriptionText {
     }
 }
 
-extension RuleStore {
+extension ConfigurationMirror {
     /// Subscribes through the service. The group's name and description are app metadata, saved with the settings.
     @discardableResult public func addSubscription(
         url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true
     ) async throws -> SubscriptionInfo {
         guard let backend, isRemote else { throw StoreError.invalid("Online lists are managed by the policy service. Connect it first.") }
-        try guardEditing()
+        try repository.guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid("Enter a name for the list.") }
-        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+        guard !repository.groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             throw StoreError.invalid("A group named \(trimmed) already exists.")
         }
         let valid: URL
@@ -75,53 +75,53 @@ extension RuleStore {
         let descriptor = SubscriptionDescriptor(
             id: UUID().uuidString, url: valid.absoluteString, kind: kind, groupID: groupID, updateIntervalSeconds: interval.rawValue,
             disableNewAllowRules: disableNewAllowRules, active: true)
-        groupMetadata[groupID] = GroupMetadata(name: trimmed, kind: .subscribed, subscriptionURL: valid.absoluteString)
+        repository.groupMetadata[groupID] = GroupMetadata(name: trimmed, kind: .subscribed, subscriptionURL: valid.absoluteString)
         do {
             let info = try await backend.addSubscription(descriptor)
             await reloadConfiguration()
-            subscriptions = (try? await backend.subscriptions()) ?? subscriptions
-            persist()
+            status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+            repository.persist()
             return info
         } catch {
-            groupMetadata.removeValue(forKey: groupID)
+            repository.groupMetadata.removeValue(forKey: groupID)
             throw StoreError.invalid(Self.describeSync(error))
         }
     }
-    public func subscription(forGroup id: String) -> SubscriptionInfo? { subscriptions.first { $0.descriptor.groupID == id } }
+    public func subscription(forGroup id: String) -> SubscriptionInfo? { status.subscriptions.first { $0.descriptor.groupID == id } }
 
     public func removeSubscription(_ info: SubscriptionInfo, deleteRules: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
-        try guardEditing()
+        try repository.guardEditing()
         do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
             throw StoreError.invalid(Self.describeSync(error))
         }
         if deleteRules {
-            groupMetadata.removeValue(forKey: info.descriptor.groupID)
+            repository.groupMetadata.removeValue(forKey: info.descriptor.groupID)
         } else {
-            updateGroupMetadata(info.descriptor.groupID) {
+            repository.updateGroupMetadata(info.descriptor.groupID) {
                 $0.kind = .local
                 $0.subscriptionURL = nil
             }
         }
         await reloadConfiguration()
-        subscriptions = (try? await backend.subscriptions()) ?? subscriptions
-        persist()
+        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        repository.persist()
     }
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
-        try guardEditing()
+        try repository.guardEditing()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         await reloadConfiguration()
-        subscriptions = (try? await backend.subscriptions()) ?? subscriptions
+        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
     }
     /// How often the list is fetched from now on: only when asked, weekly or monthly.
     public func setSubscriptionSchedule(_ info: SubscriptionInfo, _ interval: SubscriptionInterval) async throws {
         guard let backend, isRemote else { throw StoreError.invalid("Connect the policy service first.") }
-        try guardEditing()
+        try repository.guardEditing()
         do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch {
             throw StoreError.invalid(Self.describeSync(error))
         }
-        subscriptions = (try? await backend.subscriptions()) ?? subscriptions
+        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
     }
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
@@ -129,13 +129,18 @@ extension RuleStore {
         let result: SubscriptionUpdateResult
         do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         if result.applied { await reloadConfiguration() }
-        subscriptions = (try? await backend.subscriptions()) ?? subscriptions
+        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
         return result
     }
 }
 
 /// The service's refusal reasons in plain language. The typed refusals (`ServiceFailure`) have their own words.
 public enum ServiceText {
+    /// Any failed service call as one line of text.
+    static func describe(error: any Error) -> String {
+        if case AgentClientError.service(let reply) = error { return describe(reply) }
+        return String(describing: error)
+    }
     public static func describe(_ reply: ServiceReplyError) -> String {
         switch reply {
         case .revisionConflict: return "The rules changed elsewhere, so your last change was not applied. The list was reloaded."

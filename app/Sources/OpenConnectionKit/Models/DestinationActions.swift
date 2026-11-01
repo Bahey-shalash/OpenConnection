@@ -61,7 +61,7 @@ public struct DestinationStatus: Equatable, Sendable {
     }
 }
 
-extension RuleStore {
+extension RuleRepository {
     /// Name of the list that "Block Everywhere" fills. It is a normal blocklist group of your own: rename it or switch it off per profile
     /// like any other.
     public static let myBlocklistName = "My Blocklist"

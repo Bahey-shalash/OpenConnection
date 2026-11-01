@@ -210,6 +210,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Fix direction:** dissolve into feature models owned by the composition root. Each wiring block in `wire()` moves to the
   model it feeds (alert wiring to the alert feature, monitor wiring to the monitor feature). Navigation and deep links become
   one `Navigator`. Views read the model they use.
+- **Status:** wave 6 part A. The wiring is in `AppGraph` and startup in `AppLifecycle`, links in `Navigator`, the quick controls in `QuickControls`. `AppModel` is a holder of 72 code lines that forwards for views; it goes in part B.
 
 #### SRP-MDL-02 `MonitorModel` carries seven jobs and two data sources
 - **Severity:** High
@@ -225,6 +226,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Fix direction:** `MonitorFeed` (poll schedule, fetch, map rows), `MonitorProjection` (filters, rows, totals as pure
   functions of connections and preferences, observed not recomputed by hand), `DailySummary` provider for Control Center,
   and `HideConnections` as its own intent. The local-history source leaves production.
+- **Status:** wave 6 part A. `MonitorFeed` holds the schedule, the fetch, the block count and hiding; `MonitorScreenModel` the preferences, filters and lists. The local-history source stays until demo code leaves production (item 8).
 
 #### SRP-MDL-03 `RuleStore` is a repository, a service mirror and the settings holder in one type
 - **Severity:** High
@@ -240,6 +242,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Fix direction:** a `ConfigurationMirror` (state enum: local, attaching, remote, with the queue and push owned inside), a
   `RuleRepository` for local rules, and a typed `SettingsStore`. The six extension files become the features' own
   services calling the repository.
+- **Status:** wave 6 part A. `RuleRepository`, `ConfigurationMirror` (a state enum of local, remote and away, with the queue, `ServiceSettingsSync` and `ServiceStatus`) and `SettingsStore`. `RuleStore` builds the three and forwards. There is no attaching state: `attach` stays local until the snapshot is in hand, as before. The extension files are extensions of the repository and the mirror, not services of their own yet.
 
 #### SRP-MDL-04 `AlertCoordinator` joins queue, countdown, answering, identity and cancel
 - **Severity:** Medium
@@ -253,6 +256,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
   loses its state on a failed answer (BUG-MDL-03).
 - **Fix direction:** `AlertQueue` (pending, current, defaults), `AlertCountdown` (a deadline, not a tick count), and an
   `AlertAnswer` value passed into `submit` that says who answered. Identity and cancel become their own small model.
+- **Status:** wave 6 part A. `AlertQueue`, `AlertCountdown`, `AlertAnswering` with an `AlertAnswer` value, `AlertIdentityReview` and `AlertCancellation`, run by `AlertCoordinator`. The countdown still counts ticks: a deadline changes what the user sees when the ticker is throttled (DIP-MDL-03).
 
 #### SRP-MDL-05 Rules that PolicyCore, the service or the resolver own are re-implemented in the app
 - **Severity:** High
@@ -440,6 +444,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
   notifier and a Carbon registrar. The production graph silently lacks the DNS tester and the fetcher (BUG-MDL-09).
 - **Fix direction:** one `OpenConnectionGraph.live()` in `OpenConnectionApp`, plus `.test(...)` from fakes. `AppModel` and its
   successors take every collaborator without defaults.
+- **Status:** wave 6 part A. `AppGraph.live` in the kit builds the real adapters and `AppGraph(ports:)` takes every collaborator without defaults; tests build theirs in `AppPartsTestAccess.swift`.
 
 #### DIP-MDL-02 Models construct their own platform collaborators
 - **Severity:** High

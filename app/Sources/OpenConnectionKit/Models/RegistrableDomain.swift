@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import TrafficStats
 
 /// Registrable domain ("eTLD+1") of a hostname. Uses the monitor package's pinned Public Suffix List when the app can
@@ -6,19 +7,10 @@ import TrafficStats
 /// domain rule built from them would cover every site under `co.uk`. Names that are themselves a public suffix, single labels
 /// and IP literals have none.
 public enum RegistrableDomain {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var list: PublicSuffixList?
+    private static let list = Mutex<PublicSuffixList?>(nil)
 
-    public static var usesPublicSuffixList: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return list != nil
-    }
-    public static func use(_ newList: PublicSuffixList?) {
-        lock.lock()
-        list = newList
-        lock.unlock()
-    }
+    public static var usesPublicSuffixList: Bool { list.withLock { $0 != nil } }
+    public static func use(_ newList: PublicSuffixList?) { list.withLock { $0 = newList } }
 
     /// Loads the pinned list only when its resource is present. `Bundle.module` aborts the process when the resource
     /// bundle is missing, so existence is checked first. A packaged app carries the list in its main bundle.
@@ -31,9 +23,6 @@ public enum RegistrableDomain {
     }
 
     public static func of(_ host: String) -> String? {
-        lock.lock()
-        let current = list
-        lock.unlock()
-        return current?.registrableDomain(of: host)
+        list.withLock { $0 }?.registrableDomain(of: host)
     }
 }

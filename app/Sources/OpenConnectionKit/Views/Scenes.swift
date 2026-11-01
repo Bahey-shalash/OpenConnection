@@ -1,42 +1,13 @@
-import Clocks
-import FileSystemPort
 import SwiftUI
 import PolicyCore
 
-/// All windows of the application. The executable target declares `@main` and an app delegate that builds the model once with
-/// `makeModel`, starts it at launch with `launch` and passes it here.
+/// All windows of the application. The executable target declares `@main` and an app delegate that builds the `AppGraph` once, starts its
+/// lifecycle at launch and passes the model here.
 public struct OpenConnectionScenes: Scene {
     private let model: AppModel
     private let start: String?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-
-    /// Builds the one model of the process. Call it once, from the app delegate: SwiftUI re-runs the App's body and this
-    /// type's initializer, and every model built there would start its own polling connection.
-    /// `clock` and `fileSystem` are the process's, built once by the executable's composition root; every model and store takes them from here.
-    /// `activatorFactory` builds the real system-extension controller. It is called only when the user asks to install or activate.
-    public static func makeModel(
-        clock: any WallClock, fileSystem: any FileSystem, activatorFactory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil
-    ) -> AppModel {
-        RegistrableDomain.loadBundledIfAvailable()
-        let model = AppModel(
-            persistence: AppModel.defaultPersistence(fileSystem: fileSystem), updater: PackageUpdater.make(clock: clock, fileSystem: fileSystem),
-            destinationLogURL: DestinationLog.defaultURL, clock: clock, fileSystem: fileSystem)
-        if let activatorFactory { model.installActivatorFactory { activatorFactory(model) } }
-        if let paneName = ProcessInfo.processInfo.environment["OPENCONNECTION_SETTINGS_PANE"], let pane = SettingsPane(rawValue: paneName) {
-            model.settingsPane = pane
-        }
-        return model
-    }
-
-    /// Starts the background work at launch, from the app delegate, whatever windows or menu bar items exist. Idempotent.
-    public static func launch(_ model: AppModel) {
-        let env = ProcessInfo.processInfo.environment
-        // Checks in a test machine: the same requests as the Install and Activate buttons, e.g. "filterExtension,dnsProxy".
-        let activate = (env["OPENCONNECTION_ACTIVATE"] ?? "").split(separator: ",").compactMap { ActivationComponent(rawValue: String($0)) }
-        guard model.start(activating: activate) else { return }
-        if env["OPENCONNECTION_DEMO"] == "1" { Task { await Demo.populate(model) } }
-    }
 
     public init(model: AppModel) {
         self.model = model
@@ -93,22 +64,5 @@ struct AboutCommand: Commands {
                 NSApp.activate(ignoringOtherApps: true)
             }
         }
-    }
-}
-
-/// Optional synthetic content for screenshots and exploration, enabled with OPENCONNECTION_DEMO=1.
-@MainActor enum Demo {
-    static func populate(_ model: AppModel) async {
-        if model.store.rules.isEmpty { try? SampleData.load(into: model.store) }
-        if model.profiles.profiles.isEmpty {
-            _ = try? model.profiles.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "Example Wi-Fi")])
-            _ = try? model.profiles.create(name: "Travel", mode: .interactive)
-        }
-        DemoData.installGeoAndDNS(in: model)
-        await DemoHistory.install(in: model)
-        model.verdicts.denyTemporarily(processPath: "/usr/bin/ssh")
-        model.simulation.processPath = "/usr/bin/curl"
-        model.simulation.hostname = "files.example.org"
-        model.simulation.simulate()
     }
 }

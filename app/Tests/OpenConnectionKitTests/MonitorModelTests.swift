@@ -38,8 +38,8 @@ import PolicyWire
     private func source(_ history: HistorySnapshotBuilder, viewer: UInt32? = nil) -> SnapshotHistorySource {
         SnapshotHistorySource(snapshot: history.snapshot(now: now), viewer: viewer ?? uid)
     }
-    private func model(_ store: HistorySnapshotBuilder) async -> MonitorModel {
-        let m = MonitorModel()
+    private func model(_ store: HistorySnapshotBuilder) async -> MonitorScreenModel {
+        let m = MonitorScreenModel()
         m.source = source(store)
         m.clock = ManualClock(now: self.now)
         var prefs = AppSettings.Monitor()
@@ -116,7 +116,7 @@ import PolicyWire
     }
     func testRefreshReportsHistoricalRuleUse() async throws {
         let (store, _) = try await seed()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.source = source(store)
         var used: [String: Date] = [:]
         m.onRuleUse = { used = $0 }
@@ -125,7 +125,7 @@ import PolicyWire
     }
     func testOtherUsersHistoryIsNotReadable() async throws {
         let (store, _) = try await seed()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.source = source(store, viewer: 777)
         await m.refresh()
         XCTAssertEqual(m.connections.count, 0)
@@ -139,7 +139,7 @@ import PolicyWire
         XCTAssertEqual(ByteFormat.string(10, bits: true), "80 b")
     }
     func testWithoutSourceReportsStatus() async {
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         await m.refresh()
         XCTAssertFalse(m.hasData)
         XCTAssertTrue(m.rows.isEmpty)

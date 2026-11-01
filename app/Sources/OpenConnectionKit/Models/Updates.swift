@@ -93,14 +93,13 @@ public struct UnconfiguredUpdater: SoftwareUpdating {
 
 /// The real updater: a thin adapter over `UpdateController`. The controller keeps its own state (last check, newest feed
 /// date, skipped versions) in a small JSON file; the app's settings own channel, interval and automatic checks.
-public final class PackageUpdater: SoftwareUpdating, @unchecked Sendable {
-    private let controller: UpdateController
+public final class PackageUpdater: SoftwareUpdating {
+    private let reference: UpdateControllerReference
     private let store: any PreferencesStore
-    private let lock = NSLock()
-    private var staged: StagedUpdate?
+    private var controller: UpdateController { reference.controller }
 
     public init(controller: UpdateController, store: any PreferencesStore) {
-        self.controller = controller
+        reference = UpdateControllerReference(controller: controller)
         self.store = store
     }
 

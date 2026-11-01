@@ -83,7 +83,7 @@ import PolicyWire
             try FakeTraffic.row("c", process: "/usr/bin/curl", host: "c.example.com", domain: "example.com", lastSeen: t - 10)
         ]
         traffic.geo = try standard()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.trafficSource = traffic
         m.geo.source = traffic
         m.clock = ManualClock(now: Self.now)

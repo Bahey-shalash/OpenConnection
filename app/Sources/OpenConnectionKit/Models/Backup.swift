@@ -354,7 +354,7 @@ public struct BackupOutcome: Equatable, Sendable {
     }
 }
 
-extension RuleStore {
+extension RuleRepository {
     /// The settings object a backup carries, nil when it has none or it does not decode.
     func carriedSettings(in result: LSBackupImportResult) -> AppSettings? {
         guard let object = result.globalDefaults["openconnection-settings"] else { return nil }

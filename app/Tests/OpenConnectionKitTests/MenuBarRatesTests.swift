@@ -43,7 +43,7 @@ final class DNSBlockingSettingTests: XCTestCase {
 @MainActor final class LightPollingTests: XCTestCase {
     func testBackgroundPollsStayLightUntilAViewWatches() async {
         let traffic = FakeTraffic()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.trafficSource = traffic
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_000_000))
         m.clock = clock

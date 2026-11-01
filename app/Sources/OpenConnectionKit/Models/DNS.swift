@@ -121,7 +121,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
             capacity = initial.capacity
             status = tr("Live. The service keeps DNS activity in memory only.")
         } catch {
-            status = tr("DNS activity could not be read:") + " " + MonitorModel.describe(error)
+            status = tr("DNS activity could not be read:") + " " + ServiceText.describe(error: error)
         }
     }
     func stop() async {
@@ -176,7 +176,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
                 capacity = page.capacity
                 if page.entries.count < 1000 { break }
             }
-        } catch { status = tr("DNS activity could not be read:") + " " + MonitorModel.describe(error) }
+        } catch { status = tr("DNS activity could not be read:") + " " + ServiceText.describe(error: error) }
     }
     private func merge(_ new: [DNSLogEntry], replacing: Bool) {
         var all = replacing ? [] : entries
@@ -200,7 +200,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     }
     public func refreshMetrics() async {
         guard let source else { return }
-        do { apply(try await source.metrics()) } catch { status = tr("DNS activity could not be read:") + " " + MonitorModel.describe(error) }
+        do { apply(try await source.metrics()) } catch { status = tr("DNS activity could not be read:") + " " + ServiceText.describe(error: error) }
     }
 
     // MARK: views of the data

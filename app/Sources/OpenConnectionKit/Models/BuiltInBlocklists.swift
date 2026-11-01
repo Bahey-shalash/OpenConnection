@@ -62,7 +62,7 @@ public enum BuiltInBlocklists {
     }
 }
 
-extension RuleStore {
+extension RuleRepository {
     /// The group installed from a shipped list, if any.
     public func builtInGroup(_ id: String) -> RuleGroup? {
         groups.first { $0.isBlocklist && groupMetadata[$0.id]?.builtInID == id }

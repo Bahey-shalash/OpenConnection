@@ -1,0 +1,219 @@
+import AgentClient
+import Clocks
+import Foundation
+import Observation
+import PolicyCore
+import PolicyWire
+
+/// What the monitor knows, with no view in sight: it decides when to fetch, fetches from the service (or the demonstration history), and
+/// keeps the connections, charts and day totals. Views read it through `MonitorScreenModel`.
+@MainActor @Observable public final class MonitorFeed {
+    /// Local history store (demonstration and tests).
+    public var source: (any HistorySource)?
+    /// The policy service's statistics. When set it is used instead of `source`.
+    public var trafficSource: (any TrafficSource)?
+    public private(set) var connections: [MonitorConnection] = []
+    public private(set) var chart: [ChartPoint] = []
+    public private(set) var hiddenConnections: UInt64 = 0
+    public private(set) var hiddenTraffic = TrafficCounter()
+    public private(set) var hasData = false
+    /// Set when the service reports that its statistics are paused (rollback detected) or unavailable.
+    public private(set) var statisticsProblem: String?
+    public private(set) var status = "Not connected to the policy service."
+    public private(set) var busy = false
+    /// The last five minutes for the Control Center chart: sent above the axis, received below, denied marked.
+    public private(set) var recent: [ChartPoint] = []
+    /// Totals for the last 24 hours, for the Control Center widgets.
+    public private(set) var daily = DailySummary()
+    public var clock: any WallClock
+    /// Display preferences live in `AppSettings.Monitor`, so the Monitor pane in Settings and the window stay one state. What a fetch asks
+    /// the service for depends on them.
+    public var readPreferences: () -> AppSettings.Monitor = { AppSettings.Monitor() }
+    /// Rule IDs that belong to blocklists, so blocked connections can be counted apart from other denials.
+    public var blocklistRuleIDs: () -> Set<String> = { [] }
+    /// Receives rule IDs that decided connections (local history only; the service counts usage itself).
+    public var onRuleUse: (([String: Date]) -> Void)?
+    /// Called with every fetched connection, for rule actions such as notifications and sounds.
+    public var onConnections: (([MonitorConnection]) -> Void)?
+    /// Demonstration only: gives history connections a location, since the local history store has none.
+    public var locate: ((String) -> TrafficLocation?)?
+    /// Views that show live connection details (the monitor, the destinations list, the menu bar panel). While none is open
+    /// the app runs light: each poll fetches only the five-minute series the menu bar item draws, and the full connection list
+    /// (needed for the destinations log and the denied counts) once every `idleFullRefresh` seconds.
+    public private(set) var watchers = 0
+    public var idleFullRefresh: TimeInterval = 30
+    private var lastFull = Date.distantPast
+    private var lastScheduled = Date.distantPast
+    private static let pollSeconds: TimeInterval = 2
+    private static let blockedPageSize = 1000
+    private static let blockedMaxPages = 10
+
+    public init(clock: any WallClock) { self.clock = clock }
+    public var hasSource: Bool { trafficSource != nil || source != nil }
+    public func watch() {
+        watchers += 1
+        lastFull = .distantPast
+    }
+    public func unwatch() { watchers = max(0, watchers - 1) }
+
+    /// The poll runs every two seconds; the Monitor refreshes at the interval of Settings > Monitor ("Refresh every N seconds"),
+    /// rounded to the poll. The first call is always due.
+    func scheduledRefreshIsDue() -> Bool {
+        let now = clock.now()
+        let interval = TimeInterval(max(1, readPreferences().refreshSeconds))
+        guard now.timeIntervalSince(lastScheduled) >= interval - Self.pollSeconds / 2 else { return false }
+        lastScheduled = now
+        return true
+    }
+    /// True when a background refresh leaves what only a watching view needs.
+    func isLight(background: Bool) -> Bool { background && watchers == 0 }
+
+    /// `background` is the regular poll: it runs light while no view watches. Explicit refreshes are full.
+    func refresh(background: Bool) async {
+        guard !busy else { return }
+        if let trafficSource {
+            await refresh(traffic: trafficSource, light: isLight(background: background))
+        } else if let source {
+            await refresh(history: source)
+        }
+    }
+
+    private func refresh(traffic: any TrafficSource, light: Bool) async {
+        busy = true
+        defer { busy = false }
+        let now = clock.now()
+        if light, now.timeIntervalSince(lastFull) < idleFullRefresh, hasData {
+            if let rs = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) { recent = MonitorAggregator.chart(rs) }
+            return
+        }
+        lastFull = now
+        let preferences = readPreferences()
+        do {
+            var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: 1000)
+            if preferences.userScope == .all { query.includeOtherUsers = true }
+            if let seconds = preferences.range.seconds { query.seenSince = Int64(now.timeIntervalSince1970 - seconds) }
+            async let rows = traffic.connections(query)
+            async let overview = traffic.overview()
+            async let series = traffic.series(MonitorAggregator.seriesQuery(range: preferences.range, now: now))
+            async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
+            async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
+            let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
+            await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now)
+        } catch {
+            status = "Statistics request failed: \(ServiceText.describe(error: error))"
+            if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = ServiceText.describe(error: error) }
+        }
+    }
+    /// A full fetch came back: fills everything the views read from it.
+    private func adopt(
+        rows: [TrafficConnectionRow], overview: TrafficOverview, series: [TrafficSeriesPoint], recent recentSeries: [TrafficSeriesPoint],
+        day daySeries: [TrafficSeriesPoint], from traffic: any TrafficSource, now: Date
+    ) async {
+        recent = MonitorAggregator.chart(recentSeries)
+        var day = DailySummary()
+        for p in daySeries {
+            day.sent += p.totals.bytesOut
+            day.received += p.totals.bytesIn
+            day.denied += Int(p.totals.denied)
+        }
+        daily = day
+        connections = rows.map(MonitorConnection.init(traffic:))
+        onConnections?(connections)
+        daily.blocked = await blockedCount(from: traffic, now: now)
+        chart = MonitorAggregator.chart(series)
+        hiddenTraffic = TrafficCounter(sent: overview.hidden.bytesOut, received: overview.hidden.bytesIn)
+        hiddenConnections = overview.hidden.connections
+        hasData = true
+        statisticsProblem = nil
+        status =
+            readPreferences().userScope == .all
+            ? "Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules."
+            : "Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules."
+    }
+    private func refresh(history source: any HistorySource) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let s = try await source.fetchHistory()
+            apply(s)
+            status = "History for UID \(s.userID). Outcomes are as recorded and are not re-evaluated against current rules."
+            var used: [String: Date] = [:]
+            for c in connections { if let id = c.ruleID { used[id] = max(used[id] ?? .distantPast, c.lastSeen) } }
+            if !used.isEmpty { onRuleUse?(used) }
+        } catch { status = "History request failed: \(error)" }
+    }
+    private func apply(_ s: UserHistorySnapshot) {
+        connections = s.connections.map(MonitorConnection.init(history:)).map {
+            var c = $0
+            c.location = locate?(c.remoteAddress)
+            return c
+        }
+        onConnections?(connections)
+        let range = readPreferences().range
+        chart = MonitorAggregator.chart(s, range: range, now: clock.now())
+        recent = MonitorAggregator.chart(s, range: .fiveMinutes, now: clock.now())
+        var day = DailySummary()
+        for p in MonitorAggregator.chart(s, range: .day, now: clock.now()) {
+            day.sent += p.sent
+            day.received += p.received
+            day.denied += p.denied
+        }
+        day.denied = max(day.denied, connections.filter { $0.outcome == .denied && clock.now().timeIntervalSince($0.lastSeen) <= 86_400 }.count)
+        daily = day
+        daily.blocked = blockedCount(now: clock.now())
+        hiddenConnections = s.hiddenConnections
+        hiddenTraffic = s.hiddenTraffic
+        hasData = true
+    }
+
+    /// Denied connections of the last 24 hours decided by a blocklist rule.
+    func blockedCount(now: Date) -> Int {
+        let ids = blocklistRuleIDs()
+        return connections.filter { $0.outcome == .denied && ($0.ruleID.map(ids.contains) ?? false) && now.timeIntervalSince($0.lastSeen) <= 86_400 }.count
+    }
+    /// The 24-hour blocked count of the service: its own list of the day's denials, so the Monitor range and its row limit do
+    /// not shrink it. Falls back to the fetched list when that request fails.
+    private func blockedCount(from traffic: any TrafficSource, now: Date) async -> Int {
+        let ids = blocklistRuleIDs()
+        if ids.isEmpty { return 0 }
+        var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.blockedPageSize)
+        query.outcome = .denied
+        query.seenSince = Int64(now.timeIntervalSince1970 - 86_400)
+        if readPreferences().userScope == .all { query.includeOtherUsers = true }
+        var seen = Set<String>()
+        var count = 0
+        for page in 0..<Self.blockedMaxPages {
+            query.offset = page * Self.blockedPageSize
+            guard let rows = try? await traffic.connections(query) else { return blockedCount(now: now) }
+            let fresh = rows.filter { seen.insert($0.connectionID).inserted }
+            let since = query.seenSince ?? .min
+            count += fresh.filter { $0.outcome == .denied && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
+            if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
+        }
+        return count
+    }
+
+    /// Hide is destructive in current history. The caller confirms first.
+    func hide(flowIDs: [String]) async {
+        busy = true
+        defer { busy = false }
+        do {
+            if let trafficSource {
+                let r = try await trafficSource.hide(flowIDs: flowIDs)
+                busy = false
+                await refresh(traffic: trafficSource, light: false)
+                busy = true
+                status = "Identifying details for \(r.hiddenInTraffic) connection(s) were removed from the service's statistics."
+            } else if let source {
+                for id in flowIDs { try await source.hide(flowID: id) }
+                apply(try await source.fetchHistory())
+                status = "Identifying details for \(flowIDs.count) connection(s) were removed from current history and aggregated."
+            } else {
+                status = "Not connected."
+            }
+        } catch {
+            status = "Hide was not confirmed: \(ServiceText.describe(error: error)). Refresh before retrying."
+            if let source, trafficSource == nil, let s = try? await source.fetchHistory() { apply(s) }
+        }
+    }
+}

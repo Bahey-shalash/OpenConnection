@@ -6,7 +6,7 @@ import OpenConnectionKit
 
 /// Adapter that lets the app's `ActivationModel` drive `DeploymentController`. It is not constructed or wired
 /// by this folder: the application must create it (inside an explicit user action path) and pass it as
-/// `AppModel(activator:)`. Nothing here runs at launch, and an unsigned build refuses via the controller's
+/// `AppGraph.live(activatorFactory:)`. Nothing here runs at launch, and an unsigned build refuses via the controller's
 /// signing-metadata check.
 ///
 /// The filter and the DNS proxy live in one system extension, so activating either component requests that

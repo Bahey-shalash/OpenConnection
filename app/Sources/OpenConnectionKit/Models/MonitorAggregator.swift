@@ -1,0 +1,190 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// Pure aggregation over connections. No state, nothing is re-evaluated against current rules.
+public enum MonitorAggregator {
+    static func domain(of c: MonitorConnection) -> (key: String, level: MonitorLevel) {
+        if let d = c.domain ?? c.host.flatMap({ AlertRuleBuilder.registrableDomain($0) }) { return (d, .domain) }
+        if let h = c.host { return (h, .domain) }
+        return (c.remoteAddress, .address)
+    }
+
+    public static func visible(
+        _ all: [MonitorConnection], filter: MonitorFilter, search: String, range: MonitorRange, includeLocal: Bool = true,
+        additionalLocalRanges: [String] = [], now: Date
+    ) -> [MonitorConnection] {
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // What counts as local is the engine's: the local-network set a rule matches, this machine, broadcast and the user's own ranges.
+        let local = LocalNetwork(additionalRanges: additionalLocalRanges)
+        return all.filter { c in
+            if let seconds = range.seconds, now.timeIntervalSince(c.lastSeen) > seconds { return false }
+            switch filter {
+            case .all: break
+            case .allowed: if c.outcome != .allowed { return false }
+            case .denied: if c.outcome != .denied { return false }
+            // A row with no direction (every row of the service) is neither: these filters must not pass what they cannot tell.
+            case .incoming: if c.direction != .incoming { return false }
+            case .outgoing: if c.direction != .outgoing { return false }
+            }
+            if !includeLocal, c.location?.kind == .localNetwork || local.isLocalTraffic(c.remoteAddress) {
+                return false
+            }
+            if q.isEmpty { return true }
+            return [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""].contains {
+                $0.lowercased().contains(q)
+            }
+        }
+    }
+
+    private static func accumulate(_ row: inout MonitorRow, _ c: MonitorConnection, window: ActivityWindow? = nil) {
+        if let window { spread(c, over: window, into: &row) }
+        row.sent += c.sent
+        row.received += c.received
+        row.connections += 1
+        switch c.outcome {
+        case .allowed: row.allowed += 1
+        case .denied: row.denied += 1
+        case .unknown: break
+        }
+        if row.lastActivity.map({ c.lastSeen > $0 }) ?? true { row.lastActivity = c.lastSeen }
+        row.flowIDs.append(c.id)
+    }
+
+    static func spread(_ c: MonitorConnection, over w: ActivityWindow, into row: inout MonitorRow) {
+        if row.activitySent.count != w.count {
+            row.activitySent = Array(repeating: 0, count: w.count)
+            row.activityReceived = Array(repeating: 0, count: w.count)
+        }
+        let from = max(0, c.firstSeen.timeIntervalSince(w.start) / w.step)
+        let to = min(Double(w.count), c.lastSeen.timeIntervalSince(w.start) / w.step)
+        guard to >= 0, from < Double(w.count) else { return }
+        let first = min(w.count - 1, Int(from))
+        let last = min(w.count - 1, max(first, Int(to)))
+        let span = max(to - from, 1e-9)
+        for b in first...last {
+            let share = first == last ? 1 : max(0, min(Double(b + 1), to) - max(Double(b), from)) / span
+            row.activitySent[b] += UInt64((Double(c.sent) * share).rounded())
+            row.activityReceived[b] += UInt64((Double(c.received) * share).rounded())
+        }
+    }
+
+    public static func sorted(_ rows: [MonitorRow], by sort: MonitorSort) -> [MonitorRow] {
+        func less(_ a: MonitorRow, _ b: MonitorRow) -> Bool {
+            switch sort {
+            case .traffic: return a.total != b.total ? a.total > b.total : a.title < b.title
+            case .name: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+            case .lastActivity:
+                return (a.lastActivity ?? .distantPast) != (b.lastActivity ?? .distantPast)
+                    ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : a.title < b.title
+            case .connections: return a.connections != b.connections ? a.connections > b.connections : a.title < b.title
+            case .denied: return a.denied != b.denied ? a.denied > b.denied : a.title < b.title
+            }
+        }
+        return rows.sorted(by: less).map {
+            var r = $0
+            r.children = r.children.map { $0.sorted(by: less) }
+            return r
+        }
+    }
+    /// One level of the tree: the row a connection belongs to there, or nil to skip the level for it (no helper).
+    private struct Level: Sendable {
+        let key: @Sendable (MonitorConnection) -> (title: String, level: MonitorLevel, subtitle: String?)?
+        /// Rows of this level mark their subtree with the connection's helper.
+        var marksVia = false
+    }
+    private static let processLevel = Level { ($0.processName, .process, $0.processPath) }
+    /// "VSCodium via ssh", as in the reference.
+    /// Subtitle is the app's path (its icon and signature); the helper is in `via`.
+    private static let viaLevel = Level(
+        key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true)
+    /// The app and its helper as one row, for the domain and host groupings.
+    private static let processWithViaLevel = Level(
+        key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true)
+    private static let domainLevel = Level { c in
+        let d = domain(of: c)
+        return (d.key, d.level, nil)
+    }
+    private static let hostLevel = Level { c in c.host.map { ($0, .host, nil) } ?? (c.remoteAddress, .address, nil) }
+
+    /// Program › helper › domain › host, as in the reference (Domain and Host groupings put the program under the server).
+    /// A level with a single child of the same name is folded away, so a domain contacted under its own name has no host rows.
+    public static func rows(_ connections: [MonitorConnection], hierarchy: MonitorHierarchy, window: ActivityWindow? = nil) -> [MonitorRow] {
+        switch hierarchy {
+        case .process: return tree(connections, [processLevel, viaLevel, domainLevel, hostLevel], parent: nil, via: nil, window: window)
+        case .domain: return tree(connections, [domainLevel, processWithViaLevel], parent: nil, via: nil, window: window)
+        case .host:
+            let host = Level { ($0.displayHost, IPAddressSyntax.isValid($0.displayHost) ? .address : .host, nil) }
+            return tree(connections, [host, processWithViaLevel], parent: nil, via: nil, window: window)
+        }
+    }
+    private static func tree(_ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, window: ActivityWindow?)
+        -> [MonitorRow]
+    {
+        guard let level = levels.first else { return [] }
+        var order: [String] = []
+        var groups: [String: (row: MonitorRow, members: [MonitorConnection])] = [:]
+        var skipped: [MonitorConnection] = []
+        for c in connections {
+            guard let k = level.key(c) else {
+                skipped.append(c)
+                continue
+            }
+            let local = "\(k.level.rawValue):\(k.title)"
+            if groups[local] == nil {
+                order.append(local)
+                var row = MonitorRow(id: parent.map { $0 + ">" + local } ?? local, level: k.level, title: k.title, subtitle: k.subtitle)
+                row.via = level.marksVia ? c.via : via
+                groups[local] = (row, [])
+            }
+            accumulate(&groups[local]!.row, c, window: window)
+            groups[local]!.members.append(c)
+        }
+        var rows = order.map { local -> MonitorRow in
+            let group = groups[local]!
+            var row = group.row
+            let children = tree(group.members, levels.dropFirst(), parent: row.id, via: row.via, window: window)
+            row.children = children.isEmpty || (children.count == 1 && children[0].title == row.title && children[0].children == nil) ? nil : children
+            return row
+        }
+        if !skipped.isEmpty { rows += tree(skipped, levels.dropFirst(), parent: parent, via: via, window: window) }
+        return rows.sorted { $0.total != $1.total ? $0.total > $1.total : $0.title < $1.title }
+    }
+
+    public static func chart(_ snapshot: UserHistorySnapshot, range: MonitorRange, now: Date) -> [ChartPoint] {
+        let tier: String = {
+            switch range {
+            case .fiveMinutes: "recent"
+            case .hour: "hour"
+            case .day, .week, .month, .year, .all: "day"
+            }
+        }()
+        var buckets = snapshot.timeline.filter { $0.tierID == tier }
+        if buckets.isEmpty, let any = snapshot.timeline.first?.tierID { buckets = snapshot.timeline.filter { $0.tierID == any } }
+        if let seconds = range.seconds { buckets = buckets.filter { now.timeIntervalSince($0.start) <= seconds } }
+        return buckets.sorted { $0.start < $1.start }.map { ChartPoint(date: $0.start, sent: $0.traffic.sent, received: $0.traffic.received) }
+    }
+    public static func chart(_ points: [TrafficSeriesPoint]) -> [ChartPoint] {
+        points.sorted { $0.start < $1.start }.map {
+            ChartPoint(
+                date: Date(timeIntervalSince1970: TimeInterval($0.start)), sent: $0.totals.bytesOut, received: $0.totals.bytesIn, denied: Int($0.totals.denied))
+        }
+    }
+    /// Series window for a range: step sized to give about 30 to 170 points, up to all time as the last ten years in 30-day steps (the
+    /// service's last tier).
+    public static func seriesQuery(range: MonitorRange, now: Date) -> TrafficSeriesQuery {
+        let to = Int64(now.timeIntervalSince1970)
+        let (span, step): (Int64, Int64) = {
+            switch range {
+            case .fiveMinutes: (300, 10)
+            case .hour: (3600, 60)
+            case .day: (86_400, 600)
+            case .week: (7 * 86_400, 3600)
+            case .month: (30 * 86_400, 6 * 3600)
+            case .year: (365 * 86_400, 3 * 86_400)
+            case .all: (3650 * 86_400, 30 * 86_400)
+            }
+        }()
+        return TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
+    }
+}

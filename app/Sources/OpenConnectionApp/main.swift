@@ -13,24 +13,24 @@ import OpenConnectionKit
     var body: some Scene { OpenConnectionScenes(model: delegate.model) }
 
     #if canImport(DNSResolver)
-        static let factory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = { model in
+        static let factory: (@MainActor (AppGraph) -> any SystemExtensionActivating)? = { graph in
             DeploymentActivator(
-                controller: DeploymentController(clock: model.clock), dnsSettings: { model.store.settings.dns }, activeProfile: { model.store.activeProfileID },
+                controller: DeploymentController(clock: graph.clock), dnsSettings: { graph.store.settings.dns }, activeProfile: { graph.store.activeProfileID },
                 publishProxySettings: { json in
-                    guard model.store.settings.dnsProxy != json else { return }
-                    model.store.settings.dnsProxy = json
-                    await model.store.pushSettingsNow()
-                }, clock: model.clock)
+                    guard graph.store.settings.dnsProxy != json else { return }
+                    graph.store.settings.dnsProxy = json
+                    await graph.store.pushSettingsNow()
+                }, clock: graph.clock)
         }
     #else
-        static let factory: (@MainActor (AppModel) -> any SystemExtensionActivating)? = nil
+        static let factory: (@MainActor (AppGraph) -> any SystemExtensionActivating)? = nil
     #endif
 }
 
-/// Owns the one model of the process (SwiftUI creates the delegate once) and starts its background work when the app has
-/// launched, whether or not the main window or the menu bar item is shown.
+/// Owns the one graph of the process (SwiftUI creates the delegate once) and starts its lifecycle when the app has launched, whether or
+/// not the main window or the menu bar item is shown.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     // The composition root: one clock and one file system for the whole process.
-    let model = OpenConnectionScenes.makeModel(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
-    func applicationDidFinishLaunching(_ notification: Notification) { OpenConnectionScenes.launch(model) }
+    let model = AppModel(graph: AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory))
+    func applicationDidFinishLaunching(_ notification: Notification) { model.graph.launch() }
 }

@@ -37,7 +37,7 @@ final class DashboardLayoutTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let ts = Int64(now.timeIntervalSince1970)
         let t = FakeTraffic()
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.trafficSource = t
         m.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()

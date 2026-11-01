@@ -72,7 +72,7 @@ import PolicyWire
         XCTAssertTrue(c("1", host: "mask-api.icloud.com").throughPrivateRelay)
         XCTAssertFalse(PrivateRelay.isIngress("notmask.icloud.com"))
         XCTAssertFalse(PrivateRelay.isIngress("icloud.com"))
-        let m = MonitorModel()
+        let m = MonitorScreenModel()
         m.clock = ManualClock(now: self.t0)
         XCTAssertEqual(m.privateRelayCount, 0)
     }

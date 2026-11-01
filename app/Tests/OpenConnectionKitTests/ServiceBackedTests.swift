@@ -611,8 +611,8 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
 
 @MainActor final class ServiceMonitorTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    func make(_ traffic: FakeTraffic) -> MonitorModel {
-        let m = MonitorModel()
+    func make(_ traffic: FakeTraffic) -> MonitorScreenModel {
+        let m = MonitorScreenModel()
         m.trafficSource = traffic
         m.clock = ManualClock(now: now)
         var prefs = AppSettings.Monitor()

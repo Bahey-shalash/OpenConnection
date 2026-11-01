@@ -1,0 +1,277 @@
+import Clocks
+import Foundation
+import Observation
+import PolicyCore
+import PolicyWire
+
+/// Where rules created from alerts and monitor actions go. `RuleRepository` is the local implementation.
+@MainActor public protocol RuleAuthoring: AnyObject {
+    @discardableResult func add(_ rule: Rule, approved: Bool?) throws -> Rule
+    /// A rule the service stored may not be on screen yet. When it appears it starts out unapproved.
+    func markUnapprovedWhenSeen(_ ruleID: String)
+}
+
+/// The rules, groups, profiles and their metadata the app works on, and every edit of them. It saves to the local file; while a
+/// link says the service holds the configuration, edits go out as operations instead. It knows nothing of the service's protocol.
+@MainActor @Observable public final class RuleRepository: RuleAuthoring {
+    public internal(set) var policy: Policy
+    public internal(set) var profiles: [Profile]
+    public internal(set) var ruleMetadata: [String: RuleMetadata]
+    public internal(set) var groupMetadata: [String: GroupMetadata]
+    public var activeProfileID: String? {
+        didSet {
+            guard oldValue != activeProfileID else { return }
+            onActiveProfileChange?(activeProfileID)
+            guard link?.isApplyingRemote != true else { return }
+            if isRemote { link?.requestActiveProfile(activeProfileID) }
+            persist()
+        }
+    }
+    public var lastError: String?
+    /// Called after the active profile changed from any source: the menu bar, settings, the service, or a push.
+    public var onActiveProfileChange: ((String?) -> Void)?
+    /// Temporary rules that ran out, kept so they can be made permanent. Not saved across launches.
+    public internal(set) var expiredTemporary: [Rule] = []
+    /// Rules the service stored that are not here yet. When one appears it starts out unapproved.
+    @ObservationIgnored var unapprovedWhenSeen = Set<String>()
+    @ObservationIgnored weak var link: (any ConfigurationLink)?
+    private let file: LocalConfigurationFile
+    private let settingsStore: SettingsStore
+    let clock: any WallClock
+
+    init(file: LocalConfigurationFile, settings: SettingsStore, clock: any WallClock) {
+        self.file = file
+        settingsStore = settings
+        self.clock = clock
+        if let state = file.loaded {
+            policy = state.configuration.policy
+            profiles = state.configuration.profiles
+            ruleMetadata = state.ruleMetadata
+            groupMetadata = state.groupMetadata
+            activeProfileID = state.activeProfileID
+        } else {
+            policy = Policy(rules: [])
+            profiles = []
+            ruleMetadata = [:]
+            groupMetadata = [:]
+            activeProfileID = nil
+        }
+        lastError = file.problem
+    }
+
+    /// Text that marks a rule made by an alert that answered itself.
+    nonisolated public static let alertTimeoutMarker = "Created automatically after the alert timed out."
+    var settings: AppSettings {
+        get { settingsStore.settings }
+        set { settingsStore.settings = newValue }
+    }
+    var isRemote: Bool { link?.isRemote ?? false }
+    public var markNewRulesUnapproved: Bool { settings.advanced.markNewRulesUnapproved }
+    public var now: Date { clock.now() }
+    public var rules: [Rule] { policy.rules }
+    public var groups: [RuleGroup] { policy.groups ?? [] }
+    public var mode: OperationMode {
+        get { link?.effectiveMode ?? policy.mode ?? .interactive }
+        set {
+            policy.mode = newValue
+            link?.modeChanged(to: newValue)
+            persist()
+        }
+    }
+    public func rule(_ id: String) -> Rule? { policy.rules.first { $0.id == id } }
+    public func metadata(for ruleID: String) -> RuleMetadata { ruleMetadata[ruleID] ?? RuleMetadata(createdAt: .distantPast) }
+    public func groupName(_ id: String) -> String { groupMetadata[id]?.name ?? id }
+    public var configuration: Configuration { Configuration(policy: policy, profiles: profiles) }
+    public var blocklists: [RuleGroup] { groups.filter(\.isBlocklist) }
+    public var ruleGroups: [RuleGroup] { groups.filter { !$0.isBlocklist } }
+    public func rules(inGroup id: String) -> [Rule] { policy.rules.filter { $0.groupID == id } }
+
+    /// Why a rule is not in effect now, from `RuleActivity`, the engine's own predicates. Empty means it is active.
+    public func inactiveReasons(of rule: Rule) -> [RuleActivity.InactiveReason] {
+        RuleActivity.inactiveReasons(
+            of: rule, groups: groups, filterEnabled: settings.general.filterEnabled, activeProfileID: activeProfileID, at: now)
+    }
+    /// An active rule is enabled, its group (if any) enabled, its profile (if any) active, its date not passed, and the filter on.
+    public func isActive(_ rule: Rule) -> Bool { inactiveReasons(of: rule).isEmpty }
+
+    // MARK: guarded mutation
+    func guardEditing() throws {
+        if settingsStore.editingLocked { throw StoreError.locked }
+        if link?.serviceAway == true { throw StoreError.invalid(Self.serviceAwayMessage) }
+    }
+    static var serviceAwayMessage: String { tr("The policy service is not reachable, so rules cannot be changed until it reconnects.") }
+    func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
+        do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(String(describing: error)) }
+        policy = candidate
+        if let newProfiles { profiles = newProfiles }
+        persist()
+    }
+    func emit(_ operations: [ConfigurationOperation]) { link?.send(operations) }
+    public func snapshot() -> PersistedState {
+        PersistedState(
+            configuration: configuration, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, activeProfileID: activeProfileID, settings: settings)
+    }
+    /// Saves the local file, or tells the link that what the service keeps for the app changed.
+    public func persist() {
+        if isRemote {
+            link?.localStateChanged()
+            return
+        }
+        if let problem = file.save(snapshot()) { lastError = problem }
+    }
+
+    @discardableResult public func add(_ rule: Rule, approved explicit: Bool? = nil) throws -> Rule {
+        let approved = explicit ?? !markNewRulesUnapproved
+        try guardEditing()
+        var candidate = policy
+        candidate.rules.append(rule)
+        try commit(candidate)
+        ruleMetadata[rule.id] = RuleMetadata(createdAt: now, approved: approved)
+        emit([.upsertRule(rule)])
+        persist()
+        return rule
+    }
+    /// Adds several rules in one save: all of them or none. The whole set is checked together, the lock applies once, and a service
+    /// receives one batch of operations.
+    @discardableResult public func add(_ rules: [Rule], approved explicit: Bool? = nil) throws -> [Rule] {
+        let approved = explicit ?? !markNewRulesUnapproved
+        try guardEditing()
+        guard !rules.isEmpty else { return [] }
+        var candidate = policy
+        candidate.rules.append(contentsOf: rules)
+        try commit(candidate)
+        for rule in rules { ruleMetadata[rule.id] = RuleMetadata(createdAt: now, approved: approved) }
+        emit(rules.map { .upsertRule($0) })
+        persist()
+        return rules
+    }
+    public func update(_ rule: Rule) throws {
+        try guardEditing()
+        guard let index = policy.rules.firstIndex(where: { $0.id == rule.id }) else { throw StoreError.notFound }
+        var candidate = policy
+        candidate.rules[index] = rule
+        try commit(candidate)
+        var meta = metadata(for: rule.id)
+        meta.modifiedAt = now
+        ruleMetadata[rule.id] = meta
+        emit([.upsertRule(rule)])
+        persist()
+    }
+    public func setEnabled(_ enabled: Bool, ruleIDs: [String]) throws {
+        try guardEditing()
+        var candidate = policy
+        for id in ruleIDs { if let i = candidate.rules.firstIndex(where: { $0.id == id }) { candidate.rules[i].enabled = enabled ? nil : false } }
+        try commit(candidate)
+        for id in ruleIDs {
+            var m = metadata(for: id)
+            m.modifiedAt = now
+            ruleMetadata[id] = m
+        }
+        emit(ruleIDs.filter { id in policy.rules.contains { $0.id == id } }.map { .setRuleEnabled(id: $0, enabled: enabled) })
+        persist()
+    }
+    public func delete(ruleIDs: [String]) throws {
+        try guardEditing()
+        let ids = Set(ruleIDs)
+        var candidate = policy
+        candidate.rules.removeAll { ids.contains($0.id) }
+        try commit(candidate)
+        for id in ids { ruleMetadata.removeValue(forKey: id) }
+        emit(ruleIDs.map { .deleteRule(id: $0) })
+        persist()
+    }
+    public func markUnapprovedWhenSeen(_ ruleID: String) {
+        if rule(ruleID) != nil {
+            var m = metadata(for: ruleID)
+            m.approved = false
+            ruleMetadata[ruleID] = m
+            persist()
+        } else {
+            unapprovedWhenSeen.insert(ruleID)
+        }
+    }
+    public func approve(ruleIDs: [String]) {
+        for id in ruleIDs {
+            var m = metadata(for: id)
+            m.approved = true
+            ruleMetadata[id] = m
+        }
+        persist()
+    }
+    /// Converts a temporary rule to a permanent one.
+    public func makePermanent(ruleIDs: [String]) throws {
+        try guardEditing()
+        var candidate = policy
+        for id in ruleIDs { if let i = candidate.rules.firstIndex(where: { $0.id == id }) { candidate.rules[i].lifetime = nil } }
+        try commit(candidate)
+        for id in ruleIDs {
+            var m = metadata(for: id)
+            m.modifiedAt = now
+            ruleMetadata[id] = m
+        }
+        emit(ruleIDs.compactMap { id in rule(id).map { .upsertRule($0) } })
+        persist()
+    }
+    /// Brings an expired temporary rule back as a permanent one.
+    @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
+        guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
+        rule.lifetime = nil
+        rule.id = UUID().uuidString
+        rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
+        let added = try add(rule, approved: true)
+        expiredTemporary.removeAll { $0.id == ruleID }
+        return added
+    }
+    public func dismissExpired(_ ruleID: String) { expiredTemporary.removeAll { $0.id == ruleID } }
+    public func recordUse(ruleID: String, at date: Date? = nil) {
+        guard policy.rules.contains(where: { $0.id == ruleID }) else { return }
+        var m = metadata(for: ruleID)
+        m.lastUsedAt = date ?? now
+        m.useCount += 1
+        ruleMetadata[ruleID] = m
+        persist()
+    }
+    public func removeExpiredRules() throws -> Int {
+        let rules = policy.rules.filter { $0.lifetime?.hasExpired(at: now) == true }
+        let expired = rules.map(\.id)
+        if !expired.isEmpty {
+            try delete(ruleIDs: expired)
+            expiredTemporary = Array((expiredTemporary + rules).suffix(200))
+        }
+        return expired.count
+    }
+    func approveNot(_ ids: [String]) {
+        for id in ids {
+            var m = metadata(for: id)
+            m.approved = false
+            ruleMetadata[id] = m
+        }
+    }
+    /// What a snapshot of the service leaves of the local metadata: metadata of rules and groups that went is dropped, new groups get
+    /// the service's names, and rules that were waiting to appear become unapproved.
+    func reconcileMetadata() {
+        let known = Set(policy.rules.map(\.id))
+        ruleMetadata = ruleMetadata.filter { known.contains($0.key) }
+        let groupIDs = Set(groups.map(\.id))
+        groupMetadata = groupMetadata.filter { groupIDs.contains($0.key) }
+        for g in groups where groupMetadata[g.id] == nil {
+            groupMetadata[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .subscribed : .local)
+        }
+        for id in unapprovedWhenSeen where known.contains(id) {
+            var m = ruleMetadata[id] ?? RuleMetadata(createdAt: now)
+            m.approved = false
+            ruleMetadata[id] = m
+            unapprovedWhenSeen.remove(id)
+        }
+    }
+    /// Service-counted usage replaces the local counters, so "last used" reflects real decisions.
+    public func applyUsage(_ entries: [RuleUsageEntry]) {
+        let known = Set(policy.rules.map(\.id))
+        for e in entries where known.contains(e.ruleID) {
+            var m = ruleMetadata[e.ruleID] ?? RuleMetadata(createdAt: .distantPast)
+            m.lastUsedAt = e.lastMatch > 0 ? Date(timeIntervalSince1970: TimeInterval(e.lastMatch)) : nil
+            m.useCount = Int(min(e.matchCount, UInt64(Int.max)))
+            ruleMetadata[e.ruleID] = m
+        }
+    }
+}
