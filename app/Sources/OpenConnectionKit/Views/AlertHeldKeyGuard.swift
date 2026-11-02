@@ -23,7 +23,9 @@ struct AlertHeldKeyGuard: NSViewRepresentable {
             stop()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, event.window === self.window, AlertHeldKey.isHeldAnswerKey(keyCode: event.keyCode, isRepeat: event.isARepeat) else { return event }
+                guard let self, event.window === self.window, AlertHeldKey.isHeldAnswerKey(keyCode: event.keyCode, isRepeat: event.isARepeat) else {
+                    return event
+                }
                 return nil
             }
         }
