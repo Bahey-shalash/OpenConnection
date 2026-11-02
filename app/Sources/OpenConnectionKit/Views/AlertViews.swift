@@ -329,7 +329,7 @@ struct AlertCardView: View {
         return action == .allow ? tr("Allow (%@)", key) : tr("Deny (%@)", key)
     }
     /// Invisible buttons carry the alert's keyboard shortcuts, one for each row of `AlertShortcut.all`. Answering by key is ignored for the
-    /// first second.
+    /// first second, and a held answer key never answers (`AlertHeldKeyGuard`).
     private var shortcuts: some View {
         let strict = settingsStore.settings.alert.confirmWithReturnAndEscape
         return HStack(spacing: 0) {
@@ -338,7 +338,7 @@ struct AlertCardView: View {
                     .keyboardShortcut(shortcut.chord(confirmWithReturnAndEscape: strict).keyboardShortcut)
                     .disabled(!shortcut.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: noteFieldFocused))
             }
-        }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+        }.background(AlertHeldKeyGuard()).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
 
     // MARK: signature issue
