@@ -30,6 +30,8 @@ import PolicyWire
     private var deactivations: [SystemExtensionRequest] = []
     /// The same requests by identity: uninstall waits on this until every one has completed or failed.
     private let pendingDeactivations: PendingRequests<UUID>
+    /// What each extension's removal answered when it failed, by identifier. Uninstall looks again before it believes one: see `stillInstalled(_:)`.
+    private var failedRemovals: [String: String] = [:]
     /// How long uninstall waits for the extensions to answer (macOS asks the user to approve their removal) before it leaves the daemon alone.
     static let deactivationWaitLimit: TimeInterval = 300
     @Published private(set) var uninstallStatus = "Not uninstalled."
@@ -138,6 +140,7 @@ import PolicyWire
         if let index = deactivations.firstIndex(of: request) {
             deactivations.remove(at: index)
             uninstallStatus = "Removing \(request.identifier) failed: \(message)"
+            failedRemovals[request.identifier] = message
             pendingDeactivations.end(request.id)
             return
         }
@@ -160,7 +163,8 @@ import PolicyWire
     func systemExtension(_ request: SystemExtensionRequest, didFinishWith outcome: SystemExtensionOutcome) {
         if let index = deactivations.firstIndex(of: request) {
             deactivations.remove(at: index)
-            if request.identifier == extensionIdentifier { extensionStep = .idle } else { endpointSecurityStep = .idle }
+            markRemoved(request.identifier)
+            failedRemovals[request.identifier] = nil
             uninstallStatus = outcome == .completed ? "Removed \(request.identifier)." : "Removal of \(request.identifier) completes after a restart."
             pendingDeactivations.end(request.id)
             return
@@ -260,9 +264,11 @@ import PolicyWire
 
     /// Removes everything this app installed, in an order that can never leave connections blocked: first the filter and
     /// DNS proxy configurations (traffic stops going through the extension), then the extensions, and the policy daemon
-    /// last, so no running filter is ever left without its service. macOS asks the user to approve removing an extension.
+    /// last, so no running filter is ever left without its service: an extension that could not be removed keeps the daemon registered.
+    /// macOS asks the user to approve removing an extension.
     func uninstallAll() async {
         uninstallStatus = "Removing the network filter and DNS proxy configurations…"
+        failedRemovals = [:]
         let filterError = await removeConfiguration(filterConfiguration)
         let dnsError = await removeConfiguration(dnsProxyConfiguration)
         filterConfigurationStep = .idle
@@ -276,18 +282,34 @@ import PolicyWire
         // The daemon goes away only after every extension has answered (completed or failed). Approval can take as long as the user needs.
         uninstallStatus = "Waiting for macOS to remove the extensions (approve it if asked)…"
         let extensionsAnswered = await pendingDeactivations.waitUntilEmpty(limit: Self.deactivationWaitLimit)
+        var removalErrors: [String] = []
+        for (identifier, message) in failedRemovals.sorted(by: { $0.key < $1.key }) {
+            if await stillInstalled(identifier) { removalErrors.append("\(identifier): \(message)") } else { markRemoved(identifier) }
+        }
         var daemonError: String?
-        if extensionsAnswered {
+        if !extensionsAnswered {
+            daemonError = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"
+        } else if !removalErrors.isEmpty {
+            daemonError = "left registered because an extension could not be removed; run Uninstall again"
+        } else {
             do { try await daemon.unregister() } catch { daemonError = error.localizedDescription }
             daemonStep = .idle
-        } else {
-            daemonError = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"
         }
-        let problems = [filterError.map { "filter: \($0)" }, dnsError.map { "DNS proxy: \($0)" }, daemonError.map { "daemon: \($0)" }].compactMap { $0 }
+        let configurationErrors = [filterError.map { "filter: \($0)" }, dnsError.map { "DNS proxy: \($0)" }].compactMap { $0 }
+        let problems = configurationErrors + removalErrors + [daemonError.map { "daemon: \($0)" }].compactMap { $0 }
         uninstallStatus =
             problems.isEmpty
             ? "Configurations removed, extensions removed or scheduled for removal, daemon unregistered."
             : "Uninstall finished with problems — " + problems.joined(separator: "; ")
+    }
+    /// Whether an extension whose removal failed is still there. Removing one that was never activated (Endpoint Security is optional) fails too, and
+    /// gone is what uninstall wants. A lookup that fails counts as still there: the daemon then stays, which can be repaired by running Uninstall again.
+    private func stillInstalled(_ identifier: String) async -> Bool {
+        guard let states = await systemExtensions.installedStates(ofExtension: identifier) else { return true }
+        return states.contains { !$0.isUninstalling }
+    }
+    private func markRemoved(_ identifier: String) {
+        if identifier == extensionIdentifier { extensionStep = .idle } else { endpointSecurityStep = .idle }
     }
     /// The reason the saved configuration could not be removed, or nil when it is gone (or was never saved).
     private func removeConfiguration(_ store: any ProviderConfigurationStore) async -> String? {

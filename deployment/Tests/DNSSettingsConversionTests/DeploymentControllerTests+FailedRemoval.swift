@@ -1,0 +1,87 @@
+import Foundation
+import PolicyWire
+import Testing
+
+@testable import DNSSettingsConversion
+
+/// Uninstall when an extension's removal fails: the daemon stays while the extension may still run, and the status says so.
+extension DeploymentControllerTests {
+    /// What a lookup says about an extension after its removal failed.
+    enum LookupAfterFailure: Sendable, CustomTestStringConvertible {
+        case stillEnabled, stillAwaitingApproval, lookupFails
+
+        var testDescription: String {
+            switch self {
+            case .stillEnabled: "the extension is still enabled"
+            case .stillAwaitingApproval: "the extension still waits for approval"
+            case .lookupFails: "the lookup fails"
+            }
+        }
+        var states: [ExtensionState]? {
+            switch self {
+            case .stillEnabled: [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]
+            case .stillAwaitingApproval: [ExtensionState(isEnabled: false, isUninstalling: false, isAwaitingUserApproval: true)]
+            case .lookupFails: nil
+            }
+        }
+    }
+
+    @Test(
+        "an extension that could not be removed keeps the daemon registered, and uninstall says so",
+        arguments: [LookupAfterFailure.stillEnabled, .stillAwaitingApproval, .lookupFails])
+    func failedRemovalKeepsTheDaemonRegistered(lookup: LookupAfterFailure) async throws {
+        daemon.reportedStep = .completed
+        try controller.registerPolicyDaemon()
+        service.installed[filterID] = lookup.states
+        let run = UninstallRun(controller)
+        let requests = try await deactivations()
+        answer(requests.filter, .failed)
+        service.finish(requests.endpointSecurity)
+        await settle()
+        #expect(run.isFinished)
+        #expect(!log.contains("daemon.unregister"), "a filter that may still run keeps its service")
+        #expect(controller.daemonStep == .completed)
+        #expect(
+            controller.uninstallStatus
+                == "Uninstall finished with problems — \(filterID): refused; daemon: left registered because an extension could not be removed; "
+                + "run Uninstall again")
+    }
+
+    @Test(
+        "a failed removal of an extension that is not installed counts as removed",
+        arguments: [[], [ExtensionState(isEnabled: false, isUninstalling: true, isAwaitingUserApproval: false)]] as [[ExtensionState]])
+    func failedRemovalOfAnExtensionThatIsGoneCountsAsRemoved(states: [ExtensionState]) async throws {
+        service.installed[endpointSecurityID] = states
+        try controller.activateEndpointSecurity()
+        let run = UninstallRun(controller)
+        let requests = try await deactivations()
+        service.finish(requests.filter)
+        answer(requests.endpointSecurity, .failed)
+        await settle()
+        #expect(run.isFinished)
+        #expect(log.entries.suffix(1) == ["daemon.unregister"])
+        #expect(controller.endpointSecurityStep == .idle)
+        #expect(controller.uninstallStatus == "Configurations removed, extensions removed or scheduled for removal, daemon unregistered.")
+    }
+
+    @Test("running uninstall again after a failed removal finishes the job")
+    func runningUninstallAgainFinishesTheJob() async throws {
+        service.installed[filterID] = LookupAfterFailure.stillEnabled.states
+        let first = UninstallRun(controller)
+        let old = try await deactivations()
+        answer(old.filter, .failed)
+        service.finish(old.endpointSecurity)
+        await settle()
+        #expect(first.isFinished)
+        #expect(!log.contains("daemon.unregister"))
+
+        let second = UninstallRun(controller)
+        let new = try await deactivations(1)
+        service.finish(new.filter)
+        service.finish(new.endpointSecurity)
+        await settle()
+        #expect(second.isFinished)
+        #expect(log.count(of: "daemon.unregister") == 1)
+        #expect(controller.uninstallStatus == "Configurations removed, extensions removed or scheduled for removal, daemon unregistered.")
+    }
+}

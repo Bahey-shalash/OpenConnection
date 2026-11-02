@@ -129,8 +129,8 @@ extension DeploymentControllerTests {
     }
 
     @Test(
-        "the daemon is unregistered only after both extensions have answered, whichever way each one ends",
-        arguments: [DeactivationAnswer.completed, .needsRestart, .failed], [DeactivationAnswer.completed, .needsRestart, .failed])
+        "the daemon is unregistered only after both extensions have answered and both are gone",
+        arguments: [DeactivationAnswer.completed, .needsRestart], [DeactivationAnswer.completed, .needsRestart])
     func daemonIsUnregisteredOnlyAfterEveryDeactivationHasEnded(first: DeactivationAnswer, second: DeactivationAnswer) async throws {
         let run = UninstallRun(controller)
         let requests = try await deactivations()
