@@ -7,7 +7,8 @@ import SharedTestSupport
 
 /// The destination log: one row per program and server, the CSV, the saved file and the export.
 @MainActor struct DestinationLogTests {
-    private let scratch = ScratchFolder("destination-log")
+    /// Used by the extension files, which cannot declare stored properties.
+    let scratch = ScratchFolder("destination-log")
     /// A folder that does not exist yet: the log creates it when it saves.
     private var folder: URL { scratch.url.appendingPathComponent("log", isDirectory: true) }
     private func connection(

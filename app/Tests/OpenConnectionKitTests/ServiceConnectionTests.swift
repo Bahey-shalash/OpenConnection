@@ -1,83 +1,67 @@
-import PortsTestSupport
-import XCTest
+import Foundation
+import Testing
+
 @testable import OpenConnectionKit
 
-@MainActor final class ServiceConnectionTests: XCTestCase {
-    func testConfigurationIsRejectedUntilPinIsComplete() throws {
+/// The app's connection to the policy service: when its pin is complete, how it connects and how it pins the installed service.
+@MainActor struct ServiceConnectionTests {
+    /// Gives `Bundle(for:)` a class to find the test bundle by.
+    private final class BundleAnchor {}
+
+    @Test("a configuration is rejected until its pin is complete")
+    func configurationIsRejectedUntilItsPinIsComplete() {
         let s = ServiceConnection()
-        XCTAssertFalse(s.configured)
+        #expect(!s.configured)
         s.serviceName = "local.openconnection.policy"
-        XCTAssertFalse(s.configured)
+        #expect(!s.configured)
         s.developerTeam = "ABCDE12345"
         s.serviceBundleIdentifier = "local.openconnection.policy"
-        XCTAssertTrue(s.configured)
+        #expect(s.configured)
         s.useExactDevelopmentHash = true
-        XCTAssertFalse(s.configured)
+        #expect(!s.configured)
         s.developmentHash = String(repeating: "ab", count: 20)
-        XCTAssertTrue(s.configured)
+        #expect(s.configured)
         s.developmentHash = String(repeating: "zz", count: 20)
-        XCTAssertFalse(s.configured)
+        #expect(!s.configured)
         s.useExactDevelopmentHash = false
         s.serviceName = "bad name!"
-        XCTAssertFalse(s.configured)
+        #expect(!s.configured)
     }
-    func testConnectWithoutConfigurationDoesNotAttempt() {
+
+    @Test("connecting without a configuration does not attempt")
+    func connectingWithoutAConfigurationDoesNotAttempt() {
         let s = ServiceConnection()
         s.connect()
-        XCTAssertFalse(s.authenticated)
-        XCTAssertTrue(s.status.contains("Configuration rejected"))
-        XCTAssertFalse(s.busy)
+        #expect(!s.authenticated)
+        #expect(s.status.contains("Configuration rejected"))
+        #expect(!s.busy)
         s.disconnect()
-        XCTAssertTrue(s.status.contains("Disconnected"))
+        #expect(s.status.contains("Disconnected"))
     }
-    func testSignedAppPinsTheInstalledServiceOfItsOwnTeam() {
+
+    @Test("a signed app pins the installed service of its own team")
+    func signedAppPinsTheInstalledServiceOfItsOwnTeam() {
         let s = ServiceConnection()
-        XCTAssertFalse(s.useInstalledService(team: "short"))
-        XCTAssertFalse(s.useInstalledService(team: "abcde12345"))
-        XCTAssertFalse(s.configured)
-        XCTAssertTrue(s.useInstalledService(team: "ABCDE12345"))
-        XCTAssertEqual(s.serviceName, "local.openconnection.policy.agent")
-        XCTAssertEqual(s.serviceBundleIdentifier, "local.openconnection.daemon")
-        XCTAssertEqual(s.developerTeam, "ABCDE12345")
-        XCTAssertTrue(s.privilegedService)
-        XCTAssertTrue(s.reconnectAutomatically)
-        XCTAssertTrue(s.configured)
-        XCTAssertNil(ServiceConnection.signingTeam(of: Bundle(for: Self.self)), "a test bundle carries no signing team")
+        #expect(!s.useInstalledService(team: "short"))
+        #expect(!s.useInstalledService(team: "abcde12345"))
+        #expect(!s.configured)
+        #expect(s.useInstalledService(team: "ABCDE12345"))
+        #expect(s.serviceName == "local.openconnection.policy.agent")
+        #expect(s.serviceBundleIdentifier == "local.openconnection.daemon")
+        #expect(s.developerTeam == "ABCDE12345")
+        #expect(s.privilegedService)
+        #expect(s.reconnectAutomatically)
+        #expect(s.configured)
+        #expect(ServiceConnection.signingTeam(of: Bundle(for: BundleAnchor.self)) == nil, "a test bundle carries no signing team")
     }
-    func testAnUnreachableInstalledServiceIsRetriedUntilDisconnect() async throws {
-        let clock = ManualClock()
-        let s = ServiceConnection(clock: clock)
-        s.useInstalledService(team: "ABCDE12345")
-        s.retryDelay = 50
-        s.serviceName = "local.openconnection.test.missing-\(UUID().uuidString.prefix(8))"
-        s.privilegedService = false
-        s.connect()
-        // The failed attempt is a real XPC error; the wait before the next one is the retry delay, on the manual clock.
-        await clock.waitForSleepers()
-        XCTAssertTrue(s.status.contains("retrying"), s.status)
-        XCTAssertFalse(s.authenticated)
-        clock.advance(by: 49)
-        XCTAssertEqual(clock.sleeperCount, 1, "the retry waits for its whole delay")
-        s.disconnect()
-        XCTAssertEqual(clock.sleeperCount, 0, "disconnect ends the retry wait")
-        clock.advance(by: 100)
-        for _ in 0..<20 { await Task.yield() }
-        XCTAssertTrue(s.status.contains("Disconnected"), "disconnect ends the retries: \(s.status)")
-    }
-    func testTheServiceIsTriedAgainOnceTheRetryDelayHasPassed() async throws {
-        let clock = ManualClock()
-        let s = ServiceConnection(clock: clock)
-        s.useInstalledService(team: "ABCDE12345")
-        s.retryDelay = 50
-        s.serviceName = "local.openconnection.test.missing-\(UUID().uuidString.prefix(8))"
-        s.privilegedService = false
-        s.connect()
-        await clock.waitForSleepers()
-        clock.advance(by: 50)
-        // A new attempt fails the same way and waits again, so a sleeper is back on the clock.
-        await clock.waitForSleepers()
-        XCTAssertEqual(clock.uptime(), 50)
-        XCTAssertTrue(s.status.contains("retrying"), s.status)
-        s.disconnect()
+
+    /// Pins invariants.md X30: after a failed request the app reconnects after three seconds, and it starts out knowing no service.
+    @Test("the connection retries after three seconds")
+    func connectionRetriesAfterThreeSeconds() {
+        let connection = ServiceConnection()
+        #expect(connection.retryDelay == 3)
+        #expect(!connection.reconnectAutomatically, "only the installed-service setup turns the retry on")
+        #expect(connection.useInstalledService(team: "ABCDE12345"))
+        #expect(connection.reconnectAutomatically)
     }
 }

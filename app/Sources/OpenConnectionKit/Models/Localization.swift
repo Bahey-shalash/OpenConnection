@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// Where user text is looked up. The app reads the string catalogue of its main bundle (German is translated; other languages show the
 /// English key). A test has no catalogue in its bundle, so it installs a reader of the shipped file instead.
@@ -20,14 +19,10 @@ public enum Catalogue {
                 return String(format: Bundle.main.localizedString(forKey: key, value: key, table: nil), arguments: arguments)
             })
     }
-    private static let current = OSAllocatedUnfairLock(initialState: Lookup.bundle)
     /// A lookup a test installs for its own scope only (`Catalogue.$scoped.withValue(...)`). It follows the task that set it and the tasks that task
-    /// starts, so tests running side by side each read their own catalogue. The app never sets it, and without it `lookup` is the process's.
+    /// starts, so tests running side by side each read their own catalogue. The app never sets it, and without it `lookup` is the main bundle's.
     @TaskLocal static var scoped: Lookup?
-    public static var lookup: Lookup {
-        get { scoped ?? current.withLock { $0 } }
-        set { current.withLock { $0 = newValue } }
-    }
+    public static var lookup: Lookup { scoped ?? .bundle }
 }
 
 /// Looks a user-visible string up in the app's string catalogue.

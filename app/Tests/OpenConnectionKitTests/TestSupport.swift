@@ -3,32 +3,28 @@ import Foundation
 import PolicyCore
 import PortsTestSupport
 import Testing
-import XCTest
 @testable import OpenConnectionKit
 
 /// Suspends until `condition` holds, yielding between checks instead of sleeping. It is for an effect the code under test is already
-/// producing (a task it started, an observation callback). The real-time `limit` ends only a wait that a regression made endless.
-///
-/// It serves both frameworks while the package has both: a Swift Testing test gets an `Issue` at the line of the call, an XCTest case a failure
-/// there. (The Swift Testing macro `#_sourceLocation` cannot be a default here: an XCTest file that does not import Testing could not call it.)
-/// The XCTest branch goes with the last XCTest suite.
+/// producing (a task it started, an observation callback). The real-time `limit` ends only a wait that a regression made endless, and
+/// records an issue at the line of the call.
 @MainActor func until(
-    _ what: String, limit: TimeInterval = 10, fileID: String = #fileID, file: StaticString = #filePath, line: UInt = #line,
-    _ condition: @MainActor () -> Bool
+    _ what: String, limit: TimeInterval = 10, sourceLocation: SourceLocation = #_sourceLocation, _ condition: @MainActor () -> Bool
 ) async {
     let deadline = DispatchTime.now() + limit
     while !condition() {
         guard DispatchTime.now() < deadline else {
-            if Test.current != nil {
-                Issue.record(
-                    "timed out waiting for \(what)", sourceLocation: SourceLocation(fileID: fileID, filePath: "\(file)", line: Int(line), column: 1))
-            } else {
-                XCTFail("timed out waiting for \(what)", file: file, line: line)
-            }
+            Issue.record("timed out waiting for \(what)", sourceLocation: sourceLocation)
             return
         }
         await Task.yield()
     }
+}
+
+/// Expects an identifier the app made to be a UUID in upper case, as `UUID().uuidString` writes it.
+func expectUpperCaseUUID(_ id: String, _ what: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    #expect(UUID(uuidString: id) != nil, "\(what) is a UUID: \(id)", sourceLocation: sourceLocation)
+    #expect(id == id.uppercased(), "\(what) is upper case", sourceLocation: sourceLocation)
 }
 
 @MainActor func makeStore(_ clock: any WallClock = ManualClock(), persistence: any ConfigurationPersisting = InMemoryPersistence()) -> RuleStore {

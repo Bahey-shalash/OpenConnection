@@ -626,3 +626,8 @@ again at the new commit.
   pinned XPC listeners; moving it behind fakes needs a production seam. Parallel runs exposed three test races (a scheduler
   pass in `daemon`, a late push in `service`, the process-wide `ServiceLog` sink), fixed in the tests. Old test names remain in
   the area documents and `defects.md`, which are the audit's record.
+- **The `app` (three groups).** All 620 tests converted, each mapped by name, so no `import XCTest` is left in the repository:
+  2405 Swift Testing test functions and 13321 weighted checks, against 2259 tests and 11561 checks before the wave. Tests scope
+  the text catalogue and the public suffix list to their own task (`@TaskLocal`), since `.serialized` cannot protect one suite
+  from another. Production changed only for that: the two task-local reads, `environment:` on `AppGraph.live` in place of
+  `setenv`, and removing the XCTest check in `SystemNotifier` and the test-only `Catalogue.lookup` setter.

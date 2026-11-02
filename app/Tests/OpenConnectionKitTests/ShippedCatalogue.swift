@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import XCTest
 @testable import OpenConnectionKit
 
 /// The shipped string catalogue, read as a test reads it: a test has no catalogue in its bundle, so `tr` would return the key. This reads
@@ -63,14 +62,4 @@ struct ShippedCatalogueTrait: TestTrait, SuiteTrait, TestScoping {
 extension Trait where Self == ShippedCatalogueTrait {
     /// `tr` answers from the shipped catalogue in `language` ("en" or "de") for the test.
     static func shippedCatalogue(_ language: String = "en") -> Self { Self(language: language) }
-}
-
-extension XCTestCase {
-    /// For a suite not converted yet: makes `tr` answer from the shipped catalogue in `language` until the test ends. It sets the process-wide
-    /// lookup, which is safe only because XCTest runs one test at a time and never beside the Swift Testing suites. Goes with the last XCTest suite.
-    func useShippedCatalogue(language: String = "en") throws {
-        let catalogue = try ShippedCatalogue.load()
-        Catalogue.lookup = catalogue.lookup(language: language)
-        addTeardownBlock { Catalogue.lookup = .bundle }
-    }
 }

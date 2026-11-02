@@ -1,58 +1,73 @@
-import PortsTestSupport
-import XCTest
+import Foundation
 import PolicyCore
+import PortsTestSupport
+import SharedTestSupport
+import Testing
 @testable import OpenConnectionKit
 
-@MainActor final class RuleStoreTests: XCTestCase {
-    func testAddUpdateDeleteAndMetadata() throws {
+/// The rule store: rules, groups, profiles, blocklists and their metadata, held in memory and saved through the persistence.
+@MainActor struct RuleStoreTests {
+    /// Used by the extension files, which cannot declare stored properties.
+    let scratch = ScratchFolder("rule-store")
+
+    @Test("a rule is added, changed, disabled and deleted together with its metadata")
+    func ruleIsAddedChangedDisabledAndDeletedTogetherWithItsMetadata() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
         let r = try store.add(domainRule(id: "a"))
-        XCTAssertEqual(store.metadata(for: "a").createdAt, clock.now())
-        XCTAssertTrue(store.metadata(for: "a").approved)
+        #expect(store.metadata(for: "a").createdAt == clock.now())
+        #expect(store.metadata(for: "a").approved)
         clock.advance(by: 60)
         var changed = r
         changed.action = .deny
         try store.update(changed)
-        XCTAssertEqual(store.rule("a")?.action, .deny)
-        XCTAssertEqual(store.metadata(for: "a").modifiedAt, clock.now())
+        #expect(store.rule("a")?.action == .deny)
+        #expect(store.metadata(for: "a").modifiedAt == clock.now())
         try store.repository.setEnabled(false, ruleIDs: ["a"])
-        XCTAssertEqual(store.rule("a")?.enabled, false)
-        XCTAssertFalse(store.isActive(store.rule("a")!))
+        #expect(store.rule("a")?.enabled == false)
+        #expect(!store.isActive(store.rule("a")!))
         try store.delete(ruleIDs: ["a"])
-        XCTAssertTrue(store.rules.isEmpty)
-        XCTAssertNil(store.repository.ruleMetadata["a"])
+        #expect(store.rules.isEmpty)
+        #expect(store.repository.ruleMetadata["a"] == nil)
     }
-    func testRejectsInvalidAndDuplicateRules() throws {
+
+    @Test("an invalid or duplicate rule is refused")
+    func invalidOrDuplicateRuleIsRefused() throws {
         let store = makeStore()
         try store.add(domainRule(id: "a"))
-        XCTAssertThrowsError(try store.add(domainRule(id: "a")))
+        #expect(throws: (any Error).self) { try store.add(domainRule(id: "a")) }
         var bad = domainRule()
         bad.destination = Destination(.domain, "bad domain")
-        XCTAssertThrowsError(try store.add(bad))
-        XCTAssertEqual(store.rules.count, 1)
+        #expect(throws: (any Error).self) { try store.add(bad) }
+        #expect(store.rules.count == 1)
     }
-    func testLockedEditingBlocksMutationButNotReads() throws {
+
+    @Test("locked editing blocks every change but not reading")
+    func lockedEditingBlocksEveryChangeButNotReading() throws {
         let store = makeStore()
         try store.add(domainRule(id: "a"))
         store.settings.security.allowRuleEditing = false
-        XCTAssertTrue(store.editingLocked)
-        XCTAssertThrowsError(try store.add(domainRule())) { XCTAssertEqual($0 as? StoreError, .locked) }
-        XCTAssertThrowsError(try store.delete(ruleIDs: ["a"]))
-        XCTAssertThrowsError(try store.repository.setEnabled(false, ruleIDs: ["a"]))
-        XCTAssertEqual(store.rules.count, 1)
+        #expect(store.editingLocked)
+        #expect(throws: StoreError.locked) { try store.add(domainRule()) }
+        #expect(throws: (any Error).self) { try store.delete(ruleIDs: ["a"]) }
+        #expect(throws: (any Error).self) { try store.repository.setEnabled(false, ruleIDs: ["a"]) }
+        #expect(store.rules.count == 1)
         store.settings.security.allowRuleEditing = true
-        XCTAssertNoThrow(try store.delete(ruleIDs: ["a"]))
+        #expect(throws: Never.self) { try store.delete(ruleIDs: ["a"]) }
     }
-    func testMarkNewRulesUnapprovedAndApprove() throws {
+
+    @Test("a new rule starts unapproved when the setting says so and is approved on request")
+    func newRuleStartsUnapprovedWhenTheSettingSaysSoAndIsApprovedOnRequest() throws {
         let store = makeStore()
         store.settings.advanced.markNewRulesUnapproved = true
         try store.add(domainRule(id: "a"))
-        XCTAssertFalse(store.metadata(for: "a").approved)
+        #expect(!store.metadata(for: "a").approved)
         store.repository.approve(ruleIDs: ["a"])
-        XCTAssertTrue(store.metadata(for: "a").approved)
+        #expect(store.metadata(for: "a").approved)
     }
-    func testActiveRespectsFilterGroupProfileAndExpiry() throws {
+
+    @Test("a rule is active by its filter switch, group, profile and expiry")
+    func ruleIsActiveByItsFilterSwitchGroupProfileAndExpiry() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
         let g = try store.addGroup(name: "G")
@@ -64,87 +79,101 @@ import PolicyCore
         var pr = domainRule(id: "b")
         pr.profileID = "p1"
         try store.add(pr)
-        var tr = domainRule(id: "c")
-        tr.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(10))
-        try store.add(tr)
-        XCTAssertTrue(store.isActive(store.rule("a")!))
-        XCTAssertFalse(store.isActive(store.rule("b")!))
-        XCTAssertTrue(store.isActive(store.rule("c")!))
+        var timed = domainRule(id: "c")
+        timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(10))
+        try store.add(timed)
+        #expect(store.isActive(store.rule("a")!))
+        #expect(!store.isActive(store.rule("b")!))
+        #expect(store.isActive(store.rule("c")!))
         try store.repository.setGroupEnabled(false, groupID: g.id)
-        XCTAssertFalse(store.isActive(store.rule("a")!))
+        #expect(!store.isActive(store.rule("a")!))
         store.activeProfileID = "p1"
-        XCTAssertTrue(store.isActive(store.rule("b")!))
+        #expect(store.isActive(store.rule("b")!))
         clock.advance(by: 11)
-        XCTAssertFalse(store.isActive(store.rule("c")!))
-        XCTAssertEqual(try store.removeExpiredRules(), 1)
-        XCTAssertNil(store.rule("c"))
+        #expect(!store.isActive(store.rule("c")!))
+        #expect(try store.removeExpiredRules() == 1)
+        #expect(store.rule("c") == nil)
         store.settings.general.filterEnabled = false
-        XCTAssertFalse(store.isActive(store.rule("b")!))
+        #expect(!store.isActive(store.rule("b")!))
     }
-    func testBlocklistImportAndRefreshReplacesEntries() throws {
+
+    @Test("importing a blocklist again replaces its entries")
+    func importingABlocklistAgainReplacesItsEntries() throws {
         let store = makeStore()
         let first = try store.importBlocklist(Data("a.example.com\nb.example.com\nbad line here\n".utf8), name: "List")
-        XCTAssertEqual(first.imported, 2)
-        XCTAssertEqual(first.rejectedLines, [3])
-        XCTAssertEqual(store.blocklists.count, 1)
-        XCTAssertEqual(store.rules(inGroup: first.group.id).count, 2)
+        #expect(first.imported == 2)
+        #expect(first.rejectedLines == [3])
+        #expect(store.blocklists.count == 1)
+        #expect(store.rules(inGroup: first.group.id).count == 2)
         let second = try store.importBlocklist(Data("b.example.com\nc.example.com\n".utf8), name: "List", into: first.group.id)
-        XCTAssertEqual(second.group.id, first.group.id)
-        XCTAssertEqual(Set(store.rules(inGroup: first.group.id).compactMap { $0.destination?.value }), ["b.example.com", "c.example.com"])
-        XCTAssertEqual(store.repository.ruleMetadata.count, 2)
+        #expect(second.group.id == first.group.id)
+        #expect(Set(store.rules(inGroup: first.group.id).compactMap { $0.destination?.value }) == ["b.example.com", "c.example.com"])
+        #expect(store.repository.ruleMetadata.count == 2)
     }
-    func testBlocklistEntriesMarkedUnapprovedWhenConfigured() throws {
+
+    @Test("blocklist entries start unapproved when the setting says so")
+    func blocklistEntriesStartUnapprovedWhenTheSettingSaysSo() throws {
         let store = makeStore()
         store.settings.advanced.markNewBlocklistEntriesUnapproved = true
         let r = try store.importBlocklist(Data("a.example.com\n".utf8), name: "L")
-        XCTAssertFalse(store.metadata(for: store.rules(inGroup: r.group.id)[0].id).approved)
+        #expect(!store.metadata(for: store.rules(inGroup: r.group.id)[0].id).approved)
     }
-    func testGroupNamesAreUniqueAndDeleteKeepsRulesDisabled() throws {
+
+    @Test("group names are unique and deleting a group keeps its rules, disabled")
+    func groupNamesAreUniqueAndDeletingAGroupKeepsItsRulesDisabled() throws {
         let store = makeStore()
         let g = try store.addGroup(name: "Mine")
-        XCTAssertThrowsError(try store.addGroup(name: "mine"))
-        XCTAssertThrowsError(try store.addGroup(name: "  "))
+        #expect(throws: (any Error).self) { try store.addGroup(name: "mine") }
+        #expect(throws: (any Error).self) { try store.addGroup(name: "  ") }
         var r = domainRule(id: "a")
         r.groupID = g.id
         try store.add(r)
         try store.repository.deleteGroup(g.id, deleteRules: false)
-        XCTAssertNil(store.rule("a")?.groupID)
-        XCTAssertEqual(store.rule("a")?.enabled, false)
-        XCTAssertFalse(store.metadata(for: "a").approved)
+        #expect(store.rule("a")?.groupID == nil)
+        #expect(store.rule("a")?.enabled == false)
+        #expect(!store.metadata(for: "a").approved)
     }
-    func testImportRulesWithStrategies() throws {
+
+    @Test("imported rules keep the existing ones or replace the group, by strategy")
+    func importedRulesKeepTheExistingOnesOrReplaceTheGroupByStrategy() throws {
         let store = makeStore()
         let g = try store.addGroup(name: "G")
         try store.repository.importRules([domainRule(.allow, "a.example.com", id: "x")], intoGroup: g.id, strategy: .retainExisting)
         try store.repository.importRules(
             [domainRule(.allow, "a.example.com", id: "y"), domainRule(.allow, "b.example.com", id: "z")], intoGroup: g.id, strategy: .retainExisting)
-        XCTAssertEqual(store.rules(inGroup: g.id).count, 2)
-        XCTAssertNotNil(store.rule("x"))
+        #expect(store.rules(inGroup: g.id).count == 2)
+        #expect(store.rule("x") != nil)
         try store.repository.importRules([domainRule(.allow, "c.example.com", id: "w")], intoGroup: g.id, strategy: .replaceGroup)
-        XCTAssertEqual(store.rules(inGroup: g.id).map(\.id), ["w"])
+        #expect(store.rules(inGroup: g.id).map(\.id) == ["w"])
     }
-    func testExportRulesIsDecodable() throws {
+
+    @Test("exported rules decode")
+    func exportedRulesDecode() throws {
         let store = makeStore()
         let g = try store.addGroup(name: "G")
         var r = domainRule(id: "a")
         r.groupID = g.id
         try store.add(r)
         let decoded = try JSONDecoder().decode([Rule].self, from: try store.repository.exportRules(inGroup: g.id))
-        XCTAssertEqual(decoded.map(\.id), ["a"])
+        #expect(decoded.map(\.id) == ["a"])
     }
-    func testUsageTracking() throws {
+
+    @Test("use is counted for known rules only")
+    func useIsCountedForKnownRulesOnly() throws {
         let store = makeStore()
         try store.add(domainRule(id: "a"))
         store.recordUse(ruleID: "a")
         store.recordUse(ruleID: "a")
         store.recordUse(ruleID: "missing")
-        XCTAssertEqual(store.metadata(for: "a").useCount, 2)
-        XCTAssertNotNil(store.metadata(for: "a").lastUsedAt)
-        XCTAssertNil(store.repository.ruleMetadata["missing"])
+        #expect(store.metadata(for: "a").useCount == 2)
+        #expect(store.metadata(for: "a").lastUsedAt != nil)
+        #expect(store.repository.ruleMetadata["missing"] == nil)
     }
-    func testPersistenceRoundTripOnDisk() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("oc-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+
+    /// Pins invariants.md D19: what a store saved to its file comes back from that file, which is owner-only.
+    @Test("a store reads back from its file what it saved")
+    func storeReadsBackFromItsFileWhatItSaved() throws {
+        let dir = try scratch.directory()
         let persistence = JSONFilePersistence(url: dir.appendingPathComponent("c.json"))
         let a = makeStore(persistence: persistence)
         var r = domainRule(.deny, "example.com", id: "a")
@@ -154,25 +183,30 @@ import PolicyCore
         a.settings.alert.timeoutSeconds = 12
         a.settings.dns.enabled = true
         let b = makeStore(persistence: persistence)
-        XCTAssertEqual(b.rules.map(\.id), ["a"])
-        XCTAssertEqual(b.mode, .silentDeny)
-        XCTAssertEqual(b.settings.alert.timeoutSeconds, 12)
-        XCTAssertTrue(b.settings.dns.enabled)
-        XCTAssertEqual(b.rule("a")?.lifetime?.deadline, Date(timeIntervalSince1970: 1_900_000_000))
+        #expect(b.rules.map(\.id) == ["a"])
+        #expect(b.mode == .silentDeny)
+        #expect(b.settings.alert.timeoutSeconds == 12)
+        #expect(b.settings.dns.enabled)
+        #expect(b.rule("a")?.lifetime?.deadline == Date(timeIntervalSince1970: 1_900_000_000))
         let perms = try FileManager.default.attributesOfItem(atPath: persistence.url.path)[.posixPermissions] as? Int
-        XCTAssertEqual(perms, 0o600)
+        #expect(perms == 0o600)
     }
-    func testBackupExportImport() throws {
+
+    /// Pins invariants.md D21 and M29: a backup carries the rules and settings, and a file that is not a backup is refused.
+    @Test("a backup exports and imports")
+    func backupExportsAndImports() throws {
         let a = makeStore()
         try a.add(domainRule(id: "a"))
         a.settings.alert.timeoutSeconds = 77
         let b = makeStore()
         try b.repository.importBackup(try a.exportBackup())
-        XCTAssertEqual(b.rules.count, 1)
-        XCTAssertEqual(b.settings.alert.timeoutSeconds, 77)
-        XCTAssertThrowsError(try b.repository.importBackup(Data("{}".utf8)))
+        #expect(b.rules.count == 1)
+        #expect(b.settings.alert.timeoutSeconds == 77)
+        #expect(throws: (any Error).self) { try b.repository.importBackup(Data("{}".utf8)) }
     }
-    func testProfileDeleteOptions() throws {
+
+    @Test("deleting a profile without its rules clears their profile and the active one")
+    func deletingAProfileWithoutItsRulesClearsTheirProfileAndTheActiveOne() throws {
         let store = makeStore()
         try store.addProfile(Profile(id: "p", name: "P"))
         var r = domainRule(id: "a")
@@ -180,8 +214,8 @@ import PolicyCore
         try store.add(r)
         store.activeProfileID = "p"
         try store.repository.deleteProfile("p", deleteRules: false)
-        XCTAssertNil(store.rule("a")?.profileID)
-        XCTAssertNil(store.activeProfileID)
-        XCTAssertTrue(store.profiles.isEmpty)
+        #expect(store.rule("a")?.profileID == nil)
+        #expect(store.activeProfileID == nil)
+        #expect(store.profiles.isEmpty)
     }
 }

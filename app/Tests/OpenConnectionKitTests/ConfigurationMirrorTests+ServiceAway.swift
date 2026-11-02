@@ -1,0 +1,58 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// What happens to an edit made while the app has lost the service and reconnects.
+extension ConfigurationMirrorTests {
+    /// Pins invariants.md X48 and K17 (BUG-MDL-04): an edit made while the service is away is refused, and the service's rules stay shown.
+    @Test("an edit made while the service is away is refused")
+    func editMadeWhileTheServiceIsAwayIsRefused() async throws {
+        let backend = FakeBackend(rules: [domainRule(.deny, "remote.example.com", id: "remote")])
+        await backend.setPush(false)
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        try model.store.add(domainRule(.allow, "local.example.com", id: "local"))
+        await model.store.attach(backend)
+        #expect(model.store.isRemote)
+        // A failed poll while the connection is being re-established reaches the model as "no client": the path ServiceConnection takes.
+        model.service.reconnecting = true
+        model.service.onClient?(nil)
+        #expect(model.store.isRemote, "the service's snapshot stays on screen")
+        #expect(model.store.mirror.serviceAway)
+        #expect(model.store.rules.map(\.id) == ["remote"])
+        #expect(throws: StoreError.invalid(RuleRepository.serviceAwayMessage)) {
+            try model.store.add(domainRule(.deny, "while-away.example.com", id: "away"))
+        }
+        #expect(throws: (any Error).self) { try model.store.delete(ruleIDs: ["remote"]) }
+        #expect(throws: (any Error).self) { try model.store.addProfile(Profile(id: "p", name: "Away")) }
+        #expect(model.store.rules.map(\.id) == ["remote"])
+        // The reconnect attaches again: the service's rules, no local file in between, and edits work.
+        await model.store.attach(backend)
+        #expect(!model.store.mirror.serviceAway)
+        #expect(throws: Never.self) { try model.store.add(domainRule(.deny, "after.example.com", id: "after")) }
+        await model.store.flushRemote()
+        let service = await backend.configuration.policy.rules.map(\.id)
+        #expect(Set(service) == ["remote", "after"])
+        #expect(model.store.rule("away") == nil)
+        // Leaving service mode for good returns to the local file as it was before the first attach.
+        model.store.detach()
+        #expect(!model.store.isRemote)
+        #expect(model.store.rules.map(\.id) == ["local"])
+    }
+
+    /// Without a retry (a failed first connection or an explicit disconnect) the store goes back to the local file at once.
+    @Test("a lost service without a retry returns to the local configuration")
+    func lostServiceWithoutARetryReturnsToTheLocalConfiguration() async throws {
+        let backend = FakeBackend(rules: [domainRule(.deny, "remote.example.com", id: "remote")])
+        await backend.setPush(false)
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        try model.store.add(domainRule(.allow, "local.example.com", id: "local"))
+        await model.store.attach(backend)
+        model.service.onClient?(nil)
+        #expect(!model.store.isRemote)
+        #expect(!model.store.mirror.serviceAway)
+        #expect(model.store.rules.map(\.id) == ["local"])
+    }
+}

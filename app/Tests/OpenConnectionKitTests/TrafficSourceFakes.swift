@@ -1,0 +1,73 @@
+import AgentClient
+import Foundation
+import PolicyService
+import PolicyWire
+@testable import OpenConnectionKit
+
+/// A traffic source that answers like the service, with the rows, the failure and the last query a test sets or reads.
+final class FakeTraffic: TrafficSource, @unchecked Sendable {
+    private let lock = NSLock()
+    var rows: [TrafficConnectionRow] = []
+    var hidden: [String] = []
+    var failure: (any Error)?
+    func overview() async throws -> TrafficOverview {
+        try FakeBackend.decode(["all": totals(rows), "hidden": totals([], conns: 3, bytesIn: 900, bytesOut: 100), "activeConnections": 1, "watermark": 0])
+    }
+    func totals(_ r: [TrafficConnectionRow], conns: Int? = nil, bytesIn: UInt64? = nil, bytesOut: UInt64? = nil) -> [String: Any] {
+        [
+            "bytesIn": bytesIn ?? r.reduce(0) { $0 + $1.bytesIn }, "bytesOut": bytesOut ?? r.reduce(0) { $0 + $1.bytesOut }, "connections": conns ?? r.count,
+            "allowed": 0, "denied": 0
+        ]
+    }
+    var lastQuery: TrafficConnectionsQuery?
+    var connectionCalls = 0
+    var geo: TrafficGeoSummary?
+    var lastGeoQuery: TrafficGeoSummaryQuery?
+    func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
+        let (g, f): (TrafficGeoSummary?, (any Error)?) = lock.withLock {
+            lastGeoQuery = query
+            return (geo, failure)
+        }
+        if let f { throw f }
+        guard let g else { throw StoreError.invalid("no summary") }
+        return g
+    }
+    func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
+        let f: (any Error)? = lock.withLock {
+            lastQuery = query
+            connectionCalls += 1
+            return failure
+        }
+        if let f { throw f }
+        return rows
+    }
+    func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
+        [
+            try FakeBackend.decode(["start": query.from, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50)]),
+            try FakeBackend.decode(["start": query.from + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
+        ]
+    }
+    func hide(flowIDs: [String]) async throws -> HideResult {
+        lock.withLock {
+            hidden += flowIDs
+            rows.removeAll { flowIDs.contains($0.connectionID) }
+        }
+        return try FakeBackend.decode(["hiddenInTraffic": flowIDs.count, "hiddenInHistory": 0])
+    }
+    static func row(
+        _ id: String, process: String, host: String?, domain: String?, outcome: TrafficOutcome = .allowed, rule: String? = nil, lastSeen: Int64,
+        bytesIn: UInt64 = 0,
+        bytesOut: UInt64 = 0, location: [String: Any]? = nil, address: String = "203.0.113.5"
+    ) throws -> TrafficConnectionRow {
+        var json: [String: Any] = [
+            "connectionID": id, "process": process, "remotePort": 443, "outcome": outcome.rawValue, "firstSeen": lastSeen - 5, "lastSeen": lastSeen,
+            "bytesIn": bytesIn,
+            "bytesOut": bytesOut, "remoteAddress": address
+        ]
+        if let location { json["location"] = location }
+        if let host { json["host"] = host }
+        if let domain { json["domain"] = domain }
+        if let rule { json["ruleID"] = rule }
+        return try FakeBackend.decode(json)
+    }
+}

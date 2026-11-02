@@ -1,10 +1,13 @@
-import PortsTestSupport
-import XCTest
+import Foundation
 import PolicyCore
+import PortsTestSupport
+import SharedTestSupport
+import Testing
+
 @testable import OpenConnectionKit
 
 /// The settings object the app keeps in the service's encrypted copy: `SettingsEnvelope {schema, settings, groups, rules}`.
-@MainActor final class SettingsEnvelopeGoldenTests: XCTestCase {
+@MainActor struct SettingsEnvelopeGoldenTests {
     private func envelope() -> SettingsEnvelope {
         let state = FixedAppState.state()
         var compact: [String: SettingsEnvelope.CompactRule] = [:]
@@ -20,28 +23,30 @@ import PolicyCore
     }
 
     /// Pins invariants.md D25: the envelope's bytes (schema 1, sorted keys, ISO 8601) match the committed file.
-    func testTheEnvelopeEncodesToTheCommittedBytes() throws {
-        try LegacyGoldenFile.assertMatches(pushEncoder().encode(envelope()), "SettingsEnvelope", "envelope.json")
+    @Test("the envelope encodes to the committed bytes")
+    func envelopeEncodesToTheCommittedBytes() throws {
+        try GoldenFile.expectBytes(pushEncoder().encode(envelope()), "SettingsEnvelope", "envelope.json")
     }
 
     /// Pins invariants.md D25: the committed envelope decodes with schema 1, the settings, and compact metadata of the three members.
-    func testTheCommittedEnvelopeDecodes() throws {
-        let decoded = try SettingsEnvelope.decode(LegacyGoldenFile.read("SettingsEnvelope", "envelope.json"))
-        XCTAssertEqual(decoded.schema, 1)
-        XCTAssertEqual(decoded.settings, FixedAppState.settings())
-        XCTAssertEqual(decoded.groups["GROUP-LIST"]?.builtInID, "ads")
-        XCTAssertEqual(decoded.groups["GROUP-LOCAL"]?.kind, .local)
-        XCTAssertEqual(
-            decoded.rules["RULE-A"], SettingsEnvelope.CompactRule(created: FixedAppState.created, modified: FixedAppState.modified, approved: true))
-        XCTAssertEqual(decoded.rules["RULE-B"]?.approved, false)
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: LegacyGoldenFile.read("SettingsEnvelope", "envelope.json")) as? [String: Any])
-        XCTAssertEqual(object.keys.sorted(), ["groups", "rules", "schema", "settings"])
-        let rule = try XCTUnwrap((object["rules"] as? [String: [String: Any]])?["RULE-A"])
-        XCTAssertEqual(rule.keys.sorted(), ["approved", "created", "modified"], "usage counts are not in the envelope")
+    @Test("the committed envelope decodes")
+    func committedEnvelopeDecodes() throws {
+        let decoded = try SettingsEnvelope.decode(GoldenFile.read("SettingsEnvelope", "envelope.json"))
+        #expect(decoded.schema == 1)
+        #expect(decoded.settings == FixedAppState.settings())
+        #expect(decoded.groups["GROUP-LIST"]?.builtInID == "ads")
+        #expect(decoded.groups["GROUP-LOCAL"]?.kind == .local)
+        #expect(decoded.rules["RULE-A"] == SettingsEnvelope.CompactRule(created: FixedAppState.created, modified: FixedAppState.modified, approved: true))
+        #expect(decoded.rules["RULE-B"]?.approved == false)
+        let object = try #require(JSONSerialization.jsonObject(with: GoldenFile.read("SettingsEnvelope", "envelope.json")) as? [String: Any])
+        #expect(object.keys.sorted() == ["groups", "rules", "schema", "settings"])
+        let rule = try #require((object["rules"] as? [String: [String: Any]])?["RULE-A"])
+        #expect(rule.keys.sorted() == ["approved", "created", "modified"], "usage counts are not in the envelope")
     }
 
     /// Pins invariants.md D25: what the store pushes has the three members, no metadata for blocklist rules and no usage counts.
-    func testAPushCarriesTheThreeMembersAndNoBlocklistMetadata() async throws {
+    @Test("a push carries the three members and no blocklist metadata")
+    func pushCarriesTheThreeMembersAndNoBlocklistMetadata() async throws {
         let backend = FakeBackend()
         await backend.setPush(false)
         let clock = ManualClock()
@@ -54,15 +59,15 @@ import PolicyCore
         store.settings.alert.timeoutSeconds = 77
         await store.pushSettingsNow()
         let data = await backend.settingsData
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(object["schema"] as? Int, 1)
-        XCTAssertEqual(Set(object.keys), ["schema", "settings", "groups", "rules"])
-        let rules = try XCTUnwrap(object["rules"] as? [String: [String: Any]])
-        XCTAssertEqual(Set(rules.keys), ["rule-a"], "the blocklist entry carries no metadata")
-        XCTAssertEqual(Set(try XCTUnwrap(rules["rule-a"]).keys), ["created", "modified", "approved"])
-        let settings = try XCTUnwrap(object["settings"] as? [String: Any])
-        XCTAssertEqual((settings["alert"] as? [String: Any])?["timeoutSeconds"] as? Int, 77)
-        XCTAssertEqual((object["groups"] as? [String: Any])?.count, 1)
-        XCTAssertNoThrow(try SettingsEnvelope.decode(data))
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["schema"] as? Int == 1)
+        #expect(Set(object.keys) == ["schema", "settings", "groups", "rules"])
+        let rules = try #require(object["rules"] as? [String: [String: Any]])
+        #expect(Set(rules.keys) == ["rule-a"], "the blocklist entry carries no metadata")
+        #expect(Set(try #require(rules["rule-a"]).keys) == ["created", "modified", "approved"])
+        let settings = try #require(object["settings"] as? [String: Any])
+        #expect((settings["alert"] as? [String: Any])?["timeoutSeconds"] as? Int == 77)
+        #expect((object["groups"] as? [String: Any])?.count == 1)
+        #expect(throws: Never.self) { try SettingsEnvelope.decode(data) }
     }
 }

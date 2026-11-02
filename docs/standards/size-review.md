@@ -83,8 +83,6 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `clone/Sources/PolicyCore/LSBackupReader.swift` | `(file)` | 474 | one concept | One tolerant reader of one format; its length is the key tables. |
 | `app/Sources/OpenConnectionKit/Models/AppSettings.swift` | `(file)` | 734 | split planned | The DNS settings types (about 200 lines) are a second concept and move to a module the app and the filter share (DIP-ARCH-02). (was 471 before the wave 1 formatting, same code) |
 | `clone/Sources/PolicyCore/LSRulesImporter.swift` | `(file)` | 469 | split planned | The strict `.lsrules` reader (`LSRulesParser`) and the document-to-rule mapper (`LSRulesImporter`) are two concepts; new: the parser gets its own file. |
-| `app/Tests/OpenConnectionKitTests/ServiceBackedTests.swift` | `(file)` | 694 | split planned | Four suites for four types plus fakes: one file per type, fakes to test support. (was 453 before the wave 1 formatting, same code) |
-| `app/Tests/OpenConnectionKitTests/ThirdPassTests.swift` | `(file)` | 447 | split planned | Nine unrelated suites: each moves to a file named after its type (TST-ARCH-01). |
 | `app/Sources/OpenConnectionKit/Views/MenuBarView.swift` | `(file)` | 567 | split planned | `MenuBarRates` out, the label's lifecycle work to an `AppLifecycle`, the panel sections to views of their own (SRP-ACT-04, SRP-ACT-05). (was 433 before the wave 1 formatting, same code) |
 | `app/Sources/OpenConnectionKit/Views/AlertViews.swift` | `(file)` | 589 | split planned | The card with its identity panels apart from the general, new-network and queue views and `ProcessIcon`. (was 428 before the wave 1 formatting, same code) |
 | `app/Sources/OpenConnectionKit/Views/GroupViews.swift` | `(file)` | 576 | split planned | One file per aggregate (group, blocklist, profile) with its sheet. (was 428 before the wave 1 formatting, same code) |
@@ -242,7 +240,7 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `subscriptions/Sources/SubscriptionUpdater/Fetcher.swift` | `HTTPSFetcher.fetch` | 41 | one concept | One bounded HTTPS request: a locked-down session, the request, the status mapping. |
 | `app/Sources/OpenConnectionKit/Views/BackupViews.swift` | `BackupWizardView.review` | 42 | one concept | One wizard step: the preview of what a restore carries, with its warnings. |
 | `app/Sources/OpenConnectionKit/Views/DNSPane.swift` | `ResolverEditor.body` | 41 | one concept | One form for one resolver. |
-| `app/Tests/OpenConnectionKitTests/ServiceBackedTests.swift` | `FakeBackend.apply` | 41 | one concept | The fake's switch over operations; the fake moves to test support (TST-MDL-05). |
+| `app/Tests/OpenConnectionKitTests/ConfigurationBackendFakes.swift` | `FakeBackend.apply` | 41 | one concept | The fake's switch over operations; the fake is a test double in its own file (TST-MDL-05). |
 | `service/Tests/PolicyServiceTests/CodeRequirementStoreTests.swift` | `CodeRequirementStoreTests.storedRequirementsPersistEncryptedAndSurviveARestartAndReKey` | 41 | one concept | One store lifecycle: persist encrypted, restart, re-key. |
 | `service/Tests/PolicyServiceTests/AgentEndpointIntegrationTests+Prompts.swift` | `AgentEndpointIntegrationTests.lifetimeTokensComeFromTheServiceAndOnceIsNotStored` | 41 | one concept | One lifetime-token path: minted by the service, `once` never stored. |
 | `service/Tests/PolicyServiceTests/DNSTelemetryHubTests.swift` | `DNSTelemetryHubTests.filters` | 41 | one concept | One table of filter cases over one set of records. |

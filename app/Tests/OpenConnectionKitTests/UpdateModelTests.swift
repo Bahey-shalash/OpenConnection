@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+
+@testable import OpenConnectionKit
+
+/// The update model: what it asks the updater, what it shows of the answer, and what the user can do with an offer.
+@MainActor struct UpdateModelTests {
+    private let offer = UpdateOffer(version: "2.0", build: 20, channel: "beta", releaseNotesURL: URL(string: "https://example.org/notes"), sizeBytes: 1_000_000)
+
+    @Test("an unconfigured check says so and never calls the updater")
+    func unconfiguredCheckSaysSoAndNeverCallsTheUpdater() async {
+        let model = AppGraph.testing()
+        await model.updates.check(force: true)
+        #expect(model.updates.statusText == model.updates.configurationProblem)
+        #expect(model.store.settings.update.lastChecked != nil)
+        let direct = AppGraph.testing(updater: FakeUpdater())
+        #expect(direct.updates.isConfigured)
+    }
+
+    @Test("a check passes on the user's choices and shows the offer")
+    func checkPassesOnTheUsersChoicesAndShowsTheOffer() async {
+        let fake = FakeUpdater()
+        fake.outcomes = [.success(.available(offer))]
+        let model = AppGraph.testing(updater: fake)
+        model.store.settings.update.channel = .beta
+        model.store.settings.update.interval = UpdateInterval.weekly.rawValue
+        model.store.settings.update.automaticChecks = false
+        await model.updates.check(force: true)
+        #expect(fake.checks == [true], "Check Now forces the check")
+        #expect(fake.applied.last?.0 == .beta)
+        #expect(fake.applied.last?.1 == false)
+        #expect(fake.applied.last?.2 == 604_800)
+        #expect(model.updates.offer == offer)
+        #expect(model.updates.statusText == "Version 2.0 is available (beta).")
+        #expect(model.store.settings.update.lastResult == model.updates.statusText)
+    }
+
+    @Test("an automatic check obeys the switch and is not forced")
+    func automaticCheckObeysTheSwitchAndIsNotForced() async {
+        let fake = FakeUpdater()
+        let model = AppGraph.testing(updater: fake)
+        model.store.settings.update.automaticChecks = false
+        await model.updates.checkIfDue()
+        #expect(fake.checks.isEmpty)
+        model.store.settings.update.automaticChecks = true
+        await model.updates.checkIfDue()
+        #expect(fake.checks == [false])
+    }
+
+    @Test("an offer can be skipped or installed, a failure is shown and the update can be rolled back")
+    func offerCanBeSkippedOrInstalledAFailureIsShownAndTheUpdateCanBeRolledBack() async {
+        let fake = FakeUpdater()
+        fake.outcomes = [.success(.available(offer)), .failure(UpdateModelTestError.network)]
+        let model = AppGraph.testing(updater: fake)
+        await model.updates.check(force: true)
+        model.updates.skipOffered()
+        #expect(model.updates.skipped == ["2.0"])
+        #expect(model.updates.offer == nil)
+        model.updates.clearSkipped()
+        #expect(model.updates.skipped.isEmpty)
+        await model.updates.check(force: true)
+        #expect(model.updates.statusText?.contains("The update failed") == true)
+        fake.outcomes = [.success(.available(offer))]
+        await model.updates.check(force: true)
+        await model.updates.installOffered()
+        #expect(model.updates.state == .installed("installed"))
+        fake.outcomes = [.success(.available(offer))]
+        fake.installResult = .failure(UpdateModelTestError.network)
+        await model.updates.check(force: true)
+        await model.updates.installOffered()
+        if case .failed = model.updates.state {} else { Issue.record("expected a failure") }
+        model.updates.rollback()
+        #expect(model.updates.state == .installed("rolled back"))
+    }
+}

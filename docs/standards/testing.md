@@ -118,15 +118,15 @@ value for its own scope, and production code reads that value first. Three thing
 
 | Shared state | Test scope (`app/Tests/OpenConnectionKitTests/`) | Production side |
 |---|---|---|
-| `Catalogue.lookup` (the text `tr` answers) | `@Test(.shippedCatalogue("de"))` or `.shippedCatalogue()` (English), on a test or a suite (`ShippedCatalogue.swift`) | `Catalogue.scoped`, a `@TaskLocal` that `lookup` reads before the process's own |
+| `Catalogue.lookup` (the text `tr` answers) | `@Test(.shippedCatalogue("de"))` or `.shippedCatalogue()` (English), on a test or a suite (`ShippedCatalogue.swift`) | `Catalogue.scoped`, a `@TaskLocal` that `lookup` reads, and the bundle lookup without it (`Catalogue.lookup` has no setter) |
 | `RegistrableDomain`'s public suffix list | `@Suite(.publicSuffixList)` for the pinned list, `.noPublicSuffixList` for none (`GlobalStateScopes.swift`) | `RegistrableDomain.scoped`, a `@TaskLocal` that `of` and `usesPublicSuffixList` read first |
 | the process environment (`OPENCONNECTION_STATE_DIR`, `OPENCONNECTION_SETTINGS_PANE`) | pass `environment: [...]` to `AppGraph.live`, `AppGraph.launch` and `AppLocations`; never call `setenv` | those take the environment as a parameter that defaults to the process's |
 
 Rules for a test that touches any of them:
 
-- **Use the trait, not the setter.** `useShippedCatalogue()` and `RegistrableDomain.use(_:)` set the process-wide value. They stay for the
-  XCTest suites that are not converted (XCTest runs one test at a time and never beside Swift Testing), and are deleted with the last
-  of them. A Swift Testing file never calls them, nor `setenv`, `umask` or `chdir`.
+- **Use the trait, not the setter.** The setter of `Catalogue.lookup` and `useShippedCatalogue()` are gone. `RegistrableDomain.use(_:)`
+  stays because the app's own start-up (`RegistrableDomain.loadBundledIfAvailable`) installs the list with it, and it sets the process-wide
+  value, so a test never calls it. A test never calls `setenv`, `umask` or `chdir` either.
 - **Without a trait a test sees the process's value**: the bundle lookup, whose answer is the key itself, no public suffix list, and
   the real environment. A test that asserts on English text without a catalogue is correct; a test that asserts on a registrable
   domain must say `.publicSuffixList`; a test that needs no list at all and runs where a list could be installed says `.noPublicSuffixList`.
@@ -144,12 +144,12 @@ Rules for a test that touches any of them:
 
 Which app suites are integration (rule 7), so the groups still to convert decide the same way:
 
-- `RealServiceTests`, and anything that starts a real `PolicyService`, opens real XPC (an `AgentClient` to a Mach service or an anonymous
+- `RealServiceIntegrationTests`, and anything that starts a real `PolicyService`, opens real XPC (an `AgentClient` to a Mach service or an anonymous
   listener) or asks the process for its own code identity: `...IntegrationTests`, tagged. Done: `AgentClientServiceIntegrationTests`,
-  `AppGraphServiceClientIntegrationTests`.
-- The view-hosting suite (`WindowRootsInEnvironmentTests`) draws SwiftUI in an `NSHostingView`. That needs a window-server session and the
+  `AppGraphServiceClientIntegrationTests`, `ServiceConnectionIntegrationTests` (a connection retry against a Mach service that is not there).
+- The view-hosting suite (`WindowRootsInEnvironmentIntegrationTests`) draws SwiftUI in an `NSHostingView`. That needs a window-server session and the
   process's one `NSApplication`, which a sandbox without IPC does not have, and its views read the system (app icons through `NSWorkspace`): it is
-  integration, `WindowRootsInEnvironmentIntegrationTests`, tagged.
+  integration, tagged.
 - A suite that reads the repository's own sources or shipped files (`AppPartsTests`, `DecisionLimitationTextTests`, `BuiltInBlocklistsTests`)
   stays unit: it only reads, and nothing outside the repository is touched.
 - A suite that asks Launch Services or the system type database (`BackupFileTypeIntegrationTests`) is integration: the answer depends on

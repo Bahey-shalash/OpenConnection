@@ -1,10 +1,10 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import OpenConnectionKit
 
 /// BUG-ACT-05: the anchor finds the table it sits beside and scrolls it to the last row.
-@MainActor final class TableScrollAnchorTests: XCTestCase {
+@MainActor struct TableScrollAnchorTests {
     private final class Rows: NSObject, NSTableViewDataSource {
         let count: Int
         init(_ count: Int) { self.count = count }
@@ -25,20 +25,25 @@ import XCTest
         scroll.layoutSubtreeIfNeeded()
         return (container, table, anchor, source)
     }
-    func testItScrollsTheNeighbouringTableToItsLastRow() throws {
+
+    @Test("it scrolls the neighbouring table to its last row")
+    func itScrollsTheNeighbouringTableToItsLastRow() throws {
         let h = makeHierarchy(rows: 200)
-        let clip = try XCTUnwrap(h.table.enclosingScrollView?.contentView)
+        let clip = try #require(h.table.enclosingScrollView?.contentView)
         let before = clip.bounds.origin.y
-        XCTAssertTrue(TableScrollAnchor.scrollToLastRow(near: h.anchor))
-        XCTAssertGreaterThan(clip.bounds.origin.y, before, "the table moved down to the newest row")
+        let scrolled = TableScrollAnchor.scrollToLastRow(near: h.anchor)
+        #expect(scrolled)
+        #expect(clip.bounds.origin.y > before, "the table moved down to the newest row")
         withExtendedLifetime(h.source) {}
     }
-    func testItDoesNothingWithoutRowsOrWithoutATable() {
+
+    @Test("it does nothing without rows or without a table")
+    func itDoesNothingWithoutRowsOrWithoutATable() {
         let empty = makeHierarchy(rows: 0)
-        XCTAssertFalse(TableScrollAnchor.scrollToLastRow(near: empty.anchor))
+        #expect(!TableScrollAnchor.scrollToLastRow(near: empty.anchor))
         let lonely = NSView()
         let anchor = NSView()
         lonely.addSubview(anchor)
-        XCTAssertFalse(TableScrollAnchor.scrollToLastRow(near: anchor))
+        #expect(!TableScrollAnchor.scrollToLastRow(near: anchor))
     }
 }

@@ -1,9 +1,13 @@
-import XCTest
+import Foundation
 import PolicyCore
+import Testing
+
 @testable import OpenConnectionKit
 
-@MainActor final class SimulationTests: XCTestCase {
-    func testAskFlowRaisesAlertAndAnswerCreatesRuleAndReevaluates() async throws {
+/// The simulation: a synthetic flow is evaluated against the rules, raises an alert when the answer is Ask, and is evaluated again when the rules change.
+@MainActor struct SimulationTests {
+    @Test("an Ask flow raises an alert and its answer makes a rule and evaluates the flow again")
+    func askFlowRaisesAnAlertAndItsAnswerMakesARuleAndEvaluatesTheFlowAgain() async throws {
         let model = AppGraph.testing()
         try model.store.add(
             {
@@ -15,43 +19,37 @@ import PolicyCore
         sim.processPath = "/usr/bin/curl"
         sim.hostname = "files.example.org"
         sim.simulate()
-        XCTAssertEqual(sim.entries.first?.decision.action, .ask)
+        #expect(sim.entries.first?.decision.action == .ask)
         await until("the simulated alert is queued") { model.alerts.queue.current != nil }
-        let request = try XCTUnwrap(model.alerts.queue.current)
-        XCTAssertEqual(request.processName, "curl")
-        XCTAssertEqual(request.bestName, "files.example.org")
+        let request = try #require(model.alerts.queue.current)
+        #expect(request.processName == "curl")
+        #expect(request.bestName == "files.example.org")
         model.alerts.queue.choice.scope = .host
         model.alerts.queue.choice.lifetime = .untilQuit
         await model.alerts.submit(.allow)
-        XCTAssertTrue(model.alerts.queue.pending.isEmpty)
-        XCTAssertEqual(model.store.rules.count, 2)
-        let saved = try XCTUnwrap(model.store.rules.last)
-        XCTAssertEqual(saved.lifetime?.kind, .untilProcessExit)
+        #expect(model.alerts.queue.pending.isEmpty)
+        #expect(model.store.rules.count == 2)
+        let saved = try #require(model.store.rules.last)
+        #expect(saved.lifetime?.kind == .untilProcessExit)
         // The until-quit rule uses the simulated process instance, so it matches the same flow after refresh.
-        XCTAssertNotEqual(
-            sim.entries.first?.decision.action, .ask, "decision after answering is no longer Ask: \(String(describing: sim.entries.first?.decision))")
+        #expect(
+            sim.entries.first?.decision.action != .ask, "decision after answering is no longer Ask: \(String(describing: sim.entries.first?.decision))")
     }
-    func testDomainRuleAndModeAffectSimulation() throws {
+
+    @Test("a domain rule and the mode change the answer of the simulation")
+    func domainRuleAndTheModeChangeTheAnswerOfTheSimulation() throws {
         let model = AppGraph.testing()
         let sim = model.simulation
         sim.hostname = "example.com"
         sim.selectedAction = .deny
         sim.addDomainRule()
         sim.simulate()
-        XCTAssertEqual(sim.entries.first?.decision.action, .deny)
-        XCTAssertEqual(model.store.metadata(for: model.store.rules[0].id).useCount, 1, "the evaluation is recorded as rule use")
+        #expect(sim.entries.first?.decision.action == .deny)
+        #expect(model.store.metadata(for: model.store.rules[0].id).useCount == 1, "the evaluation is recorded as rule use")
         model.controls.operationMode = .silentAllow
         sim.hostname = "other.example.org"
         sim.simulate()
-        XCTAssertEqual(sim.entries.first?.decision.action, .allow)
-        XCTAssertEqual(sim.notice, "Evaluated 2 synthetic flows with 1 rules. No live filtering.")
-    }
-    func testSampleDataLoadsValidConfiguration() throws {
-        let store = makeStore()
-        try SampleData.load(into: store.repository)
-        XCTAssertNoThrow(try store.configuration.validate())
-        XCTAssertFalse(store.blocklists.isEmpty)
-        XCTAssertFalse(RuleQuery.rules(in: store.repository, item: .unapproved).isEmpty)
-        XCTAssertFalse(RuleQuery.rules(in: store.repository, item: .temporary).isEmpty)
+        #expect(sim.entries.first?.decision.action == .allow)
+        #expect(sim.notice == "Evaluated 2 synthetic flows with 1 rules. No live filtering.")
     }
 }

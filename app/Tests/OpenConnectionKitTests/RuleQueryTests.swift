@@ -1,10 +1,13 @@
-import PortsTestSupport
-import XCTest
+import Foundation
 import PolicyCore
+import PortsTestSupport
+import Testing
 @testable import OpenConnectionKit
 
-@MainActor final class RuleQueryTests: XCTestCase {
-    func testSidebarViews() throws {
+/// What the sidebar lists of the Rules page hold: the views by state, then the group, blocklist, profile and the search.
+@MainActor struct RuleQueryTests {
+    @Test("each sidebar view lists the rules it names")
+    func eachSidebarViewListsTheRulesItNames() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
         try store.add(domainRule(.allow, id: "old"))
@@ -22,19 +25,21 @@ import PolicyCore
         func ids(_ item: RuleSidebarItem, search: String = "", kind: RecentChangeKind = .all) -> [String] {
             RuleQuery.rules(in: store.repository, item: item, search: search, changeKind: kind).map(\.id).sorted()
         }
-        XCTAssertEqual(ids(.all), ["new", "old", "review", "temp"])
-        XCTAssertEqual(ids(.denied), ["new"])
-        XCTAssertEqual(ids(.temporary), ["temp"])
-        XCTAssertEqual(ids(.unapproved), ["review"])
-        XCTAssertEqual(ids(.recentlyUsed), ["new"])
-        XCTAssertEqual(ids(.recentChanges), ["new", "old", "review", "temp"])
-        XCTAssertEqual(ids(.recentChanges, kind: .modified), ["old"])
-        XCTAssertEqual(ids(.recentChanges, kind: .added), ["new", "review", "temp"])
+        #expect(ids(.all) == ["new", "old", "review", "temp"])
+        #expect(ids(.denied) == ["new"])
+        #expect(ids(.temporary) == ["temp"])
+        #expect(ids(.unapproved) == ["review"])
+        #expect(ids(.recentlyUsed) == ["new"])
+        #expect(ids(.recentChanges) == ["new", "old", "review", "temp"])
+        #expect(ids(.recentChanges, kind: .modified) == ["old"])
+        #expect(ids(.recentChanges, kind: .added) == ["new", "review", "temp"])
         clock.advance(by: 8 * 86_400)
-        XCTAssertEqual(ids(.recentlyUsed), [])
-        XCTAssertEqual(ids(.recentChanges), [])
+        #expect(ids(.recentlyUsed) == [])
+        #expect(ids(.recentChanges) == [])
     }
-    func testGroupBlocklistProfileAndSearch() throws {
+
+    @Test("a group, a blocklist, a profile and the search narrow the list")
+    func groupBlocklistProfileAndSearchNarrowTheList() throws {
         let store = makeStore()
         let g = try store.addGroup(name: "Services")
         var r = domainRule(.allow, "icloud.com", id: "g1")
@@ -45,15 +50,15 @@ import PolicyCore
         var pr = domainRule(.allow, "work.example.com", process: "/Applications/Slack.app/Contents/MacOS/Slack", id: "p1")
         pr.profileID = "p"
         try store.add(pr)
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .all).map(\.id).sorted(), ["g1", "p1"], "blocklist entries stay out of ordinary lists")
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .group(g.id)).map(\.id), ["g1"])
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .blocklist(store.blocklists[0].id)).count, 1)
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .profile("p")).map(\.id), ["p1"])
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .profile(nil)).map(\.id), ["g1"])
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .all, search: "slack").map(\.id), ["p1"])
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .all, search: "ICLOUD").map(\.id), ["g1"])
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .active).count, 1, "the profile rule waits for its profile")
+        #expect(RuleQuery.rules(in: store.repository, item: .all).map(\.id).sorted() == ["g1", "p1"], "blocklist entries stay out of ordinary lists")
+        #expect(RuleQuery.rules(in: store.repository, item: .group(g.id)).map(\.id) == ["g1"])
+        #expect(RuleQuery.rules(in: store.repository, item: .blocklist(store.blocklists[0].id)).count == 1)
+        #expect(RuleQuery.rules(in: store.repository, item: .profile("p")).map(\.id) == ["p1"])
+        #expect(RuleQuery.rules(in: store.repository, item: .profile(nil)).map(\.id) == ["g1"])
+        #expect(RuleQuery.rules(in: store.repository, item: .all, search: "slack").map(\.id) == ["p1"])
+        #expect(RuleQuery.rules(in: store.repository, item: .all, search: "ICLOUD").map(\.id) == ["g1"])
+        #expect(RuleQuery.rules(in: store.repository, item: .active).count == 1, "the profile rule waits for its profile")
         try store.repository.setGroupEnabled(false, groupID: g.id)
-        XCTAssertEqual(RuleQuery.rules(in: store.repository, item: .active).map(\.id), [String](), "profile rule inactive without active profile")
+        #expect(RuleQuery.rules(in: store.repository, item: .active).map(\.id) == [String](), "profile rule inactive without active profile")
     }
 }

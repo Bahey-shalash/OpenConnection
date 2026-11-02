@@ -1,0 +1,248 @@
+import AgentClient
+import Foundation
+import PolicyCore
+import PolicyService
+import PolicyWire
+@testable import OpenConnectionKit
+
+/// In-memory stand-in for the service's configuration RPCs. It applies operations the way the service documents them
+/// (all-or-nothing, expected revision, validation) so the store's optimistic sync can be tested without XPC.
+actor FakeBackend: ConfigurationBackend {
+    var configuration: Configuration
+    var revision: UInt64 = 1
+    var settingsData = Data("{}".utf8)
+    var settingsRevision: UInt64 = 0
+    var activeProfileID: String?
+    var usage: [RuleUsageEntry] = []
+    private(set) var applied: [ConfigurationChange] = []
+    var failNextSnapshotWithOversize = false
+    var snapshotCalls: [Bool] = []
+    // optional features
+    var profileState = ActiveProfileState(profileID: nil, source: .startup, persisted: true)
+    var refuseProfile: ServiceReplyError?
+    var network = NetworkStatus()
+    var verification: FilterVerificationStatus = try! FakeBackend.decode(["enabled": false, "reportsChecked": 0, "mismatchCount": 0, "recent": []])
+    var traffic: TrafficStoreStatus = try! FakeBackend.decode(["state": "ok", "generation": 1, "droppedJobs": 0])
+    var subs: [SubscriptionInfo] = []
+    var subscribeCalls = 0
+    var supportsPush = true
+    var handler: (@Sendable (ChangeNotification) -> Void)?
+    private(set) var profileSets: [String?] = []
+    private(set) var subscriptionCalls: [String] = []
+    func setRefuse(_ e: ServiceReplyError?) { refuseProfile = e }
+    func setNetwork(_ n: NetworkStatus) { network = n }
+    func setVerification(_ v: FilterVerificationStatus) { verification = v }
+    func setTraffic(_ t: TrafficStoreStatus) { traffic = t }
+    func setPush(_ on: Bool) { supportsPush = on }
+    func push(_ note: ChangeNotification) { handler?(note) }
+    nonisolated func setChangeHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) { Task { await self.storeHandler(h) } }
+    func storeHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) { handler = h }
+    func activeProfile() async throws -> ActiveProfileState { profileState }
+    func setActiveProfile(_ id: String?) async throws -> ActiveProfileState {
+        profileSets.append(id)
+        if let e = refuseProfile { throw AgentClientError.service(e) }
+        activeProfileID = id
+        profileState = ActiveProfileState(profileID: id, source: .manual, persisted: true)
+        revision += 0
+        return profileState
+    }
+    func networkStatus() async throws -> NetworkStatus { network }
+    func filterVerification() async throws -> FilterVerificationStatus { verification }
+    func trafficStatus() async throws -> TrafficStoreStatus { traffic }
+    func subscriptions() async throws -> [SubscriptionInfo] { subs }
+    func addSubscription(_ d: SubscriptionDescriptor) async throws -> SubscriptionInfo {
+        subscriptionCalls.append("add:\(d.url)")
+        guard d.url.hasPrefix("https://") else { throw AgentClientError.service(.invalid("List address must use HTTPS")) }
+        var gs = configuration.policy.groups ?? []
+        if !gs.contains(where: { $0.id == d.groupID }) {
+            gs.append(RuleGroup(id: d.groupID, enabled: true, isBlocklist: d.kind == .blocklist))
+            configuration.policy.groups = gs
+            revision += 1
+        }
+        let info = SubscriptionInfo(descriptor: d, phase: .neverUpdated)
+        subs.append(info)
+        return info
+    }
+    func removeSubscription(id: String, deleteRules: Bool) async throws -> ConfigurationRevisions {
+        subscriptionCalls.append("remove:\(id):\(deleteRules)")
+        if let s = subs.first(where: { $0.descriptor.id == id }), deleteRules {
+            configuration.policy.rules.removeAll { $0.groupID == s.descriptor.groupID }
+            configuration.policy.groups?.removeAll { $0.id == s.descriptor.groupID }
+        }
+        subs.removeAll { $0.descriptor.id == id }
+        revision += 1
+        return try await revisions()
+    }
+    func setSubscriptionActive(id: String, active: Bool) async throws -> SubscriptionInfo {
+        subscriptionCalls.append("active:\(id):\(active)")
+        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown online list")) }
+        subs[i].descriptor.active = active
+        subs[i].phase = active ? .neverUpdated : .disabled
+        return subs[i]
+    }
+    func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {
+        subscriptionCalls.append("schedule:\(id):\(Int(seconds))")
+        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown online list")) }
+        subs[i].descriptor.updateIntervalSeconds = seconds
+        return subs[i]
+    }
+    func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
+        subscriptionCalls.append("update:\(id):\(force)")
+        guard let i = subs.firstIndex(where: { $0.descriptor.id == id }) else { throw AgentClientError.service(.invalid("unknown online list")) }
+        var r = Rule(id: "sub-\(UUID().uuidString)", action: .deny, destination: Destination(.domain, "ads.example.net"))
+        r.groupID = subs[i].descriptor.groupID
+        configuration.policy.rules.append(r)
+        revision += 1
+        subs[i].phase = .upToDate
+        subs[i].ruleCount = 1
+        subs[i].lastSuccess = Date(timeIntervalSince1970: 1_800_000_000)
+        subs[i].parseCounts = ["cosmeticRulesIgnored": 12, "unsupportedRules": 3]
+        return SubscriptionUpdateResult(info: subs[i], outcome: .updated, applied: true, revision: revision)
+    }
+    func subscribeToChanges() async throws -> ChangeNotification {
+        subscribeCalls += 1
+        guard supportsPush else { throw AgentClientError.service(.unavailable) }
+        return try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":0,\"kinds\":[]}".utf8))
+    }
+    func unsubscribeFromChanges() async throws -> Bool { true }
+    // change protection, re-encryption and logging
+    var requirements: [CodeRequirementRecord] = []
+    var logs: [LogCategoryInfo] = []
+    private(set) var recrypts: [(UInt64, String)] = []
+    func setRequirements(_ r: [CodeRequirementRecord]) { requirements = r }
+    func setLogs(_ l: [LogCategoryInfo]) { logs = l }
+    func codeRequirements() async throws -> [CodeRequirementRecord] { requirements }
+    func removeCodeRequirement(key: String) async throws -> [CodeRequirementRecord] {
+        guard requirements.contains(where: { $0.key == key }) else { throw AgentClientError.service(.invalid("unknown requirement")) }
+        requirements.removeAll { $0.key == key }
+        return requirements
+    }
+    func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult {
+        guard expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
+        recrypts.append((expectedRevision, newKeyIdentifier))
+        revision += 1
+        return try Self.decode([
+            "keyIdentifier": newKeyIdentifier, "previousKeyIdentifier": "old", "revision": Int(revision), "settingsRevision": Int(settingsRevision),
+            "rewritten": ["configuration", "settings"]
+        ])
+    }
+    // the history erase (added 30 October 2026)
+    private(set) var erases: [Bool] = []
+    var eraseRefusal: String?
+    func refuseErase(_ wire: String?) { eraseRefusal = wire }
+    func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
+        erases.append(includeRuleUsage)
+        if let eraseRefusal { throw AgentClientError.service(ServiceReplyError(wire: eraseRefusal)) }
+        return EraseHistoryResult(connections: 4, destinations: 3, ruleUsage: includeRuleUsage ? 2 : 0, generation: UInt64(erases.count))
+    }
+    func logCategories() async throws -> [LogCategoryInfo] { logs }
+    func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] {
+        if name == "*" {
+            for i in logs.indices { logs[i].level = level }
+        } else if let i = logs.firstIndex(where: { $0.name == name }) {
+            logs[i].level = level
+        } else {
+            throw AgentClientError.service(.invalid("unknown category"))
+        }
+        return logs
+    }
+    init(rules: [Rule] = [], groups: [RuleGroup] = [], profiles: [Profile] = []) {
+        configuration = Configuration(policy: Policy(rules: rules, groups: groups), profiles: profiles)
+    }
+    func bump() { revision += 1 }
+    func setRule(_ r: Rule) {
+        configuration.policy.rules.append(r)
+        revision += 1
+    }
+    func setUsage(_ u: [RuleUsageEntry]) { usage = u }
+    func revisions() async throws -> ConfigurationRevisions { try Self.decode(["revision": Int(revision), "settingsRevision": Int(settingsRevision)]) }
+    func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
+        snapshotCalls.append(includeBlocklistRules)
+        if failNextSnapshotWithOversize && includeBlocklistRules {
+            failNextSnapshotWithOversize = false
+            throw AgentClientError.oversizedReply
+        }
+        var c = configuration
+        var omitted: [String: Int] = [:]
+        if !includeBlocklistRules {
+            for g in c.policy.groups ?? [] where g.isBlocklist {
+                omitted[g.id] = c.policy.rules.filter { $0.groupID == g.id }.count
+                c.policy.rules.removeAll { $0.groupID == g.id }
+            }
+        }
+        let json: [String: Any] = [
+            "revision": Int(revision), "settingsRevision": Int(settingsRevision),
+            "configuration": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(c)),
+            "effectiveMode": (activeProfileID.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
+            "omittedRuleCounts": omitted
+        ].merging(activeProfileID.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a }
+        return try WireCoding.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+    func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
+        guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
+        var c = configuration
+        var active = activeProfileID
+        var removed: [String] = []
+        for op in change.operations {
+            switch op {
+            case .upsertRule(let r): if let i = c.policy.rules.firstIndex(where: { $0.id == r.id }) { c.policy.rules[i] = r } else { c.policy.rules.append(r) }
+            case .deleteRule(let id):
+                c.policy.rules.removeAll { $0.id == id }
+                removed.append(id)
+            case .setRuleEnabled(let id, let enabled):
+                if let i = c.policy.rules.firstIndex(where: { $0.id == id }) { c.policy.rules[i].enabled = enabled ? nil : false }
+            case .upsertGroup(let g):
+                var gs = c.policy.groups ?? []
+                if let i = gs.firstIndex(where: { $0.id == g.id }) { gs[i] = g } else { gs.append(g) }
+                c.policy.groups = gs
+            case .deleteGroup(let id, let deleteRules):
+                if deleteRules { c.policy.rules.removeAll { $0.groupID == id } }
+                c.policy.groups?.removeAll { $0.id == id }
+            case .upsertProfile(let p): if let i = c.profiles.firstIndex(where: { $0.id == p.id }) { c.profiles[i] = p } else { c.profiles.append(p) }
+            case .deleteProfile(let id): c.profiles.removeAll { $0.id == id }
+            case .setOperationMode(let m): c.policy.mode = m
+            case .setActiveProfile(let id): active = id
+            case .replaceConfiguration(let n): c = n
+            }
+        }
+        do { _ = try ConfigurationProjection.effectivePolicy(configuration: c, activeProfileID: active) } catch {
+            throw AgentClientError.service(.invalid(String(describing: error)))
+        }
+        configuration = c
+        activeProfileID = active
+        revision += 1
+        applied.append(change)
+        return try Self.decode(
+            [
+                "revision": Int(revision),
+                "effectiveMode": (active.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
+                "removedRuleIDs": removed
+            ].merging(active.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a })
+    }
+    func settingsSnapshot() async throws -> SettingsSnapshot {
+        try WireCoding.decoder.decode(
+            SettingsSnapshot.self, from: JSONSerialization.data(withJSONObject: ["revision": Int(settingsRevision), "data": settingsData.base64EncodedString()])
+        )
+    }
+    func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
+        // Like AgentClient, a cancelled caller gets CancellationError instead of a reply.
+        try Task.checkCancellation()
+        guard change.expectedRevision == settingsRevision else { throw AgentClientError.service(.revisionConflict(current: settingsRevision)) }
+        settingsData = change.data
+        settingsRevision += 1
+        return try await revisions()
+    }
+    func ruleUsage() async throws -> [RuleUsageEntry] { usage }
+    static func decode<T: Decodable>(_ json: [String: Any]) throws -> T {
+        try WireCoding.decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+}
+
+extension FakeBackend {
+    func setFailOversize() { failNextSnapshotWithOversize = true }
+    func setActiveProfileFromOutside(_ id: String?) {
+        activeProfileID = id
+        profileState = ActiveProfileState(profileID: id, source: .automatic, persisted: true)
+    }
+    func holdSettings(_ data: Data) { settingsData = data }
+}

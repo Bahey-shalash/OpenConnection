@@ -1,0 +1,124 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// How an alert is answered: the token chosen, the notes, the keyboard, an identity problem and the defaults the choice starts from.
+extension AlertCoordinatorTests {
+    /// A coordinator with a source, a store, a clock and a notifier that records what it posts. The other extension files use it too.
+    func coordinatorWithNotifier(_ requests: [AlertRequest], clock: ManualClock = ManualClock(), store: RuleStore? = nil) async -> (
+        AlertCoordinator, FakeSource, RuleStore, ManualClock, RecordingNotifier
+    ) {
+        let store = store ?? makeStore(clock)
+        let source = FakeSource(requests)
+        let c = AlertCoordinator()
+        let n = RecordingNotifier()
+        c.context.source = source
+        c.context.authoring = store.repository
+        c.context.clock = clock
+        c.context.settings = { store.settings.alert }
+        c.context.activeProfileID = { store.activeProfileID }
+        c.context.notifier = n
+        await c.refresh()
+        return (c, source, store, clock, n)
+    }
+
+    @Test("selecting a token builds the rule it names")
+    func selectingATokenBuildsTheRuleItNames() async throws {
+        let (c, _, store, _, _) = await coordinatorWithNotifier([sampleRequest(host: "www.example.org", port: 80)])
+        let token = try #require(AlertRuleBuilder.tokens(for: c.queue.current!).first { $0.title == "Only www.example.org and port 80 TCP" })
+        c.queue.select(token)
+        c.queue.choice.lifetime = .forever
+        await c.submit(.allow)
+        let r = try #require(store.rules.first)
+        #expect(r.destination?.value == "www.example.org")
+        #expect(RuleDraft.formatPorts(r.ports) == "80")
+        #expect(r.transport == .tcp)
+        #expect(c.queue.selectedTokenID == token.id)
+    }
+
+    @Test("the notes are stored on the rule")
+    func notesAreStoredOnTheRule() async throws {
+        let (c, _, store, _, _) = await coordinatorWithNotifier([sampleRequest()])
+        c.queue.choice.notes = "for the nightly job"
+        c.queue.choice.lifetime = .forever
+        await c.submit(.allow)
+        #expect(store.rules.first?.notes?.hasSuffix("for the nightly job") == true)
+    }
+
+    @Test("keyboard answers are ignored during the first second")
+    func keyboardAnswersAreIgnoredDuringTheFirstSecond() async {
+        let clock = ManualClock()
+        let (c, source, _, _, _) = await coordinatorWithNotifier([sampleRequest()], clock: clock)
+        await c.keyboardConfirm(.allow)
+        var n = await source.answers.count
+        #expect(n == 0, "too early")
+        clock.advance(by: 0.9)
+        await c.keyboardConfirm(.allow)
+        n = await source.answers.count
+        #expect(n == 0)
+        clock.advance(by: 0.2)
+        c.queue.choice.lifetime = .once
+        await c.keyboardConfirm(.deny)
+        n = await source.answers.count
+        #expect(n == 1)
+    }
+
+    @Test("a signature issue replaces the reply buttons and the timer denies it")
+    func signatureIssueReplacesTheReplyButtonsAndTheTimerDeniesIt() async throws {
+        let issue = SignatureIssue(kind: .suspicious, detail: "not trusted")
+        let r = AlertRequest(
+            flowID: "f", processPath: "/tmp/evil", remoteAddress: "203.0.113.9", remotePort: 443, verifiedHostnames: ["x.example.net"], processInstanceID: "i",
+            signatureIssue: issue)
+        let (c, source, store, _, _) = await coordinatorWithNotifier([r])
+        #expect(c.identity.identityPanelVisible(c.queue.current!))
+        #expect(issue.headline == "The program's signature is not trusted.")
+        #expect(c.countdown.remainingSeconds != nil, "a timer runs even though automatic confirmation is off")
+        c.disableIdentityCheck()
+        #expect(!c.identity.identityPanelVisible(c.queue.current!))
+        c.queue.choice.lifetime = .forever
+        await c.submit(.allow)
+        #expect(store.rules.first?.process?.codeIdentifier == nil)
+        #expect(store.rules.first?.process?.path == "/tmp/evil", "an unchecked program matches by path only")
+        let n = await source.answers.count
+        #expect(n == 1)
+        // The timer denies an unresolved identity problem.
+        let r2 = AlertRequest(
+            flowID: "g", processPath: "/tmp/evil2", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i2", signatureIssue: issue)
+        c.enqueue(r2)
+        store.settings.alert.timeoutSeconds = 1
+        for _ in 0..<40 where !c.queue.pending.isEmpty { await c.tick() }
+        #expect(c.autoDecisions.last?.action == .deny)
+    }
+
+    @Test("denying any connection makes an extra high priority rule")
+    func denyingAnyConnectionMakesAnExtraHighPriorityRule() async throws {
+        let r = AlertRequest(
+            flowID: "f", processPath: "/tmp/evil", processCodeID: "com.example.evil", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
+            signatureIssue: SignatureIssue(kind: .modified, detail: "changed"))
+        let (c, source, store, _, _) = await coordinatorWithNotifier([r])
+        await c.denyAnyConnection()
+        let rule = try #require(store.rules.first)
+        #expect(rule.action == .deny)
+        #expect(rule.priority == 2)
+        #expect(rule.destination == nil)
+        #expect(rule.lifetime == nil)
+        let answers = await source.answers
+        #expect(answers.map(\.1) == [.deny])
+    }
+
+    @Test("the defaults of the settings start the choice and the whole lifetime set is offered")
+    func defaultsOfTheSettingsStartTheChoiceAndTheWholeLifetimeSetIsOffered() async {
+        let store = makeStore()
+        store.settings.alert.defaultScope = .domain
+        store.settings.alert.defaultLifetime = .forever
+        let (c, _, _, _, _) = await coordinatorWithNotifier([sampleRequest(host: "www.example.org")], store: store)
+        #expect(c.queue.choice.scope == .domain)
+        #expect(c.queue.choice.lifetime == .forever)
+        #expect(
+            Set(AlertRuleBuilder.lifetimes(for: c.queue.current!)) == Set(LifetimeOption.alertOptions),
+            "the whole lifetime set is offered when tokens are known")
+    }
+}
