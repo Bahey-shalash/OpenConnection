@@ -24,8 +24,8 @@ struct InfoPlistKeysTests {
         let groups = try #require(DeploymentFiles.plist("Config/Filter.entitlements")["com.apple.security.application-groups"] as? [String])
         let withoutTeam = machService.replacingOccurrences(of: "$(TeamIdentifierPrefix)", with: "")
         #expect(groups.contains { withoutTeam.hasPrefix($0.replacingOccurrences(of: "$(TeamIdentifierPrefix)", with: "")) })
-        #expect(try DeploymentFiles.repository("platform/XPCDecisionBridge.swift").contains("@objc(OpenConnectionXPCFilterDataProvider)"))
-        #expect(try DeploymentFiles.repository("platform/DNSProxyProvider.swift").contains("@objc(OpenConnectionDNSProxyProvider)"))
+        #expect(try DeploymentFiles.repository("filter-platform/XPCDecisionBridge.swift").contains("@objc(OpenConnectionXPCFilterDataProvider)"))
+        #expect(try DeploymentFiles.repository("filter-platform/DNSProxyProvider.swift").contains("@objc(OpenConnectionDNSProxyProvider)"))
     }
 
     /// Pins invariants.md D61: every Info.plist key that the filter, the Endpoint Security extension and the app read in their sources is
@@ -33,8 +33,8 @@ struct InfoPlistKeysTests {
     @Test(
         "every Info.plist key a source reads is declared in the generated plist",
         arguments: [
-            ("platform/XPCDecisionBridge.swift", "Config/FilterInfo.plist"), ("platform/DNSProxyProvider.swift", "Config/FilterInfo.plist"),
-            ("platform-es/XPCLifecycleSender.swift", "Config/EndpointSecurityInfo.plist"),
+            ("filter-platform/XPCDecisionBridge.swift", "Config/FilterInfo.plist"), ("filter-platform/DNSProxyProvider.swift", "Config/FilterInfo.plist"),
+            ("endpoint-security/XPCLifecycleSender.swift", "Config/EndpointSecurityInfo.plist"),
             ("app/Sources/OpenConnectionKit/Models/ServiceConnection.swift", "Config/AppInfo.plist")
         ])
     func keysASourceReadsAreInTheGeneratedPlist(source: String, plistFile: String) throws {

@@ -3,7 +3,7 @@ import PackageDescription
 // The one store of connection history, `TrafficStats` (history-store-design.md). It also reads the retired history store's archive
 // once, for its import (`LegacyConnectionHistoryArchive`); the history's wire values live in `PolicyWire`, so the store needs no wire.
 let package = Package(
-    name: "OpenConnectionMonitor",
+    name: "TrafficStats",
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "TrafficStats", targets: ["TrafficStats"]),

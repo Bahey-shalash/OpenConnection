@@ -8,7 +8,7 @@ import Testing
 @MainActor struct DecisionLimitationTextTests {
     private var coreSources: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("clone/Sources/PolicyCore", isDirectory: true)
+            .appendingPathComponent("policy-core/Sources/PolicyCore", isDirectory: true)
     }
 
     /// The text of every string literal inside each `limitations.append(...)` call, the pieces of a `+` joined in one.

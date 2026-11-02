@@ -265,13 +265,13 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Evidence:**
   1. Local network test: `["127.", "::1", "10.", "192.168."].contains(where: { c.remoteAddress.hasPrefix($0) })`
      ([`MonitorModel.swift:137`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L137)). PolicyCore
-     already classifies RFC 1918, link-local and unique-local ranges ([`IPAddress.swift:33`](../../../clone/Sources/PolicyCore/IPAddress.swift#L33)),
+     already classifies RFC 1918, link-local and unique-local ranges ([`IPAddress.swift:33`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L33)),
      and the service rows carry a `.localNetwork` location kind (BUG-MDL-06).
   2. DNS configuration rules: `DNSSettings.normalizedDomain` says "Same rules as the DNS proxy"
      ([`AppSettings.swift:437-451`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L437)) and
      `DNSResolverChoice.validate` repeats the resolver package's pin and port checks
      ([`AppSettings.swift:336-366`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L336), compare
-     [`Model.swift:20`](../../../resolver/Sources/DNSResolver/Model.swift#L20)).
+     [`Model.swift:20`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L20)).
   3. Rule precedence knowledge: `destinationAllowPriority = 1` with the comment "spec row 7: only rules above Regular ... beat a
      blocklist hit"
      ([`DestinationActions.swift:53`](../../../app/Sources/OpenConnectionKit/Models/DestinationActions.swift#L53)), priority 1 for timed
@@ -283,7 +283,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
      ticker deletes expired rules every 30 ticks ([`AppModel.swift:186`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L186)).
   5. Profile switching: `ProfileController.activate` and `networkChanged` apply `allowProfileSwitching` and the
      unknown-network choice ([`ProfileController.swift:58-83`](../../../app/Sources/OpenConnectionKit/Models/ProfileController.swift#L58)),
-     which the service also decides ([`ConfigurationService.swift:288-334`](../../../service/Sources/PolicyService/ConfigurationService.swift#L288)).
+     which the service also decides ([`ConfigurationService.swift:288-334`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L288)).
   6. Authorisation thresholds: `request.userID >= 500 || request.userID == 201`
      ([`AlertCoordinator.swift:130`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L130)).
 - **Why it matters:** the displayed "Active", "Blocked" and "local" can disagree with what the service decides, and the
@@ -851,7 +851,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Where:** [`MonitorModel.swift:60-67, 134-135`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L60)
 - **Evidence:** `MonitorConnection.init(traffic:)` sets `direction = nil` (line 63), and
   `case .incoming: if let d = c.direction, d != .incoming { return false }` lets every `nil` through.
-  `TrafficConnectionRow` has no direction field ([`ConfigurationWire.swift:234-256`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L234)). The only test uses history rows.
+  `TrafficConnectionRow` has no direction field ([`ConfigurationWire.swift:234-256`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L234)). The only test uses history rows.
 - **Why it matters:** the filter shows all connections and says it filtered.
 - **Fix direction:** hide the filters when the source has no direction, or add the field to the wire (SVC).
 

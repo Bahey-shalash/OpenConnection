@@ -153,8 +153,8 @@
 - **Severity:** Medium
 - **Rules:** FR-14
 - **Where:** [`generate.py:61`](../../../deployment/generate.py#L61), [`:62`](../../../deployment/generate.py#L62), [`:118`](../../../deployment/generate.py#L118)
-- **Evidence:** the filter extension lists ten files from `platform/` one by one, the Endpoint Security extension lists six from `platform-es/`, and the app target lists four loose files from `platform/` and `deployment/Sources`. Both extensions compile `platform/*.swift` by source inclusion, not as a module.
-- **Why it matters:** a new `platform/DNSProxy*.swift` file compiles in the SwiftPM package and is absent from the extension until someone edits two strings. The only net is `verify.py`'s symbol list after a full build.
+- **Evidence:** the filter extension lists ten files from `filter-platform/` one by one, the Endpoint Security extension lists six from `endpoint-security/`, and the app target lists four loose files from `filter-platform/` and `deployment/Sources`. Both extensions compile `filter-platform/*.swift` by source inclusion, not as a module.
+- **Why it matters:** a new `filter-platform/DNSProxy*.swift` file compiles in the SwiftPM package and is absent from the extension until someone edits two strings. The only net is `verify.py`'s symbol list after a full build.
 - **Fix direction:** make the extension sources a module with a manifest, or list directories instead of files and fail on an unlisted file.
 
 #### OCP-DEP-03 `deactivate` switches over `ActivationComponent` with a `default:`
@@ -201,7 +201,7 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 - **Severity:** Medium
 - **Rules:** FR-30, FR-36, FR-34
 - **Where:** [`app/Sources/OpenConnectionApp/main.swift:3-21`](../../../app/Sources/OpenConnectionApp/main.swift#L3), [`generate.py:61`](../../../deployment/generate.py#L61)
-- **Evidence:** `#if canImport(DNSResolver)` builds `DeploymentActivator(controller: DeploymentController(), ...)` in the closure, otherwise the factory is `nil`. `DeploymentController.swift`, `DeploymentActivator.swift` and `DNSSettingsConversion.swift` are compiled into the app target as loose files, next to `platform/DNSProxySettings.swift` and `DNSProxyRoutingModel.swift`. `FilterMain.swift` and `EndpointSecurityMain.swift` are correctly thin (10 and 18 lines). The real composition happens inside the providers (`XPCDecisionBridge`, `DNSProxyProvider`, `XPCLifecycleSender` read the Info.plist keys themselves).
+- **Evidence:** `#if canImport(DNSResolver)` builds `DeploymentActivator(controller: DeploymentController(), ...)` in the closure, otherwise the factory is `nil`. `DeploymentController.swift`, `DeploymentActivator.swift` and `DNSSettingsConversion.swift` are compiled into the app target as loose files, next to `filter-platform/DNSProxySettings.swift` and `DNSProxyRoutingModel.swift`. `FilterMain.swift` and `EndpointSecurityMain.swift` are correctly thin (10 and 18 lines). The real composition happens inside the providers (`XPCDecisionBridge`, `DNSProxyProvider`, `XPCLifecycleSender` read the Info.plist keys themselves).
 - **Why it matters:** SwiftPM and Xcode build different graphs from the same `main.swift`, so the tested graph is not the shipped one. There is no single composition root per process.
 - **Fix direction:** put the controller and activator in a module the Xcode and SwiftPM builds both link, and build the graph in one `live()` function in the app target, without a compile-time fork.
 
@@ -232,10 +232,10 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 | Mach service `policy.provider` | 3 | 2 | 0 | 0 (read from Info.plist) | launchd plist |
 | Mach service `policy.lifecycle` | 3 | 2 | 0 | 0 (read from Info.plist) | launchd plist |
 | launchd plist name `local.openconnection.policy.plist` | 5 | 1 | 0 | [`DeploymentController.swift:63`](../../../deployment/Sources/DeploymentController.swift#L63), [`:90`](../../../deployment/Sources/DeploymentController.swift#L90), [`:241`](../../../deployment/Sources/DeploymentController.swift#L241) | n/a |
-| Keychain service `local.openconnection.daemon.configuration` | 0 | 0 | 3 (`install-local.sh:6`, `:14`, `uninstall-local.sh:7`) | [`KeychainKeyProvider.swift:21`](../../../daemon/Sources/DaemonHost/KeychainKeyProvider.swift#L21) | daemon help text |
+| Keychain service `local.openconnection.daemon.configuration` | 0 | 0 | 3 (`install-local.sh:6`, `:14`, `uninstall-local.sh:7`) | [`KeychainKeyProvider.swift:21`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L21) | daemon help text |
 | Keychain account `master-v1` | 1 | 0 | 3 | read from settings | template JSON |
 | Settings and data paths `/Library/Application Support/OpenConnection/...` | 5 | 1 | 3 | 0 | template JSON |
-| Info.plist keys `OpenConnectionPolicy*`, `OpenConnectionLifecycleServiceName`, `OpenConnectionSigningTeam` | 7 | 10 | 0 | [`XPCDecisionBridge.swift:282-284`](../../../platform/XPCDecisionBridge.swift#L282), [`DNSProxyProvider.swift:282-284`](../../../platform/DNSProxyProvider.swift#L282), [`XPCLifecycleSender.swift:31-33`](../../../platform-es/XPCLifecycleSender.swift#L31), [`ServiceConnection.swift:48`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L48), [`DeploymentController.swift:114`](../../../deployment/Sources/DeploymentController.swift#L114) | n/a |
+| Info.plist keys `OpenConnectionPolicy*`, `OpenConnectionLifecycleServiceName`, `OpenConnectionSigningTeam` | 7 | 10 | 0 | [`XPCDecisionBridge.swift:282-284`](../../../filter-platform/XPCDecisionBridge.swift#L282), [`DNSProxyProvider.swift:282-284`](../../../filter-platform/DNSProxyProvider.swift#L282), [`XPCLifecycleSender.swift:31-33`](../../../endpoint-security/XPCLifecycleSender.swift#L31), [`ServiceConnection.swift:48`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L48), [`DeploymentController.swift:114`](../../../deployment/Sources/DeploymentController.swift#L114) | n/a |
 | Team ID format `[A-Z0-9]{10}` | [`:17`](../../../deployment/generate.py#L17) | [`:52`](../../../deployment/verify.py#L52) | 0 | [`DeploymentController.swift:115`](../../../deployment/Sources/DeploymentController.swift#L115) | daemon `PeerCodePin` |
 | Team ID value `XXXXXXXXXX` | 0 | 0 | [`install-local.sh:16`](../../../deployment/install-local.sh#L16) | 0 | `project.pbxproj` 22 times |
 | App Group `$(TeamIdentifierPrefix)local.openconnection` | [`:44`](../../../deployment/generate.py#L44) | asserted at [`:17-20`](../../../deployment/verify.py#L17) | 0 | 0 | the mach service literal at [`generate.py:24`](../../../deployment/generate.py#L24) restates its prefix |
@@ -379,7 +379,7 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 #### BUG-DEP-02 The build number written by `build.py` cannot be read by the updater
 - **Verdict:** Latent. **Severity:** Medium
 - **Rules:** FR-40
-- **Where:** [`build.py:19`](../../../deployment/build.py#L19), [`generate.py:14`](../../../deployment/generate.py#L14), [`generate.py:21`](../../../deployment/generate.py#L21), consumer [`BundleSecurity.swift:17`](../../../updater/Sources/OpenConnectionUpdater/BundleSecurity.swift#L17)
+- **Where:** [`build.py:19`](../../../deployment/build.py#L19), [`generate.py:14`](../../../deployment/generate.py#L14), [`generate.py:21`](../../../deployment/generate.py#L21), consumer [`BundleSecurity.swift:17`](../../../app-updater/Sources/OpenConnectionUpdater/BundleSecurity.swift#L17)
 - **Trace:** `build.py` builds `--build-number` from the stamp as `20261028.1238` (the regex at `generate.py:14` allows up to three dotted numbers). `generate.py` writes it as `CFBundleVersion`. The updater reads `CFBundleVersion` as `Int` or an integer string, so a dotted value is unreadable and the controller cannot be configured (BUG-UPD-04).
 - **Outcome:** every app produced by `build.py` is permanently "not updatable". It is latent because the shipped feed URL is empty.
 - **Fix direction:** define the build-number format once (an integer the updater compares and the OS accepts for extension replacement) and test both sides.

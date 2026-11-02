@@ -657,3 +657,8 @@ again at the new commit.
   `UpgradePlan`, a runbook no installer runs; `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult`, which tests
   pin though production never reads them; the Endpoint Security path until Apple grants the entitlement. Also: the final uninstall
   status overwrites an extension's removal failure, so it never appears in the problems list.
+- **Folder renames and glossary** (decision 6, CC-ARCH-02). Twelve folders now match their main product, for example `clone` is
+  `policy-core` and `service` is `policy-service`, and package names follow; modules, products and bundle identifiers did not change.
+  864 renames, every golden moved byte for byte, `test-census.py` maps the old names when reading its saved table.
+  [glossary.md](glossary.md) has a row per module, the old-to-new map, the domain terms, and the words the UI rebuild should use where
+  "Dashboard", "Centre" and "Center" name different things. Older prose in the audit documents and worklogs keeps the old names.

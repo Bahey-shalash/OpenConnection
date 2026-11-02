@@ -5,12 +5,12 @@ let package = Package(
     name: "SubscriptionUpdater",
     platforms: [.macOS(.v15)],
     products: [.library(name: "SubscriptionUpdater", targets: ["SubscriptionUpdater"])],
-    dependencies: [.package(path: "../clone"), .package(path: "../ports")],
+    dependencies: [.package(path: "../policy-core"), .package(path: "../ports")],
     targets: [
         .target(
             name: "SubscriptionUpdater",
             dependencies: [
-                .product(name: "PolicyCore", package: "clone"), .product(name: "Clocks", package: "ports"),
+                .product(name: "PolicyCore", package: "policy-core"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports")
             ]),
         .testTarget(

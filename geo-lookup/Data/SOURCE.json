@@ -19,7 +19,7 @@
   },
   "converted": {
     "file": "geoip.ocgeo",
-    "format": "OCGEOIP1 (see geo/Sources/GeoLookup/GeoFormat.swift)",
+    "format": "OCGEOIP1 (see geo-lookup/Sources/GeoLookup/GeoFormat.swift)",
     "bytes": 53830012,
     "sha256": "67063fc40ef9777ff8e6907e27af814b24d21e8d81e57a12736ceea07fd9b2ec",
     "contentSHA256": "83afeabb0263201cc750af9c22f054d026e51cee25ac42dc06a04da44091b283",

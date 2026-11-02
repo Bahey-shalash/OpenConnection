@@ -1,0 +1,91 @@
+# Glossary
+
+One name per concept (CC-ARCH-02, FR-42). The folder of a package is named after its main product in kebab-case, and the
+package name in `Package.swift` is that product in PascalCase. Module, target, product and bundle names did not change
+with the folder renames of wave 7, so a module can still disagree with its folder; the table says where.
+
+## 1. Modules
+
+One row per package folder. Products are the SwiftPM products of the package (libraries, then executables). Test-support
+libraries are listed because other packages' tests import them.
+
+| Folder | Package | Products | What it is |
+|---|---|---|---|
+| `ports/` | `Ports` | `Clocks`, `FileSystemPort`, `HTTPTransport`, `GroupMembershipPort`, `PortsTestSupport`, `SharedTestSupport` | The ports (clock, file system, HTTP, group membership) with their live adapters, and the test helpers every package shares (`ScratchFolder`, `GoldenFile`, the integration tag). Depends on nothing. |
+| `policy-core/` | `PolicyCore` | `PolicyCore`, `connection-policy` | The rule engine and configuration: rule model, matching, verdicts, lifetimes, profiles, the encrypted configuration store, blocklist parsing, and the Little Snitch `.lsrules` and backup import and export. A pure library. Its tool `connection-policy` evaluates synthetic flows from JSON. |
+| `policy-wire/` | `PolicyWire` | `PolicyWire`, `AgentClient`, `PolicyWireTestSupport` | The wire contract: every XPC message type, the three RPC protocols (`AgentRPC`, `ProviderRPC`, `LifecycleRPC`), service names, the authorization table, `FilterFailMode`. `AgentClient` is the code-pinned XPC client the app and the command line use. |
+| `policy-service/` | `PolicyService` | `PolicyService`, `PolicyServiceTestSupport` | The root policy service: the three pinned listeners, flow admission and decisions, prompts, configuration writes, traffic statistics hub, DNS telemetry, subscription refreshes. It owns the state; the filter, the app and the command line only talk to it. |
+| `daemon-host/` | `DaemonHost` | `DaemonHost`, `openconnection-daemon` | The root daemon that hosts the service: reads `settings.json`, builds the runtime, starts the listeners and the schedulers. The executable target is `OpenConnectionDaemon`; the product is `openconnection-daemon`. |
+| `filter-platform/` | `FilterPlatform` | `FilterPlatform`, `DNSProxyCore` | The network filter system extension: the content filter data provider, the XPC decision bridge to the service, the fail mode, and the DNS proxy provider. `DNSProxyCore` is the pure logic of the DNS proxy. The folder holds sources compiled into the extension by `deployment/generate.py`. |
+| `endpoint-security/` | `EndpointSecurityPlatform` | `EndpointSecurityPlatform` | The Endpoint Security system extension: reports process start (`exec`) and end (`exit`) to the service on the lifecycle role. Needs Apple's separate entitlement, so the build can leave it out (`--no-endpoint-security`). |
+| `dns-resolver/` | `DNSResolver` | `DNSResolver` | The DNS transports the proxy forwards over: UDP, TCP, DoT, DoH over HTTP/2 and DoQ, with failover between resolvers. |
+| `process-identity/` | `ProcessIdentityBoundary` | `ProcessIdentityBoundary`, `ProcessIdentityTestSupport` | Audit-token process identity and code-signature facts. The folder says what it does, the module `ProcessIdentityBoundary` says where it sits; its C target is `AuditTokenSupport`. |
+| `traffic-stats/` | `TrafficStats` | `TrafficStats`, `TrafficStatsTestSupport` | Traffic statistics and connection history in one encrypted store. The public suffix list (registrable domains) is its resource. The audit documents call the same code `monitor` and mention a second module, `ConnectionHistory`; since wave 5 there is one store and one module. |
+| `geo-lookup/` | `GeoLookup` | `GeoLookup`, `geo-build` | The IP location database (`.ocgeo`), its monthly updater and builder, and the `geo-build` tool. The database file itself is not tracked. |
+| `subscription-updater/` | `SubscriptionUpdater` | `SubscriptionUpdater` | Online blocklist and rule-group subscriptions: fetch, parse, schedule, last-good copies. |
+| `app-updater/` | `OpenConnectionUpdater` | `OpenConnectionUpdater`, `make-appcast` | App updates: signed feed, download, admission checks, atomic install and rollback. `make-appcast` builds and signs the feed. The package keeps its product's name, which does not follow the folder's pattern. |
+| `cli/` | `OpenConnectionCLI` | `openconnection`, `OpenConnectionCLI` | The `openconnection` command-line tool. It reaches the service only through `AgentClient`. |
+| `app/` | `OpenConnectionApp` | `OpenConnectionKit`, `OpenConnectionApp` | The SwiftUI app: models, views, the menu bar, the alert window, settings. `OpenConnectionKit` is the library, `OpenConnectionApp` the executable. |
+| `deployment/` | `OpenConnectionDeploymentChecks` | none | Not a shipped module. The Xcode project generator (`generate.py`), `build.py`, `verify.py`, `check.py` and the other scripts, the identifiers in `identities.json`, and a test-only package (`DNSSettingsConversion`) that checks the generated files. |
+
+`blocklists/` (the built-in telemetry lists, plain text), `design/` (design direction and the Figma frames) and `docs/`
+(this audit) are not packages.
+
+Area documents in `areas/` keep the names they were written under (`service.md`, `platform.md`, `monitor.md`,
+`updater.md` and so on). The mapping from the old folder to the new one is:
+
+| Old folder | New folder |
+|---|---|
+| `clone` | `policy-core` |
+| `wire` | `policy-wire` |
+| `service` | `policy-service` |
+| `daemon` | `daemon-host` |
+| `platform` | `filter-platform` |
+| `platform-es` | `endpoint-security` |
+| `resolver` | `dns-resolver` |
+| `identity` | `process-identity` |
+| `monitor` | `traffic-stats` |
+| `geo` | `geo-lookup` |
+| `subscriptions` | `subscription-updater` |
+| `updater` | `app-updater` |
+
+The audit text, the `WORKLOG.md` files and the saved census (`test-census-before-wave-7.txt`) keep the old names where
+they describe what was true when they were written. `deployment/test-census.py --compare` maps old package names to new
+ones, so the saved record stays untouched.
+
+## 2. Domain terms
+
+| Term | Meaning here | Where it lives |
+|---|---|---|
+| **flow** | One network connection attempt the filter sees: a socket flow with an audit token (who), a remote endpoint (where), a protocol and a direction. The filter turns it into a `ProviderFlowEnvelope`, the service decides, the filter applies the answer. DNS queries are not flows in this sense; the DNS proxy has its own flows. | `policy-core`, `policy-wire`, `filter-platform` |
+| **rule** | A stored instruction: who (process and helper identity, owner), what (destination, ports, protocol, direction) and the action (allow, deny), with a priority, a lifetime and an optional group and profile. Rules of the hide, notify and sound kinds belong to their own matchers and never decide a flow. | `policy-core` (`Rule`) |
+| **prompt** and **alert** | The same thing seen from two sides. A **prompt** is the service's record of a flow that needs the user's answer (the action is *ask*): `fetchPrompts`, `answer`, `cancel`. An **alert** is what the app shows for it: the alert window, its countdown and its rule builder. Code and wire use "prompt", UI text and `Alert*` types in the app use "alert". | `policy-service`, `policy-wire`; `app` |
+| **verdict** | An allow or deny the filter applies to a flow (`BridgeVerdict`), and the policy's answer before presentation (`Verdict`: action allow, deny or ask, with status and reason). A verdict is a result; a **decision** is the service's published verdict for a flow, and *no decision* is what the **fail mode** governs. | `policy-core`, `filter-platform` |
+| **writer** | A user allowed to change the configuration. A writer is a user listed in `configurationWriterUserIDs`, or, when the list is empty, a member of the macOS `admin` group, decided once per connection (invariant X24). Other pinned users may read and answer their own prompts. | `policy-service` (`RequestAuthorizer`), `daemon-host` |
+| **fail mode** | What the filter does with a flow when the service gives no decision (no bridge, a broken connection, a full table, silence): `allow` (default), `denyOnOverload` (deny only when its tables are full) or `denyAll`. One `NoDecision` case per situation. The setting is `settings.general.filterFailMode`. | `policy-wire` (`FilterFailMode`), `filter-platform` (`FailMode`, `NoDecision`) |
+| **provider role** | The service listener that the network filter extension (content filter and DNS proxy) connects to, exporting `ProviderRPC`: flow decisions, reports, DNS observations, the active DNS profile, the fail mode. Pinned to the filter's signing identity. | `policy-service`, `policy-wire` |
+| **agent role** | The service listener that the app and the command line connect to, exporting `AgentRPC`: reading and writing configuration, answering prompts, history, statistics. Pinned to the app's (or the tool's) signing identity. | `policy-service`, `policy-wire`, `AgentClient` |
+| **lifecycle role** | The service listener that the Endpoint Security extension connects to, exporting `LifecycleRPC`: batches of process `exec` and `exit` events. Exists only when all three lifecycle settings are set. | `policy-service`, `endpoint-security` |
+| **DNS proxy** | The `NEDNSProxyProvider` in the filter extension. It receives the system's DNS queries, answers blocked names, forwards the rest over `dns-resolver` transports, and reports what it did to the service. `DNSProxyCore` holds its logic; the DNS dashboard shows its last two minutes. | `filter-platform`, `dns-resolver` |
+| **destination** | The remote side of a connection: a host name, domain or address (and port). In rules it is what a rule matches. In traffic statistics it is a table entry per remote host. In the app, **Destinations** is the list of servers the user blocked or allowed for every program. | `policy-core`, `traffic-stats`, `app` |
+| **hidden** | A connection kept out of the monitor. Two meanings: a rule of the *hide* kind (`hideFromMonitor`) removes the connection from what the monitor shows, and the setting "Hide my connections from other users" keeps one user's rows from another user. The statistics store records hidden traffic under the label "Hidden Connections" so totals still add up. | `policy-core`, `policy-service`, `traffic-stats` |
+| **profile** | A named set of rule groups to enable, with an operation mode, optionally tied to a network so it is chosen automatically (`automaticSwitching`, `unknownNetwork`). One profile is active at a time; the filter and the DNS proxy learn the active profile from the service. | `policy-core`, `policy-service`, `app` |
+| **operation mode** | How an unmatched flow is handled: interactive (ask), silent allow or silent deny. | `policy-core` |
+| **group** | A set of rules switched on and off together; a blocklist group is filled from a subscription. | `policy-core`, `subscription-updater` |
+
+## 3. User-interface words
+
+CC-ACT-13: the UI uses several words for one thing, and one word for several things. The UI rebuild should use the term
+in the last column. Strings are not changed in wave 7.
+
+| Word in the code or UI today | What it names | Term for the UI rebuild |
+|---|---|---|
+| "Control Center" (window, tab, hot key, `controlCenter`) | The menu bar panel with the quick switches, the last-five-minutes chart and the widgets. | **Control Center**, American spelling, everywhere. |
+| "Centre" (`MonitorCentre`, `centre`) | The middle region of the Network Monitor: map, log or nothing. | **Detail area**, proposed: a neutral word that avoids the Centre and Center clash. It has no user-facing text today. |
+| "Map Centre" ("Set My Location to the Map Centre") | The map's centre point. | **Map Center**, with the same American spelling as Control Center. |
+| "Dashboard" (`DashboardView`, `DashboardWidget`, the `Dashboard` string) | The widget grid of the Control Center. | **Widgets** in the UI, `ControlCenterWidgetsView` in the code. |
+| "DNS Encryption Dashboard", "Open Dashboard…", `DNSDashboardView` | The DNS window with what the DNS proxy did in its last two minutes. | **DNS Dashboard**: the only thing called Dashboard. |
+| "Dashboard" (first tab of the DNS page, beside "Log") | The same DNS dashboard, embedded in the DNS section of the main window. | **Dashboard** inside the DNS page, which is the DNS Dashboard. |
+| "Network Monitor", "Activity", `Monitor*` | The monitor window; "Activity" is its embedded title in the main window. | **Network Monitor** for the window, **Activity** for the main-window section. |
+| "Alert" and "prompt" | The same ask-the-user event. | **Alert** for what the user sees, **prompt** only in code and on the wire. |
+| "Blocklists" and "subscriptions" | Online lists the user subscribes to, and the rule groups they fill. | **Blocklists** for the user, **subscription** for the online source. |

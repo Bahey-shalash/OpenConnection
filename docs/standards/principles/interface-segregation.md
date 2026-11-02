@@ -51,7 +51,7 @@ mostly have small ports, and their findings are about public surface and one rea
 - [platform.md](../areas/platform.md) says "all three XPC clients talk through the 11-requirement `ProviderRPC`". The code
   at `1464e3b` has two. The filter bridge and the DNS proxy sinks use `ProviderRPC`. The Endpoint Security extension
   uses `LifecycleRPC`, a separate protocol with two requirements (`ready`, `report`) served by its own listener
-  ([`ProcessLifecycle.swift:154`](../../../service/Sources/PolicyService/ProcessLifecycle.swift#L154)).
+  ([`ProcessLifecycle.swift:154`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L154)).
   [service.md](../areas/service.md) section 5 says this correctly. The body of [ISP-PLAT-01](../areas/platform.md#isp-plat-01-one-providerrpc-with-11-requirements-serves-three-different-clients) names two roles, and so does
   this document.
 - [service.md](../areas/service.md) says `PolicyCoordinator` has "about 30" public members. A count of the public
@@ -103,14 +103,14 @@ becomes visible to 61 views.
 the slice each caller uses.
 
 - `AgentRPC` has 41 requirements, 36 required and 5 `@objc optional`
-  ([`AgentIPC.swift:61-160`](../../../service/Sources/PolicyService/AgentIPC.swift#L61)). One `AgentEndpoint` implements all
+  ([`AgentIPC.swift:61-160`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L61)). One `AgentEndpoint` implements all
   of them. The largest slice any caller uses is 23 (`RuleStore`). `trafficTop` is called only by the CLI. `PolicyCoordinator` has 28 public
   declarations, and `ProviderSession` uses 7 of them
-  ([`PolicyCoordinator.swift:87-456`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L87)).
-- `ProviderRPC` has 11 requirements ([`ProviderIPC.swift:38`](../../../service/Sources/PolicyService/ProviderIPC.swift#L38)).
+  ([`PolicyCoordinator.swift:87-456`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87)).
+- `ProviderRPC` has 11 requirements ([`ProviderIPC.swift:38`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L38)).
   The filter bridge uses 5 (`ready`, `evaluate`, `poll`, `report`, `retire`) and the DNS sinks use 7 (`ready` and six DNS calls).
   Both build `NSXPCInterface(with: ProviderRPC.self)` for the whole protocol
-  ([`XPCDecisionBridge.swift:81`](../../../platform/XPCDecisionBridge.swift#L81), [`DNSProxyProvider.swift:353`](../../../platform/DNSProxyProvider.swift#L353)).
+  ([`XPCDecisionBridge.swift:81`](../../../filter-platform/XPCDecisionBridge.swift#L81), [`DNSProxyProvider.swift:353`](../../../filter-platform/DNSProxyProvider.swift#L353)).
 - `ConfigurationBackend` has 24 requirements ([`Services.swift:307-334`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L307)).
   One holder, `RuleStore`, uses them across six features, and 18 of them have default bodies in an extension.
   `PromptSource` has 10 ([`Services.swift:210-228`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L210)).
@@ -128,7 +128,7 @@ connection for reads and a configured writer for writes, and the provider role m
 protocol per surface, the daemon checks the role inside each method and cannot express the difference in the interface.
 A filter extension that must stay small and fail closed holds a handle with `observeDNS` and `sendDNSMetrics` on it. A
 fake for any caller must implement the whole protocol. The coordinator also exposes `retire(flowID:)` publicly although
-its comment says not to expose it to UI clients ([`PolicyCoordinator.swift:401-402`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L401)).
+its comment says not to expose it to UI clients ([`PolicyCoordinator.swift:401-402`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L401)).
 
 **See also.** [LSP-SVC-01](../areas/service.md#lsp-svc-01-optional-rpcs-and-extension-defaults-change-behaviour-silently), [LSP-MDL-01](../areas/app-models.md#lsp-mdl-01-protocol-extensions-give-observable-defaults-to-requirements) and [LSP-CLI-01](../areas/cli.md#lsp-cli-01-serviceapi-defaults-make-the-production-service-silently-not-supported) (the optional requirements and default bodies that these wide
 protocols carry, covered in [liskov-substitution.md](liskov-substitution.md)), [BUG-CLI-01](../areas/cli.md#bug-cli-01-dns-log-and-the-geo-summary-always-fail-against-the-real-service) (the defect that a default body
@@ -142,7 +142,7 @@ message types and also the coordinator, the encrypted stores, the traffic hub, t
 - 106 of its 171 top-level public types are wire types: the `Codable` messages, the four `@objc` protocols,
   `ServiceReplyError` and the `ConfigurationWire` coders. They sit in 16 of its 24 files, several of them next to the
   actors that serve them. `ProviderIPC.swift` declares `ProviderFlowEnvelope` and, in the same file, `actor ProviderSession` and
-  `AuthenticatedProviderListener` ([`ProviderIPC.swift:7-73`](../../../service/Sources/PolicyService/ProviderIPC.swift#L7)).
+  `AuthenticatedProviderListener` ([`ProviderIPC.swift:7-73`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L7)).
 - Six targets import it: `OpenConnectionKit` (17 files), `AgentClient` (1), `OpenConnectionCLI` (10), `FilterPlatform` (4),
   `EndpointSecurityPlatform` (6) and `DaemonHost` (6). The filter extension references 19 wire types, and the Endpoint
   Security extension references 4 (section 3.5). Only the daemon references a server type such as `PolicyCoordinator`,
@@ -168,15 +168,15 @@ members each command uses only a few of.
 - `AuthenticatedProviderListener.init` has 13 parameters, `AuthenticatedAgentListener.init` 11, `AgentEndpoint.init` 11,
   `PolicyCoordinator.init` 11, `ProviderSession.init` 11 and `ConfigurationService.init` 10. Most are optional, so that an
   endpoint answers `unavailable` when one is missing
-  ([`AgentIPC.swift:185-186`](../../../service/Sources/PolicyService/AgentIPC.swift#L185), [`:535-538`](../../../service/Sources/PolicyService/AgentIPC.swift#L535),
-  [`ProviderIPC.swift:363-366`](../../../service/Sources/PolicyService/ProviderIPC.swift#L363), [`ConfigurationService.swift:75-77`](../../../service/Sources/PolicyService/ConfigurationService.swift#L75)).
+  ([`AgentIPC.swift:185-186`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L185), [`:535-538`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L535),
+  [`ProviderIPC.swift:363-366`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L363), [`ConfigurationService.swift:75-77`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L75)).
 - `CLIEnvironment` has 14 stored properties and an initializer with 11 parameters. `restrictions` needs `clientOrigin` and
   `log` needs `now`, `timeZone` and `sleep` ([`Environment.swift:71-98`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L71)).
 - `HostEnvironment.init` takes 15 parameters and 14 of its seams are optional. `DaemonRuntime` marks 13 properties
   `public nonisolated let` for "in-process composition and tests". Callers reach through `runtime.configuration`,
   `runtime.traffic` and `runtime.geoStore!`
-  ([`DaemonRuntime.swift:48-84`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L48), [`:88-112`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L88),
-  [`GeoAndDNSTests.swift:326`](../../../daemon/Tests/DaemonHostTests/GeoAndDNSTests.swift#L326)).
+  ([`DaemonRuntime.swift:48-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L48), [`:88-112`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L88),
+  [`GeoAndDNSTests.swift:326`](../../../daemon-host/Tests/DaemonHostTests/GeoAndDNSTests.swift#L326)).
 
 **Findings.** [ISP-SVC-03](../areas/service.md#isp-svc-03-constructors-take-10-to-13-optional-collaborators), [ISP-CLI-02](../areas/cli.md#isp-cli-02-clienvironment-is-a-bag-of-14-members-for-commands-that-use-two-to-four), [ISP-DMN-01](../areas/daemon.md#isp-dmn-01-hostenvironment-has-14-optional-seams-and-daemonruntime-exposes-13-collaborators-publicly).
 
@@ -200,13 +200,13 @@ public mutable members. The narrow interface the consumer needs does not exist.
   ([`DeploymentActivator.swift:25`](../../../deployment/Sources/DeploymentActivator.swift#L25), [`:44-46`](../../../deployment/Sources/DeploymentActivator.swift#L44),
   [`:62-65`](../../../deployment/Sources/DeploymentActivator.swift#L62)).
 - `UpdateController` exposes `public let store`, and `install(_:over:)` and `rollbackToPrevious(over:)` accept any target
-  path that only tests pass ([`UpdateController.swift:52-53`](../../../updater/Sources/OpenConnectionUpdater/UpdateController.swift#L52), [`:150`](../../../updater/Sources/OpenConnectionUpdater/UpdateController.swift#L150), [`:159`](../../../updater/Sources/OpenConnectionUpdater/UpdateController.swift#L159)).
+  path that only tests pass ([`UpdateController.swift:52-53`](../../../app-updater/Sources/OpenConnectionUpdater/UpdateController.swift#L52), [`:150`](../../../app-updater/Sources/OpenConnectionUpdater/UpdateController.swift#L150), [`:159`](../../../app-updater/Sources/OpenConnectionUpdater/UpdateController.swift#L159)).
 - `SubscriptionManager` takes both `updater` and `store` and calls `store.load()` four times. The updater actor has nine
-  public declarations for three consumers ([`Updater.swift:30-109`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L30),
-  [`SubscriptionManager.swift:16`](../../../daemon/Sources/DaemonHost/SubscriptionManager.swift#L16)).
+  public declarations for three consumers ([`Updater.swift:30-109`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L30),
+  [`SubscriptionManager.swift:16`](../../../daemon-host/Sources/DaemonHost/SubscriptionManager.swift#L16)).
 - `DNSBlockMatcher` reads `engine.options.trailingDot` and `engine.policy`, calls the internal `effectiveDestinationNames` and the
   static `PolicyEngine.patternMatches`, and copies the enabled and presentation filters of `evaluate`
-  ([`DNSBlockMatcher.swift:51-59`](../../../clone/Sources/PolicyCore/DNSBlockMatcher.swift#L51), [`PolicyEngine.swift:527-535`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L527)).
+  ([`DNSBlockMatcher.swift:51-59`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L51), [`PolicyEngine.swift:527-535`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L527)).
 
 **Findings.** [ISP-MDL-02](../areas/app-models.md#isp-mdl-02-models-are-wired-after-init-through-public-mutable-closures), [ISP-DEP-01](../areas/deployment.md#isp-dep-01-the-activator-reaches-through-the-controllers-published-state-and-settable-members), [ISP-UPD-01](../areas/updater.md#isp-upd-01-updatecontroller-exposes-its-store-and-a-test-only-install-target), [ISP-SUB-01](../areas/subscriptions.md#isp-sub-01-the-updater-actor-has-nine-public-methods-for-three-consumers-and-the-daemon-reads-the-store-behind-it), [ISP-CORE-01](../areas/policy-core.md#isp-core-01-dnsblockmatcher-reaches-into-the-internals-of-policyengine).
 
@@ -226,9 +226,9 @@ comment, a guard or the reader's memory.
 - Audit tokens are bare `Data` in `resolveTrustedAuditToken(_:)`, `inspectToken(_:)`,
   `CodeSignatureChecker.inspect(auditToken:)` and `AuditFlowInput.sourceAppAuditToken`. The doc comments say to accept only
   OS-provided tokens, and the type cannot tell a kernel token from 32 attacker-chosen bytes
-  ([`AuditProcessIdentity.swift:65`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L65), [`TrustedFlowResolver.swift:10-14`](../../../service/Sources/PolicyService/TrustedFlowResolver.swift#L10)).
+  ([`AuditProcessIdentity.swift:65`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L65), [`TrustedFlowResolver.swift:10-14`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L10)).
 - `ResolverEndpoint` has seven stored fields for five protocols, and nine `guard` statements in the initializer reject the
-  invalid combinations at run time ([`Model.swift:9-47`](../../../resolver/Sources/DNSResolver/Model.swift#L9)).
+  invalid combinations at run time ([`Model.swift:9-47`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L9)).
 - Navigation to rules is `NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)` followed by
   `openWindow(id: "main")`, posted from five sites and received once
   ([`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), [`MenuBarView.swift:293`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L293),
@@ -254,16 +254,16 @@ on, and each looks like policy.
 
 - Resolver: no production caller uses `exchangeWithEvidence`, `DNSExchangeEvidence` or `DNSWireExchange`. `closeConnections()` has 0
   production uses and 30 test uses. Four test initializers on the transports and `HTTP2FrameBuffer.bufferedByteCount` have no
-  production use ([`Model.swift:48-58`](../../../resolver/Sources/DNSResolver/Model.swift#L48), [`HTTPSTransport.swift:20-38`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L20)).
+  production use ([`Model.swift:48-58`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L48), [`HTTPSTransport.swift:20-38`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L20)).
 - Identity: nobody reads `codeDirectoryHash`, `dynamicCodeStatus`, `resolvedAt`, `limitations`, `signature.validity` or
   `developerTrust` (a one-case enum). `inspect(path:)`, `evaluate(requirement:path:)`, `cacheStatistics` and `clearCache` are
-  used by tests only ([`AuditProcessIdentity.swift:24-49`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L24),
-  [`CodeSignatureChecker.swift:242-267`](../../../identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L242)).
+  used by tests only ([`AuditProcessIdentity.swift:24-49`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L24),
+  [`CodeSignatureChecker.swift:242-267`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L242)).
 - Monitor: `CurrentRuleProjection` and `ComparedConnection` are used only by `ConnectionHistoryTests`, and `InMemoryGenerationCounter`
-  is a public fake ([`Model.swift:112-126`](../../../monitor/Sources/ConnectionHistory/Model.swift#L112), [`Generation.swift:19-25`](../../../monitor/Sources/TrafficStats/Generation.swift#L19)).
-- Core and geo: `LSBackupKeys` is public "for tests and tools" ([`LSBackupDocument.swift:204`](../../../clone/Sources/PolicyCore/LSBackupDocument.swift#L204)),
+  is a public fake ([`Model.swift:112-126`](../../../traffic-stats/Sources/ConnectionHistory/Model.swift#L112), [`Generation.swift:19-25`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L19)).
+- Core and geo: `LSBackupKeys` is public "for tests and tools" ([`LSBackupDocument.swift:204`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L204)),
   and `GeoDatabaseBuilder` is public although only a daemon test uses it
-  ([`GeoDatabaseBuilder.swift:57`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57)). `GeoState` has `public var` fields, and
+  ([`GeoDatabaseBuilder.swift:57`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57)). `GeoState` has `public var` fields, and
   `@unchecked Sendable` on `GeoDatabase` and `GeoDatabaseStore` is probably not needed (to confirm by compiling).
 
 **Findings.** [ISP-RES-02](../areas/resolver.md#isp-res-02-test-only-and-evidence-members-ship-in-production), [ISP-IDN-02](../areas/identity.md#isp-idn-02-most-of-the-result-and-the-path-based-api-have-no-production-reader), [ISP-MON-01](../areas/monitor.md#isp-mon-01-the-public-surface-carries-dead-and-test-only-members), [ISP-CORE-02](../areas/policy-core.md#isp-core-02-public-surface-exists-for-tests-and-tools), [ISP-GEO-01](../areas/geo.md#isp-geo-01-a-few-public-members-exist-only-for-tests-and-unchecked-sendable-is-probably-not-needed).
@@ -282,16 +282,16 @@ shape the rewrite copies.
 
 - **The service gives each role its own listener and interface.** `LifecycleRPC` has two requirements, so the Endpoint
   Security extension can only report lifecycle, and a forged exit event cannot reach the agent surface
-  ([`AgentIPC.swift:558-573`](../../../service/Sources/PolicyService/AgentIPC.swift#L558), [`ProviderIPC.swift:385-399`](../../../service/Sources/PolicyService/ProviderIPC.swift#L385),
-  [`ProcessLifecycle.swift:1-14`](../../../service/Sources/PolicyService/ProcessLifecycle.swift#L1)). The split of `AgentRPC` and
+  ([`AgentIPC.swift:558-573`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L558), [`ProviderIPC.swift:385-399`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L385),
+  [`ProcessLifecycle.swift:1-14`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L1)). The split of `AgentRPC` and
   `ProviderRPC` extends this design.
 - **Consumer-owned ports with one to two requirements.** The daemon has ports for the Keychain, generation counter, network
-  path, Wi-Fi name, downloader and checkpoint writer ([`NetworkDiscovery.swift:24-33`](../../../daemon/Sources/DaemonHost/NetworkDiscovery.swift#L24),
-  [`KeychainKeyProvider.swift:14`](../../../daemon/Sources/DaemonHost/KeychainKeyProvider.swift#L14)). The platform has small ports for every I/O edge
-  ([`DNSProxyFlows.swift:6-21`](../../../platform/DNSProxyFlows.swift#L6)). The service owns `ApplePlatformVerifying`
-  ([`TrafficControls.swift:28-30`](../../../service/Sources/PolicyService/TrafficControls.swift#L28)). Geo owns `GeoDownloading`
-  ([`GeoUpdater.swift:5-7`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L5)) and monitor owns the anti-rollback counter port
-  ([`Generation.swift:12-16`](../../../monitor/Sources/TrafficStats/Generation.swift#L12)).
+  path, Wi-Fi name, downloader and checkpoint writer ([`NetworkDiscovery.swift:24-33`](../../../daemon-host/Sources/DaemonHost/NetworkDiscovery.swift#L24),
+  [`KeychainKeyProvider.swift:14`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L14)). The platform has small ports for every I/O edge
+  ([`DNSProxyFlows.swift:6-21`](../../../filter-platform/DNSProxyFlows.swift#L6)). The service owns `ApplePlatformVerifying`
+  ([`TrafficControls.swift:28-30`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L28)). Geo owns `GeoDownloading`
+  ([`GeoUpdater.swift:5-7`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L5)) and monitor owns the anti-rollback counter port
+  ([`Generation.swift:12-16`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L12)).
 - **Five packages depend on nothing in the repository.** `PolicyCore`, `identity`, `monitor`, `geo` and `updater` are testable
   alone, so their interfaces are small by construction (cross-cutting section 1).
 - **Some app ports are already at the limit.** `HistorySource` has 2 requirements, `TrafficSource` 5 and `DNSSource` 5.
@@ -501,7 +501,7 @@ Every ISP finding in the 15 area documents, with its pattern.
 1. **One capability protocol per group of callers, at most 7 requirements.** `AgentRPC` becomes the ten protocols of section 3.3, `ProviderRPC` becomes `ReadyRPC`, `FilterDecisionRPC` and `DNSProxyRPC`, `ConfigurationBackend` becomes six app ports, `PromptSource` becomes three, and `ServiceAPI` becomes eight. The split follows who calls, never the size. Requirements that one caller uses together stay together, so a request and the call that cancels it share a protocol. A protocol with more than 7 requirements carries a recorded reason in a list that review owns. Serves FR-26. Answers I2.
    Enforced by: a rule in the planned `deployment/check.py` that counts requirements per protocol (including `@objc optional` ones) against a recorded allow-list.
 2. **One interface per role, built from that role's protocol only.** Each extension builds `NSXPCInterface(with:)` from its own protocol (`FilterDecisionRPC`, `DNSProxyRPC`, `LifecycleRPC`), the listener exports only that role's object, and `ReadyRPC` is the shared handshake. The five `@objc optional` requirements become required members of `DNSRPC` and `TrafficRPC`. A service that lacks a capability answers a typed `unavailable`. Serves FR-26, FR-04. Answers I2.
-   Enforced by: a role-interface test over the real code-pinned XPC harness (`ServiceHarness` in `service/Tests`, a proposed `ProviderRoleInterfaceTests`) that proves a filter connection cannot call `observeDNS` and a DNS connection cannot call `evaluate`, and the compiler.
+   Enforced by: a role-interface test over the real code-pinned XPC harness (`ServiceHarness` in `policy-service/Tests`, a proposed `ProviderRoleInterfaceTests`) that proves a filter connection cannot call `observeDNS` and a DNS connection cannot call `evaluate`, and the compiler.
 3. **The wire contract is its own target.** `PolicyWire` holds the capability protocols, the `Codable` messages, `ServiceReplyError`, the coders, the schema version, `PeerCodePin` and the service names, and holds no actor, store or listener. `AgentClient`, the CLI, `FilterPlatform` and `EndpointSecurityPlatform` import `PolicyWire` and never `PolicyService`. Serves FR-34, FR-28, FR-26. Answers I3.
    Enforced by: the SwiftPM target graph (client manifests do not list `PolicyService`), and a golden test per wire message in `PolicyWire` (a proposed `WireGoldenTests`) that pins the encoded bytes and the schema version.
 4. **Views take the model they use or a capability value, never `AppModel`.** No view, view model, component or function signature names the application root outside the composition code. A view that only navigates or opens a window receives an action value (`WindowNavigation`). The 61 views of section 3.2 each take the entries of section 3.3 that they read. Serves FR-25, FR-26. Answers I1.

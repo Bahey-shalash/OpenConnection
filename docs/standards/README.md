@@ -56,6 +56,7 @@ every wave must keep passing are in [invariants.md](invariants.md).
 | [rule-status.md](rule-status.md) | Register of the 49 rules: verdict per area and status, evidence and remaining work per rule |
 | [fix-waves.md](fix-waves.md) | Decisions for the owner and the proposed eight waves of work |
 | [defects.md](defects.md) | All 87 defects, the twelve to fix first, duplicates |
+| [glossary.md](glossary.md) | The modules (folder, package, products), the domain terms and the UI words that differ for one thing (CC-ARCH-02, CC-ACT-13) |
 | [size-review.md](size-review.md) | The size-review register read by `deployment/size-report.py` |
 | [testing.md](testing.md) | The test standard: Swift Testing conventions, the integration tag, shared helpers, the census guard |
 | [invariants.md](invariants.md) | 270 rows of behaviour and data every change must preserve: persisted data and identifiers, the XPC contract, filter and DNS decisions, import paths, what the owner relies on, defects not to carry over |
@@ -77,16 +78,16 @@ review):
 
 | Area | Code | Scope | Findings (High / Medium / Low) | Defects |
 |---|---|---|---:|---:|
-| [policy-core.md](areas/policy-core.md) | CORE | `clone/`: rule engine, configuration, Little Snitch import and export | 41 (2 / 28 / 11) | 9 |
-| [service.md](areas/service.md) | SVC | `service/`: root policy service, XPC listeners | 51 (3 / 28 / 20) | 9 |
-| [platform.md](areas/platform.md) | PLAT | `platform/`, `platform-es/`: network filter, DNS proxy, Endpoint Security | 36 (4 / 18 / 14) | 5 |
-| [daemon.md](areas/daemon.md) | DMN | `daemon/`: the root daemon that hosts the service | 27 (0 / 14 / 13) | 2 |
-| [identity.md](areas/identity.md) | IDN | `identity/`: audit-token process identity, code signatures | 21 (2 / 11 / 8) | 2 |
-| [resolver.md](areas/resolver.md) | RES | `resolver/`: DNS over UDP, TCP, DoT, DoH, DoQ | 32 (0 / 18 / 14) | 2 |
-| [monitor.md](areas/monitor.md) | MON | `monitor/`: connection history, traffic statistics | 37 (0 / 15 / 22) | 5 |
-| [geo.md](areas/geo.md) | GEO | `geo/`: location database and its builder | 29 (0 / 10 / 19) | 2 |
-| [subscriptions.md](areas/subscriptions.md) | SUB | `subscriptions/`: blocklist and rule-group subscriptions | 29 (0 / 16 / 13) | 6 |
-| [updater.md](areas/updater.md) | UPD | `updater/`: app updates, `make-appcast` | 29 (3 / 14 / 12) | 6 |
+| [policy-core.md](areas/policy-core.md) | CORE | `policy-core/`: rule engine, configuration, Little Snitch import and export | 41 (2 / 28 / 11) | 9 |
+| [service.md](areas/service.md) | SVC | `policy-service/`: root policy service, XPC listeners | 51 (3 / 28 / 20) | 9 |
+| [platform.md](areas/platform.md) | PLAT | `filter-platform/`, `endpoint-security/`: network filter, DNS proxy, Endpoint Security | 36 (4 / 18 / 14) | 5 |
+| [daemon.md](areas/daemon.md) | DMN | `daemon-host/`: the root daemon that hosts the service | 27 (0 / 14 / 13) | 2 |
+| [identity.md](areas/identity.md) | IDN | `process-identity/`: audit-token process identity, code signatures | 21 (2 / 11 / 8) | 2 |
+| [resolver.md](areas/resolver.md) | RES | `dns-resolver/`: DNS over UDP, TCP, DoT, DoH, DoQ | 32 (0 / 18 / 14) | 2 |
+| [monitor.md](areas/monitor.md) | MON | `traffic-stats/`: connection history, traffic statistics | 37 (0 / 15 / 22) | 5 |
+| [geo.md](areas/geo.md) | GEO | `geo-lookup/`: location database and its builder | 29 (0 / 10 / 19) | 2 |
+| [subscriptions.md](areas/subscriptions.md) | SUB | `subscription-updater/`: blocklist and rule-group subscriptions | 29 (0 / 16 / 13) | 6 |
+| [updater.md](areas/updater.md) | UPD | `app-updater/`: app updates, `make-appcast` | 29 (3 / 14 / 12) | 6 |
 | [app-models.md](areas/app-models.md) | MDL | `app/`: models, `AgentClient`, app entry, app tests | 53 (8 / 30 / 15) | 15 |
 | [app-views-activity.md](areas/app-views-activity.md) | ACT | `app/` views: monitor, map, destinations, DNS, menu bar, alerts | 43 (5 / 21 / 17) | 7 |
 | [app-views-configuration.md](areas/app-views-configuration.md) | CFG | `app/` views: settings, rules, groups, editor, tour, backups | 38 (1 / 21 / 16) | 6 |

@@ -34,9 +34,9 @@ CONFIG_DIRECTORY = ROOT / 'Config'
 PROJECT_SPEC_PATH = ROOT / 'project.json'
 PROJECT_FILE_PATH = ROOT / 'OpenConnection.xcodeproj/project.pbxproj'
 WORKSPACE_DIRECTORY = ROOT / 'OpenConnection.xcworkspace'
-# The monthly geolocation database is optional (it is built separately, see geo/README.md). When it exists it
+# The monthly geolocation database is optional (it is built separately, see geo-lookup/README.md). When it exists it
 # ships next to the daemon as the first-run seed.
-GEO_SEED_PATH = ROOT.parent / 'geo/Data/geoip.ocgeo'
+GEO_SEED_PATH = ROOT.parent / 'geo-lookup/Data/geoip.ocgeo'
 
 # Every bundle identifier, Mach service, launchd label, App Group and Keychain name comes from identities.json, the one source
 # that verify.py, the installer scripts and check.py read too.
@@ -388,29 +388,29 @@ MODULES = [
     ('FileSystemPort', '../ports/Sources/FileSystemPort', []),
     ('HTTPTransport', '../ports/Sources/HTTPTransport', []),
     ('GroupMembershipPort', '../ports/Sources/GroupMembershipPort', []),
-    ('AuditTokenSupport', '../identity/Sources/AuditTokenSupport', []),
-    ('PolicyCore', '../clone/Sources/PolicyCore', []),
-    ('ProcessIdentityBoundary', '../identity/Sources/ProcessIdentityBoundary', ['AuditTokenSupport', 'Clocks']),
-    ('TrafficStats', '../monitor/Sources/TrafficStats', ['Clocks', 'FileSystemPort']),
-    ('SubscriptionUpdater', '../subscriptions/Sources/SubscriptionUpdater', ['PolicyCore', 'Clocks', 'FileSystemPort', 'HTTPTransport']),
-    ('PolicyWire', '../wire/Sources/PolicyWire', ['PolicyCore', 'ProcessIdentityBoundary']),
-    ('PolicyService', '../service/Sources/PolicyService', [
+    ('AuditTokenSupport', '../process-identity/Sources/AuditTokenSupport', []),
+    ('PolicyCore', '../policy-core/Sources/PolicyCore', []),
+    ('ProcessIdentityBoundary', '../process-identity/Sources/ProcessIdentityBoundary', ['AuditTokenSupport', 'Clocks']),
+    ('TrafficStats', '../traffic-stats/Sources/TrafficStats', ['Clocks', 'FileSystemPort']),
+    ('SubscriptionUpdater', '../subscription-updater/Sources/SubscriptionUpdater', ['PolicyCore', 'Clocks', 'FileSystemPort', 'HTTPTransport']),
+    ('PolicyWire', '../policy-wire/Sources/PolicyWire', ['PolicyCore', 'ProcessIdentityBoundary']),
+    ('PolicyService', '../policy-service/Sources/PolicyService', [
         'PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary', 'TrafficStats', 'Clocks', 'FileSystemPort',
         'GroupMembershipPort',
     ]),
-    ('AgentClient', '../wire/Sources/AgentClient', ['PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary']),
-    ('OpenConnectionUpdater', '../updater/Sources/OpenConnectionUpdater', ['Clocks', 'FileSystemPort', 'HTTPTransport']),
+    ('AgentClient', '../policy-wire/Sources/AgentClient', ['PolicyWire', 'PolicyCore', 'ProcessIdentityBoundary']),
+    ('OpenConnectionUpdater', '../app-updater/Sources/OpenConnectionUpdater', ['Clocks', 'FileSystemPort', 'HTTPTransport']),
     ('OpenConnectionKit', '../app/Sources/OpenConnectionKit', [
         'AgentClient', 'PolicyCore', 'PolicyWire', 'ProcessIdentityBoundary', 'TrafficStats',
         'OpenConnectionUpdater', 'GeoLookup', 'Clocks', 'FileSystemPort',
     ]),
-    ('GeoLookup', '../geo/Sources/GeoLookup', ['Clocks', 'FileSystemPort']),
-    ('DaemonHost', '../daemon/Sources/DaemonHost', [
+    ('GeoLookup', '../geo-lookup/Sources/GeoLookup', ['Clocks', 'FileSystemPort']),
+    ('DaemonHost', '../daemon-host/Sources/DaemonHost', [
         'PolicyCore', 'PolicyWire', 'PolicyService', 'SubscriptionUpdater', 'GeoLookup', 'ProcessIdentityBoundary',
         'TrafficStats', 'Clocks', 'FileSystemPort', 'HTTPTransport', 'GroupMembershipPort',
     ]),
-    ('DNSResolver', '../resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
-    ('DNSProxyCore', '../platform/DNSProxyCore', ['PolicyCore', 'PolicyWire', 'DNSResolver', 'Clocks']),
+    ('DNSResolver', '../dns-resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
+    ('DNSProxyCore', '../filter-platform/DNSProxyCore', ['PolicyCore', 'PolicyWire', 'DNSResolver', 'Clocks']),
     ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'Clocks']),
 ]
 
@@ -533,16 +533,16 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
         {'path': 'Sources/DeploymentActivator.swift'},
         {'path': 'Sources/DeploymentSupport.swift'},
         {'path': 'Sources/DNSSettingsConversion.swift'},
-        {'path': '../monitor/Sources/TrafficStats/Resources/public_suffix_list.dat', 'buildPhase': 'resources'},
-        {'path': '../monitor/Sources/TrafficStats/Resources/public_suffix_list.source.json', 'buildPhase': 'resources'},
+        {'path': '../traffic-stats/Sources/TrafficStats/Resources/public_suffix_list.dat', 'buildPhase': 'resources'},
+        {'path': '../traffic-stats/Sources/TrafficStats/Resources/public_suffix_list.source.json', 'buildPhase': 'resources'},
         {'path': '../app/Resources/Localizable.xcstrings', 'buildPhase': 'resources'},
         {'path': 'Config/DaemonSettings.template.json', 'buildPhase': 'resources'},
-        {'path': '../geo/Data/ATTRIBUTION.txt', 'buildPhase': 'resources'},
+        {'path': '../geo-lookup/Data/ATTRIBUTION.txt', 'buildPhase': 'resources'},
         {'path': '../blocklists', 'type': 'folder', 'buildPhase': 'resources'},
     ]
     if include_geo_seed:
         # Listed so the copy phase can find its file reference; it is not copied as a resource.
-        sources.append({'path': '../geo/Data/geoip.ocgeo', 'buildPhase': 'none'})
+        sources.append({'path': '../geo-lookup/Data/geoip.ocgeo', 'buildPhase': 'none'})
 
     settings = {
         'PRODUCT_BUNDLE_IDENTIFIER': APP_BUNDLE_IDENTIFIER,
@@ -573,7 +573,7 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
 
 
 def filter_target(arguments):
-    """The network filter system extension: content filter and DNS proxy providers from platform/, the FilterPlatform sources of its
+    """The network filter system extension: content filter and DNS proxy providers from filter-platform/, the FilterPlatform sources of its
     package; the DNS proxy's logic is the DNSProxyCore module. Swift 5 mode with complete concurrency checking, like the package target.
 
     XcodeGen names the product from productName, and OSSystemExtensionRequest finds the extension only if its bundle
@@ -596,7 +596,7 @@ def filter_target(arguments):
         'DNSProxyProvider.swift',
         'ReviewedSendables.swift',
     ]
-    sources = [{'path': '../platform/' + file_name} for file_name in platform_sources]
+    sources = [{'path': '../filter-platform/' + file_name} for file_name in platform_sources]
     sources.append({'path': 'Sources/FilterMain.swift'})
 
     settings = {
@@ -665,7 +665,7 @@ def daemon_target():
     return {
         'type': 'tool',
         'platform': 'macOS',
-        'sources': [{'path': '../daemon/Sources/OpenConnectionDaemon'}],
+        'sources': [{'path': '../daemon-host/Sources/OpenConnectionDaemon'}],
         'settings': {'base': settings},
         'dependencies': dependencies,
         'productName': 'openconnection-daemon',
@@ -675,7 +675,7 @@ def daemon_target():
 def endpoint_security_target(arguments):
     """The second system extension: Endpoint Security process exec and exit events for the policy service.
 
-    Its sources in platform-es/ are compiled directly, like platform/ for the filter, in Swift 6 mode like their package. It links
+    Its sources in endpoint-security/ are compiled directly, like filter-platform/ for the filter, in Swift 6 mode like their package. It links
     EndpointSecurity and the service modules only, and no NetworkExtension.
     """
     platform_sources = [
@@ -687,7 +687,7 @@ def endpoint_security_target(arguments):
         'EndpointSecurityRuntime.swift',
         'ReviewedSendables.swift',
     ]
-    sources = [{'path': '../platform-es/' + file_name} for file_name in platform_sources]
+    sources = [{'path': '../endpoint-security/' + file_name} for file_name in platform_sources]
     sources.append({'path': 'Sources/EndpointSecurityMain.swift'})
 
     settings = {

@@ -56,7 +56,7 @@ Usage:
     python3 deployment/check.py --unit-only --scratch <dir>   the tests without the integration suites
     python3 deployment/check.py --integration-only --scratch <dir>
                                                               only the integration suites
-    python3 deployment/check.py --only identity,geo --scratch <dir>
+    python3 deployment/check.py --only process-identity,geo-lookup --scratch <dir>
                                                               the tests of those packages (other checks still run)
     python3 deployment/check.py --quiet --scratch <dir>       only the summary table
 
@@ -81,8 +81,8 @@ IDENTITY_KEY_CALL = re.compile(r"^[^#\n]*\bidentity ([A-Za-z.]+)", re.M)
 IDENTITY_SCRIPTS = ["deployment/install-local.sh", "deployment/uninstall-local.sh"]
 TEAM_PREFIX = "$(TeamIdentifierPrefix)"
 # Fixed test order: foundations first, then the packages that build on them.
-PACKAGES = ["ports", "clone", "wire", "service", "daemon", "platform", "platform-es", "resolver", "identity", "monitor", "geo",
-            "subscriptions", "updater", "cli", "app", "deployment"]
+PACKAGES = ["ports", "policy-core", "policy-wire", "policy-service", "daemon-host", "filter-platform", "endpoint-security", "dns-resolver", "process-identity", "traffic-stats", "geo-lookup",
+            "subscription-updater", "app-updater", "cli", "app", "deployment"]
 FORMAT_BATCH = 100
 
 # swift test prints each framework's totals on its own: XCTest as "Test Suite 'All tests' ... Executed N tests, with F failures",

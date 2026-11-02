@@ -56,25 +56,25 @@ A closed set of values (endpoint kinds, lifetimes, operation modes, resolver pro
 keys) is declared more than once or switched on at many sites. The cases and their facts are restated at each site, so
 a new member is a hunt.
 
-- The endpoint vocabulary is `DestinationKind` ([`Model.swift:7`](../../../clone/Sources/PolicyCore/Model.swift#L7)), `LSRulesRemote` ([`LSRulesDocument.swift:91`](../../../clone/Sources/PolicyCore/LSRulesDocument.swift#L91)), `LSBackupRemote`
-  ([`LSBackupDocument.swift:44`](../../../clone/Sources/PolicyCore/LSBackupDocument.swift#L44)) and the recovered raw kinds ([`PolicyEngine.swift:490-502`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L490)). It is switched at 14 sites in 9 files.
-- Four exhaustive switches decide when a lifetime applies ([`PolicyEngine.swift:549-559`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L549), [`PolicyEngine.swift:161-179`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L161), [`DNSBlockMatcher.swift:118-132`](../../../clone/Sources/PolicyCore/DNSBlockMatcher.swift#L118),
-  [`DNSBlockMatcher.swift:135-144`](../../../clone/Sources/PolicyCore/DNSBlockMatcher.swift#L135)) and give three different answers for a missing token. The token-bound list is typed again at
-  [`PolicyEngine.swift:98`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L98), [`PolicyEngine.swift:169`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L169), [`ConfigurationService.swift:397`](../../../service/Sources/PolicyService/ConfigurationService.swift#L397) and [`RuleEditorView.swift:124`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L124), although `LifetimeKind.requiresToken`
-  ([`LifetimeOptions.swift:55`](../../../clone/Sources/PolicyCore/LifetimeOptions.swift#L55)) exists.
-- `ResolverProtocol` is compared on 20 lines in 3 files ([`NetworkTransport.swift:18-32`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L18), [`NetworkTransport.swift:49-69`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L49), [`HTTPSTransport.swift:46`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L46)).
+- The endpoint vocabulary is `DestinationKind` ([`Model.swift:7`](../../../policy-core/Sources/PolicyCore/Model.swift#L7)), `LSRulesRemote` ([`LSRulesDocument.swift:91`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L91)), `LSBackupRemote`
+  ([`LSBackupDocument.swift:44`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L44)) and the recovered raw kinds ([`PolicyEngine.swift:490-502`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L490)). It is switched at 14 sites in 9 files.
+- Four exhaustive switches decide when a lifetime applies ([`PolicyEngine.swift:549-559`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L549), [`PolicyEngine.swift:161-179`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L161), [`DNSBlockMatcher.swift:118-132`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L118),
+  [`DNSBlockMatcher.swift:135-144`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L135)) and give three different answers for a missing token. The token-bound list is typed again at
+  [`PolicyEngine.swift:98`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L98), [`PolicyEngine.swift:169`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L169), [`ConfigurationService.swift:397`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L397) and [`RuleEditorView.swift:124`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L124), although `LifetimeKind.requiresToken`
+  ([`LifetimeOptions.swift:55`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L55)) exists.
+- `ResolverProtocol` is compared on 20 lines in 3 files ([`NetworkTransport.swift:18-32`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L18), [`NetworkTransport.swift:49-69`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L49), [`HTTPSTransport.swift:46`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L46)).
 - `[OperationMode.interactive, .silentAllow, .silentDeny]` is spelled in five pickers ([`SettingsView.swift:157`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L157), [`Sections.swift:25`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L25)) and
   three kind colours at 14 sites. The DNS proxy settings keys are listed, written and read in three places
-  ([`DNSProxySettings.swift:59-63`](../../../platform/DNSProxySettings.swift#L59), [`DNSProxySettings.swift:73-109`](../../../platform/DNSProxySettings.swift#L73), [`DNSProxySettings.swift:133-212`](../../../platform/DNSProxySettings.swift#L133)).
+  ([`DNSProxySettings.swift:59-63`](../../../filter-platform/DNSProxySettings.swift#L59), [`DNSProxySettings.swift:73-109`](../../../filter-platform/DNSProxySettings.swift#L73), [`DNSProxySettings.swift:133-212`](../../../filter-platform/DNSProxySettings.swift#L133)).
 
 Findings: [OCP-CORE-02](../areas/policy-core.md#ocp-core-02-the-endpoint-vocabulary-is-declared-four-times-and-switched-at-14-sites-in-9-files), [OCP-CORE-03](../areas/policy-core.md#ocp-core-03-lifetime-semantics-are-written-four-times-and-the-token-bound-list-five-times), [OCP-RES-01](../areas/resolver.md#ocp-res-01-a-new-transport-protocol-touches-20-protocol-checks-in-3-files), [OCP-CFG-03](../areas/app-views-configuration.md#ocp-cfg-03-the-same-value-lists-and-kind-colours-are-repeated), [OCP-PLAT-02](../areas/platform.md#ocp-plat-02-each-setting-key-is-written-in-three-places), [OCP-MON-02](../areas/monitor.md#ocp-mon-02-journal-operations-are-added-in-four-places).
 
 **Why it matters for a firewall.** The engine decides every connection. A new endpoint kind passes validation
-unchecked ([`PolicyEngine.swift:85`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L85)) and a new transport is exported with no protocol ([`LSRulesExporter.swift:169`](../../../clone/Sources/PolicyCore/LSRulesExporter.swift#L169)), so a rule can match or export
+unchecked ([`PolicyEngine.swift:85`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L85)) and a new transport is exported with no protocol ([`LSRulesExporter.swift:169`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L169)), so a rule can match or export
 wider than its author meant. The lifetime copies already disagree about a missing token, which decides whether a
 temporary allow rule stays in force. The DNS proxy keys are a contract between the app, the service and a system
 extension, and a typo in one of the three places fails silently or at start. The journal tag scheme
-([`Snapshot.swift:4-56`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L4), [`UserTrafficHistory.swift:213-224`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L213), [`TrafficHistory.swift:57-68`](../../../monitor/Sources/TrafficStats/TrafficHistory.swift#L57)) is a bit layout kept in prose and in two branches.
+([`Snapshot.swift:4-56`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L4), [`UserTrafficHistory.swift:213-224`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L213), [`TrafficHistory.swift:57-68`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L57)) is a bit layout kept in prose and in two branches.
 
 ### O2. Extension slots are hand-written lists, not tables
 
@@ -83,14 +83,14 @@ already tables (the CLI), but the table is not the only place.
 
 - A CLI command needs a spec, a function and a row in [`CLI.swift:11-27`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L11), and a test counts the rows
   ([`ParsingTests.swift:49-61`](../../../cli/Tests/OpenConnectionCLITests/ParsingTests.swift#L49)).
-- Each optional daemon service is named in `prepare`, `start()` and `completeShutdown()` ([`DaemonRuntime.swift:182-218`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L182),
-  [`DaemonRuntime.swift:271-273`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L271), [`DaemonRuntime.swift:312-315`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L312)). The stop order is only a comment.
+- Each optional daemon service is named in `prepare`, `start()` and `completeShutdown()` ([`DaemonRuntime.swift:182-218`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L182),
+  [`DaemonRuntime.swift:271-273`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L271), [`DaemonRuntime.swift:312-315`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L312)). The stop order is only a comment.
 - A new module is edited into six lists in [`generate.py:69-84`](../../../deployment/generate.py#L69), [`generate.py:101-104`](../../../deployment/generate.py#L101), [`generate.py:119`](../../../deployment/generate.py#L119), [`generate.py:148-149`](../../../deployment/generate.py#L148) and
-  a regex in [`verify.py:48`](../../../deployment/verify.py#L48). The filter extension lists ten files from `platform/` one by one ([`generate.py:61`](../../../deployment/generate.py#L61),
+  a regex in [`verify.py:48`](../../../deployment/verify.py#L48). The filter extension lists ten files from `filter-platform/` one by one ([`generate.py:61`](../../../deployment/generate.py#L61),
   [`generate.py:62`](../../../deployment/generate.py#L62), [`generate.py:118`](../../../deployment/generate.py#L118)).
-- A new RPC edits `AgentRPC` and its endpoint ([`AgentIPC.swift:61-160`](../../../service/Sources/PolicyService/AgentIPC.swift#L61), [`AgentIPC.swift:228-509`](../../../service/Sources/PolicyService/AgentIPC.swift#L228)). A new enforced setting edits
-  [`ServiceSettings.swift:35-83`](../../../service/Sources/PolicyService/ServiceSettings.swift#L35), [`TrafficControls.swift:17`](../../../service/Sources/PolicyService/TrafficControls.swift#L17) and [`ConfigurationService.swift:278-291`](../../../service/Sources/PolicyService/ConfigurationService.swift#L278).
-- A new list format edits five places in the subscriptions package and the app ([`Content.swift:4`](../../../subscriptions/Sources/SubscriptionUpdater/Content.swift#L4), [`Updater.swift:126-157`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L126),
+- A new RPC edits `AgentRPC` and its endpoint ([`AgentIPC.swift:61-160`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L61), [`AgentIPC.swift:228-509`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L228)). A new enforced setting edits
+  [`ServiceSettings.swift:35-83`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L35), [`TrafficControls.swift:17`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L17) and [`ConfigurationService.swift:278-291`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L278).
+- A new list format edits five places in the subscriptions package and the app ([`Content.swift:4`](../../../subscription-updater/Sources/SubscriptionUpdater/Content.swift#L4), [`Updater.swift:126-157`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L126),
   [`Subscriptions.swift:23-26`](../../../app/Sources/OpenConnectionKit/Models/Subscriptions.swift#L23)). A new setting edits four places in the app's models, and the settings window lists its panes
   by hand ([`SettingsView.swift:11-24`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L11), [`SettingsView.swift:35`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L35)). The alert's nine shortcuts are nine `Button("")` lines
   ([`AlertViews.swift:236-249`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L236)).
@@ -101,7 +101,7 @@ Findings: [OCP-CLI-02](../areas/cli.md#ocp-cli-02-adding-a-command-touches-three
 **Why it matters for a firewall.** The forgotten place is often the one that protects. Caller authority is the fifth
 edit of an RPC and nothing fails if it is missing ([OCP-SVC-01](../areas/service.md#ocp-svc-01-a-new-rpc-edits-four-places-and-re-spells-the-same-shell), [SRP-SVC-06](../areas/service.md#srp-svc-06-who-may-call-what-is-decided-in-four-places-and-the-origin-gate-skips-bare-prompt-answers)). A setting that is not compared in
 `updateSettings` saves but does not apply until a restart ([OCP-SVC-03](../areas/service.md#ocp-svc-03-each-new-enforced-setting-is-a-hand-written-diff-in-four-places)). A host service left out of
-`completeShutdown` is never stopped ([OCP-DMN-01](../areas/daemon.md#ocp-dmn-01-every-optional-host-service-is-named-in-four-places-by-hand)). A new file under `platform/` compiles in the package and is absent
+`completeShutdown` is never stopped ([OCP-DMN-01](../areas/daemon.md#ocp-dmn-01-every-optional-host-service-is-named-in-four-places-by-hand)). A new file under `filter-platform/` compiles in the package and is absent
 from the extension until two strings are edited ([OCP-DEP-02](../areas/deployment.md#ocp-dep-02-sources-are-listed-file-by-file-so-a-new-file-silently-misses-a-target)).
 
 ### O3. Defaults and ternaries over app enums let a new case pass
@@ -109,17 +109,17 @@ from the extension until two strings are edited ([OCP-DEP-02](../areas/deploymen
 A switch over an enum the app owns ends in `default:`, or a ternary or boolean expression picks by one or two cases.
 A new case then takes the fallback branch without a compile error.
 
-- `default: break` at [`PolicyEngine.swift:85`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L85) means a new destination kind passes validation unchecked. `default: break` at
-  [`LSRulesExporter.swift:169`](../../../clone/Sources/PolicyCore/LSRulesExporter.swift#L169) writes a new transport with no protocol. Together with 12 other arms that makes 14 over app-owned
+- `default: break` at [`PolicyEngine.swift:85`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L85) means a new destination kind passes validation unchecked. `default: break` at
+  [`LSRulesExporter.swift:169`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L169) writes a new transport with no protocol. Together with 12 other arms that makes 14 over app-owned
   types in `PolicyCore`.
-- `default: false` at [`ApplicationIdentityGuard.swift:197-202`](../../../service/Sources/PolicyService/ApplicationIdentityGuard.swift#L197) makes a new `IdentityIssue` "not suspicious". `default: true` at
-  [`DNSTelemetry.swift:133-135`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L133) makes a new `DNSLogOutcome` an error. [`DNSProxyTelemetry.swift:249-253`](../../../platform/DNSProxyTelemetry.swift#L249) counts a new outcome as a resolver success.
+- `default: false` at [`ApplicationIdentityGuard.swift:197-202`](../../../policy-service/Sources/PolicyService/ApplicationIdentityGuard.swift#L197) makes a new `IdentityIssue` "not suspicious". `default: true` at
+  [`DNSTelemetry.swift:133-135`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L133) makes a new `DNSLogOutcome` an error. [`DNSProxyTelemetry.swift:249-253`](../../../filter-platform/DNSProxyTelemetry.swift#L249) counts a new outcome as a resolver success.
 - Eight `default:` arms over `RuleSidebarItem` starting at [`RulesView.swift:197`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L197) give a read-only list a "New Rule" button. The
   `MainSelection` arms are at [`MainWindowView.swift:75`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L75) and [`MainWindowView.swift:147`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L147). [`MenuBarView.swift:135-136`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L135) is a ternary chain over
   `OperationMode`.
-- [`UserTrafficHistory.swift:67`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L67) gives a seventh `CounterKind` the "(other)" table. [`DoHConnectionPool.swift:184`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L184) and three more sites send every phase that
-  is not `.http2` down the HTTP/1.1 path. [`SubscriptionManager.swift:25`](../../../daemon/Sources/DaemonHost/SubscriptionManager.swift#L25) and [`SubscriptionManager.swift:72`](../../../daemon/Sources/DaemonHost/SubscriptionManager.swift#L72) map a third subscription kind to `.ruleGroup`.
-  [`UpdateController.swift:97`](../../../updater/Sources/OpenConnectionUpdater/UpdateController.swift#L97) is a boolean expression that a third update channel would break.
+- [`UserTrafficHistory.swift:67`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L67) gives a seventh `CounterKind` the "(other)" table. [`DoHConnectionPool.swift:184`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L184) and three more sites send every phase that
+  is not `.http2` down the HTTP/1.1 path. [`SubscriptionManager.swift:25`](../../../daemon-host/Sources/DaemonHost/SubscriptionManager.swift#L25) and [`SubscriptionManager.swift:72`](../../../daemon-host/Sources/DaemonHost/SubscriptionManager.swift#L72) map a third subscription kind to `.ruleGroup`.
+  [`UpdateController.swift:97`](../../../app-updater/Sources/OpenConnectionUpdater/UpdateController.swift#L97) is a boolean expression that a third update channel would break.
 
 Findings: [OCP-CORE-01](../areas/policy-core.md#ocp-core-01-14-default-branches-over-app-owned-types-hide-new-cases), [OCP-MDL-02](../areas/app-models.md#ocp-mdl-02-default-and-stringly-outcomes-over-app-vocabularies), [OCP-ACT-01](../areas/app-views-activity.md#ocp-act-01-mode-styling-is-a-ternary-chain-over-an-app-enum), [OCP-ACT-02](../areas/app-views-activity.md#ocp-act-02-one-default-over-an-app-enum-and-one-hand-written-all-cases-list), [OCP-CFG-02](../areas/app-views-configuration.md#ocp-cfg-02-default-over-app-enums-hides-new-sidebar-and-section-cases), [OCP-SVC-02](../areas/service.md#ocp-svc-02-two-default-branches-over-app-enums-hide-new-cases),
 [OCP-PLAT-01](../areas/platform.md#ocp-plat-01-two-default-branches-over-app-enums-hide-new-cases), [OCP-MON-01](../areas/monitor.md#ocp-mon-01-default-over-counterkind-at-three-sites), [OCP-RES-02](../areas/resolver.md#ocp-res-02-dohpooledconnectionphase-is-switched-with-default-in-four-places), [OCP-DEP-03](../areas/deployment.md#ocp-dep-03-deactivate-switches-over-activationcomponent-with-a-default), [OCP-DMN-02](../areas/daemon.md#ocp-dmn-02-subscription-kind-and-outcome-vocabularies-are-mapped-by-hand-in-both-directions), [OCP-UPD-01](../areas/updater.md#ocp-upd-01-the-channel-rule-is-a-boolean-expression-inside-select).
@@ -139,7 +139,7 @@ whatever sits in the `default:` or the `else`.
 - Views compare service words: `t.state == "rollback-detected"` ([`SettingsView.swift:823-824`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L823)), `switch s { case "ok": ... }`
   ([`SettingsView.swift:868`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L868)) and `r.outcome == "failed"` ([`GroupViews.swift:207`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L207)).
 - The tour and the DNS tab are `Int` indexes ([`WelcomeTourView.swift:30-43`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L30), [`WelcomeTourView.swift:66-67`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L66), [`Sections.swift:284-290`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L284)).
-- `parseCounts` is a `[String: Int]` with eight keys typed in the updater ([`Updater.swift:141-150`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L141)), re-typed in the app
+- `parseCounts` is a `[String: Int]` with eight keys typed in the updater ([`Updater.swift:141-150`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L141)), re-typed in the app
   ([`Subscriptions.swift:24`](../../../app/Sources/OpenConnectionKit/Models/Subscriptions.swift#L24)) and in the tests, and forwarded unchanged by the daemon.
 
 Findings: [OCP-CLI-01](../areas/cli.md#ocp-cli-01-formats-modes-dimensions-and-outcomes-are-raw-strings-compared-inside-commands), [OCP-CFG-04](../areas/app-views-configuration.md#ocp-cfg-04-tour-pages-and-the-dns-tab-are-integer-indexes), [OCP-CFG-05](../areas/app-views-configuration.md#ocp-cfg-05-service-strings-are-compared-in-views-instead-of-mapped-at-the-boundary), [OCP-SUB-02](../areas/subscriptions.md#ocp-sub-02-parsecounts-is-an-unregistered-stringly-vocabulary).
@@ -156,9 +156,9 @@ A persisted or wire value decodes with a synthesized decoder and has no version 
 closed to extension: the first new field breaks the files that already exist.
 
 - `GeoMetadata` has 13 non-optional stored properties. `GeoState` and `GeoInstallRecord` decode the same way
-  ([`GeoLocation.swift:21-45`](../../../geo/Sources/GeoLookup/GeoLocation.swift#L21), [`GeoDatabase.swift:77-80`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L77), [`GeoDatabaseStore.swift:5-26`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L5), [`GeoDatabaseStore.swift:48-52`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L48)).
+  ([`GeoLocation.swift:21-45`](../../../geo-lookup/Sources/GeoLookup/GeoLocation.swift#L21), [`GeoDatabase.swift:77-80`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L77), [`GeoDatabaseStore.swift:5-26`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L5), [`GeoDatabaseStore.swift:48-52`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L48)).
 - `ResolverProtocol` has no `unknown` case, and `ResolverEndpoint` decodes without its validating initialiser
-  ([`Model.swift:8-38`](../../../resolver/Sources/DNSResolver/Model.swift#L8)).
+  ([`Model.swift:8-38`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L8)).
 
 Findings: [OCP-GEO-01](../areas/geo.md#ocp-geo-01-the-metadata-and-state-json-shapes-are-unversioned-parts-of-persisted-data), [OCP-RES-03](../areas/resolver.md#ocp-res-03-resolverprotocol-and-resolverendpoint-are-persisted-shaped-values-with-no-unknown-case-and-a-synthesized-decoder).
 
@@ -178,11 +178,11 @@ consumer, versioned formats. This pattern groups no findings.
 | `CLI.commands` table | [`CLI.swift:11-27`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L11), [`ArgumentParsing.swift:30-56`](../../../cli/Sources/OpenConnectionCLI/ArgumentParsing.swift#L30) | a command is a spec and a function, and the usage text derives from the specs |
 | `dns-log --outcome` help from `allCases` | [`DNSCommands.swift:17`](../../../cli/Sources/OpenConnectionCLI/DNSCommands.swift#L17) | the pattern the other enum-valued options should follow |
 | Exhaustive presentation tables | [`Common.swift:4-36`](../../../app/Sources/OpenConnectionKit/Views/Common.swift#L4), [`SettingsView.swift:431-506`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L431), [`Formatting.swift:50-81`](../../../cli/Sources/OpenConnectionCLI/Formatting.swift#L50) | a new case fails to compile at the one table |
-| Exhaustive lifetime switches | [`LifetimeOptions.swift:20-30`](../../../clone/Sources/PolicyCore/LifetimeOptions.swift#L20), [`PolicyEngine.swift:549-559`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L549) | no `default:` in storage mapping, token requirement or live-ness |
-| `ContentFormat` switch without `default:` | [`Updater.swift:126-157`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L126) | a new case is a compile error at the dispatch |
-| Closed typed errors | [`Errors.swift:4-24`](../../../updater/Sources/OpenConnectionUpdater/Errors.swift#L4) (`UpdateError`), [`Model.swift:5`](../../../resolver/Sources/DNSResolver/Model.swift#L5) (`ResolverError`) | each refusal is a case, and the proxy switches on `ResolverError` exhaustively |
-| Ports owned by the consuming package | `GeoDownloading` ([`GeoUpdater.swift:5-7`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L5)), `DoHLink` ([`DoHConnectionPool.swift:21-28`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L21)), platform ports ([`DNSProxyFlows.swift:6-21`](../../../platform/DNSProxyFlows.swift#L6)), `InstallFileOps` ([`Support.swift:92-113`](../../../updater/Tests/OpenConnectionUpdaterTests/Support.swift#L92)), daemon seams ([`DaemonRuntime.swift:48-84`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L48)) | a new transport, source or file operation plugs in without editing the owner |
-| Strict versioned formats | [`GeoDatabase.swift:44-76`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L44), [`Snapshot.swift:59-66`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L59), [`EncryptedSettingsStore.swift:9-16`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L9) | the format has a version, and a place to grow |
+| Exhaustive lifetime switches | [`LifetimeOptions.swift:20-30`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L20), [`PolicyEngine.swift:549-559`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L549) | no `default:` in storage mapping, token requirement or live-ness |
+| `ContentFormat` switch without `default:` | [`Updater.swift:126-157`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L126) | a new case is a compile error at the dispatch |
+| Closed typed errors | [`Errors.swift:4-24`](../../../app-updater/Sources/OpenConnectionUpdater/Errors.swift#L4) (`UpdateError`), [`Model.swift:5`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L5) (`ResolverError`) | each refusal is a case, and the proxy switches on `ResolverError` exhaustively |
+| Ports owned by the consuming package | `GeoDownloading` ([`GeoUpdater.swift:5-7`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L5)), `DoHLink` ([`DoHConnectionPool.swift:21-28`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L21)), platform ports ([`DNSProxyFlows.swift:6-21`](../../../filter-platform/DNSProxyFlows.swift#L6)), `InstallFileOps` ([`Support.swift:92-113`](../../../app-updater/Tests/OpenConnectionUpdaterTests/Support.swift#L92)), daemon seams ([`DaemonRuntime.swift:48-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L48)) | a new transport, source or file operation plugs in without editing the owner |
+| Strict versioned formats | [`GeoDatabase.swift:44-76`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L44), [`Snapshot.swift:59-66`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L59), [`EncryptedSettingsStore.swift:9-16`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L9) | the format has a version, and a place to grow |
 | Closed wizard state | [`Backup.swift:101-102`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L101) (`BackupController.Page`) | changed through intents, not flags |
 | Deep links refuse the unknown | [`DeepLink.swift:40-84`](../../../app/Sources/OpenConnectionKit/Models/DeepLink.swift#L40) | an unknown command becomes `.unsupported` |
 | Old-settings decode tests | [`ThirdPassTests.swift:238`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L238), [`FourthPassTests.swift:48`](../../../app/Tests/OpenConnectionKitTests/FourthPassTests.swift#L48) | files from before a field existed still decode |
@@ -214,20 +214,20 @@ Counts come from reading the code at `1464e3b`. A place is an edit the change ne
 ### 3.1 A new destination kind
 
 A destination kind is the "remote" of a rule: `any`, `host`, `domain`, `ip`, `cidr`, `localNetwork`, `multicast`,
-`broadcast`, `bonjour`. This section counts a new case of `DestinationKind` ([`Model.swift:7`](../../../clone/Sources/PolicyCore/Model.swift#L7)). A new rule kind such as a
+`broadcast`, `bonjour`. This section counts a new case of `DestinationKind` ([`Model.swift:7`](../../../policy-core/Sources/PolicyCore/Model.swift#L7)). A new rule kind such as a
 new presentation role is not counted. The findings describe only the endpoint vocabulary.
 
 | Where | Place | Kind |
 |---|---|---|
-| `PolicyCore` | `DestinationKind` ([`Model.swift:7`](../../../clone/Sources/PolicyCore/Model.swift#L7)) | D |
-| `PolicyCore` | `PolicyEngine.projection` ([`PolicyEngine.swift:490`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L490)) | F |
-| `PolicyCore` | `PolicyEngine.destinationMatches` ([`PolicyEngine.swift:562`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L562)) | F |
-| `PolicyCore` | `LSRulesExporter.convert` ([`LSRulesExporter.swift:129`](../../../clone/Sources/PolicyCore/LSRulesExporter.swift#L129)) | F |
-| `PolicyCore` | `LSBackupExporter.convert` ([`LSBackupExporter.swift:171`](../../../clone/Sources/PolicyCore/LSBackupExporter.swift#L171)) | F |
-| `PolicyCore` | `PolicyEngine.init` validation switch, `default: break` at [`PolicyEngine.swift:85`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L85), and the kind list at [`PolicyEngine.swift:105`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L105) | S |
-| `PolicyCore` | `blocklistTag` ([`PolicyEngine.swift:459`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L459)) | S |
-| `PolicyCore` | the blocklist hit kind ([`PolicyEngine.swift:288`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L288)) and the ranking ([`PolicyEngine.swift:448`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L448)), both read the tag | S |
-| `PolicyCore` | `DNSBlockMatcher.init`, three `kind ==` comparisons ([`DNSBlockMatcher.swift:57`](../../../clone/Sources/PolicyCore/DNSBlockMatcher.swift#L57), [`DNSBlockMatcher.swift:66`](../../../clone/Sources/PolicyCore/DNSBlockMatcher.swift#L66), [`DNSBlockMatcher.swift:73`](../../../clone/Sources/PolicyCore/DNSBlockMatcher.swift#L73)) | S |
+| `PolicyCore` | `DestinationKind` ([`Model.swift:7`](../../../policy-core/Sources/PolicyCore/Model.swift#L7)) | D |
+| `PolicyCore` | `PolicyEngine.projection` ([`PolicyEngine.swift:490`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L490)) | F |
+| `PolicyCore` | `PolicyEngine.destinationMatches` ([`PolicyEngine.swift:562`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L562)) | F |
+| `PolicyCore` | `LSRulesExporter.convert` ([`LSRulesExporter.swift:129`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L129)) | F |
+| `PolicyCore` | `LSBackupExporter.convert` ([`LSBackupExporter.swift:171`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L171)) | F |
+| `PolicyCore` | `PolicyEngine.init` validation switch, `default: break` at [`PolicyEngine.swift:85`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L85), and the kind list at [`PolicyEngine.swift:105`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L105) | S |
+| `PolicyCore` | `blocklistTag` ([`PolicyEngine.swift:459`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L459)) | S |
+| `PolicyCore` | the blocklist hit kind ([`PolicyEngine.swift:288`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L288)) and the ranking ([`PolicyEngine.swift:448`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L448)), both read the tag | S |
+| `PolicyCore` | `DNSBlockMatcher.init`, three `kind ==` comparisons ([`DNSBlockMatcher.swift:57`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L57), [`DNSBlockMatcher.swift:66`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L66), [`DNSBlockMatcher.swift:73`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L73)) | S |
 | App | `DestinationKind.title` ([`Common.swift:22`](../../../app/Sources/OpenConnectionKit/Views/Common.swift#L22)) | F |
 | App | `RuleSummary.destinationText` ([`RuleSummary.swift:17`](../../../app/Sources/OpenConnectionKit/Models/RuleSummary.swift#L17)) | F |
 | App | `DestinationKind.editable`, the hand-written picker list ([`Common.swift:66`](../../../app/Sources/OpenConnectionKit/Views/Common.swift#L66)) | S |
@@ -237,10 +237,10 @@ new presentation role is not counted. The findings describe only the endpoint vo
 | CLI | none. The CLI only moves whole models and LS documents through `PolicyCore` | 0 |
 
 If the new kind also has an `.lsrules` and `.lsbackup` word, the two LS vocabularies grow. That adds the declarations
-`LSRulesRemote` ([`LSRulesDocument.swift:91`](../../../clone/Sources/PolicyCore/LSRulesDocument.swift#L91)) and `LSBackupRemote` ([`LSBackupDocument.swift:44`](../../../clone/Sources/PolicyCore/LSBackupDocument.swift#L44)) (D), four flagged switches
-(`LSRulesImporter.ordinaryRule` [`LSRulesImporter.swift:167`](../../../clone/Sources/PolicyCore/LSRulesImporter.swift#L167), `LSRulesRule.jsonValue` [`LSRulesDocument.swift:298`](../../../clone/Sources/PolicyCore/LSRulesDocument.swift#L298), `LSBackupRule.encode`
-[`LSBackupDocument.swift:276`](../../../clone/Sources/PolicyCore/LSBackupDocument.swift#L276), `LSBackupImporter.map` [`LSBackupImporter.swift:212`](../../../clone/Sources/PolicyCore/LSBackupImporter.swift#L212)) and two silent string switches that end in an issue instead of a
-compile error (`LSRulesParser.remote` [`LSRulesImporter.swift:359`](../../../clone/Sources/PolicyCore/LSRulesImporter.swift#L359), `LSBackupReader.remote` [`LSBackupReader.swift:370`](../../../clone/Sources/PolicyCore/LSBackupReader.swift#L370)). Of the 14 sites that
+`LSRulesRemote` ([`LSRulesDocument.swift:91`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L91)) and `LSBackupRemote` ([`LSBackupDocument.swift:44`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L44)) (D), four flagged switches
+(`LSRulesImporter.ordinaryRule` [`LSRulesImporter.swift:167`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L167), `LSRulesRule.jsonValue` [`LSRulesDocument.swift:298`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L298), `LSBackupRule.encode`
+[`LSBackupDocument.swift:276`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L276), `LSBackupImporter.map` [`LSBackupImporter.swift:212`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L212)) and two silent string switches that end in an issue instead of a
+compile error (`LSRulesParser.remote` [`LSRulesImporter.swift:359`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L359), `LSBackupReader.remote` [`LSBackupReader.swift:370`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L370)). Of the 14 sites that
 [OCP-CORE-02](../areas/policy-core.md#ocp-core-02-the-endpoint-vocabulary-is-declared-four-times-and-switched-at-14-sites-in-9-files) counts, 8 are flagged and 6 are silent. A new kind with no vendor word is flagged in the two exporters,
 which is the right place to decide that it is not representable.
 
@@ -252,23 +252,23 @@ presentation row. All three are flagged and none is silent.
 ### 3.2 A new blocklist source format
 
 A blocklist source format is a file shape the updater can read: domain or hosts list, `.lsrules`, Adblock, address
-list. The parsers live in two packages. `BlocklistParser` is in `PolicyCore` ([`Subscriptions.swift:9`](../../../clone/Sources/PolicyCore/Subscriptions.swift#L9)) and handles domain and
-hosts lists. `AdblockListParser` ([`Lists.swift:52`](../../../subscriptions/Sources/SubscriptionUpdater/Lists.swift#L52)) and `AddressListParser` ([`Lists.swift:199`](../../../subscriptions/Sources/SubscriptionUpdater/Lists.swift#L199)) are in the subscriptions
+list. The parsers live in two packages. `BlocklistParser` is in `PolicyCore` ([`Subscriptions.swift:9`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L9)) and handles domain and
+hosts lists. `AdblockListParser` ([`Lists.swift:52`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L52)) and `AddressListParser` ([`Lists.swift:199`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L199)) are in the subscriptions
 package. The new parser is new code and is not counted as an edit.
 
 | Where | Place | Kind |
 |---|---|---|
-| Subscriptions | `ContentFormat` case ([`Content.swift:4`](../../../subscriptions/Sources/SubscriptionUpdater/Content.swift#L4)) | D |
-| Subscriptions | the `parse` switch arm ([`Updater.swift:126`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L126)) | F |
-| Subscriptions | the sniff order and the `.domainList` fallback ([`Content.swift:28-30`](../../../subscriptions/Sources/SubscriptionUpdater/Content.swift#L28)) | S |
-| Subscriptions | the count keys ([`Updater.swift:141-150`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L141)) and the per-arm `config.kind == .blocklist` guard ([`Updater.swift:128`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L128), [`Updater.swift:135`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L135), [`Updater.swift:146`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L146)), which each new arm copies | S |
+| Subscriptions | `ContentFormat` case ([`Content.swift:4`](../../../subscription-updater/Sources/SubscriptionUpdater/Content.swift#L4)) | D |
+| Subscriptions | the `parse` switch arm ([`Updater.swift:126`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L126)) | F |
+| Subscriptions | the sniff order and the `.domainList` fallback ([`Content.swift:28-30`](../../../subscription-updater/Sources/SubscriptionUpdater/Content.swift#L28)) | S |
+| Subscriptions | the count keys ([`Updater.swift:141-150`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L141)) and the per-arm `config.kind == .blocklist` guard ([`Updater.swift:128`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L128), [`Updater.swift:135`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L135), [`Updater.swift:146`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L146)), which each new arm copies | S |
 | App | the label table, with the raw key as fallback ([`Subscriptions.swift:23-26`](../../../app/Sources/OpenConnectionKit/Models/Subscriptions.swift#L23)) | S |
 | App | `RuleStore.importBlocklist` ([`RuleStore.swift:331-333`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L331)), the one-off import, which calls `BlocklistParser.parse` and never sniffs | S |
 
 [OCP-SUB-01](../areas/subscriptions.md#ocp-sub-01-a-new-list-format-needs-edits-in-five-places) counts the first five places and leaves out the app's import. That import has four callers
 ([`RulesView.swift:251`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L251), [`GroupViews.swift:216`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L216), [`GroupViews.swift:380`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L380) and [`BuiltInBlocklists.swift:63`](../../../app/Sources/OpenConnectionKit/Models/BuiltInBlocklists.swift#L63)), and none of them reaches a
 parser other than `BlocklistParser`. No area document states this, so it is counted here from the code. The daemon
-forwards `parseCounts` unchanged ([`SubscriptionManager.swift:75`](../../../daemon/Sources/DaemonHost/SubscriptionManager.swift#L75)) and needs no edit.
+forwards `parseCounts` unchanged ([`SubscriptionManager.swift:75`](../../../daemon-host/Sources/DaemonHost/SubscriptionManager.swift#L75)) and needs no edit.
 
 Findings: [OCP-SUB-01](../areas/subscriptions.md#ocp-sub-01-a-new-list-format-needs-edits-in-five-places), [OCP-SUB-02](../areas/subscriptions.md#ocp-sub-02-parsecounts-is-an-unregistered-stringly-vocabulary). **Target:** one descriptor per format (`sniff(head:)`, `parse(data:groupID:)`)
 in one registered list that the sniffer and the updater iterate, with the kind guard in one place, and
@@ -322,11 +322,11 @@ service parses with its own key literals. This section follows a boolean such as
 
 | Where | Place | Kind |
 |---|---|---|
-| Service | stored field in `ServiceSettings` ([`ServiceSettings.swift:35-56`](../../../service/Sources/PolicyService/ServiceSettings.swift#L35)) | D |
-| Service | parse line with a nested and a flat key in `init(json:)` ([`ServiceSettings.swift:58-82`](../../../service/Sources/PolicyService/ServiceSettings.swift#L58)) | S |
-| Service | field and mapping in `TrafficControls` ([`TrafficControls.swift:14-17`](../../../service/Sources/PolicyService/TrafficControls.swift#L14)) | S |
-| Service | apply at load ([`ConfigurationService.swift:90`](../../../service/Sources/PolicyService/ConfigurationService.swift#L90)) | S |
-| Service | apply on change in `updateSettings` ([`ConfigurationService.swift:278-291`](../../../service/Sources/PolicyService/ConfigurationService.swift#L278)) | S |
+| Service | stored field in `ServiceSettings` ([`ServiceSettings.swift:35-56`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L35)) | D |
+| Service | parse line with a nested and a flat key in `init(json:)` ([`ServiceSettings.swift:58-82`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L58)) | S |
+| Service | field and mapping in `TrafficControls` ([`TrafficControls.swift:14-17`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L14)) | S |
+| Service | apply at load ([`ConfigurationService.swift:90`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L90)) | S |
+| Service | apply on change in `updateSettings` ([`ConfigurationService.swift:278-291`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L278)) | S |
 | App | stored property in the settings section ([`AppSettings.swift:87-90`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L87)) | D |
 | App | `decodeIfPresent` line ([`AppSettings.swift:95-96`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L95)) | S |
 | App | `Keys` case ([`AppSettings.swift:101`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L101)) | F, once the decode line is written |
@@ -350,10 +350,10 @@ A call the app or the CLI makes to the service over the `AgentRPC` interface.
 
 | Where | Place | Kind |
 |---|---|---|
-| Service | `AgentRPC` requirement ([`AgentIPC.swift:61-160`](../../../service/Sources/PolicyService/AgentIPC.swift#L61)) | D |
-| Service | request and reply types (for example `SettingsChange`, [`ConfigurationWire.swift:166`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L166)) | D |
-| Service | `AgentEndpoint` method ([`AgentIPC.swift:169-509`](../../../service/Sources/PolicyService/AgentIPC.swift#L169)) | F |
-| Service | the caller-authority check inside that method, for example [`AgentIPC.swift:402`](../../../service/Sources/PolicyService/AgentIPC.swift#L402) | S |
+| Service | `AgentRPC` requirement ([`AgentIPC.swift:61-160`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L61)) | D |
+| Service | request and reply types (for example `SettingsChange`, [`ConfigurationWire.swift:166`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L166)) | D |
+| Service | `AgentEndpoint` method ([`AgentIPC.swift:169-509`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L169)) | F |
+| Service | the caller-authority check inside that method, for example [`AgentIPC.swift:402`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L402) | S |
 | App | `AgentClient` method ([`AgentClient.swift:234-235`](../../../app/Sources/AgentClient/AgentClient.swift#L234) shows two) | S |
 | App | `ConfigurationBackend` (or `TrafficSource`) requirement and its `unsupported()` default body ([`Services.swift:307-345`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L307)) | S |
 | App tests | `HoldingEndpoint` in `AgentClientTests` ([`AgentClientTests.swift:14`](../../../app/Tests/AgentClientTests/AgentClientTests.swift#L14)) | F |
@@ -365,11 +365,11 @@ A call the app or the CLI makes to the service over the `AgentRPC` interface.
 [OCP-SVC-01](../areas/service.md#ocp-svc-01-a-new-rpc-edits-four-places-and-re-spells-the-same-shell) counts four places (requirement, endpoint, payload type and client method). The other layers are counted
 in [ISP-CLI-01](../areas/cli.md#isp-cli-01-serviceapi-has-20-requirements-and-every-command-gets-all-of-them) (`ServiceAPI`, `ClientService`, `FakeService` and `Minimal`). Together they are 11 places in 9 files.
 The authority check is the place that matters most and the compiler never lists it ([SRP-SVC-06](../areas/service.md#srp-svc-06-who-may-call-what-is-decided-in-four-places-and-the-origin-gate-skips-bare-prompt-answers)). If the new call
-reports data that changes, a `ChangeKind` ([`ChangeNotifications.swift:13`](../../../service/Sources/PolicyService/ChangeNotifications.swift#L13)) and an arm in the refresh ([`RuleStoreRemote.swift:220-225`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L220)) are two more
+reports data that changes, a `ChangeKind` ([`ChangeNotifications.swift:13`](../../../policy-service/Sources/PolicyService/ChangeNotifications.swift#L13)) and an arm in the refresh ([`RuleStoreRemote.swift:220-225`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L220)) are two more
 silent places.
 
 The repository already uses two tricks that move places from F to S. The DNS and geo requirements are `@objc optional`
-([`AgentIPC.swift:146-159`](../../../service/Sources/PolicyService/AgentIPC.swift#L146)), which makes the endpoint and the test endpoint silent. Three `ServiceAPI` requirements have default
+([`AgentIPC.swift:146-159`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L146)), which makes the endpoint and the test endpoint silent. Three `ServiceAPI` requirements have default
 bodies that throw ([`Environment.swift:34-38`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L34)), which makes `ClientService` and `Minimal` silent. Used together, none of the five
 flagged places is flagged. [BUG-CLI-01](../areas/cli.md#bug-cli-01-dns-log-and-the-geo-summary-always-fail-against-the-real-service) and [LSP-CLI-01](../areas/cli.md#lsp-cli-01-serviceapi-defaults-make-the-production-service-silently-not-supported) are the result: `dns-log` always exits 3.
 
@@ -385,18 +385,18 @@ discovery and geo updates.
 
 | Where | Place | Kind |
 |---|---|---|
-| `DaemonSettings` | the `xEnabled: Bool?` field, init parameter and assignment ([`DaemonSettings.swift:27-90`](../../../daemon/Sources/DaemonHost/DaemonSettings.swift#L27)) | D |
-| `DaemonRuntime.prepare` | the `if settings.xEnabled ?? true { ... }` block ([`DaemonRuntime.swift:183-216`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L183)) | D |
-| `DaemonRuntime` | stored property ([`DaemonRuntime.swift:96-106`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L96)), private init parameter and assignment ([`DaemonRuntime.swift:121-130`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L121)), and the `return` ([`DaemonRuntime.swift:219`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L219)) | F |
-| `HostEnvironment` | the timer, port or seam for tests ([`DaemonRuntime.swift:48-84`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L48)) | S |
-| `DaemonRuntime.start` | `if let x { await x.start() }` ([`DaemonRuntime.swift:271-273`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L271)) | S |
-| `DaemonRuntime.completeShutdown` | `await x?.stop()` ([`DaemonRuntime.swift:313-315`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L313)) | S |
+| `DaemonSettings` | the `xEnabled: Bool?` field, init parameter and assignment ([`DaemonSettings.swift:27-90`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L27)) | D |
+| `DaemonRuntime.prepare` | the `if settings.xEnabled ?? true { ... }` block ([`DaemonRuntime.swift:183-216`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L183)) | D |
+| `DaemonRuntime` | stored property ([`DaemonRuntime.swift:96-106`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L96)), private init parameter and assignment ([`DaemonRuntime.swift:121-130`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L121)), and the `return` ([`DaemonRuntime.swift:219`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L219)) | F |
+| `HostEnvironment` | the timer, port or seam for tests ([`DaemonRuntime.swift:48-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L48)) | S |
+| `DaemonRuntime.start` | `if let x { await x.start() }` ([`DaemonRuntime.swift:271-273`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L271)) | S |
+| `DaemonRuntime.completeShutdown` | `await x?.stop()` ([`DaemonRuntime.swift:313-315`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L313)) | S |
 
 If the service keeps files or shows in the status, four more places are silent: the distinct-locations list in
-`DaemonSettings.validate` ([`DaemonSettings.swift:105`](../../../daemon/Sources/DaemonHost/DaemonSettings.swift#L105)), the storage checks at the top of `prepare` ([`DaemonRuntime.swift:142-148`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L142)), the settings
-template written by the installer ([`generate.py:36-39`](../../../deployment/generate.py#L36)), and `HostStatus` with `status()` ([`DaemonRuntime.swift:21-31`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L21),
-[`DaemonRuntime.swift:228`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L228)). The stop order matters (schedulers before listeners, then the final checkpoint) and is only a comment
-at [`DaemonRuntime.swift:311`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L311).
+`DaemonSettings.validate` ([`DaemonSettings.swift:105`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L105)), the storage checks at the top of `prepare` ([`DaemonRuntime.swift:142-148`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L142)), the settings
+template written by the installer ([`generate.py:36-39`](../../../deployment/generate.py#L36)), and `HostStatus` with `status()` ([`DaemonRuntime.swift:21-31`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L21),
+[`DaemonRuntime.swift:228`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L228)). The stop order matters (schedulers before listeners, then the final checkpoint) and is only a comment
+at [`DaemonRuntime.swift:311`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L311).
 
 Findings: [OCP-DMN-01](../areas/daemon.md#ocp-dmn-01-every-optional-host-service-is-named-in-four-places-by-hand), whose own list names six places although its title says four. **Target:** a small `HostService`
 protocol (`start()`, `stop()`), an ordered list built in `prepare`, and `start` and `completeShutdown` that iterate it, so
@@ -564,7 +564,7 @@ section 2.
     dependencies, language mode, SDK links) and derives the four product lists and the copy specs by walking it. Extension
     sources are listed by directory and the generator fails on a file that is neither listed nor excluded.
     Serves FR-14, FR-40. Answers O2.
-    Enforced by: a planned `deployment/check.py` rule (every `platform/` and `platform-es/` file is compiled into a
+    Enforced by: a planned `deployment/check.py` rule (every `filter-platform/` and `endpoint-security/` file is compiled into a
     target or excluded by name) and `deployment/verify.py`, whose module regex is generated from the same declaration.
 
 16. Do not split a table by case. A table is a value in its type's own file. Splitting a registry into one file per

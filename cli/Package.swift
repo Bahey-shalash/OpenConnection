@@ -6,23 +6,25 @@ let package = Package(
     name: "OpenConnectionCLI", platforms: [.macOS(.v15)],
     products: [.executable(name: "openconnection", targets: ["openconnection"]), .library(name: "OpenConnectionCLI", targets: ["OpenConnectionCLI"])],
     dependencies: [
-        .package(path: "../wire"), .package(path: "../clone"), .package(path: "../service"), .package(path: "../monitor"), .package(path: "../identity"),
+        .package(path: "../policy-wire"), .package(path: "../policy-core"), .package(path: "../policy-service"), .package(path: "../traffic-stats"),
+        .package(path: "../process-identity"),
         .package(path: "../ports")
     ],
     targets: [
         .target(
             name: "OpenConnectionCLI",
             dependencies: [
-                .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
+                .product(name: "AgentClient", package: "policy-wire"), .product(name: "PolicyWire", package: "policy-wire"),
+                .product(name: "PolicyCore", package: "policy-core"),
                 .product(name: "Clocks", package: "ports")
             ]),
         .executableTarget(name: "openconnection", dependencies: ["OpenConnectionCLI", .product(name: "Clocks", package: "ports")]),
         .testTarget(
             name: "OpenConnectionCLITests",
             dependencies: [
-                "OpenConnectionCLI", .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"),
-                .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyService", package: "service"),
-                .product(name: "PolicyServiceTestSupport", package: "service"), .product(name: "ProcessIdentityBoundary", package: "identity"),
+                "OpenConnectionCLI", .product(name: "AgentClient", package: "policy-wire"), .product(name: "PolicyWire", package: "policy-wire"),
+                .product(name: "PolicyCore", package: "policy-core"), .product(name: "PolicyService", package: "policy-service"),
+                .product(name: "PolicyServiceTestSupport", package: "policy-service"), .product(name: "ProcessIdentityBoundary", package: "process-identity"),
                 .product(name: "Clocks", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
                 .product(name: "SharedTestSupport", package: "ports")
             ])

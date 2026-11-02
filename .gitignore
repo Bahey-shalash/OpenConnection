@@ -9,8 +9,8 @@ deployment/project.json
 # Build and verification logs.
 **/Verification/
 **/*.log
-# The monthly location database (51 MB, DB-IP Lite, CC BY 4.0). Build it with geo-build, see geo/README.md.
-geo/Data/geoip.ocgeo
+# The monthly location database (51 MB, DB-IP Lite, CC BY 4.0). Build it with geo-build, see geo-lookup/README.md.
+geo-lookup/Data/geoip.ocgeo
 # Written by deployment/generate.py on every run (build number, entitlements).
 deployment/Config/
 __pycache__/

@@ -2,7 +2,7 @@ import Foundation
 
 /// Original matcher using recovered comparator fields and the verified ordinary/blocklist gateway.
 /// Rule matching and lifecycle remain independently implemented; unresolved orderings stay explicit.
-/// Behaviour is labelled with the rows of `private research notes` in `clone/README.md`.
+/// Behaviour is labelled with the rows of `private research notes` in `policy-core/README.md`.
 ///
 /// The engine assembles the decision from parts that each own one question (SRP-CORE-01): `PolicyValidator` (is the policy valid,
 /// and its indexes), `RuleMatcher` (does a rule apply), `CandidateRanking` (which applicable rule is credited), `NameEvaluation`

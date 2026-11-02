@@ -3,7 +3,7 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
-**Scope:** `resolver/` (`Package.swift`, `Sources/DNSResolver`, `Tests/DNSResolverTests` with `Fixtures/`); 15 Swift files,
+**Scope:** `dns-resolver/` (`Package.swift`, `Sources/DNSResolver`, `Tests/DNSResolverTests` with `Fixtures/`); 15 Swift files,
 3,516 lines (1,801 source, 1,712 tests, 3 manifest). In code lines without comments and blanks: 1,561 source, 1,538 tests.
 Fixtures (PKI material, Node interop server), `Verification/*.log`, `checkpoint.json` and `WORKLOG.md` are not Swift and are
 not counted.
@@ -20,32 +20,32 @@ not counted.
 
 ## 1. Summary
 
-- **The DNS transports are one protocol in name only.** `DNSExchangeTransport` ([`Model.swift:59`](../../../resolver/Sources/DNSResolver/Model.swift#L59))
+- **The DNS transports are one protocol in name only.** `DNSExchangeTransport` ([`Model.swift:59`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L59))
   has two production conformers. `NetworkDNSTransport` serves UDP, TCP, DoT and DoQ and delegates DoH to
-  `HTTPSDNSTransport`, which rejects everything else ([`HTTPSTransport.swift:46`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L46)).
+  `HTTPSDNSTransport`, which rejects everything else ([`HTTPSTransport.swift:46`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L46)).
   No suite runs one set of behaviours (query-ID restoration, timeout, cancellation, invalid endpoint) against every
   transport (LSP-RES-01, TST-RES-02).
 - **`HTTPWire.swift` is not a pool and not one concept.** The connection pool is already its own file
-  ([`DoHConnectionPool.swift`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift)). `HTTPWire.swift` (451 code lines)
+  ([`DoHConnectionPool.swift`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift)). `HTTPWire.swift` (451 code lines)
   mixes the HTTP/2 frame codec, the HTTP/2 connection state machine, an unrelated HTTP/1.1 session and the shared request
   target and response policy. Split by protocol, not by size (SRP-RES-01).
 - **`HTTP2DoHConnection.handle` is 94 code lines of per-frame decoding in one switch** with six hand-written big-endian
-  reads ([`HTTPWire.swift:217-314`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L217)). `HTTP1DoHSession.step` (49
+  reads ([`HTTPWire.swift:217-314`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L217)). `HTTP1DoHSession.step` (49
   lines) is a plain state-machine switch and stays whole (SRP-RES-02).
 - **Authentication failures are never reported as authentication failures.** `ResolverError.trustFailure`, `.pinMismatch`
   and `.invalidCertificate` are never thrown. A wrong pin or a certificate for another name surfaces as
   `.transport(String)`, and the DNS proxy's "resolver authentication failed" mapping is unreachable for them
-  ([`DNSProxyTelemetry.swift:101`](../../../platform/DNSProxyTelemetry.swift#L101)). The tests pin the wrong
+  ([`DNSProxyTelemetry.swift:101`](../../../filter-platform/DNSProxyTelemetry.swift#L101)). The tests pin the wrong
   behaviour (BUG-RES-01).
 - **Hidden global state.** `HTTPSDNSTransport` builds one process-wide pool and one session cache as `private static let`
-  ([`HTTPSTransport.swift:15-16`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L15)) and every
+  ([`HTTPSTransport.swift:15-16`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L15)) and every
   `NetworkDNSTransport()` or `HTTPSDNSTransport()` shares them. There is no production shutdown path (DIP-RES-02).
 - **Test code is inside the production trust check.** `TLSVerificationContext.evaluate` swaps the trust anchors and the
-  verify date when `testAnchorsDER` is set ([`TLSAuthentication.swift:63-70`](../../../resolver/Sources/DNSResolver/TLSAuthentication.swift#L63)).
+  verify date when `testAnchorsDER` is set ([`TLSAuthentication.swift:63-70`](../../../dns-resolver/Sources/DNSResolver/TLSAuthentication.swift#L63)).
   Only internal initialisers reach it, but a branch that replaces anchors does not belong in the code that decides trust
   (DIP-RES-03).
 - **`@unchecked Sendable` appears 9 times in 4 files** (10 matches including one comment). All are confined to one serial
-  `DispatchQueue` and the reason is documented once ([`DoHConnectionPool.swift:11`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L11)).
+  `DispatchQueue` and the reason is documented once ([`DoHConnectionPool.swift:11`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L11)).
   The confinement is sound, but FR-24 wants the pattern in one primitives file (CC-RES-08).
 - **The "one query, one deadline, exactly one completion" machine exists three times:** `NetworkExchange`, `DoHURLExchange`
   and `DoHPooledRequest` each hold a continuation, an optional outcome, a timer and a `finish` that guards re-entry
@@ -53,7 +53,7 @@ not counted.
 - **Time is not injectable.** Four `DispatchTime.now()` reads, two `Task.sleep` timers and six `asyncAfter` timers use real
   time, so 13 test sites wait on real clocks and four assertions compare wall-clock elapsed time (DIP-RES-04, TST-RES-01).
 - **Size and width.** 52 production lines and 162 lines in all exceed 160 characters (worst: 318 characters at
-  [`Model.swift:26`](../../../resolver/Sources/DNSResolver/Model.swift#L26)). The package has no `[String: Any]`, no `Date()`,
+  [`Model.swift:26`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L26)). The package has no `[String: Any]`, no `Date()`,
   no `FileManager` and no force-unwrap outside six guarded sites (CC-RES-01, CC-RES-05).
 - **Strong points to keep:** sans-I/O wire sessions that tests drive without sockets, the `DoHLink` port with a scripted
   network, strict DNS validation, an always-on verify block with a constant-time pin compare, and structured-concurrency
@@ -80,56 +80,56 @@ not counted.
 
 ## 3. Responsibility maps of the major types
 
-### 3.1 `NetworkExchange` ([`NetworkTransport.swift:36-151`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L36), 9 stored properties)
+### 3.1 `NetworkExchange` ([`NetworkTransport.swift:36-151`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L36), 9 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Build `NWParameters` per protocol (UDP, TCP, DoT with SNI, TLS 1.2 floor and optional verify, DoQ with ALPN) | [`NetworkTransport.swift:46-72`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L46) | `connection`, `kind` | `NWProtocolTLS`, `NWProtocolQUIC`, `TLSVerificationContext` |
-| Install the trust verify block | [`NetworkTransport.swift:73-78`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L73) | none | `TLSVerificationContext.evaluate` |
-| Exactly-once completion, deadline timer, cancellation | [`NetworkTransport.swift:79-99`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L79), [`145-150`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L145) | `continuation`, `outcome`, `timer` | `DispatchQueue` |
-| Send with per-protocol framing | [`NetworkTransport.swift:100-110`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L100) | none | `DNSFrameDecoder.encode` |
-| UDP retransmit every second | [`NetworkTransport.swift:111-123`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L111) | none | `DispatchQueue.asyncAfter` |
-| Receive and decode (datagram or stream) | [`NetworkTransport.swift:124-144`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L124) | `decoder` | `DNSFrameDecoder` |
+| Build `NWParameters` per protocol (UDP, TCP, DoT with SNI, TLS 1.2 floor and optional verify, DoQ with ALPN) | [`NetworkTransport.swift:46-72`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L46) | `connection`, `kind` | `NWProtocolTLS`, `NWProtocolQUIC`, `TLSVerificationContext` |
+| Install the trust verify block | [`NetworkTransport.swift:73-78`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L73) | none | `TLSVerificationContext.evaluate` |
+| Exactly-once completion, deadline timer, cancellation | [`NetworkTransport.swift:79-99`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L79), [`145-150`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L145) | `continuation`, `outcome`, `timer` | `DispatchQueue` |
+| Send with per-protocol framing | [`NetworkTransport.swift:100-110`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L100) | none | `DNSFrameDecoder.encode` |
+| UDP retransmit every second | [`NetworkTransport.swift:111-123`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L111) | none | `DispatchQueue.asyncAfter` |
+| Receive and decode (datagram or stream) | [`NetworkTransport.swift:124-144`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L124) | `decoder` | `DNSFrameDecoder` |
 
 **Verdict.** One class does four protocols' set-up, framing and retransmit plus the lifecycle. The lifecycle belongs to the
 shared one-shot primitive (SRP-RES-03), the rest to one small strategy per protocol (OCP-RES-01).
 
-### 3.2 `HTTP2DoHConnection` ([`HTTPWire.swift:96-356`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L96), 12 stored properties, 261 lines)
+### 3.2 `HTTP2DoHConnection` ([`HTTPWire.swift:96-356`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L96), 12 stored properties, 261 lines)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Connection preface and SETTINGS | [`HTTPWire.swift:142-145`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L142) | none | `HTTP2Frame` |
-| Admit queries by server limit, send window and stream window, encode HEADERS and DATA | [`HTTPWire.swift:149-190`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L149) | `queued`, `streams`, `nextStream`, `sendWindow`, `peerStreamWindow`, `peerMaxConcurrent` | `HPACKEncoder` |
-| Cancel one stream with RST_STREAM | [`HTTPWire.swift:158-167`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L158) | `streams`, `queued` | none |
-| Frame dispatch and per-frame decoding (SETTINGS, PING, WINDOW_UPDATE, PRIORITY, GOAWAY, RST_STREAM, HEADERS, CONTINUATION, DATA) | [`HTTPWire.swift:217-314`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L217) | `sawServerSettings`, `openBlock`, `goneAway` | `HTTP2FrameBuffer` |
-| Header block decode and response head validation | [`HTTPWire.swift:316-349`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L316) | `decoder`, `streams` | `HPACKDecoder` |
-| Per-stream completion through the shared response policy | [`HTTPWire.swift:351-355`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L351) | `streams` | `DoHResponseValidation` |
+| Connection preface and SETTINGS | [`HTTPWire.swift:142-145`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L142) | none | `HTTP2Frame` |
+| Admit queries by server limit, send window and stream window, encode HEADERS and DATA | [`HTTPWire.swift:149-190`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L149) | `queued`, `streams`, `nextStream`, `sendWindow`, `peerStreamWindow`, `peerMaxConcurrent` | `HPACKEncoder` |
+| Cancel one stream with RST_STREAM | [`HTTPWire.swift:158-167`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L158) | `streams`, `queued` | none |
+| Frame dispatch and per-frame decoding (SETTINGS, PING, WINDOW_UPDATE, PRIORITY, GOAWAY, RST_STREAM, HEADERS, CONTINUATION, DATA) | [`HTTPWire.swift:217-314`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L217) | `sawServerSettings`, `openBlock`, `goneAway` | `HTTP2FrameBuffer` |
+| Header block decode and response head validation | [`HTTPWire.swift:316-349`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L316) | `decoder`, `streams` | `HPACKDecoder` |
+| Per-stream completion through the shared response policy | [`HTTPWire.swift:351-355`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L351) | `streams` | `DoHResponseValidation` |
 
 **Verdict.** One concept: the sans-I/O state of one HTTP/2 client connection. It stays one type. Only `handle` needs its
 per-frame work extracted (SRP-RES-02).
 
-### 3.3 `DoHPooledConnection` ([`DoHConnectionPool.swift:160-325`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L160), 7 stored properties)
+### 3.3 `DoHPooledConnection` ([`DoHConnectionPool.swift:160-325`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L160), 7 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Phase machine (connecting, http1, http2, closed) and ALPN choice | [`DoHConnectionPool.swift:161-210`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L161) | `phase` | `DoHLinkEvent` |
-| Hand a request to HTTP/2 streams or the single HTTP/1.1 slot | [`DoHConnectionPool.swift:222-235`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L222) | `h2`, `h2Requests`, `h1` | `HTTP2DoHConnection`, `HTTP1DoHSession` |
-| Release an aborted request | [`DoHConnectionPool.swift:238-249`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L238) | same | same |
-| Feed received bytes and apply progress | [`DoHConnectionPool.swift:251-276`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L251) | `served` | same |
-| Decide retry once on a stale connection, fail the connection | [`DoHConnectionPool.swift:281-304`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L281) | `served` | `DoHEndpointState` |
-| Idle timer | [`DoHConnectionPool.swift:316-324`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L316) | `idleTimer` | `DoHConnectionPool.scheduleIdle` |
+| Phase machine (connecting, http1, http2, closed) and ALPN choice | [`DoHConnectionPool.swift:161-210`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L161) | `phase` | `DoHLinkEvent` |
+| Hand a request to HTTP/2 streams or the single HTTP/1.1 slot | [`DoHConnectionPool.swift:222-235`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L222) | `h2`, `h2Requests`, `h1` | `HTTP2DoHConnection`, `HTTP1DoHSession` |
+| Release an aborted request | [`DoHConnectionPool.swift:238-249`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L238) | same | same |
+| Feed received bytes and apply progress | [`DoHConnectionPool.swift:251-276`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L251) | `served` | same |
+| Decide retry once on a stale connection, fail the connection | [`DoHConnectionPool.swift:281-304`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L281) | `served` | `DoHEndpointState` |
+| Idle timer | [`DoHConnectionPool.swift:316-324`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L316) | `idleTimer` | `DoHConnectionPool.scheduleIdle` |
 
 **Verdict.** One concept (one pooled connection). The retry rule (`failed`, lines 281-286) is a three-line decision kept
 beside the I/O. It is covered by pool tests, so it needs no extraction.
 
-### 3.4 `DoHConnectionPool` ([`DoHConnectionPool.swift:35-131`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L35), 4 stored properties)
+### 3.4 `DoHConnectionPool` ([`DoHConnectionPool.swift:35-131`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L35), 4 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Entry point, deadline and cancellation | [`DoHConnectionPool.swift:47-54`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L47), [`68-95`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L68) | `endpoints`, `nextTag` | `DoHPooledRequest` |
-| Match waiters to connections, grow HTTP/1.1 up to 4 | [`DoHConnectionPool.swift:98-113`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L98) | `endpoints` | `DoHEndpointState` |
-| Open a connection through the factory | [`DoHConnectionPool.swift:115-125`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L115) | none | `DoHLinkFactory` |
-| Shutdown | [`DoHConnectionPool.swift:57-66`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L57) | `endpoints` | none (never called in production) |
+| Entry point, deadline and cancellation | [`DoHConnectionPool.swift:47-54`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L47), [`68-95`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L68) | `endpoints`, `nextTag` | `DoHPooledRequest` |
+| Match waiters to connections, grow HTTP/1.1 up to 4 | [`DoHConnectionPool.swift:98-113`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L98) | `endpoints` | `DoHEndpointState` |
+| Open a connection through the factory | [`DoHConnectionPool.swift:115-125`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L115) | none | `DoHLinkFactory` |
+| Shutdown | [`DoHConnectionPool.swift:57-66`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L57) | `endpoints` | none (never called in production) |
 
 **Verdict.** One concept. Everything runs on one serial queue, which is why the classes are `@unchecked Sendable`.
 
@@ -140,13 +140,13 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### SRP-RES-01 `HTTPWire.swift` holds two protocols, a codec and shared policy
 - **Severity:** Medium
 - **Rules:** FR-11, FR-47
-- **Where:** [`HTTPWire.swift:8-524`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L8)
+- **Where:** [`HTTPWire.swift:8-524`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L8)
 - **Evidence:** 451 code lines in one file declare `DoHRequestTarget`, `DoHResponseValidation`, `DoHWireSession`, `HTTP2Frame`,
   `HTTP2FrameBuffer`, `HTTP2DoHConnection` (261 lines), `HTTP2DoHSession` and `HTTP1DoHSession` (142 lines). The HTTP/1.1 type
   shares only the request target and the response policy with the HTTP/2 types. The connection pool is not in this file, so
   the "pool mixed in" worry does not apply. `DoHWireSession` and `HTTP2DoHSession` are used only by tests
-  ([`HTTPWireTests.swift:122`](../../../resolver/Tests/DNSResolverTests/HTTPWireTests.swift#L122),
-  [`BootstrapDoHTests.swift:136`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L136)).
+  ([`HTTPWireTests.swift:122`](../../../dns-resolver/Tests/DNSResolverTests/HTTPWireTests.swift#L122),
+  [`BootstrapDoHTests.swift:136`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L136)).
 - **Why it matters:** HTTP/1.1 framing and HTTP/2 flow control change for different reasons, and a reader looking for the
   response policy has to cross 400 lines of frame code. The hardest security code in the package (frame and header
   validation) is in the largest file.
@@ -157,9 +157,9 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### SRP-RES-02 `HTTP2DoHConnection.handle` decodes nine frame types inline
 - **Severity:** Medium
 - **Rules:** FR-41
-- **Where:** [`HTTPWire.swift:217-314`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L217)
+- **Where:** [`HTTPWire.swift:217-314`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L217)
 - **Evidence:** 94 code lines with a switch whose cases each parse fields. Big-endian words are assembled by hand at
-  [`HTTPWire.swift:230-231`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L230), `245`, `255-256` and `268`, for
+  [`HTTPWire.swift:230-231`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L230), `245`, `255-256` and `268`, for
   example:
   ```swift
   let lastStream = UInt32(frame.payload[0] & 0x7f) << 24 | UInt32(frame.payload[1]) << 16 | UInt32(frame.payload[2]) << 8 | UInt32(frame.payload[3])
@@ -175,9 +175,9 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### SRP-RES-03 One "exactly-once exchange with a deadline" is written three times
 - **Severity:** Medium
 - **Rules:** FR-04, FR-39
-- **Where:** [`NetworkTransport.swift:36-151`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L36),
-  [`HTTPSTransport.swift:160-212`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L160),
-  [`DoHConnectionPool.swift:142-158`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L142)
+- **Where:** [`NetworkTransport.swift:36-151`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L36),
+  [`HTTPSTransport.swift:160-212`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L160),
+  [`DoHConnectionPool.swift:142-158`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L142)
 - **Evidence:** Each holds `continuation`, `outcome: Result<Data, Error>?`, a `DispatchWorkItem` timer and a `finish` that
   starts with `guard outcome == nil`. The entry point of each also checks for an outcome set before it starts
   (cancel-before-start).
@@ -194,7 +194,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### SRP-RES-04 `Model.swift` is a grab bag
 - **Severity:** Low
 - **Rules:** FR-11
-- **Where:** [`Model.swift:5-98`](../../../resolver/Sources/DNSResolver/Model.swift#L5)
+- **Where:** [`Model.swift:5-98`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L5)
 - **Evidence:** Eight declarations in one file named `Model`: the error taxonomy, the endpoint with its validation, the
   transport port, the evidence records, DNS message validation (`DNSValidation`) and the stream decoder (`DNSFrameDecoder`).
 - **Why it matters:** The name hides the port and the validation, which are the two most reused pieces.
@@ -204,8 +204,8 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### SRP-RES-05 `HTTPSTransport.swift` holds the whole URLSession path and `HTTPSBootstrap.swift` holds `NWDoHLink`
 - **Severity:** Low
 - **Rules:** FR-11
-- **Where:** [`HTTPSTransport.swift:64-212`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L64),
-  [`HTTPSBootstrap.swift:13-85`](../../../resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L13)
+- **Where:** [`HTTPSTransport.swift:64-212`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L64),
+  [`HTTPSBootstrap.swift:13-85`](../../../dns-resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L13)
 - **Evidence:** `HTTPSDNSTransport` (50 lines, the router) shares its file with three URLSession types
   (`DoHSessionCache`, `DoHCachedSession`, `DoHURLExchange`, 150 lines). `HTTPWire.swift:6` still names
   `HTTPSBootstrap.swift` as "the connection driver" that owns sockets, deadlines and trust, but that file now holds only the
@@ -218,14 +218,14 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### OCP-RES-01 A new transport protocol touches 20 protocol checks in 3 files
 - **Severity:** Medium
 - **Rules:** FR-13, FR-14
-- **Where:** [`Model.swift:20-33`](../../../resolver/Sources/DNSResolver/Model.swift#L20),
-  [`NetworkTransport.swift:18-32`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L18), `49-69`, `103-107`,
-  `126`, `138`, [`HTTPSTransport.swift:46`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L46)
+- **Where:** [`Model.swift:20-33`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L20),
+  [`NetworkTransport.swift:18-32`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L18), `49-69`, `103-107`,
+  `126`, `138`, [`HTTPSTransport.swift:46`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L46)
 - **Evidence:** `kind ==` or `case .udp/.tcp/.tls/.quic/.https` appear on 20 lines (one five-case switch and 15 comparisons). The default port, the pin rule, the
   parameters, the send framing, the receive path, the retransmit, the DoQ ID zeroing and the TCP fallback each decide on
   `kind`. Outside the package, `ResolverProtocol(rawValue:)` is also mapped in
-  [`DNSProxySettings.swift:221`](../../../platform/DNSProxySettings.swift#L221) and
-  [`DNSProxyTelemetry.swift:91`](../../../platform/DNSProxyTelemetry.swift#L91).
+  [`DNSProxySettings.swift:221`](../../../filter-platform/DNSProxySettings.swift#L221) and
+  [`DNSProxyTelemetry.swift:91`](../../../filter-platform/DNSProxyTelemetry.swift#L91).
 - **Why it matters:** Adding a protocol (for example DoH3) means finding every site by reading. A missed site compiles
   because most are `if` comparisons, not exhaustive switches.
 - **Fix direction:** One descriptor per protocol (default port, allowed fields, how to build the exchange) selected once from
@@ -234,7 +234,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### OCP-RES-02 `DoHPooledConnection.Phase` is switched with `default:` in four places
 - **Severity:** Low
 - **Rules:** FR-13
-- **Where:** [`DoHConnectionPool.swift:184`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L184), `204`, `230`, `246`
+- **Where:** [`DoHConnectionPool.swift:184`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L184), `204`, `230`, `246`
 - **Evidence:** `Phase` is a private four-case enum (`connecting, http1, http2, closed`). Line 230 sends everything that is
   not `.http2` down the HTTP/1.1 path, including `.connecting` and `.closed`.
 - **Why it matters:** A fifth phase (for example a draining HTTP/2 phase) would silently take the HTTP/1.1 branch in
@@ -244,7 +244,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### OCP-RES-03 `ResolverProtocol` and `ResolverEndpoint` are persisted-shaped values with no unknown case and a synthesized decoder
 - **Severity:** Low
 - **Rules:** FR-15, FR-23
-- **Where:** [`Model.swift:8-38`](../../../resolver/Sources/DNSResolver/Model.swift#L8)
+- **Where:** [`Model.swift:8-38`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L8)
 - **Evidence:** Both are `Codable`. The raw-value enum has no `unknown`. `ResolverEndpoint` has a validating `init` but the
   decoder is synthesized and skips it, so `validate()` (line 38) re-runs the initialiser and every transport must remember
   to call it (`NetworkTransport.swift:17`, `HTTPSTransport.swift:45`). No golden test pins the encoded shape.
@@ -257,12 +257,12 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### LSP-RES-01 `HTTPSDNSTransport` is a partial conformer and no contract suite runs across transports
 - **Severity:** Medium
 - **Rules:** FR-19
-- **Where:** [`Model.swift:59-61`](../../../resolver/Sources/DNSResolver/Model.swift#L59),
-  [`HTTPSTransport.swift:46`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L46),
-  [`NetworkTransport.swift:18`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L18)
+- **Where:** [`Model.swift:59-61`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L59),
+  [`HTTPSTransport.swift:46`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L46),
+  [`NetworkTransport.swift:18`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L18)
 - **Evidence:** `FailoverResolver(transport: HTTPSDNSTransport())` throws `invalidEndpoint` for any UDP endpoint, while
   `NetworkDNSTransport` accepts all kinds. The protocol says nothing about which endpoints a conformer must serve. The only
-  other conformer is `ScriptedTransport`, private in [`ResolverTests.swift:8`](../../../resolver/Tests/DNSResolverTests/ResolverTests.swift#L8).
+  other conformer is `ScriptedTransport`, private in [`ResolverTests.swift:8`](../../../dns-resolver/Tests/DNSResolverTests/ResolverTests.swift#L8).
   Behaviours that every transport should share are checked ad hoc per transport (timeout error, cancellation error, ID
   restoration, invalid endpoint).
 - **Why it matters:** A change that makes DoQ return a different error for timeouts is invisible to the failover code and to
@@ -274,8 +274,8 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### LSP-RES-02 Cancellation has two representations
 - **Severity:** Low
 - **Rules:** FR-37
-- **Where:** [`NetworkTransport.swift:91`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L91), `99`,
-  [`HTTPSBootstrap.swift:50`](../../../resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L50), [`DNSProxyCore.swift:226`](../../../platform/DNSProxyCore.swift#L226)
+- **Where:** [`NetworkTransport.swift:91`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L91), `99`,
+  [`HTTPSBootstrap.swift:50`](../../../dns-resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L50), [`DNSProxyCore.swift:226`](../../../filter-platform/DNSProxyCore.swift#L226)
 - **Evidence:** A cancelled task throws `CancellationError` (line 99) while a cancelled `NWConnection` state yields
   `ResolverError.cancelled` (line 91). The proxy tests for both.
 - **Why it matters:** Each caller must know both. A caller that handles only one logs a cancelled query as a failure.
@@ -286,7 +286,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### ISP-RES-01 `ResolverEndpoint` is one struct for five protocols
 - **Severity:** Medium
 - **Rules:** FR-05, FR-23
-- **Where:** [`Model.swift:9-47`](../../../resolver/Sources/DNSResolver/Model.swift#L9)
+- **Where:** [`Model.swift:9-47`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L9)
 - **Evidence:** Seven stored fields (`kind`, `host`, `port`, `serverName`, `url`, `spkiSHA256`, `bootstrapAddress`), of which
   `url` applies to DoH only, `bootstrapAddress` to DoH only, `serverName` to DoT and DoQ only and `spkiSHA256` to three
   kinds. Nine `guard` statements in the initialiser reject the invalid combinations at runtime.
@@ -300,11 +300,11 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### ISP-RES-02 Test-only and evidence members ship in production
 - **Severity:** Medium
 - **Rules:** FR-28, FR-36, FR-47
-- **Where:** [`Model.swift:48-58`](../../../resolver/Sources/DNSResolver/Model.swift#L48),
-  [`HTTPSTransport.swift:20-38`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L20),
-  [`NetworkTransport.swift:11`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L11),
-  [`HTTPWire.swift:79`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L79), `137`, `359-378`,
-  [`HPACK.swift:150-151`](../../../resolver/Sources/DNSResolver/HPACK.swift#L150)
+- **Where:** [`Model.swift:48-58`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L48),
+  [`HTTPSTransport.swift:20-38`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L20),
+  [`NetworkTransport.swift:11`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L11),
+  [`HTTPWire.swift:79`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L79), `137`, `359-378`,
+  [`HPACK.swift:150-151`](../../../dns-resolver/Sources/DNSResolver/HPACK.swift#L150)
 - **Evidence:** No production caller uses `exchangeWithEvidence`, `DNSExchangeEvidence` or `DNSWireExchange` (public, only
   tests read them). `closeConnections()` has 0 production uses and 30 test uses. Three internal initialisers on
   `HTTPSDNSTransport` and one on `NetworkDNSTransport` exist for tests. `HTTP2DoHSession`, `DoHWireSession`,
@@ -320,15 +320,15 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### DIP-RES-01 Default arguments build live transports
 - **Severity:** Medium
 - **Rules:** FR-30
-- **Where:** [`FailoverResolver.swift:13`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L13),
-  [`DNSProxyCore.swift:29`](../../../platform/DNSProxyCore.swift#L29), [`DNSProxyProvider.swift:201`](../../../platform/DNSProxyProvider.swift#L201)
+- **Where:** [`FailoverResolver.swift:13`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L13),
+  [`DNSProxyCore.swift:29`](../../../filter-platform/DNSProxyCore.swift#L29), [`DNSProxyProvider.swift:201`](../../../filter-platform/DNSProxyProvider.swift#L201)
 - **Evidence:**
   ```swift
   public init(transport: any DNSExchangeTransport = NetworkDNSTransport(), secondaryDelay: TimeInterval = 0.2) throws {
   ```
   The DNS proxy's `ResolverUpstream` repeats it (`transport: any DNSExchangeTransport = NetworkDNSTransport()`,
-  [`DNSProxyCore.swift:29`](../../../platform/DNSProxyCore.swift#L29)) and its only production caller passes no transport
-  ([`DNSProxyProvider.swift:201`](../../../platform/DNSProxyProvider.swift#L201)), so no composition root builds the
+  [`DNSProxyCore.swift:29`](../../../filter-platform/DNSProxyCore.swift#L29)) and its only production caller passes no transport
+  ([`DNSProxyProvider.swift:201`](../../../filter-platform/DNSProxyProvider.swift#L201)), so no composition root builds the
   production transport. The default is the production wiring.
 - **Why it matters:** The type that races the primary against the secondary (pure logic) quietly constructs sockets and
   the shared pools, and a caller that forgets to inject one gets live network access in a test.
@@ -338,7 +338,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### DIP-RES-02 Two process-wide static pools sit behind every default transport
 - **Severity:** Medium
 - **Rules:** FR-31, FR-30
-- **Where:** [`HTTPSTransport.swift:15-17`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L15)
+- **Where:** [`HTTPSTransport.swift:15-17`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L15)
 - **Evidence:**
   ```swift
   private static let sharedPool = DoHConnectionPool(factory: NWDoHLinkFactory(verification: TLSVerificationContext(), applicationProtocols: ["h2", "http/1.1"]))
@@ -348,7 +348,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
   The comment says callers that build a transport per query still reuse connections. `NetworkDNSTransport.init` builds an
   `HTTPSDNSTransport()` and so reaches the same statics. `closeConnections` and `DoHConnectionPool.closeAll` have no
   production caller, so connections are never closed on shutdown or on a profile change. Tests that call
-  `HTTPSDNSTransport()` ([`BootstrapDoHTests.swift:308`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L308))
+  `HTTPSDNSTransport()` ([`BootstrapDoHTests.swift:308`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L308))
   share state with every other test in the process.
 - **Why it matters:** Hidden state that outlives the object that "owns" it, with no way to reset it.
 - **Fix direction:** One `DoHConnections` value (pool and session cache) built by the composition root and passed to the
@@ -357,7 +357,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### DIP-RES-03 The production trust check contains a test-anchor branch
 - **Severity:** Medium
 - **Rules:** FR-32, FR-36
-- **Where:** [`TLSAuthentication.swift:54-80`](../../../resolver/Sources/DNSResolver/TLSAuthentication.swift#L54)
+- **Where:** [`TLSAuthentication.swift:54-80`](../../../dns-resolver/Sources/DNSResolver/TLSAuthentication.swift#L54)
 - **Evidence:**
   ```swift
   if let roots = testAnchorsDER {
@@ -377,10 +377,10 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### DIP-RES-04 No clock: deadlines and timers use real time
 - **Severity:** Medium
 - **Rules:** FR-33, FR-49
-- **Where:** [`FailoverResolver.swift:22`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L22), `35`, `38`, `40`,
-  [`NetworkTransport.swift:19`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L19), `27`, `85`, `116`,
-  [`HTTPSTransport.swift:127`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L127), `176`,
-  [`DoHConnectionPool.swift:77`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L77), `129`
+- **Where:** [`FailoverResolver.swift:22`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L22), `35`, `38`, `40`,
+  [`NetworkTransport.swift:19`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L19), `27`, `85`, `116`,
+  [`HTTPSTransport.swift:127`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L127), `176`,
+  [`DoHConnectionPool.swift:77`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L77), `129`
 - **Evidence:** `DispatchTime.now().uptimeNanoseconds` (4 reads), `Task.sleep` as a deadline and as the secondary delay, and
   `asyncAfter` for the request timeout, UDP retransmit and idle close. The failover tests wait 5 to 500 ms of real time
   (`ScriptedTransport.reply(milliseconds:)`).
@@ -394,13 +394,13 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-01 52 production lines exceed 160 characters
 - **Severity:** Medium
 - **Rules:** FR-41
-- **Where:** [`Model.swift:26`](../../../resolver/Sources/DNSResolver/Model.swift#L26) (318),
-  [`NetworkTransport.swift:11`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L11) (266),
-  [`Model.swift:6`](../../../resolver/Sources/DNSResolver/Model.swift#L6) (259),
-  [`HTTPSTransport.swift:144`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L144) (254),
-  [`HTTPWire.swift:401`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L401) (247),
-  [`HTTPWire.swift:454`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L454) (244),
-  [`HTTPWire.swift:330`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L330) (224)
+- **Where:** [`Model.swift:26`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L26) (318),
+  [`NetworkTransport.swift:11`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L11) (266),
+  [`Model.swift:6`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L6) (259),
+  [`HTTPSTransport.swift:144`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L144) (254),
+  [`HTTPWire.swift:401`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L401) (247),
+  [`HTTPWire.swift:454`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L454) (244),
+  [`HTTPWire.swift:330`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L330) (224)
 - **Evidence:** 52 of 1,801 production lines (`awk 'length>160'`: `HTTPWire.swift` 22, `HTTPSTransport.swift` 11,
   `DoHConnectionPool.swift` 6, `Model.swift` 6, `NetworkTransport.swift` 4, `FailoverResolver.swift` 2,
   `HTTPSBootstrap.swift` 1) and 162 across the package including tests. In all, 199 production lines pass 120 characters. The code is
@@ -411,10 +411,10 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-02 One stringly error case stands for dozens of failures, and causes are lost
 - **Severity:** Medium
 - **Rules:** FR-37
-- **Where:** [`Model.swift:6`](../../../resolver/Sources/DNSResolver/Model.swift#L6),
-  [`HTTPWire.swift:132`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L132),
-  [`FailoverResolver.swift:61-63`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L61),
-  [`DoHConnectionPool.swift:282`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L282)
+- **Where:** [`Model.swift:6`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L6),
+  [`HTTPWire.swift:132`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L132),
+  [`FailoverResolver.swift:61-63`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L61),
+  [`DoHConnectionPool.swift:282`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L282)
 - **Evidence:** `ResolverError.transport(String)` carries 47 different HTTP/2 and HTTP/1.1 protocol messages
   (`Self.failure("...")`), 8 `String(describing: error)` renderings of Network errors and URLSession domain and code text.
   The pool's retry decision matches on the case (`if case ResolverError.transport = error, ... served > 0 || unprocessed`),
@@ -428,10 +428,10 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-03 Literal durations and sizes in logic
 - **Severity:** Low
 - **Rules:** FR-43
-- **Where:** [`NetworkTransport.swift:12`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L12) `15`,
-  [`HTTPSTransport.swift:40`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L40) `43`,
-  [`FailoverResolver.swift:14`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L14) `18`,
-  [`Model.swift:76`](../../../resolver/Sources/DNSResolver/Model.swift#L76)
+- **Where:** [`NetworkTransport.swift:12`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L12) `15`,
+  [`HTTPSTransport.swift:40`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L40) `43`,
+  [`FailoverResolver.swift:14`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L14) `18`,
+  [`Model.swift:76`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L76)
 - **Evidence:** The default query timeout `5` is written in five places and the limit `60` in four (including
   `HTTPSTransport.swift:112`). `65_535` and `65_537` appear on 6 lines beside the named `DoHResponseValidation.maximumBody`.
   `16_384` appears on 7 lines under five meanings (frame size, header list, query, HTTP/1.1 head, receive buffer). Some values
@@ -444,10 +444,10 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-04 `try?` without a stated reason
 - **Severity:** Low
 - **Rules:** FR-38
-- **Where:** [`Model.swift:64`](../../../resolver/Sources/DNSResolver/Model.swift#L64), `71`,
-  [`FailoverResolver.swift:45`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L45), `50`,
-  [`TLSAuthentication.swift:75`](../../../resolver/Sources/DNSResolver/TLSAuthentication.swift#L75),
-  [`HTTPWire.swift:165`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L165)
+- **Where:** [`Model.swift:64`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L64), `71`,
+  [`FailoverResolver.swift:45`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L45), `50`,
+  [`TLSAuthentication.swift:75`](../../../dns-resolver/Sources/DNSResolver/TLSAuthentication.swift#L75),
+  [`HTTPWire.swift:165`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L165)
 - **Evidence:** Six `try?` sites (the brief's seventh match is `entry?.unregister` at `HTTPSTransport.swift:208`, not a
   `try?`). `Model.swift:64` and `71` map the failure to `invalidQuery` or `responseMismatch` on the next line, which is
   fine. The two in `FailoverResolver` fold an invalid response into "primary failed" and lose the reason. The one in
@@ -459,9 +459,9 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-05 Six force-unwraps that rest on a convention
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** [`DoHConnectionPool.swift:228`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L228), `242`, `252`, `254`,
-  [`NetworkTransport.swift:71`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L71),
-  [`HTTPWire.swift:261`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L261)
+- **Where:** [`DoHConnectionPool.swift:228`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L228), `242`, `252`, `254`,
+  [`NetworkTransport.swift:71`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L71),
+  [`HTTPWire.swift:261`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L261)
 - **Evidence:** `h2!` four times, each guarded by `phase == .http2` but not by the type. `NWEndpoint.Port(rawValue:)!`
   relies on `validate()` having run. `streams.removeValue(forKey: id)!` follows a key list read one line earlier.
 - **Why it matters:** The invariants hold, but they are enforced by convention.
@@ -470,14 +470,14 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-06 Comments and docs have drifted
 - **Severity:** Low
 - **Rules:** FR-45
-- **Where:** [`HTTPWire.swift:6`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L6),
-  [`NetworkTransport.swift:111-113`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L111),
-  [`FailoverResolver.swift:8`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L8), `README.md`
+- **Where:** [`HTTPWire.swift:6`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L6),
+  [`NetworkTransport.swift:111-113`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L111),
+  [`FailoverResolver.swift:8`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L8), `README.md`
 - **Evidence:** `HTTPWire.swift:6` names `HTTPSBootstrap.swift` as the connection driver. `NetworkTransport.swift:111-113`
   tells an incident ("frequent through a virtual machine's NAT resolver ... cost the whole query budget").
   `FailoverResolver.swift:8` has "configured200ms". The README says no `WINDOW_UPDATE` is sent and that the HTTP/2 client
   is `HTTP2DoHSession` of about 200 lines, but `HTTP2DoHConnection` credits received DATA
-  ([`HTTPWire.swift:299-304`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L299)). The package also tracks
+  ([`HTTPWire.swift:299-304`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L299)). The package also tracks
   `checkpoint.json` and `WORKLOG.md` (its `Verification/*.log` files are ignored by git).
 - **Why it matters:** The README's "deliberate limits" section now describes a limit that was removed.
 - **Fix direction:** Rewrite the comments in the present tense, move the incident to a test name
@@ -486,7 +486,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-07 `ResolverError` carries cases the code never throws
 - **Severity:** Low
 - **Rules:** FR-47
-- **Where:** [`Model.swift:6`](../../../resolver/Sources/DNSResolver/Model.swift#L6)
+- **Where:** [`Model.swift:6`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L6)
 - **Evidence:** `trustFailure`, `pinMismatch` and `invalidCertificate` (the last only from the DER parser, which the caller
   turns into `false`) are never thrown outside tests. See BUG-RES-01.
 - **Why it matters:** The platform layer maps them, so readers assume they happen.
@@ -495,10 +495,10 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### CC-RES-08 `@unchecked Sendable` appears in four production files
 - **Severity:** Low
 - **Rules:** FR-24
-- **Where:** [`DoHConnectionPool.swift:35`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L35), `133`, `142`, `160`,
-  [`NetworkTransport.swift:36`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L36),
-  [`HTTPSTransport.swift:64`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L64), `95`, `160`,
-  [`HTTPSBootstrap.swift:13`](../../../resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L13)
+- **Where:** [`DoHConnectionPool.swift:35`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L35), `133`, `142`, `160`,
+  [`NetworkTransport.swift:36`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L36),
+  [`HTTPSTransport.swift:64`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L64), `95`, `160`,
+  [`HTTPSBootstrap.swift:13`](../../../dns-resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L13)
 - **Evidence:** Nine declarations. Each is confined to one serial `DispatchQueue` (the pool queue, the exchange queue or the
   session queue), so none is a data race today. `HTTPSTransport.swift:95` subclasses `NSObject` as a delegate on the
   cache's queue.
@@ -511,14 +511,14 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### TST-RES-01 13 time-dependent sites and wall-clock assertions
 - **Severity:** Medium
 - **Rules:** FR-49
-- **Where:** [`ResolverTests.swift:20`](../../../resolver/Tests/DNSResolverTests/ResolverTests.swift#L20), `85`,
-  [`TransportTests.swift:77`](../../../resolver/Tests/DNSResolverTests/TransportTests.swift#L77),
-  [`BootstrapDoHTests.swift:331`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L331), `339`, `380`, `386`,
-  [`ConnectionReuseTests.swift:252`](../../../resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L252), `313`, `335`, `633`, `639`, `708`
+- **Where:** [`ResolverTests.swift:20`](../../../dns-resolver/Tests/DNSResolverTests/ResolverTests.swift#L20), `85`,
+  [`TransportTests.swift:77`](../../../dns-resolver/Tests/DNSResolverTests/TransportTests.swift#L77),
+  [`BootstrapDoHTests.swift:331`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L331), `339`, `380`, `386`,
+  [`ConnectionReuseTests.swift:252`](../../../dns-resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L252), `313`, `335`, `633`, `639`, `708`
 - **Evidence:** Seven `Task.sleep`, three `Thread.sleep` and three `asyncAfter` (13 in all). `settle(_:)` is called 8 times
   with 0.1 to 0.8 seconds. Assertions compare elapsed wall time: `< 2`
-  ([`BootstrapDoHTests.swift:334`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L334)), `< 5` (343),
-  `< 2.5` ([`TransportTests.swift:169`](../../../resolver/Tests/DNSResolverTests/TransportTests.swift#L169)) and `< 1` (188).
+  ([`BootstrapDoHTests.swift:334`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L334)), `< 5` (343),
+  `< 2.5` ([`TransportTests.swift:169`](../../../dns-resolver/Tests/DNSResolverTests/TransportTests.swift#L169)) and `< 1` (188).
 - **Why it matters:** These tests are slow and are the first to flake on a loaded machine. Several wait "long enough" for a
   background effect (idle close, server hang-up) instead of awaiting it.
 - **Fix direction:** Use the clock port of DIP-RES-04, and await the pool's own completion (a closed link callback) instead
@@ -527,8 +527,8 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### TST-RES-02 No contract suite across transports, and `catch {}` accepts any error
 - **Severity:** Medium
 - **Rules:** FR-19, FR-49
-- **Where:** [`TransportTests.swift:145`](../../../resolver/Tests/DNSResolverTests/TransportTests.swift#L145), `177`, `187`,
-  [`ResolverTests.swift:86`](../../../resolver/Tests/DNSResolverTests/ResolverTests.swift#L86)
+- **Where:** [`TransportTests.swift:145`](../../../dns-resolver/Tests/DNSResolverTests/TransportTests.swift#L145), `177`, `187`,
+  [`ResolverTests.swift:86`](../../../dns-resolver/Tests/DNSResolverTests/ResolverTests.swift#L86)
 - **Evidence:** There is one conformer of `DNSExchangeTransport` in tests (`ScriptedTransport`) and no suite that runs the
   same behaviours over it and over the real adapters. Four tests end in `catch {}`, so a DoT or DoQ failure of any kind
   passes (for example a pin mismatch, a bug in the verify block, or an unrelated crash-free error). One `DoHLink` fake
@@ -541,12 +541,12 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### TST-RES-03 Doubles are written several times and one agrees with the code by construction
 - **Severity:** Medium
 - **Rules:** FR-19, FR-04
-- **Where:** [`TransportTests.swift:5`](../../../resolver/Tests/DNSResolverTests/TransportTests.swift#L5) and
-  [`ConnectionReuseTests.swift:552`](../../../resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L552) (two private
+- **Where:** [`TransportTests.swift:5`](../../../dns-resolver/Tests/DNSResolverTests/TransportTests.swift#L5) and
+  [`ConnectionReuseTests.swift:552`](../../../dns-resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L552) (two private
   `URLProtocol` fakes),
-  [`TransportTests.swift:24`](../../../resolver/Tests/DNSResolverTests/TransportTests.swift#L24) and
-  [`BootstrapDoHTests.swift:42`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L42) (two loopback
-  servers), [`ConnectionReuseTests.swift:213`](../../../resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L213)
+  [`TransportTests.swift:24`](../../../dns-resolver/Tests/DNSResolverTests/TransportTests.swift#L24) and
+  [`BootstrapDoHTests.swift:42`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L42) (two loopback
+  servers), [`ConnectionReuseTests.swift:213`](../../../dns-resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L213)
   (`ScriptedLink`, a third server)
 - **Evidence:** `ScriptedLink` implements an HTTP/2 and HTTP/1.1 server with the production `HTTP2FrameBuffer`,
   `HPACKDecoder` and `HPACKEncoder`. `LocalDoHServer` also parses requests with production frame and HPACK code (its own
@@ -559,7 +559,7 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### TST-RES-04 `ConnectionReuseTests.swift` holds five subjects, and names follow rounds
 - **Severity:** Low
 - **Rules:** FR-11, FR-49
-- **Where:** [`ConnectionReuseTests.swift:17-731`](../../../resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L17)
+- **Where:** [`ConnectionReuseTests.swift:17-731`](../../../dns-resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L17)
 - **Evidence:** 642 code lines, five `XCTestCase` classes (`HTTP2ConnectionTests`, `HTTP1KeepAliveTests`,
   `ConnectionPoolTests`, `URLSessionReuseTests`, `LoopbackReuseTests`) and four doubles in one file named for a feature
   round. `HPACKTests` sits in `HTTPWireTests.swift`. All tests use XCTest, not Swift Testing. 41 of 86 tests are in this file.
@@ -570,9 +570,9 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### TST-RES-05 Security-relevant paths with no test
 - **Severity:** Medium
 - **Rules:** FR-49
-- **Where:** [`NetworkTransport.swift:73-78`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L73),
-  [`TLSAuthentication.swift:7-51`](../../../resolver/Sources/DNSResolver/TLSAuthentication.swift#L7),
-  [`NetworkTransport.swift:124-132`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L124)
+- **Where:** [`NetworkTransport.swift:73-78`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L73),
+  [`TLSAuthentication.swift:7-51`](../../../dns-resolver/Sources/DNSResolver/TLSAuthentication.swift#L7),
+  [`NetworkTransport.swift:124-132`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L124)
 - **Evidence:** The SPKI pin on DoT and DoQ (`configureVerification`) is never exercised, positively or negatively. The only
   DoT and DoQ tests connect to plaintext peers. The README says so ("Still not verified: a successful authenticated
   DoT/DoQ exchange"). `SPKIFingerprint` and its DER reader have no direct test and no malformed-input test (truncated
@@ -584,8 +584,8 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 #### TST-RES-06 Tests depend on the environment
 - **Severity:** Low
 - **Rules:** FR-49
-- **Where:** [`BootstrapDoHTests.swift:364-390`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L364),
-  [`BootstrapDoHTests.swift:8-23`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L8)
+- **Where:** [`BootstrapDoHTests.swift:364-390`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L364),
+  [`BootstrapDoHTests.swift:8-23`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L8)
 - **Evidence:** The interop test looks for Node at three fixed paths and skips when it is missing (`XCTSkip`), so a CI
   machine without Node reports success. Tests open real loopback listeners (the README says a restricted run fails with
   EPERM) and import a PKCS12 identity. The verification date is hard-coded inside the 397-day window of the fixture
@@ -600,11 +600,11 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 - **Verdict:** Confirmed
 - **Severity:** Medium
 - **Rules:** FR-37
-- **Where:** [`Model.swift:6`](../../../resolver/Sources/DNSResolver/Model.swift#L6),
-  [`TLSAuthentication.swift:61-79`](../../../resolver/Sources/DNSResolver/TLSAuthentication.swift#L61),
-  [`NetworkTransport.swift:73-78`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L73),
-  [`HTTPSBootstrap.swift:28-31`](../../../resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L28),
-  [`DNSProxyTelemetry.swift:101`](../../../platform/DNSProxyTelemetry.swift#L101)
+- **Where:** [`Model.swift:6`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L6),
+  [`TLSAuthentication.swift:61-79`](../../../dns-resolver/Sources/DNSResolver/TLSAuthentication.swift#L61),
+  [`NetworkTransport.swift:73-78`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L73),
+  [`HTTPSBootstrap.swift:28-31`](../../../dns-resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L28),
+  [`DNSProxyTelemetry.swift:101`](../../../filter-platform/DNSProxyTelemetry.swift#L101)
 - **Evidence:** The verify blocks call `complete(context.evaluate(...))`, which returns only `Bool`. A `false` ends the
   handshake and Network.framework reports a failed state, which `NetworkExchange` and `NWDoHLink` map to
   `ResolverError.transport(String(describing: error))`. Nothing in the package throws `.trustFailure`, `.pinMismatch` or
@@ -626,8 +626,8 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 - **Verdict:** Plausible
 - **Severity:** Low
 - **Rules:** FR-37
-- **Where:** [`NetworkTransport.swift:126-132`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L126),
-  [`NetworkTransport.swift:24`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L24)
+- **Where:** [`NetworkTransport.swift:126-132`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L126),
+  [`NetworkTransport.swift:24`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L24)
 - **Evidence:**
   ```swift
   guard let data, data.count <= 65_535 else { self.finish(.failure(ResolverError.oversizedMessage)); return }
@@ -648,17 +648,17 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 
 | Keep | Why | Evidence |
 |---|---|---|
-| Sans-I/O wire sessions | Bytes in, bytes out. Tests run frames one byte at a time and 16 protocol violations without a socket. | [`HTTPWire.swift:96`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L96), [`HTTPWireTests.swift:141`](../../../resolver/Tests/DNSResolverTests/HTTPWireTests.swift#L141) |
-| `DoHLink` and `DoHLinkFactory` ports with a scripted network | The pool is tested for retry, GOAWAY, idle and growth without a network. | [`DoHConnectionPool.swift:21-28`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L21), [`ConnectionReuseTests.swift:182`](../../../resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L182) |
-| One serial queue for the pool, with the reason stated | All pool state is confined without locks, and callbacks arrive on that queue by contract. | [`DoHConnectionPool.swift:11`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L11), [`20`](../../../resolver/Sources/DNSResolver/DoHConnectionPool.swift#L20) |
-| Always-on verify block, name check and pin on every new connection | A connection is authenticated before any DNS byte is sent, and the pin compare is constant time. | [`HTTPSBootstrap.swift:28-31`](../../../resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L28), [`TLSAuthentication.swift:76`](../../../resolver/Sources/DNSResolver/TLSAuthentication.swift#L76) |
-| Strict DNS validation at every boundary | One-question queries only, transaction and question binding, truncation only where allowed. | [`Model.swift:62-77`](../../../resolver/Sources/DNSResolver/Model.swift#L62) |
-| Structured-concurrency failover with an independent deadline | Child tasks live in a group, losers are cancelled, and the deadline is not delegated to the transport. | [`FailoverResolver.swift:20-25`](../../../resolver/Sources/DNSResolver/FailoverResolver.swift#L20), [`ResolverTests.swift:89`](../../../resolver/Tests/DNSResolverTests/ResolverTests.swift#L89) |
-| One shared response policy for both DoH paths and both HTTP versions | 2xx only, no redirects, exact media type, 65,535 byte cap. | [`HTTPWire.swift:39-52`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L39) |
-| HPACK decoder tested against the RFC vectors | The decoder is complete and bounded (list size, table size, Huffman padding). | [`HPACK.swift:113-237`](../../../resolver/Sources/DNSResolver/HPACK.swift#L113), [`HTTPWireTests.swift:17`](../../../resolver/Tests/DNSResolverTests/HTTPWireTests.swift#L17) |
-| Bounded inputs everywhere | Message, frame, header, body and hostname sizes are checked before use. | [`Model.swift:84`](../../../resolver/Sources/DNSResolver/Model.swift#L84), [`HTTPWire.swift:83`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L83) |
-| Typed `ResolverError` that is `Equatable` and `Sendable` | The shape is right and the proxy already switches on it exhaustively. | [`Model.swift:5`](../../../resolver/Sources/DNSResolver/Model.swift#L5), [`DNSProxyTelemetry.swift:97`](../../../platform/DNSProxyTelemetry.swift#L97) |
-| Test PKI with independent SPKI hash and a Node interop check | The only check that the h2 client agrees with a server written elsewhere. | [`Fixtures/README.md`](../../../resolver/Tests/DNSResolverTests/Fixtures/README.md), [`BootstrapDoHTests.swift:391`](../../../resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L391) |
+| Sans-I/O wire sessions | Bytes in, bytes out. Tests run frames one byte at a time and 16 protocol violations without a socket. | [`HTTPWire.swift:96`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L96), [`HTTPWireTests.swift:141`](../../../dns-resolver/Tests/DNSResolverTests/HTTPWireTests.swift#L141) |
+| `DoHLink` and `DoHLinkFactory` ports with a scripted network | The pool is tested for retry, GOAWAY, idle and growth without a network. | [`DoHConnectionPool.swift:21-28`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L21), [`ConnectionReuseTests.swift:182`](../../../dns-resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift#L182) |
+| One serial queue for the pool, with the reason stated | All pool state is confined without locks, and callbacks arrive on that queue by contract. | [`DoHConnectionPool.swift:11`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L11), [`20`](../../../dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift#L20) |
+| Always-on verify block, name check and pin on every new connection | A connection is authenticated before any DNS byte is sent, and the pin compare is constant time. | [`HTTPSBootstrap.swift:28-31`](../../../dns-resolver/Sources/DNSResolver/HTTPSBootstrap.swift#L28), [`TLSAuthentication.swift:76`](../../../dns-resolver/Sources/DNSResolver/TLSAuthentication.swift#L76) |
+| Strict DNS validation at every boundary | One-question queries only, transaction and question binding, truncation only where allowed. | [`Model.swift:62-77`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L62) |
+| Structured-concurrency failover with an independent deadline | Child tasks live in a group, losers are cancelled, and the deadline is not delegated to the transport. | [`FailoverResolver.swift:20-25`](../../../dns-resolver/Sources/DNSResolver/FailoverResolver.swift#L20), [`ResolverTests.swift:89`](../../../dns-resolver/Tests/DNSResolverTests/ResolverTests.swift#L89) |
+| One shared response policy for both DoH paths and both HTTP versions | 2xx only, no redirects, exact media type, 65,535 byte cap. | [`HTTPWire.swift:39-52`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L39) |
+| HPACK decoder tested against the RFC vectors | The decoder is complete and bounded (list size, table size, Huffman padding). | [`HPACK.swift:113-237`](../../../dns-resolver/Sources/DNSResolver/HPACK.swift#L113), [`HTTPWireTests.swift:17`](../../../dns-resolver/Tests/DNSResolverTests/HTTPWireTests.swift#L17) |
+| Bounded inputs everywhere | Message, frame, header, body and hostname sizes are checked before use. | [`Model.swift:84`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L84), [`HTTPWire.swift:83`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L83) |
+| Typed `ResolverError` that is `Equatable` and `Sendable` | The shape is right and the proxy already switches on it exhaustively. | [`Model.swift:5`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L5), [`DNSProxyTelemetry.swift:97`](../../../filter-platform/DNSProxyTelemetry.swift#L97) |
+| Test PKI with independent SPKI hash and a Node interop check | The only check that the h2 client agrees with a server written elsewhere. | [`Fixtures/README.md`](../../../dns-resolver/Tests/DNSResolverTests/Fixtures/README.md), [`BootstrapDoHTests.swift:391`](../../../dns-resolver/Tests/DNSResolverTests/BootstrapDoHTests.swift#L391) |
 
 ## 6. Rule verdicts for this area
 
@@ -743,9 +743,9 @@ beside the I/O. It is covered by pool tests, so it needs no extraction.
 
 | File | Declaration | Code lines | Verdict | Reason |
 |---|---|---|---|---|
-| `resolver/Sources/DNSResolver/HTTPWire.swift` | file | 451 | split planned | Two protocols and shared policy: `DoHWire.swift` (target, response policy), `HTTP2Wire.swift` (frame, buffer, connection) and `HTTP1Wire.swift` (session), split by protocol (SRP-RES-01). |
-| `resolver/Sources/DNSResolver/HTTPWire.swift` | `HTTP2DoHConnection.handle` (line 217) | 94 | split planned | A frame dispatcher that also decodes nine frame types: keep the dispatch and move each frame type to its own method with one big-endian reader (SRP-RES-02). |
-| `resolver/Sources/DNSResolver/HTTPWire.swift` | `HTTP1DoHSession.step` (line 432) | 49 | one concept | A state-machine switch with one case per framing phase (head, fixed, chunk size, chunk data, trailers, until close), 3 to 9 lines each, so it reads top to bottom as the HTTP/1.1 message grammar. |
-| `resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift` | file | 642 | split planned | Five test classes for five production types plus four doubles. Split by subject and move the doubles to test support (TST-RES-04, TST-RES-03). |
-| `resolver/Sources/DNSResolver/HTTPWire.swift` | `HTTP2DoHConnection` type | 261 | one concept | The sans-I/O state of one HTTP/2 client connection (streams, windows, GOAWAY, header blocks) is one type under 300 lines. Only `handle` changes. |
-| `resolver/Sources/DNSResolver/DoHConnectionPool.swift` | file | 262 | one concept | Below the threshold. Pool, state, request and pooled connection form one subsystem and change together. |
+| `dns-resolver/Sources/DNSResolver/HTTPWire.swift` | file | 451 | split planned | Two protocols and shared policy: `DoHWire.swift` (target, response policy), `HTTP2Wire.swift` (frame, buffer, connection) and `HTTP1Wire.swift` (session), split by protocol (SRP-RES-01). |
+| `dns-resolver/Sources/DNSResolver/HTTPWire.swift` | `HTTP2DoHConnection.handle` (line 217) | 94 | split planned | A frame dispatcher that also decodes nine frame types: keep the dispatch and move each frame type to its own method with one big-endian reader (SRP-RES-02). |
+| `dns-resolver/Sources/DNSResolver/HTTPWire.swift` | `HTTP1DoHSession.step` (line 432) | 49 | one concept | A state-machine switch with one case per framing phase (head, fixed, chunk size, chunk data, trailers, until close), 3 to 9 lines each, so it reads top to bottom as the HTTP/1.1 message grammar. |
+| `dns-resolver/Tests/DNSResolverTests/ConnectionReuseTests.swift` | file | 642 | split planned | Five test classes for five production types plus four doubles. Split by subject and move the doubles to test support (TST-RES-04, TST-RES-03). |
+| `dns-resolver/Sources/DNSResolver/HTTPWire.swift` | `HTTP2DoHConnection` type | 261 | one concept | The sans-I/O state of one HTTP/2 client connection (streams, windows, GOAWAY, header blocks) is one type under 300 lines. Only `handle` changes. |
+| `dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift` | file | 262 | one concept | Below the threshold. Pool, state, request and pooled connection form one subsystem and change together. |

@@ -175,7 +175,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 - **Rules:** FR-04
 - **Where:** [`SettingsCommands.swift:79-95`](../../../cli/Sources/OpenConnectionCLI/SettingsCommands.swift#L79)
 - **Evidence:** `let blocked = (origin == .terminal && !s.allowTerminalAccess) || (origin == .guiScripting && !s.allowGUIScripting)` repeats the check in
-  [`ConfigurationService.swift:158-159`](../../../service/Sources/PolicyService/ConfigurationService.swift#L158), and the notes hard-code which operations need an administrator.
+  [`ConfigurationService.swift:158-159`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L158), and the notes hard-code which operations need an administrator.
 - **Why it matters:** the command prints "refused by the service" or "allowed by settings" from a copy of the rule. If the service changes the rule, the CLI reports the old one.
 - **Fix direction:** a `ServiceSettings.authorizes(origin:)` (or an `authorizationReport` call) in PolicyService that both the service and the CLI call.
 
@@ -315,14 +315,14 @@ Today they can only be tested by running a whole command. **Split:** `Connection
     through `jsonData` and `parse` ([`ModelCommands.swift:206`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L206)).
   - Message text as logic: `result.report.findings.filter { $0.ruleSkipped && $0.message.contains("user mapping") }`
     ([`ModelCommands.swift:208`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L208)) matches the sentence "its owner (uid N) is not in the user mapping" built in
-    [`LSBackupImporter.swift:184`](../../../clone/Sources/PolicyCore/LSBackupImporter.swift#L184). Rewording the message silently reports 0 dropped rules.
+    [`LSBackupImporter.swift:184`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L184). Rewording the message silently reports 0 dropped rules.
   - The code-hash hex parse is in [`ClientService.swift:44-50`](../../../cli/Sources/OpenConnectionCLI/ClientService.swift#L44) and [`ServiceConnection.swift:55-61`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L55).
   - The per-profile group toggle is in `ruleGroup` and in `RuleStore.setGroup` (SRP-CLI-04). "Apple" subscriptions are detected by `hasPrefix("apple")` on the ID or the group ID in
     [`ManagementCommands.swift:126`](../../../cli/Sources/OpenConnectionCLI/ManagementCommands.swift#L126) only, a classification rule with no owner.
   - Client-side `LogCommands.matches` filters history by `localizedCaseInsensitiveContains`, while `log-traffic` sends the same filters to the service, which has its own matching
-    ([`LogCommands.swift:46-52`](../../../cli/Sources/OpenConnectionCLI/LogCommands.swift#L46), [`Queries.swift:18`](../../../monitor/Sources/TrafficStats/Queries.swift#L18)).
+    ([`LogCommands.swift:46-52`](../../../cli/Sources/OpenConnectionCLI/LogCommands.swift#L46), [`Queries.swift:18`](../../../traffic-stats/Sources/TrafficStats/Queries.swift#L18)).
   - Key-identifier validation: [`OtherCommands.swift:24`](../../../cli/Sources/OpenConnectionCLI/OtherCommands.swift#L24) accepts any 1 to 128 printable characters, while the daemon accepts only `[A-Za-z0-9._-]`
-    ([`KeychainKeyProvider.swift:35`](../../../daemon/Sources/DaemonHost/KeychainKeyProvider.swift#L35)).
+    ([`KeychainKeyProvider.swift:35`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L35)).
   - Repeated inside the CLI: `ModelFile` construction (twice), the `padding(toLength: 7...)` outcome column (twice), the apply tail of `ruleGroup` (twice), `number` and `count` called from `DNSCommands` through `LogCommands`.
 - **Why it matters:** each copy is a place where the CLI and the app or service disagree after the next change, and the message-text match fails silently.
 - **Fix direction:** one `JSONValue` (the PolicyCore one, extended with the dotted-path helpers), a `kind` or `key` on `LSBackupFinding` for "owner not mapped", `CodeHash.init(hex:)` in the shared client package,
@@ -402,7 +402,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 - **Severity:** Low
 - **Rules:** FR-19, FR-49
 - **Where:** [`TestDirectoryCleanup.swift`](../../../cli/Tests/OpenConnectionCLITests/TestDirectoryCleanup.swift), [`TestSupport.swift:56-192`](../../../cli/Tests/OpenConnectionCLITests/TestSupport.swift#L56)
-- **Evidence:** `TestDirectoryCleanup.swift` is byte-identical in `cli/Tests` and `daemon/Tests` (three copies in the repo). Assertions such as `XCTAssertTrue(unknown.err.contains("unknown command"))` match output text.
+- **Evidence:** `TestDirectoryCleanup.swift` is byte-identical in `cli/Tests` and `daemon-host/Tests` (three copies in the repo). Assertions such as `XCTAssertTrue(unknown.err.contains("unknown command"))` match output text.
   For a CLI the output is the contract, so most of this is fair, but `err.contains` on error sentences ties tests to wording.
 - **Why it matters:** low. Reword a message and eight tests fail for no behaviour change.
 - **Fix direction:** one shared test-support target, and assertions on `CLIError.Kind` and exit status where the wording is not the point.
@@ -461,7 +461,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 - **Verdict:** Confirmed
 - **Severity:** Low
 - **Where:** [`LogCommands.swift:87`](../../../cli/Sources/OpenConnectionCLI/LogCommands.swift#L87), [`LogCommands.swift:101`](../../../cli/Sources/OpenConnectionCLI/LogCommands.swift#L101),
-  [`Queries.swift:19`](../../../monitor/Sources/TrafficStats/Queries.swift#L19)
+  [`Queries.swift:19`](../../../traffic-stats/Sources/TrafficStats/Queries.swift#L19)
 - **Trace:** the option help says "Stop at connections last seen before this time". The CLI sends `seenUntil`, and the monitor keeps a connection unless `c.firstSeen > u`. A connection that started before the end date
   and is still active after it is printed.
 - **Outcome:** the output includes rows the help says it excludes.

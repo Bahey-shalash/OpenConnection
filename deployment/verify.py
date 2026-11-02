@@ -405,7 +405,7 @@ def check_endpoint_security(app, artifacts):
     require('EndpointSecurity' not in artifacts['filter']['libraries'] and 'EndpointSecurity' not in artifacts['app']['libraries'],
             'the filter or the host links EndpointSecurity')
     # ... and the extension subscribes to notify events only (checked in its source).
-    es_source = (REPOSITORY_DIRECTORY / 'platform-es' / 'EndpointSecurityClient.swift').read_text()
+    es_source = (REPOSITORY_DIRECTORY / 'endpoint-security' / 'EndpointSecurityClient.swift').read_text()
     require('ES_EVENT_TYPE_NOTIFY_EXEC' in es_source and 'ES_EVENT_TYPE_NOTIFY_EXIT' in es_source,
             'the Endpoint Security client does not subscribe to notify exec and exit')
     require('ES_EVENT_TYPE_AUTH_' not in es_source and 'es_respond' not in es_source, 'the extension must observe only')
@@ -459,7 +459,7 @@ def geo_seed_in_bundle(app):
 def check_geo_seed(app):
     """When the repository has a geolocation database, the bundle carries the same file next to the daemon."""
     seed = geo_seed_in_bundle(app)
-    geo_source = REPOSITORY_DIRECTORY / 'geo' / 'Data' / 'geoip.ocgeo'
+    geo_source = REPOSITORY_DIRECTORY / 'geo-lookup' / 'Data' / 'geoip.ocgeo'
     if geo_source.is_file():
         require(seed.is_file() and seed.stat().st_size == geo_source.stat().st_size, 'the geolocation seed is missing from the bundle')
         require(seed.read_bytes()[:8] == GEO_SEED_MAGIC, 'the geolocation seed does not start with ' + GEO_SEED_MAGIC.decode())

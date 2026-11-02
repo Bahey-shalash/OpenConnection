@@ -29,7 +29,7 @@ struct LaunchdJobTests {
     func appRegistersTheJobByItsFileNameAndTheVerifierAgrees() throws {
         let adapter = try DeploymentFiles.repository("deployment/Sources/DeploymentPlatform.swift")
         #expect(adapter.contains("SMAppService.daemon(plistName: ServiceNames.launchdPlistName)"))
-        let names = try DeploymentFiles.repository("wire/Sources/PolicyWire/ServiceNames.swift")
+        let names = try DeploymentFiles.repository("policy-wire/Sources/PolicyWire/ServiceNames.swift")
         #expect(names.contains(#"launchdPlistName = "local.openconnection.policy.plist""#))
         let verifier = try DeploymentFiles.repository("deployment/verify.py")
         let identities = try DeploymentFiles.json("identities.json")
@@ -51,7 +51,7 @@ struct LaunchdJobTests {
             try DeploymentFiles.plist("Config/EndpointSecurityInfo.plist")["OpenConnectionLifecycleServiceName"] as? String
                 == "local.openconnection.policy.lifecycle")
         // The app and the command line tool take the agent's name from the one Swift declaration (CC-ARCH-03).
-        let names = try DeploymentFiles.repository("wire/Sources/PolicyWire/ServiceNames.swift")
+        let names = try DeploymentFiles.repository("policy-wire/Sources/PolicyWire/ServiceNames.swift")
         #expect(names.contains(#"agentMachService = "local.openconnection.policy.agent""#))
         #expect(names.contains(#"providerMachService = "local.openconnection.policy.provider""#))
         #expect(names.contains(#"lifecycleMachService = "local.openconnection.policy.lifecycle""#))

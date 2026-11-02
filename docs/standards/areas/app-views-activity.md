@@ -312,7 +312,7 @@ coordinator's answers and send intents. The two places where it decides for itse
 - **Where:** [`DestinationsView.swift:29`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L29), [`Common.swift:65-67`](../../../app/Sources/OpenConnectionKit/Views/Common.swift#L65)
 - **Evidence:** `switch status?.kind { case .blocked?: 0; case .allowed?: 1; default: 2 }` and
   `static let editable: [DestinationKind] = [.any, .host, .domain, .ip, .cidr, .localNetwork, .multicast, .broadcast, .bonjour]`,
-  which lists every case of `DestinationKind` ([`Model.swift:7`](../../../clone/Sources/PolicyCore/Model.swift#L7)).
+  which lists every case of `DestinationKind` ([`Model.swift:7`](../../../policy-core/Sources/PolicyCore/Model.swift#L7)).
 - **Why it matters:** a new `DestinationStatus.Kind` sorts last without a compile error, and a new `DestinationKind` is
   missing from the rule editor's picker.
 - **Fix direction:** name each status case, and make `DestinationKind` `CaseIterable` (or keep one declared list).

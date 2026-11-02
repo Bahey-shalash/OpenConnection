@@ -4,9 +4,9 @@ import Testing
 
 @testable import GeoLookup
 
-/// Reads the downloaded database in `geo/Data`, found from this file. It is not part of source archives, so the suite runs only where
+/// Reads the downloaded database in `geo-lookup/Data`, found from this file. It is not part of source archives, so the suite runs only where
 /// the file is present.
-@Suite(.tags(.integration), .enabled(if: FileManager.default.fileExists(atPath: BundledDatabase.url.path), "geo/Data/geoip.ocgeo is not present"))
+@Suite(.tags(.integration), .enabled(if: FileManager.default.fileExists(atPath: BundledDatabase.url.path), "geo-lookup/Data/geoip.ocgeo is not present"))
 struct GeoBundledDatabaseIntegrationTests {
     @Test("the bundled database carries its licence, covers the world and answers known addresses")
     func bundledDatabaseSpotChecks() throws {

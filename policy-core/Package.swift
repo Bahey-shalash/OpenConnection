@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "OpenConnection",
+    name: "PolicyCore",
     platforms: [.macOS(.v15)],
     products: [.library(name: "PolicyCore", targets: ["PolicyCore"]), .executable(name: "connection-policy", targets: ["PolicyCLI"])],
     dependencies: [.package(path: "../ports")],

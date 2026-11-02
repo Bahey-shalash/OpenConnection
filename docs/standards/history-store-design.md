@@ -55,7 +55,7 @@ small additions to TS.
 **Retired:** `ConnectionHistoryStore`, `EncryptedHistory`, `HistoryCheckpointer`, and `CurrentRuleProjection` and
 `ComparedConnection`, which no production code uses. The wire value types (`ConnectionDescriptor`, `TrafficCounter`,
 `TrafficObservation`, `TimelineBucket`, `ConnectionRecord`, `UserHistorySnapshot`, `HistoricalVerdict`,
-`HistoryTransport`, `HistoryDirection`) move to `wire/Sources/PolicyWire/HistoryWire.swift` with identical stored
+`HistoryTransport`, `HistoryDirection`) move to `policy-wire/Sources/PolicyWire/HistoryWire.swift` with identical stored
 properties and coding keys. A small read-only decoder of the D41 archive remains for the import:
 `LegacyConnectionHistoryArchive` in TrafficStats. It is deleted one release after the import has shipped.
 
@@ -254,13 +254,13 @@ traffic store.
 
 | File | Change | Why |
 |---|---|---|
-| `monitor/Tests/Golden/TrafficStore/snapshot-payload.bin`, `traffic.snapshot`, `traffic.log` | **Bytes unchanged**, now used as *read* fixtures for the upgrade. `testEncodingMatchesTheCommittedPayload` and "decode then encode is identity" move to new files. | Pins that old stores still open. |
+| `traffic-stats/Tests/Golden/TrafficStore/snapshot-payload.bin`, `traffic.snapshot`, `traffic.log` | **Bytes unchanged**, now used as *read* fixtures for the upgrade. `testEncodingMatchesTheCommittedPayload` and "decode then encode is identity" move to new files. | Pins that old stores still open. |
 | New `TrafficStore/v4/snapshot-payload.bin`, `traffic.snapshot`, `traffic.log` | Added | The deliberate version 4 format and the new tags (tiers, detail, overflow, destinations) |
 | `TrafficStore/traffic.generation` | Unchanged | |
-| `monitor/Tests/Golden/ConnectionHistory/history.enc` | Unchanged, moves to the import tests. A richer fixture recorded before CHS is deleted (hidden baselines, idle open flow, two users) is added. | Pins the import. |
+| `traffic-stats/Tests/Golden/ConnectionHistory/history.enc` | Unchanged, moves to the import tests. A richer fixture recorded before CHS is deleted (hidden baselines, idle open flow, two users) is added. | Pins the import. |
 | `app/Tests/Golden/SettingsEnvelope/envelope.json`, `app/Tests/Golden/PersistedState/configuration.json` | Gain `"recordHistory": true` under `monitor` | A new setting. Same precedent as `filterFailMode` in wave 4. |
-| `wire/Tests/Golden/**` | **None changed.** New files only if `trafficDestinations` is added. | Section 5 |
-| `daemon/Tests/Golden/Settings/*` | None. `historyPath` and `historySaveIntervalSeconds` stay required keys. The interval is validated and has no effect from now on. | |
+| `policy-wire/Tests/Golden/**` | **None changed.** New files only if `trafficDestinations` is added. | Section 5 |
+| `daemon-host/Tests/Golden/Settings/*` | None. `historyPath` and `historySaveIntervalSeconds` stay required keys. The interval is validated and has no effect from now on. | |
 | `DerivedKeyConstantsTests` | None. Both derivations stay; the history key is needed for the import. | |
 
 ## 5. Wire and callers
@@ -292,7 +292,7 @@ with `TrafficDestinationsQuery` (window, process, host contains, outcome, sort, 
 | CLI `log` | `service.history()` | Unchanged code (it imports `PolicyWire` instead of `ConnectionHistory`). `--last` can now reach 3 days. |
 | CLI `log-traffic` | `--top` and `--geo` windows up to 30 days, data up to 3 days | Unchanged code. Longer windows return data. A later `log-traffic --destinations` follows question 4. |
 | App `MonitorModel` | Live path through `TrafficSource`. The demo uses `StoreHistorySource(ConnectionHistoryStore)`. | Live path unchanged. The demo builds `UserHistorySnapshot` values directly, and `StoreHistorySource` goes. `MonitorRange` gains `week`, `month`, `year`; `all` keeps its raw value and becomes "All time". The decode is tolerant (an unknown value means `.hour`), so an older build is not broken by a newer value. `seriesQuery` and `Geo.windowSeconds` get steps for the new ranges. The views belong to wave 6. |
-| `platform/XPCDecisionBridge` | `import ConnectionHistory` for `TrafficObservation` | `import PolicyWire` |
+| `filter-platform/XPCDecisionBridge` | `import ConnectionHistory` for `TrafficObservation` | `import PolicyWire` |
 | `deployment/generate.py`, `Package.swift` of app, cli, wire, platform, deployment | List `ConnectionHistory` | It is removed. `PolicyWire` no longer depends on a store module. |
 
 ## 6. Behaviour changes, each named
@@ -344,10 +344,10 @@ Each step lands as its own commit with `check.py` green. Tests are written first
 production change. The VM check is at the end.
 
 1. **Pin today's answers (no production change).**
-   - `service/Tests/.../HistoryParityTests`: one scripted two-day scenario with `ManualClock` drives today's
+   - `policy-service/Tests/.../HistoryParityTests`: one scripted two-day scenario with `ManualClock` drives today's
      `ProviderFlowSession`, coordinator and both stores. It covers two users, a prompt, a deny, hideFromMonitor, a hide
      RPC, a CHS capacity edge, an idle open flow and a clock stepped back.
-   - It records the `history` reply and every traffic reply as new goldens in `service/Tests/Golden/HistoryParity/`.
+   - It records the `history` reply and every traffic reply as new goldens in `policy-service/Tests/Golden/HistoryParity/`.
      Later steps assert equality, except for the deltas of section 6, which each get a named assertion.
    - Monitor: `TrafficQueryRangeTests` pins top, series and row answers for windows up to 3 days over a 4-day
      synthetic stream.
@@ -357,8 +357,8 @@ production change. The VM check is at the end.
      - `InMemoryGenerationCounter` moves onto `Mutex` and becomes checked.
      - `FileGenerationCounter` drops the annotation: `URL`, `SymmetricKey`, `Bool` and `any FileSystem` are all
        Sendable.
-     - `LiveJournalHandle` moves to `monitor/Sources/TrafficStats/ReviewedSendables.swift` with its reason, modelled on
-       `service/Sources/PolicyService/ReviewedSendables.swift`: one actor owns the handle, and the class is private and
+     - `LiveJournalHandle` moves to `traffic-stats/Sources/TrafficStats/ReviewedSendables.swift` with its reason, modelled on
+       `policy-service/Sources/PolicyService/ReviewedSendables.swift`: one actor owns the handle, and the class is private and
        never escapes `LiveJournalFiles`.
    - Pinning: the existing rollback and fault tests, and `check.py`'s build.
 3. **Move the wire value types to `PolicyWire/HistoryWire.swift`.**
@@ -428,14 +428,14 @@ production change. The VM check is at the end.
       windows, and the app's `MonitorRange` cases with a tolerant decode.
     - Tests first: query validation tables, goldens for the new types, `AppSettingsDecodingTests` for an unknown range.
 11. **Docs and the VM.**
-    - Update invariants D36 to D42, K31 and X27, `monitor/README.md`, `areas/monitor.md`, the size-review rows and the
+    - Update invariants D36 to D42, K31 and X27, `traffic-stats/README.md`, `areas/monitor.md`, the size-review rows and the
       fix-waves progress. Delete the stale `WORKLOG.md`, `checkpoint.json` and `Verification/` (CC-MON-06).
     - VM check: upgrade a daemon that has a day of `history.enc`, and check that `openconnection log --last 1d` shows it
       afterwards and `history.enc` is gone. Toggle the switch and see that no rows are recorded but rule usage and the
       verifier work. Kill the filter extension and see its flows close. Downgrade to the previous build and see
       statistics "unavailable" with the firewall running, then upgrade back with no data lost.
 
-The geo half of item 5 (shared `GeoHeader`) is separate and is not touched here. The `geo/` package is being edited in
+The geo half of item 5 (shared `GeoHeader`) is separate and is not touched here. The `geo-lookup/` package is being edited in
 parallel.
 
 ## 8. Owner questions (not settled by decision 3)

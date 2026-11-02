@@ -42,7 +42,7 @@ struct DeploymentControllerGoldenTests {
     /// Pins invariants.md D63: the settings key the proxy's configuration is stored under.
     @Test("the DNS proxy settings are stored under the key the controller writes")
     func dnsProxyConfigurationKey() throws {
-        let settings = try DeploymentFiles.repository("platform/DNSProxyCore/DNSProxySettings.swift")
+        let settings = try DeploymentFiles.repository("filter-platform/DNSProxyCore/DNSProxySettings.swift")
         #expect(settings.contains(#"static let optionsKey = "OpenConnectionDNSProxySettings""#))
         #expect(settings.contains("func providerConfiguration() -> [String: Any] { [Self.optionsKey: dictionary()] }"))
     }

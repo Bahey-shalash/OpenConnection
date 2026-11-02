@@ -135,7 +135,7 @@ The cross-cutting findings are in [cross-cutting.md](areas/cross-cutting.md).
 | FR-44 | Open | `Theme.swift` has a palette but 199 padding, 64 radius and 16 font-size literals sit in views, and no contrast test exists (CC-ACT-02, CC-CFG-03). |
 | FR-45 | Partial | Per-module `WORKLOG.md` files hold history, but comments still carry dates, vendor references and spec row numbers (CC-CORE-10, CC-SVC-11). READMEs contradict the code (the filter's README says it denies on failure, CC-PLAT-10). |
 | FR-46 | Partial | `Localizable.xcstrings` has 1,088 keys and a `tr` helper, but most dynamic strings are missing from it (37 of 38 sampled), plurals are concatenated, and user text is built in PolicyCore, the filter and the service (CC-CFG-04, CC-MDL-07). |
-| FR-47 | Open | No dead-code scan. Unused members in every package, test doubles and evidence helpers in production (CC-CORE-09, ISP-RES-02, CC-MDL-10), 9 captured test outputs tracked in `service/` (CC-SVC-13). |
+| FR-47 | Open | No dead-code scan. Unused members in every package, test doubles and evidence helpers in production (CC-CORE-09, ISP-RES-02, CC-MDL-10), 9 captured test outputs tracked in `policy-service/` (CC-SVC-13). |
 | FR-48 | N/A | OpenConnection runs no page scripts. |
 | FR-49 | Open | 1,148 test functions in every package, including real-XPC tests, but all XCTest, 51 sleeping sites, real Security and kernel calls in unit suites, no CI, and the filter and DNS providers untested (TST-ARCH-01 to 03, TST-PLAT-01, TST-SVC-02). |
 
@@ -145,7 +145,7 @@ The cross-cutting findings are in [cross-cutting.md](areas/cross-cutting.md).
   [size-review](size-review.md) register (19 files, 18 types and 75 functions over the thresholds, 0 without a
   review).
 - The test suites were not run for this audit. The figures from the session that commissioned it are 250 + 14 tests
-  passing in `app/` and 143 in `service/`.
+  passing in `app/` and 143 in `policy-service/`.
 - No build, install or live run formed part of this audit. Plausible defects need the Parallels VM.
 
 ## Priority of the standard work

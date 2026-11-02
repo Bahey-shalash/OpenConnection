@@ -34,7 +34,7 @@ conversion (docs/standards/test-census-before-wave-7.txt). The census exits 1 wh
 
 Usage:
     python3 deployment/test-census.py                         the table for every package
-    python3 deployment/test-census.py --only ports,geo        some packages
+    python3 deployment/test-census.py --only ports,geo-lookup     some packages
     python3 deployment/test-census.py --by-file               also one line per file
     python3 deployment/test-census.py --by-test               also one line per test function (cases and assertion calls)
     python3 deployment/test-census.py --compare FILE          compare with a saved table; exit 1 when a package has fewer
@@ -363,13 +363,21 @@ def table(rows):
     return lines
 
 
+# Saved tables from before the folder renames (docs/standards/glossary.md) name packages by their old folder.
+RENAMED_PACKAGES = {
+    "clone": "policy-core", "wire": "policy-wire", "service": "policy-service", "daemon": "daemon-host",
+    "platform": "filter-platform", "platform-es": "endpoint-security", "resolver": "dns-resolver", "identity": "process-identity",
+    "monitor": "traffic-stats", "geo": "geo-lookup", "subscriptions": "subscription-updater", "updater": "app-updater",
+}
+
+
 def parse_table(path):
     rows = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             parts = line.split()
             if len(parts) == len(HEADER) and all(part.isdigit() for part in parts[1:]):
-                rows[parts[0]] = dict(zip(HEADER[1:], map(int, parts[1:])))
+                rows[RENAMED_PACKAGES.get(parts[0], parts[0])] = dict(zip(HEADER[1:], map(int, parts[1:])))
     return rows
 
 

@@ -12,7 +12,7 @@ import TrafficStats
 @testable import DaemonHost
 
 /// The one-time import of the retired history archive (history-store-design.md, section 4, plan step 8), with the archive the retired
-/// store wrote (`monitor/Tests/Golden/ConnectionHistory/history-rich.enc`, key 32 bytes of 0x01) in a fault-injecting file system and
+/// store wrote (`traffic-stats/Tests/Golden/ConnectionHistory/history-rich.enc`, key 32 bytes of 0x01) in a fault-injecting file system and
 /// the statistics store in a real folder.
 struct LegacyHistoryImportTests {
     private let scratch = ScratchFolder("oc-legacy-import")
@@ -25,7 +25,7 @@ struct LegacyHistoryImportTests {
     private var rich: Data {
         get throws {
             let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .deletingLastPathComponent().appendingPathComponent("monitor/Tests/Golden/ConnectionHistory/history-rich.enc")
+                .deletingLastPathComponent().appendingPathComponent("traffic-stats/Tests/Golden/ConnectionHistory/history-rich.enc")
             return try Data(contentsOf: url)
         }
     }

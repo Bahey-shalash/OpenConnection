@@ -1,6 +1,6 @@
 import Foundation
 
-// SwiftPM synthesises `Bundle.module` for a target that declares resources (monitor/Package.swift gives TrafficStats the
+// SwiftPM synthesises `Bundle.module` for a target that declares resources (traffic-stats/Package.swift gives TrafficStats the
 // bundled public suffix list). The generated Xcode build compiles TrafficStats as a static framework with no such
 // accessor, so this file supplies it. It resolves to the process's main bundle; generate.py copies the same resource
 // files into the app's Contents/Resources and next to the daemon executable (the main bundle of a command-line tool is

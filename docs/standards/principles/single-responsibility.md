@@ -62,11 +62,11 @@ rule store, DNS and service models to each other in a 56-line `wire()`
 with 41 stored properties
 ([`RuleStore.swift:89-162`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L89)). The same shape recurs in
 every process. `ConfigurationService` holds ten jobs behind one lock
-([`ConfigurationService.swift:49-583`](../../../service/Sources/PolicyService/ConfigurationService.swift#L49)),
+([`ConfigurationService.swift:49-583`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L49)),
 `PolicyCoordinator` holds admission, prompts, overlays, leases, liveness and policy swap
-([`PolicyCoordinator.swift:87-114`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L87)), `DaemonRuntime`
+([`PolicyCoordinator.swift:87-114`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87)), `DaemonRuntime`
 holds the listeners, the history checkpointer and the shutdown sequence
-([`DaemonRuntime.swift:87-120`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L87)) and `DeploymentController`
+([`DaemonRuntime.swift:87-120`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L87)) and `DeploymentController`
 manages four components
 ([`DeploymentController.swift:18-41`](../../../deployment/Sources/DeploymentController.swift#L18)). FR-01 names five of
 these types as the application-wide aggregates it forbids.
@@ -77,10 +77,10 @@ these types as the application-wide aggregates it forbids.
 | [SRP-MDL-02](../areas/app-models.md#srp-mdl-02-monitormodel-carries-seven-jobs-and-two-data-sources) | [`MonitorModel.swift:244-430`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L244) | 28 stored properties, 7 jobs and two data sources | High |
 | [SRP-MDL-03](../areas/app-models.md#srp-mdl-03-rulestore-is-a-repository-a-service-mirror-and-the-settings-holder-in-one-type) | [`RuleStore.swift:89-162`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L89) | 41 stored properties over six files, the mode is five Booleans | High |
 | [SRP-MDL-04](../areas/app-models.md#srp-mdl-04-alertcoordinator-joins-queue-countdown-answering-identity-and-cancel) | [`AlertCoordinator.swift:234-533`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L234) | 27 stored properties, 12 of them assigned by `AppModel.wire` | Medium |
-| [SRP-DMN-02](../areas/daemon.md#srp-dmn-02-daemonruntime-is-listener-host-history-checkpointer-and-shutdown-sequencer-with-28-stored-properties) | [`DaemonRuntime.swift:87-120`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L87) | 28 stored properties, listener host, checkpointer and shutdown sequencer | Medium |
+| [SRP-DMN-02](../areas/daemon.md#srp-dmn-02-daemonruntime-is-listener-host-history-checkpointer-and-shutdown-sequencer-with-28-stored-properties) | [`DaemonRuntime.swift:87-120`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L87) | 28 stored properties, listener host, checkpointer and shutdown sequencer | Medium |
 | [SRP-DEP-03](../areas/deployment.md#srp-dep-03-deploymentcontroller-manages-four-components-with-19-stored-properties) | [`DeploymentController.swift:18-41`](../../../deployment/Sources/DeploymentController.swift#L18) | 19 stored properties, four components and the uninstall order | Medium |
-| [SRP-SVC-01](../areas/service.md#srp-svc-01-policycoordinator-is-admission-prompt-book-overlays-leases-liveness-and-policy-swap-in-one-actor) | [`PolicyCoordinator.swift:87-114`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L87) | 21 stored properties, six jobs, prompt state in four parallel collections | Medium |
-| [SRP-SVC-03](../areas/service.md#srp-svc-03-configurationservice-holds-ten-jobs-and-the-authorization-matrix-behind-one-lock) | [`ConfigurationService.swift:49-583`](../../../service/Sources/PolicyService/ConfigurationService.swift#L49) | 20 stored properties, ten jobs behind one lock | Medium |
+| [SRP-SVC-01](../areas/service.md#srp-svc-01-policycoordinator-is-admission-prompt-book-overlays-leases-liveness-and-policy-swap-in-one-actor) | [`PolicyCoordinator.swift:87-114`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87) | 21 stored properties, six jobs, prompt state in four parallel collections | Medium |
+| [SRP-SVC-03](../areas/service.md#srp-svc-03-configurationservice-holds-ten-jobs-and-the-authorization-matrix-behind-one-lock) | [`ConfigurationService.swift:49-583`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L49) | 20 stored properties, ten jobs behind one lock | Medium |
 
 **Cost.** The path "alert answered, rule saved, service notified, simulation refreshed" exists only inside `wire()`, so
 it cannot be tested without building the whole graph, and the existing tests do that with `AppModel()` and its real
@@ -98,31 +98,31 @@ logic (rules 2, 3 and 15).
 
 Below the process-wide objects, single types still carry several reasons to change. `AgentEndpoint` implements 41 RPC
 methods and decides authority inside them
-([`AgentIPC.swift:169-510`](../../../service/Sources/PolicyService/AgentIPC.swift#L169)). `FilterDataProvider` holds the
+([`AgentIPC.swift:169-510`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L169)). `FilterDataProvider` holds the
 NetworkExtension adapter, the pending-flow table, the expiry timers, the reconnect back-off and the fail-open policy in
 8 stored properties and 139 lines
-([`FilterDataProvider.swift:87-225`](../../../platform/FilterDataProvider.swift#L87)). `PolicyEngine` is one 489-line type
+([`FilterDataProvider.swift:87-225`](../../../filter-platform/FilterDataProvider.swift#L87)). `PolicyEngine` is one 489-line type
 with seven reasons to change
-([`PolicyEngine.swift:28-590`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L28)). `XPCDNSObservationSink` is six
+([`PolicyEngine.swift:28-590`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L28)). `XPCDNSObservationSink` is six
 XPC clients over one connection
-([`DNSProxyProvider.swift:256-497`](../../../platform/DNSProxyProvider.swift#L256)). `generate.py` does seven jobs in
+([`DNSProxyProvider.swift:256-497`](../../../filter-platform/DNSProxyProvider.swift#L256)). `generate.py` does seven jobs in
 one golfed file ([`generate.py:6-164`](../../../deployment/generate.py#L6)).
 
 | Finding | Where | Fact | Severity |
 |---|---|---|---|
-| [SRP-SVC-04](../areas/service.md#srp-svc-04-agentendpoint-implements-41-rpcs-and-decides-authority-inside-them) | [`AgentIPC.swift:169-510`](../../../service/Sources/PolicyService/AgentIPC.swift#L169) | 41 RPC methods, authority decided inside them | Medium |
-| [SRP-SVC-05](../areas/service.md#srp-svc-05-providersession-mixes-flow-admission-report-accounting-and-dns-pass-through) | [`ProviderIPC.swift:73-262`](../../../service/Sources/PolicyService/ProviderIPC.swift#L73) | 21 stored properties, flow admission, report accounting and DNS pass-through | Medium |
-| [SRP-SVC-09](../areas/service.md#srp-svc-09-trafficstatshub-also-aggregates-the-world-map-summary) | [`TrafficStatsHub.swift:253-294`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L253) | world-map summary grouped inside the statistics hub | Low |
-| [SRP-PLAT-01](../areas/platform.md#srp-plat-01-filterdataprovider-mixes-the-ne-adapter-with-the-decision-table-timers-reconnect-and-fail-open-policy) | [`FilterDataProvider.swift:87-225`](../../../platform/FilterDataProvider.swift#L87) | pending table, timers, reconnect and fail-open in the NE adapter, no test reaches it | High |
-| [SRP-PLAT-02](../areas/platform.md#srp-plat-02-xpcdnsobservationsink-is-six-xpc-clients-in-one-class) | [`DNSProxyProvider.swift:256-497`](../../../platform/DNSProxyProvider.swift#L256) | six XPC request kinds in one class, three repeat one 9-line block | Medium |
-| [SRP-PLAT-04](../areas/platform.md#srp-plat-04-xpcdnsproxyproviderstart-builds-the-whole-graph-and-startproxy-runs-settings-retry) | [`DNSProxyProvider.swift:165-220`](../../../platform/DNSProxyProvider.swift#L165) | `start` builds the whole graph and `startProxy` runs the settings retry | Medium |
-| [SRP-PLAT-06](../areas/platform.md#srp-plat-06-dnstelemetrycollector-records-aggregates-and-buffers-in-one-lock) | [`DNSProxyTelemetry.swift:112-272`](../../../platform/DNSProxyTelemetry.swift#L112) | aggregation runs inside the collector lock | Low |
-| [SRP-CORE-01](../areas/policy-core.md#srp-core-01-policyengine-holds-seven-reasons-to-change) | [`PolicyEngine.swift:28-590`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L28) | 489 code lines, 9 stored properties, seven reasons to change | Medium |
-| [SRP-CORE-04](../areas/policy-core.md#srp-core-04-rule-is-three-kinds-of-rule-and-a-review-flag-in-one-24-property-struct) | [`Model.swift:108-146`](../../../clone/Sources/PolicyCore/Model.swift#L108) | 24 properties, three kinds of rule and a review flag | Medium |
-| [SRP-IDN-03](../areas/identity.md#srp-idn-03-codesignaturechecker-is-adapter-classifier-and-two-caches-in-one-class) | [`CodeSignatureChecker.swift:114-385`](../../../identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L114) | 12 stored properties, adapter, classifier and two caches | Medium |
-| [SRP-MON-01](../areas/monitor.md#srp-mon-01-usertraffichistory-bundles-a-key-table-tier-buckets-ingestion-hiding-and-retention) | [`UserTrafficHistory.swift:15-368`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L15) | 10 stored properties, key table and tier buckets are extractable | Medium |
-| [SRP-GEO-01](../areas/geo.md#srp-geo-01-geodatabasebuilder-holds-a-db-ip-csv-parser-place-tables-and-the-ocgeo-writer) | [`GeoDatabaseBuilder.swift:57-301`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57) | 15 stored properties, three reasons to change in about 245 lines | Medium |
-| [SRP-DMN-04](../areas/daemon.md#srp-dmn-04-daemonsettings-holds-schema-defaults-and-validation-policy-with-34-fields-and-a-34-parameter-initializer) | [`DaemonSettings.swift:7-130`](../../../daemon/Sources/DaemonHost/DaemonSettings.swift#L7) | 34 fields and a 34-parameter initializer, validation policy inside | Medium |
+| [SRP-SVC-04](../areas/service.md#srp-svc-04-agentendpoint-implements-41-rpcs-and-decides-authority-inside-them) | [`AgentIPC.swift:169-510`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L169) | 41 RPC methods, authority decided inside them | Medium |
+| [SRP-SVC-05](../areas/service.md#srp-svc-05-providersession-mixes-flow-admission-report-accounting-and-dns-pass-through) | [`ProviderIPC.swift:73-262`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L73) | 21 stored properties, flow admission, report accounting and DNS pass-through | Medium |
+| [SRP-SVC-09](../areas/service.md#srp-svc-09-trafficstatshub-also-aggregates-the-world-map-summary) | [`TrafficStatsHub.swift:253-294`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L253) | world-map summary grouped inside the statistics hub | Low |
+| [SRP-PLAT-01](../areas/platform.md#srp-plat-01-filterdataprovider-mixes-the-ne-adapter-with-the-decision-table-timers-reconnect-and-fail-open-policy) | [`FilterDataProvider.swift:87-225`](../../../filter-platform/FilterDataProvider.swift#L87) | pending table, timers, reconnect and fail-open in the NE adapter, no test reaches it | High |
+| [SRP-PLAT-02](../areas/platform.md#srp-plat-02-xpcdnsobservationsink-is-six-xpc-clients-in-one-class) | [`DNSProxyProvider.swift:256-497`](../../../filter-platform/DNSProxyProvider.swift#L256) | six XPC request kinds in one class, three repeat one 9-line block | Medium |
+| [SRP-PLAT-04](../areas/platform.md#srp-plat-04-xpcdnsproxyproviderstart-builds-the-whole-graph-and-startproxy-runs-settings-retry) | [`DNSProxyProvider.swift:165-220`](../../../filter-platform/DNSProxyProvider.swift#L165) | `start` builds the whole graph and `startProxy` runs the settings retry | Medium |
+| [SRP-PLAT-06](../areas/platform.md#srp-plat-06-dnstelemetrycollector-records-aggregates-and-buffers-in-one-lock) | [`DNSProxyTelemetry.swift:112-272`](../../../filter-platform/DNSProxyTelemetry.swift#L112) | aggregation runs inside the collector lock | Low |
+| [SRP-CORE-01](../areas/policy-core.md#srp-core-01-policyengine-holds-seven-reasons-to-change) | [`PolicyEngine.swift:28-590`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L28) | 489 code lines, 9 stored properties, seven reasons to change | Medium |
+| [SRP-CORE-04](../areas/policy-core.md#srp-core-04-rule-is-three-kinds-of-rule-and-a-review-flag-in-one-24-property-struct) | [`Model.swift:108-146`](../../../policy-core/Sources/PolicyCore/Model.swift#L108) | 24 properties, three kinds of rule and a review flag | Medium |
+| [SRP-IDN-03](../areas/identity.md#srp-idn-03-codesignaturechecker-is-adapter-classifier-and-two-caches-in-one-class) | [`CodeSignatureChecker.swift:114-385`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L114) | 12 stored properties, adapter, classifier and two caches | Medium |
+| [SRP-MON-01](../areas/monitor.md#srp-mon-01-usertraffichistory-bundles-a-key-table-tier-buckets-ingestion-hiding-and-retention) | [`UserTrafficHistory.swift:15-368`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L15) | 10 stored properties, key table and tier buckets are extractable | Medium |
+| [SRP-GEO-01](../areas/geo.md#srp-geo-01-geodatabasebuilder-holds-a-db-ip-csv-parser-place-tables-and-the-ocgeo-writer) | [`GeoDatabaseBuilder.swift:57-301`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57) | 15 stored properties, three reasons to change in about 245 lines | Medium |
+| [SRP-DMN-04](../areas/daemon.md#srp-dmn-04-daemonsettings-holds-schema-defaults-and-validation-policy-with-34-fields-and-a-34-parameter-initializer) | [`DaemonSettings.swift:7-130`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L7) | 34 fields and a 34-parameter initializer, validation policy inside | Medium |
 | [SRP-DEP-01](../areas/deployment.md#srp-dep-01-generatepy-does-seven-jobs-in-one-golfed-file) | [`generate.py:6-164`](../../../deployment/generate.py#L6) | seven jobs in 144 code lines, lines of up to 1,797 characters | High |
 | [SRP-DEP-02](../areas/deployment.md#srp-dep-02-verifypy-is-one-flat-script-that-grows-by-feature) | [`verify.py:3-173`](../../../deployment/verify.py#L3) | about 60 assertions in one flat script | Medium |
 
@@ -186,30 +186,30 @@ the overlays.
 
 Caller authority is decided in four places as well: the listener pin, the endpoint (administrator, other users' rows),
 the service (rule matrix, origin) and the coordinator (principal owns the prompt)
-([`AgentIPC.swift:271-275`](../../../service/Sources/PolicyService/AgentIPC.swift#L271),
-[`ConfigurationService.swift:150-195`](../../../service/Sources/PolicyService/ConfigurationService.swift#L150)). Identity
+([`AgentIPC.swift:271-275`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L271),
+[`ConfigurationService.swift:150-195`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L150)). Identity
 facts are decided by two resolvers with different tables: `resolveTrustedAuditToken` counts 5 status codes as invalid
 and `CodeSignatureChecker` counts 8
-([`AuditProcessIdentity.swift:80-132`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80),
-[`CodeSignatureChecker.swift:173-203`](../../../identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L173)).
+([`AuditProcessIdentity.swift:80-132`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80),
+[`CodeSignatureChecker.swift:173-203`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L173)).
 The downgrade rule for updates is written three times
-([`UpdateController.swift:98`](../../../updater/Sources/OpenConnectionUpdater/UpdateController.swift#L98), and the
+([`UpdateController.swift:98`](../../../app-updater/Sources/OpenConnectionUpdater/UpdateController.swift#L98), and the
 lines `:114` and `:136`) and rollback passes no check at all.
 
 | Finding | Where | Fact | Severity |
 |---|---|---|---|
-| [SRP-SVC-02](../areas/service.md#srp-svc-02-the-final-connection-verdict-is-assembled-in-four-places-with-four-different-subsets-of-the-rules) | [`PolicyCoordinator.swift:159-191`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L159) and 3 more | verdict assembled in four places with four subsets of the rules | High |
-| [SRP-SVC-06](../areas/service.md#srp-svc-06-who-may-call-what-is-decided-in-four-places-and-the-origin-gate-skips-bare-prompt-answers) | [`AgentIPC.swift:271-275`](../../../service/Sources/PolicyService/AgentIPC.swift#L271) and 5 more sites | caller authority decided in four places, bare prompt answers skip the origin gate | High |
-| [SRP-SVC-07](../areas/service.md#srp-svc-07-the-administrator-default-is-fail-open) | [`AgentIPC.swift:194`](../../../service/Sources/PolicyService/AgentIPC.swift#L194) | the writer list defaults to "any pinned agent connection" | High |
-| [SRP-IDN-01](../areas/identity.md#srp-idn-01-two-resolvers-decide-the-same-identity-facts-with-different-tables) | [`AuditProcessIdentity.swift:80-132`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80) and CodeSignatureChecker.swift:173-203 | two resolvers, 5 and 8 status codes that mean invalid | High |
-| [SRP-IDN-05](../areas/identity.md#srp-idn-05-flow-identity-carries-team-and-code-identifiers-without-the-signature-anchor) | [`AuditProcessIdentity.swift:97-131`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L97) | team identifier carried without the signature anchor | Medium |
-| [SRP-UPD-01](../areas/updater.md#srp-upd-01-the-may-this-bundle-replace-the-running-app-decision-is-spread-over-four-places-and-rollback-skips-it) | [`UpdateController.swift:98`](../../../updater/Sources/OpenConnectionUpdater/UpdateController.swift#L98) and 5 more sites | downgrade rule written three times, rollback skips admission | High |
+| [SRP-SVC-02](../areas/service.md#srp-svc-02-the-final-connection-verdict-is-assembled-in-four-places-with-four-different-subsets-of-the-rules) | [`PolicyCoordinator.swift:159-191`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L159) and 3 more | verdict assembled in four places with four subsets of the rules | High |
+| [SRP-SVC-06](../areas/service.md#srp-svc-06-who-may-call-what-is-decided-in-four-places-and-the-origin-gate-skips-bare-prompt-answers) | [`AgentIPC.swift:271-275`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L271) and 5 more sites | caller authority decided in four places, bare prompt answers skip the origin gate | High |
+| [SRP-SVC-07](../areas/service.md#srp-svc-07-the-administrator-default-is-fail-open) | [`AgentIPC.swift:194`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L194) | the writer list defaults to "any pinned agent connection" | High |
+| [SRP-IDN-01](../areas/identity.md#srp-idn-01-two-resolvers-decide-the-same-identity-facts-with-different-tables) | [`AuditProcessIdentity.swift:80-132`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80) and CodeSignatureChecker.swift:173-203 | two resolvers, 5 and 8 status codes that mean invalid | High |
+| [SRP-IDN-05](../areas/identity.md#srp-idn-05-flow-identity-carries-team-and-code-identifiers-without-the-signature-anchor) | [`AuditProcessIdentity.swift:97-131`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L97) | team identifier carried without the signature anchor | Medium |
+| [SRP-UPD-01](../areas/updater.md#srp-upd-01-the-may-this-bundle-replace-the-running-app-decision-is-spread-over-four-places-and-rollback-skips-it) | [`UpdateController.swift:98`](../../../app-updater/Sources/OpenConnectionUpdater/UpdateController.swift#L98) and 5 more sites | downgrade rule written three times, rollback skips admission | High |
 | [SRP-MDL-05](../areas/app-models.md#srp-mdl-05-rules-that-policycore-the-service-or-the-resolver-own-are-re-implemented-in-the-app) | [`MonitorModel.swift:137`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L137) and 5 more sites | six rules of PolicyCore, the service or the resolver copied into the app | High |
 | [SRP-CLI-05](../areas/cli.md#srp-cli-05-restrictions-re-derives-the-services-authorization-decision-on-the-client) | [`SettingsCommands.swift:79-95`](../../../cli/Sources/OpenConnectionCLI/SettingsCommands.swift#L79) | the client re-derives the service authorization | Medium |
 | [SRP-ACT-07](../areas/app-views-activity.md#srp-act-07-alertcardview-re-derives-what-an-automatic-answer-will-be) | [`AlertViews.swift:74-77`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L74) | the card re-derives the automatic answer | Medium |
 | [SRP-CFG-06](../areas/app-views-configuration.md#srp-cfg-06-views-re-derive-rule-status-that-the-store-already-decides) | [`RuleEditorView.swift:201-209`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L201) | views re-derive rule status the store decides | Medium |
-| [SRP-MON-07](../areas/monitor.md#srp-mon-07-two-history-stores-overlap-and-follow-different-rules) | [`ConnectionHistoryStore.swift:56`](../../../monitor/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L56) and TrafficHistory.swift:14 | two history stores overlap on tiers, hiding and retention | Medium |
-| [SRP-DMN-05](../areas/daemon.md#srp-dmn-05-subscriptionmanager-decides-the-subscription-phase-and-maps-wire-strings-by-hand) | [`SubscriptionManager.swift:51-76`](../../../daemon/Sources/DaemonHost/SubscriptionManager.swift#L51) | subscription phase decided in an RPC adapter | Low |
+| [SRP-MON-07](../areas/monitor.md#srp-mon-07-two-history-stores-overlap-and-follow-different-rules) | [`ConnectionHistoryStore.swift:56`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L56) and TrafficHistory.swift:14 | two history stores overlap on tiers, hiding and retention | Medium |
+| [SRP-DMN-05](../areas/daemon.md#srp-dmn-05-subscriptionmanager-decides-the-subscription-phase-and-maps-wire-strings-by-hand) | [`SubscriptionManager.swift:51-76`](../../../daemon-host/Sources/DaemonHost/SubscriptionManager.swift#L51) | subscription phase decided in an RPC adapter | Low |
 
 **Cost.** The same flow can get a different verdict depending on which event reaches it first (BUG-SVC-02), and a new
 overlay must be added in four places or it silently applies in some of them ([SRP-SVC-02](../areas/service.md#srp-svc-02-the-final-connection-verdict-is-assembled-in-four-places-with-four-different-subsets-of-the-rules)). A bare prompt answer
@@ -230,14 +230,14 @@ condition or keep a copy. The fail mode is a named policy value (rules 4, 5 and 
 
 A persisted format or a shared mechanism is written in more than one place, or its writer and reader sit apart. The
 `.ocgeo` header is read in `GeoDatabase` and written in the builder
-([`GeoDatabase.swift:41-87`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L41),
-[`GeoDatabaseBuilder.swift:256-293`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L256)). The traffic snapshot
+([`GeoDatabase.swift:41-87`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L41),
+[`GeoDatabaseBuilder.swift:256-293`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L256)). The traffic snapshot
 has an encoder and a 91-line decoder 70 lines apart
-([`Snapshot.swift:68-102`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L68),
-[`:104-194`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L104)). Atomic file replacement exists twice with
+([`Snapshot.swift:68-102`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L68),
+[`:104-194`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L104)). Atomic file replacement exists twice with
 different durability
-([`Generation.swift:57-68`](../../../monitor/Sources/TrafficStats/Generation.swift#L57),
-[`PersistentTrafficHistory.swift:278-292`](../../../monitor/Sources/TrafficStats/PersistentTrafficHistory.swift#L278)).
+([`Generation.swift:57-68`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L57),
+[`PersistentTrafficHistory.swift:278-292`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L278)).
 The backup model file lives in the middle of a command file
 ([`ModelCommands.swift:6-19`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L6)).
 
@@ -245,14 +245,14 @@ The backup model file lives in the middle of a command file
 |---|---|---|---|
 | [SRP-CLI-01](../areas/cli.md#srp-cli-01-modelcommands-owns-a-persisted-format-format-detection-and-the-restore-decisions-as-well-as-two-commands) | [`ModelCommands.swift:6-19`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L6) | backup format, sniffing and restore decisions inside a command file | Medium |
 | [SRP-CFG-04](../areas/app-views-configuration.md#srp-cfg-04-views-read-and-write-the-rule-and-backup-file-formats-and-run-the-file-panels) | [`GroupViews.swift:62-71`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L62) and 4 more sites | export encoder in the store, decoder in a view, four views write files | Medium |
-| [SRP-GEO-02](../areas/geo.md#srp-geo-02-the-file-header-is-read-in-one-file-and-written-in-another) | [`GeoDatabase.swift:41-87`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L41) and 2 more files | header read in `GeoDatabase`, written in the builder | Medium |
-| [SRP-GEO-06](../areas/geo.md#srp-geo-06-the-state-file-is-encoded-and-written-three-times) | [`GeoDatabaseStore.swift:56-60`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L56) | state file encoded three times, one copy is not atomic | Low |
-| [SRP-MON-04](../areas/monitor.md#srp-mon-04-the-snapshot-format-is-defined-half-in-the-encoder-and-half-in-a-91-line-decoder) | [`Snapshot.swift:68-102`](../../../monitor/Sources/TrafficStats/Snapshot.swift#L68) | snapshot encoder and a 91-line decoder 70 lines apart | Medium |
-| [SRP-MON-06](../areas/monitor.md#srp-mon-06-atomic-file-replacement-exists-twice-and-the-copies-differ) | [`Generation.swift:57-68`](../../../monitor/Sources/TrafficStats/Generation.swift#L57) and 1 more | atomic replace exists twice, the copies differ on durability | Medium |
-| [SRP-MON-08](../areas/monitor.md#srp-mon-08-the-query-surface-is-written-twice) | [`Queries.swift:24-142`](../../../monitor/Sources/TrafficStats/Queries.swift#L24) | the query surface is written twice | Low |
-| [SRP-IDN-04](../areas/identity.md#srp-idn-04-the-instance-id-is-a-string-whose-codec-lives-in-two-modules) | [`AuditProcessIdentity.swift:75`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L75) | instance ID codec lives in two modules | Medium |
-| [SRP-RES-03](../areas/resolver.md#srp-res-03-one-exactly-once-exchange-with-a-deadline-is-written-three-times) | [`NetworkTransport.swift:36-151`](../../../resolver/Sources/DNSResolver/NetworkTransport.swift#L36) and 2 more | exactly-once exchange with a deadline written three times | Medium |
-| [SRP-UPD-02](../areas/updater.md#srp-upd-02-updatepreferences-mixes-user-settings-with-replay-protection-state-and-two-owners-write-the-file) | [`Preferences.swift:5-15`](../../../updater/Sources/OpenConnectionUpdater/Preferences.swift#L5) | user settings and replay state in one file with two writers | Medium |
+| [SRP-GEO-02](../areas/geo.md#srp-geo-02-the-file-header-is-read-in-one-file-and-written-in-another) | [`GeoDatabase.swift:41-87`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L41) and 2 more files | header read in `GeoDatabase`, written in the builder | Medium |
+| [SRP-GEO-06](../areas/geo.md#srp-geo-06-the-state-file-is-encoded-and-written-three-times) | [`GeoDatabaseStore.swift:56-60`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L56) | state file encoded three times, one copy is not atomic | Low |
+| [SRP-MON-04](../areas/monitor.md#srp-mon-04-the-snapshot-format-is-defined-half-in-the-encoder-and-half-in-a-91-line-decoder) | [`Snapshot.swift:68-102`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L68) | snapshot encoder and a 91-line decoder 70 lines apart | Medium |
+| [SRP-MON-06](../areas/monitor.md#srp-mon-06-atomic-file-replacement-exists-twice-and-the-copies-differ) | [`Generation.swift:57-68`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L57) and 1 more | atomic replace exists twice, the copies differ on durability | Medium |
+| [SRP-MON-08](../areas/monitor.md#srp-mon-08-the-query-surface-is-written-twice) | [`Queries.swift:24-142`](../../../traffic-stats/Sources/TrafficStats/Queries.swift#L24) | the query surface is written twice | Low |
+| [SRP-IDN-04](../areas/identity.md#srp-idn-04-the-instance-id-is-a-string-whose-codec-lives-in-two-modules) | [`AuditProcessIdentity.swift:75`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L75) | instance ID codec lives in two modules | Medium |
+| [SRP-RES-03](../areas/resolver.md#srp-res-03-one-exactly-once-exchange-with-a-deadline-is-written-three-times) | [`NetworkTransport.swift:36-151`](../../../dns-resolver/Sources/DNSResolver/NetworkTransport.swift#L36) and 2 more | exactly-once exchange with a deadline written three times | Medium |
+| [SRP-UPD-02](../areas/updater.md#srp-upd-02-updatepreferences-mixes-user-settings-with-replay-protection-state-and-two-owners-write-the-file) | [`Preferences.swift:5-15`](../../../app-updater/Sources/OpenConnectionUpdater/Preferences.swift#L5) | user settings and replay state in one file with two writers | Medium |
 
 **Cost.** The counter in `Generation.swift` is the anti-rollback record. After a crash the rename can be lost while the
 journal it vouches for is durable, which then reads as an older counter, and the two copies will drift further
@@ -271,35 +271,35 @@ golden test ([SRP-CLI-01](../areas/cli.md#srp-cli-01-modelcommands-owns-a-persis
 
 A function decides and acts in the same body, so the decision cannot be tested without the I/O around it.
 `PolicyEngine.evaluate` combines, converts, overlays, matches presentation and consumes in 101 lines
-([`PolicyEngine.swift:194-307`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L194)). `DaemonRuntime.prepare` runs
+([`PolicyEngine.swift:194-307`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L194)). `DaemonRuntime.prepare` runs
 14 stages in 88 lines, mixing preflight, feature defaults and wiring
-([`DaemonRuntime.swift:131-222`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L131)).
+([`DaemonRuntime.swift:131-222`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131)).
 `PersistentTrafficHistory.init` is a whole recovery procedure
-([`PersistentTrafficHistory.swift:49-131`](../../../monitor/Sources/TrafficStats/PersistentTrafficHistory.swift#L49)).
+([`PersistentTrafficHistory.swift:49-131`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L49)).
 `ModelCommands.restore` decides the settings merge inline
 ([`ModelCommands.swift:213-271`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L213)).
 
 | Finding | Where | Fact | Severity |
 |---|---|---|---|
-| [SRP-CORE-02](../areas/policy-core.md#srp-core-02-evaluate-combines-converts-overlays-matches-presentation-and-consumes-in-101-lines) | [`PolicyEngine.swift:194-307`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L194) | `evaluate`, 101 lines, combines, converts, overlays and consumes | Medium |
-| [SRP-CORE-03](../areas/policy-core.md#srp-core-03-policyengineinit-validates-a-policy-and-builds-the-indexes-in-79-lines) | [`PolicyEngine.swift:59-137`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L59) | `PolicyEngine.init`, 79 lines, validates and builds indexes | Medium |
-| [SRP-CORE-05](../areas/policy-core.md#srp-core-05-the-importers-run-and-map-each-do-7-to-8-named-stages-in-one-function) | [`LSBackupImporter.swift:13-118`](../../../clone/Sources/PolicyCore/LSBackupImporter.swift#L13) | importer `run` (95 lines) and `map` (147 lines), 7 to 8 stages each | Medium |
-| [SRP-CORE-08](../areas/policy-core.md#srp-core-08-dnshostnamecacheobserveresponse-interprets-a-dns-answer-and-stores-it-in-one-actor-method) | [`DNSHostnameCache.swift:136-212`](../../../clone/Sources/PolicyCore/DNSHostnameCache.swift#L136) | `observeResponse`, 75 lines, interprets an answer and stores it | Medium |
-| [SRP-DMN-01](../areas/daemon.md#srp-dmn-01-daemonruntimeprepare-wires-the-host-and-also-validates-reads-files-and-decides-feature-defaults) | [`DaemonRuntime.swift:131-222`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L131) | `prepare`, 88 lines, 14 stages | Medium |
-| [SRP-DMN-06](../areas/daemon.md#srp-dmn-06-mainswift-rewrites-the-settings-file-and-nothing-tests-it) | [`main.swift:65-81`](../../../daemon/Sources/OpenConnectionDaemon/main.swift#L65) | `main.swift` rewrites the settings file, no test | Medium |
+| [SRP-CORE-02](../areas/policy-core.md#srp-core-02-evaluate-combines-converts-overlays-matches-presentation-and-consumes-in-101-lines) | [`PolicyEngine.swift:194-307`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L194) | `evaluate`, 101 lines, combines, converts, overlays and consumes | Medium |
+| [SRP-CORE-03](../areas/policy-core.md#srp-core-03-policyengineinit-validates-a-policy-and-builds-the-indexes-in-79-lines) | [`PolicyEngine.swift:59-137`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L59) | `PolicyEngine.init`, 79 lines, validates and builds indexes | Medium |
+| [SRP-CORE-05](../areas/policy-core.md#srp-core-05-the-importers-run-and-map-each-do-7-to-8-named-stages-in-one-function) | [`LSBackupImporter.swift:13-118`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L13) | importer `run` (95 lines) and `map` (147 lines), 7 to 8 stages each | Medium |
+| [SRP-CORE-08](../areas/policy-core.md#srp-core-08-dnshostnamecacheobserveresponse-interprets-a-dns-answer-and-stores-it-in-one-actor-method) | [`DNSHostnameCache.swift:136-212`](../../../policy-core/Sources/PolicyCore/DNSHostnameCache.swift#L136) | `observeResponse`, 75 lines, interprets an answer and stores it | Medium |
+| [SRP-DMN-01](../areas/daemon.md#srp-dmn-01-daemonruntimeprepare-wires-the-host-and-also-validates-reads-files-and-decides-feature-defaults) | [`DaemonRuntime.swift:131-222`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131) | `prepare`, 88 lines, 14 stages | Medium |
+| [SRP-DMN-06](../areas/daemon.md#srp-dmn-06-mainswift-rewrites-the-settings-file-and-nothing-tests-it) | [`main.swift:65-81`](../../../daemon-host/Sources/OpenConnectionDaemon/main.swift#L65) | `main.swift` rewrites the settings file, no test | Medium |
 | [SRP-DEP-04](../areas/deployment.md#srp-dep-04-deploymentactivatoractivate-mixes-conversion-publication-activation-and-waiting) | [`DeploymentActivator.swift:51-77`](../../../deployment/Sources/DeploymentActivator.swift#L51) | `activate` mixes conversion, publication, activation and waiting | Low |
-| [SRP-GEO-03](../areas/geo.md#srp-geo-03-gzipstreamdecoderprocess-mixes-the-state-machine-and-the-inflate-loop) | [`GzipStream.swift:22-67`](../../../geo/Sources/GeoLookup/GzipStream.swift#L22) | `process` mixes the state machine and the inflate loop | Low |
-| [SRP-GEO-04](../areas/geo.md#srp-geo-04-geodatabasestoreopencurrent-decides-which-file-to-use-and-also-installs-the-seed) | [`GeoDatabaseStore.swift:64-79`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L64) | `openCurrent` chooses the file and installs the seed | Medium |
-| [SRP-MON-02](../areas/monitor.md#srp-mon-02-persistenttraffichistoryinit-runs-five-jobs-in-80-code-lines) | [`PersistentTrafficHistory.swift:49-131`](../../../monitor/Sources/TrafficStats/PersistentTrafficHistory.swift#L49) | `init`, 80 lines, five jobs | Medium |
-| [SRP-MON-03](../areas/monitor.md#srp-mon-03-applyevent-validates-decides-admission-evicts-and-credits) | [`UserTrafficHistory.swift:236-300`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L236) | `applyEvent`, 62 lines, four jobs | Low |
-| [SRP-RES-02](../areas/resolver.md#srp-res-02-http2dohconnectionhandle-decodes-nine-frame-types-inline) | [`HTTPWire.swift:217-314`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L217) | `handle`, 94 lines, nine frame types inline | Medium |
-| [SRP-SUB-01](../areas/subscriptions.md#srp-sub-01-subscriptionupdaterupdate-decides-state-transitions-and-also-performs-the-io-sequence) | [`Updater.swift:68-109`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L68) | `update` mixes state transitions and the I/O sequence | Medium |
-| [SRP-SUB-03](../areas/subscriptions.md#srp-sub-03-subscriptionupdater-persists-success-before-the-caller-has-applied-the-rules) | [`Updater.swift:89-98`](../../../subscriptions/Sources/SubscriptionUpdater/Updater.swift#L89) | success persisted before the rules are applied | Medium |
+| [SRP-GEO-03](../areas/geo.md#srp-geo-03-gzipstreamdecoderprocess-mixes-the-state-machine-and-the-inflate-loop) | [`GzipStream.swift:22-67`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L22) | `process` mixes the state machine and the inflate loop | Low |
+| [SRP-GEO-04](../areas/geo.md#srp-geo-04-geodatabasestoreopencurrent-decides-which-file-to-use-and-also-installs-the-seed) | [`GeoDatabaseStore.swift:64-79`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L64) | `openCurrent` chooses the file and installs the seed | Medium |
+| [SRP-MON-02](../areas/monitor.md#srp-mon-02-persistenttraffichistoryinit-runs-five-jobs-in-80-code-lines) | [`PersistentTrafficHistory.swift:49-131`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L49) | `init`, 80 lines, five jobs | Medium |
+| [SRP-MON-03](../areas/monitor.md#srp-mon-03-applyevent-validates-decides-admission-evicts-and-credits) | [`UserTrafficHistory.swift:236-300`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L236) | `applyEvent`, 62 lines, four jobs | Low |
+| [SRP-RES-02](../areas/resolver.md#srp-res-02-http2dohconnectionhandle-decodes-nine-frame-types-inline) | [`HTTPWire.swift:217-314`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L217) | `handle`, 94 lines, nine frame types inline | Medium |
+| [SRP-SUB-01](../areas/subscriptions.md#srp-sub-01-subscriptionupdaterupdate-decides-state-transitions-and-also-performs-the-io-sequence) | [`Updater.swift:68-109`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L68) | `update` mixes state transitions and the I/O sequence | Medium |
+| [SRP-SUB-03](../areas/subscriptions.md#srp-sub-03-subscriptionupdater-persists-success-before-the-caller-has-applied-the-rules) | [`Updater.swift:89-98`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L89) | success persisted before the rules are applied | Medium |
 | [SRP-CLI-02](../areas/cli.md#srp-cli-02-modelcommandsrestore-decides-the-settings-merge-inline-and-the-logic-is-untestable-without-a-service) | [`ModelCommands.swift:213-271`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L213) | `restore`, 58 lines, decides the settings merge inline | Medium |
 | [SRP-CLI-03](../areas/cli.md#srp-cli-03-logcommandslogtraffic-is-three-commands-in-one-function) | [`LogCommands.swift:110-166`](../../../cli/Sources/OpenConnectionCLI/LogCommands.swift#L110) | `logTraffic`, 56 lines, three commands | Medium |
 | [SRP-CLI-04](../areas/cli.md#srp-cli-04-managementcommandsrulegroup-lists-plans-and-applies-and-repeats-the-apply-tail) | [`ManagementCommands.swift:58-112`](../../../cli/Sources/OpenConnectionCLI/ManagementCommands.swift#L58) | `ruleGroup`, 55 lines, lists, plans and applies | Medium |
 | [SRP-CLI-06](../areas/cli.md#srp-cli-06-cliexecute-resolves-the-connection-and-checks-the-user-inside-the-dispatcher) | [`CLI.swift:90-111`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L90) | `CLI.execute` resolves the connection and checks the user | Low |
-| [SRP-IDN-02](../areas/identity.md#srp-idn-02-resolvetrustedaudittoken-mixes-lookup-validation-fallback-classification-and-prose) | [`AuditProcessIdentity.swift:80-132`](../../../identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80) | `resolveTrustedAuditToken`, 48 lines, five jobs | Medium |
+| [SRP-IDN-02](../areas/identity.md#srp-idn-02-resolvetrustedaudittoken-mixes-lookup-validation-fallback-classification-and-prose) | [`AuditProcessIdentity.swift:80-132`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80) | `resolveTrustedAuditToken`, 48 lines, five jobs | Medium |
 
 **Cost.** "Which features run with these settings" cannot be tested without a keychain fake, an encrypted store and a
 temporary directory, and a default such as the geo start delay appears in `prepare` and again in
@@ -352,11 +352,11 @@ text tables
 `SettingsView.swift` holds a window, its row components, text tables and a rules feature in 921 code lines
 ([`SettingsView.swift:1-984`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L1)). `DNSProxyCore.swift` holds
 five concepts
-([`DNSProxyCore.swift:10-415`](../../../platform/DNSProxyCore.swift#L10)) and `HTTPWire.swift` holds two protocols, a
+([`DNSProxyCore.swift:10-415`](../../../filter-platform/DNSProxyCore.swift#L10)) and `HTTPWire.swift` holds two protocols, a
 codec and shared policy
-([`HTTPWire.swift:8-524`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L8)). `LSRulesCLI` is a command-line
+([`HTTPWire.swift:8-524`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L8)). `LSRulesCLI` is a command-line
 program inside the rule library
-([`LSRulesCLI.swift:1-144`](../../../clone/Sources/PolicyCore/LSRulesCLI.swift#L1)).
+([`LSRulesCLI.swift:1-144`](../../../policy-core/Sources/PolicyCore/LSRulesCLI.swift#L1)).
 
 | Finding | Where | Fact | Severity |
 |---|---|---|---|
@@ -366,19 +366,19 @@ program inside the rule library
 | [SRP-CFG-01](../areas/app-views-configuration.md#srp-cfg-01-settingsviewswift-holds-a-window-its-row-components-text-tables-and-a-rules-feature) | [`SettingsView.swift:1-984`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L1) | 921 code lines, a window, components, text tables and a rules feature | Medium |
 | [SRP-CFG-07](../areas/app-views-configuration.md#srp-cfg-07-five-files-are-named-for-a-bucket-instead-of-a-concept) | [`Sections.swift`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift) and 4 more files | five files named for a bucket | Low |
 | [SRP-CLI-07](../areas/cli.md#srp-cli-07-bucket-names-and-a-seven-type-file) | [`OtherCommands.swift:4`](../../../cli/Sources/OpenConnectionCLI/OtherCommands.swift#L4) | bucket names and a seven-type file | Low |
-| [SRP-DMN-03](../areas/daemon.md#srp-dmn-03-several-files-declare-unrelated-types-and-ports-adapters-and-logic-share-files) | [`DaemonRuntime.swift:10-84`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L10) | unrelated types, ports and adapters share files | Low |
-| [SRP-GEO-05](../areas/geo.md#srp-geo-05-file-and-type-names-do-not-match) | [`GzipStream.swift:108-130`](../../../geo/Sources/GeoLookup/GzipStream.swift#L108) | file and type names do not match | Low |
-| [SRP-MON-05](../areas/monitor.md#srp-mon-05-connectionhistorystoreswift-holds-state-types-tier-math-the-actor-and-73-lines-of-validation) | [`ConnectionHistoryStore.swift:4-52`](../../../monitor/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L4) | state types, tier math, the actor and 73 lines of validation | Low |
-| [SRP-PLAT-03](../areas/platform.md#srp-plat-03-dnsproxycoreswift-holds-five-concepts) | [`DNSProxyCore.swift:10-415`](../../../platform/DNSProxyCore.swift#L10) | five concepts in one file | Medium |
-| [SRP-PLAT-05](../areas/platform.md#srp-plat-05-dnsproxyproviderswift-holds-four-concepts) | [`DNSProxyProvider.swift:14-497`](../../../platform/DNSProxyProvider.swift#L14) | four concepts in one file | Low |
-| [SRP-CORE-06](../areas/policy-core.md#srp-core-06-lsrulescli-is-a-command-line-program-inside-the-rule-library) | [`LSRulesCLI.swift:1-144`](../../../clone/Sources/PolicyCore/LSRulesCLI.swift#L1) | a command-line program inside the rule library | Medium |
-| [SRP-CORE-07](../areas/policy-core.md#srp-core-07-three-files-hold-several-concepts-under-a-name-that-fits-one) | [`Subscriptions.swift`](../../../clone/Sources/PolicyCore/Subscriptions.swift) | three files hold several concepts under one name | Low |
-| [SRP-RES-01](../areas/resolver.md#srp-res-01-httpwireswift-holds-two-protocols-a-codec-and-shared-policy) | [`HTTPWire.swift:8-524`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L8) | two protocols, a codec and shared policy in one file | Medium |
-| [SRP-RES-04](../areas/resolver.md#srp-res-04-modelswift-is-a-grab-bag) | [`Model.swift:5-98`](../../../resolver/Sources/DNSResolver/Model.swift#L5) | `Model.swift` is a grab bag | Low |
-| [SRP-RES-05](../areas/resolver.md#srp-res-05-httpstransportswift-holds-the-whole-urlsession-path-and-httpsbootstrapswift-holds-nwdohlink) | [`HTTPSTransport.swift:64-212`](../../../resolver/Sources/DNSResolver/HTTPSTransport.swift#L64) | the whole `URLSession` path and `NWDoHLink` in files named for others | Low |
-| [SRP-SVC-08](../areas/service.md#srp-svc-08-six-files-hold-several-unrelated-concepts) | [`TrafficControls.swift`](../../../service/Sources/PolicyService/TrafficControls.swift) | six files hold several unrelated concepts | Medium |
-| [SRP-SUB-02](../areas/subscriptions.md#srp-sub-02-listsswift-holds-five-unrelated-concepts) | [`Lists.swift:7`](../../../subscriptions/Sources/SubscriptionUpdater/Lists.swift#L7) | five concepts in a file under 400 lines | Medium |
-| [SRP-UPD-03](../areas/updater.md#srp-upd-03-three-files-hold-a-second-unrelated-concept) | [`Appcast.swift:115-125`](../../../updater/Sources/OpenConnectionUpdater/Appcast.swift#L115) | three files hold a second concept | Low |
+| [SRP-DMN-03](../areas/daemon.md#srp-dmn-03-several-files-declare-unrelated-types-and-ports-adapters-and-logic-share-files) | [`DaemonRuntime.swift:10-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L10) | unrelated types, ports and adapters share files | Low |
+| [SRP-GEO-05](../areas/geo.md#srp-geo-05-file-and-type-names-do-not-match) | [`GzipStream.swift:108-130`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L108) | file and type names do not match | Low |
+| [SRP-MON-05](../areas/monitor.md#srp-mon-05-connectionhistorystoreswift-holds-state-types-tier-math-the-actor-and-73-lines-of-validation) | [`ConnectionHistoryStore.swift:4-52`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L4) | state types, tier math, the actor and 73 lines of validation | Low |
+| [SRP-PLAT-03](../areas/platform.md#srp-plat-03-dnsproxycoreswift-holds-five-concepts) | [`DNSProxyCore.swift:10-415`](../../../filter-platform/DNSProxyCore.swift#L10) | five concepts in one file | Medium |
+| [SRP-PLAT-05](../areas/platform.md#srp-plat-05-dnsproxyproviderswift-holds-four-concepts) | [`DNSProxyProvider.swift:14-497`](../../../filter-platform/DNSProxyProvider.swift#L14) | four concepts in one file | Low |
+| [SRP-CORE-06](../areas/policy-core.md#srp-core-06-lsrulescli-is-a-command-line-program-inside-the-rule-library) | [`LSRulesCLI.swift:1-144`](../../../policy-core/Sources/PolicyCore/LSRulesCLI.swift#L1) | a command-line program inside the rule library | Medium |
+| [SRP-CORE-07](../areas/policy-core.md#srp-core-07-three-files-hold-several-concepts-under-a-name-that-fits-one) | [`Subscriptions.swift`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift) | three files hold several concepts under one name | Low |
+| [SRP-RES-01](../areas/resolver.md#srp-res-01-httpwireswift-holds-two-protocols-a-codec-and-shared-policy) | [`HTTPWire.swift:8-524`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L8) | two protocols, a codec and shared policy in one file | Medium |
+| [SRP-RES-04](../areas/resolver.md#srp-res-04-modelswift-is-a-grab-bag) | [`Model.swift:5-98`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L5) | `Model.swift` is a grab bag | Low |
+| [SRP-RES-05](../areas/resolver.md#srp-res-05-httpstransportswift-holds-the-whole-urlsession-path-and-httpsbootstrapswift-holds-nwdohlink) | [`HTTPSTransport.swift:64-212`](../../../dns-resolver/Sources/DNSResolver/HTTPSTransport.swift#L64) | the whole `URLSession` path and `NWDoHLink` in files named for others | Low |
+| [SRP-SVC-08](../areas/service.md#srp-svc-08-six-files-hold-several-unrelated-concepts) | [`TrafficControls.swift`](../../../policy-service/Sources/PolicyService/TrafficControls.swift) | six files hold several unrelated concepts | Medium |
+| [SRP-SUB-02](../areas/subscriptions.md#srp-sub-02-listsswift-holds-five-unrelated-concepts) | [`Lists.swift:7`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L7) | five concepts in a file under 400 lines | Medium |
+| [SRP-UPD-03](../areas/updater.md#srp-upd-03-three-files-hold-a-second-unrelated-concept) | [`Appcast.swift:115-125`](../../../app-updater/Sources/OpenConnectionUpdater/Appcast.swift#L115) | three files hold a second concept | Low |
 
 **Cost.** A reader who looks for the alert port opens a 380-line file of eight concepts ([SRP-MDL-07](../areas/app-models.md#srp-mdl-07-several-files-hold-unrelated-concepts)). Every consumer
 of `PolicyCore` (app, daemon, service, platform, resolver) links a CLI and its usage text, and the CLI is tested through
@@ -397,22 +397,22 @@ This pattern groups no findings. The area documents name these shapes as the one
   enforces dependency direction. `PolicyCore`, `identity`, `monitor`, `geo` and `updater` depend on nothing in the
   repository (cross-cutting §5).
 - **Injected ports with one reason to change.** `ResponsibleProcess.Environment` makes every race a deterministic unit test
-  ([`ResponsibleProcess.swift:9-34`](../../../identity/Sources/ProcessIdentityBoundary/ResponsibleProcess.swift#L9)).
+  ([`ResponsibleProcess.swift:9-34`](../../../process-identity/Sources/ProcessIdentityBoundary/ResponsibleProcess.swift#L9)).
   `HostEnvironment` injects the clock, timer and fetcher of every daemon schedule
-  ([`DaemonRuntime.swift:48-84`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L48)).
+  ([`DaemonRuntime.swift:48-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L48)).
   `CLIEnvironment` injects streams, files, clock and connection, and `CLIEnvironment.live()` is the one place that builds
   adapters ([`Environment.swift:71-98`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L71),
   [`LiveEnvironment.swift:8-38`](../../../cli/Sources/OpenConnectionCLI/LiveEnvironment.swift#L8)).
 - **Pure decisions kept apart from I/O.** `PrecedenceRuleComparator`, `PrecedenceEndpointComparator` and
   `PrecedenceBlocklistGateway` are pure functions over plain facts
-  ([`PrecedenceRuleComparator.swift`](../../../clone/Sources/PolicyCore/PrecedenceRuleComparator.swift)).
+  ([`PrecedenceRuleComparator.swift`](../../../policy-core/Sources/PolicyCore/PrecedenceRuleComparator.swift)).
   `Configuration.policy(forProfile:)` is the one place profile effects are applied
-  ([`Configuration.swift:75-84`](../../../clone/Sources/PolicyCore/Configuration.swift#L75)).
+  ([`Configuration.swift:75-84`](../../../policy-core/Sources/PolicyCore/Configuration.swift#L75)).
   `DNSProxyRoutingModel` is a pure routing policy with stated precedence
-  ([`DNSProxyRoutingModel.swift:91-119`](../../../platform/DNSProxyRoutingModel.swift#L91)).
+  ([`DNSProxyRoutingModel.swift:91-119`](../../../filter-platform/DNSProxyRoutingModel.swift#L91)).
 - **State as a named enum.** `GzipStreamDecoder` is an enum state machine with bounded memory
-  ([`GzipStream.swift:7-67`](../../../geo/Sources/GeoLookup/GzipStream.swift#L7)). `XPCDecisionBridge` has a real phase enum
-  and one-completion discipline ([`XPCDecisionBridge.swift:14`](../../../platform/XPCDecisionBridge.swift#L14)).
+  ([`GzipStream.swift:7-67`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L7)). `XPCDecisionBridge` has a real phase enum
+  and one-completion discipline ([`XPCDecisionBridge.swift:14`](../../../filter-platform/XPCDecisionBridge.swift#L14)).
   `BackupWizardView` renders `BackupController.Page`, a closed enum changed through intents
   ([`BackupViews.swift:26-30`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L26)).
 - **Views over models that own the rules.** `RuleEditorView` edits a `RuleDraft` and keeps validation in the model
@@ -422,12 +422,12 @@ This pattern groups no findings. The area documents name these shapes as the one
 - **Tables instead of branches.** `CLI.commands` is a spec plus a function per row, and help text is generated from it
   ([`CLI.swift:11-27`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L11)).
 - **Roles kept apart.** The service has separate listeners and interfaces for the agent, provider and lifecycle roles
-  ([`AgentIPC.swift:558-573`](../../../service/Sources/PolicyService/AgentIPC.swift#L558)).
+  ([`AgentIPC.swift:558-573`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L558)).
 - **Sans-I/O wire code.** The resolver's HTTP/2 and HTTP/1 sessions take bytes in and give bytes out
-  ([`HTTPWire.swift:96`](../../../resolver/Sources/DNSResolver/HTTPWire.swift#L96)).
+  ([`HTTPWire.swift:96`](../../../dns-resolver/Sources/DNSResolver/HTTPWire.swift#L96)).
 - **One aggregate kept whole on purpose.** `UserTrafficHistory` keeps ingestion, `hide` and the per-connection ledger on
   one type because `hide` must subtract exactly what ingestion added
-  ([`UserTrafficHistory.swift:40-42`](../../../monitor/Sources/TrafficStats/UserTrafficHistory.swift#L40)).
+  ([`UserTrafficHistory.swift:40-42`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L40)).
 
 ## 3. Largest responsibility bundles
 

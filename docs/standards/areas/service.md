@@ -3,7 +3,7 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
-**Scope:** `service/Package.swift`, `service/Sources/PolicyService/` (24 files), `service/Tests/PolicyServiceTests/` (24 files).
+**Scope:** `policy-service/Package.swift`, `policy-service/Sources/PolicyService/` (24 files), `policy-service/Tests/PolicyServiceTests/` (24 files).
 49 files, 9,302 lines (5,202 source with 4,069 code lines, 4,097 tests with 3,632 code lines, 3 in the manifest). The folder
 also holds `README.md`, `WORKLOG.md`, 9 `test-*.txt` files and a `Verification/` folder of run logs. They are not code and
 were not audited (see CC-SVC-13).
@@ -23,38 +23,38 @@ were not audited (see CC-SVC-13).
 - **The connection verdict is not decided in one place.** `PolicyEngine` matches rules once, but `PolicyCoordinator` wraps it
   with block-all, own-traffic, Apple-program and pending-limit overlays, and re-applies different subsets of them in
   `setControls`, `replacePolicy(.reevaluate)` and `resolveIdentityPrompt`
-  ([`PolicyCoordinator.swift:168`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L168),
-  [`:228`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L228),
-  [`:423`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L423),
-  [`:371`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L371)). See SRP-SVC-02 and BUG-SVC-02.
+  ([`PolicyCoordinator.swift:168`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L168),
+  [`:228`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L228),
+  [`:423`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L423),
+  [`:371`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L371)). See SRP-SVC-02 and BUG-SVC-02.
 - **Peer validation is sound but written three times, and "who may call what" is decided in four places.** Each of the three
   listeners (agent, provider, lifecycle) pins the code requirement and re-checks user and audit session on every call
-  ([`AgentIPC.swift:473`](../../../service/Sources/PolicyService/AgentIPC.swift#L473),
-  [`ProviderIPC.swift:268`](../../../service/Sources/PolicyService/ProviderIPC.swift#L268),
-  [`ProcessLifecycle.swift:167`](../../../service/Sources/PolicyService/ProcessLifecycle.swift#L167)). The authority of a call
+  ([`AgentIPC.swift:473`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L473),
+  [`ProviderIPC.swift:268`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L268),
+  [`ProcessLifecycle.swift:167`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L167)). The authority of a call
   is then decided in the endpoint, in `ConfigurationService`, in the coordinator and in the connection origin check
   (SRP-SVC-06, DIP-SVC-04).
 - **The default makes every pinned user an administrator.** With no `configurationWriterUserIDs` the endpoint computes
   `isAdministrator` as `true`, and a `nil` `ConfigurationActor` skips authorization completely
-  ([`AgentIPC.swift:194`](../../../service/Sources/PolicyService/AgentIPC.swift#L194),
-  [`ConfigurationService.swift:171`](../../../service/Sources/PolicyService/ConfigurationService.swift#L171)). The daemon default
+  ([`AgentIPC.swift:194`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L194),
+  [`ConfigurationService.swift:171`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L171)). The daemon default
   is `nil` (SRP-SVC-07).
 - **XPC schemas are typed `Codable` values, but the settings blob is not.** Nearly all of the 41 agent and 11 provider calls
   carry typed JSON payloads (only the four legacy agent calls and `poll` and `retire` pass plain strings). The app's opaque settings object is read with 10 `[String: Any]` sites and hand-written key paths, with two spellings
-  per key ([`ServiceSettings.swift:58-83`](../../../service/Sources/PolicyService/ServiceSettings.swift#L58), CC-SVC-03).
+  per key ([`ServiceSettings.swift:58-83`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L58), CC-SVC-03).
 - **`@unchecked Sendable` appears 18 times.** Every one has a lock or only immutable state, and none has a written
   justification. `DNSTelemetryHub.rejectedRecords` is read without the lock
-  ([`DNSTelemetry.swift:346`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L346), CC-SVC-04, BUG-SVC-05).
+  ([`DNSTelemetry.swift:346`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L346), CC-SVC-04, BUG-SVC-05).
 - **The clock is injected but defaulted 11 times.** Every long-lived type takes a `ServiceClock`, yet the default argument is
   `{ Date() }` at 11 sites, four more parameters default to `Date()`, `DNSAttributionService` is never given the service clock
   in production, and the flow timestamp that decides `untilDate` rules comes from the filter
-  ([`ProviderIPC.swift:161`](../../../service/Sources/PolicyService/ProviderIPC.swift#L161), DIP-SVC-03, BUG-SVC-03).
+  ([`ProviderIPC.swift:161`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L161), DIP-SVC-03, BUG-SVC-03).
 - **`try?` is used 35 times** (the lead's count of 43 includes 8 type names that end in `Entry?`). Nine hide a failure that
   matters, including the settings load and the re-encryption rollback
-  ([`ConfigurationService.swift:87`](../../../service/Sources/PolicyService/ConfigurationService.swift#L87),
-  [`:510-512`](../../../service/Sources/PolicyService/ConfigurationService.swift#L510), CC-SVC-02, BUG-SVC-01).
+  ([`ConfigurationService.swift:87`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L87),
+  [`:510-512`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L510), CC-SVC-02, BUG-SVC-01).
 - **Persisted formats are versioned, wire formats are not.** The three encrypted stores carry a format name, a version and a
-  revision in authenticated metadata ([`EncryptedSettingsStore.swift:9-16`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L9)).
+  revision in authenticated metadata ([`EncryptedSettingsStore.swift:9-16`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L9)).
   The RPC payloads carry no version, three date encodings are in use, `schema == 1` is hard-coded twice and there is no golden
   test (CC-SVC-06).
 - **One `static let shared` and one static mutable hook.** `ServiceLog.shared` serves 30 call sites through `Log`, and
@@ -131,71 +131,71 @@ Test files.
 
 ## 3. Responsibility maps of the major types
 
-### 3.1 `PolicyCoordinator` ([`PolicyCoordinator.swift:87-456`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L87), 302 code lines, 21 stored properties)
+### 3.1 `PolicyCoordinator` ([`PolicyCoordinator.swift:87-456`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87), 302 code lines, 21 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Flow admission and the immutable flow record | [`147-194`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L147) | `records`, `maximumFlows`, `stopped` | `PolicyEngine`, `JSONEncoder`, `DecisionObserver` |
-| Decision overlays: block all, own traffic, Apple programs | [`238-259`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L238) | `controls`, `blockAllExemptions`, `appleVerifier` | `TrafficControls`, `BlockAllExemptions`, `ApplePlatformVerifying` |
-| Prompt book: create, answer, expire, list | [`261-275`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L261), [`333-399`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L333) | `pending`, `deadlines`, `maximumPending`, `askDuration` | `ServiceChangeHub`, `ancestryProvider` |
-| Ended-process detection and cancel | [`277-331`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L277) | `endedProcessPrompts` | `ProcessLivenessChecking` |
-| Provider connection leases | [`196-210`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L196), [`402-410`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L402) | `providerOwners` | `ApplicationIdentityGuard` |
-| Identity change resolution for a prompt | [`357-383`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L357) | none | `ApplicationIdentityGuard.Assessment` |
-| Policy swap and prompt re-evaluation | [`412-435`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L412) | `engine`, `dnsBlocker` | `DNSBlockMatcher` |
-| Controls push from configuration | [`217-236`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L217) | `controls` | `ConfigurationService` |
-| DNS block decision, active profile seam | [`137-139`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L137), [`212-215`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L212) | `profileProvider` | `ActiveProfileProviding` |
+| Flow admission and the immutable flow record | [`147-194`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L147) | `records`, `maximumFlows`, `stopped` | `PolicyEngine`, `JSONEncoder`, `DecisionObserver` |
+| Decision overlays: block all, own traffic, Apple programs | [`238-259`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L238) | `controls`, `blockAllExemptions`, `appleVerifier` | `TrafficControls`, `BlockAllExemptions`, `ApplePlatformVerifying` |
+| Prompt book: create, answer, expire, list | [`261-275`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L261), [`333-399`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L333) | `pending`, `deadlines`, `maximumPending`, `askDuration` | `ServiceChangeHub`, `ancestryProvider` |
+| Ended-process detection and cancel | [`277-331`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L277) | `endedProcessPrompts` | `ProcessLivenessChecking` |
+| Provider connection leases | [`196-210`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L196), [`402-410`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L402) | `providerOwners` | `ApplicationIdentityGuard` |
+| Identity change resolution for a prompt | [`357-383`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L357) | none | `ApplicationIdentityGuard.Assessment` |
+| Policy swap and prompt re-evaluation | [`412-435`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L412) | `engine`, `dnsBlocker` | `DNSBlockMatcher` |
+| Controls push from configuration | [`217-236`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L217) | `controls` | `ConfigurationService` |
+| DNS block decision, active profile seam | [`137-139`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L137), [`212-215`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L212) | `profileProvider` | `ActiveProfileProviding` |
 | Announce: observer, change hub, log | threaded through 8 methods | `observer`, `changes` | `TrafficStatsHub`, `Log` |
 
 **Verdict.** The actor is the right owner for flows and prompts, because they are one aggregate, so the prompt book, the
 records and the leases stay together. The decision overlays and the re-evaluation rules are pure and move out as a
 value type the actor calls (SRP-SVC-01, SRP-SVC-02).
 
-### 3.2 `ConfigurationService` ([`ConfigurationService.swift:49-583`](../../../service/Sources/PolicyService/ConfigurationService.swift#L49), 443 code lines, 20 stored properties)
+### 3.2 `ConfigurationService` ([`ConfigurationService.swift:49-583`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L49), 443 code lines, 20 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Serialization lock for changes | [`112-117`](../../../service/Sources/PolicyService/ConfigurationService.swift#L112) | `busy`, `waiters` | none |
-| Load three stores at start and project | [`75-105`](../../../service/Sources/PolicyService/ConfigurationService.swift#L75) | all | `EncryptedConfigurationStore`, `EncryptedSettingsStore` |
-| Reads and snapshots | [`119-148`](../../../service/Sources/PolicyService/ConfigurationService.swift#L119) | `configuration`, `revision`, `settingsData` | none |
-| Authorization matrix | [`150-195`](../../../service/Sources/PolicyService/ConfigurationService.swift#L150) | `serviceSettings` | `ConfigurationActor` |
-| Configuration change, group replace | [`199-257`](../../../service/Sources/PolicyService/ConfigurationService.swift#L199), [`549-582`](../../../service/Sources/PolicyService/ConfigurationService.swift#L549) | `configuration`, `revision`, `activeProfileID` | coordinator, traffic hub |
-| Enforced settings and their push | [`259-293`](../../../service/Sources/PolicyService/ConfigurationService.swift#L259) | `serviceSettings`, `settingsData`, `settingsRevision` | `FilterVerifier`, coordinator |
-| Active profile and network state | [`295-369`](../../../service/Sources/PolicyService/ConfigurationService.swift#L295) | `state`, `stateRevision`, `stateDirty` | `stateStore` |
-| Prompt reply with a rule | [`371-425`](../../../service/Sources/PolicyService/ConfigurationService.swift#L371) | none | coordinator, guard |
-| Application change protection | [`427-475`](../../../service/Sources/PolicyService/ConfigurationService.swift#L427) | none | `ApplicationIdentityGuard` |
-| Re-encryption of four stores | [`477-526`](../../../service/Sources/PolicyService/ConfigurationService.swift#L477) | `keyIdentifier`, `keyRotationHandler` | all stores |
-| Save and projection helpers | [`528-547`](../../../service/Sources/PolicyService/ConfigurationService.swift#L528) | none | `ConfigurationProjection` |
+| Serialization lock for changes | [`112-117`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L112) | `busy`, `waiters` | none |
+| Load three stores at start and project | [`75-105`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L75) | all | `EncryptedConfigurationStore`, `EncryptedSettingsStore` |
+| Reads and snapshots | [`119-148`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L119) | `configuration`, `revision`, `settingsData` | none |
+| Authorization matrix | [`150-195`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L150) | `serviceSettings` | `ConfigurationActor` |
+| Configuration change, group replace | [`199-257`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L199), [`549-582`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L549) | `configuration`, `revision`, `activeProfileID` | coordinator, traffic hub |
+| Enforced settings and their push | [`259-293`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L259) | `serviceSettings`, `settingsData`, `settingsRevision` | `FilterVerifier`, coordinator |
+| Active profile and network state | [`295-369`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L295) | `state`, `stateRevision`, `stateDirty` | `stateStore` |
+| Prompt reply with a rule | [`371-425`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L371) | none | coordinator, guard |
+| Application change protection | [`427-475`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L427) | none | `ApplicationIdentityGuard` |
+| Re-encryption of four stores | [`477-526`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L477) | `keyIdentifier`, `keyRotationHandler` | all stores |
+| Save and projection helpers | [`528-547`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L528) | none | `ConfigurationProjection` |
 
 **Verdict.** Ten jobs behind one lock. The lock is a real need (one writer for the revision), so the facade and the lock
 stay, and the jobs move to collaborators it calls (SRP-SVC-03).
 
-### 3.3 `AgentEndpoint` ([`AgentIPC.swift:169-510`](../../../service/Sources/PolicyService/AgentIPC.swift#L169), 331 code lines)
+### 3.3 `AgentEndpoint` ([`AgentIPC.swift:169-510`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L169), 331 code lines)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Message binding, shutdown gate, payload bound, reply mapping | [`197-209`](../../../service/Sources/PolicyService/AgentIPC.swift#L197), [`473-476`](../../../service/Sources/PolicyService/AgentIPC.swift#L473) | `operations` | `NSXPCConnection` |
-| Authorization decisions inline | [`192-194`](../../../service/Sources/PolicyService/AgentIPC.swift#L192), [`271-275`](../../../service/Sources/PolicyService/AgentIPC.swift#L271), [`281`](../../../service/Sources/PolicyService/AgentIPC.swift#L281), [`400-404`](../../../service/Sources/PolicyService/AgentIPC.swift#L400), [`430-434`](../../../service/Sources/PolicyService/AgentIPC.swift#L430) | `writers`, `origin` | `ConfigurationService` |
-| Legacy RPC with plain strings: history, hide, prompts, respond | [`477-509`](../../../service/Sources/PolicyService/AgentIPC.swift#L477) | none | history store, coordinator |
-| Configuration, settings, profile, identity, re-encryption RPC | [`228-257`](../../../service/Sources/PolicyService/AgentIPC.swift#L228), [`345-358`](../../../service/Sources/PolicyService/AgentIPC.swift#L345), [`376-399`](../../../service/Sources/PolicyService/AgentIPC.swift#L376) | none | `ConfigurationService` |
-| Traffic and geo RPC | [`258-293`](../../../service/Sources/PolicyService/AgentIPC.swift#L258), [`373-375`](../../../service/Sources/PolicyService/AgentIPC.swift#L373), [`466-472`](../../../service/Sources/PolicyService/AgentIPC.swift#L466) | none | `TrafficStatsHub` |
-| Prompt cancel | [`294-305`](../../../service/Sources/PolicyService/AgentIPC.swift#L294) | none | coordinator |
-| Subscription management RPC | [`306-344`](../../../service/Sources/PolicyService/AgentIPC.swift#L306) | none | `SubscriptionManaging` |
-| Change and DNS push subscriptions | [`360-372`](../../../service/Sources/PolicyService/AgentIPC.swift#L360), [`420-465`](../../../service/Sources/PolicyService/AgentIPC.swift#L420) | `subscriptionID`, `dnsSubscriptionID`, `connectionBox` | `ServiceChangeHub`, `DNSTelemetryHub` |
-| Log verbosity RPC | [`400-419`](../../../service/Sources/PolicyService/AgentIPC.swift#L400) | none | `ServiceLog.shared` |
+| Message binding, shutdown gate, payload bound, reply mapping | [`197-209`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L197), [`473-476`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L473) | `operations` | `NSXPCConnection` |
+| Authorization decisions inline | [`192-194`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L192), [`271-275`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L271), [`281`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L281), [`400-404`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L400), [`430-434`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L430) | `writers`, `origin` | `ConfigurationService` |
+| Legacy RPC with plain strings: history, hide, prompts, respond | [`477-509`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L477) | none | history store, coordinator |
+| Configuration, settings, profile, identity, re-encryption RPC | [`228-257`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L228), [`345-358`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L345), [`376-399`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L376) | none | `ConfigurationService` |
+| Traffic and geo RPC | [`258-293`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L258), [`373-375`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L373), [`466-472`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L466) | none | `TrafficStatsHub` |
+| Prompt cancel | [`294-305`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L294) | none | coordinator |
+| Subscription management RPC | [`306-344`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L306) | none | `SubscriptionManaging` |
+| Change and DNS push subscriptions | [`360-372`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L360), [`420-465`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L420) | `subscriptionID`, `dnsSubscriptionID`, `connectionBox` | `ServiceChangeHub`, `DNSTelemetryHub` |
+| Log verbosity RPC | [`400-419`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L400) | none | `ServiceLog.shared` |
 
 **Verdict.** A thin adapter in intent, 41 methods in fact. The binding and decoding shell (`run`) is good and stays. The
 method bodies group by capability, and the authority checks move to one table (SRP-SVC-04, SRP-SVC-06).
 
-### 3.4 `ProviderSession` ([`ProviderIPC.swift:73-262`](../../../service/Sources/PolicyService/ProviderIPC.swift#L73), 21 stored properties)
+### 3.4 `ProviderSession` ([`ProviderIPC.swift:73-262`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L73), 21 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| In-flight operation count and orderly close | [`92-100`](../../../service/Sources/PolicyService/ProviderIPC.swift#L92), [`252-261`](../../../service/Sources/PolicyService/ProviderIPC.swift#L252) | `closed`, `fullyClosed`, `activeOperations`, two waiter lists | none |
-| Flow admission: resolve, DNS names, boot id, guard, evaluate | [`155-195`](../../../service/Sources/PolicyService/ProviderIPC.swift#L155) | `admitted`, `resolvedFlows` | `TrustedFlowResolver`, `DNSAttributionService`, coordinator |
-| Poll and retire | [`196-208`](../../../service/Sources/PolicyService/ProviderIPC.swift#L196) | `admitted`, `reported`, `cumulative` | coordinator |
-| Report accounting and verification | [`209-251`](../../../service/Sources/PolicyService/ProviderIPC.swift#L209) | `reported`, `cumulative` | history, traffic hub, `FilterVerifier` |
-| DNS block decisions | [`108-126`](../../../service/Sources/PolicyService/ProviderIPC.swift#L108) | none | `DNSQueryIdentityResolving`, coordinator |
-| DNS telemetry, attribution, profile and settings pass-through | [`127-154`](../../../service/Sources/PolicyService/ProviderIPC.swift#L127) | none | `DNSTelemetryHub`, `DNSAttributionService` |
+| In-flight operation count and orderly close | [`92-100`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L92), [`252-261`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L252) | `closed`, `fullyClosed`, `activeOperations`, two waiter lists | none |
+| Flow admission: resolve, DNS names, boot id, guard, evaluate | [`155-195`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L155) | `admitted`, `resolvedFlows` | `TrustedFlowResolver`, `DNSAttributionService`, coordinator |
+| Poll and retire | [`196-208`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L196) | `admitted`, `reported`, `cumulative` | coordinator |
+| Report accounting and verification | [`209-251`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L209) | `reported`, `cumulative` | history, traffic hub, `FilterVerifier` |
+| DNS block decisions | [`108-126`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L108) | none | `DNSQueryIdentityResolving`, coordinator |
+| DNS telemetry, attribution, profile and settings pass-through | [`127-154`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L127) | none | `DNSTelemetryHub`, `DNSAttributionService` |
 
 **Verdict.** Admission and report accounting are the core and belong together as the flow session. The DNS calls do not
 use the flow state and move to a DNS-role handler (SRP-SVC-05).
@@ -207,7 +207,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-01 `PolicyCoordinator` is admission, prompt book, overlays, leases, liveness and policy swap in one actor
 - **Severity:** Medium
 - **Rules:** FR-01, FR-02, FR-26
-- **Where:** [`PolicyCoordinator.swift:87-114`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L87), [`:116-129`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L116)
+- **Where:** [`PolicyCoordinator.swift:87-114`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87), [`:116-129`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L116)
 - **Evidence:** 21 stored properties (limit 15), an initializer with 11 parameters, about 30 public members, 10 methods that
   take a `now: Date? = nil` parameter next to the injected clock, and announcements (5 observer calls, 5 change-hub publishes,
   8 log calls) threaded through the state methods.
@@ -221,7 +221,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-02 The final connection verdict is assembled in four places with four different subsets of the rules
 - **Severity:** High
 - **Rules:** FR-03, FR-04
-- **Where:** [`PolicyCoordinator.swift:159-191`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L159), [`:221-235`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L221), [`:412-431`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L412), [`:360-383`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L360)
+- **Where:** [`PolicyCoordinator.swift:159-191`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L159), [`:221-235`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L221), [`:412-431`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L412), [`:360-383`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L360)
 - **Evidence:**
   ```swift
   if let allowed = ownAllowance(decision, flow: flow) ?? appleAllowance(decision, flow: flow, identityChange: identityChange) {
@@ -246,13 +246,13 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-03 `ConfigurationService` holds ten jobs and the authorization matrix behind one lock
 - **Severity:** Medium
 - **Rules:** FR-01, FR-02, FR-11
-- **Where:** [`ConfigurationService.swift:49-583`](../../../service/Sources/PolicyService/ConfigurationService.swift#L49)
+- **Where:** [`ConfigurationService.swift:49-583`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L49)
 - **Evidence:** 443 code lines, 20 stored properties (limit 15), the map in section 3.2, an initializer that loads three stores
-  and calls the coordinator three times ([`:75-105`](../../../service/Sources/PolicyService/ConfigurationService.swift#L75)), and three
+  and calls the coordinator three times ([`:75-105`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L75)), and three
   extra types in the same file (`ConfigurationProjection`, `BootIdentity`, `ConfigurationActor`).
 - **Why it matters:** re-encryption, network switching and rule editing share one file and one mutex, so a change to key
   rotation is reviewed next to the code that edits rules. The profile projection
-  ([`:15`](../../../service/Sources/PolicyService/ConfigurationService.swift#L15), `rules.filter { $0.profileID == nil || $0.profileID == activeProfileID }`)
+  ([`:15`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L15), `rules.filter { $0.profileID == nil || $0.profileID == activeProfileID }`)
   is a policy rule that lives outside `PolicyCore`.
 - **Fix direction:** keep `ConfigurationService` as the one writer and lock. Move the authorization matrix to a pure
   `ConfigurationAuthority`, settings enforcement and its diff to `EnforcedSettingsStore`, profile and network state to
@@ -261,7 +261,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-04 `AgentEndpoint` implements 41 RPCs and decides authority inside them
 - **Severity:** Medium
 - **Rules:** FR-02, FR-26, FR-04
-- **Where:** [`AgentIPC.swift:169-510`](../../../service/Sources/PolicyService/AgentIPC.swift#L169)
+- **Where:** [`AgentIPC.swift:169-510`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L169)
 - **Evidence:** 331 code lines, 35 `run(reply)` bodies that repeat the same decode, call, encode shape, and 4 legacy methods
   that bypass `run` and reply with free-text strings (`"Response rejected"`, `"History read failed"`).
 - **Why it matters:** the endpoint is the place where a peer's authority is established, and it is also the place that grows
@@ -272,7 +272,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-05 `ProviderSession` mixes flow admission, report accounting and DNS pass-through
 - **Severity:** Medium
 - **Rules:** FR-02, FR-26
-- **Where:** [`ProviderIPC.swift:73-262`](../../../service/Sources/PolicyService/ProviderIPC.swift#L73)
+- **Where:** [`ProviderIPC.swift:73-262`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L73)
 - **Evidence:** 21 stored properties, an initializer with 11 parameters, `evaluate` (41 lines) and `report` (43 lines) beside
   six DNS methods that touch none of `admitted`, `resolvedFlows`, `reported` or `cumulative`.
 - **Why it matters:** the DNS proxy and the filter are different peers with different trust, but they share one session type
@@ -283,7 +283,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-06 Who may call what is decided in four places, and the origin gate skips bare prompt answers
 - **Severity:** High
 - **Rules:** FR-04, FR-03
-- **Where:** [`AgentIPC.swift:271-275`](../../../service/Sources/PolicyService/AgentIPC.swift#L271), [`:280-282`](../../../service/Sources/PolicyService/AgentIPC.swift#L280), [`:400-404`](../../../service/Sources/PolicyService/AgentIPC.swift#L400), [`:430-434`](../../../service/Sources/PolicyService/AgentIPC.swift#L430), [`ConfigurationService.swift:150-195`](../../../service/Sources/PolicyService/ConfigurationService.swift#L150), [`:378-383`](../../../service/Sources/PolicyService/ConfigurationService.swift#L378)
+- **Where:** [`AgentIPC.swift:271-275`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L271), [`:280-282`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L280), [`:400-404`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L400), [`:430-434`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L430), [`ConfigurationService.swift:150-195`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L150), [`:378-383`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L378)
 - **Evidence:**
   ```swift
   if query.includeOtherUsers == true, actor.isAdministrator, let configurationService { others = !(await configurationService.enforcedSettings().hideConnectionsFromOtherUsers) }
@@ -306,7 +306,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-07 The administrator default is fail-open
 - **Severity:** High
 - **Rules:** FR-04, FR-30
-- **Where:** [`AgentIPC.swift:194`](../../../service/Sources/PolicyService/AgentIPC.swift#L194), [`ConfigurationService.swift:36-37`](../../../service/Sources/PolicyService/ConfigurationService.swift#L36), [`:170-171`](../../../service/Sources/PolicyService/ConfigurationService.swift#L170)
+- **Where:** [`AgentIPC.swift:194`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L194), [`ConfigurationService.swift:36-37`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L36), [`:170-171`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L170)
 - **Evidence:**
   ```swift
   private var actor: ConfigurationActor { ConfigurationActor(userID: principal.userID, isAdministrator: writers?.contains(principal.userID) ?? true, origin: origin) }
@@ -314,8 +314,8 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
       guard let actor else { return }
   ```
   `DaemonSettings.configurationWriterUserIDs` defaults to `nil` ("nil = any pinned agent connection",
-  [`DaemonSettings.swift:28`](../../../daemon/Sources/DaemonHost/DaemonSettings.swift#L28)) and the runtime passes it through
-  ([`DaemonRuntime.swift:243`](../../../daemon/Sources/DaemonHost/DaemonRuntime.swift#L243)).
+  [`DaemonSettings.swift:28`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L28)) and the runtime passes it through
+  ([`DaemonRuntime.swift:243`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L243)).
 - **Why it matters:** on a Mac with a second account, that user running the pinned app is an administrator of the system
   firewall. They can edit global rules, replace the whole configuration, change profiles and mode, set log levels, accept a
   modified application and re-encrypt the stores. Seven public service methods default `as actor:` to `nil`, which means "no
@@ -327,7 +327,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-08 Six files hold several unrelated concepts
 - **Severity:** Medium
 - **Rules:** FR-11
-- **Where:** [`TrafficControls.swift`](../../../service/Sources/PolicyService/TrafficControls.swift), [`ManagementWire.swift`](../../../service/Sources/PolicyService/ManagementWire.swift), [`ServiceSettings.swift`](../../../service/Sources/PolicyService/ServiceSettings.swift), [`DNSTelemetry.swift`](../../../service/Sources/PolicyService/DNSTelemetry.swift), [`AgentIPC.swift`](../../../service/Sources/PolicyService/AgentIPC.swift), [`CodeRequirements.swift`](../../../service/Sources/PolicyService/CodeRequirements.swift)
+- **Where:** [`TrafficControls.swift`](../../../policy-service/Sources/PolicyService/TrafficControls.swift), [`ManagementWire.swift`](../../../policy-service/Sources/PolicyService/ManagementWire.swift), [`ServiceSettings.swift`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift), [`DNSTelemetry.swift`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift), [`AgentIPC.swift`](../../../policy-service/Sources/PolicyService/AgentIPC.swift), [`CodeRequirements.swift`](../../../policy-service/Sources/PolicyService/CodeRequirements.swift)
 - **Evidence:**
 
   | File | Concepts that change for different reasons |
@@ -347,7 +347,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### SRP-SVC-09 `TrafficStatsHub` also aggregates the world-map summary
 - **Severity:** Low
 - **Rules:** FR-02, FR-11
-- **Where:** [`TrafficStatsHub.swift:253-294`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L253), [`TrafficGeo.swift:111-122`](../../../service/Sources/PolicyService/TrafficGeo.swift#L111)
+- **Where:** [`TrafficStatsHub.swift:253-294`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L253), [`TrafficGeo.swift:111-122`](../../../policy-service/Sources/PolicyService/TrafficGeo.swift#L111)
 - **Evidence:** `geoSummary` pages through `connections(...)` up to 20,000 rows and groups them by country or place, with
   the grouping helper in an extension in another file.
 - **Why it matters:** recording, integrity and per-user scoping are one concept (the statistics store front). The geo grouping
@@ -359,11 +359,11 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### OCP-SVC-01 A new RPC edits four places and re-spells the same shell
 - **Severity:** Medium
 - **Rules:** FR-12, FR-14
-- **Where:** [`AgentIPC.swift:61-160`](../../../service/Sources/PolicyService/AgentIPC.swift#L61), [`:228-509`](../../../service/Sources/PolicyService/AgentIPC.swift#L228)
+- **Where:** [`AgentIPC.swift:61-160`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L61), [`:228-509`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L228)
 - **Evidence:** a call needs a protocol requirement, an endpoint method, a payload type in a wire file and a client method in
   the app, and each body repeats `try ConfigurationWire.encoder.encode(try await requireConfiguration()...)`
-  ([`:236`](../../../service/Sources/PolicyService/AgentIPC.swift#L236)). Optional requirements are added with `@objc optional` so
-  old conformers keep compiling ([`:146-159`](../../../service/Sources/PolicyService/AgentIPC.swift#L146)).
+  ([`:236`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L236)). Optional requirements are added with `@objc optional` so
+  old conformers keep compiling ([`:146-159`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L146)).
 - **Why it matters:** the authority of the new call is a fifth edit, and nothing fails if it is forgotten (SRP-SVC-06).
 - **Fix direction:** a typed request descriptor (`name`, payload type, reply type, authority) in one table that generates the
   protocol shell and the dispatch. Keep `@objc` as the transport only.
@@ -371,7 +371,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### OCP-SVC-02 Two `default:` branches over app enums hide new cases
 - **Severity:** Medium
 - **Rules:** FR-13
-- **Where:** [`ApplicationIdentityGuard.swift:197-202`](../../../service/Sources/PolicyService/ApplicationIdentityGuard.swift#L197), [`DNSTelemetry.swift:133-135`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L133)
+- **Where:** [`ApplicationIdentityGuard.swift:197-202`](../../../policy-service/Sources/PolicyService/ApplicationIdentityGuard.swift#L197), [`DNSTelemetry.swift:133-135`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L133)
 - **Evidence:**
   ```swift
   case .becameUnsigned, .becameAdHoc, .signatureInvalid, .leftAppleSigning, .teamChanged, .identifierChanged, .couldNotBeChecked: true
@@ -385,7 +385,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### OCP-SVC-03 Each new enforced setting is a hand-written diff in four places
 - **Severity:** Low
 - **Rules:** FR-14, FR-28
-- **Where:** [`ServiceSettings.swift:35-83`](../../../service/Sources/PolicyService/ServiceSettings.swift#L35), [`TrafficControls.swift:17`](../../../service/Sources/PolicyService/TrafficControls.swift#L17), [`ConfigurationService.swift:278-291`](../../../service/Sources/PolicyService/ConfigurationService.swift#L278)
+- **Where:** [`ServiceSettings.swift:35-83`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L35), [`TrafficControls.swift:17`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L17), [`ConfigurationService.swift:278-291`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L278)
 - **Evidence:** a setting needs a stored field, a parse line with a nested and a flat key, a mapping into `TrafficControls`
   or the coordinator, and a field comparison in `updateSettings` to decide what to re-apply.
 - **Why it matters:** the comparison in `updateSettings` is the part that is easy to forget, and then a setting saves but does
@@ -398,7 +398,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### LSP-SVC-01 Optional RPCs and extension defaults change behaviour silently
 - **Severity:** Low
 - **Rules:** FR-21
-- **Where:** [`AgentIPC.swift:146-159`](../../../service/Sources/PolicyService/AgentIPC.swift#L146), [`TrafficGeo.swift:42-45`](../../../service/Sources/PolicyService/TrafficGeo.swift#L42)
+- **Where:** [`AgentIPC.swift:146-159`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L146), [`TrafficGeo.swift:42-45`](../../../policy-service/Sources/PolicyService/TrafficGeo.swift#L42)
 - **Evidence:** five `@objc optional` requirements (`dnsMetrics`, `dnsLog`, `subscribeToDNS`, `unsubscribeFromDNS`,
   `trafficGeoSummary`) and `var attribution: String? { nil }` as a default body of `GeoLocationProviding`.
 - **Why it matters:** a client that calls `proxy.dnsMetrics?(...)` against a fake without the method gets no reply and no
@@ -408,7 +408,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### LSP-SVC-02 An unknown DNS outcome decodes as a real one
 - **Severity:** Low
 - **Rules:** FR-13, FR-15
-- **Where:** [`DNSTelemetry.swift:130-139`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L130)
+- **Where:** [`DNSTelemetry.swift:130-139`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L130)
 - **Evidence:**
   ```swift
   case blocked
@@ -425,7 +425,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### ISP-SVC-01 One module is both the server and the contract every client links
 - **Severity:** Medium
 - **Rules:** FR-34, FR-28
-- **Where:** [`service/Package.swift`](../../../service/Package.swift), [`app/Package.swift:8`](../../../app/Package.swift#L8), [`cli/Package.swift:11`](../../../cli/Package.swift#L11), [`platform/Package.swift:8`](../../../platform/Package.swift#L8), [`platform-es/Package.swift:12`](../../../platform-es/Package.swift#L12)
+- **Where:** [`policy-service/Package.swift`](../../../policy-service/Package.swift), [`app/Package.swift:8`](../../../app/Package.swift#L8), [`cli/Package.swift:11`](../../../cli/Package.swift#L11), [`filter-platform/Package.swift:8`](../../../filter-platform/Package.swift#L8), [`endpoint-security/Package.swift:12`](../../../endpoint-security/Package.swift#L12)
 - **Evidence:** the package has one library product, `PolicyService`. The app (`AgentClient`), the CLI, the filter platform and
   the ES platform all depend on it. It holds `AgentRPC`, `ProviderRPC`, the payload types and also the coordinator, the
   encrypted stores, the traffic hub, the identity guard and the listeners.
@@ -437,20 +437,20 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### ISP-SVC-02 `AgentRPC` has 41 requirements and `PolicyCoordinator` about 30 public members
 - **Severity:** Medium
 - **Rules:** FR-26
-- **Where:** [`AgentIPC.swift:61-160`](../../../service/Sources/PolicyService/AgentIPC.swift#L61), [`PolicyCoordinator.swift:87-456`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L87)
+- **Where:** [`AgentIPC.swift:61-160`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L61), [`PolicyCoordinator.swift:87-456`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87)
 - **Evidence:** `AgentRPC` has 36 required and 5 optional methods, `ProviderRPC` has 11. `ProviderSession` needs 7 coordinator
   members (`evaluateProvider`, `providerDecision`, `retireProvider`, `dnsBlockDecision`, `activeProfileProvider`,
   `currentTime`, `identityGuard`) and sees all of them.
 - **Why it matters:** a fake of the contract must implement 41 methods, and a reader cannot tell which calls a given client
   uses. The coordinator exposes `retire(flowID:)` publicly even though the comment says not to expose it to UI clients
-  ([`:401-402`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L401)).
+  ([`:401-402`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L401)).
 - **Fix direction:** capability protocols of at most 7 requirements (`PromptRPC`, `ConfigurationRPC`, `TrafficRPC`,
   `SubscriptionRPC`, `DNSRPC`, `AdminRPC`) and a `FlowAdmission` view of the coordinator for providers.
 
 #### ISP-SVC-03 Constructors take 10 to 13 optional collaborators
 - **Severity:** Medium
 - **Rules:** FR-26, FR-41
-- **Where:** [`AgentIPC.swift:185-186`](../../../service/Sources/PolicyService/AgentIPC.swift#L185), [`:535-538`](../../../service/Sources/PolicyService/AgentIPC.swift#L535), [`ProviderIPC.swift:363-366`](../../../service/Sources/PolicyService/ProviderIPC.swift#L363), [`ConfigurationService.swift:75-77`](../../../service/Sources/PolicyService/ConfigurationService.swift#L75)
+- **Where:** [`AgentIPC.swift:185-186`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L185), [`:535-538`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L535), [`ProviderIPC.swift:363-366`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L363), [`ConfigurationService.swift:75-77`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L75)
 - **Evidence:** `AuthenticatedProviderListener.init` has 13 parameters, `AuthenticatedAgentListener.init` 11, `AgentEndpoint.init`
   11, `PolicyCoordinator.init` 11, `ProviderSession.init` 11, `ConfigurationService.init` 10. Most are optional
   (`history: ...? = nil`, `traffic: ...? = nil`) so that an endpoint answers `unavailable` when one is missing.
@@ -463,7 +463,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### DIP-SVC-01 Default arguments build I/O dependencies, and no code in this module builds the graph
 - **Severity:** Medium
 - **Rules:** FR-30
-- **Where:** [`PolicyCoordinator.swift:116-120`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L116), [`ProviderIPC.swift:101-103`](../../../service/Sources/PolicyService/ProviderIPC.swift#L101), [`:363-366`](../../../service/Sources/PolicyService/ProviderIPC.swift#L363), [`AgentIPC.swift:537`](../../../service/Sources/PolicyService/AgentIPC.swift#L537), [`TrafficControls.swift:144-145`](../../../service/Sources/PolicyService/TrafficControls.swift#L144)
+- **Where:** [`PolicyCoordinator.swift:116-120`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L116), [`ProviderIPC.swift:101-103`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L101), [`:363-366`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L363), [`AgentIPC.swift:537`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L537), [`TrafficControls.swift:144-145`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L144)
 - **Evidence:**
   ```swift
   liveness: any ProcessLivenessChecking = AuditTokenLiveness(), changes: ServiceChangeHub? = nil,
@@ -483,7 +483,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### DIP-SVC-02 A process-wide logger and a static lookup override are globals
 - **Severity:** Medium
 - **Rules:** FR-31, FR-36
-- **Where:** [`ServiceLog.swift:47`](../../../service/Sources/PolicyService/ServiceLog.swift#L47), [`:106-111`](../../../service/Sources/PolicyService/ServiceLog.swift#L106), [`ResponsibleAttribution.swift:8-17`](../../../service/Sources/PolicyService/ResponsibleAttribution.swift#L8)
+- **Where:** [`ServiceLog.swift:47`](../../../policy-service/Sources/PolicyService/ServiceLog.swift#L47), [`:106-111`](../../../policy-service/Sources/PolicyService/ServiceLog.swift#L106), [`ResponsibleAttribution.swift:8-17`](../../../policy-service/Sources/PolicyService/ResponsibleAttribution.swift#L8)
 - **Evidence:**
   ```swift
   public static let shared = ServiceLog()
@@ -491,7 +491,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
   static func setLookupForTesting(_ lookup: Lookup?) { override.set(lookup) }
   ```
   30 `Log.` call sites in 9 files reach `ServiceLog.shared`, and `TrustedFlowResolver.resolve` reads
-  `ResponsibleAttribution.live` ([`TrustedFlowResolver.swift:39`](../../../service/Sources/PolicyService/TrustedFlowResolver.swift#L39)).
+  `ResponsibleAttribution.live` ([`TrustedFlowResolver.swift:39`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L39)).
 - **Why it matters:** two tests that read the logger (`RecryptLogLifecycleTests.swift:112`, `:155`) and eight test classes that
   set the lookup share one mutable global, so parallel test execution can interfere, and a test hook ships in production.
 - **Fix direction:** a `ServiceLogging` port injected at the root, and a `ResponsibleProcessLookup` port passed to the resolver.
@@ -500,7 +500,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### DIP-SVC-03 The injected clock is defaulted 11 times and not passed to the DNS attribution service
 - **Severity:** Medium
 - **Rules:** FR-33
-- **Where:** [`PolicyCoordinator.swift:117`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L117), [`ServiceTicker.swift:14`](../../../service/Sources/PolicyService/ServiceTicker.swift#L14), [`:35`](../../../service/Sources/PolicyService/ServiceTicker.swift#L35), [`:41`](../../../service/Sources/PolicyService/ServiceTicker.swift#L41), [`TrafficStatsHub.swift:68`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L68), [`DNSAttribution.swift:66`](../../../service/Sources/PolicyService/DNSAttribution.swift#L66), [`:82`](../../../service/Sources/PolicyService/DNSAttribution.swift#L82), [`ProviderIPC.swift:17`](../../../service/Sources/PolicyService/ProviderIPC.swift#L17), [`:167`](../../../service/Sources/PolicyService/ProviderIPC.swift#L167), [`TrustedFlowResolver.swift:22`](../../../service/Sources/PolicyService/TrustedFlowResolver.swift#L22)
+- **Where:** [`PolicyCoordinator.swift:117`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L117), [`ServiceTicker.swift:14`](../../../policy-service/Sources/PolicyService/ServiceTicker.swift#L14), [`:35`](../../../policy-service/Sources/PolicyService/ServiceTicker.swift#L35), [`:41`](../../../policy-service/Sources/PolicyService/ServiceTicker.swift#L41), [`TrafficStatsHub.swift:68`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L68), [`DNSAttribution.swift:66`](../../../policy-service/Sources/PolicyService/DNSAttribution.swift#L66), [`:82`](../../../policy-service/Sources/PolicyService/DNSAttribution.swift#L82), [`ProviderIPC.swift:17`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L17), [`:167`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L167), [`TrustedFlowResolver.swift:22`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L22)
 - **Evidence:** `clock: ... = { Date() }` is the default at 11 places (`PolicyCoordinator`, `ApplicationIdentityGuard`, both
   resolvers, `DNSTelemetryHub`, `ProcessLifecycleTracker`, `ServiceTicker.init` and `ServiceTicker.expiry`, `SystemServiceTimer`,
   `TrafficStatsHub`, `AuditTokenAppleVerifier`). Four more parameters default to `Date()`: `DNSAttributionService.record(_:now:)`,
@@ -517,12 +517,12 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### DIP-SVC-04 The XPC listener, the peer binding and the drain gate are written three times
 - **Severity:** Medium
 - **Rules:** FR-04, FR-32
-- **Where:** [`AgentIPC.swift:514-574`](../../../service/Sources/PolicyService/AgentIPC.swift#L514), [`ProviderIPC.swift:343-400`](../../../service/Sources/PolicyService/ProviderIPC.swift#L343), [`ProcessLifecycle.swift:182-212`](../../../service/Sources/PolicyService/ProcessLifecycle.swift#L182), [`AgentIPC.swift:473-476`](../../../service/Sources/PolicyService/AgentIPC.swift#L473), [`ProviderIPC.swift:268-271`](../../../service/Sources/PolicyService/ProviderIPC.swift#L268), [`ProcessLifecycle.swift:167-170`](../../../service/Sources/PolicyService/ProcessLifecycle.swift#L167)
+- **Where:** [`AgentIPC.swift:514-574`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L514), [`ProviderIPC.swift:343-400`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L343), [`ProcessLifecycle.swift:182-212`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L182), [`AgentIPC.swift:473-476`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L473), [`ProviderIPC.swift:268-271`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L268), [`ProcessLifecycle.swift:167-170`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L167)
 - **Evidence:** the three listeners repeat the lock, the `stopping` flag, the `connections` map, `activate`, `invalidate`,
   `shouldAcceptNewConnection`, `setCodeSigningRequirement`, `interruptionHandler` and `invalidationHandler`. The binding check
   `current.effectiveUserIdentifier == principal.userID && "audit-session:..." == principal.sessionID` appears in two copies and
   a third with an `Int32` session. A drain primitive exists as `ListenerOperationGate` and again as
-  `activeOperations` and two waiter lists in `ProviderSession` ([`ProviderIPC.swift:92-100`](../../../service/Sources/PolicyService/ProviderIPC.swift#L92)).
+  `activeOperations` and two waiter lists in `ProviderSession` ([`ProviderIPC.swift:92-100`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L92)).
 - **Why it matters:** this is the code that decides which process may talk to a root service. A fix to one copy (for example a
   new check on the audit token) is easy to miss in the others. Only the agent listener has a wrong-pin test.
 - **Fix direction:** one `PinnedXPCListener<Role>` that owns the lock, the connection map, the pin, the binding check and the
@@ -531,7 +531,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### DIP-SVC-05 Concrete collaborators and platform calls sit inside the logic types
 - **Severity:** Low
 - **Rules:** FR-32
-- **Where:** [`ConfigurationService.swift:50-56`](../../../service/Sources/PolicyService/ConfigurationService.swift#L50), [`EncryptedSettingsStore.swift:33-36`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L33), [`ConfigurationService.swift:26-33`](../../../service/Sources/PolicyService/ConfigurationService.swift#L26), [`TrafficStatsHub.swift:70`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L70)
+- **Where:** [`ConfigurationService.swift:50-56`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L50), [`EncryptedSettingsStore.swift:33-36`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L33), [`ConfigurationService.swift:26-33`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L26), [`TrafficStatsHub.swift:70`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L70)
 - **Evidence:** `ConfigurationService` holds the concrete `PolicyCoordinator`, `EncryptedConfigurationStore`,
   `EncryptedSettingsStore`, `TrafficStatsHub` and `ApplicationIdentityGuard`. `EncryptedSettingsStore` calls
   `FileManager.default` four times, `BootIdentity.current()` calls `sysctl`, and `TrafficStatsHub.init` creates a directory.
@@ -546,7 +546,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-01 Lines run to 268 characters and several statements share a line
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** [`PolicyCoordinator.swift:379`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L379) (268), [`TrustedFlowResolver.swift:22`](../../../service/Sources/PolicyService/TrustedFlowResolver.swift#L22) (247), [`ProviderIPC.swift:17`](../../../service/Sources/PolicyService/ProviderIPC.swift#L17) (246), [`ConfigurationService.swift:511`](../../../service/Sources/PolicyService/ConfigurationService.swift#L511) (246), [`ProviderIPC.swift:386`](../../../service/Sources/PolicyService/ProviderIPC.swift#L386) (237), [`AgentIPC.swift:18`](../../../service/Sources/PolicyService/AgentIPC.swift#L18) (232)
+- **Where:** [`PolicyCoordinator.swift:379`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L379) (268), [`TrustedFlowResolver.swift:22`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L22) (247), [`ProviderIPC.swift:17`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L17) (246), [`ConfigurationService.swift:511`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L511) (246), [`ProviderIPC.swift:386`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L386) (237), [`AgentIPC.swift:18`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L18) (232)
 - **Evidence:** 187 source lines are over 160 characters (666 over 120) and 233 test lines are over 160. By file:
   `DNSTelemetry.swift` 32, `ConfigurationService.swift` 27, `PolicyCoordinator.swift` 21, `AgentIPC.swift` 19,
   `TrafficStatsHub.swift` 18, `ProviderIPC.swift` 18.
@@ -557,7 +557,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-02 `try?` hides nine failures that matter and none of the 35 has a reason
 - **Severity:** Medium
 - **Rules:** FR-38, FR-20
-- **Where:** [`ConfigurationService.swift:87`](../../../service/Sources/PolicyService/ConfigurationService.swift#L87), [`:290`](../../../service/Sources/PolicyService/ConfigurationService.swift#L290), [`:510-512`](../../../service/Sources/PolicyService/ConfigurationService.swift#L510), [`CodeRequirements.swift:116`](../../../service/Sources/PolicyService/CodeRequirements.swift#L116), [`AgentIPC.swift:290`](../../../service/Sources/PolicyService/AgentIPC.swift#L290), [`:486-487`](../../../service/Sources/PolicyService/AgentIPC.swift#L486)
+- **Where:** [`ConfigurationService.swift:87`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L87), [`:290`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L290), [`:510-512`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L510), [`CodeRequirements.swift:116`](../../../policy-service/Sources/PolicyService/CodeRequirements.swift#L116), [`AgentIPC.swift:290`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L290), [`:486-487`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L486)
 - **Evidence:** 35 real sites (the 8 further matches are the type names `Entry?` and `makeEntry`). None has a same-line comment.
 
   | Group | Sites | Reading |
@@ -578,7 +578,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-03 The app's settings are parsed with ten untyped reads and two spellings per key
 - **Severity:** Medium
 - **Rules:** FR-28, FR-40
-- **Where:** [`ServiceSettings.swift:58-83`](../../../service/Sources/PolicyService/ServiceSettings.swift#L58), [`ConfigurationService.swift:84`](../../../service/Sources/PolicyService/ConfigurationService.swift#L84), [`:268`](../../../service/Sources/PolicyService/ConfigurationService.swift#L268)
+- **Where:** [`ServiceSettings.swift:58-83`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L58), [`ConfigurationService.swift:84`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L84), [`:268`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L268)
 - **Evidence:**
   ```swift
   guard let root = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return }
@@ -596,7 +596,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-04 All 18 `@unchecked Sendable` lack a written justification and one has a race
 - **Severity:** Medium
 - **Rules:** FR-24
-- **Where:** [`AgentIPC.swift:38`](../../../service/Sources/PolicyService/AgentIPC.swift#L38), [`:163`](../../../service/Sources/PolicyService/AgentIPC.swift#L163), [`:169`](../../../service/Sources/PolicyService/AgentIPC.swift#L169), [`:514`](../../../service/Sources/PolicyService/AgentIPC.swift#L514), [`ChangeNotifications.swift:48`](../../../service/Sources/PolicyService/ChangeNotifications.swift#L48), [`DNSTelemetry.swift:302`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L302), [`:325`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L325)
+- **Where:** [`AgentIPC.swift:38`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L38), [`:163`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L163), [`:169`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L169), [`:514`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L514), [`ChangeNotifications.swift:48`](../../../policy-service/Sources/PolicyService/ChangeNotifications.swift#L48), [`DNSTelemetry.swift:302`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L302), [`:325`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L325)
 - **Evidence:** the 18 classes by guard:
 
   | Guard | Types |
@@ -616,7 +616,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-05 Twenty-five tasks have no owner
 - **Severity:** Medium
 - **Rules:** FR-39
-- **Where:** [`AgentIPC.swift:201`](../../../service/Sources/PolicyService/AgentIPC.swift#L201), [`:479-502`](../../../service/Sources/PolicyService/AgentIPC.swift#L479), [`:551`](../../../service/Sources/PolicyService/AgentIPC.swift#L551), [`:570`](../../../service/Sources/PolicyService/AgentIPC.swift#L570), [`ProviderIPC.swift:275-338`](../../../service/Sources/PolicyService/ProviderIPC.swift#L275), [`:378`](../../../service/Sources/PolicyService/ProviderIPC.swift#L378), [`:396`](../../../service/Sources/PolicyService/ProviderIPC.swift#L396), [`TrafficStatsHub.swift:123-138`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L123), [`PolicyCoordinator.swift:409`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L409)
+- **Where:** [`AgentIPC.swift:201`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L201), [`:479-502`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L479), [`:551`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L551), [`:570`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L570), [`ProviderIPC.swift:275-338`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L275), [`:378`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L378), [`:396`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L396), [`TrafficStatsHub.swift:123-138`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L123), [`PolicyCoordinator.swift:409`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L409)
 - **Evidence:** 26 `Task {` sites, of which only the ticker's loop is owned. The rest are per-request or per-event
   fire-and-forget tasks. `TrafficStatsHub` starts one `Task { await self.pump() }` for every decision, report and rule match.
   `retire(flowID:)` starts `Task { await identityGuard.forget(flowID: flowID) }` from inside the actor. `ApplicationIdentityGuard`
@@ -630,10 +630,10 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-06 Wire formats carry no version and three date encodings are in use
 - **Severity:** Medium
 - **Rules:** FR-23, FR-40
-- **Where:** [`ConfigurationWire.swift:8-14`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L8), [`AgentIPC.swift:479`](../../../service/Sources/PolicyService/AgentIPC.swift#L479), [`PolicyCoordinator.swift:152`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L152), [`ConfigurationService.swift:92`](../../../service/Sources/PolicyService/ConfigurationService.swift#L92), [`CodeRequirements.swift:60`](../../../service/Sources/PolicyService/CodeRequirements.swift#L60)
+- **Where:** [`ConfigurationWire.swift:8-14`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L8), [`AgentIPC.swift:479`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L479), [`PolicyCoordinator.swift:152`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L152), [`ConfigurationService.swift:92`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L92), [`CodeRequirements.swift:60`](../../../policy-service/Sources/PolicyService/CodeRequirements.swift#L60)
 - **Evidence:** `ConfigurationWire` uses ISO 8601. The legacy calls (`history`, `prompts`, `respond`) and the provider calls use a
   plain `JSONEncoder()`, which writes dates as seconds since 2001
-  ([`AgentIPC.swift:496`](../../../service/Sources/PolicyService/AgentIPC.swift#L496), [`ProviderIPC.swift:283`](../../../service/Sources/PolicyService/ProviderIPC.swift#L283)).
+  ([`AgentIPC.swift:496`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L496), [`ProviderIPC.swift:283`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L283)).
   The flow fingerprint uses `.millisecondsSince1970`. The state and requirement documents check `schema == 1` against a literal in
   two places, and a newer schema makes service start throw. No golden test pins any of the stores or payloads.
 - **Why it matters:** one `Prompt` is encoded with two date formats depending on the route, and `Flow` is fingerprinted with a
@@ -644,24 +644,24 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-07 Closed vocabularies cross the wire as strings
 - **Severity:** Low
 - **Rules:** FR-15
-- **Where:** [`ConfigurationWire.swift:221`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L221), [`:242`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L242), [`TrafficStatsHub.swift:340`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L340), [`ManagementWire.swift:85`](../../../service/Sources/PolicyService/ManagementWire.swift#L85), [`ProfileState.swift:41`](../../../service/Sources/PolicyService/ProfileState.swift#L41), [`ServiceSettings.swift:44`](../../../service/Sources/PolicyService/ServiceSettings.swift#L44)
+- **Where:** [`ConfigurationWire.swift:221`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L221), [`:242`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L242), [`TrafficStatsHub.swift:340`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L340), [`ManagementWire.swift:85`](../../../policy-service/Sources/PolicyService/ManagementWire.swift#L85), [`ProfileState.swift:41`](../../../policy-service/Sources/PolicyService/ProfileState.swift#L41), [`ServiceSettings.swift:44`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L44)
 - **Evidence:** `outcome: String // "allowed" | "denied"`, `TrafficStoreStatus.state` ("ok", "rollback-detected",
   "unavailable"), `SubscriptionUpdateResult.outcome` ("updated", "notModified", "failed", "skipped"), `interfaceKind` ("wifi",
   "wired", ...), `unknownNetwork` ("ask", "deactivate", "nothing", "activate"), and in the DNS wire `dnsProtocol`, `channel`,
   `route` and `resolverTransport`. `TrafficStatsHub.Integrity` is a typed enum that is flattened to a string at the edge, and
   `connections(...)` parses `"allowed"` and `"denied"` by string switch with a `default:` that throws
-  ([`:232-237`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L232)).
+  ([`:232-237`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L232)).
 - **Why it matters:** the app and the proxy spell these by hand, and a typo compiles.
 - **Fix direction:** enums with an `unknown(String)` case in the wire module.
 
 #### CC-SVC-08 English text and error strings travel as data
 - **Severity:** Medium
 - **Rules:** FR-10, FR-37, FR-46
-- **Where:** [`TrafficControls.swift:19-22`](../../../service/Sources/PolicyService/TrafficControls.swift#L19), [`PolicyCoordinator.swift:352`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L352), [`ConfigurationWire.swift:58-79`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L58), [`AgentIPC.swift:478-507`](../../../service/Sources/PolicyService/AgentIPC.swift#L478)
+- **Where:** [`TrafficControls.swift:19-22`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L19), [`PolicyCoordinator.swift:352`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L352), [`ConfigurationWire.swift:58-79`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L58), [`AgentIPC.swift:478-507`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L478)
 - **Evidence:** `ServiceDecision.reason` is English text (`"Apple program allowed by setting"`, `"Prompt deadline expired"`,
   `"Authenticated user response"`) that is stored in history and shown by the monitor, and tests assert on it. `ServiceError.invalidConfiguration(String)`
   is documented as "safe to show to the user". `ServiceReplyError.wire(for:)` maps every unknown error to
-  `storageFailure` (`default:` at [`:77`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L77)). The legacy calls
+  `storageFailure` (`default:` at [`:77`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L77)). The legacy calls
   reply with free strings.
 - **Why it matters:** a translated app cannot localise a reason that is already a sentence, and a bug in an unrelated area is
   reported to the client as "storage failure". The legacy replies cannot be told apart by a client.
@@ -671,7 +671,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-09 Unreadable data becomes defaults or "nothing" in four places
 - **Severity:** Medium
 - **Rules:** FR-20
-- **Where:** [`ConfigurationService.swift:83-88`](../../../service/Sources/PolicyService/ConfigurationService.swift#L83), [`EncryptedSettingsStore.swift:33`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L33), [`ServiceSettings.swift:59`](../../../service/Sources/PolicyService/ServiceSettings.swift#L59), [`DNSAttribution.swift:83-84`](../../../service/Sources/PolicyService/DNSAttribution.swift#L83)
+- **Where:** [`ConfigurationService.swift:83-88`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L83), [`EncryptedSettingsStore.swift:33`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L33), [`ServiceSettings.swift:59`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L59), [`DNSAttribution.swift:83-84`](../../../policy-service/Sources/PolicyService/DNSAttribution.swift#L83)
 - **Evidence:** the settings load keeps the defaults when the saved object fails `validateRanges` (BUG-SVC-01).
   `EncryptedSettingsStore.load` returns `nil` ("no file yet") whenever `fileExists(atPath:)` is false, so a failed stat is
   read as a missing file, and the next save with `expectedRevision: nil` would create a fresh revision 1 over it. `ServiceSettings(json:)` returns defaults for a non-object.
@@ -685,7 +685,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-10 Literal sizes, limits and durations are repeated in logic
 - **Severity:** Low
 - **Rules:** FR-43
-- **Where:** [`TrafficStatsHub.swift:204`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L204), [`:256`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L256), [`TrafficGeo.swift:72`](../../../service/Sources/PolicyService/TrafficGeo.swift#L72), [`ProviderIPC.swift:158`](../../../service/Sources/PolicyService/ProviderIPC.swift#L158), [`AgentIPC.swift:286`](../../../service/Sources/PolicyService/AgentIPC.swift#L286)
+- **Where:** [`TrafficStatsHub.swift:204`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L204), [`:256`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L256), [`TrafficGeo.swift:72`](../../../policy-service/Sources/PolicyService/TrafficGeo.swift#L72), [`ProviderIPC.swift:158`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L158), [`AgentIPC.swift:286`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L286)
 - **Evidence:** `2_592_000` (30 days) appears twice in `TrafficStatsHub` and again in doc comments, `10_000` is a flow, hide,
   operation or admission cap in six files, `65_536` is the payload bound at four sites in `ProviderIPC` (with `262_144` and
   `524_288` for the others), and `1000` and `1_000_000` are query bounds. Lifetimes of 30, 60 and 120 seconds and a 512 entry
@@ -696,7 +696,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-11 Comments carry dates, vendor notes and history
 - **Severity:** Low
 - **Rules:** FR-45
-- **Where:** [`AgentIPC.swift:67`](../../../service/Sources/PolicyService/AgentIPC.swift#L67), [`:96`](../../../service/Sources/PolicyService/AgentIPC.swift#L96), [`:130`](../../../service/Sources/PolicyService/AgentIPC.swift#L130), [`ChangeNotifications.swift:3`](../../../service/Sources/PolicyService/ChangeNotifications.swift#L3), [`ServiceSettings.swift:7-9`](../../../service/Sources/PolicyService/ServiceSettings.swift#L7)
+- **Where:** [`AgentIPC.swift:67`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L67), [`:96`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L96), [`:130`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L130), [`ChangeNotifications.swift:3`](../../../policy-service/Sources/PolicyService/ChangeNotifications.swift#L3), [`ServiceSettings.swift:7-9`](../../../policy-service/Sources/PolicyService/ServiceSettings.swift#L7)
 - **Evidence:** 17 comment lines date a change ("Added 27 October 2026", "(28 October 2026)"), 21 lines mention the vendor or
   "clone", and file headers cite research documents by relative path. 805 of 5,202 source lines are comments.
 - **Why it matters:** the comments describe how the code was built and not the rule it enforces, so they age on the first
@@ -706,7 +706,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-12 Test-only and misleading members ship in production
 - **Severity:** Medium
 - **Rules:** FR-36, FR-47
-- **Where:** [`TrafficStatsHub.swift:322-327`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L322), [`ResponsibleAttribution.swift:17`](../../../service/Sources/PolicyService/ResponsibleAttribution.swift#L17), [`ServiceLog.swift:64`](../../../service/Sources/PolicyService/ServiceLog.swift#L64), [`AgentIPC.swift:23-28`](../../../service/Sources/PolicyService/AgentIPC.swift#L23), [`DNSTelemetry.swift:482`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L482)
+- **Where:** [`TrafficStatsHub.swift:322-327`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L322), [`ResponsibleAttribution.swift:17`](../../../policy-service/Sources/PolicyService/ResponsibleAttribution.swift#L17), [`ServiceLog.swift:64`](../../../policy-service/Sources/PolicyService/ServiceLog.swift#L64), [`AgentIPC.swift:23-28`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L23), [`DNSTelemetry.swift:482`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L482)
 - **Evidence:**
   ```swift
   /// Test and diagnostic access: the whole history, all users.
@@ -714,7 +714,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
   ```
   The `userID` argument is unused and the method returns the history of every user. The other members are `setLookupForTesting`,
   `ServiceLog.setSink`, `PeerCodePin.codeDirectoryHash` ("useful for self-contained development transport tests") and
-  `DNSTelemetryHub.clear()`. The test helper `waitUntil` ([`ServiceTestSupport.swift:53`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L53)) has no caller.
+  `DNSTelemetryHub.clear()`. The test helper `waitUntil` ([`ServiceTestSupport.swift:53`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L53)) has no caller.
 - **Why it matters:** `TrafficStatsHub` is the type that enforces per-user separation, and it has a public method named after one
   user that returns everyone's data. A future caller passing a user ID would leak.
 - **Fix direction:** move the test members behind `package` access or into the test support target, and delete `history(userID:)`
@@ -723,7 +723,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-13 Run logs and notes sit in the package folder
 - **Severity:** Low
 - **Rules:** FR-47
-- **Where:** `service/test-*.txt` (9 tracked files), `service/WORKLOG.md`; `service/Verification/*.log` (5 files) is ignored by git
+- **Where:** `service/test-*.txt` (9 tracked files), `policy-service/WORKLOG.md`; `policy-service/Verification/*.log` (5 files) is ignored by git
 - **Evidence:** about 140 KB of captured test output and a work log next to `Package.swift`.
 - **Why it matters:** they go stale at the next run and are mistaken for current results.
 - **Fix direction:** keep what is evidence in a release notes folder outside the package, delete the rest.
@@ -731,7 +731,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### CC-SVC-14 Two functions pass 40 lines and several initializers pass 6 parameters
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** [`ConfigurationService.swift:376-425`](../../../service/Sources/PolicyService/ConfigurationService.swift#L376), [`PolicyCoordinator.swift:147-194`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L147), [`DNSTelemetry.swift:56`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L56)
+- **Where:** [`ConfigurationService.swift:376-425`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L376), [`PolicyCoordinator.swift:147-194`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L147), [`DNSTelemetry.swift:56`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L56)
 - **Evidence:** `respond` is 48 code lines and `evaluate` 46. `DNSResolverMetrics.init` has 18 parameters,
   `DNSSummaryMetrics.init` 19 and `DNSLogRecord.init` 17, all written out by hand. `PolicyCoordinator.finish` has 8.
 - **Why it matters:** `respond` mixes lifetime token binding (a pure step) with storing the rule, and `evaluate` mixes the
@@ -744,7 +744,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### TST-SVC-01 Every test class is XCTest and several files bundle unrelated types
 - **Severity:** Medium
 - **Rules:** FR-49, FR-11
-- **Where:** [`RecryptLogLifecycleTests.swift`](../../../service/Tests/PolicyServiceTests/RecryptLogLifecycleTests.swift), [`TrafficAndSchedulerTests.swift`](../../../service/Tests/PolicyServiceTests/TrafficAndSchedulerTests.swift), [`CancelAndPushTests.swift`](../../../service/Tests/PolicyServiceTests/CancelAndPushTests.swift), [`ProfileAndSubscriptionTests.swift`](../../../service/Tests/PolicyServiceTests/ProfileAndSubscriptionTests.swift)
+- **Where:** [`RecryptLogLifecycleTests.swift`](../../../policy-service/Tests/PolicyServiceTests/RecryptLogLifecycleTests.swift), [`TrafficAndSchedulerTests.swift`](../../../policy-service/Tests/PolicyServiceTests/TrafficAndSchedulerTests.swift), [`CancelAndPushTests.swift`](../../../policy-service/Tests/PolicyServiceTests/CancelAndPushTests.swift), [`ProfileAndSubscriptionTests.swift`](../../../policy-service/Tests/PolicyServiceTests/ProfileAndSubscriptionTests.swift)
 - **Evidence:** 20 `XCTestCase` classes and no Swift Testing suite. `RecryptLogLifecycleTests` (12 tests) covers re-encryption,
   the logger and the ES lifecycle. `TrafficAndSchedulerTests` covers the statistics hub and the ticker. `ApplicationChangeTests`
   tests `ApplicationIdentityGuard`, and `TrafficControlsTests` (24 tests, 368 type lines) covers three production types. No file
@@ -757,7 +757,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### TST-SVC-02 Tests depend on the real kernel, `swiftc`, fixed folders and a global hook
 - **Severity:** Medium
 - **Rules:** FR-49
-- **Where:** [`ProgramFixture.swift:36-45`](../../../service/Tests/PolicyServiceTests/ProgramFixture.swift#L36), [`ServiceTestSupport.swift:59-64`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L59), [`TestDirectoryCleanup.swift:8-9`](../../../service/Tests/PolicyServiceTests/TestDirectoryCleanup.swift#L8), [`AgentIPCTests.swift:15`](../../../service/Tests/PolicyServiceTests/AgentIPCTests.swift#L15)
+- **Where:** [`ProgramFixture.swift:36-45`](../../../policy-service/Tests/PolicyServiceTests/ProgramFixture.swift#L36), [`ServiceTestSupport.swift:59-64`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L59), [`TestDirectoryCleanup.swift:8-9`](../../../policy-service/Tests/PolicyServiceTests/TestDirectoryCleanup.swift#L8), [`AgentIPCTests.swift:15`](../../../policy-service/Tests/PolicyServiceTests/AgentIPCTests.swift#L15)
 - **Evidence:**
   ```swift
   nonisolated(unsafe) private static var folders: [URL] = []
@@ -775,7 +775,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### TST-SVC-03 Time is real in five places and negative assertions use sleeps
 - **Severity:** Medium
 - **Rules:** FR-49, FR-33
-- **Where:** [`CancelAndPushTests.swift:172`](../../../service/Tests/PolicyServiceTests/CancelAndPushTests.swift#L172), [`DNSTelemetryTests.swift:268`](../../../service/Tests/PolicyServiceTests/DNSTelemetryTests.swift#L268), [`TrafficAndSchedulerTests.swift:300-307`](../../../service/Tests/PolicyServiceTests/TrafficAndSchedulerTests.swift#L300), [`ServiceTestSupport.swift:48`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L48), [`ProgramFixture.swift:67`](../../../service/Tests/PolicyServiceTests/ProgramFixture.swift#L67)
+- **Where:** [`CancelAndPushTests.swift:172`](../../../policy-service/Tests/PolicyServiceTests/CancelAndPushTests.swift#L172), [`DNSTelemetryTests.swift:268`](../../../policy-service/Tests/PolicyServiceTests/DNSTelemetryTests.swift#L268), [`TrafficAndSchedulerTests.swift:300-307`](../../../policy-service/Tests/PolicyServiceTests/TrafficAndSchedulerTests.swift#L300), [`ServiceTestSupport.swift:48`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L48), [`ProgramFixture.swift:67`](../../../policy-service/Tests/PolicyServiceTests/ProgramFixture.swift#L67)
 - **Evidence:** two tests wait 100 ms with `Task.sleep` and then assert that nothing arrived. The `SystemServiceTimer` test measures
   real elapsed time (`>= 0.1`). `ManualTimer.waitForSleepers` and `ProgramFixture.stop` poll with `Task.sleep` and `usleep`.
   `Date()` appears at 25 sites in the tests.
@@ -787,7 +787,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### TST-SVC-04 Tests assert on message text
 - **Severity:** Low
 - **Rules:** FR-49
-- **Where:** [`TrafficControlsTests.swift:74-95`](../../../service/Tests/PolicyServiceTests/TrafficControlsTests.swift#L74), [`CancelAndPushTests.swift:38`](../../../service/Tests/PolicyServiceTests/CancelAndPushTests.swift#L38)
+- **Where:** [`TrafficControlsTests.swift:74-95`](../../../policy-service/Tests/PolicyServiceTests/TrafficControlsTests.swift#L74), [`CancelAndPushTests.swift:38`](../../../policy-service/Tests/PolicyServiceTests/CancelAndPushTests.swift#L38)
 - **Evidence:** `XCTAssertEqual(result?.reason, "Apple program allowed by setting")` and the equivalent for "Cancelled: the
   process ended" and "No matching rule; operation mode applies".
 - **Why it matters:** the tests pin wording, so a copy edit breaks them (CC-SVC-08).
@@ -796,7 +796,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### TST-SVC-05 Doubles are duplicated and the harness takes 20 parameters
 - **Severity:** Low
 - **Rules:** FR-49, FR-41
-- **Where:** [`ServiceTestSupport.swift:66-79`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L66), [`ProviderIPCTests.swift:10-22`](../../../service/Tests/PolicyServiceTests/ProviderIPCTests.swift#L10), [`ServiceTestSupport.swift:100-105`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L100)
+- **Where:** [`ServiceTestSupport.swift:66-79`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L66), [`ProviderIPCTests.swift:10-22`](../../../policy-service/Tests/PolicyServiceTests/ProviderIPCTests.swift#L10), [`ServiceTestSupport.swift:100-105`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L100)
 - **Evidence:** `OneShot` in the harness and `ReplyOnce` in `ProviderIPCTests` are the same reply gate, and
   `ProviderIPCTests` redefines the agent and provider call helpers and builds its own listeners. Four more doubles live in
   single test files (`ScriptedApple` and `ScriptedAncestry` in `TrafficControlsTests.swift`, `FakeProcesses` in
@@ -808,7 +808,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 #### TST-SVC-06 The security-relevant paths have thin direct tests
 - **Severity:** Medium
 - **Rules:** FR-49, FR-19
-- **Where:** [`PolicyCoordinatorTests.swift`](../../../service/Tests/PolicyServiceTests/PolicyCoordinatorTests.swift), [`AgentIPCTests.swift:78`](../../../service/Tests/PolicyServiceTests/AgentIPCTests.swift#L78), [`ConfigurationRPCTests.swift:207`](../../../service/Tests/PolicyServiceTests/ConfigurationRPCTests.swift#L207)
+- **Where:** [`PolicyCoordinatorTests.swift`](../../../policy-service/Tests/PolicyServiceTests/PolicyCoordinatorTests.swift), [`AgentIPCTests.swift:78`](../../../policy-service/Tests/PolicyServiceTests/AgentIPCTests.swift#L78), [`ConfigurationRPCTests.swift:207`](../../../policy-service/Tests/PolicyServiceTests/ConfigurationRPCTests.swift#L207)
 - **Evidence:** `PolicyCoordinatorTests` has 6 tests in 79 lines and passes `now:` explicitly. The overlay combinations
   (block all with exemptions, own traffic, Apple programs, re-evaluation, identity resolution) are tested through the full XPC
   harness. There is no test that the default `writers: nil` makes every user an administrator, wrong-pin rejection is tested
@@ -828,13 +828,13 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Plausible
 - **Severity:** Medium
 - **Rules:** FR-20, FR-38
-- **Where:** [`ConfigurationService.swift:83-88`](../../../service/Sources/PolicyService/ConfigurationService.swift#L83)
+- **Where:** [`ConfigurationService.swift:83-88`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L83)
 - **Trace:** at start `serviceSettings` is `ServiceSettings()` and `settingsData` is the saved blob. When
   `ServiceSettings(json:)` yields a range list that `validateRanges` rejects, the line
   `if (try? parsed.validateRanges()) != nil { serviceSettings = parsed }` is skipped, so `blockAllTraffic`,
   `allowTerminalAccess`, `hideConnectionsFromOtherUsers`, `automaticProfileSwitching` and the rest stay at their defaults.
   `settings()` still returns the saved blob, so the app shows block-all on while the coordinator receives `blockAllTraffic == false`
-  from `setControls(TrafficControls(serviceSettings))` ([`:90`](../../../service/Sources/PolicyService/ConfigurationService.swift#L90)). No line is logged.
+  from `setControls(TrafficControls(serviceSettings))` ([`:90`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L90)). No line is logged.
 - **Reach:** `updateSettings` validates before it saves, so the stored blob is only invalid after hand editing or after a
   later release tightens the range grammar of `PolicyEngine`. I could not settle from code whether either has happened.
 - **Fix direction:** keep the valid fields, drop only the bad range, log the drop, and expose it in a status. Add a
@@ -844,7 +844,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Confirmed
 - **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`PolicyCoordinator.swift:419-431`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L419), [`:360-383`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L360)
+- **Where:** [`PolicyCoordinator.swift:419-431`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L419), [`:360-383`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L360)
 - **Trace:** `evaluate` calls `ownAllowance` and `appleAllowance`. `replacePolicy(.reevaluate)` calls only `appleAllowance`,
   so a pending prompt of OpenConnection's own process stays pending after the rule that asked about it is removed, while a new
   flow of the same process would be allowed as own traffic. `resolveIdentityPrompt` calls `engine.evaluate(flow)` and neither
@@ -858,7 +858,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Plausible
 - **Severity:** Medium
 - **Rules:** FR-33, FR-04
-- **Where:** [`ProviderIPC.swift:159-161`](../../../service/Sources/PolicyService/ProviderIPC.swift#L159), [`PolicyEngine.swift:554`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L554), [`XPCDecisionBridge.swift:264`](../../../platform/XPCDecisionBridge.swift#L264)
+- **Where:** [`ProviderIPC.swift:159-161`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L159), [`PolicyEngine.swift:554`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L554), [`XPCDecisionBridge.swift:264`](../../../filter-platform/XPCDecisionBridge.swift#L264)
 - **Trace:** `XPCDecisionBridge` sends `observedAt: flow.observedAt`. `ProviderSession.evaluate` passes it as
   `timestamp: envelope.observedAt` into `TrustedFlowResolver`, which stores it in `Flow.timestamp`. The engine decides
   `.untilDate` with `flow.timestamp <= $0`. The service has its own `clock`, and its comments say time is "never a provider
@@ -872,7 +872,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Confirmed
 - **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`TrafficGeo.swift:48-67`](../../../service/Sources/PolicyService/TrafficGeo.swift#L48), [`IPAddress.swift:34-40`](../../../clone/Sources/PolicyCore/IPAddress.swift#L34), [`PolicyEngine.swift:579`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L579)
+- **Where:** [`TrafficGeo.swift:48-67`](../../../policy-service/Sources/PolicyService/TrafficGeo.swift#L48), [`IPAddress.swift:34-40`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L34), [`PolicyEngine.swift:579`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L579)
 - **Trace:** `LocalAddress.isLocal("100.64.0.1")` is true (`o1 == 100 && (64...127).contains(o2)`), and so are all of
   `0/8`, `127/8`, every address from `224.0.0.0` up, `fc00::/7` and all of `ff00::/8`. The engine's `isBuiltInLocalNetwork` covers
   `224.0.0.0/24`, `10/8`, `172.16/12`, `192.168/16`, link-local, `fd00::/8` and four IPv6 multicast scopes. A connection to a
@@ -885,7 +885,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Latent
 - **Severity:** Low
 - **Rules:** FR-24
-- **Where:** [`DNSTelemetry.swift:346`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L346), [`:393`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L393)
+- **Where:** [`DNSTelemetry.swift:346`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L346), [`:393`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L393)
 - **Trace:** `ingest` increments the counter inside `lock.withLock`. The `public private(set) var` getter has no lock. The only
   reader is `DNSTelemetryTests.swift:101`, so no production code reaches it.
 - **Fix direction:** delete the property or read it under the lock (CC-SVC-04).
@@ -894,7 +894,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Plausible
 - **Severity:** Low
 - **Rules:** FR-20, FR-38
-- **Where:** [`TrafficStatsHub.swift:155-161`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L155)
+- **Where:** [`TrafficStatsHub.swift:155-161`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L155)
 - **Trace:** in `settle()` a throw from `store.hide` for one user increments `droppedJobs` and the loop moves on, and
   `pendingHides.removeAll()` then clears every user's pending ids, including the user whose call failed. That user's
   "hide from monitor" rule is not applied to those connections and nothing is retried or logged.
@@ -905,7 +905,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Latent
 - **Severity:** Low
 - **Rules:** FR-20
-- **Where:** [`EncryptedSettingsStore.swift:59-61`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L59), [`ConfigurationService.swift:271-275`](../../../service/Sources/PolicyService/ConfigurationService.swift#L271)
+- **Where:** [`EncryptedSettingsStore.swift:59-61`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L59), [`ConfigurationService.swift:271-275`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L271)
 - **Trace:** `save` writes the file atomically (revision N+1), then calls `setAttributes(0o600)`, which can throw. The error
   reaches `updateSettings`, where `settingsRevision = try await settingsStore.save(...)` is not assigned, so memory keeps N
   while disk has N+1. Every later `updateSettings` then throws `revisionConflict`, and `revisions()` reports N, so a client
@@ -917,7 +917,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Latent
 - **Severity:** Low
 - **Rules:** FR-20
-- **Where:** [`ConfigurationService.swift:416-424`](../../../service/Sources/PolicyService/ConfigurationService.swift#L416)
+- **Where:** [`ConfigurationService.swift:416-424`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L416)
 - **Trace:** inside the `do` block `save(candidate)` succeeds and `configuration` and `revision` advance. If
   `coordinator.replacePolicy` then throws `ServiceError.stopped`, the `catch` returns `ruleStored: false` with `ruleError`. The
   rule is on disk and in memory, and the reply says it is not.
@@ -928,7 +928,7 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 - **Verdict:** Plausible
 - **Severity:** Low
 - **Rules:** FR-39
-- **Where:** [`AgentIPC.swift:360-372`](../../../service/Sources/PolicyService/AgentIPC.swift#L360), [`:446-461`](../../../service/Sources/PolicyService/AgentIPC.swift#L446)
+- **Where:** [`AgentIPC.swift:360-372`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L360), [`:446-461`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L446)
 - **Trace:** each call runs in its own unstructured `Task` through `run`. Both tasks call `unsubscribe()` (nothing to remove),
   both subscribe, and the second `subscriptionLock.withLock { subscriptionID = id }` overwrites the first id. The first
   subscription stays in the hub until the connection invalidates and delivers every notification twice. `subscribeToDNS` has
@@ -940,21 +940,21 @@ use the flow state and move to a DNS-role handler (SRP-SVC-05).
 
 | Keep | Why | Evidence |
 |---|---|---|
-| Separate listeners and interfaces for agent, provider and lifecycle roles | A forged exit event or a filter call cannot reach the agent surface, and the ES extension can only report lifecycle | [`AgentIPC.swift:558-573`](../../../service/Sources/PolicyService/AgentIPC.swift#L558), [`ProviderIPC.swift:385-399`](../../../service/Sources/PolicyService/ProviderIPC.swift#L385), [`ProcessLifecycle.swift:1-14`](../../../service/Sources/PolicyService/ProcessLifecycle.swift#L1) |
-| Code pin plus per-message user and audit session binding | Two independent checks on the same peer, and a wrong-code peer never reaches the exported object | [`AgentIPC.swift:566`](../../../service/Sources/PolicyService/AgentIPC.swift#L566), [`:473-476`](../../../service/Sources/PolicyService/AgentIPC.swift#L473), `AgentIPCTests.swift:78` |
-| The service never takes a path, UID, session or time from a client | Identity comes from audit tokens, hostnames from its own DNS cache, boot id from the service | [`TrustedFlowResolver.swift:36-64`](../../../service/Sources/PolicyService/TrustedFlowResolver.swift#L36), [`ProviderIPC.swift:164-170`](../../../service/Sources/PolicyService/ProviderIPC.swift#L164), [`DNSAttribution.swift:5-10`](../../../service/Sources/PolicyService/DNSAttribution.swift#L5) |
-| Immutable flow record and provider leases | A reused flow id cannot change identity or destination, and a second connection cannot take over a flow | [`PolicyCoordinator.swift:152-157`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L152), [`:196-210`](../../../service/Sources/PolicyService/PolicyCoordinator.swift#L196), `PolicyCoordinatorTests.swift` |
-| Identity guard fails safe | A process that cannot be inspected counts as unsatisfied, so the worst result is an extra prompt | [`ApplicationIdentityGuard.swift:5-12`](../../../service/Sources/PolicyService/ApplicationIdentityGuard.swift#L5), [`:157-171`](../../../service/Sources/PolicyService/ApplicationIdentityGuard.swift#L157) |
-| A damaged requirement store stops the load | Dropping a record would silently disable a check | [`CodeRequirements.swift:61-66`](../../../service/Sources/PolicyService/CodeRequirements.swift#L61) |
-| Versioned encrypted envelope with authenticated metadata and a revision | Format, version, key id and revision are bound into the seal, and a stale revision is rejected | [`EncryptedSettingsStore.swift:9-16`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L9), [`:47-62`](../../../service/Sources/PolicyService/EncryptedSettingsStore.swift#L47) |
-| Validate, save, then apply, under one lock with optimistic revisions | Memory and disk cannot disagree on a normal failure, and two writers cannot interleave | [`ConfigurationService.swift:112-117`](../../../service/Sources/PolicyService/ConfigurationService.swift#L112), [`:202-219`](../../../service/Sources/PolicyService/ConfigurationService.swift#L202) |
-| `ServiceClock`, `ServiceTimer` and `ManualTimer` | Time-driven code is testable without real waiting | [`ServiceTicker.swift:3-23`](../../../service/Sources/PolicyService/ServiceTicker.swift#L3), [`ServiceTestSupport.swift:25-51`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L25) |
-| `ServiceChangeHub` coalescing with a sequence and `flush` | Notifications are hints that can be lost, and a client can detect a gap | [`ChangeNotifications.swift:1-11`](../../../service/Sources/PolicyService/ChangeNotifications.swift#L1), [`:92-96`](../../../service/Sources/PolicyService/ChangeNotifications.swift#L92) |
-| Per-user separation and the safe default for other users' data | `.user(uid)` scope on every query and `othersHidden` defaults to hidden | [`TrafficStatsHub.swift:6-12`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L6), [`DNSTelemetry.swift:344`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L344), [`:442-446`](../../../service/Sources/PolicyService/DNSTelemetry.swift#L442) |
-| Statistics integrity does not stop the firewall | A rolled-back store records nothing and reports, and the filter keeps deciding | [`TrafficStatsHub.swift:76-92`](../../../service/Sources/PolicyService/TrafficStatsHub.swift#L76) |
-| Logging policy with redaction and private detail | Message text is public and anything that identifies a person goes in `detail` | [`ServiceLog.swift:4-13`](../../../service/Sources/PolicyService/ServiceLog.swift#L4), [`:37-43`](../../../service/Sources/PolicyService/ServiceLog.swift#L37) |
-| `ListenerOperationGate` and `ProviderSession.close` drain on shutdown | Admitted work finishes before history is saved | [`AgentIPC.swift:37-59`](../../../service/Sources/PolicyService/AgentIPC.swift#L37), `ServiceLifecycleTests.swift:9` |
-| `ServiceHarness` over real code-pinned XPC | Tests prove the real wire, pin and binding behaviour end to end | [`ServiceTestSupport.swift:81-217`](../../../service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L81) |
+| Separate listeners and interfaces for agent, provider and lifecycle roles | A forged exit event or a filter call cannot reach the agent surface, and the ES extension can only report lifecycle | [`AgentIPC.swift:558-573`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L558), [`ProviderIPC.swift:385-399`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L385), [`ProcessLifecycle.swift:1-14`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L1) |
+| Code pin plus per-message user and audit session binding | Two independent checks on the same peer, and a wrong-code peer never reaches the exported object | [`AgentIPC.swift:566`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L566), [`:473-476`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L473), `AgentIPCTests.swift:78` |
+| The service never takes a path, UID, session or time from a client | Identity comes from audit tokens, hostnames from its own DNS cache, boot id from the service | [`TrustedFlowResolver.swift:36-64`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L36), [`ProviderIPC.swift:164-170`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L164), [`DNSAttribution.swift:5-10`](../../../policy-service/Sources/PolicyService/DNSAttribution.swift#L5) |
+| Immutable flow record and provider leases | A reused flow id cannot change identity or destination, and a second connection cannot take over a flow | [`PolicyCoordinator.swift:152-157`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L152), [`:196-210`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L196), `PolicyCoordinatorTests.swift` |
+| Identity guard fails safe | A process that cannot be inspected counts as unsatisfied, so the worst result is an extra prompt | [`ApplicationIdentityGuard.swift:5-12`](../../../policy-service/Sources/PolicyService/ApplicationIdentityGuard.swift#L5), [`:157-171`](../../../policy-service/Sources/PolicyService/ApplicationIdentityGuard.swift#L157) |
+| A damaged requirement store stops the load | Dropping a record would silently disable a check | [`CodeRequirements.swift:61-66`](../../../policy-service/Sources/PolicyService/CodeRequirements.swift#L61) |
+| Versioned encrypted envelope with authenticated metadata and a revision | Format, version, key id and revision are bound into the seal, and a stale revision is rejected | [`EncryptedSettingsStore.swift:9-16`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L9), [`:47-62`](../../../policy-service/Sources/PolicyService/EncryptedSettingsStore.swift#L47) |
+| Validate, save, then apply, under one lock with optimistic revisions | Memory and disk cannot disagree on a normal failure, and two writers cannot interleave | [`ConfigurationService.swift:112-117`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L112), [`:202-219`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L202) |
+| `ServiceClock`, `ServiceTimer` and `ManualTimer` | Time-driven code is testable without real waiting | [`ServiceTicker.swift:3-23`](../../../policy-service/Sources/PolicyService/ServiceTicker.swift#L3), [`ServiceTestSupport.swift:25-51`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L25) |
+| `ServiceChangeHub` coalescing with a sequence and `flush` | Notifications are hints that can be lost, and a client can detect a gap | [`ChangeNotifications.swift:1-11`](../../../policy-service/Sources/PolicyService/ChangeNotifications.swift#L1), [`:92-96`](../../../policy-service/Sources/PolicyService/ChangeNotifications.swift#L92) |
+| Per-user separation and the safe default for other users' data | `.user(uid)` scope on every query and `othersHidden` defaults to hidden | [`TrafficStatsHub.swift:6-12`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L6), [`DNSTelemetry.swift:344`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L344), [`:442-446`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L442) |
+| Statistics integrity does not stop the firewall | A rolled-back store records nothing and reports, and the filter keeps deciding | [`TrafficStatsHub.swift:76-92`](../../../policy-service/Sources/PolicyService/TrafficStatsHub.swift#L76) |
+| Logging policy with redaction and private detail | Message text is public and anything that identifies a person goes in `detail` | [`ServiceLog.swift:4-13`](../../../policy-service/Sources/PolicyService/ServiceLog.swift#L4), [`:37-43`](../../../policy-service/Sources/PolicyService/ServiceLog.swift#L37) |
+| `ListenerOperationGate` and `ProviderSession.close` drain on shutdown | Admitted work finishes before history is saved | [`AgentIPC.swift:37-59`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L37), `ServiceLifecycleTests.swift:9` |
+| `ServiceHarness` over real code-pinned XPC | Tests prove the real wire, pin and binding behaviour end to end | [`ServiceTestSupport.swift:81-217`](../../../policy-service/Tests/PolicyServiceTests/ServiceTestSupport.swift#L81) |
 
 ## 6. Rule verdicts for this area
 

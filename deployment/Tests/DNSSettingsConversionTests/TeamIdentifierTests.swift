@@ -35,8 +35,8 @@ struct TeamIdentifierTests {
     @Test("no Swift source of a package hard-codes a team")
     func noSwiftSourceHardCodesATeam() throws {
         let packages = [
-            "app", "service", "platform", "platform-es", "daemon", "cli", "updater", "clone", "monitor", "identity", "geo",
-            "resolver", "subscriptions", "deployment/Sources"
+            "app", "policy-service", "filter-platform", "endpoint-security", "daemon-host", "cli", "app-updater", "policy-core",
+            "traffic-stats", "process-identity", "geo-lookup", "dns-resolver", "subscription-updater", "deployment/Sources"
         ]
         let quoted = try NSRegularExpression(pattern: #""[A-Z0-9]{10}""#)
         var offenders: [String] = []

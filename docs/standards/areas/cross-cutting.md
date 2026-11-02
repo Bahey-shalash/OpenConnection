@@ -20,12 +20,12 @@ build scripts, line width, and the shape of the test suites. 329 tracked Swift f
 ## 1. Summary
 
 - **Boundaries are packages already.** Each process and concern is its own Swift package, so the compiler enforces
-  the direction Reference App had to retrofit. `PolicyCore` ([`clone/Package.swift`](../../../clone/Package.swift)),
+  the direction Reference App had to retrofit. `PolicyCore` ([`policy-core/Package.swift`](../../../policy-core/Package.swift)),
   `identity`, `monitor`, `geo` and `updater` depend on nothing in the repository. This is the strongest structural
   property of the code and must be kept (section 5).
 - **The wire contract has no package of its own.** XPC message types (`ConfigurationWire`, `ManagementWire`,
   `ProviderFlowEnvelope`, `ProviderReport`) sit in `PolicyService` next to the listeners and actors that serve them
-  ([`ProviderIPC.swift:7-73`](../../../service/Sources/PolicyService/ProviderIPC.swift#L7)). The app (17 files), the
+  ([`ProviderIPC.swift:7-73`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L7)). The app (17 files), the
   CLI (10), the filter extension (4), the Endpoint Security extension (6) and the daemon (6) all `import PolicyService`
   (DIP-ARCH-01).
 - **Two upward package edges.** `cli` depends on the `app` package to reach `AgentClient`
@@ -36,7 +36,7 @@ build scripts, line width, and the shape of the test suites. 329 tracked Swift f
   literals in both the app and the CLI, and again in `generate.py`, `verify.py` and the launchd plist
   (CC-ARCH-03).
 - **Line width is the main style gap.** 2,668 Swift lines exceed 160 characters and 8,056 exceed 120. Several manifests
-  are one line (`daemon/Package.swift:3` is 1,476 characters). Line counts therefore understate size by a wide margin
+  are one line (`daemon-host/Package.swift:3` is 1,476 characters). Line counts therefore understate size by a wide margin
   (CC-ARCH-01).
 - **Names carry the project's history.** The rule engine lives in a folder called `clone` whose package is called
   `OpenConnection` and whose product is `PolicyCore` (CC-ARCH-02).
@@ -47,7 +47,7 @@ build scripts, line width, and the shape of the test suites. 329 tracked Swift f
   (`ThirdPassTests.swift`, `FourthPassTests.swift`, `FifthPassTests.swift`). 51 test sites sleep or use
   `asyncAfter`. No CI, lint or dead-code scan is checked in (TST-ARCH-01 to TST-ARCH-03).
 - **Wall-clock reads are spread out.** 75 `Date()` calls in production sources across 13 packages. Only the service
-  has a timer port (`ServiceTimer`, [`ServiceTicker.swift:5`](../../../service/Sources/PolicyService/ServiceTicker.swift#L5)),
+  has a timer port (`ServiceTimer`, [`ServiceTicker.swift:5`](../../../policy-service/Sources/PolicyService/ServiceTicker.swift#L5)),
   and there is no shared clock port (DIP-ARCH-03).
 
 ## 2. Package graph
@@ -56,59 +56,63 @@ Edges are package dependencies at `1464e3b` (from each `Package.swift`).
 
 ```mermaid
 graph TD
-  app[app: OpenConnectionKit, AgentClient, OpenConnectionApp] --> service
-  app --> clone
-  app --> identity
-  app --> monitor
-  app --> updater
-  app --> geo
+  app[app: OpenConnectionKit, AgentClient, OpenConnectionApp] --> policyservice
+  app --> policycore
+  app --> processidentity
+  app --> trafficstats
+  app --> appupdater
+  app --> geolookup
   cli --> app
-  cli --> service
-  cli --> clone
-  cli --> monitor
-  cli --> identity
-  daemon --> service
-  daemon --> clone
-  daemon --> monitor
-  daemon --> subscriptions
-  daemon --> identity
-  daemon --> geo
-  platform[platform: FilterPlatform] --> service
-  platform --> clone
-  platform --> identity
-  platform --> monitor
-  platform --> resolver
-  platformes[platform-es] --> service
-  platformes --> clone
-  platformes --> identity
-  platformes --> monitor
-  service[service: PolicyService] --> clone
-  service --> identity
-  service --> monitor
-  resolver --> clone
-  subscriptions --> clone
+  cli --> policyservice
+  cli --> policycore
+  cli --> trafficstats
+  cli --> processidentity
+  daemonhost[daemon-host] --> policyservice
+  daemonhost --> policycore
+  daemonhost --> trafficstats
+  daemonhost --> subscriptionupdater
+  daemonhost --> processidentity
+  daemonhost --> geolookup
+  filterplatform[filter-platform: FilterPlatform] --> policyservice
+  filterplatform --> policycore
+  filterplatform --> processidentity
+  filterplatform --> trafficstats
+  filterplatform --> dnsresolver
+  endpointsecurity[endpoint-security] --> policyservice
+  endpointsecurity --> policycore
+  endpointsecurity --> processidentity
+  endpointsecurity --> trafficstats
+  policyservice[policy-service: PolicyService] --> policycore
+  policyservice --> processidentity
+  policyservice --> trafficstats
+  dnsresolver[dns-resolver] --> policycore
+  subscriptionupdater[subscription-updater] --> policycore
   deployment --> app
-  deployment --> platform
-  deployment --> resolver
-  clone[clone: PolicyCore]
+  deployment --> filterplatform
+  deployment --> dnsresolver
+  policycore[policy-core: PolicyCore]
+  processidentity[process-identity]
+  trafficstats[traffic-stats]
+  geolookup[geo-lookup]
+  appupdater[app-updater]
 ```
 
 | Folder | Package name | Products | Language mode |
 |---|---|---|---|
 | `app/` | `OpenConnectionApp` | `AgentClient`, `OpenConnectionKit`, `OpenConnectionApp` | Swift 6 |
 | `cli/` | `OpenConnectionCLI` | `openconnection`, `OpenConnectionCLI` | Swift 6 |
-| `clone/` | `OpenConnection` | `PolicyCore`, `connection-policy` | Swift 6 |
-| `daemon/` | `OpenConnectionDaemon` | `DaemonHost`, `openconnection-daemon` | Swift 6 |
+| `policy-core/` | `PolicyCore` | `PolicyCore`, `connection-policy` | Swift 6 |
+| `daemon-host/` | `DaemonHost` | `DaemonHost`, `openconnection-daemon` | Swift 6 |
 | `deployment/` | `OpenConnectionDeploymentChecks` | none | Swift 5 |
-| `geo/` | `OpenConnectionGeo` | `GeoLookup`, `geo-build` | Swift 6 |
-| `identity/` | `ProcessIdentityBoundary` | `ProcessIdentityBoundary` | Swift 6 |
-| `monitor/` | `OpenConnectionMonitor` | `ConnectionHistory`, `TrafficStats` | Swift 6 |
-| `platform/` | `OpenConnectionFilterPlatform` | `FilterPlatform` | Swift 5 |
-| `platform-es/` | `OpenConnectionEndpointSecurity` | `EndpointSecurityPlatform` | Swift 5 |
-| `resolver/` | `OpenConnectionResolver` | `DNSResolver` | Swift 5 |
-| `service/` | `OpenConnectionService` | `PolicyService` | Swift 6 |
-| `subscriptions/` | `SubscriptionUpdater` | `SubscriptionUpdater` | Swift 5 |
-| `updater/` | `OpenConnectionUpdater` | `OpenConnectionUpdater`, `make-appcast` | Swift 5 |
+| `geo-lookup/` | `GeoLookup` | `GeoLookup`, `geo-build` | Swift 6 |
+| `process-identity/` | `ProcessIdentityBoundary` | `ProcessIdentityBoundary` | Swift 6 |
+| `traffic-stats/` | `TrafficStats` | `ConnectionHistory`, `TrafficStats` | Swift 6 |
+| `filter-platform/` | `FilterPlatform` | `FilterPlatform` | Swift 5 |
+| `endpoint-security/` | `EndpointSecurityPlatform` | `EndpointSecurityPlatform` | Swift 5 |
+| `dns-resolver/` | `DNSResolver` | `DNSResolver` | Swift 5 |
+| `policy-service/` | `PolicyService` | `PolicyService` | Swift 6 |
+| `subscription-updater/` | `SubscriptionUpdater` | `SubscriptionUpdater` | Swift 5 |
+| `app-updater/` | `OpenConnectionUpdater` | `OpenConnectionUpdater`, `make-appcast` | Swift 5 |
 
 ## 3. Production-source counts
 
@@ -134,10 +138,10 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### DIP-ARCH-01 The XPC wire contract lives inside the server library
 - **Severity:** Medium
 - **Rules:** FR-28, FR-34, FR-26
-- **Where:** [`ConfigurationWire.swift:8-147`](../../../service/Sources/PolicyService/ConfigurationWire.swift#L8),
-  [`ManagementWire.swift:9-71`](../../../service/Sources/PolicyService/ManagementWire.swift#L9),
-  [`ProviderIPC.swift:7-73`](../../../service/Sources/PolicyService/ProviderIPC.swift#L7),
-  [`XPCDecisionBridge.swift:5`](../../../platform/XPCDecisionBridge.swift#L5)
+- **Where:** [`ConfigurationWire.swift:8-147`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L8),
+  [`ManagementWire.swift:9-71`](../../../policy-service/Sources/PolicyService/ManagementWire.swift#L9),
+  [`ProviderIPC.swift:7-73`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L7),
+  [`XPCDecisionBridge.swift:5`](../../../filter-platform/XPCDecisionBridge.swift#L5)
 - **Evidence:** `ProviderIPC.swift` declares the public message types `ProviderFlowEnvelope`, `ProviderEvaluation`,
   `ProviderReport` and `ActiveDNSProfileReply` and, in the same file, the server's `actor ProviderSession` (line 73)
   and `AuthenticatedProviderListener` (line 343). To send a flow to the service, the filter extension imports all of
@@ -167,11 +171,11 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### DIP-ARCH-03 There is no shared clock port
 - **Severity:** Medium
 - **Rules:** FR-33
-- **Where:** [`ServiceTicker.swift:5`](../../../service/Sources/PolicyService/ServiceTicker.swift#L5); 75 `Date()` in
+- **Where:** [`ServiceTicker.swift:5`](../../../policy-service/Sources/PolicyService/ServiceTicker.swift#L5); 75 `Date()` in
   production sources (table in section 3)
 - **Evidence:** the service defines `public protocol ServiceTimer` for its ticks. No other package defines a clock or
   time port. `PolicyEngine` already takes the time as a parameter (`case daemonSweep(now: Date)`,
-  [`PolicyEngine.swift:17`](../../../clone/Sources/PolicyCore/PolicyEngine.swift#L17)), but its callers and the other
+  [`PolicyEngine.swift:17`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L17)), but its callers and the other
   modules read `Date()` where they decide (counts in section 3, sites in the area documents).
 - **Why it matters:** lifetime rules ("allow until quit", "for one hour") and schedules are security- and
   correctness-relevant, and their tests have to sleep or accept real time (51 sleeping test sites, TST-ARCH-02).
@@ -184,8 +188,8 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### CC-ARCH-01 2,668 lines exceed the 160-character limit
 - **Severity:** Medium
 - **Rules:** FR-41
-- **Where:** [`daemon/Package.swift:3`](../../../daemon/Package.swift#L3) (1,476 characters),
-  [`service/Package.swift:3`](../../../service/Package.swift#L3) (832),
+- **Where:** [`daemon-host/Package.swift:3`](../../../daemon-host/Package.swift#L3) (1,476 characters),
+  [`policy-service/Package.swift:3`](../../../policy-service/Package.swift#L3) (832),
   [`Services.swift:174`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L174) (756),
   [`AppModel.swift:43`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L43) (623),
   [`ToolViews.swift:141`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L141) (526)
@@ -202,7 +206,7 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### CC-ARCH-02 Folder, package and product names differ for the same module
 - **Severity:** Low
 - **Rules:** FR-42
-- **Where:** [`clone/Package.swift`](../../../clone/Package.swift), table in section 2
+- **Where:** [`policy-core/Package.swift`](../../../policy-core/Package.swift), table in section 2
 - **Evidence:** the folder `clone` holds the package `OpenConnection` whose product is `PolicyCore`. `service` is
   `OpenConnectionService` with product `PolicyService`, `monitor` is `OpenConnectionMonitor` with products
   `ConnectionHistory` and `TrafficStats`, `identity` is `ProcessIdentityBoundary`. The README's layout table has to
@@ -235,9 +239,9 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### CC-ARCH-04 Six packages build in Swift 5 language mode
 - **Severity:** Medium
 - **Rules:** FR-24
-- **Where:** [`platform/Package.swift`](../../../platform/Package.swift), [`platform-es/Package.swift`](../../../platform-es/Package.swift),
-  [`resolver/Package.swift`](../../../resolver/Package.swift), [`subscriptions/Package.swift`](../../../subscriptions/Package.swift),
-  [`updater/Package.swift`](../../../updater/Package.swift), [`deployment/Package.swift`](../../../deployment/Package.swift)
+- **Where:** [`filter-platform/Package.swift`](../../../filter-platform/Package.swift), [`endpoint-security/Package.swift`](../../../endpoint-security/Package.swift),
+  [`dns-resolver/Package.swift`](../../../dns-resolver/Package.swift), [`subscription-updater/Package.swift`](../../../subscription-updater/Package.swift),
+  [`app-updater/Package.swift`](../../../app-updater/Package.swift), [`deployment/Package.swift`](../../../deployment/Package.swift)
 - **Evidence:** `swiftLanguageModes: [.v5]` or `.swiftLanguageMode(.v5)` in each. Together these hold 37 of the 75
   `@unchecked Sendable` in production code.
 - **Why it matters:** the system extensions and the DNS transports are the most concurrent code in the repository and
@@ -287,7 +291,7 @@ Tests excluded. These are the starting points the area documents inspected site 
 |---|---|---|
 | One Swift package per process and concern | The compiler enforces dependency direction | section 2 |
 | `PolicyCore`, `identity`, `monitor`, `geo` and `updater` depend on nothing in the repository | The domain and the support libraries are testable alone | each `Package.swift` |
-| Tests in every package, including real-XPC tests between real listeners | The policy path is exercised end to end without installing anything | `service/Tests/PolicyServiceTests`, `app/Tests/OpenConnectionKitTests/RealServiceTests.swift` |
+| Tests in every package, including real-XPC tests between real listeners | The policy path is exercised end to end without installing anything | `policy-service/Tests/PolicyServiceTests`, `app/Tests/OpenConnectionKitTests/RealServiceTests.swift` |
 | Per-module `WORKLOG.md` files | Incident history lives outside the code, as FR-45 asks | `WORKLOG.md`, `deployment/WORKLOG.md` |
 | A localisation catalogue with a `tr` helper | User text already has one path (1,088 keys, German) | [`Localization.swift:6`](../../../app/Sources/OpenConnectionKit/Models/Localization.swift#L6), `app/Resources/Localizable.xcstrings` |
 

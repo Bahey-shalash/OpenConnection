@@ -97,7 +97,7 @@ code while writing a test, and no test pins it yet.
 | Generated files (deployment) | Low | Confirmed | The tracked `project.pbxproj` and a local `Config/` carry the owner's team `XXXXXXXXXX`. invariants.md D17 describes the placeholder `XXXXXXXXXX`, which is what `generate.py` writes when no `--team` is given. This is a documentation gap. |
 
 The platform tests create real `NEFilterDataProvider` objects by swapping `-[NEProvider init]` for the framework's
-`initAllowUnentitled:` inside the test process (`EntitlementBypass`, `platform/Tests`). A later macOS could break all
+`initAllowUnentitled:` inside the test process (`EntitlementBypass`, `filter-platform/Tests`). A later macOS could break all
 of them at once.
 
 ## Status after the defect fixes

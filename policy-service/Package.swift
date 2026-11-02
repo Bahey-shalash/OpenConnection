@@ -1,19 +1,20 @@
 // swift-tools-version: 6.0
 import PackageDescription
 let package = Package(
-    name: "OpenConnectionService", platforms: [.macOS(.v15)],
+    name: "PolicyService", platforms: [.macOS(.v15)],
     products: [
         .library(name: "PolicyService", targets: ["PolicyService"]), .library(name: "PolicyServiceTestSupport", targets: ["PolicyServiceTestSupport"])
     ],
     dependencies: [
-        .package(path: "../wire"), .package(path: "../clone"), .package(path: "../identity"), .package(path: "../monitor"), .package(path: "../ports")
+        .package(path: "../policy-wire"), .package(path: "../policy-core"), .package(path: "../process-identity"), .package(path: "../traffic-stats"),
+        .package(path: "../ports")
     ],
     targets: [
         .target(
             name: "PolicyService",
             dependencies: [
-                .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
+                .product(name: "PolicyWire", package: "policy-wire"), .product(name: "PolicyCore", package: "policy-core"),
+                .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "TrafficStats", package: "traffic-stats"),
                 .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports")
             ]),
@@ -23,11 +24,11 @@ let package = Package(
         .testTarget(
             name: "PolicyServiceTests",
             dependencies: [
-                "PolicyService", "PolicyServiceTestSupport", .product(name: "PolicyWire", package: "wire"),
-                .product(name: "PolicyWireTestSupport", package: "wire"),
-                .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "ProcessIdentityTestSupport", package: "identity"), .product(name: "TrafficStats", package: "monitor"),
-                .product(name: "TrafficStatsTestSupport", package: "monitor"),
+                "PolicyService", "PolicyServiceTestSupport", .product(name: "PolicyWire", package: "policy-wire"),
+                .product(name: "PolicyWireTestSupport", package: "policy-wire"),
+                .product(name: "PolicyCore", package: "policy-core"), .product(name: "ProcessIdentityBoundary", package: "process-identity"),
+                .product(name: "ProcessIdentityTestSupport", package: "process-identity"), .product(name: "TrafficStats", package: "traffic-stats"),
+                .product(name: "TrafficStatsTestSupport", package: "traffic-stats"),
                 .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "GroupMembershipPort", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")

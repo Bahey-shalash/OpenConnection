@@ -3,7 +3,7 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
-**Scope:** `geo/Sources/GeoLookup`, `geo/Sources/geo-build`, `geo/Tests`; 14 files, 1,753 lines (1,143 source, 610 tests). `geo/README.md`, `WORKLOG.md`, `Data/SOURCE.json`, `Data/ATTRIBUTION.txt` and the `.ocgeo` header were read for claims. The 51 MiB `Data/geoip.ocgeo` is data and is not counted.
+**Scope:** `geo-lookup/Sources/GeoLookup`, `geo-lookup/Sources/geo-build`, `geo-lookup/Tests`; 14 files, 1,753 lines (1,143 source, 610 tests). `geo-lookup/README.md`, `WORKLOG.md`, `Data/SOURCE.json`, `Data/ATTRIBUTION.txt` and the `.ocgeo` header were read for claims. The 51 MiB `Data/geoip.ocgeo` is data and is not counted.
 
 | Principle | Verdict | One-line reason |
 |---|---|---|
@@ -17,14 +17,14 @@
 
 ## 1. Summary
 
-- **The `.ocgeo` format is versioned and strictly checked, and not frozen.** Magic `OCGEOIP1`, a `u32` version that must equal 1, a fixed 208-byte header, section offsets that must be contiguous, and a SHA-256 trailer ([`GeoFormat.swift:3-40`](../../../geo/Sources/GeoLookup/GeoFormat.swift#L3), [`GeoDatabase.swift:44-76`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L44)). The layout is documented in one doc comment. No committed fixture pins it: tests build a file with the current builder and read it with the current reader (TST-GEO-01).
-- **The metadata section is part of the format and has no version of its own.** `GeoMetadata` is decoded with `JSONDecoder` into a struct with 13 required fields ([`GeoDatabase.swift:77-80`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L77)). Adding a field makes every installed file, the shipped seed included, fail as `corrupt("metadata")`. `GeoState` has the same coupling and fails silently to empty (OCP-GEO-01, CC-GEO-03).
+- **The `.ocgeo` format is versioned and strictly checked, and not frozen.** Magic `OCGEOIP1`, a `u32` version that must equal 1, a fixed 208-byte header, section offsets that must be contiguous, and a SHA-256 trailer ([`GeoFormat.swift:3-40`](../../../geo-lookup/Sources/GeoLookup/GeoFormat.swift#L3), [`GeoDatabase.swift:44-76`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L44)). The layout is documented in one doc comment. No committed fixture pins it: tests build a file with the current builder and read it with the current reader (TST-GEO-01).
+- **The metadata section is part of the format and has no version of its own.** `GeoMetadata` is decoded with `JSONDecoder` into a struct with 13 required fields ([`GeoDatabase.swift:77-80`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L77)). Adding a field makes every installed file, the shipped seed included, fail as `corrupt("metadata")`. `GeoState` has the same coupling and fails silently to empty (OCP-GEO-01, CC-GEO-03).
 - **The header is written in one file and read in another.** `GeoDatabase.init` (46 code lines) reads offsets as `32 + index * 16`, `176 + i * 4` and so on. `GeoDatabaseBuilder.layout()` writes the same bytes by appending in order. Only the doc comment links them (SRP-GEO-02).
 - **`GzipStreamDecoder.process` is a state switch with a buffer-walking loop inside one case.** The state machine is an `enum` and is correct. The `.body` case (the inflate loop with holdback of the 8-byte trailer) is the second half to extract (SRP-GEO-03).
 - **There are 21 `try?` lines (23 uses) and 11 `FileManager.default` sites.** The ones that matter hide failures: an unreadable state file becomes an empty `GeoState`, `updateState` errors are dropped by the updater, and a file that cannot be opened is reported as `truncated` (CC-GEO-02, CC-GEO-03).
-- **Remote handling is a good port with weak typing.** `GeoDownloading.download(_:to:maximumBytes:)` is owned by this package and implemented in the daemon. Redirect refusal, the 404 mapping and the size cap are required by a doc comment and enforced inside the adapter. The result flows back as `GeoUpdateOutcome.failed(String)`, which is persisted as `GeoState.lastFailure` text and compared to pick the retry delay ([`GeoUpdater.swift:62-66`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L62)). Tests assert on that text (CC-GEO-04).
+- **Remote handling is a good port with weak typing.** `GeoDownloading.download(_:to:maximumBytes:)` is owned by this package and implemented in the daemon. Redirect refusal, the 404 mapping and the size cap are required by a doc comment and enforced inside the adapter. The result flows back as `GeoUpdateOutcome.failed(String)`, which is persisted as `GeoState.lastFailure` text and compared to pick the retry delay ([`GeoUpdater.swift:62-66`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L62)). Tests assert on that text (CC-GEO-04).
 - **`geo-build` does no download.** It converts a local `.csv.gz`, validates deeply and prints the metadata. The only remote code is the updater and the daemon's `URLSessionGeoDownloader`.
-- **One `Task.detached`, awaited immediately.** The build and validation run off the actor at [`GeoUpdater.swift:112`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L112). Cancelling `check()` does not stop the 12-second build, and the install still follows (DIP-GEO-03).
+- **One `Task.detached`, awaited immediately.** The build and validation run off the actor at [`GeoUpdater.swift:112`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L112). Cancelling `check()` does not stop the 12-second build, and the install still follows (DIP-GEO-03).
 - **The updater's safety rules are well designed.** Host allow-list, redirects refused, size cap, deep validation, range floors, "no shrinking below half", a kept previous file and a swap that readers see atomically. Keep all of it.
 - **Two defects**, both low: IPv6 ranges that overlap are accepted silently, and a state-write failure after the swap reports an update failure although the new file is live.
 - **Tests.** 34 tests, 3.4 s, 2.05 s of it in one sleeping test. All XCTest.
@@ -50,50 +50,50 @@
 
 ## 3. Responsibility maps of the major types
 
-### 3.1 `GeoDatabase` ([`GeoDatabase.swift:7-238`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L7), 220 code lines with `GeoAddress`)
+### 3.1 `GeoDatabase` ([`GeoDatabase.swift:7-238`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L7), 220 code lines with `GeoAddress`)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Open mapped file, optional streamed hash | [`22-39`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L22) | `data` | `FileHandle`, CryptoKit |
-| Validate header, section table, counts, metadata | [`41-87`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L41) | `sections`, counts, `metadata` | `GeoFormat` |
-| Lookup (address text, IPv4 key, IPv6 high key) | [`93-141`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L93) | none | `GeoAddress`, `GeoVarintReader` |
-| Decode a place | [`143-192`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L143) | none | countries, regions, strings sections |
-| Deep validation | [`194-237`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L194) | none | same index decoding as lookup |
-| Address text parsing | [`240-258`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L240) | none | `inet_pton` |
+| Open mapped file, optional streamed hash | [`22-39`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L22) | `data` | `FileHandle`, CryptoKit |
+| Validate header, section table, counts, metadata | [`41-87`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L41) | `sections`, counts, `metadata` | `GeoFormat` |
+| Lookup (address text, IPv4 key, IPv6 high key) | [`93-141`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L93) | none | `GeoAddress`, `GeoVarintReader` |
+| Decode a place | [`143-192`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L143) | none | countries, regions, strings sections |
+| Deep validation | [`194-237`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L194) | none | same index decoding as lookup |
+| Address text parsing | [`240-258`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L240) | none | `inet_pton` |
 
 **Verdict.** One read-only view of one file format. The class is immutable after init. The pieces to pull out are the header (SRP-GEO-02), `GeoAddress` into its own file, and the index entry decoding that `findPlace` and `validateRanges` both repeat (CC-GEO-07).
 
-### 3.2 `GeoDatabaseBuilder` ([`GeoDatabaseBuilder.swift:57-301`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57), about 245 code lines, 15 stored properties)
+### 3.2 `GeoDatabaseBuilder` ([`GeoDatabaseBuilder.swift:57-301`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57), about 245 code lines, 15 stored properties)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Line framing and row dispatch | [`80-114`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L80) | `line`, `lineNumber`, `sawV6`, `finished` | `GeoRangeEncoder` |
-| DB-IP CSV field split and number parse | [`167-211`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L167) | none | none |
-| Country, region, string and place tables | [`116-164`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L116) | `countryIndex`, `countries`, `regionIndex`, `regions`, `strings`, `stringIndex`, `placeIndex`, `places` | `GeoFormat` limits |
-| Range encoding per address family | [`6-53`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L6) | encoder state | `GeoFormat.blockEntries` |
-| File layout (header and nine sections) | [`256-300`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L256) | none | `GeoMetadata`, `GeoFormat` |
-| File output (memory or temp file and rename) | [`216-253`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L216) | none | `FileManager`, `rename`, CryptoKit |
+| Line framing and row dispatch | [`80-114`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L80) | `line`, `lineNumber`, `sawV6`, `finished` | `GeoRangeEncoder` |
+| DB-IP CSV field split and number parse | [`167-211`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L167) | none | none |
+| Country, region, string and place tables | [`116-164`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L116) | `countryIndex`, `countries`, `regionIndex`, `regions`, `strings`, `stringIndex`, `placeIndex`, `places` | `GeoFormat` limits |
+| Range encoding per address family | [`6-53`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L6) | encoder state | `GeoFormat.blockEntries` |
+| File layout (header and nine sections) | [`256-300`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L256) | none | `GeoMetadata`, `GeoFormat` |
+| File output (memory or temp file and rename) | [`216-253`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L216) | none | `FileManager`, `rename`, CryptoKit |
 
 **Verdict.** Three reasons to change in one class: DB-IP changes its CSV, the place tables change with the data model, and the file format changes. The type is under the size trigger (245 lines). The reason to split is responsibility.
 
-### 3.3 `GeoDatabaseStore` ([`GeoDatabaseStore.swift:30-115`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L30), 92 code lines including the records)
+### 3.3 `GeoDatabaseStore` ([`GeoDatabaseStore.swift:30-115`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L30), 92 code lines including the records)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| State file read and write | [`44-61`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L44) | `geo-state.json` | `JSONEncoder`, `rename` |
-| Choose the database (current, previous, seed) | [`64-87`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L64) | none | `GeoDatabase`, `GeoInstallRecord` |
-| Install the seed copy | [`69-78`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L69) | `geoip.ocgeo`, state | `copyItem`, `rename`, `Date()` |
-| Atomic install and keep previous | [`93-114`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L93) | files and state | `renamex_np` |
+| State file read and write | [`44-61`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L44) | `geo-state.json` | `JSONEncoder`, `rename` |
+| Choose the database (current, previous, seed) | [`64-87`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L64) | none | `GeoDatabase`, `GeoInstallRecord` |
+| Install the seed copy | [`69-78`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L69) | `geoip.ocgeo`, state | `copyItem`, `rename`, `Date()` |
+| Atomic install and keep previous | [`93-114`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L93) | files and state | `renamex_np` |
 
 **Verdict.** One directory with one lock, which is a reasonable owner. The problems are `openCurrent` writing while it reads (SRP-GEO-04) and the state encoding written three times (SRP-GEO-06).
 
-### 3.4 `GeoDatabaseUpdater` ([`GeoUpdater.swift:34-131`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L34), 97 code lines, 5 stored properties)
+### 3.4 `GeoDatabaseUpdater` ([`GeoUpdater.swift:34-131`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L34), 97 code lines, 5 stored properties)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Schedule decision (month, retry delay) | [`46-65`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L46) | none | `GeoState`, `policy` |
-| Orchestrate candidates and record outcomes | [`69-98`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L69) | `running` | `store` |
-| Download, build, validate, install | [`100-128`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L100) | none | `downloader`, `GeoArchive`, `GeoDatabase`, `Task.detached` |
+| Schedule decision (month, retry delay) | [`46-65`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L46) | none | `GeoState`, `policy` |
+| Orchestrate candidates and record outcomes | [`69-98`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L69) | `running` | `store` |
+| Download, build, validate, install | [`100-128`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L100) | none | `downloader`, `GeoArchive`, `GeoDatabase`, `Task.detached` |
 
 **Verdict.** One procedure. The schedule decision is already separate and nearly pure. The retry delay is chosen by comparing stored text (CC-GEO-04).
 
@@ -104,7 +104,7 @@
 #### SRP-GEO-01 `GeoDatabaseBuilder` holds a DB-IP CSV parser, place tables and the `.ocgeo` writer
 - **Severity:** Medium
 - **Rules:** FR-02, FR-11
-- **Where:** [`GeoDatabaseBuilder.swift:57-301`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57)
+- **Where:** [`GeoDatabaseBuilder.swift:57-301`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57)
 - **Evidence:** 15 stored properties (the limit). `split` and `parseCoordinate` (167-211) know only DB-IP. `placeReference` (130-164) owns three interning tables. `layout`, `finish` and `finish(writingTo:)` (216-293) know only the target format.
 - **Why it matters:** a DB-IP column change and a format change edit the same class. The CSV parser cannot be tested without building a database, and the writer cannot be tested without CSV text.
 - **Fix direction:** `DBIPCSVReader` (framing, split, coordinate parse, row to record), `GeoPlaceTable` (countries, regions, strings, places), `OCGeoWriter` (layout and file output). `GeoRangeEncoder` stays as it is. The builder becomes a short coordinator.
@@ -113,7 +113,7 @@
 #### SRP-GEO-02 The file header is read in one file and written in another
 - **Severity:** Medium
 - **Rules:** FR-23, FR-41
-- **Where:** [`GeoDatabase.swift:41-87`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L41), [`GeoDatabaseBuilder.swift:256-293`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L256), [`GeoFormat.swift:3-24`](../../../geo/Sources/GeoLookup/GeoFormat.swift#L3)
+- **Where:** [`GeoDatabase.swift:41-87`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L41), [`GeoDatabaseBuilder.swift:256-293`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L256), [`GeoFormat.swift:3-24`](../../../geo-lookup/Sources/GeoLookup/GeoFormat.swift#L3)
 - **Evidence:** `data.geoU64(32 + index * 16)`, `data.geoU64(40 + index * 16)`, `data.geoU32(176 + i * 4)` in the reader. In the writer the same layout is produced by append order: `out.geoAppend(GeoFormat.version); out.geoAppend(UInt32(GeoFormat.headerSize)); ...` and `for value in [countries.count, regions.count, places.count, ...]`. The init has 46 code lines of validation in one straight sequence.
 - **Why it matters:** adding a section or a count means editing two files and the doc comment, and the only guard is a round trip. The ninth-section loop and the seven counts are position-coupled.
 - **Fix direction:** a `GeoHeader` value with `init(parsing: Data) throws` and `func bytes() -> [UInt8]` in `GeoFormat.swift`. `GeoDatabase.init` calls `GeoHeader(parsing:)` and then validates the checksum and metadata. The writer calls `bytes()`. The straight validation sequence moves with it unchanged.
@@ -122,7 +122,7 @@
 #### SRP-GEO-03 `GzipStreamDecoder.process` mixes the state machine and the inflate loop
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** [`GzipStream.swift:22-67`](../../../geo/Sources/GeoLookup/GzipStream.swift#L22)
+- **Where:** [`GzipStream.swift:22-67`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L22)
 - **Evidence:** 44 code lines. The `.header`, `.trailer` and `.done` cases are short. `.body` (34-57) holds an unsafe-pointer closure with a `while true` loop, CRC update, `emit` and the "only a call that makes no progress ends the loop" rule.
 - **Why it matters:** the part that took a working-log entry to get right (the decoder swallowing input past the end) is buried in the middle of a switch.
 - **Fix direction:** `inflate(feedable:emit:) throws -> (done: Bool, consumed: Int)` and `verifyTrailer()`. The `State` enum and the switch stay. The decoder is the one place in the area that already uses an enum for a state machine.
@@ -130,15 +130,15 @@
 #### SRP-GEO-04 `GeoDatabaseStore.openCurrent` decides which file to use and also installs the seed
 - **Severity:** Medium
 - **Rules:** FR-03, FR-09
-- **Where:** [`GeoDatabaseStore.swift:64-79`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L64)
-- **Evidence:** a method that reads (`open(currentURL, ...)`, `open(previousURL, ...)`) and then copies the seed (`copyItem`), renames it over `currentURL`, builds a `GeoInstallRecord` with `Date()` and writes the state, all with `try?`. `GeoDatabaseProvider.init` calls it ([`GeoSupport.swift:11`](../../../daemon/Sources/DaemonHost/GeoSupport.swift#L11)).
+- **Where:** [`GeoDatabaseStore.swift:64-79`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L64)
+- **Evidence:** a method that reads (`open(currentURL, ...)`, `open(previousURL, ...)`) and then copies the seed (`copyItem`), renames it over `currentURL`, builds a `GeoInstallRecord` with `Date()` and writes the state, all with `try?`. `GeoDatabaseProvider.init` calls it ([`GeoSupport.swift:11`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L11)).
 - **Why it matters:** constructing a provider writes to disk. A damaged `current` is overwritten by the seed copy and not moved aside. The decision and its effect cannot be tested apart.
 - **Fix direction:** `func plan() -> OpenPlan` (`.current`, `.previous`, `.seed(installCopy: Bool)`, `.none`) and `func execute(_ plan:)`. `openCurrent` becomes a read. The seed install is an explicit step the daemon calls once at start.
 
 #### SRP-GEO-05 File and type names do not match
 - **Severity:** Low
 - **Rules:** FR-11
-- **Where:** [`GzipStream.swift:108-130`](../../../geo/Sources/GeoLookup/GzipStream.swift#L108) (`GeoArchive`), [`GeoDatabase.swift:240-258`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L240) and [`GeoDatabaseBuilder.swift:303-320`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L303) (`GeoAddress`), [`GeoUpdater.swift`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L34) (`GeoDatabaseUpdater`)
+- **Where:** [`GzipStream.swift:108-130`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L108) (`GeoArchive`), [`GeoDatabase.swift:240-258`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L240) and [`GeoDatabaseBuilder.swift:303-320`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L303) (`GeoAddress`), [`GeoUpdater.swift`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L34) (`GeoDatabaseUpdater`)
 - **Evidence:** `GeoArchive` (SHA-256 of a file and build from gzip) lives in `GzipStream.swift`. `GeoAddress.parse` is in one file and `GeoAddress.parseBytes` in another. The updater file is `GeoUpdater.swift`.
 - **Why it matters:** a reader looking for address parsing finds half of it.
 - **Fix direction:** `GeoAddress.swift` with both parsers, `GeoArchive.swift`, `GeoDatabaseUpdater.swift`.
@@ -147,7 +147,7 @@
 #### SRP-GEO-06 The state file is encoded and written three times
 - **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`GeoDatabaseStore.swift:56-60`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L56), [`76`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L76), [`109-113`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L109)
+- **Where:** [`GeoDatabaseStore.swift:56-60`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L56), [`76`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L76), [`109-113`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L109)
 - **Evidence:** `updateState` builds the encoder (iso8601, pretty, sorted), writes a temp file, sets `0o600` and renames. `install` repeats it. `openCurrent` encodes with a one-off closure inside `try?` and writes non-atomically with `try? data.write(to: stateURL)`.
 - **Why it matters:** the third copy skips the temp file and the permissions, so a crash can leave a half-written state file, which `readState` then turns into an empty state.
 - **Fix direction:** one `writeState(_:)` used by all three.
@@ -158,7 +158,7 @@
 #### OCP-GEO-01 The metadata and state JSON shapes are unversioned parts of persisted data
 - **Severity:** Medium
 - **Rules:** FR-23
-- **Where:** [`GeoLocation.swift:21-45`](../../../geo/Sources/GeoLookup/GeoLocation.swift#L21), [`GeoDatabase.swift:77-80`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L77), [`GeoDatabaseStore.swift:5-26`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L5), [`GeoDatabaseStore.swift:48-52`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L48)
+- **Where:** [`GeoLocation.swift:21-45`](../../../geo-lookup/Sources/GeoLookup/GeoLocation.swift#L21), [`GeoDatabase.swift:77-80`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L77), [`GeoDatabaseStore.swift:5-26`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L5), [`GeoDatabaseStore.swift:48-52`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L48)
 - **Evidence:** `GeoMetadata` has 13 non-optional stored properties and `JSONDecoder` uses the synthesized keys. A new required property makes the decode throw, and `GeoDatabase.init` maps that to `corrupt("metadata")`. `GeoState` and `GeoInstallRecord` decode the same way, and a failure becomes `GeoState()`. Dates use `.iso8601` on both sides, which is explicit and good.
 - **Why it matters:** the day someone adds a field, the shipped 51 MiB seed and every installed file stop opening, the app has no map data until the next monthly download, and the state resets so the updater thinks nothing is installed.
 - **Fix direction:** decode with optional new fields and a `metadataVersion` (or `schema`) key, treat a missing key as version 1, and keep a fixture of the version 1 metadata JSON in the tests.
@@ -168,7 +168,7 @@
 #### LSP-GEO-01 The `GeoDownloading` contract is a comment and has no shared suite
 - **Severity:** Low
 - **Rules:** FR-19
-- **Where:** [`GeoUpdater.swift:3-7`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L3), `StoreAndUpdaterTests.swift:4` (`FakeDownloader`), `daemon/Tests/DaemonHostTests/GeoAndDNSTests.swift:69` (second `FakeDownloader`), [`GeoSupport.swift:33`](../../../daemon/Sources/DaemonHost/GeoSupport.swift#L33) (`URLSessionGeoDownloader`)
+- **Where:** [`GeoUpdater.swift:3-7`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L3), `StoreAndUpdaterTests.swift:4` (`FakeDownloader`), `daemon-host/Tests/DaemonHostTests/GeoAndDNSTests.swift:69` (second `FakeDownloader`), [`GeoSupport.swift:33`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L33) (`URLSessionGeoDownloader`)
 - **Evidence:** "Implementations must refuse redirects away from `GeoSource.allowedDownloadHost`, throw `GeoError.notFound` for HTTP 404 and stop at `maximumBytes`." The real adapter is tested in the daemon package with URL protocol stubs. The two fakes never run those cases, and each package carries its own private fake.
 - **Why it matters:** the updater's behaviour depends on `notFound` and on a refusal for oversize, and a new conformer could break either quietly.
 - **Fix direction:** a parameterised contract suite in `geo` that takes a downloader factory and a way to serve a status, a redirect and a large body. The daemon adapter registers in it. One shared fake in a test-support target.
@@ -178,7 +178,7 @@
 #### ISP-GEO-01 A few public members exist only for tests, and `@unchecked Sendable` is probably not needed
 - **Severity:** Low
 - **Rules:** FR-28, FR-24
-- **Where:** [`GeoDatabaseBuilder.swift:57`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57), [`GeoDatabaseStore.swift:53`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L53), [`GeoDatabase.swift:7`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L7), [`GeoDatabaseStore.swift:30`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L30)
+- **Where:** [`GeoDatabaseBuilder.swift:57`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57), [`GeoDatabaseStore.swift:53`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L53), [`GeoDatabase.swift:7`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L7), [`GeoDatabaseStore.swift:30`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L30)
 - **Evidence:** `GeoDatabaseBuilder` is `public` and is used outside the package only by a daemon test. `GeoState` has `public var` fields and `updateState(_:)` takes a closure over `inout GeoState`, so any caller can rewrite the installed record. `GeoDatabase` has only `let` properties of `Sendable` types, and `GeoDatabaseStore` only `let` properties including an `NSLock`. Both look like they satisfy `Sendable` without `@unchecked` (to confirm by compiling).
 - **Why it matters:** `@unchecked` stops the compiler from checking the day a mutable field is added.
 - **Fix direction:** make the builder `package`, expose state through narrow methods, and try plain `Sendable` on both classes.
@@ -188,7 +188,7 @@
 #### DIP-GEO-01 The updater depends on a concrete store, and the file calls are direct
 - **Severity:** Medium
 - **Rules:** FR-32, FR-35, FR-49
-- **Where:** [`GeoUpdater.swift:35`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L35), `FileManager.default` at [`GeoDatabaseStore.swift:40,59,60,72,77,95`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L40), [`GeoUpdater.swift:103`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L103), [`GeoDatabaseBuilder.swift:231,250,251`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L231), [`main.swift:27`](../../../geo/Sources/geo-build/main.swift#L27)
+- **Where:** [`GeoUpdater.swift:35`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L35), `FileManager.default` at [`GeoDatabaseStore.swift:40,59,60,72,77,95`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L40), [`GeoUpdater.swift:103`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L103), [`GeoDatabaseBuilder.swift:231,250,251`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L231), [`main.swift:27`](../../../geo-lookup/Sources/geo-build/main.swift#L27)
 - **Evidence:** 11 `FileManager.default` sites and 7 direct `rename` or `renamex_np` calls. `GeoDatabaseUpdater.init(store: GeoDatabaseStore, ...)`. The updater tests use real temp directories and cannot make the swap or a state write fail.
 - **Why it matters:** BUG-GEO-02 sits in the install step and cannot be tested. `renamex_np(..., RENAME_SWAP)` is also unsupported on some volumes, with no fallback and no test.
 - **Fix direction:** a small `GeoStoring` protocol (`state`, `updateState`, `stagingURL`, `install`) owned by the updater, with `GeoDatabaseStore` as the real adapter and a fault-injecting fake. The file calls stay inside the adapter.
@@ -196,7 +196,7 @@
 #### DIP-GEO-02 The clock is injected in the updater and bypassed elsewhere
 - **Severity:** Low
 - **Rules:** FR-33
-- **Where:** [`GeoUpdater.swift:41`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L41), [`GeoDatabaseStore.swift:75`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L75), [`GeoLocation.swift:40`](../../../geo/Sources/GeoLookup/GeoLocation.swift#L40), [`GzipStream.swift:118`](../../../geo/Sources/GeoLookup/GzipStream.swift#L118)
+- **Where:** [`GeoUpdater.swift:41`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L41), [`GeoDatabaseStore.swift:75`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L75), [`GeoLocation.swift:40`](../../../geo-lookup/Sources/GeoLookup/GeoLocation.swift#L40), [`GzipStream.swift:118`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L118)
 - **Evidence:** the updater takes `clock:` (default `{ Date() }`). `openCurrent` stamps `installedAt: Date()` itself. `GeoMetadata.init` and `GeoArchive.buildDatabase` default `builtAt` to `Date()`. `main.swift` uses `Date()` for timing, which is fine in a tool.
 - **Why it matters:** the seed install record uses a different clock than the updater's records.
 - **Fix direction:** pass `installedAt` into `openCurrent` or the planned seed step, and drop the `builtAt` defaults.
@@ -204,7 +204,7 @@
 #### DIP-GEO-03 The build runs in `Task.detached` and ignores cancellation
 - **Severity:** Low
 - **Rules:** FR-39
-- **Where:** [`GeoUpdater.swift:111-122`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L111)
+- **Where:** [`GeoUpdater.swift:111-122`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L111)
 - **Evidence:** `try await Task.detached(priority: .utility) { ... }.value`. The detached task is awaited at once, so it has an owner for its result, but cancelling the caller does not cancel it and nothing in `buildDatabase` checks `Task.isCancelled`. After a cancelled `check()` the build finishes and `store.install` still runs on the next line.
 - **Why it matters:** the daemon cancels its scheduler on stop. A stop during the 12-second build keeps CPU and a few hundred MB busy and may swap a database in during shutdown.
 - **Fix direction:** make the build a `nonisolated` async function (it already runs off the actor that way) and check cancellation between chunks and before `install`. Drop `Task.detached`.
@@ -214,7 +214,7 @@
 #### CC-GEO-01 Lines over 160 characters
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** 37 in sources, 12 in tests, 119 over 120 in sources. Worst: [`GeoDatabase.swift:235`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L235) (253), [`GeoUpdater.swift:119`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L119) (242), [`GeoDatabaseBuilder.swift:130`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L130) (219), [`GeoDatabase.swift:165`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L165) (219), [`main.swift:31`](../../../geo/Sources/geo-build/main.swift#L31) (215).
+- **Where:** 37 in sources, 12 in tests, 119 over 120 in sources. Worst: [`GeoDatabase.swift:235`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L235) (253), [`GeoUpdater.swift:119`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L119) (242), [`GeoDatabaseBuilder.swift:130`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L130) (219), [`GeoDatabase.swift:165`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L165) (219), [`main.swift:31`](../../../geo-lookup/Sources/geo-build/main.swift#L31) (215).
 - **Evidence:** `awk 'length>160'`. `GeoDatabase.swift:235` holds a `guard` with a ternary index decode, a comparison and a throw.
 - **Why it matters:** the index-entry decode in that line is the same expression as at lines 116 and 220.
 - **Fix direction:** break at the next edit. The index decode becomes one helper (CC-GEO-07).
@@ -222,7 +222,7 @@
 #### CC-GEO-02 21 `try?` lines
 - **Severity:** Medium
 - **Rules:** FR-38
-- **Where:** [`GeoDatabaseStore.swift:49,51,60,69,72,76,77,84,86,102`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L49), [`GeoUpdater.swift:77,97,103`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L77), [`GeoDatabaseBuilder.swift:234,250,251`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L234), [`GeoDatabase.swift:30,31,80`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L30), [`GzipStream.swift:111,123`](../../../geo/Sources/GeoLookup/GzipStream.swift#L111)
+- **Where:** [`GeoDatabaseStore.swift:49,51,60,69,72,76,77,84,86,102`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L49), [`GeoUpdater.swift:77,97,103`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L77), [`GeoDatabaseBuilder.swift:234,250,251`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L234), [`GeoDatabase.swift:30,31,80`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L30), [`GzipStream.swift:111,123`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L111)
 - **Evidence:** 23 uses, none with a reason. The harmful ones: `try? store.updateState { $0.lastAttemptAt = now }` (updater 77) and `$0.lastFailure = ...` (97) drop a failed state write, so the back-off and the failure record silently stop working. `guard let handle = try? FileHandle(forReadingFrom: url) else { throw GeoError.truncated }` reports a permission error as a truncated file. `try? decoder.decode(GeoMetadata...)` loses the decode reason. Closing handles and removing temp files are harmless but uncommented.
 - **Why it matters:** the updater's retry delay and the install record are the only audit trail of what was downloaded.
 - **Fix direction:** `do/catch` with a log line for the state writes and the file open. A one-line harmless comment on close and remove.
@@ -230,7 +230,7 @@
 #### CC-GEO-03 A failed read is an empty result
 - **Severity:** Medium
 - **Rules:** FR-20
-- **Where:** [`GeoDatabaseStore.swift:48-52`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L48), [`GeoDatabaseStore.swift:72`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L72), [`GeoDatabase.swift:151-154`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L151)
+- **Where:** [`GeoDatabaseStore.swift:48-52`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L48), [`GeoDatabaseStore.swift:72`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L72), [`GeoDatabase.swift:151-154`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L151)
 - **Evidence:** `guard let data = try? Data(contentsOf: stateURL), data.count <= 65_536 else { return GeoState() }` and `return (try? decoder.decode(GeoState.self, from: data)) ?? GeoState()`. The test `testSwapIsAtomicForReadersAndCorruptStateIsIgnored` pins this as intended. The next `updateState` or `install` overwrites the unreadable file. `openCurrent` renames the seed copy over a damaged `current` without keeping it. `lookup` answers `nil` for a damaged place, the same as for "no data".
 - **Why it matters:** after a bad state file the updater believes nothing is installed, downloads again and replaces a good database. A damaged place is indistinguishable from an unlocated address. For a map this is a soft failure, but the rule is the same one that protects the configuration.
 - **Fix direction:** `readState() throws`, with an unreadable file moved to `geo-state.json.damaged` and a typed `StateLoad` (`.fresh`, `.loaded`, `.recovered(moved:)`). Report the number of damaged places from `validateDeeply` and let `lookup` stay `nil` by design, documented.
@@ -238,15 +238,15 @@
 #### CC-GEO-04 Outcomes, failures and errors are strings
 - **Severity:** Medium
 - **Rules:** FR-37, FR-40, FR-49
-- **Where:** [`GeoUpdater.swift:21-30`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L21), [`62-66`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L62), [`130`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L130), [`GeoFormat.swift:42-46`](../../../geo/Sources/GeoLookup/GeoFormat.swift#L42), [`GeoDatabaseStore.swift:5-26`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L5)
-- **Evidence:** `case failed(String)`. `GeoState.lastFailure: String?` is persisted. `let wait = state.lastFailure == Self.notPublishedMessage ? policy.retryWhenNotPublished : policy.retryAfterFailure`. `describe(error)` formats `"\(error)"` for `GeoError` (so `notPlausible("too few ranges")` ends in logs and state) and the type name for anything else. `GeoError` has 14 cases for four layers (format, input, transport, plausibility) and `downloadFailed` is thrown for local file errors at [`GeoDatabaseStore.swift:60,100,104,113`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L60) and [`GeoDatabaseBuilder.swift:231,251`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L231). `GeoDownloading.download` is untyped `throws`.
+- **Where:** [`GeoUpdater.swift:21-30`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L21), [`62-66`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L62), [`130`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L130), [`GeoFormat.swift:42-46`](../../../geo-lookup/Sources/GeoLookup/GeoFormat.swift#L42), [`GeoDatabaseStore.swift:5-26`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L5)
+- **Evidence:** `case failed(String)`. `GeoState.lastFailure: String?` is persisted. `let wait = state.lastFailure == Self.notPublishedMessage ? policy.retryWhenNotPublished : policy.retryAfterFailure`. `describe(error)` formats `"\(error)"` for `GeoError` (so `notPlausible("too few ranges")` ends in logs and state) and the type name for anything else. `GeoError` has 14 cases for four layers (format, input, transport, plausibility) and `downloadFailed` is thrown for local file errors at [`GeoDatabaseStore.swift:60,100,104,113`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L60) and [`GeoDatabaseBuilder.swift:231,251`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L231). `GeoDownloading.download` is untyped `throws`.
 - **Why it matters:** retry behaviour hangs on equality of a display string, tests assert on text (TST-GEO-04), and a caller cannot tell a refused host from a full disk.
 - **Fix direction:** `GeoUpdateFailure` enum (`notPublished`, `refused`, `network`, `notPlausible(reason)`, `storage`, `buildFailed`), persisted as a raw code, with the text produced by the presenter. Split `GeoError` into `GeoFormatError`, `GeoBuildError` and the failure enum. `download` becomes `throws(GeoDownloadError)` with a `.notFound` case.
 
 #### CC-GEO-05 Literals in logic
 - **Severity:** Low
 - **Rules:** FR-43
-- **Where:** `renamex_np(staged.path, currentURL.path, 2)` ([`GeoDatabaseStore.swift:100`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L100)), `65_536` ([`GeoDatabase.swift:79`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L79), [`GeoDatabaseStore.swift:49`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L49)), `100_000_000` ([`GeoDatabase.swift:60`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L60)), `1 << 20` four times, `0xFFFE`, `0x00FF_FFFF`, `255`, `6 * 3600`, `24 * 3600` ([`GeoUpdater.swift:16-17`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L16)).
+- **Where:** `renamex_np(staged.path, currentURL.path, 2)` ([`GeoDatabaseStore.swift:100`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L100)), `65_536` ([`GeoDatabase.swift:79`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L79), [`GeoDatabaseStore.swift:49`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L49)), `100_000_000` ([`GeoDatabase.swift:60`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L60)), `1 << 20` four times, `0xFFFE`, `0x00FF_FFFF`, `255`, `6 * 3600`, `24 * 3600` ([`GeoUpdater.swift:16-17`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L16)).
 - **Evidence:** the flag `2` has a comment saying it is `RENAME_SWAP`. The retry delays are `TimeInterval` products, not `Duration`.
 - **Why it matters:** the caps are the format's bounds and are also checked in the builder (`0xFFFE`, `0x00FF_FFFF`) and the reader (`0xFFFF`), so they must agree.
 - **Fix direction:** constants on `GeoFormat` (limits for both sides) and `GeoUpdatePolicy` (`Duration`). Use the system `RENAME_SWAP` name if the SDK exposes it, otherwise a named constant.
@@ -254,7 +254,7 @@
 #### CC-GEO-06 A dead read, and two sources of truth for the dataset date
 - **Severity:** Low
 - **Rules:** FR-47, FR-40
-- **Where:** [`GeoDatabase.swift:49`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L49), [`86`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L86), [`85`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L85)
+- **Where:** [`GeoDatabase.swift:49`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L49), [`86`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L86), [`85`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L85)
 - **Evidence:** `builtSeconds` is read from the header and then discarded with `_ = builtSeconds`. `datasetDate` comes from the header while `metadata.datasetMonth` comes from the JSON, and the reader never checks that they agree.
 - **Why it matters:** the same fact is stored twice and can disagree in a damaged or hand-built file.
 - **Fix direction:** keep one source (the header date) and derive the month from it, or validate that `firstOfMonth(datasetMonth)` equals the header value at open.
@@ -262,7 +262,7 @@
 #### CC-GEO-07 `findPlace` takes 7 parameters and the index decoding is repeated
 - **Severity:** Low
 - **Rules:** FR-41, FR-04
-- **Where:** [`GeoDatabase.swift:113`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L113), [`116-117`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L116), [`216-225`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L216), [`235`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L235)
+- **Where:** [`GeoDatabase.swift:113`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L113), [`116-117`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L116), [`216-225`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L216), [`235`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L235)
 - **Evidence:** `findPlace(index:data:blocks:total:indexEntry:key:max:)`. `validateRanges` takes 6. The ternary `indexEntry == 8 ? data.geoU32(...).map(UInt64.init) : data.geoU64(...)` appears four times.
 - **Why it matters:** a third address family would be a copy of both functions.
 - **Fix direction:** a `RangeIndex` value (offsets, entry width, block count, total, max key) with `firstStart(_:)`, `dataOffset(_:)` and the block reader. `findPlace` and `validateRanges` take the index and the key.
@@ -270,7 +270,7 @@
 #### CC-GEO-08 `geo-build` has one exit code and does not validate the month on every path
 - **Severity:** Low
 - **Rules:** FR-37, FR-49
-- **Where:** [`main.swift:6`](../../../geo/Sources/geo-build/main.swift#L6), [`main.swift:21`](../../../geo/Sources/geo-build/main.swift#L21), [`GeoDatabaseBuilder.swift:295-300`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L295)
+- **Where:** [`main.swift:6`](../../../geo-lookup/Sources/geo-build/main.swift#L6), [`main.swift:21`](../../../geo-lookup/Sources/geo-build/main.swift#L21), [`GeoDatabaseBuilder.swift:295-300`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L295)
 - **Evidence:** `fail` always exits 2, for usage errors and for build failures. `guard let url = sourceURL ?? GeoSource.downloadURL(month: month)` validates `month` only when `--source-url` is absent. `firstOfMonth` returns 0 for a malformed month, so `--month foo --source-url X` builds a file whose header date is 1970. The tool has no tests.
 - **Why it matters:** a mistyped month in the one place that produces the shipped database yields a silently wrong header.
 - **Fix direction:** validate `month` with `GeoSource.downloadURL(month:) != nil` always, exit 64 for usage and 1 for failure, and test the argument parsing as a function.
@@ -278,7 +278,7 @@
 #### CC-GEO-09 Comments and files record process history
 - **Severity:** Low
 - **Rules:** FR-45
-- **Where:** `geo/README.md`, `geo/WORKLOG.md`, `geo/Verification/tests-geo-dns-final.log`, [`GeoDatabaseBuilder.swift:225-227`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L225)
+- **Where:** `geo-lookup/README.md`, `geo-lookup/WORKLOG.md`, `geo-lookup/Verification/tests-geo-dns-final.log`, [`GeoDatabaseBuilder.swift:225-227`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L225)
 - **Evidence:** the README points to `private research notes...` as "vendor evidence" and says the format is original. The log is named for a geo and DNS run. A builder comment explains a memory optimisation by saying how many MB "those two copies were" in a past peak.
 - **Why it matters:** history in comments goes stale, and a log with another module's name is hard to trust.
 - **Fix direction:** present-tense comments, and move the worklog and logs out of the package.
@@ -339,7 +339,7 @@
 - **Severity:** Low
 - **Verdict:** Confirmed
 - **Rules:** FR-38
-- **Where:** [`GeoDatabaseBuilder.swift:28-45`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L28)
+- **Where:** [`GeoDatabaseBuilder.swift:28-45`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L28)
 - **Evidence:** `if !truncating, let previousEnd = lastEnd, start <= previousEnd { throw GeoError.overlappingRange(line: line) }`. The check is skipped when `truncating` is true, which is the IPv6 encoder.
 - **Trace:** feed `2001:db8::,2001:db8:0:ff::,...` then `2001:db8:0:80::,2001:db8:1::,...` (the second starts inside the first). `start == held.start` is false, `start > held.start` is true, the overlap test is skipped, the first range is emitted and the second becomes pending. No error is thrown and the overlap is resolved silently in favour of the later row. The intended tolerance is only a shared last /64 (`start == previousEnd`).
 - **Impact:** none with the real DB-IP file, which is gap-free and sorted. It contradicts the README's "rejects overlapping rows" for malformed input to `geo-build` and for the updater, which relies on the builder plus plausibility floors.
@@ -349,9 +349,9 @@
 - **Severity:** Low
 - **Verdict:** Plausible
 - **Rules:** FR-37
-- **Where:** [`GeoDatabaseStore.swift:93-114`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L93), [`GeoUpdater.swift:123-127`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L123)
+- **Where:** [`GeoDatabaseStore.swift:93-114`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L93), [`GeoUpdater.swift:123-127`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L123)
 - **Evidence:** `install` swaps the file at line 100 and only then writes the state (`try encoder.encode(state).write(to: temporary)` at 111, `guard rename(...) == 0 else { throw ... }` at 113).
-- **Trace:** if the state write or rename fails (disk full, permissions), `install` throws after the new database is already `geoip.ocgeo`. `attempt` returns `.failure("update refused: ...")`. The daemon's scheduler sees `.failed` and does not call `provider.reload()` ([`GeoSupport.swift:158-166`](../../../daemon/Sources/DaemonHost/GeoSupport.swift#L158)), so the running process keeps the old database until restart. `state.installed` still names the old month, so `check()` downloads and builds the same month again after the back-off. `openCurrent` heals itself after a restart, by hashing the file against its trailer.
+- **Trace:** if the state write or rename fails (disk full, permissions), `install` throws after the new database is already `geoip.ocgeo`. `attempt` returns `.failure("update refused: ...")`. The daemon's scheduler sees `.failed` and does not call `provider.reload()` ([`GeoSupport.swift:158-166`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L158)), so the running process keeps the old database until restart. `state.installed` still names the old month, so `check()` downloads and builds the same month again after the back-off. `openCurrent` heals itself after a restart, by hashing the file against its trailer.
 - **Fix direction:** write the state first with the new record marked pending, or treat the swap as the commit and report `.installed` with a warning. A test through the store fake from DIP-GEO-01.
 
 ### 4.9 Remote handling summary (for the lead)
@@ -362,17 +362,17 @@
 
 | Keep | Why | Evidence |
 |---|---|---|
-| Strict versioned format with a trailer hash | Magic, exact version, fixed header, contiguous sections, size relations and a SHA-256 make a damaged file fail at open | [`GeoDatabase.swift:44-76`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L44), `testChecksumDetectsAnyFlippedByte` |
-| Untrusted-file reading discipline | Every offset is bounds-checked, lookups read inside validated windows and a damaged entry answers no location | [`GeoFormat.swift:48-93`](../../../geo/Sources/GeoLookup/GeoFormat.swift#L48), `testCorruptedFilesNeverCrashLookups` |
-| Memory-mapped database and streamed hash | A 51 MiB file is paged in on demand and the hash runs through a separate read | [`GeoDatabase.swift:22-39`](../../../geo/Sources/GeoLookup/GeoDatabase.swift#L22), `testTheDatabaseReadsTheCallersBytesInPlace` |
-| Vouched open | The whole-file hash is skipped only when the install record names this exact trailer | [`GeoDatabaseStore.swift:83-87`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L83), `testStoreSkipsTheWholeFileHashOnlyWhenTheInstallRecordVouchesForTheFile` |
-| `GzipStreamDecoder` as an enum state machine with bounded memory | It checks CRC and size and holds back the trailer for a decoder that swallows input | [`GzipStream.swift:7-67`](../../../geo/Sources/GeoLookup/GzipStream.swift#L7), `GzipTests` |
-| Streaming builder with a temp file and rename | The daemon's peak memory is bounded and no partial file is ever visible | [`GeoDatabaseBuilder.swift:228-253`](../../../geo/Sources/GeoLookup/GeoDatabaseBuilder.swift#L228), `testStreamedBuildEqualsTheInMemoryBuild` |
-| Updater safety rules | One host, redirects refused, size cap, deep validation, range floors, no shrinking below half, previous file kept, never overlaps itself | [`GeoUpdater.swift:69-128`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L69), `testImplausibleOrDamagedDatasetsAreRefused`, `testShrinkAgainstInstalledIsRefused` |
-| `GeoDownloading` as a port owned by this package | The daemon supplies URLSession and tests supply fakes | [`GeoUpdater.swift:5-7`](../../../geo/Sources/GeoLookup/GeoUpdater.swift#L5) |
-| Atomic swap with a kept previous file | A reader sees the old or the new database and a damaged current falls back | [`GeoDatabaseStore.swift:93-114`](../../../geo/Sources/GeoLookup/GeoDatabaseStore.swift#L93), `testStoreFallsBackToPreviousWhenCurrentIsDamagedAndToSeed` |
-| Attribution carried with the data | The licence text and URL are in the file, the state and the constants | [`GeoLocation.swift:21-64`](../../../geo/Sources/GeoLookup/GeoLocation.swift#L21), `Data/ATTRIBUTION.txt` |
-| Month and URL validation in one place | `GeoSource.downloadURL` rejects malformed months and `isAllowedDownload` rejects userinfo, ports and lookalike hosts | [`GeoLocation.swift:57-63`](../../../geo/Sources/GeoLookup/GeoLocation.swift#L57), `testSourceRules` |
+| Strict versioned format with a trailer hash | Magic, exact version, fixed header, contiguous sections, size relations and a SHA-256 make a damaged file fail at open | [`GeoDatabase.swift:44-76`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L44), `testChecksumDetectsAnyFlippedByte` |
+| Untrusted-file reading discipline | Every offset is bounds-checked, lookups read inside validated windows and a damaged entry answers no location | [`GeoFormat.swift:48-93`](../../../geo-lookup/Sources/GeoLookup/GeoFormat.swift#L48), `testCorruptedFilesNeverCrashLookups` |
+| Memory-mapped database and streamed hash | A 51 MiB file is paged in on demand and the hash runs through a separate read | [`GeoDatabase.swift:22-39`](../../../geo-lookup/Sources/GeoLookup/GeoDatabase.swift#L22), `testTheDatabaseReadsTheCallersBytesInPlace` |
+| Vouched open | The whole-file hash is skipped only when the install record names this exact trailer | [`GeoDatabaseStore.swift:83-87`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L83), `testStoreSkipsTheWholeFileHashOnlyWhenTheInstallRecordVouchesForTheFile` |
+| `GzipStreamDecoder` as an enum state machine with bounded memory | It checks CRC and size and holds back the trailer for a decoder that swallows input | [`GzipStream.swift:7-67`](../../../geo-lookup/Sources/GeoLookup/GzipStream.swift#L7), `GzipTests` |
+| Streaming builder with a temp file and rename | The daemon's peak memory is bounded and no partial file is ever visible | [`GeoDatabaseBuilder.swift:228-253`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L228), `testStreamedBuildEqualsTheInMemoryBuild` |
+| Updater safety rules | One host, redirects refused, size cap, deep validation, range floors, no shrinking below half, previous file kept, never overlaps itself | [`GeoUpdater.swift:69-128`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L69), `testImplausibleOrDamagedDatasetsAreRefused`, `testShrinkAgainstInstalledIsRefused` |
+| `GeoDownloading` as a port owned by this package | The daemon supplies URLSession and tests supply fakes | [`GeoUpdater.swift:5-7`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L5) |
+| Atomic swap with a kept previous file | A reader sees the old or the new database and a damaged current falls back | [`GeoDatabaseStore.swift:93-114`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseStore.swift#L93), `testStoreFallsBackToPreviousWhenCurrentIsDamagedAndToSeed` |
+| Attribution carried with the data | The licence text and URL are in the file, the state and the constants | [`GeoLocation.swift:21-64`](../../../geo-lookup/Sources/GeoLookup/GeoLocation.swift#L21), `Data/ATTRIBUTION.txt` |
+| Month and URL validation in one place | `GeoSource.downloadURL` rejects malformed months and `isAllowedDownload` rejects userinfo, ports and lookalike hosts | [`GeoLocation.swift:57-63`](../../../geo-lookup/Sources/GeoLookup/GeoLocation.swift#L57), `testSourceRules` |
 
 ## 6. Rule verdicts for this area
 

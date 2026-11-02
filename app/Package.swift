@@ -6,8 +6,9 @@ let package = Package(
         .library(name: "OpenConnectionKit", targets: ["OpenConnectionKit"]), .executable(name: "OpenConnectionApp", targets: ["OpenConnectionApp"])
     ],
     dependencies: [
-        .package(path: "../clone"), .package(path: "../wire"), .package(path: "../service"), .package(path: "../identity"), .package(path: "../monitor"),
-        .package(path: "../updater"), .package(path: "../geo"), .package(path: "../ports")
+        .package(path: "../policy-core"), .package(path: "../policy-wire"), .package(path: "../policy-service"),
+        .package(path: "../process-identity"), .package(path: "../traffic-stats"),
+        .package(path: "../app-updater"), .package(path: "../geo-lookup"), .package(path: "../ports")
     ],
     targets: [
         // Models (view models, stores, protocols) and SwiftUI views. Kept out of the executable so the tests can reach them. The service is
@@ -15,10 +16,12 @@ let package = Package(
         .target(
             name: "OpenConnectionKit",
             dependencies: [
-                .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"), .product(name: "PolicyCore", package: "clone"),
-                .product(name: "TrafficStats", package: "monitor"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "OpenConnectionUpdater", package: "updater"),
-                .product(name: "GeoLookup", package: "geo"), .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")
+                .product(name: "AgentClient", package: "policy-wire"), .product(name: "PolicyWire", package: "policy-wire"),
+                .product(name: "PolicyCore", package: "policy-core"),
+                .product(name: "TrafficStats", package: "traffic-stats"), .product(name: "ProcessIdentityBoundary", package: "process-identity"),
+                .product(name: "OpenConnectionUpdater", package: "app-updater"),
+                .product(name: "GeoLookup", package: "geo-lookup"), .product(name: "Clocks", package: "ports"),
+                .product(name: "FileSystemPort", package: "ports")
             ]),
         .executableTarget(
             name: "OpenConnectionApp",
@@ -26,11 +29,11 @@ let package = Package(
         .testTarget(
             name: "OpenConnectionKitTests",
             dependencies: [
-                "OpenConnectionKit", .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"),
-                .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyService", package: "service"),
-                .product(name: "PolicyServiceTestSupport", package: "service"), .product(name: "ProcessIdentityBoundary", package: "identity"),
-                .product(name: "TrafficStats", package: "monitor"), .product(name: "OpenConnectionUpdater", package: "updater"),
-                .product(name: "GeoLookup", package: "geo"), .product(name: "Clocks", package: "ports"),
+                "OpenConnectionKit", .product(name: "AgentClient", package: "policy-wire"), .product(name: "PolicyWire", package: "policy-wire"),
+                .product(name: "PolicyCore", package: "policy-core"), .product(name: "PolicyService", package: "policy-service"),
+                .product(name: "PolicyServiceTestSupport", package: "policy-service"), .product(name: "ProcessIdentityBoundary", package: "process-identity"),
+                .product(name: "TrafficStats", package: "traffic-stats"), .product(name: "OpenConnectionUpdater", package: "app-updater"),
+                .product(name: "GeoLookup", package: "geo-lookup"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
                 .product(name: "SharedTestSupport", package: "ports")
             ])

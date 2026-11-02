@@ -4,39 +4,40 @@ import PackageDescription
 // one wire coder, the request versions, the typed failures and the service names (`PolicyWire`), and the agent-role client
 // (`AgentClient`). The server (listeners, coordinator, stores) is `PolicyService`, which depends on this package.
 let package = Package(
-    name: "OpenConnectionWire", platforms: [.macOS(.v15)],
+    name: "PolicyWire", platforms: [.macOS(.v15)],
     products: [
         .library(name: "PolicyWire", targets: ["PolicyWire"]), .library(name: "AgentClient", targets: ["AgentClient"]),
         // Fixed values for golden files, shared with the PolicyService tests. Never linked into a product that ships.
         .library(name: "PolicyWireTestSupport", targets: ["PolicyWireTestSupport"])
     ],
-    dependencies: [.package(path: "../clone"), .package(path: "../identity"), .package(path: "../ports")],
+    dependencies: [.package(path: "../policy-core"), .package(path: "../process-identity"), .package(path: "../ports")],
     targets: [
         .target(
             name: "PolicyWire",
             dependencies: [
-                .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
+                .product(name: "PolicyCore", package: "policy-core"), .product(name: "ProcessIdentityBoundary", package: "process-identity")
             ]),
         .target(
             name: "AgentClient",
             dependencies: [
-                "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
+                "PolicyWire", .product(name: "PolicyCore", package: "policy-core"), .product(name: "ProcessIdentityBoundary", package: "process-identity")
             ]),
         .target(
             name: "PolicyWireTestSupport",
             dependencies: [
-                "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity")
+                "PolicyWire", .product(name: "PolicyCore", package: "policy-core"), .product(name: "ProcessIdentityBoundary", package: "process-identity")
             ]),
         .testTarget(
             name: "PolicyWireTests",
             dependencies: [
-                "PolicyWire", "PolicyWireTestSupport", .product(name: "PolicyCore", package: "clone"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "SharedTestSupport", package: "ports")
+                "PolicyWire", "PolicyWireTestSupport", .product(name: "PolicyCore", package: "policy-core"),
+                .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "SharedTestSupport", package: "ports")
             ]),
         .testTarget(
             name: "AgentClientTests",
             dependencies: [
-                "AgentClient", "PolicyWire", .product(name: "PolicyCore", package: "clone"), .product(name: "ProcessIdentityBoundary", package: "identity"),
+                "AgentClient", "PolicyWire", .product(name: "PolicyCore", package: "policy-core"),
+                .product(name: "ProcessIdentityBoundary", package: "process-identity"),
                 .product(name: "SharedTestSupport", package: "ports")
             ])
     ]
