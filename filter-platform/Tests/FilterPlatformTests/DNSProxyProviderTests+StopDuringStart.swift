@@ -15,6 +15,7 @@ extension DNSProxyProviderTests {
         EntitlementBypass.install()
         let provider = XPCDNSProxyProvider()
         provider.makeSettingsSource = { source }
+        provider.savedSettings = InMemorySavedSettings()
         provider.settingsRetryInterval = 1
         provider.clock = clock
         return provider
@@ -85,16 +86,23 @@ extension DNSProxyProviderTests {
 
 /// A start whose settings cannot be fetched runs on the system resolvers only until the service answers. The channel is never connected.
 extension DNSProxyProviderTests {
-    private func runningOnSystemResolvers(_ source: LateSettingsSource, clock: ManualClock) async throws -> XPCDNSProxyProvider {
+    private func channelFree(_ source: LateSettingsSource, _ saved: InMemorySavedSettings, clock: ManualClock) -> XPCDNSProxyProvider {
         EntitlementBypass.install()
         let provider = XPCDNSProxyProvider()
         provider.makeSettingsSource = { source }
+        provider.savedSettings = saved
         provider.makeServiceChannel = {
             try XPCDNSObservationSink(
                 serviceName: "test.not.connected", daemonPin: .developer(team: "ABCDE12345", bundleIdentifier: "test.daemon"), clock: clock)
         }
         provider.settingsRetryInterval = 1
         provider.clock = clock
+        return provider
+    }
+    private func runningOnSystemResolvers(
+        _ source: LateSettingsSource, clock: ManualClock, saved: InMemorySavedSettings = InMemorySavedSettings()
+    ) async throws -> XPCDNSProxyProvider {
+        let provider = channelFree(source, saved, clock: clock)
         let started = Occurrence()
         provider.startProxy(options: nil) { error in
             #expect(error == nil, "the proxy runs without its settings")
@@ -158,6 +166,101 @@ extension DNSProxyProviderTests {
         await until("the fetch channel is closed") { source.invalidated }
         #expect(provider.settingsInUse?.source == .system)
         await stop(provider)
+    }
+}
+
+/// A start with a saved copy: the copy carries on while the service is down, and the service still has the last word.
+extension DNSProxyProviderTests {
+    private func startedWithSavedCopy(
+        _ source: LateSettingsSource, _ saved: InMemorySavedSettings, clock: ManualClock
+    ) async -> XPCDNSProxyProvider {
+        let provider = channelFree(source, saved, clock: clock)
+        let started = Occurrence()
+        provider.startProxy(options: nil) { error in
+            #expect(error == nil)
+            started.fulfill()
+        }
+        await started.wait(timeout: .seconds(5), "a start with a saved copy does not wait out the attempts")
+        return provider
+    }
+
+    @Test("with the service down the proxy starts at once on its saved settings, not on the system resolvers")
+    func withTheServiceDownTheProxyStartsOnItsSavedSettings() async throws {
+        let source = LateSettingsSource()
+        let settings = try encrypted()
+        let provider = await startedWithSavedCopy(source, InMemorySavedSettings(settings.dictionary()), clock: ManualClock())
+        #expect(provider.settingsInUse == settings)
+        await stop(provider)
+    }
+
+    @Test("when the service answers with other settings the proxy switches and saves them")
+    func theServicesSettingsReplaceTheSavedCopy() async throws {
+        let source = LateSettingsSource()
+        let clock = ManualClock()
+        let saved = InMemorySavedSettings(try encrypted().dictionary())
+        let provider = await startedWithSavedCopy(source, saved, clock: clock)
+        var newer = try encrypted()
+        newer.queryTimeout = 3
+        source.answer = newer.dictionary()
+        await clock.waitForSleepers(1)
+        clock.advance(by: DNSStoredSettingsFetch.patientRetryInterval)
+        await until("the newer settings are in use") { provider.settingsInUse == newer }
+        #expect(try DNSProxySettings(options: [DNSProxySettings.optionsKey: try #require(saved.load())]) == newer)
+        await stop(provider)
+    }
+
+    @Test("when the service answers with the same settings the running proxy is kept")
+    func theSameSettingsKeepTheRunningProxy() async throws {
+        let source = LateSettingsSource()
+        let clock = ManualClock()
+        let settings = try encrypted()
+        let provider = await startedWithSavedCopy(source, InMemorySavedSettings(settings.dictionary()), clock: clock)
+        let before = engine(of: provider)
+        source.answer = settings.dictionary()
+        await clock.waitForSleepers(1)
+        clock.advance(by: DNSStoredSettingsFetch.patientRetryInterval)
+        await until("the fetch channel is closed") { source.invalidated }
+        #expect(engine(of: provider) === before)
+        await stop(provider)
+    }
+
+    @Test("a start that gets the settings from the service saves them for next time")
+    func aStartThatGetsTheSettingsSavesThem() async throws {
+        let source = LateSettingsSource()
+        let settings = try encrypted()
+        source.answer = settings.dictionary()
+        let saved = InMemorySavedSettings()
+        let provider = await startedWithSavedCopy(source, saved, clock: ManualClock())
+        #expect(provider.settingsInUse == settings)
+        #expect(saved.saves == 1)
+        await stop(provider)
+    }
+
+    @Test("a saved copy this version cannot use counts as none")
+    func anUnusableSavedCopyCountsAsNone() async throws {
+        let source = LateSettingsSource()
+        let provider = try await runningOnSystemResolvers(source, clock: ManualClock(), saved: InMemorySavedSettings(["schema": 999]))
+        #expect(provider.settingsInUse?.source == .system)
+        await stop(provider)
+    }
+
+    private func engine(of provider: XPCDNSProxyProvider) -> AnyObject? {
+        Mirror(reflecting: provider).children.first { $0.label == "engine" }.flatMap { Mirror(reflecting: $0.value).children.first?.value as AnyObject? }
+    }
+}
+
+final class InMemorySavedSettings: DNSSavedSettingsStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String: Any]?
+    private var count = 0
+    init(_ stored: [String: Any]? = nil) { self.stored = stored }
+    var saves: Int { lock.withLock { count } }
+    func load() -> [String: Any]? { lock.withLock { stored } }
+    func save(_ settings: [String: Any]) {
+        lock.withLock {
+            stored = settings
+            count += 1
+        }
     }
 }
 

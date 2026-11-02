@@ -536,6 +536,7 @@
 		FE6599FCBC2B1857A2DCDF04 /* TrafficQueryMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3516131A90356A44608ED7F /* TrafficQueryMapping.swift */; };
 		FEE47A0B7415E72E3D806131 /* ApplicationIdentityGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA2652C8DFDBB5B225732D8D /* ApplicationIdentityGuard.swift */; };
 		FF3AC328A400CC9F61A6D9F3 /* ServiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88BD56B8ADD87F89662DA0FE /* ServiceSettings.swift */; };
+		FFB4239C9507D33AA51862B1 /* DNSSavedSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 409F768FB0EF73392114697B /* DNSSavedSettings.swift */; };
 		330D99271A6A455C7B01B8D7 /* local.openconnection.filter.systemextension in Embed filter */ = {isa = PBXBuildFile; fileRef = 276D5699145BEC93D370462C; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		EDAA4F0C8E60B93515C7C6E4 /* openconnection-daemon in Embed daemon */ = {isa = PBXBuildFile; fileRef = 8F1F84D9210298090517577D; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		ABF5117471B48CF6FA448999 /* local.openconnection.policy.plist in Embed daemon registration */ = {isa = PBXBuildFile; fileRef = B4F0DF653E90D077E1A563B9; };
@@ -1416,6 +1417,7 @@
 		3F8B540889E02B6265282E91 /* HTTPSBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPSBootstrap.swift; sourceTree = "<group>"; };
 		4036A1110B29AFD3C4A99369 /* GeoMapFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoMapFocus.swift; sourceTree = "<group>"; };
 		403CE0E270EC9745FC5523B0 /* ProcessLiveness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessLiveness.swift; sourceTree = "<group>"; };
+		409F768FB0EF73392114697B /* DNSSavedSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSSavedSettings.swift; sourceTree = "<group>"; };
 		40CB27163D4CEC161E110456 /* libcompression.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libcompression.tbd; path = usr/lib/libcompression.tbd; sourceTree = SDKROOT; };
 		4104F9DD181B2240AFABF325 /* AlertHeldKeyGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertHeldKeyGuard.swift; sourceTree = "<group>"; };
 		413E0AFD606FF890A21C6D17 /* HostPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostPhase.swift; sourceTree = "<group>"; };
@@ -2943,6 +2945,7 @@
 				8692F4FBF2FB2459EA3BC250 /* DecisionBridge.swift */,
 				EA8516BDEC1BDF7545A2CA30 /* DNSProxyProvider.swift */,
 				95A9E703261592DB48B48697 /* DNSProxySystemResolvers.swift */,
+				409F768FB0EF73392114697B /* DNSSavedSettings.swift */,
 				1CD03A3F450E6EBC565CD02F /* DNSStoredSettings.swift */,
 				A9E113FC284CB7150AFA6CC9 /* FailMode.swift */,
 				089BA20A21C86C8C3DED92C2 /* FilterDataProvider.swift */,
@@ -3765,6 +3768,7 @@
 				B144AE88C548B798D5CF82C9 /* ClockTimer.swift in Sources */,
 				F7DEBAEEF29F2285D05B5D96 /* DNSProxyProvider.swift in Sources */,
 				39D6BB81B9522B29500F1A34 /* DNSProxySystemResolvers.swift in Sources */,
+				FFB4239C9507D33AA51862B1 /* DNSSavedSettings.swift in Sources */,
 				D21C814BB0EE0CFA5E08F66F /* DNSStoredSettings.swift in Sources */,
 				5ADF758486E2D9B5DF97D7F6 /* DecisionBridge.swift in Sources */,
 				E3E46DE86FC59DE1BEA73F73 /* FailMode.swift in Sources */,

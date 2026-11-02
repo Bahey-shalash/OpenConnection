@@ -19,10 +19,10 @@ struct DNSStoredSettingsFetch: Sendable {
     let clock: any WallClock
 
     /// The stored settings, or nil when no attempt got them.
-    func run(stopped: () -> Bool) async -> [String: Any]? {
-        for attempt in 0..<Self.attempts where !Task.isCancelled && !stopped() {
+    func run(attempts: Int = Self.attempts, stopped: () -> Bool) async -> [String: Any]? {
+        for attempt in 0..<attempts where !Task.isCancelled && !stopped() {
             if let settings = try? await source.storedProxySettings() { return settings }
-            if attempt + 1 < Self.attempts { try? await clock.sleep(for: retryInterval) }
+            if attempt + 1 < attempts { try? await clock.sleep(for: retryInterval) }
         }
         return nil
     }

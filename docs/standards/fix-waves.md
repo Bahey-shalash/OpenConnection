@@ -675,11 +675,18 @@ Branch `fix-worst-defects`, six defects the register review found, chosen by the
 
 - **Uninstall hid a failed removal.** The daemon now stays registered while a failed extension is still installed, and the final status names the
   failure. A failed removal of an extension that is not installed counts as removed, because Endpoint Security is optional. A clean uninstall then ran
-  in the VM with the owner's password, including that real failed removal; a removal that fails while the extension stays is checked by fakes only.
+  in the VM with the owner's password, including that real failed removal. Pressing Cancel at the password prompt gave the other case: the daemon stayed,
+  the extension stayed, DNS kept working, and the log named the failure.
 - **Settings stopped syncing after the first edit.** `ServiceSettingsSync.task` is cleared when the scheduled push has run. Unit tests only.
 - **The DNS proxy stayed on cleartext until its next start.** It now keeps asking the service every 5 seconds and switches to the stored settings when
-  they arrive. Seen in the VM: fallback at 17:52:56 with the service down, "now uses its stored settings" at 17:53:12, within the 12 seconds the test waited
-  after the service returned. The fallback itself is still there while the service is down; that is an owner decision (open-items.md).
+  they arrive, and it keeps an encrypted copy of them (below). Seen in the VM: fallback at 17:52:56 with the service down, "now uses its stored settings" at 17:53:12, within the 12 seconds the test waited
+  after the service returned. The owner chose the saved copy over blocking DNS.
+- **The DNS proxy's saved settings.** `EncryptedDNSSavedSettings` keeps the last settings the service gave, AES-GCM in a root-only file, the key in the
+  keychain; without a key it saves nothing. With a copy, a start makes one attempt to reach the service and otherwise runs on the copy at once, then
+  switches when the service answers differently. Packet capture in the VM with a DNS-over-TLS resolver, service stopped and proxy restarted: 99 packets on
+  port 853 and none of the looked-up names on port 53. Back on system DNS: the names on port 53 and none on 853. The file held no plain text, and it
+  was written and read after an app update with no prompt. Whether the old build's key was read or replaced was not observed. Only the very first start
+  still uses system DNS.
 - **A held Return or Escape answered alerts.** `AlertHeldKeyGuard` drops repeats of the answer keys in the alert's window. In the VM with Return held
   (TextEdit filled with new lines first, to prove it), the alert was still open at 18 seconds and no connection was allowed; it ended denied at 29 seconds, the filter's limit for an unanswered TCP connection.
   A single press afterwards allowed the next alert.
@@ -694,4 +701,5 @@ Branch `fix-worst-defects`, six defects the register review found, chosen by the
   marked every component "Not installed" after any uninstall, even a failed one; a row stayed on "Waiting for approval" until Refresh, because nothing
   told the app when macOS finished; and activating only the filter showed the DNS proxy as failed when nobody had asked for it. The confirmation now says
   rules, settings and history stay on the Mac. Unit tests cover the first and third; `DeploymentActivator` is built only by Xcode, so the second has an
-  `ActivationModel` test and no test of the activator's subscription, and none of the three has been watched live since the fix.
+  `ActivationModel` test and no test of the activator's subscription. The rows were then seen updating by themselves during an uninstall in the VM. The
+  confirmation's new text was seen too; the row after an approval and the proxy row after activating only the filter were not watched again.

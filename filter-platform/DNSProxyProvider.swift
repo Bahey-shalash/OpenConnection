@@ -38,6 +38,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     var clock: any WallClock = SystemClock()
     var makeSettingsSource: (() throws -> any DNSStoredSettingsSource)?
     var makeServiceChannel: (() throws -> XPCDNSObservationSink)?
+    var savedSettings: any DNSSavedSettingsStore = EncryptedDNSSavedSettings.live
     var settingsRetryInterval: TimeInterval = 1
 
     override func startProxy(options: [String: Any]? = nil, completionHandler: @escaping (Error?) -> Void) {
@@ -58,31 +59,42 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         }
         let fetch = DNSStoredSettingsFetch(source: channel, retryInterval: settingsRetryInterval, clock: clock)
         let completion = NECompletion(handler: completionHandler)
+        let saved = savedSettings.load().flatMap(usableSettings)
         // A stop cancels this task and waits for it, so the start completion comes first and nothing is built after the stop.
         lock.lock()
         settingsChannel = channel
-        startTask = Task { [self] in
-            let stored = await fetch.run { lock.withLock { stopped } }
-            guard !lock.withLock({ stopped }) else {
-                channel.invalidate()
-                completion(DNSProxyError.stopped)
-                return
-            }
-            if let stored {
-                channel.invalidate()
-                start(options: [DNSProxySettings.optionsKey: stored], completionHandler: completion.handler)
-                return
-            }
-            // Nothing stored (service still starting at boot, or settings not pushed yet): run the system-resolver mode, which sends every
-            // query where it would go without the proxy, so names are still attributed. It lasts only until the service answers: the
-            // user's encrypted resolver must not stay dropped until some later start.
-            Log.error(.dns, "DNS proxy found no stored settings; using the system resolvers until the service answers")
-            start(options: [DNSProxySettings.optionsKey: DNSProxySettings(source: .system).dictionary()], completionHandler: completion.handler)
-            let late = await fetch.runUntilAnswered { lock.withLock { stopped } }
-            channel.invalidate()
-            if let late { await switchToStoredSettings(late) }
-        }
+        startTask = Task { [self] in await fetchThenStart(fetch, channel: channel, saved: saved, completion: completion) }
         lock.unlock()
+    }
+
+    /// The rest of a start without options, inside the start task.
+    private func fetchThenStart(
+        _ fetch: DNSStoredSettingsFetch, channel: any DNSStoredSettingsSource, saved: DNSProxySettings?, completion: NECompletion<Error?>
+    ) async {
+        // With a saved copy there is nothing to wait for: one attempt picks up a change the user just made, and otherwise the copy is used.
+        let stored = await fetch.run(attempts: saved == nil ? DNSStoredSettingsFetch.attempts : 1) { lock.withLock { stopped } }
+        guard !lock.withLock({ stopped }) else {
+            channel.invalidate()
+            completion(DNSProxyError.stopped)
+            return
+        }
+        if let stored {
+            channel.invalidate()
+            if usableSettings(stored) != nil { savedSettings.save(stored) }
+            start(options: [DNSProxySettings.optionsKey: stored], completionHandler: completion.handler)
+            return
+        }
+        // The service does not answer (still starting at boot, or stopped). The user's saved settings carry on where there are any. On the
+        // first start ever, or with nothing stored yet, run the system-resolver mode, which sends every query where it would go without the
+        // proxy, so names are still attributed. Either way it lasts only until the service answers.
+        if saved == nil { Log.error(.dns, "DNS proxy found no stored settings; using the system resolvers until the service answers") }
+        if saved != nil { Log.notice(.dns, "DNS proxy cannot reach the service; using its saved settings until the service answers") }
+        start(
+            options: [DNSProxySettings.optionsKey: saved?.dictionary() ?? DNSProxySettings(source: .system).dictionary()],
+            completionHandler: completion.handler)
+        let late = await fetch.runUntilAnswered { lock.withLock { stopped } }
+        channel.invalidate()
+        if let late { await switchToStoredSettings(late) }
     }
 
     private func start(options: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
@@ -108,11 +120,19 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         }
     }
 
-    /// Replaces the running system-resolver proxy with one built from the settings the service has now answered with. It runs inside
-    /// the start task, so a stop waits for it. Flows in progress end with the old engine and their programs ask again; new flows use the new one.
+    /// The settings if this version can run them, for a saved copy or a reply that is about to be saved.
+    private func usableSettings(_ dictionary: [String: Any]) -> DNSProxySettings? {
+        try? DNSProxySettings(options: [DNSProxySettings.optionsKey: dictionary])
+    }
+
+    /// Replaces the proxy that started without the service with one built from the settings the service has now answered with, and saves them.
+    /// Unchanged settings keep the running proxy. It runs inside the start task, so a stop waits for it. Flows in progress end with the old engine
+    /// and their programs ask again; new flows use the new one.
     private func switchToStoredSettings(_ stored: [String: Any]) async {
         do {
             let settings = try DNSProxySettings(options: [DNSProxySettings.optionsKey: stored])
+            savedSettings.save(stored)
+            guard settingsInUse != settings else { return }
             let (graph, channel) = try build(settings)
             lock.lock()
             guard engine != nil, !stopped else {

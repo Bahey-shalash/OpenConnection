@@ -589,6 +589,7 @@ def filter_target(arguments):
         'FilterDataProvider.swift',
         'XPCDecisionBridge.swift',
         'DNSStoredSettings.swift',
+        'DNSSavedSettings.swift',
         'DNSProxySystemResolvers.swift',
         'NEDNSFlowIO.swift',
         'XPCDNSObservationSink.swift',

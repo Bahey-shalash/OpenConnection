@@ -26,11 +26,12 @@ let package = Package(
             dependencies: [
                 "DNSProxyCore", .product(name: "PolicyWire", package: "policy-wire"), .product(name: "PolicyCore", package: "policy-core"),
                 .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "DNSResolver", package: "dns-resolver"),
-                .product(name: "Clocks", package: "ports")
+                .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")
             ], path: ".", exclude: ["DNSProxyCore", "Tests", "Verification", "README.md", "WORKLOG.md"],
             sources: [
                 "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift", "BridgeConnection.swift",
-                "FilterDataProvider.swift", "XPCDecisionBridge.swift", "DNSStoredSettings.swift", "DNSProxySystemResolvers.swift", "NEDNSFlowIO.swift",
+                "FilterDataProvider.swift", "XPCDecisionBridge.swift", "DNSStoredSettings.swift", "DNSSavedSettings.swift",
+                "DNSProxySystemResolvers.swift", "NEDNSFlowIO.swift",
                 "XPCDNSObservationSink.swift", "XPCDNSServiceRoles.swift", "DNSProxyProvider.swift", "ReviewedSendables.swift"
             ],
             // Swift 5 mode with Swift 6's complete concurrency checking. Swift 6 mode hides the pre-macOS-15 datagram calls of
