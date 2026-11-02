@@ -85,6 +85,7 @@ import OpenConnectionKit
                 }
                 if controller.extensionStep == .completed {
                     if component == .dnsProxy, let settings = controller.dnsProxySettings { controller.configureDNSProxy(settings) }
+                    if component == .filterExtension, controller.filterConfigurationStep != .completed { controller.configureFilter() }
                 } else {
                     try controller.activateFilter()
                 }

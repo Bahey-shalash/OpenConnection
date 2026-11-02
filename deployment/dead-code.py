@@ -546,7 +546,7 @@ def mark_labels_and_writes(file):
 
 
 def git_files():
-    done = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, stdout=subprocess.PIPE, text=True, errors="replace", check=True)
+    done = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, stdout=subprocess.PIPE, text=True, errors="replace", check=True)
     return sorted(path for path in done.stdout.split("\0") if path and os.path.isfile(os.path.join(ROOT, path)))
 
 

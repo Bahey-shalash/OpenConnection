@@ -117,7 +117,7 @@ FRAMEWORK_OWNERS = {
     "AppKit": {"app"}, "SwiftUI": {"app"}, "MapKit": {"app"}, "Charts": {"app"}, "UserNotifications": {"app"}, "Carbon": {"app"},
     "NetworkExtension": {"filter-platform", "deployment"}, "EndpointSecurity": {"endpoint-security"},
     "SystemExtensions": {"deployment"}, "ServiceManagement": {"deployment"}, "CoreWLAN": {"daemon-host"},
-    "LocalAuthentication": {"daemon-host"}, "SystemConfiguration": {"filter-platform"},
+    "LocalAuthentication": {"daemon-host", "filter-platform"}, "SystemConfiguration": {"filter-platform"},
 }
 # A module that only the packages of its own process may import. The app target compiles `deployment/Sources` and the app's
 # executable, so `deployment` and `app` share the app's modules.

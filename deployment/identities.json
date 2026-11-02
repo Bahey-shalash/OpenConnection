@@ -27,6 +27,7 @@
   "keychain": {
     "configurationService": "local.openconnection.daemon.configuration",
     "trafficGenerationService": "local.openconnection.daemon.traffic-generation",
+    "dnsSavedSettingsService": "local.openconnection.filter.dns-saved-settings",
     "account": "master-v1"
   },
   "paths": {

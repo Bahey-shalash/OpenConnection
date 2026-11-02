@@ -56,6 +56,18 @@ extension DeploymentControllerTests {
         #expect(sameDictionary(saved.providerConfiguration, settings.providerConfiguration()))
     }
 
+    @Test("a filter configuration that macOS refused can be saved again without a new extension request")
+    func aRefusedFilterConfigurationCanBeSavedAgain() async throws {
+        filter.saveFailure = FakeFailure(message: "permission denied")
+        try await activateFilterAndAnswer()
+        #expect(controller.filterConfigurationStep == .failed("permission denied"))
+        filter.saveFailure = nil
+        controller.configureFilter()
+        await settle()
+        #expect(controller.filterConfigurationStep == .completed)
+        #expect(service.requests(.activation, filterID).count == 1)
+    }
+
     @Test("without proxy settings the filter is configured and the DNS proxy is left alone, not failed")
     func activationWithoutProxySettingsLeavesTheDNSProxyStepIdle() async throws {
         try await activateFilterAndAnswer()

@@ -703,3 +703,6 @@ Branch `fix-worst-defects`, six defects the register review found, chosen by the
   rules, settings and history stay on the Mac. Unit tests cover the first and third; `DeploymentActivator` is built only by Xcode, so the second has an
   `ActivationModel` test and no test of the activator's subscription. The rows were then seen updating by themselves during an uninstall in the VM. The
   confirmation's new text was seen too; the row after an approval and the proxy row after activating only the filter were not watched again.
+- **A refused filter configuration could not be tried again.** Found when reactivating after that test. macOS answers a save with "permission denied" when
+  its approval prompt goes unanswered for about a minute, and Activate then did nothing while the extension was installed, so only quitting the app could
+  retry. It now saves the configuration again.

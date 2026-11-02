@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 142 items in four groups: 33 need an owner decision, 60 are real defects or gaps, 19 wait for the UI rebuild and
+The list has 141 items in four groups: 33 need an owner decision, 59 are real defects or gaps, 19 wait for the UI rebuild and
 30 are remaining refactors (updated after branch `fix-worst-defects`, which fixed five items and settled one decision). Each item is one line and names where it is recorded. Behind the refactors are the 315 findings of
 the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
@@ -136,7 +136,6 @@ in rule-status.md.
   service answers. Owner's choice of 2 November 2026: accepted, against blocking DNS. Recorded in DNSProxyProvider.swift.
 - After a failed uninstall the filter and DNS rows read "Not installed" while the extension is still there, because the configurations were removed first.
   The log gives the real reason, in macOS's raw words ("OSSystemExtensionErrorDomain error 13"). Waits for the UI rebuild's wording. Seen in the VM.
-- `check.py` skipped a new, untracked Swift file: it passed with a line over the limit until the file was added to git.
 - `write-preference settings.dnsProxy '{...}'` stores an object where the service reads only text, so the proxy gets no settings. `--string` is needed.
 - An install writes no `generationCounterPath` or `generationCounterKeychainAccount`, so the statistics rollback counter sits inside the statistics
   directory and restoring the whole directory is not detected; only a partial restore is. `TrafficStatsHub`'s comment says production keeps it outside.

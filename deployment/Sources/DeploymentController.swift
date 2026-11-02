@@ -187,7 +187,7 @@ import PolicyWire
             return
         }
         extensionStep = .completed
-        configureFilterAfterActivation()
+        configureFilter()
         if let settings = dnsProxySettings {
             configureDNSProxy(settings)
         } else {
@@ -197,7 +197,9 @@ import PolicyWire
         }
     }
 
-    private func configureFilterAfterActivation() {
+    /// Saves and enables the filter configuration for the activated extension. Also how a failed save is tried again: macOS refuses it with
+    /// "permission denied" when its approval prompt goes unanswered for about a minute.
+    func configureFilter() {
         filterConfigurationStep = .requested
         Task { [weak self] in await self?.saveFilterConfiguration() }
     }

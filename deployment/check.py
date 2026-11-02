@@ -137,7 +137,7 @@ def run(command, cwd=ROOT):
 
 
 def tracked_swift_files():
-    status, output = run(["git", "ls-files", "-z", "--", "*.swift"])
+    status, output = run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.swift"])
     if status != 0:
         raise RuntimeError("git ls-files failed: " + output.strip())
     return sorted(path for path in output.split("\0") if path and os.path.isfile(os.path.join(ROOT, path)))
@@ -181,7 +181,7 @@ def check_formatter(files):
 
 
 def tracked_files():
-    status, output = run(["git", "ls-files", "-z"])
+    status, output = run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
     if status != 0:
         raise RuntimeError("git ls-files failed: " + output.strip())
     return sorted(path for path in output.split("\0") if path and os.path.isfile(os.path.join(ROOT, path)))
