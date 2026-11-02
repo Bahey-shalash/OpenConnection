@@ -16,7 +16,7 @@ enum DNSProxyError: Error, Equatable { case alreadyStarted, noUsableSystemResolv
 /// (macOS 27) a rejected flow was not resolved by the system either, so rejecting is kept to those cases.
 ///
 /// The provider starts and stops the proxy; `DNSProxyComposition` builds it and `DNSStoredSettingsFetch` gets its settings when
-/// macOS starts it without any (SRP-PLAT-04). Every mutable field is guarded by `lock`.
+/// macOS starts it without any (SRP-PLAT-04), switching over when they arrive after the start. Every mutable field is guarded by `lock`.
 @available(macOS 15.4, *)
 @objc(OpenConnectionDNSProxyProvider)
 final class XPCDNSProxyProvider: NEDNSProxyProvider {
@@ -30,10 +30,14 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private var startTask: Task<Void, Never>?
     private var settingsChannel: (any DNSStoredSettingsSource)?
     private var stopped = false
+    /// The settings the running proxy was built from.
+    private var running: DNSProxySettings?
+    var settingsInUse: DNSProxySettings? { lock.withLock { running } }
     /// Seams for tests: the stored-settings channel, the pause between fetch attempts and the clock. The OS creates this class, so the
     /// live clock is its default; everything the provider builds (the sink, the resolver, the telemetry, the flow watch) gets this one.
     var clock: any WallClock = SystemClock()
     var makeSettingsSource: (() throws -> any DNSStoredSettingsSource)?
+    var makeServiceChannel: (() throws -> XPCDNSObservationSink)?
     var settingsRetryInterval: TimeInterval = 1
 
     override func startProxy(options: [String: Any]? = nil, completionHandler: @escaping (Error?) -> Void) {
@@ -59,15 +63,24 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         settingsChannel = channel
         startTask = Task { [self] in
             let stored = await fetch.run { lock.withLock { stopped } }
-            channel.invalidate()
             guard !lock.withLock({ stopped }) else {
+                channel.invalidate()
                 completion(DNSProxyError.stopped)
                 return
             }
+            if let stored {
+                channel.invalidate()
+                start(options: [DNSProxySettings.optionsKey: stored], completionHandler: completion.handler)
+                return
+            }
             // Nothing stored (service still starting at boot, or settings not pushed yet): run the system-resolver mode, which sends every
-            // query where it would go without the proxy, so names are still attributed. Stored settings apply at the next start.
-            if stored == nil { Log.error(.dns, "DNS proxy found no stored settings; using the system resolvers until its next start") }
-            start(options: [DNSProxySettings.optionsKey: stored ?? DNSProxySettings(source: .system).dictionary()], completionHandler: completion.handler)
+            // query where it would go without the proxy, so names are still attributed. It lasts only until the service answers: the
+            // user's encrypted resolver must not stay dropped until some later start.
+            Log.error(.dns, "DNS proxy found no stored settings; using the system resolvers until the service answers")
+            start(options: [DNSProxySettings.optionsKey: DNSProxySettings(source: .system).dictionary()], completionHandler: completion.handler)
+            let late = await fetch.runUntilAnswered { lock.withLock { stopped } }
+            channel.invalidate()
+            if let late { await switchToStoredSettings(late) }
         }
         lock.unlock()
     }
@@ -76,17 +89,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         do {
             // The settings sit under one namespaced key so extra keys added by the OS cannot be confused for settings.
             let settings = try DNSProxySettings(options: options)
-            let system = DNSProxySystemResolvers.current(systemDNSSettings)
-            // Each new flow reads the system resolvers again (they change with the network).
-            Log.notice(
-                .dns,
-                "DNS proxy starting: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
-                    + "\(system == nil ? "not known yet" : "found")"
-            )
-            // One lazily connected, pinned channel to the service serves attribution, the active-profile poll, the dashboard and blocking.
-            // Without attribution a missing bundle configuration only means the proxy runs without the service.
-            let channel = settings.recordAttribution ? try Self.serviceChannel(clock: clock) : (try? Self.serviceChannel(clock: clock))
-            let graph = DNSProxyComposition.make(settings: settings, channel: channel, systemResolvers: system, clock: clock)
+            let (graph, channel) = try build(settings)
             lock.lock()
             guard engine == nil, !stopped else {
                 let error = stopped ? DNSProxyError.stopped : DNSProxyError.alreadyStarted
@@ -94,11 +97,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
                 channel?.invalidate()
                 throw error
             }
-            engine = graph.engine
-            sink = channel
-            router = graph.router
-            watcher = graph.watcher
-            reporter = graph.reporter
+            install(graph, channel, settings)
             lock.unlock()
             graph.watcher?.start()
             graph.reporter?.start()
@@ -107,6 +106,58 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             Log.error(.dns, "DNS proxy could not start: \(error)")
             completionHandler(error)
         }
+    }
+
+    /// Replaces the running system-resolver proxy with one built from the settings the service has now answered with. It runs inside
+    /// the start task, so a stop waits for it. Flows in progress end with the old engine and their programs ask again; new flows use the new one.
+    private func switchToStoredSettings(_ stored: [String: Any]) async {
+        do {
+            let settings = try DNSProxySettings(options: [DNSProxySettings.optionsKey: stored])
+            let (graph, channel) = try build(settings)
+            lock.lock()
+            guard engine != nil, !stopped else {
+                lock.unlock()
+                channel?.invalidate()
+                return
+            }
+            let (oldEngine, oldChannel, oldWatcher, oldReporter) = (engine, sink, watcher, reporter)
+            install(graph, channel, settings)
+            graph.watcher?.start()
+            graph.reporter?.start()
+            lock.unlock()
+            oldWatcher?.stop()
+            oldReporter?.stop()
+            await oldEngine?.stop()
+            oldChannel?.invalidate()
+            Log.notice(.dns, "DNS proxy now uses its stored settings")
+        } catch {
+            Log.error(.dns, "DNS proxy keeps the system resolvers: its stored settings cannot be used: \(error)")
+        }
+    }
+
+    private func build(_ settings: DNSProxySettings) throws -> (DNSProxyGraph, XPCDNSObservationSink?) {
+        let system = DNSProxySystemResolvers.current(systemDNSSettings)
+        // Each new flow reads the system resolvers again (they change with the network).
+        Log.notice(
+            .dns,
+            "DNS proxy starting: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
+                + "\(system == nil ? "not known yet" : "found")"
+        )
+        // One lazily connected, pinned channel to the service serves attribution, the active-profile poll, the dashboard and blocking.
+        // Without attribution a missing bundle configuration only means the proxy runs without the service.
+        let makeChannel = { [self] in try makeServiceChannel?() ?? Self.serviceChannel(clock: clock) }
+        let channel = settings.recordAttribution ? try makeChannel() : (try? makeChannel())
+        return (DNSProxyComposition.make(settings: settings, channel: channel, systemResolvers: system, clock: clock), channel)
+    }
+
+    /// The caller holds `lock`.
+    private func install(_ graph: DNSProxyGraph, _ channel: XPCDNSObservationSink?, _ settings: DNSProxySettings) {
+        engine = graph.engine
+        sink = channel
+        router = graph.router
+        watcher = graph.watcher
+        reporter = graph.reporter
+        running = settings
     }
 
     override func stopProxy(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
@@ -125,6 +176,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         router = nil
         watcher = nil
         reporter = nil
+        running = nil
         lock.unlock()
         watching?.stop()
         reporting?.stop()

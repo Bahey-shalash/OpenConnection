@@ -11,6 +11,8 @@ protocol DNSStoredSettingsSource: AnyObject, Sendable {
 /// pause, up to `attempts` times, and gives up early when the start is cancelled or `stopped` says the provider is stopping.
 struct DNSStoredSettingsFetch: Sendable {
     static let attempts = 15
+    /// The pause between two attempts once the start has given up and the proxy runs on the system resolvers.
+    static let patientRetryInterval: TimeInterval = 5
     let source: any DNSStoredSettingsSource
     /// The pause between two attempts.
     let retryInterval: TimeInterval
@@ -21,6 +23,15 @@ struct DNSStoredSettingsFetch: Sendable {
         for attempt in 0..<Self.attempts where !Task.isCancelled && !stopped() {
             if let settings = try? await source.storedProxySettings() { return settings }
             if attempt + 1 < Self.attempts { try? await clock.sleep(for: retryInterval) }
+        }
+        return nil
+    }
+
+    /// Asks until the service answers, for a proxy that started without its settings. Nil only when the start was cancelled or `stopped`.
+    func runUntilAnswered(stopped: () -> Bool) async -> [String: Any]? {
+        while !Task.isCancelled && !stopped() {
+            if let settings = try? await source.storedProxySettings() { return settings }
+            try? await clock.sleep(for: Self.patientRetryInterval)
         }
         return nil
     }

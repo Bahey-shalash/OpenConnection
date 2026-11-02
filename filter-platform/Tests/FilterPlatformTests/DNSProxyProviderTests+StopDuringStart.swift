@@ -1,3 +1,4 @@
+import DNSResolver
 import Foundation
 import NetworkExtension
 import PortsTestSupport
@@ -80,6 +81,106 @@ extension DNSProxyProviderTests {
         #expect(source.attempts == 1)
         #expect(!hasEngine(provider), "no proxy runs after the stop")
     }
+}
+
+/// A start whose settings cannot be fetched runs on the system resolvers only until the service answers. The channel is never connected.
+extension DNSProxyProviderTests {
+    private func runningOnSystemResolvers(_ source: LateSettingsSource, clock: ManualClock) async throws -> XPCDNSProxyProvider {
+        EntitlementBypass.install()
+        let provider = XPCDNSProxyProvider()
+        provider.makeSettingsSource = { source }
+        provider.makeServiceChannel = {
+            try XPCDNSObservationSink(
+                serviceName: "test.not.connected", daemonPin: .developer(team: "ABCDE12345", bundleIdentifier: "test.daemon"), clock: clock)
+        }
+        provider.settingsRetryInterval = 1
+        provider.clock = clock
+        let started = Occurrence()
+        provider.startProxy(options: nil) { error in
+            #expect(error == nil, "the proxy runs without its settings")
+            started.fulfill()
+        }
+        for attempt in 1..<DNSStoredSettingsFetch.attempts {
+            await until("fetch \(attempt)") { source.attempts >= attempt }
+            await clock.waitForSleepers(1)
+            clock.advance(by: 1)
+        }
+        await started.wait(timeout: .seconds(5), "the start gives up and completes")
+        #expect(provider.settingsInUse?.source == .system)
+        return provider
+    }
+    private func encrypted() throws -> DNSProxySettings {
+        var settings = DNSProxySettings(
+            source: .explicit(primary: try ResolverEndpoint(kind: .tls, host: "192.0.2.8", serverName: "dot.example"), secondary: nil))
+        settings.recordAttribution = false
+        return settings
+    }
+    private func stop(_ provider: XPCDNSProxyProvider) async {
+        let stopped = Occurrence()
+        provider.stopProxy(with: .userInitiated) { stopped.fulfill() }
+        await stopped.wait(timeout: .seconds(5), "the stop completes")
+    }
+
+    @Test("a proxy that started without its settings switches to them when the service answers")
+    func aProxyThatStartedWithoutItsSettingsSwitchesToThemWhenTheServiceAnswers() async throws {
+        let source = LateSettingsSource()
+        let clock = ManualClock()
+        let provider = try await runningOnSystemResolvers(source, clock: clock)
+        let settings = try encrypted()
+        source.answer = settings.dictionary()
+        await clock.waitForSleepers(1)
+        clock.advance(by: DNSStoredSettingsFetch.patientRetryInterval)
+        await until("the stored settings are in use") { provider.settingsInUse == settings }
+        await until("the fetch channel is closed") { source.invalidated }
+        await stop(provider)
+        #expect(provider.settingsInUse == nil)
+    }
+
+    @Test("a stop ends the wait for the settings")
+    func aStopEndsTheWaitForTheSettings() async throws {
+        let source = LateSettingsSource()
+        let clock = ManualClock()
+        let provider = try await runningOnSystemResolvers(source, clock: clock)
+        await clock.waitForSleepers(1)
+        await stop(provider)
+        #expect(source.invalidated)
+        #expect(provider.settingsInUse == nil)
+    }
+
+    @Test("stored settings that cannot be used leave the proxy on the system resolvers")
+    func storedSettingsThatCannotBeUsedLeaveTheProxyRunning() async throws {
+        let source = LateSettingsSource()
+        let clock = ManualClock()
+        let provider = try await runningOnSystemResolvers(source, clock: clock)
+        source.answer = ["schema": 999]
+        await clock.waitForSleepers(1)
+        clock.advance(by: DNSStoredSettingsFetch.patientRetryInterval)
+        await until("the fetch channel is closed") { source.invalidated }
+        #expect(provider.settingsInUse?.source == .system)
+        await stop(provider)
+    }
+}
+
+/// Fails every fetch until the test sets `answer`.
+private final class LateSettingsSource: DNSStoredSettingsSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String: Any]?
+    private var count = 0
+    private var isInvalidated = false
+    var answer: [String: Any]? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+    var attempts: Int { lock.withLock { count } }
+    var invalidated: Bool { lock.withLock { isInvalidated } }
+    func storedProxySettings() async throws -> [String: Any] {
+        try lock.withLock {
+            count += 1
+            guard let stored else { throw DNSProxyError.serviceUnavailable }
+            return stored
+        }
+    }
+    func invalidate() { lock.withLock { isInvalidated = true } }
 }
 
 /// The stored-settings channel: fails every fetch (`answer` nil), or holds the fetch until the channel is invalidated and
