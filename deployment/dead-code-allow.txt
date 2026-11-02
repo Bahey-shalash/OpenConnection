@@ -102,8 +102,8 @@ policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.isRec
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.recordTraffic | no production caller; tests pin it and no test may be dropped
 policy-service/Sources/PolicyService/TrustedFlowResolver.swift:ResolvedFlow.helperEvidence | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/TrustedFlowResolver.swift:ResolvedFlow.primaryEvidence | test observation accessor over private state; a test-side extension could not reach it without widening access
-policy-wire/Sources/AgentClient/AgentClient.swift:AgentClient.onDNSUpdate | Not wired: the app polls the DNS metrics and never subscribes to the push. Reported, not deleted
-policy-wire/Sources/AgentClient/AgentClient.swift:ChangeReceiver.setDNSHandler | Not wired: its only caller is `AgentClient.onDNSUpdate`, which the app never sets. Reported, not deleted
+policy-wire/Sources/AgentClient/AgentClient.swift:AgentClient.onDNSUpdate | The app does subscribe (`DNSDashboardModel.start` sets it through `AgentClient.setUpdateHandler`, DNS.swift:20,108); listed because the scan does not see that use, which goes through `setUpdateHandler`
+policy-wire/Sources/AgentClient/AgentClient.swift:ChangeReceiver.setDNSHandler | Reached only from `AgentClient.onDNSUpdate`'s `didSet`, which the app sets when a DNS window opens; listed because the scan does not see the app's use of `onDNSUpdate`
 policy-wire/Sources/PolicyWire/ServiceAuthorization.swift:LifecycleOperation | Not wired: the lifecycle role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
 policy-wire/Sources/PolicyWire/ServiceAuthorization.swift:ProviderOperation | Not wired: the provider role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
 policy-wire/Sources/PolicyWire/ServiceLog.swift:LogRedaction | Not wired: no log line redacts a URL through it. Reported, not deleted

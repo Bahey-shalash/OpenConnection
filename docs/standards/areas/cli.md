@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 30 findings below, 11 are closed,
+> 19 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#cli). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `cli/` (`Sources/OpenConnectionCLI` 13 files, `Sources/openconnection/main.swift`, `Package.swift`, `Tests/OpenConnectionCLITests` 7 files).
 22 files, 2,906 lines (1,598 source, 1,308 tests).
 

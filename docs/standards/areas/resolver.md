@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 32 findings below, 10 are closed,
+> 22 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#res). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `dns-resolver/` (`Package.swift`, `Sources/DNSResolver`, `Tests/DNSResolverTests` with `Fixtures/`); 15 Swift files,
 3,516 lines (1,801 source, 1,712 tests, 3 manifest). In code lines without comments and blanks: 1,561 source, 1,538 tests.
 Fixtures (PKI material, Node interop server), `Verification/*.log`, `checkpoint.json` and `WORKLOG.md` are not Swift and are

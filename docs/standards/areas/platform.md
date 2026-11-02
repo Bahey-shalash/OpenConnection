@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 36 findings below, 17 are closed,
+> 19 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#plat). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `filter-platform/` (network filter data provider, XPC decision bridge, DNS proxy) and `endpoint-security/` (Endpoint Security
 extension); 28 files, 5,112 lines (2,835 source, 2,277 tests). `filter-platform/` has 10 source files (2,468 lines) and 10 test files
 (2,051 lines). `endpoint-security/` has 7 source files (367 lines) and 1 test file (226 lines). Findings about the Endpoint Security

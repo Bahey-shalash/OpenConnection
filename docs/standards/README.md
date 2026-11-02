@@ -16,7 +16,8 @@ tests were read for structure. 329 Swift files and 59,709 lines were covered (21
 - **538 findings**, each with an ID and file:line evidence: 30 High, 284 Medium, 224 Low.
 - **87 defects** among them, 40 Confirmed, 36 Plausible and 11 Latent. Nine are High. See [defects.md](defects.md).
 - **Rule status:** 0 of 49 rules Supported across the repository, 35 Partial, 13 Open, 1 N/A. See
-  [rule-status.md](rule-status.md).
+  [rule-status.md](rule-status.md). Reviewed again on 2 November 2026 at commit `4373dbb`, after waves 0 to 7: 1 Supported,
+  44 Partial, 3 Open, 1 N/A. `python3 deployment/check.py --checklist` says how each rule is covered.
 - **Size reviews:** 39 files, 34 types and 181 functions cross the review thresholds. Each now has a recorded verdict
   (147 split planned, 109 one concept in 256 rows), so `deployment/size-report.py` passes on the snapshot. See
   [size-review.md](size-review.md).
@@ -54,6 +55,8 @@ every wave must keep passing are in [invariants.md](invariants.md).
 | Document | Contents |
 |---|---|
 | [rule-status.md](rule-status.md) | Register of the 49 rules: verdict per area and status, evidence and remaining work per rule |
+| [open-items.md](open-items.md) | Everything still open after the waves: owner decisions, defects and gaps, what waits for the UI rebuild, remaining refactors |
+| [finding-status.md](finding-status.md) | Where each of the 538 findings stands now: closed, open or superseded |
 | [fix-waves.md](fix-waves.md) | Decisions for the owner and the proposed eight waves of work |
 | [defects.md](defects.md) | All 87 defects, the twelve to fix first, duplicates |
 | [glossary.md](glossary.md) | The modules (folder, package, products), the domain terms and the UI words that differ for one thing (CC-ARCH-02, CC-ACT-13) |

@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 32 findings below, 7 are closed,
+> 25 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#dep). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `deployment/` (`generate.py`, `build.py`, `verify.py`, `install-local.sh`, `uninstall-local.sh`, `checkpoint.json`, `Package.swift`, `Sources/*.swift`, `Tests/DNSSettingsConversionTests`, `README.md`, `WORKLOG.md`), plus `deployment/size-report.py` (untracked, added by the lead) and `design/make_frames.py`. 18 files, 2,308 lines (1,618 code in Swift, Python and shell, 138 tests, 552 README, WORKLOG and checkpoint data). Not audited line by line: the generated `project.json` (872 lines, git-ignored), `Config/*` (generated, git-ignored), `OpenConnection.xcodeproj` (generated, tracked), and the 302 files under `Verification/` (git-ignored logs). The scripts were read, not run.
 
 | Principle | Verdict | One-line reason |

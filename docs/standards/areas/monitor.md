@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 37 findings below, 17 are closed,
+> 17 are open and 3 are superseded. The status of each is in [finding-status.md](../finding-status.md#mon). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `traffic-stats/Sources/ConnectionHistory`, `traffic-stats/Sources/TrafficStats` (with `Resources/`), `traffic-stats/Tests`; 18 files, 3,917 lines (2,387 source, 1,530 tests). The pinned `public_suffix_list.dat` (16,563 lines) is third-party data and is not counted. `traffic-stats/README.md`, `WORKLOG.md`, `checkpoint.json` and `Verification/` were read for claims only.
 
 | Principle | Verdict | One-line reason |

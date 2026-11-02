@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 41 findings below, 19 are closed,
+> 22 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#core). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `policy-core/Package.swift`, `policy-core/Sources/PolicyCore/` (29 files), `policy-core/Sources/PolicyCLI/main.swift`, `policy-core/InteroperabilitySources/`
 (reference HTML and a fetch script, not Swift), `policy-core/Examples/` (2 files), `policy-core/Tests/PolicyCoreTests/` (18 files plus `Fixtures/precedence-selection-cases.json`).
 48 Swift files plus `Package.swift`, 8,522 lines (5,482 source, 3,040 tests).

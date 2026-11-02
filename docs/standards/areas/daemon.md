@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 27 findings below, 9 are closed,
+> 18 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#dmn). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `daemon-host/` (`Sources/DaemonHost` 9 files, `Sources/OpenConnectionDaemon/main.swift`, `Package.swift`, `Tests/DaemonHostTests` 6 files).
 17 files, 2,708 lines (1,413 source, 1,295 tests).
 

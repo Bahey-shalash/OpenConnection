@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 53 findings below, 22 are closed,
+> 31 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#mdl). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `app/Sources/OpenConnectionKit/Models/` (31 files), `app/Sources/AgentClient/`, `app/Sources/OpenConnectionApp/`,
 `app/Package.swift`, `app/Tests/OpenConnectionKitTests` (19 files) and `app/Tests/AgentClientTests` (1 file). 54 files,
 9,973 lines (6,225 source, 3,748 tests). 264 test functions. Views are audited in the ACT and CFG areas. Where a view file

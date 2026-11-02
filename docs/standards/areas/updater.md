@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 29 findings below, 16 are closed,
+> 12 are open and 1 are superseded. The status of each is in [finding-status.md](../finding-status.md#upd). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `app-updater/` (library target `OpenConnectionUpdater` with 11 files, executable `make-appcast`, tests, `Package.swift`). 16 files, 1,463 lines (900 source, 547 tests, 16 manifest). No third-party dependencies. All three targets are compiled in Swift 5 language mode ([`Package.swift:12-14`](../../../app-updater/Package.swift#L12)). The only consumer is `app/` (`PackageUpdater` in [`Updates.swift:78`](../../../app/Sources/OpenConnectionKit/Models/Updates.swift#L78)). The shipped endpoint is empty ([`Updates.swift:18`](../../../app/Sources/OpenConnectionKit/Models/Updates.swift#L18)), so no update can run in a current build.
 
 | Principle | Verdict | One-line reason |

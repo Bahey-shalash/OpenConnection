@@ -601,7 +601,13 @@ the ground up (1 November 2026), so those remaining rules and today's layout fla
 **Exit:** `check.py` is the full review checklist of [rule-status.md](rule-status.md), and the register is reviewed
 again at the new commit.
 
-**Progress on branch `wave-7-tests-and-tooling`:**
+**Done 2 November 2026 on branch `wave-7-tests-and-tooling`.** Against the exit: `check.py --checklist` covers all 49 rules (1 by
+machine, 16 partly, 31 by a person's review, 1 not applicable) and fails if a rule has no entry; the register is reviewed again in
+[rule-status.md](rule-status.md), from **0 Supported, 35 Partial, 13 Open, 1 N/A** to **1 Supported, 44 Partial, 3 Open, 1 N/A**. That
+review judged the code and not this log, and its section "Where a wave's claim did not hold" corrects statements in the entries of
+waves 3 to 7 here: where they disagree, it is right. [finding-status.md](finding-status.md) gives each of the 538 findings a status
+(218 closed, 316 open, 4 superseded), and [open-items.md](open-items.md) is the one list of what is still open (142 items). New `check.py`
+steps: `wall-clock`, `layering`, `catalogue`, `glossary` and `checklist`. Item by item:
 
 - **Pilot: Swift Testing conventions.** [testing.md](testing.md) sets them: one suite per production type in a file of
   its name, behaviour-sentence names, `@Test(arguments:)` for tables, and a conversion table. Tests using real Security,
@@ -653,7 +659,7 @@ again at the new commit.
 
   Found, not fixed. Features that look meant to run and never do (each marked "Not wired" in the allowlist or below):
   `TrafficStatsHub.acceptRollback`, so a detected statistics rollback can never be accepted; the app's Erase History, which only
-  the command line can run until the UI rebuild; the app never subscribes to the DNS push (`onDNSUpdate`); `LogRedaction.url`;
+  the command line can run until the UI rebuild; `LogRedaction.url`;
   `UpgradePlan`, a runbook no installer runs; `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult`, which tests
   pin though production never reads them; the Endpoint Security path until Apple grants the entitlement. Also: the final uninstall
   status overwrites an extension's removal failure, so it never appears in the problems list.

@@ -1,0 +1,532 @@
+{
+  "description": [
+    "The review checklist of docs/standards/rule-status.md: for each rule FR-01 to FR-49, how it is covered. check.py",
+    "--checklist prints it and fails when a rule has no entry."
+  ],
+  "register": "docs/standards/rule-status.md",
+  "coverage": {
+    "machine": "checked by the steps named in `steps`",
+    "partial": "the steps named in `steps` check part of it; a person reviews the rest as described in `review`",
+    "review": "no step checks it; a person reviews it as described in `review`",
+    "not-applicable": "the rule has no counterpart here"
+  },
+  "rules": {
+    "FR-01": {
+      "title": "No application-wide aggregate",
+      "coverage": "review",
+      "review": [
+        "Each composition root (AppGraph, HostWiring, FilterMain, CLIEnvironment.live) only builds and holds no logic; no other",
+        "type owns state for several features."
+      ],
+      "open": "AppGraph has 25 stored properties and logic in its wire closures; DeploymentController has 22; HostEnvironment 16."
+    },
+    "FR-02": {
+      "title": "One aggregate and one kind of work per type, at most 15 stored properties",
+      "coverage": "review",
+      "review": [
+        "Types over 15 stored properties without a recorded exception. A count script was tried and fails today, so no step",
+        "enforces it."
+      ],
+      "open": [
+        "24 types over 15 stored properties at 4373dbb (for example LSBackupRule 38, AlertRequest 27, AppGraph 25, Rule 24,",
+        "XPCDecisionBridge 23), none with a recorded exception."
+      ]
+    },
+    "FR-03": {
+      "title": "Decide, then do",
+      "coverage": "review",
+      "review": [
+        "Functions either decide (pure, inputs and now in, a value out) or perform I/O. Look at views, the service's verdict",
+        "paths and update admission for decisions made inside an executor."
+      ]
+    },
+    "FR-04": {
+      "title": "Every business rule has one owner",
+      "coverage": "partial",
+      "steps": [
+        "tests"
+      ],
+      "review": [
+        "A second copy of a rule in a view, adapter or another package, and two implementations of one behaviour. The parity and",
+        "verdict tests only pin the copies that are known."
+      ],
+      "open": [
+        "The app keeps copies of DNS resolver validation and the user-ID rule; the DNS matcher keeps its own 306-line projection;",
+        "app destinations.csv is a second history record."
+      ],
+      "evidence": [
+        "policy-core/Tests/PolicyCoreTests/DNSBlockMatcherTests+ParityTable.swift",
+        "policy-core/Tests/PolicyCoreTests/DNSBlockMatcherTests+EngineParity.swift",
+        "policy-service/Tests/PolicyServiceTests/ConnectionVerdictPipelineTests.swift",
+        "policy-service/Tests/PolicyServiceTests/PolicyCoordinatorTests+Verdict.swift"
+      ]
+    },
+    "FR-05": {
+      "title": "A flow with more than two states is an enum",
+      "coverage": "review",
+      "review": [
+        "Groups of Bool flags that describe one flow (look for stored Bools set together), and lifecycle phases kept as several",
+        "variables."
+      ],
+      "open": "ServiceConnection (three Bool states), the monitor centre pane (two Bools), Rule's three roles."
+    },
+    "FR-06": {
+      "title": "Derived state is a projection; no call-X-before-Y",
+      "coverage": "review",
+      "review": "A follow-up call a caller must remember (recompute, refresh, settle).",
+      "open": "simulation.refresh() is remembered by hand at about 30 sites; the service needs settle() before 7 queries."
+    },
+    "FR-07": {
+      "title": "Outcomes travel as return values",
+      "coverage": "review",
+      "review": [
+        "A shared mutable field that carries one call's result to another caller (lastChangeFailed, automaticAnswer, shared error",
+        "bindings)."
+      ]
+    },
+    "FR-08": {
+      "title": "A View file references no provider, transport, FileManager or Task.sleep",
+      "coverage": "review",
+      "review": [
+        "Grep the Views folder for FileManager, URLSession, UserDefaults, NSSavePanel, NSWorkspace, MKLocalSearch and",
+        "clock.sleep. A step was tried and fails today."
+      ],
+      "open": "10 view files call platform APIs directly; they wait for the UI rebuild."
+    },
+    "FR-09": {
+      "title": "Getters, computed properties and body do not write state or touch disk",
+      "coverage": "review",
+      "review": "Computed properties and body that start tasks, write state, render images or read disk.",
+      "open": [
+        "MonitorModel-style recomputation per body, an icon lookup that reads disk in body, GeoDatabaseStore.openCurrent writes",
+        "while opening."
+      ]
+    },
+    "FR-10": {
+      "title": "Core carries facts only: no user text, symbol, colour or size",
+      "coverage": "partial",
+      "steps": [
+        "layering"
+      ],
+      "review": [
+        "User-visible strings, SF Symbols, colours or sizes in PolicyCore, and fingerprints computed from display text. The step",
+        "only proves PolicyCore imports no UI or platform framework."
+      ],
+      "open": [
+        "PolicyCore still builds English Decision.reason, limitations and LifetimeOption.title; display names are persisted in",
+        "traffic snapshots."
+      ]
+    },
+    "FR-11": {
+      "title": "One concept per file, named after it",
+      "coverage": "partial",
+      "steps": [
+        "size-report"
+      ],
+      "review": [
+        "Files named Manager, Helper, Utils or Misc, files holding unrelated types, test files named after a round or fix. The",
+        "size report only makes every file over 400 code lines carry a recorded review."
+      ],
+      "open": [
+        "Common.swift and SubscriptionManager.swift; 35 of 583 test files do not name a production type; many multi-concept files",
+        "are recorded as split planned."
+      ]
+    },
+    "FR-12": {
+      "title": "A screen is one Destination case plus one descriptor",
+      "coverage": "review",
+      "review": "A new screen touches the router, root view, menu or window list outside one registration line.",
+      "open": "MainDestination and SettingsPane.tabs exist; the settings schema and panes still need several edits."
+    },
+    "FR-13": {
+      "title": "No default: over an app-owned enum",
+      "coverage": "review",
+      "review": "Grep production Swift for default: in a switch and check the enum is external. The compiler does not flag it.",
+      "open": "134 default: sites; some are over app-owned enums (PolicyValidator, CandidateRanking, the exporters, RulesView, Navigator)."
+    },
+    "FR-14": {
+      "title": "One declaration per concept; other lists derived",
+      "coverage": "review",
+      "review": "A second hand-written list of screens, endpoints, module names or settings.",
+      "open": "Endpoint vocabulary in four converters; deployment keeps module and source lists by hand."
+    },
+    "FR-15": {
+      "title": "A vocabulary shared with a server is an enum with unknown",
+      "coverage": "review",
+      "review": "Strings matched by substring across the XPC or CLI boundary; wire enums without an unknown case.",
+      "open": [
+        "DNSLogOutcome maps an unknown value to dropped; request versions are written and never read; the CLI still matches raw",
+        "strings."
+      ]
+    },
+    "FR-16": {
+      "title": "Every data source is a registered refreshable source",
+      "coverage": "review",
+      "review": "The daemon's optional services are registered as HostService and the runtime names none.",
+      "open": "DaemonRuntime still names seven feature types in accessors and geoStore in status().",
+      "evidence": [
+        "daemon-host/Tests/DaemonHostTests/HostFeaturesTests.swift"
+      ]
+    },
+    "FR-17": {
+      "title": "Cross-cutting duties are opt-in by conformance",
+      "coverage": "review",
+      "review": "Shutdown, maintenance and cleanup iterate a registry and name no feature."
+    },
+    "FR-18": {
+      "title": "Reusable behaviour ships as components",
+      "coverage": "review",
+      "review": "Duplicated view components and builders that callers edit.",
+      "open": "Note/ToolNote, CardSection/ToolCard and three creation sheets duplicate each other."
+    },
+    "FR-19": {
+      "title": "Every multi-implementation protocol has one contract suite",
+      "coverage": "partial",
+      "steps": [
+        "tests"
+      ],
+      "review": [
+        "List the protocols with more than one conformer (production, fake, in-memory) and check each is registered in a shared",
+        "suite."
+      ],
+      "open": [
+        "Only the four ports (and part of identity) have contract suites; the other protocols with several implementations have",
+        "none."
+      ],
+      "evidence": [
+        "ports/Sources/PortsTestSupport/Contracts.swift",
+        "process-identity/Sources/ProcessIdentityTestSupport/Contracts.swift"
+      ]
+    },
+    "FR-20": {
+      "title": "Destructive calls state scope; a failed read is never empty",
+      "coverage": "review",
+      "review": [
+        "Reads that return empty or default values on failure and are then written back; unreadable data moved aside. The tests",
+        "step pins the fixed cases only."
+      ],
+      "open": [
+        "geo-state.json, destinations.state.json, subscriptions.json and EncryptedSettingsStore.load still read a failure as",
+        "empty or never move aside."
+      ]
+    },
+    "FR-21": {
+      "title": "No default body for a requirement with an observable effect",
+      "coverage": "review",
+      "review": [
+        "Protocol extensions that give a requirement a body: ServiceAPI, ConfigurationBackend, TrafficSource, WallClock,",
+        "FileSystem, HostFeature."
+      ],
+      "open": "Default bodies remain on ServiceAPI, ConfigurationBackend, TrafficSource, WallClock, FileSystem and HostFeature."
+    },
+    "FR-22": {
+      "title": "Identity equals equality; no hashValue key or sentinel ID",
+      "coverage": "review",
+      "review": "Types whose == and hash do not follow id, hashValue used as a key, a sentinel ID such as process.",
+      "open": "Identity from hashValue in the rules view; audit tokens are bare Data."
+    },
+    "FR-23": {
+      "title": "Persisted types validate on construction and have goldens",
+      "coverage": "partial",
+      "steps": [
+        "tests"
+      ],
+      "review": [
+        "Each persisted type has one validating construction path, a golden for every shipped schema and an explicit date",
+        "encoding. The tests step runs the 156 golden files and fails when one changes."
+      ],
+      "open": [
+        "Rule, Policy and Destination still decode states the validator rejects; GeoMetadata and GeoState have no version field;",
+        "the filter's DNS settings dictionary has no schema golden."
+      ],
+      "evidence": [
+        "policy-core/Tests/PolicyCoreTests/ConfigurationGoldenTests.swift",
+        "policy-wire/Tests/PolicyWireTests/ConfigurationWireGoldenTests.swift",
+        "traffic-stats/Tests/TrafficStatsTests/PersistentTrafficHistoryGoldenTests.swift"
+      ]
+    },
+    "FR-24": {
+      "title": "@unchecked Sendable only in one allow-listed file",
+      "coverage": "review",
+      "review": [
+        "Grep production Swift for @unchecked Sendable and nonisolated(unsafe): each must sit in the package's",
+        "ReviewedSendables.swift. A step was tried and fails today."
+      ],
+      "open": [
+        "12 sites outside a reviewed file: process-identity (4), policy-wire (4), ports (3), cli (1). deployment and",
+        "FilterPlatform's tests build in Swift 5 mode."
+      ]
+    },
+    "FR-25": {
+      "title": "No view or signature names the application root",
+      "coverage": "partial",
+      "steps": [
+        "tests"
+      ],
+      "review": [
+        "Member chains through other objects (store.settings.x.y, alerts.queue.choice.*) and views that take whole models.",
+        "AppPartsTests only proves every view part is in the environment."
+      ],
+      "open": "Views still reach through the 21 environment parts.",
+      "evidence": [
+        "app/Tests/OpenConnectionKitTests/AppPartsTests.swift"
+      ]
+    },
+    "FR-26": {
+      "title": "Capability protocols have at most 7 requirements",
+      "coverage": "review",
+      "review": "Protocols over 7 requirements without a recorded reason. A count was not automated.",
+      "open": "AgentRPC 44, ConfigurationBackend 26, ServiceAPI 23, ProviderRPC 12, FileSystem 13, PromptSource 10."
+    },
+    "FR-27": {
+      "title": "Services expose private(set) state and persisting intents",
+      "coverage": "review",
+      "review": "Public mutable closures and properties on services; intents that change saved data without persisting it.",
+      "open": [
+        "AlertContext, MonitorFeed and ServiceConnection are wired through public mutable closures; update preferences are best",
+        "effort."
+      ]
+    },
+    "FR-28": {
+      "title": "Module boundaries exchange typed values",
+      "coverage": "review",
+      "review": "[String: Any] crossing a module boundary, public declarations that only tests use.",
+      "open": [
+        "60 [String: Any] sites (DNS proxy settings 29, ServiceSettings 8); models and views share one target with 199 public",
+        "declarations."
+      ]
+    },
+    "FR-29": {
+      "title": "Pure code takes domain values",
+      "coverage": "review",
+      "review": "Pure functions that take provider records or UI-package types.",
+      "open": "DNSSettingsConversion takes the UI package's types."
+    },
+    "FR-30": {
+      "title": "One composition root; no default argument builds an I/O dependency",
+      "coverage": "review",
+      "review": [
+        "Grep production Swift for = SystemClock(), = LiveFileSystem(), = URLSessionTransport( and .live in default arguments. A",
+        "step was tried and fails today."
+      ],
+      "open": "58 default arguments build live adapters; ServiceConnection builds its own AgentClient."
+    },
+    "FR-31": {
+      "title": "No globals in domain, service or feature modules",
+      "coverage": "review",
+      "review": "static let shared, static stored vars, service locators and process-wide test hooks. A step was tried and fails today.",
+      "open": [
+        "ServiceLog.shared, SecurityCodeSigning.shared, ProcessIdentityResolver.live, TrustedFlowResolver.live, the static DoH",
+        "pool, PublicSuffixList.bundled, three static view caches."
+      ]
+    },
+    "FR-32": {
+      "title": "Platform APIs only in platform adapters",
+      "coverage": "partial",
+      "steps": [
+        "layering"
+      ],
+      "review": [
+        "FileManager (27 production sites), Security, Network and XPC calls outside an adapter behind a port. The step only keeps",
+        "UI and extension frameworks in their packages and the pure packages free of platform imports."
+      ],
+      "open": [
+        "FileManager.default in the app, PolicyCore's store and the service's settings store; Security in policy-service and",
+        "policy-wire; deployment adapters mix NetworkExtension with controller logic."
+      ]
+    },
+    "FR-33": {
+      "title": "One injected clock; no Date(), Date.now or .now outside it",
+      "coverage": "partial",
+      "steps": [
+        "wall-clock"
+      ],
+      "review": "DispatchTime.now(), DispatchQueue asyncAfter and implicit .now outside the live clock (the step does not see them).",
+      "open": [
+        "Unarchive.swift:60,68 and AgentClient.swift:389 use DispatchTime.now(); MonitorView.swift:558 uses ?? .now; two",
+        "ClockTimer copies use asyncAfter."
+      ]
+    },
+    "FR-34": {
+      "title": "The target graph enforces direction",
+      "coverage": "partial",
+      "steps": [
+        "layering",
+        "tests"
+      ],
+      "review": [
+        "Package.swift edges (SwiftPM refuses a cycle and a missing dependency when the tests build), features importing",
+        "features, models and views in one target."
+      ],
+      "open": [
+        "OpenConnectionKit holds models and views in one target; the deployment package depends on the app package;",
+        "filter-platform declares policy-service for its tests."
+      ]
+    },
+    "FR-35": {
+      "title": "Providers are reached through a Core port",
+      "coverage": "review",
+      "review": "URLSession, WebKit or a concrete client built outside an adapter.",
+      "open": [
+        "Views call the list fetcher and file panels directly; geo's read side bypasses FileSystem; updater file reads bypass",
+        "FileSystem."
+      ]
+    },
+    "FR-36": {
+      "title": "Fakes, not flags",
+      "coverage": "review",
+      "review": "isSampleMode, SampleData, DemoData, Simulation and OPENCONNECTION_* switches in production modules.",
+      "open": [
+        "Simulation, DemoData, Load Example Rules, the service-pin editor and 15 OPENCONNECTION_* reads ship; the owner defers",
+        "them to the UI rebuild."
+      ]
+    },
+    "FR-37": {
+      "title": "Errors are typed; one presenter turns them into words",
+      "coverage": "review",
+      "review": "String-carrying errors, String(describing: error) shown to users, English failure text persisted.",
+      "open": [
+        "About 99 String(describing: error) or localizedDescription sites; PolicyError.invalid(String) at 73 sites; only 4 typed",
+        "service failure codes."
+      ]
+    },
+    "FR-38": {
+      "title": "try? only with a same-line reason",
+      "coverage": "review",
+      "review": "Count try? in production Swift without a comment: 265 sites, 15 explained. No step enforces it because it fails today.",
+      "open": "250 unexplained try?, including decision-path counters in the filter and write failures in the app."
+    },
+    "FR-39": {
+      "title": "Tasks have owners; no sleep loop; no timed hand-offs",
+      "coverage": "partial",
+      "steps": [
+        "wall-clock"
+      ],
+      "review": [
+        "Task {} without an owner that cancels it (about 127 sites), sleep loops that wait for other work, presentation hand-offs",
+        "timed with sleeps. The step only keeps Task.sleep and Thread.sleep inside the live clock."
+      ],
+      "open": [
+        "About 27 unowned tasks in views and 15 in models; the updater polls a child process in a loop; DeploymentActivator polls",
+        "every 0.25 s."
+      ]
+    },
+    "FR-40": {
+      "title": "One owner per persisted key, file name and identifier",
+      "coverage": "partial",
+      "steps": [
+        "identities"
+      ],
+      "review": [
+        "Setting keys, file names, Info.plist keys and the team ID spelled in several places. The step covers the",
+        "local.openconnection names only."
+      ],
+      "open": "Team ID retyped in install-local.sh and the tracked project; Info.plist keys and settings keys have no registry."
+    },
+    "FR-41": {
+      "title": "Small functions: 40 lines, 6 parameters, 5 levels, 160 columns",
+      "coverage": "partial",
+      "steps": [
+        "line-length",
+        "formatter",
+        "size-report"
+      ],
+      "review": [
+        "Parameters over 6 (82 functions today), nesting over 5, and functions that mix levels of abstraction. The size report",
+        "only makes every function over 40 code lines carry a recorded review."
+      ],
+      "open": [
+        "82 callables with more than 6 parameters (DaemonSettings 34, AlertRequest 26); 17 policy-core functions over 40 lines;",
+        "150 functions over 40 recorded in size-review.md."
+      ]
+    },
+    "FR-42": {
+      "title": "One name per concept, recorded in a glossary",
+      "coverage": "partial",
+      "steps": [
+        "glossary"
+      ],
+      "review": [
+        "Names in the UI and documents for one concept; Booleans that read as assertions; getters that change state. The step",
+        "only keeps every package and product in the glossary."
+      ],
+      "open": "Folder, package and product names still differ in five modules; Dashboard, Centre and Center are unresolved in the UI."
+    },
+    "FR-43": {
+      "title": "No literal duration, threshold, cap or size in logic",
+      "coverage": "review",
+      "review": "Literals such as 86_400, 65_536, 300, 0.4 in logic instead of a named constant with its unit.",
+      "open": "About 60 literal limits in the service, plus literals in the app, resolver, geo, updater and filter."
+    },
+    "FR-44": {
+      "title": "Views use design tokens; every colour token has a contrast test",
+      "coverage": "partial",
+      "steps": [
+        "tests"
+      ],
+      "review": "Frame sizes, stack spacing, opacities and named colours, which ThemeTests does not see.",
+      "open": "ThemeTests lints four patterns; 15 of 23 contrast pairs fail WCAG AA and are recorded as known failures.",
+      "evidence": [
+        "app/Tests/OpenConnectionKitTests/ThemeTests.swift",
+        "app/Tests/OpenConnectionKitTests/ThemeTests+Contrast.swift"
+      ]
+    },
+    "FR-45": {
+      "title": "Comments state the current rule",
+      "coverage": "review",
+      "review": "Comments that carry dates, incident history, audit IDs or vendor references; READMEs that contradict the code.",
+      "open": "Audit IDs and past-tense notes remain in comments; filter-platform and cli READMEs are stale."
+    },
+    "FR-46": {
+      "title": "User text through a catalogue with plurals; one policy each for locale, motion, trimming",
+      "coverage": "partial",
+      "steps": [
+        "catalogue",
+        "tests"
+      ],
+      "review": [
+        "User text outside views (persisted rule notes, Deployment status strings, CLI output, PolicyCore reasons), counted",
+        "sentences without plural entries, capitalisation and spelling, reduce motion. CatalogueTests scans the views and the",
+        "counted entries."
+      ],
+      "open": [
+        "English literals in rule notes, Deployment strings and the CLI; one German-breaking text comparison in",
+        "MonitorView.swift:158."
+      ],
+      "evidence": [
+        "app/Tests/OpenConnectionKitTests/CatalogueTests+Sources.swift",
+        "app/Tests/OpenConnectionKitTests/CatalogueTests+Counted.swift"
+      ]
+    },
+    "FR-47": {
+      "title": "Nothing unused ships; a dead-code scan runs",
+      "coverage": "machine",
+      "steps": [
+        "dead-code"
+      ],
+      "note": [
+        "The scan reads names, not types: dead parameters, a member vouched for by a same-named member, and a stored property",
+        "written through another object are not found. Test-only members are kept through dead-code-allow.txt with a reason."
+      ]
+    },
+    "FR-48": {
+      "title": "Page scripts are linted .js resources",
+      "coverage": "not-applicable",
+      "note": "OpenConnection runs no page scripts."
+    },
+    "FR-49": {
+      "title": "Swift Testing, hermetic, no sleeps, typed assertions, a regression test per defect",
+      "coverage": "partial",
+      "steps": [
+        "xctest",
+        "integration-tags",
+        "tests"
+      ],
+      "review": [
+        "Hermetic unit suites, real sleeps (about 9 sites), message-text assertions, a characterization or regression test for",
+        "each change, and a CI run (none exists; check.py is the local gate)."
+      ],
+      "open": "Real sleeps remain in test helpers; at least 87 assertions in the app compare message text; no CI."
+    }
+  }
+}

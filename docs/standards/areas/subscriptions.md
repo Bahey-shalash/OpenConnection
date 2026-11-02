@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 29 findings below, 15 are closed,
+> 14 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#sub). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `subscription-updater/` (target `SubscriptionUpdater`, its tests, `Package.swift`). 9 files, 1,470 lines (816 source in 6 files, 641 tests in 2 files, 13 manifest). The package depends only on `clone` (`PolicyCore`). It is compiled in Swift 5 language mode ([`Package.swift:10-11`](../../../subscription-updater/Package.swift#L10)). The only production consumer is `daemon-host/` (`DaemonRuntime`, `SubscriptionManager`, `SubscriptionScheduler`).
 
 | Principle | Verdict | One-line reason |

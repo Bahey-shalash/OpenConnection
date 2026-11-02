@@ -2,11 +2,12 @@
 # File: check.py
 # --------------
 # Layer: Tests
-# Description: The one review gate every change must pass (TST-ARCH-03): line length, formatter, identities,
-#              size report, dead code, XCTest ban, integration tags and the tests of every Swift package.
+# Description: The one review gate every change must pass (TST-ARCH-03) and the review checklist of the rule register: line length,
+#              formatter, identities, size report, dead code, XCTest ban, integration tags, wall clock, layering, string catalogue,
+#              glossary, the checklist itself and the tests of every Swift package.
 #
 # Authors: Bahey Shalash
-# Version: 0.2
+# Version: 0.3
 # Date: 02/11/2026
 
 """The one review gate every change must pass (TST-ARCH-03).
@@ -36,7 +37,19 @@ Checks, run in this order (standard library only):
                 `swift test --skip IntegrationTests` (unit suites alone) and `--filter IntegrationTests` select on, so
                 a tag without the name, or the name without the tag, would put a test in the wrong run. See
                 docs/standards/testing.md.
-8. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
+8. wall-clock   Production Swift has no `Date()`, `Date.now`, `Thread.sleep`, `Task.sleep` or `usleep` outside ports/Sources/Clocks
+                (FR-33, FR-39). Offenders are listed as file:line. See deployment/source_rules.py for what it does not see.
+9. layering     Platform frameworks and process-level modules are imported only where the layering allows: the pure packages import no
+                platform framework, UI frameworks only the app, extension frameworks only the packages that host or install them,
+                `PolicyService` only the daemon, `OpenConnectionKit` only the app target, `DNSProxyCore` no NetworkExtension
+                (FR-10, FR-32, FR-34).
+10. catalogue   Every entry of app/Resources/Localizable.xcstrings is translated into every declared language, plural variants
+                included, and none is new, stale or in need of review (FR-46).
+11. glossary    Every package folder and every product of a Package.swift has a row in docs/standards/glossary.md (FR-42).
+12. checklist   deployment/review-checklist.json has an entry for every rule FR-01 to FR-49 of docs/standards/rule-status.md, every
+                step it names exists, every step backs a rule, and the register agrees with itself: its counts line matches Table 2 and
+                no rule is Supported or N/A against its Table 1 row. `--checklist` prints the table.
+13. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
                 Package.swift, in a fixed order. `swift test` prints XCTest and Swift Testing totals separately (one
                 XCTest "All tests" line and one Swift Testing "Test run" line per test bundle), and both are read:
                 the count is the XCTest total plus the Swift Testing total, and a package fails when its exit code is
@@ -51,8 +64,10 @@ one the tests are refused. A scratch folder inside the repository, or the home f
 it, is refused too.
 
 Usage:
-    python3 deployment/check.py --scratch <dir>               all eight checks
-    python3 deployment/check.py --skip-tests                  the first seven only, no scratch needed
+    python3 deployment/check.py --scratch <dir>               all thirteen checks
+    python3 deployment/check.py --skip-tests                  the first twelve only, no scratch needed
+    python3 deployment/check.py --checklist                   the review checklist: every rule, how it is covered; fails if one has
+                                                              no entry (nothing else runs, no scratch needed)
     python3 deployment/check.py --unit-only --scratch <dir>   the tests without the integration suites
     python3 deployment/check.py --integration-only --scratch <dir>
                                                               only the integration suites
@@ -70,6 +85,10 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import review_checklist  # noqa: E402
+import source_rules  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_LINE = 160
 MAX_LISTED = 20
@@ -81,8 +100,11 @@ IDENTITY_KEY_CALL = re.compile(r"^[^#\n]*\bidentity ([A-Za-z.]+)", re.M)
 IDENTITY_SCRIPTS = ["deployment/install-local.sh", "deployment/uninstall-local.sh"]
 TEAM_PREFIX = "$(TeamIdentifierPrefix)"
 # Fixed test order: foundations first, then the packages that build on them.
-PACKAGES = ["ports", "policy-core", "policy-wire", "policy-service", "daemon-host", "filter-platform", "endpoint-security", "dns-resolver", "process-identity", "traffic-stats", "geo-lookup",
-            "subscription-updater", "app-updater", "cli", "app", "deployment"]
+PACKAGES = ["ports", "policy-core", "policy-wire", "policy-service", "daemon-host", "filter-platform", "endpoint-security", "dns-resolver",
+            "process-identity", "traffic-stats", "geo-lookup", "subscription-updater", "app-updater", "cli", "app", "deployment"]
+# The steps in the order they run. deployment/review-checklist.json names them, and the checklist step fails on a name that is not here.
+STEP_NAMES = ["line-length", "formatter", "identities", "size-report", "dead-code", "xctest", "integration-tags", "wall-clock", "layering",
+              "catalogue", "glossary", "checklist", "tests"]
 FORMAT_BATCH = 100
 
 # swift test prints each framework's totals on its own: XCTest as "Test Suite 'All tests' ... Executed N tests, with F failures",
@@ -294,6 +316,40 @@ def check_integration_tags(files):
     return True, f"{suites} integration suite files, tag and name agree"
 
 
+def report(ok, detail, problems):
+    """Lists the problems of a source-rules step like the other steps do and returns (ok, detail)."""
+    for problem in problems[:MAX_LISTED]:
+        say("    " + problem)
+    if len(problems) > MAX_LISTED:
+        say(f"    ... and {len(problems) - MAX_LISTED} more")
+    return ok, detail
+
+
+def check_wall_clock(files):
+    """No production code reads the wall clock or sleeps outside the live clock (FR-33, FR-39)."""
+    return report(*source_rules.check_wall_clock(files))
+
+
+def check_layering(files):
+    """Platform frameworks and process-level modules are imported only where the layering allows (FR-10, FR-32, FR-34)."""
+    return report(*source_rules.check_layering(files))
+
+
+def check_catalogue():
+    """The string catalogue is translated into every language it declares (FR-46)."""
+    return report(*source_rules.check_catalogue())
+
+
+def check_glossary(files):
+    """Every package and product is in the glossary (FR-42)."""
+    return report(*source_rules.check_glossary(files))
+
+
+def check_checklist():
+    """The review checklist covers every rule of the register, names real steps, and the register agrees with itself."""
+    return report(*review_checklist.run(STEP_NAMES, show=False))
+
+
 def scratch_problem(scratch):
     """Why the scratch folder is not acceptable, or None."""
     real = os.path.realpath(os.path.expanduser(scratch))
@@ -367,7 +423,10 @@ def check_tests(selected, scratch, mode="all"):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="The review gate: line length, formatter, identities, size report, dead code, XCTest ban, integration tags, tests.")
+        description="The review gate: line length, formatter, identities, size report, dead code, XCTest ban, integration tags, wall clock, "
+                    "layering, catalogue, glossary, checklist, tests.")
+    parser.add_argument("--checklist", action="store_true",
+                        help="print every rule FR-01 to FR-49 with how it is covered, and fail if one has no entry; runs nothing else")
     parser.add_argument("--skip-tests", action="store_true", help="skip the test step (no scratch folder needed)")
     parser.add_argument("--only", metavar="PKG,...", help="run the test step only for these packages")
     parser.add_argument("--scratch", metavar="DIR", help="scratch root for swift test build folders (or OPENCONNECTION_SCRATCH)")
@@ -377,6 +436,12 @@ def main():
     kinds.add_argument("--integration-only", action="store_true", help="run only the suites named ...IntegrationTests")
     args = parser.parse_args()
     Quiet.enabled = args.quiet
+    if args.checklist:
+        ok, detail, problems = review_checklist.run(STEP_NAMES)
+        for problem in problems:
+            print("PROBLEM " + problem)
+        print(f"check.py --checklist: {detail}" if ok else f"check.py --checklist: FAILED, {detail}")
+        return 0 if ok else 1
 
     available = [name for name in PACKAGES if os.path.isfile(os.path.join(ROOT, name, "Package.swift"))]
     extra = sorted(d for d in os.listdir(ROOT) if d not in PACKAGES and os.path.isfile(os.path.join(ROOT, d, "Package.swift")))
@@ -408,13 +473,21 @@ def main():
              ("size-report", check_size_report),
              ("dead-code", check_dead_code),
              ("xctest", lambda: check_xctest(files)),
-             ("integration-tags", lambda: check_integration_tags(files))]
+             ("integration-tags", lambda: check_integration_tags(files)),
+             ("wall-clock", lambda: check_wall_clock(files)),
+             ("layering", lambda: check_layering(files)),
+             ("catalogue", check_catalogue),
+             ("glossary", lambda: check_glossary(files)),
+             ("checklist", check_checklist)]
     if args.skip_tests:
         summary_skip = ("tests", "skipped", "--skip-tests")
     else:
         mode = "unit" if args.unit_only else "integration" if args.integration_only else "all"
         steps.append(("tests", lambda: check_tests(selected, scratch, mode)))
         summary_skip = None
+    names = [name for name, _ in steps] + (["tests"] if args.skip_tests else [])
+    if names != STEP_NAMES:  # the list the checklist is checked against must be the list that runs
+        raise RuntimeError(f"STEP_NAMES {STEP_NAMES} does not match the steps {names}")
 
     for index, (name, step) in enumerate(steps, 1):
         say(f"[{index}/{len(steps)}] {name}")

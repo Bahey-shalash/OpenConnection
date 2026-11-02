@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 21 findings below, 8 are closed,
+> 13 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#idn). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `process-identity/` (`Package.swift`, C target `Sources/AuditTokenSupport`, Swift target
 `Sources/ProcessIdentityBoundary`, `Tests/ProcessIdentityBoundaryTests`); 9 files (3 Swift, 1 C, 1 header and 1 manifest as source, 3 test files), 1,239 lines (717 source, 509 tests, 13 manifest). In code lines without comments and blanks: 560 source
 (468 Swift, 92 C and header), 444 tests. `README.md`, `WORKLOG.md`, `Verification/` and the `*.log` files are not counted.

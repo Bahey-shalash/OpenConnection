@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 10 findings below, 5 are closed,
+> 5 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#arch). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** what no single module owns: the graph of the 14 Swift packages, identifiers shared between processes and
 build scripts, line width, and the shape of the test suites. 329 tracked Swift files, 59,709 lines (217 source files,
 112 test files, 1,148 test functions).

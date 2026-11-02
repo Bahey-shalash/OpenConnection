@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 51 findings below, 23 are closed,
+> 28 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#svc). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `policy-service/Package.swift`, `policy-service/Sources/PolicyService/` (24 files), `policy-service/Tests/PolicyServiceTests/` (24 files).
 49 files, 9,302 lines (5,202 source with 4,069 code lines, 4,097 tests with 3,632 code lines, 3 in the manifest). The folder
 also holds `README.md`, `WORKLOG.md`, 9 `test-*.txt` files and a `Verification/` folder of run logs. They are not code and

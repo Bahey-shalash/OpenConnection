@@ -3,6 +3,10 @@
 > Part of the [OpenConnection standards audit](../README.md). Code snapshot: commit `1464e3b` (branch `main`),
 > audited 28 October 2026. Line numbers refer to that commit.
 
+> **Status on 2 November 2026** (commit `4373dbb`, after waves 0 to 7): of the 43 findings below, 17 are closed,
+> 26 are open and 0 are superseded. The status of each is in [finding-status.md](../finding-status.md#act). The findings, line
+> numbers and verdicts below are the audit's record at `1464e3b` and are not changed.
+
 **Scope:** `app/Sources/OpenConnectionKit/Views/` files `MonitorView.swift`, `GeoMapView.swift`, `DestinationsView.swift`,
 `DNSViews.swift`, `MenuBarView.swift`, `AlertViews.swift`, `DashboardView.swift`, `HotKeyViews.swift`, `Common.swift`,
 `Scenes.swift`, `Theme.swift`. 11 files, 3,619 lines (3,619 source, 0 tests). Two test files (105 lines) and one test
