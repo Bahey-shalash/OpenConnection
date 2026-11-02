@@ -56,9 +56,15 @@ public enum ActivationState: Equatable, Sendable {
     func uninstallAll() async -> String
     /// Reads what is already installed from the system (after a relaunch nothing is known), so `state(of:)` reflects it.
     func refreshState() async
+    /// Called when `state(of:)` may answer differently: macOS can finish a request long after `activate` returned, once the user approved it.
+    var onStateChange: (@MainActor () -> Void)? { get set }
 }
 extension SystemExtensionActivating {
     public func refreshState() async {}
+    public var onStateChange: (@MainActor () -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 /// Used until a signed build supplies the real controller. It records requests and never touches the system.
 @MainActor public final class StubSystemExtensionActivator: SystemExtensionActivating {

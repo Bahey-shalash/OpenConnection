@@ -1,4 +1,5 @@
 import Clocks
+import Combine
 import DNSProxyCore
 import Foundation
 import DNSResolver
@@ -18,6 +19,8 @@ import OpenConnectionKit
     private let waitLimit: TimeInterval
     private let clock: any WallClock
     private let publishProxySettings: @MainActor (String?) async -> Void
+    private var controllerChanges: AnyCancellable?
+    var onStateChange: (@MainActor () -> Void)?
     /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
     /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
     /// (`AppSettings.dnsProxy`, which is where the proxy extension reads them) and returns once the service has them.
@@ -32,6 +35,10 @@ import OpenConnectionKit
         self.activeProfile = activeProfile
         self.waitLimit = waitLimit
         self.publishProxySettings = publishProxySettings
+        // `objectWillChange` comes before the new value is stored, so the state is read in a later turn of the main actor.
+        controllerChanges = controller.objectWillChange.sink { [weak self] in
+            Task { @MainActor in self?.onStateChange?() }
+        }
         controller.onProxySettings = { settings in
             // Never let an encoding failure clear the stored settings: the proxy would fall back to plain system DNS.
             guard let settings else {

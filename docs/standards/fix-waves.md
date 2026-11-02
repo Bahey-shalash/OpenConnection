@@ -674,8 +674,8 @@ steps: `wall-clock`, `layering`, `catalogue`, `glossary` and `checklist`. Item b
 Branch `fix-worst-defects`, six defects the register review found, chosen by the owner to go before the features.
 
 - **Uninstall hid a failed removal.** The daemon now stays registered while a failed extension is still installed, and the final status names the
-  failure. A failed removal of an extension that is not installed counts as removed, because Endpoint Security is optional. Fakes only; uninstall has
-  still not run on a real system.
+  failure. A failed removal of an extension that is not installed counts as removed, because Endpoint Security is optional. A clean uninstall then ran
+  in the VM with the owner's password, including that real failed removal; a removal that fails while the extension stays is checked by fakes only.
 - **Settings stopped syncing after the first edit.** `ServiceSettingsSync.task` is cleared when the scheduled push has run. Unit tests only.
 - **The DNS proxy stayed on cleartext until its next start.** It now keeps asking the service every 5 seconds and switches to the stored settings when
   they arrive. Seen in the VM: fallback at 17:52:56 with the service down, "now uses its stored settings" at 17:53:12, within the 12 seconds the test waited
@@ -689,3 +689,9 @@ Branch `fix-worst-defects`, six defects the register review found, chosen by the
 - **A corrupt `subscriptions.json` blocked every list.** It is renamed to `subscriptions.json.unreadable` (another version too), the store starts empty
   and `subscriptionStoreStatus` reports the copy until a list is added; a read that fails with an I/O error still throws. The daemon logs it at start,
   and the app and `update-rule-groups` say so. Daemon, log and CLI seen in the VM; the app's banner has not been looked at.
+- **Found by the first real uninstall and fresh install.** Both worked: the daemon came back with no prompt, the filter needed the owner's approval, the
+  rules matched the backup apart from the export time, and the kernel log showed connections dropped. Three things were wrong and are fixed: the app
+  marked every component "Not installed" after any uninstall, even a failed one; a row stayed on "Waiting for approval" until Refresh, because nothing
+  told the app when macOS finished; and activating only the filter showed the DNS proxy as failed when nobody had asked for it. The confirmation now says
+  rules, settings and history stay on the Mac. Unit tests cover the first and third; `DeploymentActivator` is built only by Xcode, so the second has an
+  `ActivationModel` test and no test of the activator's subscription, and none of the three has been watched live since the fix.

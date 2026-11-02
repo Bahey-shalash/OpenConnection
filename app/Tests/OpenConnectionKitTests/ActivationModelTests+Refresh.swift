@@ -8,6 +8,7 @@ extension ActivationModelTests {
         var known: [ActivationComponent: ActivationState] = [:]
         var systemState: [ActivationComponent: ActivationState] = [.filterExtension: .active, .policyDaemon: .active]
         var refreshes = 0
+        var onStateChange: (@MainActor () -> Void)?
         func state(of c: ActivationComponent) -> ActivationState { known[c] ?? .notInstalled }
         func refreshState() async {
             refreshes += 1
@@ -17,6 +18,27 @@ extension ActivationModelTests {
         func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
         func uninstallAll() async -> String { "" }
+    }
+
+    @Test("after an uninstall that failed, a component that is still there is not shown as not installed")
+    func failedUninstallIsNotShownAsNotInstalled() async {
+        let reader = Reader()
+        reader.known = [.filterExtension: .active]
+        let m = ActivationModel(activator: StubSystemExtensionActivator(), factory: { reader })
+        await m.uninstallAll()
+        #expect(m.state(.filterExtension) == .active)
+        #expect(m.state(.policyDaemon) == .notInstalled)
+    }
+
+    @Test("a state that changes after the request returned reaches the screen")
+    func aStateThatChangesLaterReachesTheScreen() async {
+        let reader = Reader()
+        let m = ActivationModel(activator: StubSystemExtensionActivator(), factory: { reader })
+        await m.activate(.filterExtension)
+        #expect(m.state(.filterExtension) == .notInstalled)
+        reader.known = [.filterExtension: .active]
+        reader.onStateChange?()
+        #expect(m.state(.filterExtension) == .active, "macOS finished after the user approved it")
     }
 
     @Test("a refresh from the system shows the components that are already active")

@@ -89,7 +89,7 @@ struct ActivationView: View {
             Text(
                 """
                 Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are \
-                never left blocked. macOS asks you to approve removing the extensions.
+                never left blocked. macOS asks you to approve removing the extensions. Your rules, settings and history stay on this Mac.
                 """
             )
         }

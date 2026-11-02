@@ -151,7 +151,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         defer { refreshing = false }
         let source = realActivator()
         await source.refreshState()
-        for c in ActivationComponent.allCases where !busy.contains(c) { states[c] = source.state(of: c) }
+        readStates()
     }
     /// Forwarded only once the real controller exists, so a profile switch never creates it.
     public func activeProfileDidChange(_ id: String?) { if factory == nil { activator.activeProfileDidChange(id) } }
@@ -162,6 +162,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
             activator = factory()
             self.factory = nil
             log.append(tr("Created the deployment controller on request"))
+            activator.onStateChange = { [weak self] in self?.readStates() }
         }
         return activator
     }
@@ -192,6 +193,10 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         log.append(tr("Requested uninstall of OpenConnection"))
         let result = await realActivator().uninstallAll()
         log.append(result)
-        for c in ActivationComponent.allCases { states[c] = .notInstalled }
+        readStates()
+    }
+    /// What the activator says now. A component a request is running for keeps its own state until the request returns.
+    private func readStates() {
+        for c in ActivationComponent.allCases where !busy.contains(c) { states[c] = activator.state(of: c) }
     }
 }

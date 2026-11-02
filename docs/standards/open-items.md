@@ -17,7 +17,8 @@ in rule-status.md.
 
 - Whether the DNS proxy may use cleartext system resolvers while the service cannot be reached. Since `fix-worst-defects` it returns to the user's
   encrypted resolver within 5 seconds of the service answering, so the leak lasts only while the service is down, but refusing DNS would stop the Mac's
-  names at every slow boot. Recorded in platform.md FR-20; DNSProxyProvider.swift.
+  names at every slow boot. A third way is for the proxy to keep its own encrypted copy of the settings and use it when the service is down, which leaves
+  only the very first start exposed. Recorded in platform.md FR-20; DNSProxyProvider.swift.
 - Whether `filterFailMode` governs the DNS side too: the DNS proxy resolves normally when the service is unavailable, and ignores the setting.
   Recorded in platform.md DIP-PLAT-03; fix-waves.md decision 1.
 - Whether the unanswered-alert `.deny` after the TCP/UDP limit stays outside `FailMode` (`XPCDecisionBridge.swift:302`). Recorded in fix-waves.md wave
@@ -135,8 +136,9 @@ in rule-status.md.
 - An install writes no `generationCounterPath` or `generationCounterKeychainAccount`, so the statistics rollback counter sits inside the statistics
   directory and restoring the whole directory is not detected; only a partial restore is. `TrafficStatsHub`'s comment says production keeps it outside.
   Seen in the test VM's settings.json. Recorded in DaemonSettingsLocations.swift:17-19.
-- Uninstall has never run on a real system: macOS asks for an administrator's password. Its code, including what a failed removal of a never-activated
-  extension answers (`DeploymentController.stillInstalled`), is checked by fakes only. Needs a run with the owner.
+- A failed uninstall has not run on a real system: a clean one has (2 November 2026, in the VM, with the owner's password), including a real failed removal
+  of the Endpoint Security extension this build lacks. A removal that fails while the extension stays (`DeploymentController.stillInstalled`) is checked by
+  fakes only. Needs a run: press Cancel at the password prompt.
 - `DNSBlockGateTests` "the cache is bounded and keeps the newest entry" failed once in a loaded full run and passed five runs alone: it uses the system
   clock, so a slow machine can expire an entry. Recorded in DNSBlockGateTests.swift:107. Needs a `ManualClock`.
 

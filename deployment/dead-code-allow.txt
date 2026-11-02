@@ -45,6 +45,7 @@ daemon-host/Sources/DaemonHost/NetworkDiscovery.swift:NetworkDiscovery.isRunning
 daemon-host/Sources/DaemonHost/NetworkDiscovery.swift:NetworkDiscovery.reported | test observation accessor over private state; a test-side extension could not reach it without widening access
 daemon-host/Sources/DaemonHost/ScheduledLoop.swift:ScheduledLoop.isRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
 daemon-host/Sources/DaemonHost/SubscriptionScheduler.swift:SubscriptionScheduler.isRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
+deployment/Sources/DeploymentActivator.swift:DeploymentActivator.controllerChanges | Keeps the subscription to the controller's changes alive: written once, never read by design
 deployment/Sources/DeploymentController.swift:DeploymentController.activateEndpointSecurity | Not wired: no route calls it until Apple grants the Endpoint Security entitlement; tests pin the path.
 deployment/Sources/DeploymentController.swift:DeploymentController.dnsProxyStatus | no production reader today (the app shows its own DNS state); tests read the message the controller reports.
 deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecurityActivation | Not wired: the Endpoint Security path, waiting for the entitlement; tests pin it.

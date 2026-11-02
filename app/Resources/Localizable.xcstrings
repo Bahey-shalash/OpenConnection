@@ -18189,13 +18189,13 @@
         }
       }
     },
-    "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions.": {
+    "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions. Your rules, settings and history stay on this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen."
+            "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen. Ihre Regeln, Einstellungen und der Verlauf bleiben auf diesem Mac."
           }
         }
       }

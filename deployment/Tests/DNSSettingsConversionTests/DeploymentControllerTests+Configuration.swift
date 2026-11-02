@@ -56,11 +56,11 @@ extension DeploymentControllerTests {
         #expect(sameDictionary(saved.providerConfiguration, settings.providerConfiguration()))
     }
 
-    @Test("without proxy settings the filter is configured and the DNS proxy step fails, touching nothing")
-    func activationWithoutProxySettingsFailsTheDNSProxyStep() async throws {
+    @Test("without proxy settings the filter is configured and the DNS proxy is left alone, not failed")
+    func activationWithoutProxySettingsLeavesTheDNSProxyStepIdle() async throws {
         try await activateFilterAndAnswer()
         #expect(controller.filterConfigurationStep == .completed)
-        #expect(controller.dnsProxyConfigurationStep == .failed("no resolver settings supplied"))
+        #expect(controller.dnsProxyConfigurationStep == .idle)
         #expect(controller.dnsProxyStatus == "DNS proxy not configured: no resolver settings were supplied.")
         #expect(!log.contains("dnsProxy.load"), "no proxy configuration is loaded or saved: \(log.entries)")
     }

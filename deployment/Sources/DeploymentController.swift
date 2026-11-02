@@ -191,7 +191,8 @@ import PolicyWire
         if let settings = dnsProxySettings {
             configureDNSProxy(settings)
         } else {
-            dnsProxyConfigurationStep = .failed("no resolver settings supplied")
+            // Activating only the filter brings the proxy's provider with it. Nobody asked for the proxy, so it has not failed.
+            dnsProxyConfigurationStep = .idle
             dnsProxyStatus = "DNS proxy not configured: no resolver settings were supplied."
         }
     }
