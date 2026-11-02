@@ -45,7 +45,7 @@ struct SettingsEnvelope: Codable {
     }
     /// The revision of the service's settings object last read or written.
     var knownRevision: UInt64 = 0
-    /// The scheduled push. It stays set after it ran, until a direct push or leaving service mode clears it.
+    /// The scheduled push, from `schedule()` until it has run. While it is set a change made elsewhere is not read over the local edit it would send.
     private(set) var task: Task<Void, Never>?
     /// The service's settings envelope could not be decoded. Local settings are then never pushed over it.
     private(set) var envelopeUnreadable = false
@@ -103,6 +103,8 @@ struct SettingsEnvelope: Codable {
             try? await clock.sleep(for: 0.4)
             guard !Task.isCancelled else { return }
             await self?.perform()
+            // A newer `schedule()` cancelled this one and owns `task` now.
+            if !Task.isCancelled { self?.task = nil }
         }
     }
     /// Sends settings and metadata to the service now, replacing any scheduled push. On a revision conflict the service's copy wins.

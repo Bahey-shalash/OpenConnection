@@ -150,6 +150,42 @@ extension RuleStoreTests {
         #expect(store.syncMessage == nil)
     }
 
+    @Test("after a scheduled push has run, a settings change made elsewhere reaches the app")
+    func settingsChangedElsewhereReachTheAppAfterAScheduledPush() async throws {
+        let clock = ManualClock()
+        let backend = FakeBackend()
+        let store = await attached(backend, clock: clock)
+        store.settings.alert.timeoutSeconds = 45
+        store.mirror.settingsSync.schedule()
+        await clock.waitForSleepers()
+        let push = try #require(store.mirror.settingsSync.task)
+        clock.advance(by: 0.4)
+        await push.value
+        #expect(store.mirror.settingsSync.task == nil, "a push that has run is no longer waiting to send anything")
+        let other = makeStore()
+        await other.attach(backend)
+        other.settings.alert.timeoutSeconds = 22
+        await other.pushSettingsNow()
+        await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.settings]))
+        #expect(store.settings.alert.timeoutSeconds == 22)
+    }
+
+    @Test("while a push is waiting, a settings change made elsewhere does not replace the local edit")
+    func settingsChangedElsewhereWaitForAWaitingPush() async throws {
+        let clock = ManualClock()
+        let backend = FakeBackend()
+        let store = await attached(backend, clock: clock)
+        let other = makeStore()
+        await other.attach(backend)
+        other.settings.alert.timeoutSeconds = 22
+        await other.pushSettingsNow()
+        store.settings.alert.timeoutSeconds = 45
+        store.mirror.settingsSync.schedule()
+        await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.settings]))
+        #expect(store.settings.alert.timeoutSeconds == 45)
+        store.mirror.settingsSync.cancelScheduled()
+    }
+
     @Test("a settings conflict takes the service's copy")
     func settingsConflictTakesTheServicesCopy() async throws {
         let backend = FakeBackend()
