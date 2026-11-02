@@ -1,0 +1,80 @@
+import PolicyCore
+import PolicyWire
+import Testing
+@testable import OpenConnectionKit
+
+/// What the monitor's row inspector works out from a row and its connections: the program, addresses, ports, places and rules.
+@Suite(.publicSuffixList)
+@MainActor struct MonitorRowFactsTests {
+    private func c(
+        _ id: String, process: String = "/usr/bin/curl", host: String? = "a.example.com", address: String = "192.0.2.1", port: UInt16? = 443,
+        rule: String? = nil
+    ) -> MonitorConnection {
+        MonitorFakes.connection(id, process: process, host: host, address: address, port: port, rule: rule)
+    }
+    private func row(level: MonitorLevel = .host, subtitle: String? = nil, via: String? = nil) -> MonitorRow {
+        MonitorFakes.row(level: level, subtitle: subtitle, via: via)
+    }
+
+    @Test("the program is the one all connections share, else the process row's own")
+    func programIsTheOneAllConnectionsShareElseTheProcessRowsOwn() {
+        #expect(MonitorRowFacts(row: row(), records: [c("1"), c("2")]).processPath == "/usr/bin/curl")
+        #expect(MonitorRowFacts(row: row(), records: [c("1"), c("2", process: "/bin/b")]).processPath == nil)
+        #expect(MonitorRowFacts(row: row(level: .process, subtitle: "/Apps/A"), records: [c("1"), c("2", process: "/bin/b")]).processPath == "/Apps/A")
+    }
+
+    @Test("the signature is of the helper when the row has one")
+    func signatureIsOfTheHelperWhenTheRowHasOne() {
+        #expect(MonitorRowFacts(row: row(), records: [c("1")]).signedPath == "/usr/bin/curl")
+        #expect(MonitorRowFacts(row: row(via: "/usr/bin/ssh"), records: [c("1")]).signedPath == "/usr/bin/ssh")
+    }
+
+    @Test("addresses and ports are sorted, distinct and cut off")
+    func addressesAndPortsAreSortedDistinctAndCutOff() {
+        let many = (1...8).map { c("\($0)", address: "192.0.2.\($0)", port: UInt16(1000 + $0)) } + [c("9", address: "192.0.2.1", port: nil)]
+        let facts = MonitorRowFacts(row: row(), records: many)
+        #expect(facts.addresses.count == 8)
+        #expect(facts.addressText.hasSuffix("\n…"))
+        #expect(facts.addressText.split(separator: "\n").count == 7, "six addresses and the mark")
+        #expect(facts.ports.first == 1001)
+        #expect(MonitorRowFacts(row: row(), records: [c("1")]).addressText == "192.0.2.1")
+        let manyPorts = (1...14).map { c("\($0)", port: UInt16($0)) }
+        #expect(MonitorRowFacts(row: row(), records: manyPorts).portText.split(separator: ",").count == 12)
+    }
+
+    @Test("only the first connections are listed and the rest point at the log")
+    func onlyTheFirstConnectionsAreListedAndTheRestPointAtTheLog() {
+        #expect(MonitorRowFacts(row: row(), records: (0..<60).map { c("\($0)") }).shown.count == 50)
+    }
+
+    @Test("places are busiest first, then by name")
+    func placesAreBusiestFirstThenByName() {
+        var berlin = c("1")
+        berlin.location = TrafficLocation(kind: .located, countryCode: "DE", city: "Berlin", latitude: 52, longitude: 13)
+        var paris = c("2")
+        paris.location = TrafficLocation(kind: .located, countryCode: "FR", city: "Paris", latitude: 48, longitude: 2)
+        var rome = c("3")
+        rome.location = TrafficLocation(kind: .located, countryCode: "IT", city: "Rome", latitude: 41, longitude: 12)
+        let facts = MonitorRowFacts(row: row(), records: [paris, rome, rome, berlin, c("4")])
+        #expect(facts.places.map(\.count) == [2, 1, 1])
+        #expect(facts.places.first?.name == GeoMapModel.caption(for: rome.location))
+        #expect(facts.places[1].name == GeoMapModel.caption(for: berlin.location), "ties by name")
+    }
+
+    @Test("the rules are the deciding ones and those written for the program, then the missing")
+    func rulesAreTheDecidingOnesAndThoseWrittenForTheProgramThenTheMissing() {
+        var byPath = Rule(id: "path", action: .allow)
+        byPath.process = IdentityPattern(path: "/usr/bin/curl")
+        var withHelper = Rule(id: "helper", action: .deny)
+        withHelper.process = IdentityPattern(path: "/usr/bin/curl")
+        withHelper.helper = IdentityPattern(path: "/usr/bin/other")
+        let deciding = Rule(id: "decider", action: .deny)
+        let unrelated = Rule(id: "unrelated", action: .deny)
+        let records = [c("1", rule: "decider"), c("2", rule: "gone")]
+        let plain = MonitorRowFacts(row: row(), records: records).rules(from: [byPath, withHelper, deciding, unrelated])
+        #expect(plain.rules.map(\.id) == ["path", "helper", "decider"])
+        #expect(plain.missing == ["gone"])
+        let via = MonitorRowFacts(row: row(via: "/usr/bin/ssh"), records: records).rules(from: [byPath, withHelper, deciding])
+        #expect(via.rules.map(\.id) == ["path", "decider"], "a helper rule for another helper is not this row's")
+    }
+}

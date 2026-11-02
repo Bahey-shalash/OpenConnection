@@ -1,8 +1,8 @@
-import XCTest
+import Testing
 @testable import OpenConnectionKit
 
 /// The connection list's open, selected and limited rows, moved out of the monitor view.
-final class MonitorListStateTests: XCTestCase {
+@MainActor struct MonitorListStateTests {
     private func row(_ id: String, children: [MonitorRow]? = nil) -> MonitorRow {
         var r = MonitorRow(id: id, level: .process, title: "title-" + id)
         r.children = children
@@ -10,107 +10,132 @@ final class MonitorListStateTests: XCTestCase {
     }
     private func ids(_ items: [MonitorListState.Item]) -> [String] { items.map(\.id) }
 
-    func testClosedParentsShowOnlyThemselves() {
+    @Test("closed parents show only themselves")
+    func closedParentsShowOnlyThemselves() {
         let state = MonitorListState()
-        XCTAssertEqual(ids(state.items([row("a", children: [row("a1")]), row("b")], hasHidden: false)), ["a", "b"])
+        #expect(ids(state.items([row("a", children: [row("a1")]), row("b")], hasHidden: false)) == ["a", "b"])
     }
-    func testAnOpenParentShowsItsFirstChildrenThenAMoreLineUntilAsked() {
+
+    @Test("an open parent shows its first children, then a more line until asked")
+    func openParentShowsItsFirstChildrenThenAMoreLineUntilAsked() {
         var state = MonitorListState()
         let kids = (1...6).map { row("k\($0)") }
         state.toggle("a")
         let lines = state.items([row("a", children: kids)], hasHidden: false)
-        XCTAssertEqual(ids(lines), ["a", "k1", "k2", "k3", "k4", "more:a"])
+        #expect(ids(lines) == ["a", "k1", "k2", "k3", "k4", "more:a"])
         if case .more(_, let count, let depth) = lines[5] {
-            XCTAssertEqual(count, 2)
-            XCTAssertEqual(depth, 1)
+            #expect(count == 2)
+            #expect(depth == 1)
         } else {
-            XCTFail("no more line")
+            Issue.record("no more line")
         }
         state.showAllChildren(of: "a")
-        XCTAssertEqual(state.items([row("a", children: kids)], hasHidden: false).count, 7)
+        #expect(state.items([row("a", children: kids)], hasHidden: false).count == 7)
     }
-    func testTheTopLevelIsLimitedAndTheEmptyIdOpensIt() {
+
+    @Test("the top level is limited and the empty id opens it")
+    func topLevelIsLimitedAndTheEmptyIdOpensIt() {
         var state = MonitorListState()
         let rows = (0..<205).map { row("r\($0)") }
         let lines = state.items(rows, hasHidden: false)
-        XCTAssertEqual(lines.count, 201)
-        XCTAssertEqual(lines.last?.id, "more:")
+        #expect(lines.count == 201)
+        #expect(lines.last?.id == "more:")
         state.showAllChildren(of: "")
-        XCTAssertEqual(state.items(rows, hasHidden: false).count, 205)
+        #expect(state.items(rows, hasHidden: false).count == 205)
     }
-    func testHiddenTrafficIsTheLastLine() {
-        XCTAssertEqual(ids(MonitorListState().items([row("a")], hasHidden: true)), ["a", "hidden-connections"])
+
+    @Test("hidden traffic is the last line")
+    func hiddenTrafficIsTheLastLine() {
+        #expect(ids(MonitorListState().items([row("a")], hasHidden: true)) == ["a", "hidden-connections"])
     }
-    func testDepthGrowsWithTheTree() {
+
+    @Test("depth grows with the tree")
+    func depthGrowsWithTheTree() {
         var state = MonitorListState()
         state.toggle("a")
         state.toggle("b")
         let lines = state.items([row("a", children: [row("b", children: [row("c")])])], hasHidden: false)
         let depths: [Int] = lines.compactMap { if case .row(_, let depth) = $0 { depth } else { nil } }
-        XCTAssertEqual(depths, [0, 1, 2])
+        #expect(depths == [0, 1, 2])
     }
-    func testToggleOpensAndCloses() {
+
+    @Test("toggle opens and closes")
+    func toggleOpensAndCloses() {
         var state = MonitorListState()
         state.toggle("a")
-        XCTAssertTrue(state.expanded.contains("a"))
+        #expect(state.expanded.contains("a"))
         state.toggle("a")
-        XCTAssertFalse(state.expanded.contains("a"))
+        #expect(!state.expanded.contains("a"))
     }
-    func testTheSelectedRowIsFoundAnywhereInTheTree() {
+
+    @Test("the selected row is found anywhere in the tree")
+    func selectedRowIsFoundAnywhereInTheTree() {
         var state = MonitorListState()
         let rows = [row("a", children: [row("b", children: [row("c")])])]
-        XCTAssertNil(state.selectedRow(in: rows))
+        #expect(state.selectedRow(in: rows) == nil)
         state.selection = "c"
-        XCTAssertEqual(state.selectedRow(in: rows)?.id, "c")
+        #expect(state.selectedRow(in: rows)?.id == "c")
         state.selection = "gone"
-        XCTAssertNil(state.selectedRow(in: rows))
+        #expect(state.selectedRow(in: rows) == nil)
     }
-    func testOnlyTheFirstRowThatArrivesStartsOpen() {
+
+    @Test("only the first row that arrives starts open")
+    func onlyTheFirstRowThatArrivesStartsOpen() {
         var state = MonitorListState()
         state.seedFirstRow(nil)
-        XCTAssertTrue(state.expanded.isEmpty, "no rows yet: still waiting")
+        #expect(state.expanded.isEmpty, "no rows yet: still waiting")
         state.seedFirstRow("a")
         state.seedFirstRow("b")
-        XCTAssertEqual(state.expanded, ["a"])
+        #expect(state.expanded == ["a"])
     }
-    func testPickingAPlaceDropsTheSelectionAndOpensThreeLevels() {
+
+    @Test("picking a place drops the selection and opens three levels")
+    func pickingAPlaceDropsTheSelectionAndOpensThreeLevels() {
         var state = MonitorListState()
         state.selection = "a"
         let rows = [row("a", children: [row("b", children: [row("c", children: [row("d", children: [row("e")])])])])]
         state.placesPicked(["berlin"], rows: rows)
-        XCTAssertNil(state.selection)
-        XCTAssertEqual(state.expanded, ["a", "b", "c"], "the fourth level stays closed")
+        #expect(state.selection == nil)
+        #expect(state.expanded == ["a", "b", "c"], "the fourth level stays closed")
     }
-    func testClearingThePlacesChangesNothing() {
+
+    @Test("clearing the places changes nothing")
+    func clearingThePlacesChangesNothing() {
         var state = MonitorListState()
         state.selection = "a"
         state.placesPicked([], rows: [row("a", children: [row("b")])])
-        XCTAssertEqual(state.selection, "a")
-        XCTAssertTrue(state.expanded.isEmpty)
+        #expect(state.selection == "a")
+        #expect(state.expanded.isEmpty)
     }
-    func testALongListStaysClosedWhenAPlaceIsPicked() {
+
+    @Test("a long list stays closed when a place is picked")
+    func longListStaysClosedWhenAPlaceIsPicked() {
         var state = MonitorListState()
         state.placesPicked(["berlin"], rows: (0..<41).map { row("r\($0)", children: [row("k\($0)")]) })
-        XCTAssertTrue(state.expanded.isEmpty)
+        #expect(state.expanded.isEmpty)
         state.placesPicked(["berlin"], rows: (0..<40).map { row("r\($0)", children: [row("k\($0)")]) })
-        XCTAssertEqual(state.expanded.count, 40)
+        #expect(state.expanded.count == 40)
     }
-    func testThePathFindsTheFirstRowOfThatTitle() {
+
+    @Test("the path finds the first row of that title")
+    func pathFindsTheFirstRowOfThatTitle() {
         let rows = [row("a", children: [row("b")]), row("c")]
-        XCTAssertEqual(MonitorListState.path(to: "title-b", in: rows), ["a", "b"])
-        XCTAssertEqual(MonitorListState.path(to: "title-c", in: rows), ["c"])
-        XCTAssertNil(MonitorListState.path(to: "nobody", in: rows))
+        #expect(MonitorListState.path(to: "title-b", in: rows) == ["a", "b"])
+        #expect(MonitorListState.path(to: "title-c", in: rows) == ["c"])
+        #expect(MonitorListState.path(to: "nobody", in: rows) == nil)
     }
-    func testAPendingSelectionWaitsForItsRowThenOpensItsParentsOnce() {
+
+    @Test("a pending selection waits for its row, then opens its parents once")
+    func pendingSelectionWaitsForItsRowThenOpensItsParentsOnce() {
         var state = MonitorListState(pendingSelect: "title-b")
         state.selectPending(in: [row("x")])
-        XCTAssertNil(state.selection)
+        #expect(state.selection == nil)
         let rows = [row("a", children: [row("b")])]
         state.selectPending(in: rows)
-        XCTAssertEqual(state.selection, "b")
-        XCTAssertEqual(state.expanded, ["a"])
+        #expect(state.selection == "b")
+        #expect(state.expanded == ["a"])
         state.selection = nil
         state.selectPending(in: rows)
-        XCTAssertNil(state.selection, "it applies once")
+        #expect(state.selection == nil, "it applies once")
     }
 }

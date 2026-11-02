@@ -3,10 +3,14 @@ import PolicyWire
 import PortsTestSupport
 @testable import OpenConnectionKit
 import Foundation
+import SharedTestSupport
 import Testing
 
 /// Local saves and the service mirror together: what is written, what is sent and what never echoes.
 @MainActor struct ConfigurationMirrorTests {
+    /// Used by the extension files, which cannot declare stored properties.
+    let scratch = ScratchFolder("mirror")
+
     /// Counts saves and keeps the last one.
     private final class CountingPersistence: ConfigurationPersisting, @unchecked Sendable {
         private let lock = NSLock()

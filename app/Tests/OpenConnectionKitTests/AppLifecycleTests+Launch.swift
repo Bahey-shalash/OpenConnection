@@ -1,0 +1,56 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+@testable import OpenConnectionKit
+
+/// BUG-ACT-01, BUG-ACT-02, BUG-MDL-11: the background work starts at launch from the model, not from a window or the menu bar
+/// label, so it runs with the main window closed and the menu bar item hidden. No test here builds a view.
+extension AppLifecycleTests {
+    private func makeModel(_ registrar: FakeHotKeyRegistrar = FakeHotKeyRegistrar(), clock: ManualClock = ManualClock()) -> AppGraph {
+        AppGraph.testing(notifier: RecordingNotifier(), hotKeyRegistrar: registrar, clock: clock)
+    }
+
+    @Test("start runs the ticker so alert countdowns advance with no window open")
+    func startRunsTheTickerSoAlertCountdownsAdvanceWithNoWindowOpen() async {
+        let clock = ManualClock()
+        let model = makeModel(clock: clock)
+        model.store.settings.alert.timeoutEnabled = true
+        model.store.settings.alert.timeoutSeconds = 30
+        model.alerts.enqueue(sampleRequest())
+        #expect(model.alerts.countdown.remainingSeconds == 30)
+        #expect(!model.lifecycle.backgroundTasksRunning, "nothing runs before launch")
+        model.lifecycle.start()
+        #expect(model.lifecycle.backgroundTasksRunning)
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        await until("the ticker counts the alert down") { (model.alerts.countdown.remainingSeconds ?? 30) < 30 }
+        #expect((model.alerts.countdown.remainingSeconds ?? 30) < 30, "the ticker counts the alert down without any view")
+    }
+
+    @Test("start registers the saved shortcuts with no window or menu bar item")
+    func startRegistersSavedShortcutsWithNoWindowOrMenuBarItem() {
+        let registrar = FakeHotKeyRegistrar()
+        let model = makeModel(registrar)
+        model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: HotKeyFakes.commandOption)
+        model.lifecycle.start()
+        #expect(registrar.registered[.monitor]?.keyCode == 46)
+        var opened: [String] = []
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        registrar.onTrigger?(.monitor)
+        #expect(opened == ["monitor"], "a shortcut opens its window once the scenes attached the window actions")
+    }
+
+    @Test("starting twice starts once")
+    func startingTwiceStartsOnce() {
+        let registrar = FakeHotKeyRegistrar()
+        let model = makeModel(registrar)
+        let first = model.lifecycle.start()
+        #expect(first)
+        model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: HotKeyFakes.commandOption)
+        let second = model.lifecycle.start()
+        #expect(!second, "a second start does nothing")
+        #expect(registrar.registered[.monitor] == nil, "the second start did not re-apply shortcuts")
+        #expect(model.lifecycle.backgroundTasksRunning)
+    }
+}

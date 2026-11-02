@@ -153,21 +153,6 @@ import SharedTestSupport
         let ids = await backend.configuration.policy.rules.map(\.id)
         #expect(ids == ["remote"], "a conflict leaves the service's rules alone")
     }
-
-    @Test("the vault keeps the newest eight copies")
-    func vaultKeepsTheNewestEightCopies() throws {
-        let dir = scratch.url.appendingPathComponent("vault")
-        let vault = DirectoryBackupVault(directory: dir)
-        for i in 0..<11 {
-            _ = try vault.saveCopy(
-                lsbackup: Data("{\"n\":\(i)}".utf8), appState: Data("{}".utf8), now: Date(timeIntervalSince1970: 1_800_000_000 + Double(i) * 10))
-        }
-        let kept = vault.copies()
-        #expect(kept.count == 8)
-        #expect(try String(contentsOf: kept[0], encoding: .utf8) == "{\"n\":10}", "newest first")
-        let attrs = try FileManager.default.attributesOfItem(atPath: kept[0].path)
-        #expect((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
-    }
 }
 
 private final class MemoryVault: BackupVaulting, @unchecked Sendable {

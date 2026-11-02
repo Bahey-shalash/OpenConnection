@@ -1,15 +1,11 @@
+import Foundation
 import PolicyWire
-import XCTest
+import Testing
 @testable import OpenConnectionKit
 
-/// Which places of the map get thick arcs, thin arcs and pills, what changes the camera, and the words on a pin.
-final class GeoMapFocusTests: XCTestCase {
-    private func place(_ id: String, bytes: UInt64 = 1, active: Int = 0, connections: Int = 1, denied: Int = 0, city: String? = nil) -> GeoMarker {
-        GeoMarker(
-            id: id, location: TrafficLocation(kind: .located, countryCode: "XX", city: city ?? id, latitude: 1, longitude: 2), title: "Title \(id)",
-            connections: connections, active: active, allowed: connections - denied, denied: denied, bytesIn: bytes, bytesOut: 0,
-            lastSeen: Date(timeIntervalSince1970: 0))
-    }
+/// Which places of the map get thick arcs, thin arcs and pills, and what changes the camera.
+struct GeoMapFocusTests {
+    private func place(_ id: String) -> GeoMarker { GeoMapFakes.place(id) }
     private func focus(_ placed: [GeoMarker], highlighted: Set<TrafficLocation> = [], selection: Set<String> = [], closeUp: Bool = false) -> GeoMapFocus {
         GeoMapFocus(placed: placed, highlighted: highlighted, selection: selection, closeUp: closeUp)
     }
@@ -22,62 +18,56 @@ final class GeoMapFocusTests: XCTestCase {
     }
     private var many: [GeoMarker] { (0..<200).map(busy) }
 
-    func testWithNoSelectionTheThreeBusiestPlacesWithAConnectionOpenGetThickArcsAndTheEightBusiestPills() {
+    @Test("with no selection the three busiest places with a connection open get thick arcs and the eight busiest get pills")
+    func withNoSelectionTheThreeBusiestOpenPlacesGetThickArcsAndTheEightBusiestPills() {
         let f = focus(many)
-        XCTAssertFalse(f.hasFocus)
-        XCTAssertEqual(f.focus.count, 200, "every place is in focus")
-        XCTAssertEqual(f.strongTargets.map(\.id), ["p0", "p1", "p2"], "only places with a connection open now, three at most")
-        XCTAssertEqual(f.labelled, Set((0..<8).map { "p\($0)" }))
-        XCTAssertEqual([GeoMapFocus.idleArcLimit, GeoMapFocus.idlePillLimit], [3, 8])
+        #expect(!f.hasFocus)
+        #expect(f.focus.count == 200, "every place is in focus")
+        #expect(f.strongTargets.map(\.id) == ["p0", "p1", "p2"], "only places with a connection open now, three at most")
+        #expect(f.labelled == Set((0..<8).map { "p\($0)" }))
+        let limits: [Int] = [GeoMapFocus.idleArcLimit, GeoMapFocus.idlePillLimit]
+        #expect(limits == [3, 8])
     }
-    func testThinArcsGoToTheFirstHundredAndFiftyPlacesExceptTheThickOnes() {
+
+    @Test("thin arcs go to the first hundred and fifty places except the thick ones")
+    func thinArcsGoToTheFirstHundredAndFiftyPlacesExceptTheThickOnes() {
         let f = focus(many)
-        XCTAssertEqual(f.thinTargets.count, 147, "150 places, three of them thick")
-        XCTAssertFalse(f.thinTargets.contains { $0.id == "p0" })
-        XCTAssertTrue(f.thinTargets.contains { $0.id == "p3" })
-        XCTAssertFalse(f.thinTargets.contains { $0.id == "p150" }, "the 151st place gets no thin arc")
+        #expect(f.thinTargets.count == 147, "150 places, three of them thick")
+        #expect(!f.thinTargets.contains { $0.id == "p0" })
+        #expect(f.thinTargets.contains { $0.id == "p3" })
+        #expect(!f.thinTargets.contains { $0.id == "p150" }, "the 151st place gets no thin arc")
     }
-    func testASelectionIsFramedWithUpToFortyThickArcsAndTwelvePills() {
+
+    @Test("a selection is framed with up to forty thick arcs and twelve pills")
+    func selectionIsFramedWithUpToFortyThickArcsAndTwelvePills() {
         let f = focus(many, selection: Set(many.prefix(50).map(\.id)))
-        XCTAssertTrue(f.hasFocus)
-        XCTAssertEqual(f.focus.count, 50)
-        XCTAssertEqual(f.strongTargets.count, 40)
-        XCTAssertEqual(f.labelled.count, 12)
-        XCTAssertEqual(f.thinTargets.count, 150 - 40, "the thick ones among the first 150 are left out of the thin ones")
+        #expect(f.hasFocus)
+        #expect(f.focus.count == 50)
+        #expect(f.strongTargets.count == 40)
+        #expect(f.labelled.count == 12)
+        #expect(f.thinTargets.count == 150 - 40, "the thick ones among the first 150 are left out of the thin ones")
     }
-    func testASelectedRowOutranksClickedPinsAndFlyingToItNeedsItsPlacesOnTheMap() {
+
+    @Test("a selected row outranks clicked pins, and flying to it needs its places on the map")
+    func selectedRowOutranksClickedPinsAndFlyingToItNeedsItsPlacesOnTheMap() {
         let a = place("a")
         let b = place("b")
         let row = focus([a, b], highlighted: [a.location], selection: ["b"])
-        XCTAssertEqual(row.focus.map(\.id), ["a"], "the row's places first")
-        XCTAssertEqual(focus([a, b], selection: ["b"]).focus.map(\.id), ["b"], "then the pins that were clicked")
+        #expect(row.focus.map(\.id) == ["a"], "the row's places first")
+        #expect(focus([a, b], selection: ["b"]).focus.map(\.id) == ["b"], "then the pins that were clicked")
         let missing = focus([b], highlighted: [a.location])
-        XCTAssertEqual(missing.highlightedMarkers.count, 0)
-        XCTAssertFalse(missing.hasFocus, "a row whose places are not on the map leaves every place in focus")
-    }
-    func testTheKeysChangeWithTheSelectionAndWithThePlaces() {
-        let a = place("a")
-        let b = place("b")
-        XCTAssertEqual(focus([a, b]).focusKey, "")
-        XCTAssertEqual(focus([a, b]).placesKey, "a,b")
-        XCTAssertEqual(focus([b, a], selection: ["a", "b"]).focusKey, "a,b", "sorted, so the order of arrival does not matter")
-        XCTAssertEqual(focus([b, a], selection: ["a", "b"], closeUp: true).focusKey, "a,b|close")
-        XCTAssertEqual(focus([a, b], selection: ["a"]).placesKey, "", "with a selection the camera follows the selection, not the places")
+        #expect(missing.highlightedMarkers.count == 0)
+        #expect(!missing.hasFocus, "a row whose places are not on the map leaves every place in focus")
     }
 
-    func testTheWordsOnAPin() throws {
-        try useShippedCatalogue()
-        let one = place("Berlin", connections: 1)
-        let many = place("Paris", connections: 3, denied: 2)
-        XCTAssertEqual(GeoPlaceText.connections(one), "1 connection")
-        XCTAssertEqual(GeoPlaceText.connections(many), "3 connections")
-        XCTAssertEqual(GeoPlaceText.help(many, bytes: "1.2 MB"), "Title Paris: 3 connections, 1.2 MB")
-        XCTAssertEqual(GeoPlaceText.accessibilityLabel(one, bytes: "5 KB"), "Title Berlin, 1 connection, 5 KB")
-        XCTAssertEqual(GeoPlaceText.rowDetail(one), "1 connection")
-        XCTAssertEqual(GeoPlaceText.rowDetail(many), "3 connections, 2 denied")
-        XCTAssertEqual(GeoPlaceText.pillCaption(many), "Paris")
-        var noCity = place("x")
-        noCity.location = TrafficLocation(kind: .located, countryCode: "XX", latitude: 1, longitude: 2)
-        XCTAssertEqual(GeoPlaceText.pillCaption(noCity), "Title x", "the title when the place has no city")
+    @Test("the keys change with the selection and with the places")
+    func keysChangeWithTheSelectionAndWithThePlaces() {
+        let a = place("a")
+        let b = place("b")
+        #expect(focus([a, b]).focusKey == "")
+        #expect(focus([a, b]).placesKey == "a,b")
+        #expect(focus([b, a], selection: ["a", "b"]).focusKey == "a,b", "sorted, so the order of arrival does not matter")
+        #expect(focus([b, a], selection: ["a", "b"], closeUp: true).focusKey == "a,b|close")
+        #expect(focus([a, b], selection: ["a"]).placesKey == "", "with a selection the camera follows the selection, not the places")
     }
 }

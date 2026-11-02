@@ -1,0 +1,64 @@
+import Foundation
+import PolicyService
+import PolicyWire
+import PortsTestSupport
+import Testing
+@testable import OpenConnectionKit
+
+/// The dashboard's "Blocked / 24h" count.
+extension MonitorScreenModelTests {
+    private var blockedCountNow: Date { Date(timeIntervalSince1970: 1_800_000_000) }
+    private func refreshed(range: MonitorRange) async throws -> MonitorScreenModel {
+        let ts = Int64(blockedCountNow.timeIntervalSince1970)
+        let traffic = WindowedTraffic()
+        traffic.base.rows = [
+            try FakeTraffic.row(
+                "recent", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 100),
+            try FakeTraffic.row(
+                "hours", process: "/bin/b", host: "t.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 5 * 3_600)
+        ]
+        let model = MonitorScreenModel()
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: blockedCountNow)
+        var prefs = AppSettings.Monitor()
+        prefs.range = range
+        model.feed.readPreferences = { prefs }
+        model.writePreferences = { prefs = $0 }
+        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        await model.refresh()
+        return model
+    }
+
+    /// Pins invariants.md K15: with the range at 24 hours or more the count is the blocklist denials of the last 24 hours.
+    @Test("the count is the blocklist denials of the last day when the range covers it")
+    func countIsTheBlocklistDenialsOfTheLastDayWhenTheRangeCoversIt() async throws {
+        let model = try await refreshed(range: .day)
+        #expect(model.feed.daily.blocked == 2)
+    }
+
+    /// Pins invariants.md K15 (BUG-MDL-02): a short monitor range should not shrink the 24-hour count.
+    @Test("the count does not depend on the monitor range")
+    func countDoesNotDependOnTheMonitorRange() async throws {
+        let model = try await refreshed(range: .hour)
+        #expect(model.records.count == 1, "the hour range lists only the recent denial")
+        #expect(model.feed.daily.blocked == 2, "a denial 5 hours ago is still inside the last 24 hours")
+    }
+
+    /// BUG-MDL-02: the count is not cut by the row limit of the list either. 1,500 blocklist denials, a list limited to 1,000.
+    @Test("the count is not cut by the row limit of the list")
+    func countIsNotCutByTheRowLimitOfTheList() async throws {
+        let ts = Int64(blockedCountNow.timeIntervalSince1970)
+        let traffic = PagedTraffic()
+        traffic.rows = try (0..<1_500).map {
+            try FakeTraffic.row(
+                "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - Int64($0))
+        }
+        let model = MonitorScreenModel()
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: blockedCountNow)
+        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        await model.refresh()
+        #expect(model.feed.connections.count == 1_000, "the list is limited")
+        #expect(model.feed.daily.blocked == 1_500)
+    }
+}

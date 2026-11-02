@@ -1,0 +1,104 @@
+import Testing
+@testable import OpenConnectionKit
+
+/// The Destinations screen's filter, statuses and notices, moved out of the view (SRP-ACT-06).
+@Suite(.publicSuffixList)
+struct DestinationsScreenStateTests {
+    private func record(
+        _ server: String = "api.example.com", path: String = "/bin/app", country: String? = nil, city: String? = nil
+    ) -> DestinationRecord {
+        DestinationsScreenFakes.record(server, path: path, country: country, city: city)
+    }
+    private func status(_ kind: DestinationStatus.Kind) -> DestinationStatus { DestinationsScreenFakes.status(kind) }
+
+    @Test("a status is nil until the first evaluation, then known or unknown")
+    func statusIsNilUntilTheFirstEvaluationThenKnownOrUnknown() {
+        var state = DestinationsScreenState()
+        let r = record()
+        #expect(state.status(of: r) == nil)
+        state.receive(statuses: [:])
+        #expect(state.status(of: r)?.kind == .unknown)
+        state.receive(statuses: [r.key: status(.blocked)])
+        #expect(state.status(of: r)?.kind == .blocked)
+        #expect(state.rows(of: [r]).first?.status?.kind == .blocked)
+    }
+
+    @Test("the status filter keeps its kind and the undecided filter keeps unevaluated rows")
+    func statusFilterKeepsItsKindAndUndecidedKeepsUnevaluatedRows() {
+        var state = DestinationsScreenState()
+        state.sortOrder = []
+        let rows = [
+            DestinationRow(record: record("a.example.com"), status: status(.blocked)),
+            DestinationRow(record: record("b.example.com"), status: status(.allowed)),
+            DestinationRow(record: record("c.example.com"), status: status(.unknown)), DestinationRow(record: record("d.example.com"), status: nil)
+        ]
+        func kept() -> [String] { state.visible(rows).map(\.server) }
+        #expect(kept().count == 4)
+        state.statusFilter = .blocked
+        #expect(kept() == ["a.example.com"])
+        state.statusFilter = .allowed
+        #expect(kept() == ["b.example.com"])
+        state.statusFilter = .undecided
+        #expect(kept() == ["c.example.com", "d.example.com"])
+    }
+
+    @Test("the program filter and the country filter each restrict the rows")
+    func programAndCountryFiltersEachRestrictTheRows() {
+        var state = DestinationsScreenState()
+        var ported = record("a.example.com", path: "/bin/one", country: "DE", city: "Berlin")
+        ported.addresses = ["192.0.2.9"]
+        let rows = [DestinationRow(record: ported, status: nil), DestinationRow(record: record("b.example.org", path: "/bin/two", country: "FR"), status: nil)]
+        state.programFilter = "/bin/one"
+        #expect(state.visible(rows).map(\.server) == ["a.example.com"])
+        state.programFilter = nil
+        state.countryFilter = "FR"
+        #expect(state.visible(rows).map(\.server) == ["b.example.org"])
+    }
+
+    @Test(
+        "a search matches the program, the city, an address or the server",
+        arguments: [("/BIN/TWO", "b.example.org"), (" berlin ", "a.example.com"), ("192.0.2.9", "a.example.com"), ("example.org", "b.example.org")])
+    func searchMatchesTheProgramTheCityAnAddressOrTheServer(query: String, expected: String) {
+        var state = DestinationsScreenState()
+        var ported = record("a.example.com", path: "/bin/one", country: "DE", city: "Berlin")
+        ported.addresses = ["192.0.2.9"]
+        let rows = [DestinationRow(record: ported, status: nil), DestinationRow(record: record("b.example.org", path: "/bin/two", country: "FR"), status: nil)]
+        state.search = query
+        #expect(state.visible(rows).map(\.server) == [expected])
+    }
+
+    @Test("visible rows are sorted newest first by default")
+    func visibleRowsAreSortedNewestFirstByDefault() {
+        let state = DestinationsScreenState()
+        var older = record("old.example.com")
+        older.lastSeen = DestinationsScreenFakes.t0.addingTimeInterval(-10)
+        let rows = [DestinationRow(record: older, status: nil), DestinationRow(record: record("new.example.com"), status: nil)]
+        #expect(state.visible(rows).map(\.server) == ["new.example.com", "old.example.com"])
+    }
+
+    @Test("the filters stay active until they are reset")
+    func filtersStayActiveUntilReset() {
+        var state = DestinationsScreenState()
+        #expect(!state.filtersActive)
+        state.search = "   "
+        #expect(!state.filtersActive, "blank is not a search")
+        state.search = "x"
+        #expect(state.filtersActive)
+        state.statusFilter = .blocked
+        state.programFilter = "p"
+        state.countryFilter = "c"
+        state.resetFilters()
+        #expect(!state.filtersActive)
+        #expect(state.search == "")
+    }
+
+    @Test("an outcome becomes a notice or an error")
+    func outcomeBecomesANoticeOrAnError() {
+        var state = DestinationsScreenState()
+        state.receive(.done("saved"))
+        #expect(state.notice == "saved")
+        #expect(state.error == nil)
+        state.receive(.failed("no"))
+        #expect(state.error == "no")
+    }
+}

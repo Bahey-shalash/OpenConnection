@@ -1,64 +1,71 @@
-import XCTest
 import PolicyCore
+import Testing
 @testable import OpenConnectionKit
-@testable import AgentClient
 
-@MainActor final class ProfileControllerTests: XCTestCase {
-    func testCreateValidatesNames() throws {
+/// Creating, renaming and activating profiles, and the automatic switching by network.
+@MainActor struct ProfileControllerTests {
+    @Test("creating a profile validates its name")
+    func creatingAProfileValidatesItsName() throws {
         let c = ProfileController(store: makeStore())
-        XCTAssertThrowsError(try c.create(name: " ")) { XCTAssertEqual($0 as? ProfileError, .emptyName) }
+        #expect(throws: ProfileError.emptyName) { try c.create(name: " ") }
         let p = try c.create(name: "Home", mode: .silentAllow)
-        XCTAssertThrowsError(try c.create(name: "home")) { XCTAssertEqual($0 as? ProfileError, .duplicateName) }
+        #expect(throws: ProfileError.duplicateName) { try c.create(name: "home") }
         try c.rename(p.id, to: "House")
-        XCTAssertEqual(c.profiles.first?.name, "House")
+        #expect(c.profiles.first?.name == "House")
     }
-    func testActivationSetsModeAndRespectsSecuritySetting() throws {
+
+    @Test("activating a profile sets the mode and respects the security setting")
+    func activatingAProfileSetsTheModeAndRespectsTheSecuritySetting() throws {
         let store = makeStore()
         let c = ProfileController(store: store)
         let p = try c.create(name: "Café", mode: .silentDeny)
         try c.activate(p.id)
-        XCTAssertEqual(store.activeProfileID, p.id)
-        XCTAssertEqual(store.mode, .silentDeny)
-        XCTAssertEqual(c.active?.name, "Café")
+        #expect(store.activeProfileID == p.id)
+        #expect(store.mode == .silentDeny)
+        #expect(c.active?.name == "Café")
         store.settings.security.allowProfileSwitching = false
-        XCTAssertThrowsError(try c.activate(nil)) { XCTAssertEqual($0 as? ProfileError, .switchingNotAllowed) }
-        XCTAssertEqual(store.activeProfileID, p.id)
+        #expect(throws: ProfileError.switchingNotAllowed) { try c.activate(nil) }
+        #expect(store.activeProfileID == p.id)
         store.settings.security.allowProfileSwitching = true
         try c.activate(nil)
-        XCTAssertNil(store.activeProfileID)
-        XCTAssertThrowsError(try c.activate("missing"))
+        #expect(store.activeProfileID == nil)
+        #expect(throws: (any Error).self) { try c.activate("missing") }
     }
-    func testChangingActiveProfileModeUpdatesOperationMode() throws {
+
+    @Test("changing the active profile's mode updates the operation mode")
+    func changingTheActiveProfilesModeUpdatesTheOperationMode() throws {
         let store = makeStore()
         let c = ProfileController(store: store)
         let p = try c.create(name: "A")
         try c.activate(p.id)
         try c.setMode(.silentAllow, for: p.id)
-        XCTAssertEqual(store.mode, .silentAllow)
+        #expect(store.mode == .silentAllow)
     }
-    func testAutomaticSwitchingAndUnknownNetworkChoices() throws {
+
+    @Test("automatic switching follows the network and the unknown network setting")
+    func automaticSwitchingFollowsTheNetworkAndTheUnknownNetworkSetting() throws {
         let store = makeStore()
         let c = ProfileController(store: store)
         let home = try c.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "HomeNet")])
         c.networkChanged(NetworkContext(wifiSSID: "HomeNet"))
-        XCTAssertNil(store.activeProfileID, "automatic switching is off by default")
+        #expect(store.activeProfileID == nil, "automatic switching is off by default")
         store.settings.profiles.automaticSwitching = true
         c.networkChanged(NetworkContext(wifiSSID: "HomeNet"))
-        XCTAssertEqual(store.activeProfileID, home.id)
+        #expect(store.activeProfileID == home.id)
         c.networkChanged(NetworkContext(wifiSSID: "Cafe"))
-        XCTAssertNotNil(c.networkQuestion)
+        #expect(c.networkQuestion != nil)
         store.settings.profiles.unknownNetwork = .deactivate
         c.networkChanged(NetworkContext(wifiSSID: "Cafe"))
-        XCTAssertNil(store.activeProfileID)
-        XCTAssertNil(c.networkQuestion)
+        #expect(store.activeProfileID == nil)
+        #expect(c.networkQuestion == nil)
         store.settings.profiles.unknownNetwork = .activate
         store.settings.profiles.unknownNetworkProfileID = home.id
         c.networkChanged(NetworkContext(wifiSSID: "Cafe"))
-        XCTAssertEqual(store.activeProfileID, home.id)
+        #expect(store.activeProfileID == home.id)
         store.settings.profiles.unknownNetwork = .ask
         c.networkChanged(NetworkContext(wifiSSID: "Library"))
         try c.answerNetworkQuestion(profileID: home.id, remember: true)
-        XCTAssertEqual(store.profiles.first?.networks.count, 2)
-        XCTAssertNil(c.networkQuestion)
+        #expect(store.profiles.first?.networks.count == 2)
+        #expect(c.networkQuestion == nil)
     }
 }

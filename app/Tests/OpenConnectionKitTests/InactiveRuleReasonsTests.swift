@@ -1,12 +1,12 @@
 import PolicyCore
 import PortsTestSupport
-import XCTest
-
+import Testing
 @testable import OpenConnectionKit
 
 /// BUG-CFG-03: every way `RuleStore.isActive` says no has a reason in the editor's "Inactive" notice.
-@MainActor final class InactiveRuleReasonsTests: XCTestCase {
-    func testAGroupSwitchedOffInTheActiveProfileIsNamedAsTheReason() throws {
+@MainActor struct InactiveRuleReasonsTests {
+    @Test("a group switched off in the active profile is named as the reason")
+    func groupSwitchedOffInTheActiveProfileIsNamedAsTheReason() throws {
         let store = makeStore()
         let group = try store.addGroup(name: "Work apps")
         var rule = domainRule()
@@ -16,12 +16,14 @@ import XCTest
         candidate.groups?[0].disabledInProfiles = ["work"]
         try store.repository.commit(candidate)
         store.activeProfileID = "work"
-        let stored = try XCTUnwrap(store.rule(rule.id))
-        XCTAssertFalse(store.isActive(stored))
-        XCTAssertEqual(InactiveRuleReasons.reasons(for: stored, in: store.repository), [tr("its group is switched off in the active profile")])
-        XCTAssertFalse(InactiveRuleReasons.sentence(for: stored, in: store.repository).contains("because ."), "the sentence has a reason")
+        let stored = try #require(store.rule(rule.id))
+        #expect(!store.isActive(stored))
+        #expect(InactiveRuleReasons.reasons(for: stored, in: store.repository) == [tr("its group is switched off in the active profile")])
+        #expect(!InactiveRuleReasons.sentence(for: stored, in: store.repository).contains("because ."), "the sentence has a reason")
     }
-    func testEveryInactiveRuleHasAtLeastOneReason() throws {
+
+    @Test("every inactive rule has at least one reason")
+    func everyInactiveRuleHasAtLeastOneReason() throws {
         let store = makeStore()
         var disabled = domainRule()
         disabled.enabled = false
@@ -32,33 +34,37 @@ import XCTest
         try store.add(grouped)
         try store.repository.setGroupEnabled(false, groupID: group.id)
         for id in [disabled.id, grouped.id] {
-            let rule = try XCTUnwrap(store.rule(id))
-            XCTAssertFalse(store.isActive(rule))
-            XCTAssertFalse(InactiveRuleReasons.reasons(for: rule, in: store.repository).isEmpty, "no reason for \(id)")
+            let rule = try #require(store.rule(id))
+            #expect(!store.isActive(rule))
+            #expect(!InactiveRuleReasons.reasons(for: rule, in: store.repository).isEmpty, "no reason for \(id)")
         }
     }
+
     /// The reasons come from `RuleActivity`, so the filter switch and a passed date are named, in the order the engine's checks run.
-    func testTheFilterSwitchAndAPassedDateAreNamedInOrder() throws {
+    @Test("the filter switch and a passed date are named in order")
+    func filterSwitchAndAPassedDateAreNamedInOrder() throws {
         let clock = ManualClock()
         let store = makeStore(clock)
         var rule = domainRule()
         rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(10))
         try store.add(rule)
-        let stored = try XCTUnwrap(store.rule(rule.id))
-        XCTAssertTrue(store.isActive(stored))
+        let stored = try #require(store.rule(rule.id))
+        #expect(store.isActive(stored))
         clock.advance(by: 10)
-        XCTAssertTrue(store.isActive(stored), "a rule is still live at its deadline")
+        #expect(store.isActive(stored), "a rule is still live at its deadline")
         clock.advance(by: 1)
-        XCTAssertEqual(InactiveRuleReasons.reasons(for: stored, in: store.repository), [tr("it has expired")])
+        #expect(InactiveRuleReasons.reasons(for: stored, in: store.repository) == [tr("it has expired")])
         store.settings.general.filterEnabled = false
-        XCTAssertEqual(InactiveRuleReasons.reasons(for: stored, in: store.repository), [tr("the network filter is off"), tr("it has expired")])
+        #expect(InactiveRuleReasons.reasons(for: stored, in: store.repository) == [tr("the network filter is off"), tr("it has expired")])
         let expected = String(format: tr("Inactive because %@."), "the network filter is off, it has expired")
-        XCTAssertEqual(InactiveRuleReasons.sentence(for: stored, in: store.repository), expected)
+        #expect(InactiveRuleReasons.sentence(for: stored, in: store.repository) == expected)
     }
-    func testAnActiveRuleHasNoReasonAndTheSentenceNeverEndsEmpty() throws {
+
+    @Test("an active rule has no reason and the sentence never ends empty")
+    func activeRuleHasNoReasonAndTheSentenceNeverEndsEmpty() throws {
         let store = makeStore()
         let rule = try store.add(domainRule())
-        XCTAssertTrue(InactiveRuleReasons.reasons(for: rule, in: store.repository).isEmpty)
-        XCTAssertEqual(InactiveRuleReasons.sentence(for: rule, in: store.repository), tr("Inactive."))
+        #expect(InactiveRuleReasons.reasons(for: rule, in: store.repository).isEmpty)
+        #expect(InactiveRuleReasons.sentence(for: rule, in: store.repository) == tr("Inactive."))
     }
 }

@@ -1,0 +1,80 @@
+import Foundation
+import MapKit
+import PolicyWire
+import Testing
+@testable import OpenConnectionKit
+
+/// Which places the map's camera frames.
+@MainActor struct GeoMapViewTests {
+    private func marker(_ id: String, bytes: UInt64, connections: Int = 1, lat: Double = 46.5) -> GeoMarker {
+        GeoMarker(
+            id: id, location: TrafficLocation(kind: .located, countryCode: "XX", latitude: lat, longitude: 6.6), title: id, connections: connections, active: 0,
+            allowed: connections, denied: 0, bytesIn: bytes, bytesOut: 0, lastSeen: Date(timeIntervalSince1970: 0))
+    }
+
+    /// Pins invariants.md U09: the camera frames the busiest places holding nine tenths of the bytes, at most eight.
+    @Test("the camera frames the busiest places holding nine tenths of the bytes, at most eight")
+    func cameraFramesTheBusiestPlacesHoldingNineTenthsOfTheBytesAtMostEight() {
+        let dominant = [marker("big", bytes: 1_000), marker("a", bytes: 50), marker("b", bytes: 50)]
+        #expect(GeoMapView.framed(dominant, selection: false).map(\.id) == ["big"], "100 of 110 bytes reach nine tenths at once")
+        let even = (0..<12).map { marker("p\($0)", bytes: 100) }
+        #expect(GeoMapView.framed(even, selection: false).count == 8, "never more than eight")
+        let spread = [marker("x", bytes: 60), marker("y", bytes: 30), marker("z", bytes: 10)]
+        #expect(GeoMapView.framed(spread, selection: false).map(\.id) == ["x", "y"], "60 and 30 reach exactly 90 of 100")
+        #expect(GeoMapView.framed(Array(even.prefix(2)), selection: false).count == 2, "two places or fewer are all framed")
+    }
+
+    /// Pins invariants.md U09: with no bytes at all the five places with most connections set the frame.
+    @Test("without bytes the five busiest by connections set the frame")
+    func withoutBytesTheFiveBusiestByConnectionsSetTheFrame() {
+        let places = (0..<7).map { marker("q\($0)", bytes: 0, connections: $0 + 1) }
+        #expect(GeoMapView.framed(places, selection: false).map(\.id) == ["q6", "q5", "q4", "q3", "q2"])
+        #expect(GeoMapView.framed(places, selection: true).count == 7, "a selection is framed whole")
+    }
+
+    private func placed(_ id: String, lat: Double, lon: Double, bytes: UInt64, connections: Int = 1) -> GeoMarker {
+        GeoMarker(
+            id: id, location: TrafficLocation(kind: .located, countryCode: "XX", latitude: lat, longitude: lon), title: id, connections: connections,
+            active: 0, allowed: connections, denied: 0, bytesIn: bytes, bytesOut: 0, lastSeen: Date(timeIntervalSince1970: 0))
+    }
+
+    @Test("without a selection the busiest places set the frame and far-away places keep their arcs only")
+    func withoutASelectionTheBusiestPlacesSetTheFrame() {
+        let places = [
+            placed("renens", lat: 46.5, lon: 6.6, bytes: 6_000_000), placed("frankfurt", lat: 50.1, lon: 8.7, bytes: 1_500_000),
+            placed("cupertino", lat: 37.3, lon: -122.0, bytes: 40_000), placed("toronto", lat: 43.7, lon: -79.4, bytes: 0)
+        ]
+        #expect(GeoMapView.framed(places, selection: false).map(\.id) == ["renens", "frankfurt"])
+        #expect(GeoMapView.framed(places, selection: true).count == 4, "a selection is framed whole")
+        let unplaced = GeoMarker(
+            id: "local", location: .local, title: "Local Network", connections: 9, active: 0, allowed: 9, denied: 0, bytesIn: 9, bytesOut: 0, lastSeen: Date())
+        #expect(!GeoMapView.framed(places + [unplaced], selection: true).contains { $0.id == "local" })
+    }
+
+    /// A selected row flies the camera to its servers: one place gets a city-sized frame, not the continent minimum.
+    @Test("a selected place is framed at city scale")
+    func selectedPlaceIsFramedAtCityScale() {
+        let lausanne = CLLocationCoordinate2D(latitude: 46.52, longitude: 6.63)
+        let perMeter = MKMapPointsPerMeterAtLatitude(lausanne.latitude)
+        let close = GeoMapView.rect(fitting: [lausanne], minimum: 5_000 * perMeter)
+        #expect(close.width / perMeter < 10_000, "a street-scale frame is a few kilometres wide")
+        #expect(close.contains(MKMapPoint(lausanne)))
+        #expect(GeoMapView.rect(fitting: [lausanne, CLLocationCoordinate2D(latitude: 47.37, longitude: 8.54)]).width > close.width * 100)
+    }
+
+    /// The inspector floats over the right of the map: the frame keeps the places in the uncovered part.
+    @Test("the frame leaves room for the floating inspector")
+    func frameLeavesRoomForTheFloatingInspector() {
+        let places = MKMapRect(x: 1_000_000, y: 2_000_000, width: 400_000, height: 300_000)
+        let size = CGSize(width: 1000, height: 600)
+        let camera = GeoMapView.rect(places, in: size, trailingInset: 350)
+        #expect(
+            abs(camera.width / camera.height - 1000.0 / 600.0) <= 0.001, "the camera rect has the view's shape, so MapKit adds no margin of its own")
+        let openRight = camera.minX + camera.width * 650 / 1000
+        #expect(places.maxX <= openRight + 1, "the places end before the inspector starts")
+        #expect(places.minX >= camera.minX)
+        #expect(places.minY >= camera.minY)
+        #expect(places.maxY <= camera.maxY + 1)
+        #expect(MKMapRectEqualToRect(GeoMapView.rect(places, in: size, trailingInset: 0), places), "without the inspector nothing changes")
+    }
+}
