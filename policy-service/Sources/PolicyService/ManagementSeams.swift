@@ -10,6 +10,7 @@ import Synchronization
 /// `ServiceReplyError` or `PolicyError` (invalid input).
 public protocol SubscriptionManaging: Sendable {
     func list() async throws -> [SubscriptionInfo]
+    func storeStatus() async throws -> SubscriptionStoreStatus
     func add(_ descriptor: SubscriptionDescriptor) async throws -> SubscriptionInfo
     func remove(id: String, deleteRules: Bool) async throws
     func setActive(id: String, active: Bool) async throws -> SubscriptionInfo

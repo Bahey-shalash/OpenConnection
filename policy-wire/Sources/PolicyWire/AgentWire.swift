@@ -154,6 +154,10 @@ public struct PeerCodePin: Sendable {
     /// `EraseHistoryRequest` -> `EraseHistoryResult`. Deletes the recorded history of every user and commits that before it replies.
     /// A write for writers only, like `updateSettings`.
     @objc optional func eraseHistory(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// -> `TrafficStoreStatus`. Keeps the restored statistics after a rollback was detected; does nothing when none was. A writer's call.
+    @objc optional func acceptStatisticsRollback(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// -> `SubscriptionStoreStatus`. Whether the online list store had to be set aside.
+    @objc optional func subscriptionStoreStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

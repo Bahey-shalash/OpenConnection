@@ -29,6 +29,8 @@ public actor SubscriptionManager: SubscriptionManaging {
         try store.load().map(Self.info).sorted { $0.descriptor.id < $1.descriptor.id }
     }
 
+    public func storeStatus() throws -> SubscriptionStoreStatus { SubscriptionStoreStatus(unreadableCopy: try store.unreadableCopy()) }
+
     public func add(_ descriptor: SubscriptionDescriptor) async throws -> SubscriptionInfo {
         let config = SubscriptionConfig(
             id: descriptor.id, url: descriptor.url, kind: descriptor.kind == .blocklist ? .blocklist : .ruleGroup, groupID: descriptor.groupID,

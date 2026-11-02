@@ -8,10 +8,14 @@ import PolicyCore
 /// Layout: `subscriptions.json` (records) and `last-good/<sha256(id)>.json` (last accepted rules per subscription).
 /// Single-writer by design; not a cross-process transaction. The lock makes a read-modify-write one step for the callers in
 /// this process; every stored property is immutable and `Sendable`, so no `@unchecked` is needed.
+/// A records file that cannot be decoded, or is of another version, is renamed beside itself and the store starts empty, so one bad
+/// file cannot block every list for good (CC-SUB-04). A file that cannot be read at all is an I/O failure and still throws.
 public final class SubscriptionStore: Sendable {
     struct Envelope: Codable {
         var version: Int
         var records: [SubscriptionRecord]
+        /// The name an unreadable store was set aside under, kept until a list is added again.
+        var unreadableCopy: String?
     }
     public static let formatVersion = 1
     private let directory: URL
@@ -36,23 +40,38 @@ public final class SubscriptionStore: Sendable {
     public func load() throws -> [SubscriptionRecord] {
         lock.lock()
         defer { lock.unlock() }
-        return try loadLocked()
+        return try loadLocked().records
     }
-    private func loadLocked() throws -> [SubscriptionRecord] {
-        guard let data = try fileSystem.readIfPresent(recordsURL) else { return [] }
-        let envelope = try Self.decoder.decode(Envelope.self, from: data)
-        guard envelope.version == Self.formatVersion else { throw PolicyError.invalid("Unsupported online list store version \(envelope.version)") }
-        return envelope.records
+    /// The file name of a store that was set aside because it could not be read, or nil. It goes away when a list is added.
+    public func unreadableCopy() throws -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return try loadLocked().unreadableCopy
+    }
+    private func loadLocked() throws -> Envelope {
+        guard let data = try fileSystem.readIfPresent(recordsURL) else { return Envelope(version: Self.formatVersion, records: []) }
+        guard let envelope = try? Self.decoder.decode(Envelope.self, from: data), envelope.version == Self.formatVersion else {
+            return try setAsideLocked()
+        }
+        return envelope
+    }
+    /// A failed rename throws, and nothing is written over the file.
+    private func setAsideLocked() throws -> Envelope {
+        let kept = try fileSystem.moveAside(recordsURL, suffix: "unreadable")
+        let empty = Envelope(version: Self.formatVersion, records: [], unreadableCopy: kept?.lastPathComponent)
+        try write(empty, to: recordsURL)
+        return empty
     }
 
-    /// Read-modify-write under one lock. A store that cannot be read or decoded is never replaced: the body does not run.
+    /// Read-modify-write under one lock. A store that cannot be read is never replaced: the body does not run.
     @discardableResult
     public func mutate<T>(_ body: (inout [SubscriptionRecord]) throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
-        var records = try loadLocked()
-        let result = try body(&records)
-        try write(Envelope(version: Self.formatVersion, records: records), to: recordsURL)
+        var envelope = try loadLocked()
+        let result = try body(&envelope.records)
+        if !envelope.records.isEmpty { envelope.unreadableCopy = nil }
+        try write(envelope, to: recordsURL)
         return result
     }
 

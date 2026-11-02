@@ -97,13 +97,15 @@ struct SubscriptionStoreGoldenTests {
         #expect(state["lastAttempt"] as? String == "2027-01-15T08:00:00Z")
     }
 
-    /// Pins invariants.md D33: another version is refused.
-    @Test("another version is refused")
-    func otherVersionIsRefused() throws {
+    /// Pins invariants.md D33: another version is not read and not lost, it is set aside.
+    @Test("another version is set aside")
+    func otherVersionIsSetAside() throws {
         let directory = try scratch.directory()
         let text = String(decoding: try read(), as: UTF8.self).replacingOccurrences(of: "\"version\" : 1", with: "\"version\" : 2")
         try Data(text.utf8).write(to: directory.appendingPathComponent(fileName))
-        #expect(throws: (any Error).self) { try SubscriptionStore(directory: directory, fileSystem: LiveFileSystem()).load() }
+        let store = try SubscriptionStore(directory: directory, fileSystem: LiveFileSystem())
+        #expect(try store.load().isEmpty)
+        #expect(try Data(contentsOf: directory.appendingPathComponent(fileName + ".unreadable")) == Data(text.utf8))
     }
 
     /// Pins invariants.md D34: last-good rules sit at `last-good/<SHA-256 hex of the subscription id>.json`, mode 0600.

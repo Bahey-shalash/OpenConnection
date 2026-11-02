@@ -271,7 +271,10 @@ import PolicyWire
             status.activeProfileState = s
             applying { repository.activeProfileID = s.profileID }
         }
-        if kinds.contains(.subscriptions) { status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions }
+        if kinds.contains(.subscriptions) {
+            status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+            status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
+        }
         if kinds.contains(.network) { status.networkStatus = try? await backend.networkStatus() }
         if kinds.contains(.filterVerification) { status.filterVerification = try? await backend.filterVerification() }
         if kinds.contains(.prompts) { onPromptsChanged?() }

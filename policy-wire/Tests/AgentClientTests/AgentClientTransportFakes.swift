@@ -105,6 +105,8 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func trafficGeoSummary(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficGeoSummary", payload, reply) }
     func trafficDestinations(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficDestinations", payload, reply) }
     func eraseHistory(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("eraseHistory", payload, reply) }
+    func acceptStatisticsRollback(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("acceptStatisticsRollback", nil, reply) }
+    func subscriptionStoreStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("subscriptionStoreStatus", nil, reply) }
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("codeRequirements", nil, reply) }
     func resolveIdentityChange(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("resolveIdentityChange", payload, reply) }
     func removeCodeRequirement(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("removeCodeRequirement", payload, reply) }

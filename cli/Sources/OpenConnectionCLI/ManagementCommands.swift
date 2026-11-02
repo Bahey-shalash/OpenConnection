@@ -207,6 +207,9 @@ enum ManagementCommands {
         let service = try ctx.service()
         let schedule = try args.value("schedule").map(Self.scheduleSeconds)
         let lists = try await service.subscriptions()
+        if let copy = try await service.subscriptionStoreStatus().unreadableCopy {
+            ctx.out("The list of online lists could not be read and was kept as \(copy); add the lists again to keep them up to date.")
+        }
         let all = lists.filter { $0.descriptor.active || schedule != nil }
         func isApple(_ s: SubscriptionInfo) -> Bool { s.descriptor.id.lowercased().hasPrefix("apple") || s.descriptor.groupID.lowercased().hasPrefix("apple") }
         let apple = args.flag("apple-apps")

@@ -397,6 +397,8 @@ public protocol ConfigurationBackend: Sendable {
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo]
     /// Deletes the service's recorded history of every user; the rule usage stays unless asked. A writer's call.
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
+    func acceptStatisticsRollback() async throws -> TrafficStoreStatus
+    func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
     /// Where pushed change hints go.
     func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?)
 }
@@ -421,6 +423,8 @@ extension ConfigurationBackend {
     public func logCategories() async throws -> [LogCategoryInfo] { try unsupported() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try unsupported() }
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try unsupported() }
+    public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try unsupported() }
+    public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try unsupported() }
     public func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?) {}
 }
 extension AgentClient: ConfigurationBackend {

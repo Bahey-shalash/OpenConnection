@@ -9,6 +9,7 @@ struct AgentSubscriptionCalls: Sendable {
     let manager: (any SubscriptionManaging)?
 
     func list() async throws -> Data { try AgentPayload.encode(try await available(manager).list()) }
+    func storeStatus() async throws -> Data { try AgentPayload.encode(try await available(manager).storeStatus()) }
     func add(_ payload: Data) async throws -> Data {
         let descriptor = try AgentPayload.decode(SubscriptionDescriptor.self, payload)
         let manager = try available(manager)

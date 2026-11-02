@@ -10,6 +10,8 @@ import PolicyWire
     public internal(set) var filterVerification: FilterVerificationStatus?
     public internal(set) var trafficStatus: TrafficStoreStatus?
     public internal(set) var subscriptions: [SubscriptionInfo] = []
+    /// The file the online list store was set aside under because it could not be read, until a list is added again.
+    public internal(set) var unreadableSubscriptionStore: String?
     /// Signature requirements the service remembers for programs (Settings > Security).
     public internal(set) var codeRequirements: [CodeRequirementRecord] = []
     public internal(set) var logCategories: [LogCategoryInfo] = []
@@ -22,6 +24,7 @@ import PolicyWire
         filterVerification = nil
         trafficStatus = nil
         subscriptions = []
+        unreadableSubscriptionStore = nil
     }
 }
 
@@ -39,6 +42,7 @@ extension ConfigurationMirror {
         status.filterVerification = try? await backend.filterVerification()
         status.trafficStatus = try? await backend.trafficStatus()
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         status.codeRequirements = (try? await backend.codeRequirements()) ?? status.codeRequirements
     }
     public func refreshSubscriptions() async {
@@ -88,6 +92,20 @@ extension ConfigurationMirror {
             syncMessage = Self.describeSync(error)
             await reloadConfiguration()
             return nil
+        }
+    }
+
+    /// Keeps the restored statistics after a rollback was detected. A writer's call; a refusal is shown in `syncMessage`.
+    public func acceptStatisticsRollback() async {
+        guard let backend else {
+            syncMessage = tr("Connect the policy service first.")
+            return
+        }
+        do {
+            status.trafficStatus = try await backend.acceptStatisticsRollback()
+            syncMessage = nil
+        } catch {
+            syncMessage = Self.describeSync(error)
         }
     }
 

@@ -33,6 +33,8 @@ public protocol ServiceAPI: Sendable {
     /// The destination list and the history erase (added 30 October 2026); the defaults below answer "not supported".
     func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
+    func acceptStatisticsRollback() async throws -> TrafficStoreStatus
+    func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
 }
 
 public extension ServiceAPI {
@@ -50,6 +52,10 @@ public extension ServiceAPI {
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
         throw CLIError.unsupported("this service has no erase call")
     }
+    func acceptStatisticsRollback() async throws -> TrafficStoreStatus {
+        throw CLIError.unsupported("this service has no rollback call")
+    }
+    func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { SubscriptionStoreStatus() }
 }
 
 public protocol TextSink: Sendable { func write(_ text: String) }

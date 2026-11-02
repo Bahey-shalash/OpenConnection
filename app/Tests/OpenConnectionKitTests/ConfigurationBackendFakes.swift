@@ -130,6 +130,18 @@ actor FakeBackend: ConfigurationBackend {
     private(set) var erases: [Bool] = []
     var eraseRefusal: String?
     func refuseErase(_ wire: String?) { eraseRefusal = wire }
+    var unreadableSubscriptionStore: String?
+    private(set) var rollbackAccepts = 0
+    var rollbackRefusal: String?
+    func setUnreadableSubscriptionStore(_ name: String?) { unreadableSubscriptionStore = name }
+    func setRollbackRefusal(_ refusal: String?) { rollbackRefusal = refusal }
+    func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { SubscriptionStoreStatus(unreadableCopy: unreadableSubscriptionStore) }
+    func acceptStatisticsRollback() async throws -> TrafficStoreStatus {
+        rollbackAccepts += 1
+        if let rollbackRefusal { throw AgentClientError.service(ServiceReplyError(wire: rollbackRefusal)) }
+        traffic = try FakeBackend.decode(["state": "ok", "generation": 5, "droppedJobs": 0])
+        return traffic
+    }
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
         erases.append(includeRuleUsage)
         if let eraseRefusal { throw AgentClientError.service(ServiceReplyError(wire: eraseRefusal)) }

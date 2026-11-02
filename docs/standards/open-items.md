@@ -5,8 +5,8 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 142 items in four groups: 34 need an owner decision, 59 are real defects or gaps, 19 wait for the UI rebuild and
-30 are remaining refactors. Each item is one line and names where it is recorded. Behind the refactors are the 316 findings of
+The list has 139 items in four groups: 34 need an owner decision, 56 are real defects or gaps, 19 wait for the UI rebuild and
+30 are remaining refactors (updated after branch `fix-worst-defects`, which fixed five items and narrowed one decision). Each item is one line and names where it is recorded. Behind the refactors are the 315 findings of
 the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 
@@ -15,12 +15,13 @@ in rule-status.md.
 
 ## 1. Needs an owner decision
 
+- Whether the DNS proxy may use cleartext system resolvers while the service cannot be reached. Since `fix-worst-defects` it returns to the user's
+  encrypted resolver within 5 seconds of the service answering, so the leak lasts only while the service is down, but refusing DNS would stop the Mac's
+  names at every slow boot. Recorded in platform.md FR-20; DNSProxyProvider.swift.
 - Whether `filterFailMode` governs the DNS side too: the DNS proxy resolves normally when the service is unavailable, and ignores the setting.
   Recorded in platform.md DIP-PLAT-03; fix-waves.md decision 1.
 - Whether the unanswered-alert `.deny` after the TCP/UDP limit stays outside `FailMode` (`XPCDecisionBridge.swift:302`). Recorded in fix-waves.md wave
   4; finding-status.md PLAT.
-- Whether the DNS proxy may start on cleartext system resolvers when its stored settings cannot be fetched in 15 tries, dropping the user's encrypted
-  resolver. Recorded in platform.md FR-20; rule-status.md FR-20.
 - `DNSDomain` folds U+212A to `k` where `HostnameNormalizer` refuses it: share the PolicyCore rule, or pin the difference with a test. Recorded in
   fix-waves.md wave 5 "Still open"; platform.md.
 - Move `FilterPlatform` and its tests to Swift 6 (needs a replacement for the `NEAppProxyUDPFlow` datagram calls, a change to the live DNS path).
@@ -81,8 +82,6 @@ in rule-status.md.
 
 ### Features that look meant to run and do not ("Not wired")
 
-- `TrafficStatsHub.acceptRollback` has no caller, so a detected statistics rollback can never be accepted by the person. Recorded in
-  dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - The app's Erase History action never runs (only the CLI's `erase-history` does). Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `LogRedaction.url` is called by no log line. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `UpgradePlan` is a runbook no installer runs; only tests read it. Recorded in dead-code-allow.txt (Not wired).
@@ -102,9 +101,6 @@ in rule-status.md.
 
 ### Failures that are hidden
 
-- Uninstall counts an extension's removal failure as answered, still unregisters the daemon, and ends on "extensions removed or scheduled for removal,
-  daemon unregistered"; no test catches it. Recorded in fix-waves.md wave 7; deployment.md; DeploymentController.swift:140,286-290.
-- A corrupt `subscriptions.json` blocks every add, remove and update and is never moved aside. Recorded in subscriptions.md CC-SUB-04.
 - An unreadable or oversized `geo-state.json` reads as empty and the next write replaces it; `try? store.updateState` drops attempt and failure
   records so the back-off silently stops. Recorded in geo.md CC-GEO-02, CC-GEO-03.
 - `destinations.state.json` is read with `try?` and dropped when unreadable, then overwritten. Recorded in app-models.md BUG-MDL-08 remainder;
@@ -136,13 +132,17 @@ in rule-status.md.
 
 ### Other defects and gaps
 
+- An install writes no `generationCounterPath` or `generationCounterKeychainAccount`, so the statistics rollback counter sits inside the statistics
+  directory and restoring the whole directory is not detected; only a partial restore is. `TrafficStatsHub`'s comment says production keeps it outside.
+  Seen in the test VM's settings.json. Recorded in DaemonSettingsLocations.swift:17-19.
+- Uninstall has never run on a real system: macOS asks for an administrator's password. Its code, including what a failed removal of a never-activated
+  extension answers (`DeploymentController.stillInstalled`), is checked by fakes only. Needs a run with the owner.
+- `DNSBlockGateTests` "the cache is bounded and keeps the newest entry" failed once in a loaded full run and passed five runs alone: it uses the system
+  clock, so a slow machine can expire an entry. Recorded in DNSBlockGateTests.swift:107. Needs a `ManualClock`.
+
 - The shared DoH pool: `HTTPSDNSTransport.sharedPool` and `sharedSessions` are process-wide statics reached by `public init()`,
   `NetworkDNSTransport.init()` and the `FailoverResolver.init` default; test-only `closeConnections()` closes them for every transport. Production
   composition builds private pools. Recorded in resolver.md DIP-RES-02; fix-waves.md wave 7; HTTPSTransport.swift:16-18.
-- A held Return (or Escape) key answers every new alert one second after it shows and can store an allow rule; SwiftUI shortcuts expose no repeat
-  flag, so it needs its own change. Recorded in fix-waves.md wave 6; AlertViews.swift:338-340, AlertCoordinator.swift:64.
-- `ServiceSettingsSync.task` is never cleared after a scheduled push, so after the first local settings edit a change made elsewhere (CLI, second app)
-  is not applied until a direct push. Recorded in fix-waves.md wave 6 "Open"; ConfigurationMirror.swift:265,299.
 - The monitor's status line is hidden by comparing English text, so German users always see it. Recorded in app-views-activity.md CC-ACT-07;
   MonitorView.swift:158.
 - `DNSLogOutcome` decodes any newer value as `.dropped`, which counts as an error; its comment says the opposite. Recorded in service.md;
@@ -233,7 +233,7 @@ stay in the register as the rebuild's input.
 - Views without a test: `GeoMapView` fit/dock/zoom, `AlertCardView` identity panel and "N more" badge, `AddSubscriptionSheet` button enabling,
   `DNSPane` profile rows and exception sheet, the installed-apps scan, `MenuBarContent` widget and footer, `TrafficCapsule` and `AllowDenyChip` tints.
   Recorded in fix-waves.md wave 6 part C; app-views-activity.md TST-ACT-01.
-- The app's Erase History action and a statistics-rollback accept control. Recorded in dead-code-allow.txt (Not wired).
+- The app's Erase History action. Recorded in dead-code-allow.txt (Not wired).
 - Demo and development switches in views (Demonstration button, `OPENCONNECTION_*` hooks, `SimulationView`, "Load Example Rules", the service-pin
   editor). Recorded in fix-waves.md decision 4; app-views-configuration.md DIP-CFG-02.
 - A `DeploymentError` type with one presenter in place of about 25 English status strings in the controller and activator. Recorded in deployment.md

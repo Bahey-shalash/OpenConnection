@@ -126,8 +126,15 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         run(.eraseHistory, reply, payload: payload) { [trafficCalls] in try await trafficCalls.eraseHistory(payload) }
     }
 
+    func acceptStatisticsRollback(withReply reply: @escaping Reply) {
+        run(.acceptStatisticsRollback, reply) { [trafficCalls] in try await trafficCalls.acceptRollback() }
+    }
+
     // MARK: subscriptions
 
+    func subscriptionStoreStatus(withReply reply: @escaping Reply) {
+        run(.subscriptionStoreStatus, reply) { [subscriptionCalls] in try await subscriptionCalls.storeStatus() }
+    }
     func subscriptions(withReply reply: @escaping Reply) { run(.subscriptions, reply) { [subscriptionCalls] in try await subscriptionCalls.list() } }
     func addSubscription(payload: Data, withReply reply: @escaping Reply) {
         run(.addSubscription, reply, payload: payload) { [subscriptionCalls] in try await subscriptionCalls.add(payload) }

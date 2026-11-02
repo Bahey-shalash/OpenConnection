@@ -38,6 +38,8 @@ public struct ClientService: ServiceAPI {
     public func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult { try await client.dnsLog(filter: filter, limit: limit) }
     public func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await client.trafficGeoSummary(query) }
     public func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] { try await client.trafficDestinations(query) }
+    public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try await client.acceptStatisticsRollback() }
+    public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try await client.subscriptionStoreStatus() }
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try await client.eraseHistory(includeRuleUsage: includeRuleUsage) }
 }
 

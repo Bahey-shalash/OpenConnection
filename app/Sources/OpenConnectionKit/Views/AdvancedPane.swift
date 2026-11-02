@@ -11,6 +11,7 @@ struct AdvancedPane: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
     @State private var message: String?
+    @State private var confirmingRollback = false
     @State private var restoring = ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_RESTORE"] == "1"
     var body: some View {
         @Bindable var store = settingsStore
@@ -57,6 +58,17 @@ struct AdvancedPane: View {
                                         "An older copy of the statistics was found than the service recorded. New traffic is not recorded and "
                                         + "queries are refused until an administrator accepts the restored data. Rules and decisions are not " + "affected.",
                                     tint: .red)
+                                Button("Keep the Restored Statistics…") { confirmingRollback = true }
+                                    .confirmationDialog("Keep the restored statistics?", isPresented: $confirmingRollback) {
+                                        Button("Keep Restored Statistics") { Task { await mirror.acceptStatisticsRollback() } }
+                                    } message: {
+                                        Text(
+                                            """
+                                            Do this only if you restored this copy yourself: removing files to hide what was recorded looks the same. \
+                                            Whatever was recorded after this copy stays lost.
+                                            """)
+                                    }
+                                if let m = mirror.syncMessage { Note(m) }
                             }
                             if t.state == .unavailable {
                                 Banner(

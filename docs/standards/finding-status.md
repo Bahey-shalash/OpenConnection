@@ -9,7 +9,7 @@
 - **Open:** the problem remains. "Partly" means a part is fixed.
 - **Superseded:** the code it described is gone or replaced by a different design, so the finding does not apply as written.
 
-Totals: **538 findings, 218 closed, 316 open, 4 superseded.**
+Totals: **538 findings, 219 closed, 315 open, 4 superseded.**
 
 | Area | Document | Findings | Closed | Open | Superseded |
 |---|---|---:|---:|---:|---:|
@@ -379,7 +379,7 @@ subscription-updater/: [subscriptions.md](areas/subscriptions.md).
 | CC-SUB-01 | Closed | No source line over 160 (awk over the package) |
 | CC-SUB-02 | Open | Two `try?` still uncommented (Fetcher.swift:53, Store.swift:23) |
 | CC-SUB-03 | Open | Prose still persisted in `lastError` (Updater.swift:127-130) |
-| CC-SUB-04 | Open | (partly: daemon logs a failing store; the file is still not moved aside, Store.swift:41-46) |
+| CC-SUB-04 | Closed | an undecodable or other-version store is set aside and reported (`unreadableCopy`, Store.swift; `fix-worst-defects`) |
 | CC-SUB-05 | Open | 64 MiB fetch cap vs 16 MiB parse cap, literals in 4 files (Fetcher.swift:30, Lists.swift:8) |
 | CC-SUB-06 | Open | Phase computed twice (SubscriptionTransitions.swift:60, SubscriptionManager.swift:115); `statuses`, `updateDue` test-only |
 | CC-SUB-07 | Open | Unnamed 3-tuple and repeated kind guard (Updater.swift:189-218) |

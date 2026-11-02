@@ -13,6 +13,7 @@ public enum CLI {
         Command(spec: OtherCommands.debugSpec, run: OtherCommands.debug),
         Command(spec: DNSCommands.spec, run: DNSCommands.run),
         Command(spec: HistoryCommands.eraseSpec, run: HistoryCommands.erase),
+        Command(spec: HistoryCommands.acceptRollbackSpec, run: HistoryCommands.acceptRollback),
         Command(spec: ModelCommands.exportSpec, run: ModelCommands.export),
         Command(spec: SettingsCommands.listSpec, run: SettingsCommands.list),
         Command(spec: LogCommands.logSpec, run: LogCommands.log),

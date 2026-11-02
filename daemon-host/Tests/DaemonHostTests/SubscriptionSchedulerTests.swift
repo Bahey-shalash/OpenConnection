@@ -18,8 +18,10 @@ struct SubscriptionSchedulerTests {
         let manager = try #require(h.runtime.subscriptionManager)
         let scheduler = try #require(h.runtime.subscriptions)
         _ = try await manager.add(SubscriptionHost.descriptor)
+        // A directory in the file's place: a read fails with an I/O error, which is not damage and is not set aside.
         let records = URL(fileURLWithPath: h.settings.resolvedSubscriptionsPath).appendingPathComponent("subscriptions.json")
-        try Data("not json".utf8).write(to: records)
+        try FileManager.default.removeItem(at: records)
+        try FileManager.default.createDirectory(at: records, withIntermediateDirectories: false)
         let logged = ValueRecorder<String>()
         ServiceLog.shared.setSink { category, level, text, _ in
             if category == .subscriptions, level == .error, text.contains("the list store is unreadable") { logged.add(text) }
@@ -30,5 +32,20 @@ struct SubscriptionSchedulerTests {
         #expect(logged.all.count == 1, "the scheduled pass says why nothing was updated")
         let run = await scheduler.updateNow(id: "ads")
         #expect(run.outcome == .failed("The online list store is unreadable"))
+    }
+
+    @Test("a damaged list store is set aside and reported, and a list can be added again")
+    func damagedListStoreIsSetAsideAndReported() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        let directory = URL(fileURLWithPath: h.settings.resolvedSubscriptionsPath)
+        try Data("not json".utf8).write(to: directory.appendingPathComponent("subscriptions.json"))
+        #expect(try await manager.list().isEmpty)
+        #expect(try await manager.storeStatus().unreadableCopy == "subscriptions.json.unreadable")
+        #expect(try Data(contentsOf: directory.appendingPathComponent("subscriptions.json.unreadable")) == Data("not json".utf8))
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        #expect(try await manager.list().map(\.descriptor.id) == ["ads"])
+        #expect(try await manager.storeStatus().unreadableCopy == nil)
     }
 }

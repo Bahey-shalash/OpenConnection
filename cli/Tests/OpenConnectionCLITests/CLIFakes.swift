@@ -320,6 +320,12 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             return Array(matching.sorted { ($0.lastSeen, $1.host) > ($1.lastSeen, $0.host) }.dropFirst(query.offset).prefix(query.limit))
         }
     }
+    /// How many times the rollback was accepted.
+    private(set) var rollbackAccepts = 0
+    func acceptStatisticsRollback() async throws -> TrafficStoreStatus {
+        lock.withLock { rollbackAccepts += 1 }
+        return TrafficStoreStatus(state: .ok, generation: 7, recordedGeneration: nil, foundGeneration: nil, droppedJobs: 0)
+    }
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
         try lock.withLock {
             eraseRequests.append(includeRuleUsage)

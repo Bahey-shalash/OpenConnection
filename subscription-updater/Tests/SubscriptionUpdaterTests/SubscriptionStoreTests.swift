@@ -48,30 +48,46 @@ struct SubscriptionStoreTests {
         #expect(try store.loadLastGood(id: "a") == nil)
     }
 
-    /// A store file that cannot be decoded is reported on every read and is never replaced: the body of `mutate` does not run, so
-    /// the user's lists are not overwritten by an empty set.
-    @Test("a corrupt store is reported and never overwritten")
-    func corruptStoreIsReportedAndNeverOverwritten() throws {
-        let garbage = Data("{\"version\": 1, \"records\": [tru".utf8)
+    /// Pins CC-SUB-04: one damaged file cannot block every list for good, and its bytes are kept.
+    @Test(
+        "a store that cannot be used is set aside with its bytes kept, and the store starts empty",
+        arguments: ["{\"version\": 1, \"records\": [tru", "{\"version\": 2, \"records\": []}"])
+    func unusableStoreIsSetAside(contents: String) throws {
+        let garbage = Data(contents.utf8)
         fileSystem.seed(recordsFile, garbage)
         let store = try store()
-        let error = #expect(throws: (any Error).self) { try store.load() }
-        #expect(error is DecodingError, "\(String(describing: error))")
-        let ran = LockedBox(false)
-        #expect(throws: (any Error).self) { try store.mutate { _ in ran.value = true } }
-        #expect(!ran.value)
-        #expect(try fileSystem.read(recordsFile) == garbage)
+        #expect(try store.load().isEmpty)
+        #expect(try store.unreadableCopy() == "subscriptions.json.unreadable")
+        #expect(try fileSystem.read(URL(fileURLWithPath: "/lists/subscriptions.json.unreadable")) == garbage)
     }
 
-    @Test("a store of another version is refused and kept")
-    func storeOfAnotherVersionIsRefusedAndKept() throws {
-        let future = Data("{\"version\": 2, \"records\": []}".utf8)
-        fileSystem.seed(recordsFile, future)
+    @Test("adding a list works after a store was set aside, and ends the notice")
+    func addingAListEndsTheNotice() throws {
+        fileSystem.seed(recordsFile, Data("[".utf8))
         let store = try store()
-        let error = #expect(throws: (any Error).self) { try store.load() }
-        #expect("\(String(describing: error))".contains("Unsupported online list store version 2"), "\(String(describing: error))")
-        #expect(throws: (any Error).self) { try store.mutate { $0.append(record("a")) } }
-        #expect(try fileSystem.read(recordsFile) == future)
+        #expect(try store.unreadableCopy() != nil)
+        try store.mutate { $0.append(record("a")) }
+        #expect(try store.load().map(\.config.id) == ["a"])
+        #expect(try store.unreadableCopy() == nil)
+    }
+
+    @Test("a second damaged store does not replace the first copy")
+    func secondDamagedStoreKeepsTheFirstCopy() throws {
+        fileSystem.seed(recordsFile, Data("first".utf8))
+        let store = try store()
+        _ = try store.load()
+        fileSystem.seed(recordsFile, Data("second".utf8))
+        #expect(try store.unreadableCopy() == "subscriptions.json.unreadable-2")
+        #expect(try fileSystem.read(URL(fileURLWithPath: "/lists/subscriptions.json.unreadable")) == Data("first".utf8))
+    }
+
+    @Test("a store that cannot be read is reported and neither moved nor replaced")
+    func unreadableFileIsReported() throws {
+        fileSystem.seed(recordsFile, Data("{}".utf8))
+        let store = try store()
+        fileSystem.failNext(.read, at: recordsFile, with: .io("input/output error", code: 5))
+        #expect(throws: FileSystemError.io("input/output error", code: 5)) { try store.mutate { $0.append(record("a")) } }
+        #expect(try fileSystem.read(recordsFile) == Data("{}".utf8))
     }
 
     @Test("a corrupt last-good file is reported")

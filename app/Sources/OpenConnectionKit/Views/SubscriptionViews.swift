@@ -35,6 +35,14 @@ struct SubscriptionsView: View {
             if !mirror.isRemote {
                 Banner(text: "Connect the policy service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange)
             }
+            if let copy = mirror.status.unreadableSubscriptionStore {
+                Banner(
+                    text: tr(
+                        """
+                        The list of online lists could not be read, so it was kept as %@ and this one started empty. The rules of your lists stay in force but \
+                        no longer update. Add the lists again to keep them up to date.
+                        """, copy), tint: .orange)
+            }
             if let m = mirror.syncMessage { Banner(text: m) }
             if let message = commands.message { Banner(text: message, tint: .blue) }
             ScrollView {

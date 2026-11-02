@@ -57,6 +57,12 @@ public struct SubscriptionDescriptor: Codable, Equatable, Sendable {
     }
 }
 /// A subscription and how its last updates went.
+public struct SubscriptionStoreStatus: Codable, Equatable, Sendable {
+    /// The file name the online list store was set aside under because it could not be read, until a list is added again.
+    public var unreadableCopy: String?
+    public init(unreadableCopy: String? = nil) { self.unreadableCopy = unreadableCopy }
+}
+
 public struct SubscriptionInfo: Codable, Equatable, Sendable {
     public var descriptor: SubscriptionDescriptor
     public var phase: SubscriptionPhaseWire

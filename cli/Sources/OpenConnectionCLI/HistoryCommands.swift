@@ -63,6 +63,22 @@ enum HistoryCommands {
                 + "(see: openconnection restrictions). This is not secure erasure: earlier copies and backups of the files may still hold the data."
         ])
 
+    static let acceptRollbackSpec = CommandSpec(
+        "accept-statistics-rollback", summary: "Keep restored statistics after the service found them older than it recorded.",
+        options: [OptionSpec("y", "yes", help: "Confirm. Without it nothing changes.")],
+        notes: [
+            "Only for a copy you restored yourself: an older copy also appears when someone removes files to hide what was recorded. Whatever was "
+                + "recorded after that copy stays lost. Recording starts again from the restored data.",
+            "Needs an administrator (a configuration writer), and is allowed from a terminal only when the settings permit it "
+                + "(see: openconnection restrictions)."
+        ])
+
+    static func acceptRollback(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        guard args.flag("yes") else { throw CLIError.usage("accept-statistics-rollback keeps the restored statistics; run it again with --yes") }
+        let status = try await ctx.service().acceptStatisticsRollback()
+        ctx.out("Statistics store: \(status.state.rawValue).")
+    }
+
     static func erase(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let includeRuleUsage = args.flag("include-rule-usage")
         let kept = includeRuleUsage ? "the rule usage too" : "rule usage stays"

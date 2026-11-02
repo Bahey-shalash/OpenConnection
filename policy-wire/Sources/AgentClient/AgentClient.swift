@@ -328,6 +328,12 @@ public final class AgentClient: @unchecked Sendable {
     }
     /// Deletes the recorded history of every user and commits that to disk before it returns. A writer's call; the rule usage stays
     /// unless `includeRuleUsage`.
+    public func acceptStatisticsRollback() async throws -> TrafficStoreStatus {
+        try await call { proxy, reply in Self.optional(proxy.acceptStatisticsRollback?(withReply: reply), else: reply) }
+    }
+    public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus {
+        try await call { proxy, reply in Self.optional(proxy.subscriptionStoreStatus?(withReply: reply), else: reply) }
+    }
     public func eraseHistory(includeRuleUsage: Bool = false) async throws -> EraseHistoryResult {
         let payload = try WireCoding.encoder.encode(EraseHistoryRequest(includeRuleUsage: includeRuleUsage ? true : nil))
         return try await call { proxy, reply in Self.optional(proxy.eraseHistory?(payload: payload, withReply: reply), else: reply) }

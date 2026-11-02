@@ -3147,6 +3147,17 @@
         }
       }
     },
+    "Do this only if you restored this copy yourself: removing files to hide what was recorded looks the same. Whatever was recorded after this copy stays lost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tun Sie das nur, wenn Sie diese Kopie selbst wiederhergestellt haben: Das Entfernen von Dateien, um Aufzeichnungen zu verbergen, sieht genauso aus. Was nach dieser Kopie aufgezeichnet wurde, bleibt verloren."
+          }
+        }
+      }
+    },
     "Domain": {
       "extractionState": "manual",
       "localizations": {
@@ -4430,6 +4441,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ungültiger Adressbereich."
+          }
+        }
+      }
+    },
+    "Keep Restored Statistics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellte Statistik behalten"
+          }
+        }
+      }
+    },
+    "Keep the Restored Statistics…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellte Statistik behalten …"
+          }
+        }
+      }
+    },
+    "Keep the restored statistics?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellte Statistik behalten?"
+          }
+        }
+      }
+    },
+    "The list of online lists could not be read, so it was kept as %@ and this one started empty. The rules of your lists stay in force but no longer update. Add the lists again to keep them up to date.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Übersicht der Online-Listen konnte nicht gelesen werden. Sie wurde als %@ aufbewahrt und diese hier beginnt leer. Die Regeln Ihrer Listen gelten weiter, werden aber nicht mehr aktualisiert. Fügen Sie die Listen erneut hinzu, damit sie aktuell bleiben."
           }
         }
       }

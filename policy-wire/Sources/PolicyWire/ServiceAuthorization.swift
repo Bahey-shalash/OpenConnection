@@ -70,12 +70,14 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case activeProfile, setActiveProfile, networkStatus, filterVerification, subscribeToChanges, unsubscribeFromChanges, trafficStatus
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
+    case acceptStatisticsRollback, subscriptionStoreStatus
 
     public var authority: OperationAuthority {
         switch self {
         case .history, .prompts, .configurationRevisions, .configuration, .settings, .trafficTop, .trafficSeries, .trafficConnections, .trafficOverview,
             .ruleUsage, .subscriptions, .activeProfile, .networkStatus, .filterVerification, .subscribeToChanges, .unsubscribeFromChanges,
-            .trafficStatus, .codeRequirements, .dnsMetrics, .dnsLog, .subscribeToDNS, .unsubscribeFromDNS, .trafficGeoSummary, .trafficDestinations:
+            .trafficStatus, .codeRequirements, .dnsMetrics, .dnsLog, .subscribeToDNS, .unsubscribeFromDNS, .trafficGeoSummary, .trafficDestinations,
+            .subscriptionStoreStatus:
             OperationAuthority(.boundConnection)
         // Hiding changes only the caller's own view of its own rows.
         case .hide, .hideConnections: OperationAuthority(.boundConnection)
@@ -89,7 +91,8 @@ public enum AgentOperation: String, CaseIterable, Sendable {
         case .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule, .removeCodeRequirement:
             OperationAuthority(.writerOr(.globalRuleEditing), origin: .always)
         case .setActiveProfile: OperationAuthority(.writerOr(.profileSwitching), origin: .always)
-        case .updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory: OperationAuthority(.writer, origin: .always)
+        case .updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory, .acceptStatisticsRollback:
+            OperationAuthority(.writer, origin: .always)
         }
     }
 }

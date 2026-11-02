@@ -586,7 +586,7 @@ the ground up (1 November 2026), so those remaining rules and today's layout fla
   Found while testing: the VM test tool leaves Return held down after ⌘Return, and the repeating key answered each new alert
   as soon as the one-second guard ended, storing an allow rule. With the key released, alerts wait. The guard worked, but
   a Return held by a person would do the same, so an alert should ignore key repeats. Not fixed: SwiftUI's keyboard
-  shortcuts do not expose repeats, so it needs its own change.
+  shortcuts do not expose repeats, so it needs its own change. Fixed after wave 7, see "The worst defects".
 
 ## Wave 7: tests and tooling to the standard
 
@@ -668,3 +668,24 @@ steps: `wall-clock`, `layering`, `catalogue`, `glossary` and `checklist`. Item b
   864 renames, every golden moved byte for byte, `test-census.py` maps the old names when reading its saved table.
   [glossary.md](glossary.md) has a row per module, the old-to-new map, the domain terms, and the words the UI rebuild should use where
   "Dashboard", "Centre" and "Center" name different things. Older prose in the audit documents and worklogs keeps the old names.
+
+## After wave 7: the worst defects
+
+Branch `fix-worst-defects`, six defects the register review found, chosen by the owner to go before the features.
+
+- **Uninstall hid a failed removal.** The daemon now stays registered while a failed extension is still installed, and the final status names the
+  failure. A failed removal of an extension that is not installed counts as removed, because Endpoint Security is optional. Fakes only; uninstall has
+  still not run on a real system.
+- **Settings stopped syncing after the first edit.** `ServiceSettingsSync.task` is cleared when the scheduled push has run. Unit tests only.
+- **The DNS proxy stayed on cleartext until its next start.** It now keeps asking the service every 5 seconds and switches to the stored settings when
+  they arrive. Seen in the VM: fallback at 17:52:56 with the service down, "now uses its stored settings" at 17:53:12, within the 12 seconds the test waited
+  after the service returned. The fallback itself is still there while the service is down; that is an owner decision (open-items.md).
+- **A held Return or Escape answered alerts.** `AlertHeldKeyGuard` drops repeats of the answer keys in the alert's window. In the VM with Return held
+  (TextEdit filled with new lines first, to prove it), the alert was still open at 18 seconds and no connection was allowed; it ended denied at 29 seconds, the filter's limit for an unanswered TCP connection.
+  A single press afterwards allowed the next alert.
+- **A detected statistics rollback could not be accepted.** New writer-only call `acceptStatisticsRollback`, a button in Settings > Advanced, and
+  `openconnection accept-statistics-rollback --yes`. CLI seen in the VM: refused with `statistics-rollback-detected`, accepted, and readable across a
+  restart. The button has not been clicked. Found while testing: an install keeps the counter inside the statistics directory (open-items.md).
+- **A corrupt `subscriptions.json` blocked every list.** It is renamed to `subscriptions.json.unreadable` (another version too), the store starts empty
+  and `subscriptionStoreStatus` reports the copy until a list is added; a read that fails with an I/O error still throws. The daemon logs it at start,
+  and the app and `update-rule-groups` say so. Daemon, log and CLI seen in the VM; the app's banner has not been looked at.

@@ -3,6 +3,7 @@ import GeoLookup
 import HTTPTransport
 import PolicyCore
 import PolicyService
+import PolicyWire
 import SubscriptionUpdater
 
 /// Automatic profile switching: reports each network change to the configuration service.
@@ -28,6 +29,9 @@ struct SubscriptionsFeature: HostFeature {
         let directory = URL(fileURLWithPath: context.settings.resolvedSubscriptionsPath)
         try environment.fileSystem.createDirectory(directory, mode: HostPolicy.storeDirectoryMode)
         let store = try SubscriptionStore(directory: directory, fileSystem: environment.fileSystem)
+        do {
+            if let copy = try store.unreadableCopy() { Log.error(.subscriptions, "The online list store could not be read and was set aside", detail: copy) }
+        } catch { Log.error(.subscriptions, "The online list store could not be read", detail: "\(error)") }
         let updater = SubscriptionUpdater(
             store: store, fetcher: environment.fetcher ?? HTTPSFetcher(transport: environment.transport), clock: environment.clock,
             lsrulesParser: LSRulesParsers.policyCore)

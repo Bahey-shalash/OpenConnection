@@ -136,6 +136,21 @@ struct HistoryCommandsTests {
         #expect(far.err.contains("1,000 years"), "\(far.err)")
     }
 
+    // MARK: accept-statistics-rollback
+
+    @Test("accepting a rollback needs a confirmation, and then asks the service")
+    func acceptingARollbackNeedsAConfirmation() async throws {
+        let s = service()
+        let refused = await invoke(["accept-statistics-rollback"], service: s)
+        #expect(refused.status == 2)
+        #expect(refused.err.contains("--yes"), "\(refused.err)")
+        #expect(s.rollbackAccepts == 0)
+        let accepted = await invoke(["accept-statistics-rollback", "--yes"], service: s)
+        #expect(accepted.status == 0)
+        #expect(accepted.out.contains("Statistics store: ok"), "\(accepted.out)")
+        #expect(s.rollbackAccepts == 1)
+    }
+
     // MARK: erase-history
 
     private func erased(connections: Int = 1_415, destinations: Int = 320, ruleUsage: Int = 0) -> EraseHistoryResult {

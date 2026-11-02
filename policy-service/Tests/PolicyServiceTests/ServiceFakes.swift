@@ -73,6 +73,7 @@ actor FakeSubscriptions: SubscriptionManaging {
     private var items: [String: SubscriptionInfo] = [:]
     private(set) var updates: [(String, Bool)] = []
     func list() throws -> [SubscriptionInfo] { items.values.sorted { $0.descriptor.id < $1.descriptor.id } }
+    func storeStatus() throws -> SubscriptionStoreStatus { SubscriptionStoreStatus() }
     func add(_ descriptor: SubscriptionDescriptor) throws -> SubscriptionInfo {
         guard items[descriptor.id] == nil else { throw PolicyError.invalid("Duplicate online list id") }
         guard descriptor.url.hasPrefix("https://") else { throw PolicyError.invalid("Online list addresses must use HTTPS") }

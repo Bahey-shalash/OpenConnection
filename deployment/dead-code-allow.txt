@@ -95,7 +95,6 @@ policy-service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.c
 policy-service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.nextDeadline | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.pendingCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/ServiceTicker.swift:ServiceTicker.tickCount | test observation accessor over private state; a test-side extension could not reach it without widening access
-policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.acceptRollback | Not wired: nothing calls it, so a detected rollback of the statistics cannot be accepted by the person. Reported, not deleted
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.drain | test hook that waits for queued work or resets state; production never needs it
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.geoProvider | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.isRecording | test observation accessor over private state; a test-side extension could not reach it without widening access
