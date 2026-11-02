@@ -15,7 +15,8 @@ import OpenConnectionKit
     #if canImport(DNSResolver)
         static let factory: (@MainActor (AppGraph) -> any SystemExtensionActivating)? = { graph in
             DeploymentActivator(
-                controller: DeploymentController(clock: graph.clock), dnsSettings: { graph.store.settings.dns }, activeProfile: { graph.store.activeProfileID },
+                controller: DeploymentController.live(clock: graph.clock), dnsSettings: { graph.store.settings.dns },
+                activeProfile: { graph.store.activeProfileID },
                 publishProxySettings: { json in
                     guard graph.store.settings.dnsProxy != json else { return }
                     graph.store.settings.dnsProxy = json

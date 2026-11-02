@@ -34,11 +34,8 @@ public struct DNSQuestion: Equatable, Sendable {
     public let recordClass: UInt16
 }
 public struct DNSSOA: Sendable {
-    public let primaryServer: DNSName
-    public let responsibleMailbox: DNSName
     public let serial: UInt32
     public let refresh: UInt32
-    public let retry: UInt32
     public let expire: UInt32
     public let minimum: UInt32
 }
@@ -175,12 +172,13 @@ private struct DNSReader {
         case 5:
             value = .cname(try name())
         case 6:
-            let primary = try name()
-            let mailbox = try name()
-            value = .soa(
-                DNSSOA(
-                    primaryServer: primary, responsibleMailbox: mailbox, serial: try u32(), refresh: try u32(), retry: try u32(), expire: try u32(),
-                    minimum: try u32()))
+            // The primary server, the mailbox and the retry interval are read past: nothing uses them.
+            _ = try name()
+            _ = try name()
+            let serial = try u32()
+            let refresh = try u32()
+            _ = try u32()
+            value = .soa(DNSSOA(serial: serial, refresh: refresh, expire: try u32(), minimum: try u32()))
         default:
             value = .opaque(Data(bytes[offset..<end]))
             offset = end

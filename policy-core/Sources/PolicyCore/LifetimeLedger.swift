@@ -32,9 +32,6 @@ struct LifetimeLedger: Sendable {
         onceDecisions[decision.flowID] = decision
     }
 
-    /// The earliest deadline among untilDate rules: when the vendor's expiry timer would fire next.
-    static func nextExpiry(_ rules: [Rule]) -> Date? { rules.compactMap { $0.lifetime?.kind == .untilDate ? $0.lifetime?.deadline : nil }.min() }
-
     /// The rules `event` deletes.
     static func removes(_ event: LifetimeEvent) -> (Rule) -> Bool {
         func expired(_ rule: Rule, _ now: Date) -> Bool { rule.lifetime?.hasExpired(at: now) == true }

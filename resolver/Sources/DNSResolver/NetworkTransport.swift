@@ -10,21 +10,17 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
     private let https: HTTPSDNSTransport
     /// The time of the exchange deadline and the UDP retransmit; tests pass a `ManualClock`.
     private let clock: any WallClock
+    init(verification: TLSVerificationContext, https: HTTPSDNSTransport, clock: any WallClock) {
+        self.verification = verification
+        self.https = https
+        self.clock = clock
+    }
     public init() {
-        verification = TLSVerificationContext()
-        https = HTTPSDNSTransport()
-        clock = SystemClock()
+        self.init(verification: TLSVerificationContext(), https: HTTPSDNSTransport(), clock: SystemClock())
     }
     /// A transport whose timers (and its DoH connections' timers) run on `clock`. DoH then uses its own pool, not the shared one.
     public init(clock: any WallClock) {
-        verification = TLSVerificationContext()
-        https = HTTPSDNSTransport(clock: clock)
-        self.clock = clock
-    }
-    init(testTrustAnchors: [Data], testVerifyDate: Date? = nil, clock: any WallClock = SystemClock()) {
-        verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate)
-        https = HTTPSDNSTransport(testTrustAnchors: testTrustAnchors, testVerifyDate: testVerifyDate, clock: clock)
-        self.clock = clock
+        self.init(verification: TLSVerificationContext(), https: HTTPSDNSTransport(clock: clock), clock: clock)
     }
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response

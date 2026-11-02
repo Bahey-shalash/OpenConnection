@@ -1,5 +1,7 @@
 import SwiftUI
 
+@testable import OpenConnectionKit
+
 /// What a colour token is drawn over. The window and panel follow the appearance; the menu bar and the map have their own.
 enum ThemeSurface: Equatable {
     /// The window's background.
@@ -11,7 +13,7 @@ enum ThemeSurface: Equatable {
 }
 
 /// A colour used for text or a symbol and the surface it sits on, with the contrast WCAG AA asks for that use: 4.5 for text and 3 for
-/// symbols and large marks. `ThemeContrastTests` holds every pair to its minimum, except the ones recorded there as known exceptions.
+/// symbols and large marks. `ThemeTests+Contrast.swift` holds every pair to its minimum, except the ones recorded there as known exceptions.
 struct ThemePair {
     let name: String
     let foreground: Color

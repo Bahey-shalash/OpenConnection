@@ -1,3 +1,4 @@
+import Clocks
 import Darwin
 import Foundation
 import Network
@@ -147,5 +148,14 @@ final class LoopbackFixture: @unchecked Sendable {
             for connection in connections { connection.cancel() }
             connections.removeAll()
         }
+    }
+}
+
+extension NetworkDNSTransport {
+    /// A transport that trusts only the given roots, for the whole path, DoH included.
+    init(testTrustAnchors: [Data], testVerifyDate: Date? = nil, clock: any WallClock = SystemClock()) {
+        self.init(
+            verification: TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate),
+            https: HTTPSDNSTransport(testTrustAnchors: testTrustAnchors, testVerifyDate: testVerifyDate, clock: clock), clock: clock)
     }
 }

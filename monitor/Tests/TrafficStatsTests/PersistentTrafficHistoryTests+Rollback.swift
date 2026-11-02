@@ -4,6 +4,7 @@ import SharedTestSupport
 import Testing
 
 @testable import TrafficStats
+import TrafficStatsTestSupport
 
 private let t0: Int64 = 1_800_000_000
 

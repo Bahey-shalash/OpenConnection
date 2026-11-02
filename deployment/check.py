@@ -3,11 +3,11 @@
 # --------------
 # Layer: Tests
 # Description: The one review gate every change must pass (TST-ARCH-03): line length, formatter, identities,
-#              size report, integration tags and the tests of every Swift package.
+#              size report, dead code, XCTest ban, integration tags and the tests of every Swift package.
 #
 # Authors: Bahey Shalash
-# Version: 0.1
-# Date: 28/10/2026
+# Version: 0.2
+# Date: 02/11/2026
 
 """The one review gate every change must pass (TST-ARCH-03).
 
@@ -25,13 +25,18 @@ Checks, run in this order (standard library only):
                 that exist in the file.
 4. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
                 has no review row in docs/standards/size-review.md (FR-11).
-5. integration-tags
+5. dead-code   `python3 deployment/dead-code.py` (FR-47). It reads the tracked sources, takes a few seconds and builds nothing. It
+                fails on any production declaration that nothing uses, or that only tests use, which is not listed with a
+                reason in deployment/dead-code-allow.txt, and on any allowlist line that matches nothing.
+6. xctest       No git-tracked Swift file imports XCTest. Every package is on Swift Testing (docs/standards/testing.md), so
+                a new `import XCTest` is a regression. Offenders are listed as file:line.
+7. integration-tags
                 Every Swift Testing file under a Tests folder that uses the `.integration` tag is named
                 `...IntegrationTests.swift`, and every file named so uses the tag. That name is what
                 `swift test --skip IntegrationTests` (unit suites alone) and `--filter IntegrationTests` select on, so
                 a tag without the name, or the name without the tag, would put a test in the wrong run. See
                 docs/standards/testing.md.
-6. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
+8. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
                 Package.swift, in a fixed order. `swift test` prints XCTest and Swift Testing totals separately (one
                 XCTest "All tests" line and one Swift Testing "Test run" line per test bundle), and both are read:
                 the count is the XCTest total plus the Swift Testing total, and a package fails when its exit code is
@@ -46,8 +51,8 @@ one the tests are refused. A scratch folder inside the repository, or the home f
 it, is refused too.
 
 Usage:
-    python3 deployment/check.py --scratch <dir>               all six checks
-    python3 deployment/check.py --skip-tests                  the first five only, no scratch needed
+    python3 deployment/check.py --scratch <dir>               all eight checks
+    python3 deployment/check.py --skip-tests                  the first seven only, no scratch needed
     python3 deployment/check.py --unit-only --scratch <dir>   the tests without the integration suites
     python3 deployment/check.py --integration-only --scratch <dir>
                                                               only the integration suites
@@ -69,6 +74,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_LINE = 160
 MAX_LISTED = 20
 IDENTITIES_FILE = "deployment/identities.json"
+XCTEST_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+XCTest\b", re.M)
 # A name in the `local.openconnection` namespace; a trailing dot (a sentence end or the module prefix) is kept in the match.
 IDENTITY_NAME = re.compile(r"local\.openconnection(?:\.[A-Za-z0-9_-]+)*\.?")
 IDENTITY_KEY_CALL = re.compile(r"^[^#\n]*\bidentity ([A-Za-z.]+)", re.M)
@@ -237,6 +243,32 @@ def check_size_report():
     return status == 0, detail if status != 0 else (detail or "no unreviewed items")
 
 
+def check_dead_code():
+    """Production declarations that nothing uses, or that only tests use, are listed in deployment/dead-code-allow.txt with a reason."""
+    status, output = run([sys.executable, os.path.join(ROOT, "deployment", "dead-code.py")])
+    lines = [line for line in output.strip().splitlines() if line.strip()]
+    if status != 0:
+        for line in lines[-MAX_LISTED - 2:]:
+            say("    " + line)
+    detail = lines[-1].strip() if lines else "no output"
+    return status == 0, detail
+
+
+def check_xctest(files):
+    """No tracked Swift file imports XCTest: every package is on Swift Testing."""
+    offenders = []
+    for path in files:
+        with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        for match in XCTEST_IMPORT.finditer(text):
+            offenders.append(f"{path}:{text.count(chr(10), 0, match.start()) + 1}")
+    for offender in offenders[:MAX_LISTED]:
+        say("    " + offender)
+    if offenders:
+        return False, f"{len(offenders)} files import XCTest"
+    return True, f"none of {len(files)} Swift files imports XCTest"
+
+
 def check_integration_tags(files):
     """The `.integration` tag and the `...IntegrationTests` file name go together, so `--skip/--filter IntegrationTests` match the tag."""
     problems, suites = [], 0
@@ -334,7 +366,8 @@ def check_tests(selected, scratch, mode="all"):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="The review gate: line length, formatter, identities, size report, integration tags, tests.")
+    parser = argparse.ArgumentParser(
+        description="The review gate: line length, formatter, identities, size report, dead code, XCTest ban, integration tags, tests.")
     parser.add_argument("--skip-tests", action="store_true", help="skip the test step (no scratch folder needed)")
     parser.add_argument("--only", metavar="PKG,...", help="run the test step only for these packages")
     parser.add_argument("--scratch", metavar="DIR", help="scratch root for swift test build folders (or OPENCONNECTION_SCRATCH)")
@@ -373,6 +406,8 @@ def main():
              ("formatter", lambda: check_formatter(files)),
              ("identities", check_identities),
              ("size-report", check_size_report),
+             ("dead-code", check_dead_code),
+             ("xctest", lambda: check_xctest(files)),
              ("integration-tags", lambda: check_integration_tags(files))]
     if args.skip_tests:
         summary_skip = ("tests", "skipped", "--skip-tests")

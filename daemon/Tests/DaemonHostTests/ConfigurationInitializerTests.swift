@@ -5,6 +5,7 @@ import PolicyCore
 import SharedTestSupport
 import Testing
 import TrafficStats
+import TrafficStatsTestSupport
 
 @testable import DaemonHost
 

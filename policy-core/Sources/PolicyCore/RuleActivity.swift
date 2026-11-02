@@ -33,11 +33,6 @@ public enum RuleActivity {
         return reasons
     }
 
-    /// Whether `rule` is in effect: no reason in `inactiveReasons`.
-    public static func isActive(_ rule: Rule, groups: [RuleGroup], filterEnabled: Bool = true, activeProfileID: String?, at now: Date) -> Bool {
-        inactiveReasons(of: rule, groups: groups, filterEnabled: filterEnabled, activeProfileID: activeProfileID, at: now).isEmpty
-    }
-
     // MARK: The predicates the matcher shares
 
     static func isRuleOn(_ rule: Rule) -> Bool { rule.enabled != false }

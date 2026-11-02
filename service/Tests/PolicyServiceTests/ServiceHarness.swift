@@ -8,6 +8,7 @@ import SharedTestSupport
 import Testing
 import TrafficStats
 import PolicyWire
+import PolicyWireTestSupport
 
 @testable import PolicyService
 

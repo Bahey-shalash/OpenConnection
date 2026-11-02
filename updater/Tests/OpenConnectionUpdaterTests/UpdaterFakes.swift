@@ -1,6 +1,7 @@
 import CryptoKit
 import FileSystemPort
 import Foundation
+import Synchronization
 @testable import OpenConnectionUpdater
 
 struct FakeVerifier: BundleVerifier {
@@ -131,4 +132,24 @@ func thrown(_ body: () async throws -> Void) async -> (any Error)? {
         try await body()
         return nil
     } catch { return error }
+}
+
+/// Preferences and feed trust state in memory.
+final class InMemoryPreferencesStore: PreferencesStore, FeedTrustStore {
+    private let state: Mutex<(preferences: UpdatePreferences, trust: FeedTrustState)>
+    init(_ initial: UpdatePreferences = UpdatePreferences()) { state = Mutex((initial, FeedTrustState())) }
+    func load() -> UpdatePreferences { state.withLock { $0.preferences } }
+    func save(_ p: UpdatePreferences) { state.withLock { $0.preferences = p } }
+    func update(_ change: (inout UpdatePreferences) -> Void) { state.withLock { change(&$0.preferences) } }
+    func loadOrThrow() throws -> UpdatePreferences { load() }
+    func saveOrThrow(_ p: UpdatePreferences) throws { save(p) }
+    @discardableResult
+    func updateOrThrow(_ change: (inout UpdatePreferences) -> Void) throws -> UpdatePreferences {
+        state.withLock {
+            change(&$0.preferences)
+            return $0.preferences
+        }
+    }
+    func loadTrust() throws -> FeedTrustState { state.withLock { $0.trust } }
+    func saveTrust(_ trust: FeedTrustState) throws { state.withLock { $0.trust = trust } }
 }

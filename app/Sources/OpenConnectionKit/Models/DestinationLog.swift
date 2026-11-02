@@ -191,8 +191,6 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
         guard value.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return value }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
-    /// Reads a file written by `csv`. Rows that do not parse are skipped.
-    public static func parse(_ text: String) -> [DestinationRecord] { parseStrict(text) ?? [] }
     /// Like `parse`, but nil when the text is not a destination file at all (no header row, or a different one).
     static func parseStrict(_ text: String) -> [DestinationRecord]? {
         let rows = splitRows(text)

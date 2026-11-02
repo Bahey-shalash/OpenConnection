@@ -27,8 +27,8 @@ struct LaunchdJobTests {
     /// Pins invariants.md D56: the app registers the job by the file name the generator writes, and the verifier checks the same arguments.
     @Test("the app registers the job by its file name and the verifier checks the same arguments")
     func appRegistersTheJobByItsFileNameAndTheVerifierAgrees() throws {
-        let controller = try DeploymentFiles.repository("deployment/Sources/DeploymentController.swift")
-        #expect(controller.contains("SMAppService.daemon(plistName: ServiceNames.launchdPlistName)"))
+        let adapter = try DeploymentFiles.repository("deployment/Sources/DeploymentPlatform.swift")
+        #expect(adapter.contains("SMAppService.daemon(plistName: ServiceNames.launchdPlistName)"))
         let names = try DeploymentFiles.repository("wire/Sources/PolicyWire/ServiceNames.swift")
         #expect(names.contains(#"launchdPlistName = "local.openconnection.policy.plist""#))
         let verifier = try DeploymentFiles.repository("deployment/verify.py")

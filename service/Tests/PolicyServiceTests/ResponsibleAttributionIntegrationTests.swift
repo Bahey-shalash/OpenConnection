@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import PolicyServiceTestSupport
 import ProcessIdentityBoundary
 import SharedTestSupport
 import Testing

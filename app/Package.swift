@@ -28,7 +28,7 @@ let package = Package(
             dependencies: [
                 "OpenConnectionKit", .product(name: "AgentClient", package: "wire"), .product(name: "PolicyWire", package: "wire"),
                 .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyService", package: "service"),
-                .product(name: "ProcessIdentityBoundary", package: "identity"),
+                .product(name: "PolicyServiceTestSupport", package: "service"), .product(name: "ProcessIdentityBoundary", package: "identity"),
                 .product(name: "TrafficStats", package: "monitor"), .product(name: "OpenConnectionUpdater", package: "updater"),
                 .product(name: "GeoLookup", package: "geo"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),

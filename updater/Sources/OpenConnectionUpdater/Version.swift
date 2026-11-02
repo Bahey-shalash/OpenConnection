@@ -40,7 +40,6 @@ public struct Version: Comparable, Hashable, Codable, CustomStringConvertible, S
     public var description: String {
         numbers.map(String.init).joined(separator: ".") + (prerelease.map { "-" + $0 } ?? "")
     }
-    public var isPrerelease: Bool { prerelease != nil }
 
     public static func < (a: Version, b: Version) -> Bool {
         let n = max(a.numbers.count, b.numbers.count)

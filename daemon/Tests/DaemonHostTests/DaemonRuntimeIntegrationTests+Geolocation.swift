@@ -3,9 +3,11 @@ import GeoLookup
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PolicyWireTestSupport
 import ProcessIdentityBoundary
 import Testing
 import TrafficStats
+import TrafficStatsTestSupport
 
 @testable import DaemonHost
 

@@ -631,3 +631,29 @@ again at the new commit.
   the text catalogue and the public suffix list to their own task (`@TaskLocal`), since `.serialized` cannot protect one suite
   from another. Production changed only for that: the two task-local reads, `environment:` on `AppGraph.live` in place of
   `setenv`, and removing the XCTest check in `SystemNotifier` and the test-only `Catalogue.lookup` setter.
+  The pilot's four packages were then checked by name too: all 164 tests have a successor. One is deliberately different: the
+  `platform-es` dead-service test now bounds a manual clock instead of real time (TST-ARCH-02), so a hang between 3 and 10 real
+  seconds would pass it.
+- **Dead-code scan** (FR-47). `deployment/dead-code.py`, a step of `check.py` that takes about 3 seconds, parses the sources and
+  marks what production reaches, then what tests reach, so it reports dead code and code only tests use. Framework contracts,
+  `@objc`, `Codable` and similar are roots by rule; `dead-code-allow.txt` lists the rest with a reason per line, and a line that
+  matches nothing fails. 31 dead declarations are deleted, test doubles left production for test targets (DIP-PLAT-04, ISP-RES-02,
+  `TrafficStatsTestSupport`, `PolicyServiceTestSupport`), and four stale `checkpoint.json` files are gone. It does not see dead
+  parameters or a stored property written through another object. `check.py` also fails on any `import XCTest`.
+- **`DeploymentController` behind ports** (DIP-DEP-02). `SystemExtensionService`, `FilterConfigurationStore`,
+  `DNSProxyConfigurationStore`, `DaemonRegistration` and `SigningMetadata`, with real adapters in `DeploymentPlatform.swift` and one
+  composition point, `DeploymentController.live`. 49 behaviour tests replace the checks that read its source as text: activation
+  order, the replacement guard, every failure's text, and the uninstall order across all answer pairs. Breaking the code on purpose
+  failed them, apart from one change with no visible effect. Preference values and system call order are unchanged. DIP-DEP-03 stays
+  open: a shared module needs the DNS value types moved first (DIP-DEP-01).
+
+  **VM check, 2 November 2026** (build `29893061`): the new controller replaced the filter extension with no prompts, the service
+  and DNS came up, the telemetry names got `0.0.0.0` and `::`, and nothing crashed. Not run in the VM: uninstall, which needs the
+  owner to approve the removal, and a fresh first activation; the behaviour tests cover both orders.
+
+  Found, not fixed. Features that look meant to run and never do (each marked "Not wired" in the allowlist or below):
+  `TrafficStatsHub.acceptRollback`, so a detected statistics rollback can never be accepted; the app's Erase History, which only
+  the command line can run until the UI rebuild; the app never subscribes to the DNS push (`onDNSUpdate`); `LogRedaction.url`;
+  `UpgradePlan`, a runbook no installer runs; `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult`, which tests
+  pin though production never reads them; the Endpoint Security path until Apple grants the entitlement. Also: the final uninstall
+  status overwrites an extension's removal failure, so it never appears in the problems list.

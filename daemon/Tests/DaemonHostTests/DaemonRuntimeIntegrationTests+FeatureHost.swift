@@ -2,10 +2,12 @@ import Foundation
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PolicyWireTestSupport
 import ProcessIdentityBoundary
 import SharedTestSupport
 import Testing
 import TrafficStats
+import TrafficStatsTestSupport
 
 @testable import DaemonHost
 

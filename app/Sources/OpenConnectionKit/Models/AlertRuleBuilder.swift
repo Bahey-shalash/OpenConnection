@@ -163,16 +163,6 @@ public enum AlertRuleBuilder {
         }
         return port.map { tr("%@ wants to connect to %@ on port %@", name, host, $0) } ?? tr("%@ wants to connect to %@", name, host)
     }
-    public static func scopeText(_ scope: AlertScopeKind, for request: AlertRequest) -> String {
-        switch scope {
-        case .host: tr("Only %@", request.displayHost)
-        case .domain: tr("Domain %@", request.bestName.flatMap(registrableDomain) ?? request.displayHost)
-        case .subnet: tr("Subnet %@", subnet(of: request.remoteAddress) ?? request.displayHost)
-        case .anyServer: tr("Any server")
-        case .port: tr("Only port %@", request.remotePort.map(String.init) ?? "?")
-        case .localNetwork: tr("Only the local network")
-        }
-    }
 
     // MARK: the rule
 

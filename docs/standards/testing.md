@@ -2,11 +2,11 @@
 
 > Part of the [OpenConnection standards audit](README.md). Rule FR-49 and findings TST-ARCH-01, TST-ARCH-02, TST-SVC-02,
 > TST-IDN-01 and TST-MDL-04. Written in wave 7 with the first four converted packages (`ports`, `geo`, `platform-es`,
-> `wire`); every other package still has XCTest suites and is converted by the same rules.
+> `wire`); every other package has since been converted by the same rules, so no XCTest suite is left.
 
-Swift Testing (`import Testing`) is the framework. XCTest stays only in a package that is not converted yet, and the two
-coexist until the last one is done: `swift test` runs both, `deployment/check.py` counts both, and one file never
-uses both. Converting a package is complete only when no `XCTest` import is left in it.
+Swift Testing (`import Testing`) is the framework. XCTest is gone: `deployment/check.py` fails if any tracked Swift file
+imports it (the `xctest` check), and `deployment/test-census.py` fails too. `swift test` still prints a line for XCTest
+bundles, so `check.py` keeps reading both frameworks' totals, but a new `import XCTest` is a regression, not a second option.
 
 ## Rules
 

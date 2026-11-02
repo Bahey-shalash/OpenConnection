@@ -16,7 +16,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     private var keyIdentifier: String
     private let coordinator: PolicyCoordinator
     private let traffic: TrafficStatsHub?
-    private var changes: ServiceChangeHub?
+    private let changes: ServiceChangeHub?
     /// Cross-checks provider reports when the filter-verification setting is on. Give it to the provider listener.
     public nonisolated let filterVerifier: FilterVerifier
     private let enforced: EnforcedSettingsStore
@@ -57,12 +57,6 @@ public actor ConfigurationService: ActiveProfileProviding {
             try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID), pending: .reevaluate)
         }
         await coordinator.setActiveProfileProvider(self)
-    }
-
-    /// Where configuration, settings, profile, network and verification changes are announced.
-    public func setChangeHub(_ hub: ServiceChangeHub?) {
-        changes = hub
-        filterVerifier.setChangeHub(hub)
     }
 
     // MARK: serialization

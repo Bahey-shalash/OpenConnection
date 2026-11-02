@@ -76,8 +76,6 @@ public struct LSRulesImportReport: Equatable, Codable, Sendable {
     public var skippedRuleCount: Int
     public var hasLoss: Bool { findings.contains { $0.isLoss } }
     public var lossFindings: [LSRulesFinding] { findings.filter(\.isLoss) }
-    /// Keys of fields that were reported as unsupported or unknown, for quick inspection.
-    public var unsupportedKeys: [String] { Array(Set(lossFindings.compactMap(\.key))).sorted() }
 }
 
 public struct LSRulesExportReport: Equatable, Codable, Sendable {

@@ -15,7 +15,7 @@ import Testing
     }
     private func viewFiles() throws -> [(name: String, lines: [String])] {
         try FileManager.default.contentsOfDirectory(at: viewsFolder, includingPropertiesForKeys: nil).filter {
-            $0.pathExtension == "swift" && !["ThemeTokens.swift", "ThemeContrast.swift"].contains($0.lastPathComponent)
+            $0.pathExtension == "swift" && $0.lastPathComponent != "ThemeTokens.swift"
         }.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n")) }
     }
     private func offenders(_ pattern: String) throws -> [String] {

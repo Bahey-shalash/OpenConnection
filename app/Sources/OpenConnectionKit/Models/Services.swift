@@ -76,10 +76,8 @@ extension SystemExtensionActivating {
         requests.append((component, false))
         return .unavailable(reason)
     }
-    public private(set) var uninstallRequests = 0
     public func uninstallAll() async -> String {
-        uninstallRequests += 1
-        return tr("Unavailable: %@", reason)
+        tr("Unavailable: %@", reason)
     }
 }
 
@@ -270,8 +268,6 @@ public protocol PromptSource: Sendable {
     func respond(to request: AlertRequest, action: Action, rule: Rule?) async throws -> PromptOutcome
     /// Same, asking the service to remember the program's signature with the rule (`rememberIdentity`).
     func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome
-    /// True when the service can answer the code-signature panel of this prompt.
-    func resolvesIdentityChange(_ request: AlertRequest) async -> Bool
     func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution
     /// True when `cancel` reaches the service, which decides itself whether the process has ended.
     func cancelsViaService(_ request: AlertRequest) async -> Bool
@@ -285,7 +281,6 @@ extension PromptSource {
     public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
         try await respond(to: request, action: action, rule: rule)
     }
-    public func resolvesIdentityChange(_ request: AlertRequest) async -> Bool { false }
     public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
@@ -318,7 +313,6 @@ extension AgentClient: PromptSource {
             ruleStored: result.ruleStored, ruleID: result.ruleID, revision: result.revision, ruleError: result.ruleError,
             codeRequirementsStored: result.codeRequirementsStored)
     }
-    public func resolvesIdentityChange(_ request: AlertRequest) async -> Bool { request.identityChange != nil }
     public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
         let r = try await resolveIdentityChange(token: request.id, action: action)
         return IdentityResolution(

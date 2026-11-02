@@ -108,5 +108,4 @@ public actor CodeRequirementStore {
     func rekeyBack(to identifier: String) async {
         if let file, let next = try? await file.rekey(to: identifier, expectedRevision: revision == 0 ? nil : revision) { revision = next }
     }
-    var fileRevision: UInt64 { revision }
 }

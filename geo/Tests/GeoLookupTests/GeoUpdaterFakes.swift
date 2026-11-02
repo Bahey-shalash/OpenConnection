@@ -61,3 +61,8 @@ final class FaultyStore: GeoStoring, @unchecked Sendable {
         base.discard(staged)
     }
 }
+
+extension GeoDatabaseBuilder {
+    /// Decimal degrees to micro-degrees (see `DBIPCSVReader`).
+    static func parseCoordinate(_ text: ArraySlice<UInt8>, limit: Int32) -> Int32? { DBIPCSVReader.parseCoordinate(text, limit: limit) }
+}

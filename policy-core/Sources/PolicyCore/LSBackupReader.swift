@@ -139,7 +139,7 @@ struct LSBackupReader {
             if case .array(let items) = value {
                 document.rules.reserveCapacity(items.count)
                 for (index, item) in items.enumerated() {
-                    if let rule = rule(item, path: "rules[\(index)]") { document.rules.append(rule) } else { skippedRules += 1 }
+                    if let rule = rule(item, path: "rules[\(index)]") { document.rules.append(rule) }
                 }
             } else {
                 findings.add(.wrongType, path: "rules", key: "rules", "must be an array, found \(value.kindName); ignored")
@@ -215,7 +215,6 @@ struct LSBackupReader {
         }
         return document
     }
-    private(set) var skippedRules = 0
 
     // MARK: Groups, profiles, triggers, users
 

@@ -1,5 +1,6 @@
 import Foundation
 import PolicyWire
+import Synchronization
 
 @testable import EndpointSecurityPlatform
 
@@ -32,5 +33,40 @@ final class RecordingSender: ProcessLifecycleSender, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return batches.flatMap(\.events)
+    }
+}
+
+/// A source whose events are emitted by hand, and whose start can be made to fail.
+final class FakeProcessLifecycleSource: ProcessLifecycleSource {
+    private struct State {
+        var handler: (@Sendable (ProcessLifecycleEvent) -> Void)?
+        var startCount = 0, stopCount = 0
+    }
+    private let state = Mutex(State())
+    private let startError: ProcessLifecycleSourceError?
+    init(startError: ProcessLifecycleSourceError? = nil) { self.startError = startError }
+    var startCount: Int { state.withLock { $0.startCount } }
+    var stopCount: Int { state.withLock { $0.stopCount } }
+    var isStarted: Bool { state.withLock { $0.handler != nil } }
+    func start(handler: @escaping @Sendable (ProcessLifecycleEvent) -> Void) throws {
+        try state.withLock { state in
+            if let startError { throw startError }
+            guard state.handler == nil else { throw ProcessLifecycleSourceError.alreadyStarted }
+            state.startCount += 1
+            state.handler = handler
+        }
+    }
+    func stop() {
+        state.withLock { state in
+            state.handler = nil
+            state.stopCount += 1
+        }
+    }
+    /// Delivers an event as the OS would, if started. Returns whether anyone received it.
+    @discardableResult
+    func emit(_ event: ProcessLifecycleEvent) -> Bool {
+        let current = state.withLock { $0.handler }
+        current?(event)
+        return current != nil
     }
 }

@@ -154,13 +154,6 @@ public protocol ClientOriginClassifying: Sendable {
     func origin(ofProcess pid: Int32) -> ClientOrigin
 }
 
-/// Always answers the same. For tests and for hosts that do not care.
-public struct FixedClientOrigin: ClientOriginClassifying {
-    public let value: ClientOrigin
-    public init(_ value: ClientOrigin) { self.value = value }
-    public func origin(ofProcess pid: Int32) -> ClientOrigin { value }
-}
-
 /// Classifies a client by its own executable and the chain of parent processes, up to eight levels. Process paths come
 /// from the kernel. The client is already code-pinned, so the realistic case is a command line tool of ours started from
 /// a shell inside a terminal window. Limits: a parent that exited before the connection was made is replaced by launchd

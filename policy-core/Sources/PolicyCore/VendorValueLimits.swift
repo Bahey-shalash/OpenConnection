@@ -5,9 +5,6 @@ import Foundation
 public enum VendorValueLimits {
     /// Row 5 (High for key order): Regular 0, High 1, ExtraHigh 2, Internal 3, InternalHigh 4.
     public static let priorityRange: ClosedRange<Int> = 0...4
-    /// Only 0 (regular) and 1 (high) are user-facing. 2 to 4 are labelled vendor-internal.
-    public static let userFacingPriorityRange: ClosedRange<Int> = 0...1
-    public static func isVendorInternalPriority(_ priority: Int) -> Bool { (2...4).contains(priority) }
     /// Row 17 (High): a protocol number above 255 is stored as 0, which means any protocol.
     public static let protocolNumberRange: ClosedRange<UInt32> = 1...255
 
@@ -21,9 +18,6 @@ public enum VendorValueLimits {
         default: throw PolicyError.invalid("Direction \(vendorValue) is not incoming (0), outgoing (1) or both (2)")
         }
     }
-
-    /// Row 17: the value the vendor would store. nil means any protocol (input 0, or above 255).
-    public static func protocolNumber(vendorValue: UInt32) -> UInt32? { protocolNumberRange.contains(vendorValue) ? vendorValue : nil }
 
     /// Rejects an imported rule whose priority or protocol number the vendor model cannot hold.
     /// A protocol above 255 is rejected rather than widened to "any", so the loss is visible.

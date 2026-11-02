@@ -42,10 +42,6 @@ extension LifetimeKind {
         }
     }
 
-    /// True if one of the vendor's alert or Settings menus can create this lifetime. False for `untilLogin` (stored
-    /// value 3, never offered) and for `once` (offered by the alert, but it creates no stored rule).
-    public var isOfferedByVendorMenus: Bool { self != .untilLogin && self != .once }
-
     /// The lifetimes a rule editor may offer for a new rule: every vendor menu lifetime plus an absolute date.
     /// `untilLogin` and `once` are left out (see the file comment).
     public static let selectableKinds: [LifetimeKind] = [.forever, .untilProcessExit, .untilLogout, .untilRestart, .untilDate]
@@ -176,9 +172,6 @@ public enum LifetimeOption: Hashable, Sendable {
 
     /// The `LSRuleLifetime` raw value the vendor would store; nil for Once.
     public var vendorStoredValue: Int? { kind.vendorStoredValue }
-
-    /// False for Once: the vendor answers the connection without creating a rule.
-    public var createsStoredRule: Bool { self != .once }
 
     /// Builds the lifetime of a new rule. A duration becomes an absolute deadline `seconds` after `now`. Until Quit,
     /// Until Logout and Until Restart need the token the trusted service supplies for the process instance, login

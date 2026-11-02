@@ -58,22 +58,6 @@ public struct HandleSink: TextSink {
     public init(_ handle: FileHandle) { self.handle = handle }
     public func write(_ text: String) { try? handle.write(contentsOf: Data(text.utf8)) }
 }
-/// Collects output for tests.
-public final class BufferSink: TextSink, @unchecked Sendable {
-    private let lock = NSLock()
-    private var buffer = ""
-    public init() {}
-    public func write(_ text: String) {
-        lock.lock()
-        buffer += text
-        lock.unlock()
-    }
-    public var text: String {
-        lock.lock()
-        defer { lock.unlock() }
-        return buffer
-    }
-}
 
 /// Where and how to reach the service. Taken from global options and `OPENCONNECTION_*` environment variables.
 public struct ConnectionOptions: Equatable, Sendable {

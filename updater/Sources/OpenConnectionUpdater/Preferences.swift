@@ -39,26 +39,6 @@ public protocol PreferencesStore: AnyObject, Sendable {
     func updateOrThrow(_ change: (inout UpdatePreferences) -> Void) throws -> UpdatePreferences
 }
 
-/// Preferences and feed trust state in memory, for tests and previews.
-public final class InMemoryPreferencesStore: PreferencesStore, FeedTrustStore {
-    private let state: Mutex<(preferences: UpdatePreferences, trust: FeedTrustState)>
-    public init(_ initial: UpdatePreferences = UpdatePreferences()) { state = Mutex((initial, FeedTrustState())) }
-    public func load() -> UpdatePreferences { state.withLock { $0.preferences } }
-    public func save(_ p: UpdatePreferences) { state.withLock { $0.preferences = p } }
-    public func update(_ change: (inout UpdatePreferences) -> Void) { state.withLock { change(&$0.preferences) } }
-    public func loadOrThrow() throws -> UpdatePreferences { load() }
-    public func saveOrThrow(_ p: UpdatePreferences) throws { save(p) }
-    @discardableResult
-    public func updateOrThrow(_ change: (inout UpdatePreferences) -> Void) throws -> UpdatePreferences {
-        state.withLock {
-            change(&$0.preferences)
-            return $0.preferences
-        }
-    }
-    public func loadTrust() throws -> FeedTrustState { state.withLock { $0.trust } }
-    public func saveTrust(_ trust: FeedTrustState) throws { state.withLock { $0.trust = trust } }
-}
-
 /// The JSON of `updates.json`: the preferences and the feed trust state side by side under the keys the file has always had, so a file
 /// written before the two were separate types reads the same and a file written now reads in the old versions.
 private struct StoredUpdateState: Codable {

@@ -4,6 +4,7 @@ import Testing
 import CryptoKit
 import PolicyCore
 import PolicyService
+import PolicyServiceTestSupport
 import ProcessIdentityBoundary
 import AgentClient
 @testable import OpenConnectionCLI

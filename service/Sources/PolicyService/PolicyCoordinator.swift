@@ -23,7 +23,7 @@ public actor PolicyCoordinator {
     private let clock: any WallClock
     private let observer: (any DecisionObserver)?
     private let liveness: any ProcessLivenessChecking
-    private var changes: ServiceChangeHub?
+    private let changes: ServiceChangeHub?
     /// Application change protection. nil switches it off (existing behaviour).
     public nonisolated let identityGuard: ApplicationIdentityGuard?
     private var profileProvider: (any ActiveProfileProviding)?
@@ -69,9 +69,6 @@ public actor PolicyCoordinator {
     /// The configuration service registers itself here so provider-role calls can read the active profile.
     public func setActiveProfileProvider(_ provider: (any ActiveProfileProviding)?) { profileProvider = provider }
     public func activeProfileProvider() -> (any ActiveProfileProviding)? { profileProvider }
-
-    /// Where prompt changes (new, answered, expired, cancelled, process ended) are announced.
-    public func setChangeHub(_ hub: ServiceChangeHub?) { changes = hub }
 
     /// The service's trusted time. Every decision, deadline and expiry below is judged against it, never a caller's.
     public nonisolated var currentTime: Date { clock.now() }

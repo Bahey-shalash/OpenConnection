@@ -4,10 +4,12 @@ import FileSystemPort
 import HTTPTransport
 import PolicyService
 import PolicyWire
+import PolicyWireTestSupport
 import PortsTestSupport
 import ProcessIdentityBoundary
 import SharedTestSupport
 import TrafficStats
+import TrafficStatsTestSupport
 
 @testable import DaemonHost
 
@@ -186,6 +188,10 @@ final class FakePathSource: NetworkPathSource, @unchecked Sendable {
     }
 }
 
+/// A Wi-Fi namer that never knows a name.
+struct NoWiFiNames: WiFiNetworkNaming {
+    func ssid(forInterface name: String?) -> String? { nil }
+}
 struct FakeWiFi: WiFiNetworkNaming {
     let names: [String: String]
     func ssid(forInterface name: String?) -> String? { name.flatMap { names[$0] } }

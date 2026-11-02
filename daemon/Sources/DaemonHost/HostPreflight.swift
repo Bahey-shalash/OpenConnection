@@ -4,10 +4,9 @@ import Foundation
 import PolicyCore
 import PolicyService
 
-/// What preflight read and checked: the storage boundary, the stored configuration and the policy it projects, the keys derived for the
+/// What preflight read and checked: the stored configuration and the policy it projects, the keys derived for the
 /// statistics and for the import of the old connection history and, with application change protection, the stored code requirements.
 struct HostInputs: Sendable {
-    let boundary: LocalStorageBoundary
     let configurationStore: EncryptedConfigurationStore
     let stored: StoredConfiguration
     let policy: Policy
@@ -37,7 +36,7 @@ struct HostPreflight {
         let historyKey = try HistoryKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
         let trafficKey = try TrafficKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
         return HostInputs(
-            boundary: boundary, configurationStore: store, stored: stored, policy: policy, historyKey: historyKey, trafficKey: trafficKey,
+            configurationStore: store, stored: stored, policy: policy, historyKey: historyKey, trafficKey: trafficKey,
             requirements: try await loadRequirements())
     }
 

@@ -6,7 +6,8 @@ let package = Package(
     name: "OpenConnectionMonitor",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "TrafficStats", targets: ["TrafficStats"])
+        .library(name: "TrafficStats", targets: ["TrafficStats"]),
+        .library(name: "TrafficStatsTestSupport", targets: ["TrafficStatsTestSupport"])
     ],
     dependencies: [.package(path: "../ports")],
     targets: [
@@ -17,10 +18,12 @@ let package = Package(
                 .copy("Resources/public_suffix_list.dat"),
                 .copy("Resources/public_suffix_list.source.json")
             ]),
+        // The in-memory generation counter; other packages' tests import it to run the store without a counter file.
+        .target(name: "TrafficStatsTestSupport", dependencies: ["TrafficStats"]),
         .testTarget(
             name: "TrafficStatsTests",
             dependencies: [
-                "TrafficStats", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
+                "TrafficStats", "TrafficStatsTestSupport", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ])
     ])

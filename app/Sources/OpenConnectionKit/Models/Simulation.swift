@@ -21,10 +21,6 @@ public final class RoutingPromptSource: PromptSource {
         guard let service = current() else { return false }
         return await service.storesRules(for: request)
     }
-    public func resolvesIdentityChange(_ request: AlertRequest) async -> Bool {
-        guard let service = current() else { return false }
-        return await service.resolvesIdentityChange(request)
-    }
     public func resolveIdentityChange(_ request: AlertRequest, action: IdentityChangeAction) async throws -> IdentityResolution {
         guard let service = current() else { throw StoreError.invalid(tr("The service is not connected.")) }
         return try await service.resolveIdentityChange(request, action: action)

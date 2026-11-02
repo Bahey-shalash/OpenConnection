@@ -10,7 +10,6 @@ import PolicyWire
 enum DeploymentStep: Equatable {
     case idle, requested, awaitingApproval, completed
     case failed(String)
-    var isPending: Bool { self == .requested }
 
     /// The step of the policy daemon's registration for what macOS reports now, or nil when macOS reports it as not registered or not found.
     /// `register()` returns before the user approves the daemon in System Settings, so the step must come from the status, not from the call.

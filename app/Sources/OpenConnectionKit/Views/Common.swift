@@ -99,11 +99,6 @@ extension LifetimeKind {
     }
 }
 
-struct ActionBadge: View {
-    let action: Action
-    var body: some View { Label(action.title, systemImage: action.symbol).foregroundStyle(action.tint).labelStyle(.titleAndIcon) }
-}
-
 struct Banner: View {
     let text: String
     var tint: Color = .orange

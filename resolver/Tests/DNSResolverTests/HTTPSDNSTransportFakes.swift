@@ -287,3 +287,43 @@ final class LocalDoHServer: @unchecked Sendable {
         }
     }
 }
+
+/// The ways a test builds a transport that production does not: against test trust anchors, over a scripted URLSession configuration
+/// or over a scripted network.
+extension HTTPSDNSTransport {
+    /// `bootstrapProtocols`: ALPN identifiers offered on the bootstrap path, most preferred first. HTTP/2 is preferred; HTTP/1.1 is the
+    /// RFC 8484 baseline for servers that do not negotiate `h2`.
+    init(
+        testTrustAnchors: [Data], testVerifyDate: Date? = nil, bootstrapProtocols: [String] = ["h2", "http/1.1"],
+        idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()
+    ) {
+        let verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate)
+        self.init(
+            verification: verification,
+            pool: DoHConnectionPool(
+                factory: NWDoHLinkFactory(verification: verification, applicationProtocols: bootstrapProtocols), idleTimeout: idleTimeout, clock: clock),
+            sessions: DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, idleTimeout: idleTimeout, clock: clock))
+    }
+    init(
+        configurationForTesting: @escaping @Sendable () -> URLSessionConfiguration, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout,
+        clock: any WallClock = SystemClock()
+    ) {
+        let verification = TLSVerificationContext()
+        self.init(
+            verification: verification, pool: Self.sharedPool,
+            sessions: DoHSessionCache(configurationFactory: configurationForTesting, verification: verification, idleTimeout: idleTimeout, clock: clock))
+    }
+    /// Bootstrap path over a scripted network instead of sockets.
+    init(linkFactory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()) {
+        self.init(
+            verification: TLSVerificationContext(), pool: DoHConnectionPool(factory: linkFactory, idleTimeout: idleTimeout, clock: clock),
+            sessions: Self.sharedSessions)
+    }
+    /// Closes every pooled connection and session now (they otherwise close when idle).
+    var openConnectionCount: Int { pool.connectionCount }
+    var openSessionCount: Int { sessions.sessionCount }
+    func closeConnections() {
+        pool.closeAll()
+        sessions.closeAll()
+    }
+}

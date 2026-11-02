@@ -45,3 +45,8 @@ func repeatOpen(_ i: Int, address: String, at: Int64, rule: String? = nil) -> Tr
         at: at, connectionID: "flow-\(i)", codeIdentity: repeatProcess, host: address, remoteAddress: address, remotePort: 443, ruleID: rule,
         outcome: .allowed, userID: 501)
 }
+
+extension KeyTable {
+    /// Slots in use, the fixed one included.
+    var used: Int { names.count - free.count }
+}

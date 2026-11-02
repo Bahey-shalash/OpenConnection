@@ -520,14 +520,16 @@ def shared_build_settings(arguments, team):
 
 
 def app_target(arguments, include_endpoint_security, include_geo_seed):
-    """The app: the SwiftUI sources, the deployment controller, the DNS settings conversion and the bundled resources. The DNS proxy
-    settings it converts to come from the DNSProxyCore module, which it links like every other module.
+    """The app: the SwiftUI sources, the deployment controller with its ports and platform adapters, the DNS settings conversion and the
+    bundled resources. The DNS proxy settings it converts to come from the DNSProxyCore module, which it links like every other module.
 
     It builds the extensions, the daemon and the tool first; the copy phases patched in later embed them.
     """
     sources = [
         {'path': '../app/Sources/OpenConnectionApp'},
         {'path': 'Sources/DeploymentController.swift'},
+        {'path': 'Sources/DeploymentPorts.swift'},
+        {'path': 'Sources/DeploymentPlatform.swift'},
         {'path': 'Sources/DeploymentActivator.swift'},
         {'path': 'Sources/DeploymentSupport.swift'},
         {'path': 'Sources/DNSSettingsConversion.swift'},

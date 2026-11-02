@@ -44,7 +44,6 @@ public actor PersistentTrafficHistory {
     /// compaction). Every later write is refused until the store is reopened, so nothing is acknowledged behind a torn or lost record.
     private var journalFailed = false
     private var lastSeq: UInt64 = 0
-    private var snapshotSeq: UInt64 = 0
     private var logBytes = 8
     private let counter: GenerationCounterStore?
     private var counterWritten: UInt64 = 0
@@ -184,7 +183,6 @@ public actor PersistentTrafficHistory {
         self.handle = fh
         self.history = h
         self.lastSeq = last
-        self.snapshotSeq = sseq
         self.logBytes = goodEnd
         info.foldedNames = h.foldedNames
         self.recovery = info
@@ -314,7 +312,6 @@ public actor PersistentTrafficHistory {
         let next = lastSeq + 1
         try Self.writeSnapshot(history, seq: next, to: snapURL, key: key, durable: durable, fileSystem: fileSystem)
         lastSeq = next
-        snapshotSeq = next
         // The new journal is created and opened before the old handle is given up: if either step fails, appends continue on the old
         // journal (its records are older than the snapshot and are skipped on recovery, the next record continues at `next + 1`).
         try Self.writeLog(header: logURL, durable: durable, fileSystem: fileSystem)

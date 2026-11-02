@@ -22,9 +22,6 @@ public final class GeoDatabaseBuilder {
         try reader.append(chunk) { try add($0) }
     }
 
-    /// Decimal degrees to micro-degrees (see `DBIPCSVReader`); the tests reach it here.
-    static func parseCoordinate(_ text: ArraySlice<UInt8>, limit: Int32) -> Int32? { DBIPCSVReader.parseCoordinate(text, limit: limit) }
-
     /// Files one row: its place into the tables and its range into the encoder of its address family. IPv4 rows must all come first.
     private func add(_ row: DBIPRow) throws {
         let place = try places.reference(for: row)

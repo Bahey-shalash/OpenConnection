@@ -4,6 +4,9 @@ import Foundation
 /// This is a plan, not an implementation: activating a system extension or replacing a root daemon
 /// needs a signed and notarised build with the right entitlements, which this project does not have.
 /// The app drives the plan after `UpdateController.install` and keeps the steps idempotent.
+/// Ordering rule: extension before daemon before app relaunch, so the daemon never talks to an extension newer than itself without a
+/// handshake. Each release must speak the previous release's daemon/extension protocol for one version in each direction, because the
+/// extension and daemon steps are not atomic together.
 public struct UpgradeStep: Equatable, Sendable {
     public enum Component: String, Sendable { case app, daemon, systemExtension, dnsProxy }
     public let order: Int
@@ -52,8 +55,4 @@ public enum UpgradePlan {
                 + "show the rollback prompt (rollbackToPrevious).",
             rollback: "rollbackToPrevious, then repeat steps 4 to 6 in reverse versions.")
     ]
-    /// Ordering rule: extension before daemon before app relaunch, so the daemon never talks to an extension newer than itself without a
-    /// handshake. Protocols must stay compatible for one version in each direction.
-    public static let compatibilityRule =
-        "Each release must speak the previous release's daemon/extension protocol, because steps 4 and 5 are not atomic together."
 }

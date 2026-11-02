@@ -39,12 +39,6 @@ public struct SystemAdminAuthorizer: AdminAuthorizing {
         }.value
     }
 }
-/// For tests and for runs where the service itself is the authority.
-public struct FixedAuthorizer: AdminAuthorizing {
-    public let answer: Bool
-    public init(_ answer: Bool) { self.answer = answer }
-    public func authorize(reason: String) async -> Bool { answer }
-}
 
 /// Keeps a copy of the current configuration before a restore replaces it, newest eight.
 public protocol BackupVaulting: Sendable {
@@ -199,12 +193,10 @@ public struct BackupOutcome: Equatable, Sendable {
     public private(set) var otherSettingsChange = false
     /// The user agreed to take the protected switches from the file. Off for every new file.
     public var applyProtectedSettings = false
-    public private(set) var lastExport: LSBackupReport?
     public private(set) var lastExportMessage: String?
     private let store: RuleStore
     private let authorizer: any AdminAuthorizing
     public var vault: any BackupVaulting
-    private var fileData: Data?
     private var reviewedRevision: UInt64 = 0
     private let clock: any WallClock
 
@@ -232,7 +224,6 @@ public struct BackupOutcome: Equatable, Sendable {
         let options = LSBackupExportOptions(
             exportDate: clock.now(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
         let result = try LSBackup.export(store.configuration, options: options)
-        lastExport = result.report
         lastExportMessage =
             tr("%lld / %lld rules are in the file.", result.report.carriedRuleCount, result.report.sourceRuleCount)
             + (result.report.hasLoss ? " " + tr("Some information cannot be stored in this format.") : "")
@@ -245,7 +236,6 @@ public struct BackupOutcome: Equatable, Sendable {
         page = .chooseFile
         fileName = nil
         preview = nil
-        fileData = nil
         outcome = nil
         error = nil
         busy = false
@@ -288,7 +278,6 @@ public struct BackupOutcome: Equatable, Sendable {
             let imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock.now()))
             preview = imported
             compareSettings(of: imported)
-            fileData = data
             fileName = name
             reviewedRevision = store.knownRevision
             page = .review
@@ -307,7 +296,6 @@ public struct BackupOutcome: Equatable, Sendable {
         if page == .review {
             page = .chooseFile
             preview = nil
-            fileData = nil
             error = nil
             clearSettingChanges()
         }

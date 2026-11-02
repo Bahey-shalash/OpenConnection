@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import PolicyCore
 import PolicyService
+import PolicyServiceTestSupport
 import PolicyWire
 import ProcessIdentityBoundary
 import SharedTestSupport

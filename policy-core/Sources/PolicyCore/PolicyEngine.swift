@@ -40,9 +40,6 @@ public struct PolicyEngine {
 
     // MARK: Rule removal (spec row 19)
 
-    /// The earliest deadline among untilDate rules: when the vendor's expiry timer would fire next.
-    public var nextExpiry: Date? { LifetimeLedger.nextExpiry(compiled.policy.rules) }
-
     /// Removes the rules the event would delete and returns their IDs (sorted).
     @discardableResult
     public mutating func apply(_ event: LifetimeEvent) -> [String] {

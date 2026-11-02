@@ -132,7 +132,6 @@ public enum RejectReason: String, Sendable, CaseIterable {
 public struct IngestReport: Sendable, Equatable {
     public var accepted = 0
     public var rejected: [RejectReason: Int] = [:]
-    public var rejectedTotal: Int { rejected.values.reduce(0, +) }
     public init() {}
 }
 

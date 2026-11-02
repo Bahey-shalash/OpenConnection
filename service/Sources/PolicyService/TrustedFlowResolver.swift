@@ -59,9 +59,6 @@ public struct TrustedFlowResolver: Sendable {
     /// its own from its composition root.
     public static let live = TrustedFlowResolver(identity: ProcessIdentityResolver.live, responsible: .kernel(resolver: ProcessIdentityResolver.live))
 
-    /// `live.resolve(input)`, for the client packages' tests that resolve their own token.
-    public static func resolve(_ input: AuditFlowInput) throws -> ResolvedFlow { try live.resolve(input) }
-
     /// No path, UID, signing claim, verified hostname or session is accepted from a UI caller.
     /// This resolves full audit tokens and preserves signature trust as unknown. When the kernel gives no distinct helper, the
     /// responsible process (if any) becomes the primary program and the socket owner its helper.

@@ -253,11 +253,6 @@ public enum LSBackupKeys {
         "disabled", "ports", "protocol", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected", "approved", "hidden",
         "overrideDueToCodeSignatureIssue", "requiresTrustedSignatureForAnyProcess", "factoryHelpText", "notes", "group", "profile", "lastUsed", "useCount"
     ]
-    /// Rule keys the vendor writes only into backups (the "B" column of spec section 4).
-    public static let backupOnlyRule = [
-        "creationDate", "modificationDate", "owner", "uid", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected",
-        "approved", "hidden", "overrideDueToCodeSignatureIssue", "factoryHelpText", "group", "profile", "lastUsed", "useCount"
-    ]
     /// Clone extension keys (never counted among the vendor's).
     public static let cloneTopLevel = "x-openconnection"
     public static let cloneRuleID = "x-openconnection-id"

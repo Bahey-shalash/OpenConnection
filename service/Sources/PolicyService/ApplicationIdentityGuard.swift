@@ -81,7 +81,6 @@ public actor ApplicationIdentityGuard {
     }
 
     public func assessment(forFlow id: String) -> Assessment? { flows[id]?.assessment }
-    public var trackedFlowCount: Int { flows.count }
     public func forget(flowID: String) { flows.removeValue(forKey: flowID) }
 
     /// Inspects the flow's processes now, while they are alive, so that a rule reply can store their requirements later
@@ -156,9 +155,6 @@ public actor ApplicationIdentityGuard {
         Log.notice(.config, "Identity check disabled for \(removed.count) executable(s)", detail: removed.joined(separator: ", "))
         return removed
     }
-
-    /// The executable paths that failed their check for this flow, for a deny rule.
-    public func changedSubjects(flowID: String) -> [IdentitySubject] { flows[flowID]?.assessment.change?.subjects ?? [] }
 
     // MARK: internals
 

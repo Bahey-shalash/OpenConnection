@@ -36,10 +36,6 @@ public protocol WiFiNetworkNaming: Sendable {
     /// The Wi-Fi network name of that interface (or the first Wi-Fi interface), nil when unavailable.
     func ssid(forInterface name: String?) -> String?
 }
-public struct NoWiFiNames: WiFiNetworkNaming {
-    public init() {}
-    public func ssid(forInterface name: String?) -> String? { nil }
-}
 
 /// `NWPathMonitor`. The gateway and interface come from the monitor's current path: the first available interface that the
 /// path says it uses, and the first IP gateway. VPN remote hostnames are not visible through this API (limitation).
@@ -121,7 +117,6 @@ public actor NetworkDiscovery {
     private var delivered = 0
     /// Snapshots handed to the configuration service so far (repeats are not counted).
     public private(set) var reported = 0
-    public private(set) var failures = 0
 
     public init(
         source: any NetworkPathSource, wifi: any WiFiNetworkNaming, configuration: ConfigurationService, clock: any WallClock
@@ -187,7 +182,6 @@ public actor NetworkDiscovery {
                 reported += 1
                 Log.info(.config, "Network change reported (\(snapshot.satisfied ? "online" : "offline"))")
             } catch {
-                failures += 1
                 Log.error(.config, "Network change could not be applied")
             }
         }

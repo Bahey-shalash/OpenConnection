@@ -53,7 +53,6 @@ public actor SubscriptionScheduler {
     /// Called after every pass or manual update that touched a subscription's state, so the host can announce it.
     private var changeHandler: (@Sendable () -> Void)?
     public private(set) var history: [Run] = []
-    public private(set) var passes = 0
 
     public init(
         updater: SubscriptionUpdater, store: SubscriptionStore, configuration: ConfigurationService, clock: any WallClock,
@@ -97,7 +96,6 @@ public actor SubscriptionScheduler {
     @discardableResult
     public func runDue() async -> [Run] {
         lastPass = clock.now()
-        passes += 1
         var runs: [Run] = []
         for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
             runs.append(await apply(id: id, held: pending, outcome: .updated(ruleCount: pending.rules.count)))

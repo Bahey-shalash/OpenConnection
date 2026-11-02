@@ -17,9 +17,6 @@ struct KeyTable: Sendable, Equatable {
         self.free = free
     }
 
-    /// Slots in use, the fixed one included.
-    var used: Int { names.count - free.count }
-
     func slot(of name: String) -> UInt32? { index[name] }
 
     func name(at slot: UInt32) -> String {

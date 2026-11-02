@@ -4,6 +4,7 @@ import SharedTestSupport
 import Testing
 
 @testable import TrafficStats
+import TrafficStatsTestSupport
 
 /// Golden `traffic.snapshot` and `traffic.log` written by the current code with the fixed test key.
 struct PersistentTrafficHistoryGoldenTests {

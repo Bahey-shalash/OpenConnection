@@ -4,6 +4,7 @@ import PolicyService
 import PolicyWire
 import Testing
 import TrafficStats
+import TrafficStatsTestSupport
 
 @testable import DaemonHost
 

@@ -3,7 +3,7 @@ import DNSProxyCore
 import DNSResolver
 import OpenConnectionKit
 
-enum DNSSettingsConversionError: Error, Equatable { case disabled, invalidResolver(String), invalidException(String) }
+enum DNSSettingsConversionError: Error, Equatable { case invalidResolver(String), invalidException(String) }
 
 extension DNSProxySettings {
     /// Builds proxy settings from the app's DNS settings. With encryption off (`enabled == false`) the proxy still runs, so

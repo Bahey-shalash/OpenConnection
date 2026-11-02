@@ -6,8 +6,8 @@
 #              (FR-11).
 #
 # Authors: Bahey Shalash
-# Version: 0.4
-# Date: 28/10/2026
+# Version: 0.5
+# Date: 02/11/2026
 
 """Lists the Swift files, types and functions whose size calls for a design review (FR-11).
 
@@ -110,20 +110,24 @@ def measure(path):
     open_bodies = []  # (kind, name, start index, depth inside the body)
     depth = 0
     for index, line in enumerate(stripped):
-        if pending is None:
+        found = None
+        if pending is None or (index > pending[2] and depth <= pending[3]):
             match = TYPE_DECL.search(line)
             if match and not line.lstrip().startswith(("import", "case")):
-                pending = ("type", match.group(2), index, depth)
+                found = ("type", match.group(2), index, depth)
             else:
                 match = FUNC_DECL.search(line)
                 if match:
                     name = match.group(2) or match.group(3) or match.group(4) or match.group(5)
-                    pending = ("function", name, index, depth)
+                    found = ("function", name, index, depth)
                 else:
                     match = VAR_BODY.search(line)
                     if match:
-                        pending = ("function", match.group(1), index, depth)
-        elif pending[3] == depth and index > pending[2] and OTHER_DECL.match(line) and "{" not in line:
+                        found = ("function", match.group(1), index, depth)
+        if found is not None:
+            # A declaration without a body (a protocol requirement) is replaced by the next declaration at its depth.
+            pending = found
+        elif pending is not None and pending[3] == depth and index > pending[2] and OTHER_DECL.match(line) and "{" not in line:
             pending = None
         for char in line:
             if char == "{":

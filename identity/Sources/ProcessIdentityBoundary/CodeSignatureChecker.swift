@@ -83,8 +83,6 @@ public enum RequirementOutcome: Equatable, Sendable {
     case indeterminate(status: Int32)
     /// The requirement text does not parse.
     case malformedRequirement(status: Int32)
-
-    public var isSatisfied: Bool { self == .satisfied }
 }
 
 /// Reads and checks code signatures. Thread safe. Static facts (designated requirement, on-disk validity) and

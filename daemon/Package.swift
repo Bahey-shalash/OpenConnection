@@ -31,6 +31,7 @@ let package = Package(
             name: "DaemonHostTests",
             dependencies: [
                 "DaemonHost", .product(name: "PolicyCore", package: "clone"), .product(name: "PolicyWire", package: "wire"),
+                .product(name: "PolicyWireTestSupport", package: "wire"), .product(name: "TrafficStatsTestSupport", package: "monitor"),
                 .product(name: "PolicyService", package: "service"), .product(name: "TrafficStats", package: "monitor"),
                 .product(name: "SubscriptionUpdater", package: "subscriptions"), .product(name: "GeoLookup", package: "geo"),
                 .product(name: "ProcessIdentityBoundary", package: "identity"), .product(name: "Clocks", package: "ports"),

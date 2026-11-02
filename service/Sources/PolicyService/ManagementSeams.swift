@@ -25,7 +25,7 @@ public final class FilterVerifier: Sendable {
         var checked: UInt64 = 0
         var mismatches: UInt64 = 0
         var recent: [FilterMismatch] = []
-        var changes: ServiceChangeHub?
+        let changes: ServiceChangeHub?
         /// One flag per flow and kind, so a provider that repeats a report does not inflate the count.
         var flagged = Set<String>()
         /// The filter's reports of flows without a policy decision (`recordAvailability`), kept whether checking is on or off.
@@ -33,7 +33,6 @@ public final class FilterVerifier: Sendable {
     }
     private let state: Mutex<State>
     public init(changes: ServiceChangeHub? = nil) { state = Mutex(State(changes: changes)) }
-    public func setChangeHub(_ hub: ServiceChangeHub?) { state.withLock { $0.changes = hub } }
     public func setEnabled(_ value: Bool) { state.withLock { $0.enabled = value } }
     public var isEnabled: Bool { state.withLock { $0.enabled } }
     public var mismatchCount: UInt64 { state.withLock { $0.mismatches } }

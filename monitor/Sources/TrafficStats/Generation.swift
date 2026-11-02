@@ -1,7 +1,6 @@
 import CryptoKit
 import FileSystemPort
 import Foundation
-import Synchronization
 
 /// A counter kept outside the encrypted store files, used to notice that the store was replaced by an older copy.
 ///
@@ -15,14 +14,6 @@ public protocol GenerationCounterStore: Sendable {
     /// The last recorded generation, or nil when nothing was recorded yet.
     func load() throws -> UInt64?
     func store(_ generation: UInt64) throws
-}
-
-/// In-memory counter, for tests and for hosts that keep the value elsewhere.
-public final class InMemoryGenerationCounter: GenerationCounterStore {
-    private let value: Mutex<UInt64?>
-    public init(_ initial: UInt64? = nil) { value = Mutex(initial) }
-    public func load() throws -> UInt64? { value.withLock { $0 } }
-    public func store(_ generation: UInt64) throws { value.withLock { $0 = generation } }
 }
 
 /// A 56-byte file: magic, little-endian generation, HMAC-SHA256 under a key derived from the store key.

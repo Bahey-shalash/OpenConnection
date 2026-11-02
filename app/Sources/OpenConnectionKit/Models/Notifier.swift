@@ -14,14 +14,6 @@ public enum NotificationKind: String, Sendable, CaseIterable {
     func playSound(named name: String)
 }
 
-@MainActor public final class RecordingNotifier: UserNotifying {
-    public private(set) var posted: [(kind: NotificationKind, title: String, body: String)] = []
-    public private(set) var sounds: [String] = []
-    public init() {}
-    public func post(kind: NotificationKind, title: String, body: String) { posted.append((kind, title, body)) }
-    public func playSound(named name: String) { sounds.append(name) }
-}
-
 /// Posts through `UNUserNotificationCenter` when the process is a real app bundle (not a test runner or a bare executable). A test runner is
 /// not an `.app`, and test graphs use `RecordingNotifier`, so nothing here looks for a test framework.
 @MainActor public final class SystemNotifier: UserNotifying {

@@ -10,58 +10,28 @@ import Security
 /// connection is repeated once on a new one. Every new connection is authenticated like the first (see TLSAuthentication.swift).
 public struct HTTPSDNSTransport: DNSExchangeTransport {
     private let verification: TLSVerificationContext
-    private let pool: DoHConnectionPool
-    private let sessions: DoHSessionCache
+    let pool: DoHConnectionPool
+    let sessions: DoHSessionCache
     /// Shared by every default transport, so callers that build a transport per query still reuse connections.
-    private static let sharedPool = DoHConnectionPool(
+    static let sharedPool = DoHConnectionPool(
         factory: NWDoHLinkFactory(verification: TLSVerificationContext(), applicationProtocols: ["h2", "http/1.1"]))
-    private static let sharedSessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: TLSVerificationContext())
+    static let sharedSessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: TLSVerificationContext())
+    init(verification: TLSVerificationContext, pool: DoHConnectionPool, sessions: DoHSessionCache) {
+        self.verification = verification
+        self.pool = pool
+        self.sessions = sessions
+    }
     public init() {
-        verification = TLSVerificationContext()
-        pool = Self.sharedPool
-        sessions = Self.sharedSessions
+        self.init(verification: TLSVerificationContext(), pool: Self.sharedPool, sessions: Self.sharedSessions)
     }
     /// A transport whose timers run on `clock`. It has its own pool and sessions, not the shared ones.
     public init(clock: any WallClock) {
         let verification = TLSVerificationContext()
-        self.verification = verification
-        pool = DoHConnectionPool(factory: NWDoHLinkFactory(verification: verification, applicationProtocols: ["h2", "http/1.1"]), clock: clock)
-        sessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, clock: clock)
+        self.init(
+            verification: verification,
+            pool: DoHConnectionPool(factory: NWDoHLinkFactory(verification: verification, applicationProtocols: ["h2", "http/1.1"]), clock: clock),
+            sessions: DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, clock: clock))
     }
-    /// `bootstrapProtocols`: ALPN identifiers offered on the bootstrap path, most preferred first. HTTP/2 is preferred; HTTP/1.1 is the
-    /// RFC 8484 baseline for servers that do not negotiate `h2`.
-    init(
-        testTrustAnchors: [Data], testVerifyDate: Date? = nil, bootstrapProtocols: [String] = ["h2", "http/1.1"],
-        idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()
-    ) {
-        let verification = TLSVerificationContext(testAnchorsDER: testTrustAnchors, testVerifyDate: testVerifyDate)
-        self.verification = verification
-        pool = DoHConnectionPool(
-            factory: NWDoHLinkFactory(verification: verification, applicationProtocols: bootstrapProtocols), idleTimeout: idleTimeout, clock: clock)
-        sessions = DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, idleTimeout: idleTimeout, clock: clock)
-    }
-    init(
-        configurationForTesting: @escaping @Sendable () -> URLSessionConfiguration, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout,
-        clock: any WallClock = SystemClock()
-    ) {
-        verification = TLSVerificationContext()
-        pool = Self.sharedPool
-        sessions = DoHSessionCache(configurationFactory: configurationForTesting, verification: verification, idleTimeout: idleTimeout, clock: clock)
-    }
-    /// Bootstrap path over a scripted network instead of sockets.
-    init(linkFactory: any DoHLinkFactory, idleTimeout: TimeInterval = DoHConnectionPool.defaultIdleTimeout, clock: any WallClock = SystemClock()) {
-        verification = TLSVerificationContext()
-        pool = DoHConnectionPool(factory: linkFactory, idleTimeout: idleTimeout, clock: clock)
-        sessions = Self.sharedSessions
-    }
-    /// Closes every pooled connection and session now (they otherwise close when idle).
-    var openConnectionCount: Int { pool.connectionCount }
-    var openSessionCount: Int { sessions.sessionCount }
-    func closeConnections() {
-        pool.closeAll()
-        sessions.closeAll()
-    }
-
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response
     }

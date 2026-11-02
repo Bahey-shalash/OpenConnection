@@ -42,7 +42,6 @@ public enum WidgetKind: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 public enum WidgetSize: String, Codable, Sendable {
     case small, large
-    public var units: Int { self == .small ? 1 : 2 }
 }
 
 public struct DashboardWidget: Codable, Equatable, Identifiable, Sendable {

@@ -1,0 +1,137 @@
+# Findings of deployment/dead-code.py that are meant to stay, one per line:
+#     <pattern> | <reason>
+# The pattern is an fnmatch pattern over `path:Type.member`. The reason is required. A line that matches no finding fails the
+# scan, so this list cannot go stale. See the scan's own documentation for what it reports.
+#
+# Reasons that start with "Not wired" are features that look meant to run and never do. They are reported, not deleted.
+#
+# Demo and development switches (DemoData, Simulation, StubSystemExtensionActivator, SimulatedPromptSource and the settings that
+# select them) are reached from production code, so the scan does not report them and they need no line. They stay for the UI
+# rebuild (decision 4).
+
+app/Sources/OpenConnectionKit/Models/AlertCancellation.swift:AlertCancellation.processDidTerminate | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift:AlertCoordinator.cancelCurrent | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/AlertRuleBuilder.swift:AlertRuleBuilder.disabledReason | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/AlertRuleBuilder.swift:AlertRuleBuilder.scopes | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/AlertWindowPresenter.swift:AlertWindowPresenter.isAttached | test observation accessor over private state; a test-side extension could not reach it without widening access
+app/Sources/OpenConnectionKit/Models/AppLifecycle.swift:AppLifecycle.backgroundTasksRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
+app/Sources/OpenConnectionKit/Models/Backup.swift:BackupController.otherSettingsChange | test observation accessor over private state; a test-side extension could not reach it without widening access
+app/Sources/OpenConnectionKit/Models/Backup.swift:BackupVaulting.copies | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/Backup.swift:DirectoryBackupVault.copies | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/ProfileController.swift:ActivationModel.hasDeferredController | test observation accessor over private state; a test-side extension could not reach it without widening access
+app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.lastSwitchNote | CC-MDL-10: written only by `networkChanged`, which nothing in production calls. Goes with it
+app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.networkChanged | CC-MDL-10: dead in production, the service switches profiles on a network change. Its tests pin it, and removing it removes them. For the lead to decide
+app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift:RegistrableDomain.usesPublicSuffixList | test observation accessor over private state; a test-side extension could not reach it without widening access
+app/Sources/OpenConnectionKit/Models/ServiceStatus.swift:ConfigurationMirror.eraseHistory | Not wired: no view or control of the app calls it (the command line does). The app's Erase History action never runs. Reported, not deleted
+app/Sources/OpenConnectionKit/Models/Services.swift:ConfigurationBackend.eraseHistory | Not wired: the app's only caller of this requirement is `ConfigurationMirror.eraseHistory`, which no view calls. Reported, not deleted
+app/Sources/OpenConnectionKit/Models/SubscriptionPresentation.swift:SubscriptionCommands.clearMessage | no production caller; tests pin it and no test may be dropped
+clone/Sources/PolicyCore/DNSHostnameCache.swift:DNSAttributionProvenance.querySHA256 | test observation accessor over private state; a test-side extension could not reach it without widening access
+clone/Sources/PolicyCore/DNSHostnameCache.swift:DNSAttributionProvenance.responseSHA256 | test observation accessor over private state; a test-side extension could not reach it without widening access
+clone/Sources/PolicyCore/DNSHostnameCache.swift:DNSHostnameCache.flush | No production caller. Its tests pin it and no test may be dropped
+clone/Sources/PolicyCore/DNSHostnameCache.swift:DNSHostnameCache.negativeResult | CC-CORE-09: the negative attribution cache is filled by the service path and read by nothing. Its tests pin it. For the lead to decide
+clone/Sources/PolicyCore/LifetimeOptions.swift:LifetimeOption.alertOptions | no production caller; tests pin it and no test may be dropped
+clone/Sources/PolicyCore/LifetimeOptions.swift:LifetimeOption.settingsOptions | no production caller; tests pin it and no test may be dropped
+daemon/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.discovery | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.flushHistory | no production caller; tests pin it and no test may be dropped
+daemon/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.subscriptionUpdater | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/GeoSupport.swift:GeoUpdateScheduler.checks | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/GeoSupport.swift:GeoUpdateScheduler.isRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/GeoSupport.swift:GeoUpdateScheduler.lastOutcome | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/HostEnvironment.swift:HostStatus.configurationRevision | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/HostEnvironment.swift:HostStatus.listenersActive | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/HostEnvironment.swift:HostStatus.statistics | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/HostEnvironment.swift:HostStatus.stoppingOrStopped | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/HostEnvironment.swift:ListenerOverride.init | injection point for test fakes; the production initializer builds the live collaborators
+daemon/Sources/DaemonHost/HostFeatures.swift:HostFeatures.init | injection point for test fakes; the production initializer builds the live collaborators
+daemon/Sources/DaemonHost/NetworkDiscovery.swift:NetworkDiscovery.isRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/NetworkDiscovery.swift:NetworkDiscovery.reported | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/ScheduledLoop.swift:ScheduledLoop.isRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
+daemon/Sources/DaemonHost/SubscriptionScheduler.swift:SubscriptionScheduler.isRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
+deployment/Sources/DeploymentController.swift:DeploymentController.activateEndpointSecurity | Not wired: no route calls it until Apple grants the Endpoint Security entitlement; tests pin the path.
+deployment/Sources/DeploymentController.swift:DeploymentController.dnsProxyStatus | no production reader today (the app shows its own DNS state); tests read the message the controller reports.
+deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecurityActivation | Not wired: the Endpoint Security path, waiting for the entitlement; tests pin it.
+deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecurityStatus | Not wired: the Endpoint Security path, waiting for the entitlement; tests pin it.
+deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecurityStep | Not wired: the Endpoint Security path, waiting for the entitlement; tests pin it.
+geo/Sources/GeoLookup/GeoDatabase.swift:GeoDatabase.datasetDate | test observation accessor over private state; a test-side extension could not reach it without widening access
+geo/Sources/GeoLookup/GeoDatabaseUpdater.swift:GeoDatabaseUpdater.isDue | no production caller; tests pin it and no test may be dropped
+identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift:AuditProcessIdentity.resolveTrustedAuditToken | no production caller; tests pin it and no test may be dropped
+identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift:CodeSignatureChecker.cacheStatistics | test observation accessor over private state; a test-side extension could not reach it without widening access
+identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift:CodeSignatureChecker.clearCache | test hook that waits for queued work or resets state; production never needs it
+identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift:CodeSignatureReport.runningValidationStatus | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/Hiding.swift:UserTrafficHistory.hiddenCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/PersistentTrafficHistory.swift:PersistentTrafficHistory.closeJournalHandleForTesting | test hook that waits for queued work or resets state; production never needs it
+monitor/Sources/TrafficStats/PersistentTrafficHistory.swift:PersistentTrafficHistory.journalBytes | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/PersistentTrafficHistory.swift:PersistentTrafficHistory.recovery | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/PersistentTrafficHistory.swift:PersistentTrafficHistory.reopenJournalHandleForTesting | test hook that waits for queued work or resets state; production never needs it
+monitor/Sources/TrafficStats/PublicSuffixList.swift:PublicSuffixList.publicSuffix | no production caller; tests pin it and no test may be dropped
+monitor/Sources/TrafficStats/Queries.swift:UserTrafficHistory.bucketCountsPerTier | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/Queries.swift:UserTrafficHistory.connectionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/Queries.swift:UserTrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
+monitor/Sources/TrafficStats/Queries.swift:UserTrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.allKey | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.bucketCountsPerTier | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.connectionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.destinationCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.evictedDestinations | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.hiddenCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
+monitor/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
+platform-es/ProcessLifecycleRelay.swift:ProcessLifecycleRelay.statistics | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/DNSProxyCore/DNSBlockGate.swift:DNSBlockGate.requestCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/DNSProxyCore/DNSProxyFlows.swift:DNSProxyEngine.activeFlowCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/DNSProxyCore/DNSProxyFlows.swift:DNSProxyEngine.currentSessions | test hook that waits for queued work or resets state; production never needs it
+platform/DNSProxyCore/DNSProxyFlows.swift:DNSProxyEngine.waitForFlows | test hook that waits for queued work or resets state; production never needs it
+platform/DNSProxyCore/DNSProxyRouting.swift:DNSRoutedUpstream.cannotAnswerAnything | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/DNSProxyCore/DNSProxyStatistics.swift:DNSProxyStatistics.snapshot | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/DNSProxyCore/DNSStreamFrameBuffer.swift:DNSStreamFrameBuffer.bufferedByteCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/DNSProxyCore/DNSTelemetryCollector.swift:DNSTelemetryCollector.pendingCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/FailMode.swift:FailModeState.current | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/XPCDecisionBridge.swift:XPCDecisionBridge.serviceUnavailableVerdict | test observation accessor over private state; a test-side extension could not reach it without widening access
+platform/XPCDecisionBridge.swift:XPCDecisionBridge.unbuildableEnvelopeCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+resolver/Sources/DNSResolver/DoHConnectionPool.swift:DoHConnectionPool.closeAll | test hook that waits for queued work or resets state; production never needs it
+resolver/Sources/DNSResolver/DoHConnectionPool.swift:DoHConnectionPool.connectionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+resolver/Sources/DNSResolver/HPACK.swift:HPACKDecoder.dynamicEntryCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+resolver/Sources/DNSResolver/HPACK.swift:HPACKDecoder.dynamicTableSize | test observation accessor over private state; a test-side extension could not reach it without widening access
+resolver/Sources/DNSResolver/HTTP2Wire.swift:HTTP2DoHConnection.outstanding | test observation accessor over private state; a test-side extension could not reach it without widening access
+resolver/Sources/DNSResolver/HTTP2Wire.swift:HTTP2FrameBuffer.bufferedByteCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+resolver/Sources/DNSResolver/HTTPSTransport.swift:DoHSessionCache.closeAll | test hook that waits for queued work or resets state; production never needs it
+resolver/Sources/DNSResolver/HTTPSTransport.swift:DoHSessionCache.sessionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/ChangeNotifications.swift:ServiceChangeHub.State.isIdle | test hook that waits for queued work or resets state; production never needs it
+service/Sources/PolicyService/ChangeNotifications.swift:ServiceChangeHub.flush | test hook that waits for queued work or resets state; production never needs it
+service/Sources/PolicyService/ChangeNotifications.swift:ServiceChangeHub.subscriberCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/ChangeNotifications.swift:ServiceChangeHub.waitForIdle | test hook that waits for queued work or resets state; production never needs it
+service/Sources/PolicyService/ConfigurationService.swift:ConfigurationService.authorizeSubscriptionWrite | no production caller; tests pin it and no test may be dropped
+service/Sources/PolicyService/ConfigurationService.swift:ConfigurationService.authorizeSubscriptionWriteOrigin | no production caller; tests pin it and no test may be dropped
+service/Sources/PolicyService/ConfigurationService.swift:ConfigurationService.currentKeyIdentifier | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/DNSAttribution.swift:DNSAttributionService.flush | test hook that waits for queued work or resets state; production never needs it
+service/Sources/PolicyService/DNSTelemetry.swift:DNSTelemetryHub.entryCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/DNSTelemetry.swift:DNSTelemetryHub.rejectedRecords | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/DNSTelemetry.swift:DNSTelemetryHub.subscriberCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/EncryptedSettingsStore.swift:EncryptedSettingsStore.currentKeyIdentifier | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/FlowLedger.swift:FlowLedger.nextDeadline | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.currentControls | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.nextDeadline | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.pendingCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/ServiceTicker.swift:ServiceTicker.tickCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.acceptRollback | Not wired: nothing calls it, so a detected rollback of the statistics cannot be accepted by the person. Reported, not deleted
+service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.drain | test hook that waits for queued work or resets state; production never needs it
+service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.geoProvider | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.isRecording | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.recordTraffic | no production caller; tests pin it and no test may be dropped
+service/Sources/PolicyService/TrustedFlowResolver.swift:ResolvedFlow.helperEvidence | test observation accessor over private state; a test-side extension could not reach it without widening access
+service/Sources/PolicyService/TrustedFlowResolver.swift:ResolvedFlow.primaryEvidence | test observation accessor over private state; a test-side extension could not reach it without widening access
+subscriptions/Sources/SubscriptionUpdater/Updater.swift:SubscriptionUpdater.statuses | no production caller; tests pin it and no test may be dropped
+subscriptions/Sources/SubscriptionUpdater/Updater.swift:SubscriptionUpdater.updateDue | no production caller; tests pin it and no test may be dropped
+updater/Sources/OpenConnectionUpdater/Preferences.swift:FilePreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it
+updater/Sources/OpenConnectionUpdater/Preferences.swift:PreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it
+updater/Sources/OpenConnectionUpdater/UpgradePlan.swift:UpgradePlan | A documented upgrade runbook that no installer runs yet; its tests pin the step order. Reported, not deleted
+updater/Sources/OpenConnectionUpdater/UpgradePlan.swift:UpgradeStep | A documented upgrade runbook that no installer runs yet; its tests pin the step order. Reported, not deleted
+wire/Sources/AgentClient/AgentClient.swift:AgentClient.onDNSUpdate | Not wired: the app polls the DNS metrics and never subscribes to the push. Reported, not deleted
+wire/Sources/AgentClient/AgentClient.swift:ChangeReceiver.setDNSHandler | Not wired: its only caller is `AgentClient.onDNSUpdate`, which the app never sets. Reported, not deleted
+wire/Sources/PolicyWire/ServiceAuthorization.swift:LifecycleOperation | Not wired: the lifecycle role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
+wire/Sources/PolicyWire/ServiceAuthorization.swift:ProviderOperation | Not wired: the provider role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
+wire/Sources/PolicyWire/ServiceLog.swift:LogRedaction | Not wired: no log line redacts a URL through it. Reported, not deleted
+wire/Sources/PolicyWire/ServiceLog.swift:ServiceLog.setSink | A test hook: tests observe what would be written, and production leaves the sink nil
+wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.appBundleIdentifier | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)
+wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.commandLineBundleIdentifier | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)
+wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.launchdLabel | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)

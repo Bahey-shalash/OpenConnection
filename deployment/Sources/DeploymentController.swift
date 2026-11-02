@@ -1,17 +1,15 @@
 import Clocks
+import Combine
 import DNSProxyCore
 import Foundation
-import SwiftUI
-import NetworkExtension
-import SystemExtensions
-import ServiceManagement
 import PolicyWire
 
 /// Explicit user-action entry points. No method is invoked on application startup.
 /// The existing app UI must wire these actions only after reviewing installed product identities.
 /// One system extension carries both the content-filter and the DNS-proxy provider, so a single
 /// activation request enables both; each provider then has its own manager configuration.
-@MainActor final class DeploymentController: NSObject, ObservableObject, @preconcurrency OSSystemExtensionRequestDelegate {
+/// The platform sits behind the ports of `DeploymentPorts.swift`; `DeploymentController.live(clock:)` (DeploymentPlatform.swift) wires the real ones.
+@MainActor final class DeploymentController: ObservableObject, SystemExtensionServiceDelegate {
     @Published private(set) var status = "Deployment has not been requested."
     /// Separate from `status`: the DNS proxy is configured next to the filter but can fail or be unset independently.
     @Published private(set) var dnsProxyStatus = "DNS proxy has not been configured."
@@ -26,88 +24,69 @@ import PolicyWire
     /// Resolver choice for the DNS proxy. There is deliberately no default resolver: the host UI must set this
     /// (explicit resolvers or `.system`) before activation, or call `configureDNSProxy(_:)` afterwards.
     var dnsProxySettings: DNSProxySettings?
-    private var activation: OSSystemExtensionRequest?
-    private var endpointSecurityActivation: OSSystemExtensionRequest?
+    private var activation: SystemExtensionRequest?
+    private var endpointSecurityActivation: SystemExtensionRequest?
     /// Deactivation requests in flight (uninstall); their delegate callbacks must not run the activation follow-ups.
-    private var deactivations: [OSSystemExtensionRequest] = []
+    private var deactivations: [SystemExtensionRequest] = []
     /// The same requests by identity: uninstall waits on this until every one has completed or failed.
-    private let pendingDeactivations: PendingRequests<ObjectIdentifier>
+    private let pendingDeactivations: PendingRequests<UUID>
     /// How long uninstall waits for the extensions to answer (macOS asks the user to approve their removal) before it leaves the daemon alone.
-    private static let deactivationWaitLimit: TimeInterval = 300
+    static let deactivationWaitLimit: TimeInterval = 300
     @Published private(set) var uninstallStatus = "Not uninstalled."
-    private let filterManager = NEFilterManager.shared()
-    private let dnsProxyManager = NEDNSProxyManager.shared()
+    private let systemExtensions: any SystemExtensionService
+    private let filterConfiguration: any FilterConfigurationStore
+    private let dnsProxyConfiguration: any DNSProxyConfigurationStore
+    private let daemon: any DaemonRegistration
+    private let signingMetadata: any SigningMetadata
     private let extensionIdentifier = ServiceNames.filterBundleIdentifier
     private let endpointSecurityIdentifier = ServiceNames.endpointSecurityBundleIdentifier
 
     /// `clock` is the process's, from the app's composition root: uninstall's bounded wait for the extensions runs on it.
-    init(clock: any WallClock) {
+    init(
+        clock: any WallClock, systemExtensions: any SystemExtensionService, filterConfiguration: any FilterConfigurationStore,
+        dnsProxyConfiguration: any DNSProxyConfigurationStore, daemon: any DaemonRegistration, signingMetadata: any SigningMetadata
+    ) {
         pendingDeactivations = PendingRequests(clock: clock)
-        super.init()
+        self.systemExtensions = systemExtensions
+        self.filterConfiguration = filterConfiguration
+        self.dnsProxyConfiguration = dnsProxyConfiguration
+        self.daemon = daemon
+        self.signingMetadata = signingMetadata
+        systemExtensions.delegate = self
     }
 
     /// Learns what is already installed (after an app relaunch every step starts idle): the extension's state from macOS, whether
     /// the saved filter and DNS proxy configurations exist and are enabled, and the daemon's registration. Only idle steps change,
     /// so a request in flight is never overwritten.
     func refreshInstalledState() async {
-        if extensionStep == .idle, let found = await extensionProperties(extensionIdentifier) {
+        if extensionStep == .idle, let found = await extensionState(extensionIdentifier) {
             if found.isEnabled && !found.isUninstalling {
                 extensionStep = .completed
             } else if found.isAwaitingUserApproval {
                 extensionStep = .awaitingApproval
             }
         }
-        if filterConfigurationStep == .idle {
-            let enabled: Bool = await withCheckedContinuation { done in
-                filterManager.loadFromPreferences { [filterManager] error in
-                    done.resume(returning: error == nil && filterManager.providerConfiguration != nil && filterManager.isEnabled)
-                }
-            }
-            if enabled { filterConfigurationStep = .completed }
-        }
-        if dnsProxyConfigurationStep == .idle {
-            let enabled: Bool = await withCheckedContinuation { done in
-                dnsProxyManager.loadFromPreferences { [dnsProxyManager] error in
-                    done.resume(returning: error == nil && dnsProxyManager.providerProtocol != nil && dnsProxyManager.isEnabled)
-                }
-            }
-            if enabled { dnsProxyConfigurationStep = .completed }
-        }
+        if filterConfigurationStep == .idle, await hasEnabledConfiguration(filterConfiguration) { filterConfigurationStep = .completed }
+        if dnsProxyConfigurationStep == .idle, await hasEnabledConfiguration(dnsProxyConfiguration) { dnsProxyConfigurationStep = .completed }
         // An approval that is still pending can have been given since: look again. Other steps are requests in flight or finished.
-        if daemonStep == .idle || daemonStep == .awaitingApproval,
-            let found = DeploymentStep.daemon(SMAppService.daemon(plistName: ServiceNames.launchdPlistName).status)
-        {
-            daemonStep = found
-        }
-    }
-    /// What the properties lookup reports, copied out of the non-Sendable OSSystemExtensionProperties.
-    struct ExtensionState: Sendable { let isEnabled: Bool, isUninstalling: Bool, isAwaitingUserApproval: Bool }
-    private var propertyLookups: [(request: OSSystemExtensionRequest, done: CheckedContinuation<ExtensionState?, Never>)] = []
-    private func extensionProperties(_ identifier: String) async -> ExtensionState? {
-        await withCheckedContinuation { done in
-            let request = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: identifier, queue: .main)
-            request.delegate = self
-            propertyLookups.append((request, done))
-            OSSystemExtensionManager.shared.submitRequest(request)
-        }
+        if daemonStep == .idle || daemonStep == .awaitingApproval, let found = daemon.step { daemonStep = found }
     }
     /// Several versions can be listed (an old one waiting to be removed on restart): the enabled one wins.
-    func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
-        guard let index = propertyLookups.firstIndex(where: { $0.request === request }) else { return }
-        let lookup = propertyLookups.remove(at: index)
-        let chosen = properties.first { $0.isEnabled && !$0.isUninstalling } ?? properties.first
-        lookup.done.resume(
-            returning: chosen.map {
-                ExtensionState(isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval)
-            })
+    private func extensionState(_ identifier: String) async -> ExtensionState? {
+        let states = await systemExtensions.installedStates(ofExtension: identifier)
+        return states?.first { $0.isEnabled && !$0.isUninstalling } ?? states?.first
+    }
+    /// True when the saved configuration loads, exists and is switched on.
+    private func hasEnabledConfiguration(_ store: any ProviderConfigurationStore) async -> Bool {
+        do { try await store.load() } catch { return false }
+        return store.isConfigured && store.isEnabled
     }
 
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
-        let service = SMAppService.daemon(plistName: ServiceNames.launchdPlistName)
-        try service.register()
+        try daemon.register()
         // register() returns without throwing while the user's approval is still pending: the step follows what macOS reports now.
-        switch DeploymentStep.daemon(service.status) {
+        switch daemon.step {
         case .completed?:
             daemonStep = .completed
             status = "Daemon registered and enabled."
@@ -122,35 +101,31 @@ import PolicyWire
     func activateFilter() throws {
         try requireSigningMetadata()
         guard activation == nil else { return }
-        let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main)
-        request.delegate = self
+        let request = SystemExtensionRequest(kind: .activation, identifier: extensionIdentifier)
         activation = request
         extensionStep = .requested
         status = "System extension activation requested."
-        OSSystemExtensionManager.shared.submitRequest(request)
+        systemExtensions.submit(request)
     }
     /// Explicit user action, like `activateFilter()`; independent of it. The filter and DNS proxy keep working without this extension.
     func activateEndpointSecurity() throws {
         try requireSigningMetadata()
         guard endpointSecurityActivation == nil else { return }
-        let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: endpointSecurityIdentifier, queue: .main)
-        request.delegate = self
+        let request = SystemExtensionRequest(kind: .activation, identifier: endpointSecurityIdentifier)
         endpointSecurityActivation = request
         endpointSecurityStep = .requested
         endpointSecurityStatus = "Endpoint Security extension activation requested."
-        OSSystemExtensionManager.shared.submitRequest(request)
+        systemExtensions.submit(request)
     }
     private func requireSigningMetadata() throws {
-        guard let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionSigningTeam") as? String,
-            team.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) })
-        else {
+        guard let team = signingMetadata.team, team.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) else {
             throw NSError(
                 domain: "OpenConnection.Deployment", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: "A real signing team and eligible provisioning are required."])
         }
     }
-    private func isEndpointSecurity(_ request: OSSystemExtensionRequest) -> Bool { request.identifier == endpointSecurityIdentifier }
-    func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+    private func isEndpointSecurity(_ request: SystemExtensionRequest) -> Bool { request.identifier == endpointSecurityIdentifier }
+    func systemExtensionNeedsUserApproval(_ request: SystemExtensionRequest) {
         if isEndpointSecurity(request) {
             endpointSecurityStep = .awaitingApproval
             endpointSecurityStatus = "Approve the Endpoint Security extension in System Settings (it also needs Full Disk Access)."
@@ -159,51 +134,40 @@ import PolicyWire
         extensionStep = .awaitingApproval
         status = "Approve the extension in macOS System Settings to continue."
     }
-    func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
-        if let index = propertyLookups.firstIndex(where: { $0.request === request }) {
-            propertyLookups.remove(at: index).done.resume(returning: nil)
-            return
-        }
-        if let index = deactivations.firstIndex(where: { $0 === request }) {
+    func systemExtension(_ request: SystemExtensionRequest, didFailWithMessage message: String) {
+        if let index = deactivations.firstIndex(of: request) {
             deactivations.remove(at: index)
-            uninstallStatus = "Removing \(request.identifier) failed: \(error.localizedDescription)"
-            pendingDeactivations.end(ObjectIdentifier(request))
+            uninstallStatus = "Removing \(request.identifier) failed: \(message)"
+            pendingDeactivations.end(request.id)
             return
         }
         if isEndpointSecurity(request) {
             endpointSecurityActivation = nil
-            endpointSecurityStep = .failed(error.localizedDescription)
-            endpointSecurityStatus = "Endpoint Security activation failed: \(error.localizedDescription)"
+            endpointSecurityStep = .failed(message)
+            endpointSecurityStatus = "Endpoint Security activation failed: \(message)"
             return
         }
         activation = nil
-        extensionStep = .failed(error.localizedDescription)
-        status = "Activation failed: \(error.localizedDescription)"
+        extensionStep = .failed(message)
+        status = "Activation failed: \(message)"
     }
-    func request(
-        _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties, withExtension ext: OSSystemExtensionProperties
-    ) -> OSSystemExtensionRequest.ReplacementAction {
+    func systemExtension(_ request: SystemExtensionRequest, replacing existing: String, with replacement: String) -> ReplacementDecision {
         // Only ever replace one of our own two extensions with a new version of the same extension.
-        guard existing.bundleIdentifier == ext.bundleIdentifier, [extensionIdentifier, endpointSecurityIdentifier].contains(ext.bundleIdentifier),
-            ext.bundleIdentifier == request.identifier
+        guard existing == replacement, [extensionIdentifier, endpointSecurityIdentifier].contains(replacement), replacement == request.identifier
         else { return .cancel }
         return .replace
     }
-    func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
-        if let index = propertyLookups.firstIndex(where: { $0.request === request }) {
-            propertyLookups.remove(at: index).done.resume(returning: nil)
-            return
-        }
-        if let index = deactivations.firstIndex(where: { $0 === request }) {
+    func systemExtension(_ request: SystemExtensionRequest, didFinishWith outcome: SystemExtensionOutcome) {
+        if let index = deactivations.firstIndex(of: request) {
             deactivations.remove(at: index)
             if request.identifier == extensionIdentifier { extensionStep = .idle } else { endpointSecurityStep = .idle }
-            uninstallStatus = result == .completed ? "Removed \(request.identifier)." : "Removal of \(request.identifier) completes after a restart."
-            pendingDeactivations.end(ObjectIdentifier(request))
+            uninstallStatus = outcome == .completed ? "Removed \(request.identifier)." : "Removal of \(request.identifier) completes after a restart."
+            pendingDeactivations.end(request.id)
             return
         }
         if isEndpointSecurity(request) {
             endpointSecurityActivation = nil
-            if result == .completed {
+            if outcome == .completed {
                 endpointSecurityStep = .completed
                 endpointSecurityStatus = "Endpoint Security extension activated. Runtime verification is still required."
             } else {
@@ -213,7 +177,7 @@ import PolicyWire
             return
         }
         activation = nil
-        guard result == .completed else {
+        guard outcome == .completed else {
             extensionStep = .awaitingApproval
             status = "macOS reports activation needs a restart before completion."
             return
@@ -230,32 +194,24 @@ import PolicyWire
 
     private func configureFilterAfterActivation() {
         filterConfigurationStep = .requested
-        filterManager.loadFromPreferences { [weak self] error in
-            Task { @MainActor in
-                guard let self else { return }
-                if let error {
-                    self.filterConfigurationStep = .failed(error.localizedDescription)
-                    self.status = "Filter configuration could not load: \(error.localizedDescription)"
-                    return
-                }
-                let configuration = NEFilterProviderConfiguration()
-                configuration.filterSockets = true
-                configuration.filterPackets = false
-                configuration.filterDataProviderBundleIdentifier = self.extensionIdentifier
-                configuration.organization = "OpenConnection"
-                self.filterManager.providerConfiguration = configuration
-                self.filterManager.localizedDescription = "OpenConnection application firewall"
-                self.filterManager.grade = .firewall
-                self.filterManager.isEnabled = true
-                self.filterManager.saveToPreferences { [weak self] error in
-                    Task { @MainActor in
-                        self?.filterConfigurationStep = error.map { .failed($0.localizedDescription) } ?? .completed
-                        self?.status =
-                            error.map { "Filter configuration failed: \($0.localizedDescription)" }
-                            ?? "Filter configuration saved. Runtime verification is still required."
-                    }
-                }
-            }
+        Task { [weak self] in await self?.saveFilterConfiguration() }
+    }
+    private func saveFilterConfiguration() async {
+        do { try await filterConfiguration.load() } catch {
+            filterConfigurationStep = .failed(error.localizedDescription)
+            status = "Filter configuration could not load: \(error.localizedDescription)"
+            return
+        }
+        let configuration = FilterConfiguration(
+            description: "OpenConnection application firewall", organization: "OpenConnection", filterSockets: true, filterPackets: false,
+            providerBundleIdentifier: extensionIdentifier)
+        do {
+            try await filterConfiguration.saveEnabled(configuration)
+            filterConfigurationStep = .completed
+            status = "Filter configuration saved. Runtime verification is still required."
+        } catch {
+            filterConfigurationStep = .failed(error.localizedDescription)
+            status = "Filter configuration failed: \(error.localizedDescription)"
         }
     }
 
@@ -270,29 +226,24 @@ import PolicyWire
         dnsProxySettings = settings
         onProxySettings?(settings)
         dnsProxyConfigurationStep = .requested
-        dnsProxyManager.loadFromPreferences { [weak self] error in
-            Task { @MainActor in
-                guard let self else { return }
-                if let error {
-                    self.dnsProxyConfigurationStep = .failed(error.localizedDescription)
-                    self.dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
-                    return
-                }
-                let proxyProtocol = NEDNSProxyProviderProtocol()
-                proxyProtocol.providerBundleIdentifier = self.extensionIdentifier
-                proxyProtocol.providerConfiguration = settings.providerConfiguration()
-                self.dnsProxyManager.providerProtocol = proxyProtocol
-                self.dnsProxyManager.localizedDescription = "OpenConnection DNS proxy"
-                self.dnsProxyManager.isEnabled = true
-                self.dnsProxyManager.saveToPreferences { [weak self] error in
-                    Task { @MainActor in
-                        self?.dnsProxyConfigurationStep = error.map { .failed($0.localizedDescription) } ?? .completed
-                        self?.dnsProxyStatus =
-                            error.map { "DNS proxy configuration failed: \($0.localizedDescription)" }
-                            ?? "DNS proxy configuration saved. Runtime verification is still required."
-                    }
-                }
-            }
+        Task { [weak self] in await self?.saveDNSProxyConfiguration(settings) }
+    }
+    private func saveDNSProxyConfiguration(_ settings: DNSProxySettings) async {
+        do { try await dnsProxyConfiguration.load() } catch {
+            dnsProxyConfigurationStep = .failed(error.localizedDescription)
+            dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
+            return
+        }
+        let configuration = DNSProxyConfiguration(
+            description: "OpenConnection DNS proxy", providerBundleIdentifier: extensionIdentifier,
+            providerConfiguration: settings.providerConfiguration())
+        do {
+            try await dnsProxyConfiguration.saveEnabled(configuration)
+            dnsProxyConfigurationStep = .completed
+            dnsProxyStatus = "DNS proxy configuration saved. Runtime verification is still required."
+        } catch {
+            dnsProxyConfigurationStep = .failed(error.localizedDescription)
+            dnsProxyStatus = "DNS proxy configuration failed: \(error.localizedDescription)"
         }
     }
 
@@ -312,23 +263,22 @@ import PolicyWire
     /// last, so no running filter is ever left without its service. macOS asks the user to approve removing an extension.
     func uninstallAll() async {
         uninstallStatus = "Removing the network filter and DNS proxy configurations…"
-        let filterError = await removeConfiguration(filterManager)
-        let dnsError = await removeConfiguration(dnsProxyManager)
+        let filterError = await removeConfiguration(filterConfiguration)
+        let dnsError = await removeConfiguration(dnsProxyConfiguration)
         filterConfigurationStep = .idle
         dnsProxyConfigurationStep = .idle
         for identifier in [extensionIdentifier, endpointSecurityIdentifier] {
-            let request = OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: identifier, queue: .main)
-            request.delegate = self
+            let request = SystemExtensionRequest(kind: .deactivation, identifier: identifier)
             deactivations.append(request)
-            pendingDeactivations.begin(ObjectIdentifier(request))
-            OSSystemExtensionManager.shared.submitRequest(request)
+            pendingDeactivations.begin(request.id)
+            systemExtensions.submit(request)
         }
         // The daemon goes away only after every extension has answered (completed or failed). Approval can take as long as the user needs.
         uninstallStatus = "Waiting for macOS to remove the extensions (approve it if asked)…"
         let extensionsAnswered = await pendingDeactivations.waitUntilEmpty(limit: Self.deactivationWaitLimit)
         var daemonError: String?
         if extensionsAnswered {
-            do { try await SMAppService.daemon(plistName: ServiceNames.launchdPlistName).unregister() } catch { daemonError = error.localizedDescription }
+            do { try await daemon.unregister() } catch { daemonError = error.localizedDescription }
             daemonStep = .idle
         } else {
             daemonError = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"
@@ -339,68 +289,37 @@ import PolicyWire
             ? "Configurations removed, extensions removed or scheduled for removal, daemon unregistered."
             : "Uninstall finished with problems — " + problems.joined(separator: "; ")
     }
-    private func removeConfiguration(_ manager: NEFilterManager) async -> String? {
-        await withCheckedContinuation { continuation in
-            manager.loadFromPreferences { error in
-                if let error {
-                    continuation.resume(returning: error.localizedDescription)
-                    return
-                }
-                guard manager.providerConfiguration != nil else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                manager.removeFromPreferences { error in
-                    guard let error else {
-                        continuation.resume(returning: nil)
-                        return
-                    }
-                    manager.loadFromPreferences { _ in continuation.resume(returning: manager.providerConfiguration == nil ? nil : error.localizedDescription) }
-                }
-            }
-        }
-    }
-    private func removeConfiguration(_ manager: NEDNSProxyManager) async -> String? {
-        await withCheckedContinuation { continuation in
-            manager.loadFromPreferences { error in
-                if let error {
-                    continuation.resume(returning: error.localizedDescription)
-                    return
-                }
-                guard manager.providerProtocol != nil else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                manager.removeFromPreferences { error in
-                    guard let error else {
-                        continuation.resume(returning: nil)
-                        return
-                    }
-                    // A configuration that was never saved reports "does not exist" here; gone is what uninstall wants.
-                    manager.loadFromPreferences { _ in continuation.resume(returning: manager.providerProtocol == nil ? nil : error.localizedDescription) }
-                }
-            }
+    /// The reason the saved configuration could not be removed, or nil when it is gone (or was never saved).
+    private func removeConfiguration(_ store: any ProviderConfigurationStore) async -> String? {
+        do { try await store.load() } catch { return error.localizedDescription }
+        guard store.isConfigured else { return nil }
+        do {
+            try await store.remove()
+            return nil
+        } catch {
+            // A configuration that was never saved reports "does not exist" here; gone is what uninstall wants.
+            try? await store.load()
+            return store.isConfigured ? error.localizedDescription : nil
         }
     }
 
     /// Disables (without removing) the saved DNS proxy configuration, e.g. after the user turns the proxy off.
     func disableDNSProxy() {
         onProxySettings?(nil)
-        dnsProxyManager.loadFromPreferences { [weak self] error in
-            Task { @MainActor in
-                guard let self else { return }
-                if let error {
-                    self.dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
-                    return
-                }
-                self.dnsProxyManager.isEnabled = false
-                self.dnsProxyManager.saveToPreferences { [weak self] error in
-                    Task { @MainActor in
-                        self?.dnsProxyConfigurationStep = error.map { .failed($0.localizedDescription) } ?? .idle
-                        self?.dnsProxyStatus = error.map { "DNS proxy could not be disabled: \($0.localizedDescription)" } ?? "DNS proxy disabled."
-                    }
-                }
-            }
+        Task { [weak self] in await self?.saveDisabledDNSProxy() }
+    }
+    private func saveDisabledDNSProxy() async {
+        do { try await dnsProxyConfiguration.load() } catch {
+            dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
+            return
+        }
+        do {
+            try await dnsProxyConfiguration.saveDisabled()
+            dnsProxyConfigurationStep = .idle
+            dnsProxyStatus = "DNS proxy disabled."
+        } catch {
+            dnsProxyConfigurationStep = .failed(error.localizedDescription)
+            dnsProxyStatus = "DNS proxy could not be disabled: \(error.localizedDescription)"
         }
     }
 }

@@ -4,10 +4,11 @@
 # Layer: Tests
 # Description: Counts the tests and the assertion calls of every Swift package, for XCTest and Swift Testing alike,
 #              so a conversion between the two can prove that no test and no check was dropped (TST-ARCH-01).
+#              Fails while any file still imports XCTest.
 #
 # Authors: Bahey Shalash
-# Version: 0.1
-# Date: 01/11/2026
+# Version: 0.2
+# Date: 02/11/2026
 
 """Per-package census of tests and assertion calls (standard library only).
 
@@ -28,6 +29,9 @@ What is counted, per package:
             Calls outside any test function (helpers) count once. This is the number to compare across a conversion:
             folding five XCTest methods into one parameterised test lowers `asserts` but keeps `checks`
 
+No file imports XCTest any more, so the `xctest` column is 0 everywhere and stays only to read the saved table from before the
+conversion (docs/standards/test-census-before-wave-7.txt). The census exits 1 when any file imports XCTest, listing the files.
+
 Usage:
     python3 deployment/test-census.py                         the table for every package
     python3 deployment/test-census.py --only ports,geo        some packages
@@ -38,7 +42,7 @@ Usage:
                                                               either side are ignored)
     python3 deployment/test-census.py --save FILE             write the table to FILE
 
-Reading is static: a loop over a table inside one XCTest method is one assert and one check, however many rows it has.
+Reading is static: a loop over a table inside one test function is one assert and one check, however many rows it has.
 The numbers are a floor for "nothing was removed", not a coverage measure.
 """
 import argparse
@@ -264,6 +268,7 @@ class FileCensus:
         self.unreadable = []
         self.tests = []
         imports_xctest = re.search(r"^\s*(?:@\w+\s+)*import\s+XCTest\b", text, re.M) is not None
+        self.imports_xctest = imports_xctest
         spans = []
         covered = []
         for match in TEST_ATTRIBUTE.finditer(text):
@@ -406,13 +411,16 @@ def main():
         lines += ["", "by file:"] + file_lines
     if args.by_test:
         lines += ["", "by test:"] + test_lines
+    stragglers = [os.path.relpath(item.path, ROOT) for package in selected for item in census(package) if item.xctest or item.imports_xctest]
+    if stragglers:
+        lines += ["", "files that still import XCTest:"] + ["  " + path for path in stragglers]
     print("\n".join(lines))
     if args.save:
         with open(args.save, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
 
     if not args.compare:
-        return 0
+        return 1 if stragglers else 0
     before = parse_table(args.compare)
     print()
     print("compared with " + args.compare + ":")
@@ -426,7 +434,7 @@ def main():
         dropped = dropped or worse
         text = ", ".join(f"{key} {old[key]} -> {new[key]}" for key in HEADER[1:] if deltas[key])
         print(f"  {package}: {'DROPPED' if worse else 'ok'}" + (f" ({text})" if text else " (unchanged)"))
-    return 1 if dropped else 0
+    return 1 if dropped or stragglers else 0
 
 
 if __name__ == "__main__":

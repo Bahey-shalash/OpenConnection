@@ -14,11 +14,6 @@ public enum DestinationKind: String, Codable, Sendable { case any, host, domain,
 /// reads lifetimes (the daemon removes rules instead).
 public enum LifetimeKind: String, Codable, Sendable { case forever, once, untilDate, untilProcessExit, untilLogout, untilRestart, untilLogin }
 
-extension LifetimeKind {
-    /// False for `once`, which exists only in this clone.
-    public var isVendorLifetime: Bool { self != .once }
-}
-
 /// Which application group key a process offers (spec row 13). The adapter derives it from the executable type;
 /// an executable of type 2 offers none.
 public enum AppGroupKind: String, Codable, Sendable { case macOS, simulator }
