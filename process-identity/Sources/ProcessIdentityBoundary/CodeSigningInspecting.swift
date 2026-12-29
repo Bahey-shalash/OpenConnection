@@ -96,6 +96,9 @@ public protocol CodeSigningInspecting: Sendable {
     /// The kernel's executable path for the process the full audit token names (not from Security, so it exists when Security cannot read
     /// the file). Nil when no such process exists. Bound to pid and pid version, so a reused PID cannot substitute another program.
     func kernelExecutablePath(auditToken: Data) -> String?
+    /// The kernel's dynamic code status flags of the process the full audit token names. One system call, no file is read. Nil when no such
+    /// process exists.
+    func kernelCodeStatus(auditToken: Data) -> UInt32?
     /// The kernel's dynamic code status flags of the process asking, ourselves. Nil when they cannot be read.
     func ownDynamicStatus() -> UInt32?
 }

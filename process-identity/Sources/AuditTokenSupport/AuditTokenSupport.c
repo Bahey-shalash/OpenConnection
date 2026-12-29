@@ -30,6 +30,20 @@ int oc_executable_path_for_audit_token(const void *bytes, size_t count, char *bu
     return length > 0 ? length : -1;
 }
 
+// In libSystem but without a public header (xnu bsd/sys/codesign.h). The kernel answers ESRCH unless the running process has
+// both the pid and the pid version of the token.
+extern int csops_audittoken(pid_t pid, unsigned int ops, void *useraddr, size_t usersize, audit_token_t *token);
+#define OC_CS_OPS_STATUS 0
+
+int oc_code_status_for_audit_token(const void *bytes, size_t count, uint32_t *status) {
+    if (!bytes || !status || count != sizeof(audit_token_t)) return -1;
+    audit_token_t token;
+    memcpy(&token, bytes, sizeof token);
+    pid_t pid = audit_token_to_pid(token);
+    if (pid <= 0) return -1; // 0 would mean ourselves
+    return csops_audittoken(pid, OC_CS_OPS_STATUS, status, sizeof *status, &token) == 0 ? 0 : -1;
+}
+
 int oc_copy_self_audit_token(void *bytes, size_t count) {
     if (!bytes || count != sizeof(audit_token_t)) return KERN_INVALID_ARGUMENT;
     audit_token_t token;

@@ -15,6 +15,6 @@ struct HostCore: Sendable {
     let dnsTelemetry: DNSTelemetryHub
     /// Process exec/exit events from the Endpoint Security extension (empty until that extension reports).
     let lifecycle: ProcessLifecycleTracker
-    let identity: ProcessIdentityResolver
+    let identity: any ProcessIdentityResolving
     let flowResolver: TrustedFlowResolver
 }

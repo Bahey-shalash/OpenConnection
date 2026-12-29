@@ -122,8 +122,6 @@ in rule-status.md.
     at once.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
   by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
-- About 60% of the service's time per connection goes into checking the same program's signature again (6.5 ms median delay for a new connection in the
-  VM). A cache per process instance with the kernel's status flags as a cheap check would remove most of it.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.

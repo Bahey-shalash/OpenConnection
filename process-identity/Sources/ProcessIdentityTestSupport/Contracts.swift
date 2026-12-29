@@ -47,6 +47,7 @@ public enum CodeSigningContract {
         try requirements(inspector)
         try readings(inspector, auditToken: auditToken)
         try kernelPaths(inspector, auditToken: auditToken)
+        try kernelStatus(inspector, auditToken: auditToken)
         try require(inspector.ownDynamicStatus() != nil, "the asking process can read its own dynamic status")
     }
 
@@ -98,6 +99,18 @@ public enum CodeSigningContract {
         try require(
             inspector.kernelExecutablePath(auditToken: AuditTokenFixtures.staleVersion(of: auditToken)) == nil, "a stale pid version has no kernel path")
         try require(inspector.kernelExecutablePath(auditToken: Data([1, 2, 3])) == nil, "a malformed token has no kernel path")
+    }
+
+    private static func kernelStatus(_ inspector: some CodeSigningInspecting, auditToken: Data) throws {
+        let status = inspector.kernelCodeStatus(auditToken: auditToken)
+        try require(status != nil, "the kernel has code status flags for a live process")
+        if try inspector.runningCode(auditToken: auditToken).validityStatus(requirement: nil) == errSecSuccess {
+            try require((status ?? 0) & 1 != 0, "valid code carries CS_VALID")
+        }
+        for (name, token) in [
+            ("a gone process", AuditTokenFixtures.gone(from: auditToken)), ("a stale pid version", AuditTokenFixtures.staleVersion(of: auditToken)),
+            ("a malformed token", Data([1, 2, 3])), ("a zero token", Data(count: AuditProcessIdentity.auditTokenByteCount))
+        ] { try require(inspector.kernelCodeStatus(auditToken: token) == nil, "\(name) has no code status") }
     }
 }
 

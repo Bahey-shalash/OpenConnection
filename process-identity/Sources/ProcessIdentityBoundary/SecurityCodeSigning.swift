@@ -40,6 +40,11 @@ public final class SecurityCodeSigning: CodeSigningInspecting, @unchecked Sendab
         return status == errSecSuccess ? information.dynamicStatus : nil
     }
 
+    public func kernelCodeStatus(auditToken: Data) -> UInt32? {
+        var status: UInt32 = 0
+        return auditToken.withUnsafeBytes { oc_code_status_for_audit_token($0.baseAddress, $0.count, &status) } == 0 ? status : nil
+    }
+
     public func kernelExecutablePath(auditToken: Data) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = auditToken.withUnsafeBytes { raw in oc_executable_path_for_audit_token(raw.baseAddress, raw.count, &buffer, UInt32(buffer.count)) }

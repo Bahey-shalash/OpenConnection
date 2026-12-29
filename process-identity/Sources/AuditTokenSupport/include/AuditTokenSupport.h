@@ -19,6 +19,9 @@ int oc_copy_self_audit_token(void * _Nullable bytes, size_t count);
 /// Kernel executable path of exactly the process named by the audit token (pid and pid version), or -1.
 /// Works when Security cannot read the file (for example a privacy-protected folder); proves no signature.
 int oc_executable_path_for_audit_token(const void * _Nullable bytes, size_t count, char * _Nullable buffer, uint32_t size);
+/// The kernel's code signing flags (CS_VALID and others) of exactly the process named by the audit token (pid and pid version). 0, or -1 when
+/// that process is gone.
+int oc_code_status_for_audit_token(const void * _Nullable bytes, size_t count, uint32_t * _Nullable status);
 /// Responsible pid for `pid` via libsystem's private responsibility_get_pid_responsible_for_pid (dlsym at first use), or -1
 /// when the symbol is missing or the call fails.
 int32_t oc_responsible_pid_for_pid(int32_t pid);

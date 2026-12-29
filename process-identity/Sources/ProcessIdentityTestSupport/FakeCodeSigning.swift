@@ -167,6 +167,8 @@ public final class FakeCodeSigning: CodeSigningInspecting, @unchecked Sendable {
             if let path = code.executablePath, disks[path] == nil { disks[path] = code }
         }
     }
+    /// The process ended: every question about it fails from now on.
+    public func end(auditToken: Data) { lock.withLock { _ = processes.removeValue(forKey: auditToken) } }
     /// Registers code on disk by path.
     public func register(disk code: FakeCode, atPath path: String) { lock.withLock { disks[path] = code } }
     /// Makes the lookup of `auditToken` fail with `status`, as when Security cannot name the process.
@@ -200,6 +202,11 @@ public final class FakeCodeSigning: CodeSigningInspecting, @unchecked Sendable {
     }
 
     public func isWellFormedRequirement(_ text: String) -> Bool { FakeRequirement.clauses(text) != nil }
+
+    /// The scripted flags, with `CS_VALID` (0x1) while the first validity check succeeds.
+    public func kernelCodeStatus(auditToken: Data) -> UInt32? {
+        lock.withLock { processes[auditToken].map { ($0.dynamicStatus ?? 0) | (($0.validity.first ?? errSecSuccess) == errSecSuccess ? 1 : 0) } }
+    }
 
     public func kernelExecutablePath(auditToken: Data) -> String? { lock.withLock { processes[auditToken].flatMap { $0.kernelPath ?? $0.executablePath } } }
 }

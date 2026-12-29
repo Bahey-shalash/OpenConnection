@@ -42,7 +42,9 @@ struct HostWiring {
     private func makeCore() async throws -> HostCore {
         let clock = environment.clock
         // Who a process is: one resolver on the code-signing port and the clock, shared by the flow, DNS and identity-guard paths.
-        let identity = ProcessIdentityResolver(inspector: environment.codeSigning, clock: clock)
+        // It remembers a program while the kernel says the program did not change, so a new connection does not check the signature again.
+        let identity = RememberingIdentityResolver(
+            checking: ProcessIdentityResolver(inspector: environment.codeSigning, clock: clock), kernel: environment.codeSigning, clock: clock)
         let flowResolver = TrustedFlowResolver(identity: identity, responsible: .kernel(resolver: identity))
         // A statistics store that is rolled back or damaged does not stop the host: the hub reports it (HostStatus.statistics).
         let traffic = try TrafficStatsHub(
@@ -63,7 +65,7 @@ struct HostWiring {
     }
 
     private func makeCoordinator(
-        traffic: TrafficStatsHub, changes: ServiceChangeHub, lifecycle: ProcessLifecycleTracker, identity: ProcessIdentityResolver
+        traffic: TrafficStatsHub, changes: ServiceChangeHub, lifecycle: ProcessLifecycleTracker, identity: any ProcessIdentityResolving
     ) throws -> PolicyCoordinator {
         let clock = environment.clock
         let codeSigning = environment.codeSigning
