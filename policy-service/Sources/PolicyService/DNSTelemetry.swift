@@ -263,7 +263,8 @@ public final class DNSTelemetryHub: Sendable {
         }
     }
 
-    /// Empties the ring (tests; a restart does the same).
+    /// Empties the ring when the history is erased; a restart does the same. Sequence numbers go on, so a client that follows the log keeps
+    /// its place.
     public func clear() { state.withLock { $0.ring.removeAll() } }
 
     // MARK: Push

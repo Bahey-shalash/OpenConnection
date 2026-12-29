@@ -149,6 +149,9 @@ public actor PolicyCoordinator {
             name: name, aliases: aliases, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
     }
 
+    /// After the history was erased: `explain` no longer tells which names were looked up.
+    func forgetObservedAliases() { observedAliases = ObservedAliases() }
+
     // MARK: provider leases
 
     /// Atomically binds a flow to one authenticated provider connection generation.

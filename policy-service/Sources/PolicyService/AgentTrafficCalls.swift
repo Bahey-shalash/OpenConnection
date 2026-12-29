@@ -8,6 +8,8 @@ import PolicyWire
 struct AgentTrafficCalls: Sendable {
     let authority: AgentAuthority
     let traffic: TrafficStatsHub?
+    let coordinator: PolicyCoordinator
+    let dns: DNSTelemetryHub?
     private var viewer: UInt32 { authority.principal.userID }
 
     func top(_ payload: Data) async throws -> Data {
@@ -44,11 +46,16 @@ struct AgentTrafficCalls: Sendable {
         let hub = try available(traffic)
         return try AgentPayload.encode(try await hub.newActivity(viewer: viewer, try AgentPayload.decode(TrafficNewActivityQuery.self, payload)))
     }
-    /// Erases the recorded history of every user: a writer's call, checked here because the hub knows nothing of callers.
+    /// Erases the recorded history of every user: a writer's call, checked here because the hub knows nothing of callers. The names looked up
+    /// go too, the DNS log and the aliases kept for `explain`. `NameConfirmations` stays: macOS answers from its own cache for up to a day, so
+    /// without it the rules for a site would miss its connections until the next lookup.
     func eraseHistory(_ payload: Data) async throws -> Data {
         let hub = try available(traffic)
         try await authority.authorize(.eraseHistory)
-        return try AgentPayload.encode(try await hub.eraseHistory(try AgentPayload.decode(EraseHistoryRequest.self, payload)))
+        let result = try await hub.eraseHistory(try AgentPayload.decode(EraseHistoryRequest.self, payload))
+        dns?.clear()
+        await coordinator.forgetObservedAliases()
+        return try AgentPayload.encode(result)
     }
     /// Keeps the restored statistics: a writer's call, checked here because the hub knows nothing of callers.
     func acceptRollback() async throws -> Data {

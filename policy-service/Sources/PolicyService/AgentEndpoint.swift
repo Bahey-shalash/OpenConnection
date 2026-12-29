@@ -28,7 +28,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         self.authority = authority
         configurationCalls = AgentConfigurationCalls(authority: authority)
         promptCalls = AgentPromptCalls(authority: authority, coordinator: coordinator)
-        trafficCalls = AgentTrafficCalls(authority: authority, traffic: traffic)
+        trafficCalls = AgentTrafficCalls(authority: authority, traffic: traffic, coordinator: coordinator, dns: pushes.dns)
         subscriptionCalls = AgentSubscriptionCalls(authority: authority, manager: subscriptions)
         pushCalls = AgentPushCalls(authority: authority, subscriptions: pushes)
         administrationCalls = AgentAdministrationCalls(authority: authority)

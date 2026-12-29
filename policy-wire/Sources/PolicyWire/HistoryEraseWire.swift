@@ -2,7 +2,8 @@ import Foundation
 
 // Erasing the recorded history (history-store-design.md, section 9, answer 2): an optional agent call (invariants.md X14), writers only.
 
-/// `eraseHistory`: delete the connection rows, the time buckets, the destination table and the stored names of every user.
+/// `eraseHistory`: delete the connection rows, the time buckets, the destination table and the stored names of every user, and empty the
+/// DNS log and the aliases kept for `explain`.
 public struct EraseHistoryRequest: Codable, Sendable {
     @RequestVersion public var version = WireVersion.agent
     /// Also forget each rule's last-used date and count. nil or false keeps them.

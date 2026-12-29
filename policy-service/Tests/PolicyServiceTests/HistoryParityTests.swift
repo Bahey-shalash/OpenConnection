@@ -107,7 +107,7 @@ private struct ParityRig {
         AgentTrafficCalls(
             authority: AgentAuthority(
                 principal: AgentPrincipal(userID: user, sessionID: sessionID), actor: ConfigurationActor(userID: user, isAdministrator: false),
-                configuration: nil, accessLog: nil), traffic: hub)
+                configuration: nil, accessLog: nil), traffic: hub, coordinator: coordinator, dns: nil)
     }
     func hideConnections(_ flows: [Int], user: UInt32) async throws -> Any {
         let payload = try WireCoding.encoder.encode(HideRequest(flowIDs: flows.map { Self.flowID($0).uuidString }))

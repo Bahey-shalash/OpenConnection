@@ -49,7 +49,7 @@ extension LogCommands {
 
 enum HistoryCommands {
     static let eraseSpec = CommandSpec(
-        "erase-history", summary: "Delete the recorded connection history: connections, charts, destinations and the names they used.",
+        "erase-history", summary: "Delete the recorded connection history: connections, charts, destinations, the names they used and the DNS log.",
         options: [
             OptionSpec("y", "yes", help: "Confirm the erase. Without it nothing is deleted."),
             OptionSpec("n", "dry-run", help: "Say what would be erased, without erasing."),
@@ -59,6 +59,7 @@ enum HistoryCommands {
         notes: [
             "The history of every user goes, not only the caller's, and it cannot be undone: the service writes the empty history to disk "
                 + "before it answers. Recording goes on afterwards, and the setting that switches it off is not changed.",
+            "Which name led to which address stays in the service's memory for up to a day, because the rules for a site need it.",
             "Needs an administrator (a configuration writer), and is allowed from a terminal only when the settings permit it "
                 + "(see: openconnection restrictions). This is not secure erasure: earlier copies and backups of the files may still hold the data."
         ])
@@ -83,7 +84,7 @@ enum HistoryCommands {
         let includeRuleUsage = args.flag("include-rule-usage")
         let kept = includeRuleUsage ? "the rule usage too" : "rule usage stays"
         if args.flag("dry-run") {
-            ctx.out("Would erase the recorded history of every user (connections, charts, destinations, names; \(kept)). Nothing was changed.")
+            ctx.out("Would erase the recorded history of every user (connections, charts, destinations, names, DNS log; \(kept)). Nothing was changed.")
             return
         }
         guard args.flag("yes") else {
