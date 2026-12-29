@@ -21,6 +21,14 @@ import PolicyCore
             simulation.refresh()
         }
     }
+    /// What the switch achieves. Read from the service, never from the switch alone.
+    public var protection: ProtectionState {
+        let dns = store.settings.dns
+        let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
+        return ProtectionState(
+            filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
+            needsDNSProxy: dns.enabled || listsNeedNames)
+    }
     /// The internet kill switch (LuLu's block mode). The service denies every new connection while it is on.
     public var blockAllTraffic: Bool {
         get { store.settings.general.blockAllTraffic }

@@ -1,0 +1,60 @@
+import Foundation
+import PolicyWire
+
+/// What really stands between the network and this Mac. The switch alone does not make it `protected`: the service has to answer and has to
+/// have the filter connected to it.
+public enum ProtectionState: Equatable, Sendable, CaseIterable {
+    /// The user switched the filter off.
+    case off
+    /// The background service is not there, so no rule is applied.
+    case noService
+    /// The service runs, but no filter asks it.
+    case filterMissing
+    /// Connections are checked. Blocklists or encrypted DNS also need the DNS proxy, which is not connected.
+    case namesUnchecked
+    case protected
+
+    /// - Parameter connected: the app talks to the service now. The last status is worth nothing without it.
+    /// - Parameter needsDNSProxy: something the user has switched on works only through the DNS proxy.
+    init(filterEnabled: Bool, connected: Bool, status: FilterVerificationStatus?, needsDNSProxy: Bool) {
+        if !filterEnabled {
+            self = .off
+        } else if !connected {
+            self = .noService
+        } else if status?.filterConnected != true {
+            self = .filterMissing
+        } else {
+            self = needsDNSProxy && status?.dnsProxyConnected != true ? .namesUnchecked : .protected
+        }
+    }
+
+    /// Connections pass although the filter is switched on. The app must say so wherever it would say "Protected".
+    public var isBroken: Bool { self == .noService || self == .filterMissing }
+
+    var title: String {
+        switch self {
+        case .off: tr("Not Filtering")
+        case .noService: tr("Service Not Running")
+        case .filterMissing: tr("Filter Not Connected")
+        case .namesUnchecked: tr("Partly Protected")
+        case .protected: tr("Protected")
+        }
+    }
+    var detail: String {
+        switch self {
+        case .off: tr("Nothing is filtered. Switch on to check every connection.")
+        case .noService: tr("The background service is not answering, so your rules are not applied.")
+        case .filterMissing: tr("The network filter is not connected to the service, so your rules are not applied.")
+        case .namesUnchecked: tr("Connections are checked. The DNS proxy is not connected, so blocked names still resolve and encrypted DNS is off.")
+        case .protected: tr("Every connection is checked. Switch off to let everything through.")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .off: "shield.slash"
+        case .noService, .filterMissing: "exclamationmark.shield.fill"
+        case .namesUnchecked: "shield.lefthalf.filled"
+        case .protected: "checkmark.shield.fill"
+        }
+    }
+}

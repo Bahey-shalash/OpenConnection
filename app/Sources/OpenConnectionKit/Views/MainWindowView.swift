@@ -43,6 +43,7 @@ public struct MainWindowView: View {
             sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
         } detail: {
             VStack(spacing: 0) {
+                ProtectionBanner { location.go(.status(.components)) }
                 BlockAllBanner()
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }

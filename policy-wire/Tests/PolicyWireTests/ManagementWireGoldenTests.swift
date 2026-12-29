@@ -51,5 +51,9 @@ struct ManagementWireGoldenTests {
         var reported = status
         reported.availability = FilterAvailabilityTotals(failMode: .denyAll, withoutDecision: 12, overloaded: 7, denied: 9, lastReportAt: F.date)
         try expectGolden(reported, "FilterVerificationStatusWithAvailability")
+        var connected = status
+        connected.filterConnected = true
+        connected.dnsProxyConnected = false
+        try expectGolden(connected, "FilterVerificationStatusWithConnections")
     }
 }

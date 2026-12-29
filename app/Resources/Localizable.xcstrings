@@ -11760,6 +11760,83 @@
         }
       }
     },
+    "Service Not Running": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienst läuft nicht"
+          }
+        }
+      }
+    },
+    "Filter Not Connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter nicht verbunden"
+          }
+        }
+      }
+    },
+    "Partly Protected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilweise geschützt"
+          }
+        }
+      }
+    },
+    "Open Setup": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichtung öffnen"
+          }
+        }
+      }
+    },
+    "The background service is not answering, so your rules are not applied.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst antwortet nicht, daher werden Ihre Regeln nicht angewendet."
+          }
+        }
+      }
+    },
+    "The network filter is not connected to the service, so your rules are not applied.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Netzwerkfilter ist nicht mit dem Dienst verbunden, daher werden Ihre Regeln nicht angewendet."
+          }
+        }
+      }
+    },
+    "Connections are checked. The DNS proxy is not connected, so blocked names still resolve and encrypted DNS is off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen werden geprüft. Der DNS-Proxy ist nicht verbunden, daher werden blockierte Namen weiterhin aufgelöst und verschlüsseltes DNS ist aus."
+          }
+        }
+      }
+    },
     "Block All": {
       "extractionState": "manual",
       "localizations": {

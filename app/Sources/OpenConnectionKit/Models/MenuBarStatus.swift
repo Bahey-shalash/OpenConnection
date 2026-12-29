@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 
 /// What the menu bar item shows: which symbol, whether a denial just happened, and what a screen reader says.
-/// The symbol says the most urgent thing: the filter is off, an alert waits, a silent mode is on, or all is well.
+/// The symbol says the most urgent thing: the filter is off or not working, an alert waits, a silent mode is on, or all is well.
 public struct MenuBarStatus: Equatable, Sendable {
     /// A denial flashes the symbol red for this many seconds.
     static let flashSeconds: TimeInterval = 10
@@ -15,10 +15,12 @@ public struct MenuBarStatus: Equatable, Sendable {
     public let accessibilityDescription: String
 
     public init(
-        filterEnabled: Bool, inactivityWarning: Bool, hasPendingAlert: Bool, operationMode: OperationMode, silentModeSymbol: Bool, flashOnBlocked: Bool,
+        protection: ProtectionState, inactivityWarning: Bool, hasPendingAlert: Bool, operationMode: OperationMode, silentModeSymbol: Bool, flashOnBlocked: Bool,
         lastDeniedAt: Date?, now: Date
     ) {
-        if !filterEnabled {
+        if protection.isBroken {
+            symbol = "exclamationmark.shield"
+        } else if protection == .off {
             symbol = inactivityWarning ? "exclamationmark.shield" : "shield.slash"
         } else if hasPendingAlert {
             symbol = "bell.badge"
@@ -28,7 +30,9 @@ public struct MenuBarStatus: Equatable, Sendable {
             symbol = "shield"
         }
         flashing = flashOnBlocked && (lastDeniedAt.map { now.timeIntervalSince($0) < Self.flashSeconds } ?? false)
-        if !filterEnabled {
+        if protection.isBroken {
+            accessibilityDescription = tr("OpenConnection, %@", protection.title)
+        } else if protection == .off {
             accessibilityDescription = tr("OpenConnection, network filter off")
         } else if hasPendingAlert {
             accessibilityDescription = tr("OpenConnection, connection alert pending")
@@ -37,7 +41,7 @@ public struct MenuBarStatus: Equatable, Sendable {
         }
     }
 
-    /// With the traffic meters beside it, the symbol only shows when something needs attention: the filter is off, an alert waits or a
+    /// With the traffic meters beside it, the symbol only shows when something needs attention: the filter is off or not working, an alert waits or a
     /// connection was just denied. Without them it always shows.
     public func showsSymbol(besideRates: Bool) -> Bool { !besideRates || !Self.calmSymbols.contains(symbol) || flashing }
 }

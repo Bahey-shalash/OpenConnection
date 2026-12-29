@@ -240,6 +240,33 @@ struct ProviderEndpointIntegrationTests {
         #expect(!status.enabled, "the counts are kept with checking off")
     }
 
+    /// The app says "Protected" on this alone, so it has to follow the connections and nothing else.
+    @Test("the status says which provider is connected, and that it is gone once its connection ended")
+    func theStatusSaysWhichProviderIsConnected() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let recorder = ChangeRecorder()
+        let agent = h.connectAgent(receiver: recorder)
+        _ = try await h.agentCall(agent) { $0.subscribeToChanges(withReply: $1) }
+        func connected() async throws -> [Bool?] {
+            let status = try await h.agentDecode(FilterVerificationStatus.self, agent) { $0.filterVerification(withReply: $1) }
+            return [status.filterConnected, status.dnsProxyConnected]
+        }
+        #expect(try await connected() == [false, false])
+        let filter = h.connectProvider()
+        _ = try await availability(h, filter, FilterAvailabilityReport())
+        #expect(try await connected() == [true, false])
+        let proxy = h.connectProvider()
+        _ = try await h.providerCall(proxy) { $0.activeDNSProfile(withReply: $1) }
+        #expect(try await connected() == [true, true])
+        await h.changes.flush()
+        _ = try await h.agentCall(agent) { $0.configurationRevisions(withReply: $1) }
+        recorder.clear()
+        filter.invalidate()
+        #expect(await recorder.waitFor { $0.contains(.filterVerification) }, "the app is told without asking")
+        #expect(try await connected() == [false, true])
+    }
+
     /// Changing the mode is `AgentOperation.updateSettings`, a writer's call; the provider role can only read it.
     @Test("only a writer changes the mode")
     func onlyAWriterChangesTheMode() async throws {

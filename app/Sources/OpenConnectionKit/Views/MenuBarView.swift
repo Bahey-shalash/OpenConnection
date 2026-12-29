@@ -15,7 +15,7 @@ public struct MenuBarLabel: View {
     public var body: some View {
         let cc = settingsStore.settings.controlCenter
         let status = MenuBarStatus(
-            filterEnabled: controls.filterEnabled, inactivityWarning: cc.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
+            protection: controls.protection, inactivityWarning: cc.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
             operationMode: controls.operationMode, silentModeSymbol: cc.silentModeSymbol, flashOnBlocked: cc.flashOnBlocked,
             lastDeniedAt: monitor.recentlyDenied(now: repository.now).first?.lastSeen, now: repository.now)
         HStack(spacing: 3) {

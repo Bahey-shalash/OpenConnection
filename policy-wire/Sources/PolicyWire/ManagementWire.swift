@@ -199,12 +199,20 @@ public struct FilterVerificationStatus: Codable, Equatable, Sendable {
     /// What the filter reported about flows without a policy decision since the service started (`ProviderRPC.filterAvailability`),
     /// kept whether checking is on or off. nil until the filter first reported (added 29 October 2026; older services leave it out).
     public var availability: FilterAvailabilityTotals?
-    public init(enabled: Bool, reportsChecked: UInt64, mismatchCount: UInt64, recent: [FilterMismatch], availability: FilterAvailabilityTotals? = nil) {
+    /// Whether the network filter and the DNS proxy are connected to the service now. nil from a service that does not report it.
+    public var filterConnected: Bool?
+    public var dnsProxyConnected: Bool?
+    public init(
+        enabled: Bool, reportsChecked: UInt64, mismatchCount: UInt64, recent: [FilterMismatch], availability: FilterAvailabilityTotals? = nil,
+        filterConnected: Bool? = nil, dnsProxyConnected: Bool? = nil
+    ) {
         self.enabled = enabled
         self.reportsChecked = reportsChecked
         self.mismatchCount = mismatchCount
         self.recent = recent
         self.availability = availability
+        self.filterConnected = filterConnected
+        self.dnsProxyConnected = dnsProxyConnected
     }
 }
 

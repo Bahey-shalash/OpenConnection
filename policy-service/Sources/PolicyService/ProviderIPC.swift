@@ -10,10 +10,12 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
     let session: ProviderFlowSession
     let dns: ProviderDNSHandler
     let binding: ConnectionBinding
-    init(session: ProviderFlowSession, dns: ProviderDNSHandler, binding: ConnectionBinding) {
+    let presence: ProviderPresence?
+    init(session: ProviderFlowSession, dns: ProviderDNSHandler, binding: ConnectionBinding, presence: ProviderPresence?) {
         self.session = session
         self.dns = dns
         self.binding = binding
+        self.presence = presence
     }
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(binding.holdsForCurrentMessage()) }
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
@@ -38,6 +40,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             reply(nil, "Malformed provider request")
             return
         }
+        presence?.saw(.filter, on: session.owner)
         Task {
             do { reply(try WireCoding.encoder.encode(await session.evaluate(envelope)), nil) } catch {
                 Log.info(.filter, "Provider flow rejected")
@@ -66,6 +69,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
+        presence?.saw(.dnsProxy, on: session.owner)
         Task {
             do { reply(try WireCoding.encoder.encode(await dns.activeDNSProfile()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
@@ -75,6 +79,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             reply(nil, ServiceReplyError.unauthorized.wire)
             return
         }
+        presence?.saw(.dnsProxy, on: session.owner)
         Task {
             do { reply(try await dns.dnsProxySettings(), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
@@ -88,6 +93,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             reply(nil, ServiceReplyError.invalid("Malformed availability report").wire)
             return
         }
+        presence?.saw(.filter, on: session.owner)
         Task {
             do { reply(try WireCoding.encoder.encode(await session.filterAvailability(report)), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
@@ -101,6 +107,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             reply(nil, ServiceReplyError.invalid("Malformed block request").wire)
             return
         }
+        presence?.saw(.dnsProxy, on: session.owner)
         Task {
             do { reply(try WireCoding.encoder.encode(await dns.dnsBlockDecisions(request)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
@@ -116,6 +123,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             reply(nil, ServiceReplyError.invalid("Malformed metrics").wire)
             return
         }
+        presence?.saw(.dnsProxy, on: session.owner)
         Task {
             do { reply(try WireCoding.encoder.encode(await dns.sendDNSMetrics(report)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
@@ -212,7 +220,11 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         let session = ProviderFlowSession(
             admission: coordinator, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
             failMode: failMode, gate: gate)
-        let endpoint = ProviderEndpoint(session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate), binding: ConnectionBinding(connection))
-        return connections.accept(connection, exported: endpoint, entry: session, ended: { await session.close() })
+        let endpoint = ProviderEndpoint(
+            session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate), binding: ConnectionBinding(connection),
+            presence: verifier?.presence)
+        return connections.accept(
+            connection, exported: endpoint, entry: session, invalidated: { [presence = verifier?.presence] in presence?.ended(session.owner) },
+            ended: { await session.close() })
     }
 }

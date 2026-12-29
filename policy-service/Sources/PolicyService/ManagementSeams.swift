@@ -33,7 +33,11 @@ public final class FilterVerifier: Sendable {
         var availability: FilterAvailabilityTotals?
     }
     private let state: Mutex<State>
-    public init(changes: ServiceChangeHub? = nil) { state = Mutex(State(changes: changes)) }
+    public let presence: ProviderPresence
+    public init(changes: ServiceChangeHub? = nil) {
+        state = Mutex(State(changes: changes))
+        presence = ProviderPresence(changes: changes)
+    }
     public func setEnabled(_ value: Bool) { state.withLock { $0.enabled = value } }
     public var isEnabled: Bool { state.withLock { $0.enabled } }
     public var mismatchCount: UInt64 { state.withLock { $0.mismatches } }
@@ -41,7 +45,7 @@ public final class FilterVerifier: Sendable {
         state.withLock { state in
             FilterVerificationStatus(
                 enabled: state.enabled, reportsChecked: state.checked, mismatchCount: state.mismatches, recent: state.recent,
-                availability: state.availability)
+                availability: state.availability, filterConnected: presence.isConnected(.filter), dnsProxyConnected: presence.isConnected(.dnsProxy))
         }
     }
     /// One `FilterAvailabilityReport`: adds its counts and remembers the mode the filter was told. Overload is logged and announced

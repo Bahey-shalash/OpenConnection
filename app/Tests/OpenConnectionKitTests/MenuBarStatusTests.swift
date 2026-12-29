@@ -7,11 +7,13 @@ import Testing
 struct MenuBarStatusTests {
     private let now = Date(timeIntervalSince1970: 1_000_000)
     private func status(
-        filter: Bool = true, warning: Bool = true, pending: Bool = false, mode: OperationMode = .interactive, silentSymbol: Bool = true, flash: Bool = true,
+        filter: Bool = true, protection: ProtectionState? = nil, warning: Bool = true, pending: Bool = false, mode: OperationMode = .interactive,
+        silentSymbol: Bool = true, flash: Bool = true,
         denied: TimeInterval? = nil
     ) -> MenuBarStatus {
         MenuBarStatus(
-            filterEnabled: filter, inactivityWarning: warning, hasPendingAlert: pending, operationMode: mode, silentModeSymbol: silentSymbol,
+            protection: protection ?? (filter ? .protected : .off), inactivityWarning: warning, hasPendingAlert: pending, operationMode: mode,
+            silentModeSymbol: silentSymbol,
             flashOnBlocked: flash, lastDeniedAt: denied.map { now.addingTimeInterval(-$0) }, now: now)
     }
 
@@ -21,6 +23,10 @@ struct MenuBarStatusTests {
         #expect(status(filter: false).symbol == "exclamationmark.shield")
         #expect(status(filter: false, warning: false).symbol == "shield.slash")
         #expect(status(pending: true).symbol == "bell.badge")
+        for broken in [ProtectionState.noService, .filterMissing] {
+            #expect(status(protection: broken, warning: false, pending: true).symbol == "exclamationmark.shield", "nothing is filtered: that comes first")
+            #expect(status(protection: broken).accessibilityDescription.contains(broken.title))
+        }
         #expect(status(filter: false, pending: true).symbol == "exclamationmark.shield", "a filter that is off outranks a waiting alert")
         #expect(status(mode: .silentAllow).symbol == "shield.lefthalf.filled")
         #expect(status(mode: .silentDeny).symbol == "shield.checkered")

@@ -18,12 +18,15 @@ private struct ProtectionStatusControls: View {
         @Bindable var controls = controls
         HStack(spacing: 10) {
             Toggle(isOn: $controls.filterEnabled) {
-                Label(controls.filterEnabled ? "Protected" : "Not Filtering", systemImage: controls.filterEnabled ? "checkmark.shield.fill" : "shield.slash")
+                Label {
+                    Text(verbatim: controls.protection.title)
+                } icon: {
+                    Image(systemName: controls.protection.symbol)
+                }
+                .foregroundStyle(controls.protection.isBroken ? Theme.deny : .primary)
             }
             .toggleStyle(.switch).controlSize(.small).fixedSize()
-            .help(
-                controls.filterEnabled
-                    ? "Every connection is checked. Switch off to let everything through." : "Nothing is filtered. Switch on to check every connection.")
+            .help(Text(verbatim: controls.protection.detail))
             Picker("Connections no rule covers", selection: $controls.operationMode) {
                 ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
             }
@@ -70,6 +73,23 @@ public struct ProtectionCommands: Commands {
             Divider()
             Toggle("Block All Traffic", isOn: $controls.blockAllTraffic).keyboardShortcut("b", modifiers: [.command, .shift])
             Toggle("DNS Blocking", isOn: $settings.settings.dns.dnsBlocking)
+        }
+    }
+}
+
+/// Says across the window that the filter is switched on but nothing is filtered, with the way to repair it.
+struct ProtectionBanner: View {
+    @Environment(QuickControls.self) private var controls
+    let openSetup: () -> Void
+    var body: some View {
+        if controls.protection.isBroken {
+            HStack(spacing: 8) {
+                Image(systemName: controls.protection.symbol).foregroundStyle(Theme.deny)
+                Text(verbatim: controls.protection.detail).font(.callout.weight(.medium))
+                Spacer()
+                Button("Open Setup", action: openSetup).controlSize(.small)
+            }
+            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7).background(Theme.deny.opacity(0.14))
         }
     }
 }
