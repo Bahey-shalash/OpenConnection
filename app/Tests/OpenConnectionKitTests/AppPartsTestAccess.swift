@@ -26,7 +26,7 @@ extension AppGraph {
             ports: AppPorts(
                 clock: clock, fileSystem: fileSystem, persistence: persistence, activator: activator ?? StubSystemExtensionActivator(), dnsTester: dnsTester,
                 updater: updater, fetcher: fetcher, notifier: notifier ?? RecordingNotifier(), hotKeyRegistrar: hotKeyRegistrar ?? NoHotKeys(),
-                adminAuthorizer: adminAuthorizer,
+                adminAuthorizer: adminAuthorizer, accessAuthorizer: adminAuthorizer,
                 backupVault: backupVault ?? DirectoryBackupVault(directory: URL(fileURLWithPath: "/oc-test/backups"), fileSystem: fileSystem),
                 destinationLogURL: destinationLogURL))
     }

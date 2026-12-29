@@ -305,11 +305,6 @@ public final class AgentClient: @unchecked Sendable {
         let payload = try WireCoding.encoder.encode(query)
         return try await call { proxy, reply in Self.optional(proxy.trafficNewActivity?(payload: payload, withReply: reply), else: reply) }
     }
-    /// Why a connection is allowed, blocked or asked about, by the rules in force now.
-    public func explain(_ request: ExplainRequest) async throws -> ExplainReply {
-        let payload = try WireCoding.encoder.encode(request)
-        return try await call { proxy, reply in Self.optional(proxy.explain?(payload: payload, withReply: reply), else: reply) }
-    }
     /// Deletes the recorded history of every user and commits that to disk before it returns. A writer's call; the rule usage stays
     /// unless `includeRuleUsage`.
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus {
@@ -323,7 +318,7 @@ public final class AgentClient: @unchecked Sendable {
         return try await call { proxy, reply in Self.optional(proxy.eraseHistory?(payload: payload, withReply: reply), else: reply) }
     }
     /// A service that lacks an optional call answers "unavailable", like any service error.
-    private static func optional(_ sent: Void?, else reply: @Sendable (Data?, String?) -> Void) {
+    static func optional(_ sent: Void?, else reply: @Sendable (Data?, String?) -> Void) {
         if sent == nil { reply(nil, "unavailable") }
     }
 
@@ -354,7 +349,7 @@ public final class AgentClient: @unchecked Sendable {
     }
 
     /// Sends one request, maps service error codes, and decodes the JSON reply with the service's coders.
-    private func call<T: Decodable>(_ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> T {
+    func call<T: Decodable>(_ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> T {
         let data: Data
         do { data = try await request(send) } catch AgentClientError.remote(let message) { throw AgentClientError.service(ServiceReplyError(wire: message)) }
         do { return try WireCoding.decoder.decode(T.self, from: data) } catch { throw AgentClientError.malformedReply }

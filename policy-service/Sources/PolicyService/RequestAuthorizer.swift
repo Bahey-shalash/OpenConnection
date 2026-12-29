@@ -62,25 +62,35 @@ public enum ConfigurationWriters: Sendable {
 /// provider session. A refusal is `ServiceError.unauthorized` (`unauthorized` on the wire).
 public struct RequestAuthorizer: Sendable {
     public let settings: ServiceSettings
-    public init(settings: ServiceSettings) { self.settings = settings }
-
-    /// The origin gate and the operation's own requirement. A `.ruleOwnership` operation checks its rules with `authorize(_:existing:as:)`
-    /// or `authorizeReply(rule:as:)`.
-    public func authorize(_ operation: AgentOperation, as actor: ConfigurationActor, carryingRule: Bool = false) throws {
-        let authority = operation.authority
-        switch authority.originCheck {
-        case .none: break
-        case .always: try authorizeOrigin(actor)
-        case .whenCarryingARule: if carryingRule { try authorizeOrigin(actor) }
-        }
-        guard permits(authority.requirement, actor) else { throw ServiceError.unauthorized }
+    /// The time a permission's end is held against: the service's own clock.
+    private let now: Date
+    public init(settings: ServiceSettings, now: Date) {
+        self.settings = settings
+        self.now = now
     }
 
-    /// An `updateConfiguration` change: the origin, then every operation. A rule operation checks the rule as sent and the saved
+    /// The origin gate and the operation's own requirement. A `.ruleOwnership` operation checks its rules, and what each operation asks of
+    /// its origin, with `authorize(_:existing:as:)` or `authorizeReply(rule:as:)`.
+    public func authorize(_ operation: AgentOperation, as actor: ConfigurationActor) throws {
+        try authorizeOrigin(of: operation, as: actor)
+        guard permits(operation.authority.requirement, actor) else { throw ServiceError.unauthorized }
+    }
+
+    /// The origin gate alone. The endpoint asks it before every call, so an operation without a check of its own has this one.
+    func authorizeOrigin(of operation: AgentOperation, as actor: ConfigurationActor) throws {
+        switch operation.authority.originCheck {
+        case .none, .eachOperation: break
+        case .app: guard actor.origin == .direct else { throw ServiceError.unauthorized }
+        case .access(let access): try requireAccess([access], actor)
+        }
+    }
+
+    /// An `updateConfiguration` change: every operation's origin and rights. A rule operation checks the rule as sent and the saved
     /// rule with the same ID (`existing`), so a rule cannot be taken over by sending it with a new owner.
     public func authorize(_ operations: [ConfigurationOperation], existing: (String) -> Rule?, as actor: ConfigurationActor) throws {
         try authorize(.updateConfiguration, as: actor)
         for operation in operations {
+            try requireAccess(operation.programAccess, actor)
             let allowed: Bool
             switch operation {
             case .upsertRule(let rule): allowed = mayEdit(rule, actor) && (existing(rule.id).map { mayEdit($0, actor) } ?? true)
@@ -91,10 +101,18 @@ public struct RequestAuthorizer: Sendable {
         }
     }
 
-    /// A prompt reply (`respondWithRule`). With a rule the origin is checked; a lasting rule also needs what any stored rule needs.
-    /// A `once` rule stores nothing, so it needs no more than the bare answer.
+    /// New settings. A program that may change settings still cannot give programs more than they have, and needs a permission of its own
+    /// for a change that lets more through (`ServiceSettings.opensProgramAccess`, `reducesProtection`).
+    func authorizeSettings(_ proposed: ServiceSettings, as actor: ConfigurationActor) throws {
+        try authorize(.updateSettings, as: actor)
+        guard actor.origin == .direct || !proposed.opensProgramAccess(beyond: settings) else { throw ServiceError.unauthorized }
+        if proposed.reducesProtection(of: settings) { try requireAccess([.reduceProtection], actor) }
+    }
+
+    /// A prompt reply (`respondWithRule`), from the app alone. A lasting rule also needs what any stored rule needs. A `once` rule stores
+    /// nothing, so it needs no more than the bare answer.
     public func authorizeReply(rule: Rule?, as actor: ConfigurationActor) throws {
-        try authorize(.respondWithRule, as: actor, carryingRule: rule != nil)
+        try authorize(.respondWithRule, as: actor)
         if let rule, rule.lifetime?.kind != .once, !mayEdit(rule, actor) { throw ServiceError.unauthorized }
     }
 
@@ -115,8 +133,8 @@ public struct RequestAuthorizer: Sendable {
         ServiceAuthorization.mayShowOtherUsers(isWriter: actor.isAdministrator, settings: settings)
     }
 
-    private func authorizeOrigin(_ actor: ConfigurationActor) throws {
-        guard actor.standing == .internal || ServiceAuthorization.originPermitted(actor.origin, by: settings) else { throw ServiceError.unauthorized }
+    private func requireAccess(_ access: Set<ProgramAccess>, _ actor: ConfigurationActor) throws {
+        guard access.isSubset(of: settings.programAccess(of: actor.origin, at: now)) else { throw ServiceError.unauthorized }
     }
     /// The requirements the authorizer itself decides. The prompt and flow owners are checked where the prompt and the flow live.
     private func permits(_ requirement: AuthorityRequirement, _ actor: ConfigurationActor) -> Bool {

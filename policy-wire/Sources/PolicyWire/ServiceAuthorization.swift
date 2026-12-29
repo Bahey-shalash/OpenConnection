@@ -42,14 +42,17 @@ public enum AuthorityPermission: String, CaseIterable, Sendable {
     }
 }
 
-/// Whether "Allow access via Terminal" and "Allow GUI scripting" apply to an operation.
-public enum OriginCheck: String, Sendable {
-    /// Reads and bare prompt answers: available to every origin (invariants.md F32, X25).
+/// What an operation asks of a client that is not the signed app (`ClientOrigin`), whoever its user is. The app and the service's own work
+/// pass every check.
+public enum OriginCheck: Equatable, Sendable {
+    /// Open to every pinned client: the state of the service, its rules and settings, and what they would decide.
     case none
-    /// Every call of the operation.
-    case always
-    /// Only when the request carries a rule (a prompt reply with a rule, even a `once` one that stores nothing).
-    case whenCarryingARule
+    /// The app alone. No setting opens it to another program.
+    case app
+    /// Needs this permission of the automation mode.
+    case access(ProgramAccess)
+    /// Each operation of the change names its own (`ConfigurationOperation.programAccess`).
+    case eachOperation
 }
 
 /// One row of the table.
@@ -70,29 +73,34 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case activeProfile, setActiveProfile, networkStatus, filterVerification, subscribeToChanges, unsubscribeFromChanges, trafficStatus
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
-    case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity
+    case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog
 
     public var authority: OperationAuthority {
         switch self {
-        case .history, .prompts, .configurationRevisions, .configuration, .settings, .trafficTop, .trafficSeries, .trafficConnections, .trafficOverview,
-            .ruleUsage, .subscriptions, .activeProfile, .networkStatus, .filterVerification, .subscribeToChanges, .unsubscribeFromChanges,
-            .trafficStatus, .codeRequirements, .dnsMetrics, .dnsLog, .subscribeToDNS, .unsubscribeFromDNS, .trafficGeoSummary, .trafficDestinations,
-            .subscriptionStoreStatus, .explain, .trafficNewActivity:
+        case .configurationRevisions, .configuration, .settings, .subscriptions, .activeProfile, .networkStatus, .filterVerification, .subscribeToChanges,
+            .unsubscribeFromChanges, .trafficStatus, .codeRequirements, .dnsMetrics, .unsubscribeFromDNS, .subscriptionStoreStatus, .explain:
             OperationAuthority(.boundConnection)
-        // Hiding changes only the caller's own view of its own rows.
-        case .hide, .hideConnections: OperationAuthority(.boundConnection)
-        case .respond, .cancelPrompt, .cancelTerminatedPrompts: OperationAuthority(.ownPrompt)
+        case .history, .trafficTop, .trafficSeries, .trafficConnections, .trafficOverview, .ruleUsage, .dnsLog, .trafficGeoSummary, .trafficDestinations,
+            .trafficNewActivity:
+            OperationAuthority(.boundConnection, origin: .access(.readHistory))
+        // Hiding changes only the caller's own view of its own rows. DNS pushes would go on after a permission ended.
+        case .hide, .hideConnections, .subscribeToDNS: OperationAuthority(.boundConnection, origin: .app)
+        // A prompt asks the person. An answer from a program would let that program decide what it may do.
+        case .prompts: OperationAuthority(.boundConnection, origin: .app)
+        case .respond, .cancelPrompt, .cancelTerminatedPrompts: OperationAuthority(.ownPrompt, origin: .app)
         // A bare answer is the owner's; a reply with a rule also follows the rule's requirement (`ruleRequirement`).
-        case .respondWithRule: OperationAuthority(.ownPrompt, origin: .whenCarryingARule)
-        case .updateConfiguration: OperationAuthority(.ruleOwnership, origin: .always)
+        case .respondWithRule: OperationAuthority(.ownPrompt, origin: .app)
         // The reply's action decides the rest (`IdentityChangeAction.requirement`).
-        case .resolveIdentityChange: OperationAuthority(.ownPrompt, origin: .always)
+        case .resolveIdentityChange: OperationAuthority(.ownPrompt, origin: .app)
+        case .removeCodeRequirement: OperationAuthority(.writerOr(.globalRuleEditing), origin: .app)
+        case .programAccessLog: OperationAuthority(.writer, origin: .app)
+        case .updateConfiguration: OperationAuthority(.ruleOwnership, origin: .eachOperation)
         // Subscriptions are global rule groups.
-        case .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule, .removeCodeRequirement:
-            OperationAuthority(.writerOr(.globalRuleEditing), origin: .always)
-        case .setActiveProfile: OperationAuthority(.writerOr(.profileSwitching), origin: .always)
+        case .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule:
+            OperationAuthority(.writerOr(.globalRuleEditing), origin: .access(.changeRules))
+        case .setActiveProfile: OperationAuthority(.writerOr(.profileSwitching), origin: .access(.changeRules))
         case .updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory, .acceptStatisticsRollback:
-            OperationAuthority(.writer, origin: .always)
+            OperationAuthority(.writer, origin: .access(.changeSettings))
         }
     }
 }
@@ -155,15 +163,6 @@ public enum ServiceAuthorization {
     public static func ruleRequirement(_ rule: Rule, callerUserID: UInt32?) -> AuthorityRequirement {
         guard let owner = rule.userID else { return .writerOr(.globalRuleEditing) }
         return owner == callerUserID && rule.groupID == nil ? .boundConnection : .writer
-    }
-
-    /// Whether the settings let a client of this origin make the operations that check the origin.
-    public static func originPermitted(_ origin: ClientOrigin, by settings: ServiceSettings) -> Bool {
-        switch origin {
-        case .direct: true
-        case .terminal: settings.allowTerminalAccess
-        case .guiScripting: settings.allowGUIScripting
-        }
     }
 
     /// Whether a caller may see other users' connections, DNS entries and rule counts: a writer, and only while "Hide my

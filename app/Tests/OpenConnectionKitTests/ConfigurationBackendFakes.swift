@@ -14,6 +14,7 @@ actor FakeBackend: ConfigurationBackend {
     var settingsRevision: UInt64 = 0
     var activeProfileID: String?
     var repairs: StorageRepairs?
+    private var accessLog: [ProgramAccessEntry]?
     var usage: [RuleUsageEntry] = []
     private(set) var applied: [ConfigurationChange] = []
     var failNextSnapshotWithOversize = false
@@ -269,4 +270,9 @@ extension FakeBackend {
         profileState = ActiveProfileState(profileID: id, source: .automatic, persisted: true)
     }
     func holdSettings(_ data: Data) { settingsData = data }
+    func holdAccessLog(_ entries: [ProgramAccessEntry]) { accessLog = entries }
+    func programAccessLog() async throws -> [ProgramAccessEntry] {
+        guard let accessLog else { throw AgentClientError.service(.unavailable) }
+        return accessLog
+    }
 }

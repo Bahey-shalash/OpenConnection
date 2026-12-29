@@ -11,6 +11,8 @@ struct AgentAuthority: Sendable {
     let actor: ConfigurationActor
     /// The source of the enforced settings the table is answered against; nil when the host runs no configuration service.
     let configuration: ConfigurationService?
+    /// Where the calls of programs other than the app are written down.
+    let accessLog: ProgramAccessLog?
 
     /// The table's answer for this caller against the enforced settings; the defaults when the host runs no configuration service.
     /// The handlers ask it for the operations the endpoint performs itself (subscriptions, log levels), after the subsystem is
@@ -20,8 +22,38 @@ struct AgentAuthority: Sendable {
         if let configuration {
             try await configuration.authorize(operation, as: actor)
         } else {
-            try RequestAuthorizer(settings: ServiceSettings()).authorize(operation, as: actor)
+            try RequestAuthorizer(settings: ServiceSettings(), now: .distantPast).authorize(operation, as: actor)
         }
+    }
+    /// Runs one call behind the origin gate: `body` begins only when a client of this origin may make the call. Whatever the gate looks at
+    /// is written down for a program other than the app, with its end.
+    func admitted(_ operation: AgentOperation, payload: Data? = nil, _ body: @Sendable () async throws -> Data) async throws -> Data {
+        guard actor.origin != .direct else { return try await recordingPermission(operation, body) }
+        guard operation.authority.originCheck != .none else { return try await body() }
+        let changes = operation == .updateConfiguration ? payload.flatMap { try? AgentPayload.decode(ConfigurationChange.self, $0).operationNames } : nil
+        do {
+            if let configuration {
+                try await configuration.authorizeOrigin(of: operation, as: actor)
+            } else {
+                try RequestAuthorizer(settings: ServiceSettings(), now: .distantPast).authorizeOrigin(of: operation, as: actor)
+            }
+            let reply = try await body()
+            accessLog?.note(operation, by: actor, changes: changes, outcome: .done)
+            return reply
+        } catch {
+            let refused = ServiceReplyError.wire(for: error) == ServiceReplyError.unauthorized.wire
+            accessLog?.note(operation, by: actor, changes: changes, outcome: refused ? .refused : .failed)
+            throw error
+        }
+    }
+    /// The app's own calls: only a change of what programs may do is written down.
+    private func recordingPermission(_ operation: AgentOperation, _ body: () async throws -> Data) async throws -> Data {
+        guard operation == .updateSettings, let accessLog, let configuration else { return try await body() }
+        let before = ProgramAccessEntry.Permission(await configuration.enforcedSettings())
+        let reply = try await body()
+        let after = ProgramAccessEntry.Permission(await configuration.enforcedSettings())
+        if after != before { accessLog.note(operation, by: actor, outcome: .done, permitted: after) }
+        return reply
     }
     /// Other users' connections, DNS entries and rule counts: only when asked for, and only as `RequestAuthorizer.mayShowOtherUsers`
     /// allows (a writer, while "Hide my connections from other users" is off). Never without a configuration service.

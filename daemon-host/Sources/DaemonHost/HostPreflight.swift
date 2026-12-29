@@ -54,6 +54,7 @@ struct HostPreflight {
         if let counter = settings.generationCounterPath { try file(counter) }
         try file(settings.historyPath)
         try file(settings.resolvedSettingsPath)
+        try file(settings.resolvedAccessLogPath)
         try boundary.validateDirectory(URL(fileURLWithPath: settings.resolvedTrafficStatsPath))
         try boundary.validateDirectory(URL(fileURLWithPath: settings.resolvedSubscriptionsPath))
         if features.applicationChangeProtection { try file(settings.resolvedCodeRequirementsPath) }

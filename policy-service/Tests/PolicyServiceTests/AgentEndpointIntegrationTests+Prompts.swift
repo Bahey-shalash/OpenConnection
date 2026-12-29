@@ -251,21 +251,4 @@ extension AgentEndpointIntegrationTests {
         #expect(answered.ruleStored)
         await h.shutdown()
     }
-
-    @Test("answers without a rule are not writes and stay available to terminal clients")
-    func answersWithoutARuleAreNotWritesAndStayAvailableToTerminalClients() async throws {
-        let h = try await ServiceHarness.make(origin: .terminal)
-        defer { Task { await h.shutdown() } }
-        let provider = h.connectProvider()
-        let agent = h.connectAgent()
-        _ = try await h.admit(provider, address: "192.0.2.50")
-        let prompt = try await h.prompts(agent).first!
-        let rule = Rule(id: "x", action: .allow, destination: Destination(.ip, "192.0.2.50"))
-        let withRule = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
-        await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.respondWithRule(payload: withRule, withReply: $1) } }
-        let bare = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .deny))
-        let result = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: bare, withReply: $1) }
-        #expect(result.decision.action == .deny)
-        await h.shutdown()
-    }
 }

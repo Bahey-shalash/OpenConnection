@@ -5,8 +5,8 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 116 items in four groups: 30 need an owner decision, 39 are real defects or gaps, 17 are left from the UI rebuild and
-30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
+The list has 115 items in four groups: 29 need an owner decision, 39 are real defects or gaps, 17 are left from the UI rebuild and
+30 are remaining refactors (updated 30 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 311
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
@@ -50,8 +50,6 @@ in rule-status.md.
   CC-DEP-04.
 - Enforce the `ProviderOperation` and `LifecycleOperation` authorization tables in the listeners, or delete them. Recorded in dead-code-allow.txt (Not
   wired); service.md SRP-SVC-06.
-- A bare prompt answer and cancel skip the origin gate by design: confirm the owner wants it. Recorded in invariants.md F32; wire
-  ServiceAuthorization.swift:47.
 - `AgentRPC` has 44 requirements (it grew from 41): split into capability protocols or record a reason. Recorded in service.md ISP-SVC-02;
   rule-status.md FR-26.
 - Keep the legacy plain-text error replies (history, prompts, respond, provider evaluate and poll) for old peers, or move them to typed codes.

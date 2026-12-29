@@ -60,7 +60,9 @@ struct HostWiring {
         let dnsTelemetry = DNSTelemetryHub(clock: clock)
         dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         return HostCore(
-            coordinator: coordinator, configuration: configuration, traffic: traffic, changes: changes, dnsTelemetry: dnsTelemetry,
+            coordinator: coordinator, configuration: configuration,
+            accessLog: ProgramAccessLog(url: URL(fileURLWithPath: settings.resolvedAccessLogPath), clock: clock, fileSystem: environment.fileSystem),
+            traffic: traffic, changes: changes, dnsTelemetry: dnsTelemetry,
             lifecycle: lifecycle, identity: identity, flowResolver: flowResolver)
     }
 
@@ -109,16 +111,19 @@ struct HostWiring {
         }
     }
 
-    /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides and new program builds are written too.
+    /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides, new program builds and the record of
+    /// program access are written too.
     /// The same tick looks for prompts whose process has ended, which announces a prompt change to subscribed agents.
     private func makeTicker(_ core: HostCore) -> ServiceTicker {
         let traffic = core.traffic
         let coordinator = core.coordinator
+        let accessLog = core.accessLog
         return ServiceTicker.expiry(
             of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock,
             also: { now in
                 await traffic.settle()
                 await traffic.saveBuilds(at: now)
+                accessLog.saveDue()
                 await coordinator.refreshProcessLiveness()
             })
     }

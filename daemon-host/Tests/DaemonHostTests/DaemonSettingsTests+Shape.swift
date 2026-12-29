@@ -194,6 +194,7 @@ extension DaemonSettingsTests {
         #expect(settings.resolvedSettingsPath == base + "/configuration.enc.settings")
         #expect(settings.resolvedStatePath == base + "/configuration.enc.state")
         #expect(settings.resolvedCodeRequirementsPath == base + "/configuration.enc.coderequirements")
+        #expect(settings.resolvedAccessLogPath == base + "/configuration.enc.access")
         #expect(settings.resolvedSubscriptionsPath == base + "/configuration.enc.subscriptions")
         #expect(settings.resolvedGeoPath == base + "/configuration.enc.geo")
         #expect(settings.resolvedTrafficStatsPath == base + "/history.enc.traffic")

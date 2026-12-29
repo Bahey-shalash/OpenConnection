@@ -28,6 +28,7 @@ extension DaemonSettings {
     public var resolvedGeoPath: String { locations.resolvedGeoPath }
     public var resolvedCodeRequirementsPath: String { locations.resolvedCodeRequirementsPath }
     public var resolvedStatePath: String { locations.resolvedStatePath }
+    public var resolvedAccessLogPath: String { locations.resolvedAccessLogPath }
     public var resolvedSettingsPath: String { locations.resolvedSettingsPath }
     public var resolvedTrafficStatsPath: String { locations.resolvedTrafficStatsPath }
     public var resolvedSubscriptionsPath: String { locations.resolvedSubscriptionsPath }

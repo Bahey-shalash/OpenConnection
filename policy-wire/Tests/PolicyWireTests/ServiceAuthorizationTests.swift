@@ -62,20 +62,4 @@ struct ServiceAuthorizationTests {
         #expect(IdentityChangeAction.disableIdentityCheck.requirement == .writerOr(.globalRuleEditing))
         #expect(IdentityChangeAction.denyAnyConnection.requirement == .ruleOwnership)
     }
-
-    /// Pins invariants.md F32 and X26: the origin settings and which rows they gate.
-    @Test("the origin settings gate terminal and GUI-scripting access")
-    func theOriginRule() {
-        var settings = ServiceSettings()
-        #expect(ServiceAuthorization.originPermitted(.direct, by: settings))
-        #expect(!ServiceAuthorization.originPermitted(.terminal, by: settings))
-        #expect(!ServiceAuthorization.originPermitted(.guiScripting, by: settings))
-        settings.allowTerminalAccess = true
-        #expect(ServiceAuthorization.originPermitted(.terminal, by: settings))
-        #expect(!ServiceAuthorization.originPermitted(.guiScripting, by: settings))
-        #expect(AgentOperation.respond.authority.originCheck == .none, "a bare answer is not a write")
-        #expect(AgentOperation.respondWithRule.authority.originCheck == .whenCarryingARule)
-        #expect(AgentOperation.updateConfiguration.authority.originCheck == .always)
-        #expect(AgentOperation.history.authority.originCheck == .none)
-    }
 }

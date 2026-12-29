@@ -310,10 +310,9 @@ struct ConfigurationServiceTests {
         #expect(ConfigurationActor.internal.userID == nil)
     }
 
-    /// Pins invariants.md X25 and X26: a `once` rule needs no writer right but passes the origin gate; log-level and subscription writes check
-    /// the origin too.
-    @Test("once replies and the origin gate")
-    func onceRepliesAndTheOriginGate() async throws {
+    /// Pins invariants.md X25: a `once` rule needs no writer right but comes from the app alone.
+    @Test("once replies come from the app alone")
+    func onceRepliesComeFromTheAppAlone() async throws {
         let f = try await fixture()
         var once = Rule(id: "", action: .allow, destination: Destination(.ip, "203.0.113.9"))
         once.lifetime = Lifetime(.once)
@@ -321,7 +320,7 @@ struct ConfigurationServiceTests {
             Issue.record("prompt")
             return
         }
-        // From a terminal without the setting: refused, even though nothing would be stored.
+        // From a terminal: refused, even though nothing would be stored.
         let terminal = await error {
             _ = try await f.service.respond(
                 PromptReply(token: prompt.token, action: .allow, rule: once), principal: self.principal, as: self.standard(.terminal))
@@ -342,7 +341,13 @@ struct ConfigurationServiceTests {
                 principal: self.principal, as: self.standard())
         }
         #expect(lasting == .unauthorized)
-        // Subscription and log-level writes from a terminal or a scripting host need their setting, administrators included.
+    }
+
+    /// Pins invariants.md X26: subscription and log-level writes from a terminal or a scripting host need their permission, administrators
+    /// included.
+    @Test("subscription and log-level writes check the origin")
+    func subscriptionAndLogLevelWritesCheckTheOrigin() async throws {
+        let f = try await fixture()
         for origin in [ClientOrigin.terminal, .guiScripting] {
             let subscription = await error { try await f.service.authorizeSubscriptionWrite(as: self.administrator(origin)) }
             #expect(subscription == .unauthorized, "\(origin)")
@@ -350,6 +355,9 @@ struct ConfigurationServiceTests {
             #expect(log == .unauthorized, "\(origin)")
         }
         try await turnOn(f, #""allowTerminalAccess":true"#)
+        let withoutPermission = await error { try await f.service.authorizeSubscriptionWrite(as: self.administrator(.terminal)) }
+        #expect(withoutPermission == .unauthorized, "the switch alone, as an earlier version saved it")
+        try await turnOn(f, #""allowTerminalAccess":true,"programAccess":["changeRules","changeSettings"],"programAccessUntil":4000000000"#)
         try await f.service.authorizeSubscriptionWrite(as: administrator(.terminal))
         try await f.service.authorizeSubscriptionWriteOrigin(as: administrator(.terminal))
         let scripting = await error { try await f.service.authorizeSubscriptionWriteOrigin(as: self.administrator(.guiScripting)) }

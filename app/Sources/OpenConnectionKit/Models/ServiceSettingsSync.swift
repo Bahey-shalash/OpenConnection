@@ -83,6 +83,11 @@ extension SettingsEnvelope {
         task?.cancel()
         task = nil
     }
+    /// Gives a service that holds no settings yet the local ones.
+    func seed() {
+        mirror?.applying { settings.settings = settings.settings.asFirstServiceSettings }
+        schedule()
+    }
     func forgetUnreadable() { envelopeUnreadable = false }
 
     func apply(_ snap: SettingsSnapshot) {

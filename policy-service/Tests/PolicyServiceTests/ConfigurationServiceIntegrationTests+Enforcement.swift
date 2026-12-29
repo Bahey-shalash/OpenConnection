@@ -84,13 +84,13 @@ extension ConfigurationServiceIntegrationTests {
     }
 
     @Test(
-        "a write from a terminal or a scripting origin needs its setting",
+        "a write from a terminal or a scripting origin needs its switch and a permission",
         arguments: [(ClientOrigin.terminal, "allowTerminalAccess"), (ClientOrigin.guiScripting, "allowGUIScripting")])
     func writesFromTerminalAndScriptingOriginsNeedTheirSetting(origin: ClientOrigin, allowKey: String) async throws {
         let h = try await ServiceHarness.make(origin: origin)
         let agent = h.connectAgent()
         let rule = Rule(id: "r", action: .allow, destination: Destination(.ip, "192.0.2.1"))
-        // Reads are fine; every kind of write is refused while the setting is off.
+        // The state may be read; every kind of write is refused while nothing is permitted.
         let revisions = try await h.agentDecode(ConfigurationRevisions.self, agent) { $0.configurationRevisions(withReply: $1) }
         #expect(revisions.revision == 1)
         await expectFailure(.unauthorized) { _ = try await self.change(h, agent, [.upsertRule(rule)]) }
@@ -100,9 +100,12 @@ extension ConfigurationServiceIntegrationTests {
         await expectFailure(.unauthorized) { _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: profilePayload, withReply: $1) } }
         // The other origin's setting does not help.
         let other = allowKey == "allowTerminalAccess" ? "allowGUIScripting" : "allowTerminalAccess"
-        try await apply(h, settings("\"\(other)\":true"))
+        let permission = #""programAccess":["changeRules"],"programAccessUntil":4000000000"#
+        try await apply(h, settings("\"\(other)\":true,\(permission)"))
         await expectFailure(.unauthorized) { _ = try await self.change(h, agent, [.upsertRule(rule)]) }
         try await apply(h, settings("\"\(allowKey)\":true"))
+        await expectFailure(.unauthorized) { _ = try await self.change(h, agent, [.upsertRule(rule)]) }
+        try await apply(h, settings("\"\(allowKey)\":true,\(permission)"))
         _ = try await change(h, agent, [.upsertRule(rule)])
         await h.shutdown()
     }

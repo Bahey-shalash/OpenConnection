@@ -40,7 +40,8 @@ struct AgentConfigurationCalls: Sendable {
     }
 }
 
-/// The agent calls that inspect and change the service's log levels (SRP-SVC-04): a writer and the origin gate.
+/// The agent calls that inspect and change the service's log levels and read its record of program access (SRP-SVC-04): a writer and the
+/// origin gate.
 struct AgentAdministrationCalls: Sendable {
     let authority: AgentAuthority
 
@@ -54,5 +55,10 @@ struct AgentAdministrationCalls: Sendable {
         let state = try ServiceLog.shared.apply(change)
         Log.notice(.ipc, "Log category changed", detail: "\(change.name)=\(change.level.rawValue)")
         return try AgentPayload.encode(state)
+    }
+    func programAccessLog() async throws -> Data {
+        let log = try available(authority.accessLog)
+        try await authority.authorize(.programAccessLog)
+        return try AgentPayload.encode(log.entries)
     }
 }

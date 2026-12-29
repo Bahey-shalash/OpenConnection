@@ -10,11 +10,12 @@ import PolicyCore
 /// - `allowGlobalRuleEditing` (vendor `allowGlobalEditing`): rules that apply to everyone ("Anyone"/"System" owner) can
 ///   only be edited with administrator authority unless this is on. Here: an administrator is a configuration writer, a user the
 ///   host listed in `configurationWriterUserIDs` or, without that list, a member of the macOS `admin` group (`ServiceAuthorization`).
-/// - `allowTerminalAccess` (vendor `allowCommandLineAccess`, "Allow access via Terminal"): the command line client may
-///   only change things when this is on. Here: a client that runs under a terminal emulator is refused configuration
-///   writes unless it is on.
-/// - `allowGUIScripting` (vendor `allowGUIScripting`): scripting hosts (AppleScript, Automator, Script Editor) may drive
-///   the product only when this is on. Here: writes from a client running under a scripting host need it.
+/// - `allowTerminalAccess` (vendor `allowCommandLineAccess`, "Allow access via Terminal"): the command line client, and any client that runs
+///   under a terminal emulator, holds the permissions below only when this is on.
+/// - `allowGUIScripting` (vendor `allowGUIScripting`): the same for a client that runs under a scripting host (AppleScript, Automator,
+///   Script Editor).
+/// - `programAccess` and `programAccessUntil` (clone only, `settings.security`): what those clients may do (`ProgramAccess`), and when that
+///   ends, in seconds since 1970. Without a list or an end nothing is permitted, so a switch that an earlier version left on opens nothing.
 /// - `hideConnectionsFromOtherUsers` (vendor `respectMyPrivacy`, "Hide my connections from other users"): the monitor
 ///   never shows these connections to other users. Here it is one machine-wide switch.
 /// - `filterVerification` (vendor `networkFilterVerificationEnabled`): the service cross-checks what the filter provider
@@ -43,6 +44,9 @@ import PolicyCore
 public struct ServiceSettings: Equatable, Sendable {
     public var allowTerminalAccess = false
     public var allowGUIScripting = false
+    /// See `programAccess` above. Nothing by default.
+    public var programAccess: Set<ProgramAccess> = []
+    public var programAccessUntil: Int64?
     public var allowGlobalRuleEditing = false
     public var allowProfileSwitching = true
     public var hideConnectionsFromOtherUsers = true
@@ -82,6 +86,8 @@ public struct ServiceSettings: Equatable, Sendable {
         }
         allowTerminalAccess = flag(security, "allowTerminalAccess", "allowCommandLineAccess", false)
         allowGUIScripting = flag(security, "allowGUIScripting", "allowGUIScripting", false)
+        programAccess = Set((security?["programAccess"] as? [Any] ?? []).compactMap { ($0 as? String).flatMap(ProgramAccess.init(rawValue:)) })
+        programAccessUntil = security?["programAccessUntil"] as? Int64
         allowGlobalRuleEditing = flag(security, "allowGlobalRuleEditing", "allowGlobalEditing", false)
         allowProfileSwitching = flag(security, "allowProfileSwitching", "allowProfileSwitching", true)
         hideConnectionsFromOtherUsers = flag(security, "hideConnectionsFromOtherUsers", "respectMyPrivacy", true)

@@ -67,7 +67,8 @@ enum SettingsCommands {
             "Values that parse as JSON (true, 5, [\"a\"], {\"b\":1}) are stored as such; anything else is a string.",
             "settings.dnsProxy is always stored as text, because its value is a JSON document kept in a string.",
             "The change is checked against the settings revision read just before: if another writer saved in between, nothing changes.",
-            "Needs the service's write permission (see: openconnection restrictions)."
+            "Needs the permission to change settings (see: openconnection restrictions). What programs may do is changed in the app only: here it "
+                + "can be reduced, never widened."
         ])
     /// Settings whose value is a string that happens to hold JSON. The app and the service decode a string there, so an object in its place
     /// makes the whole settings document unreadable to the app and the setting absent for the service.
@@ -101,9 +102,10 @@ enum SettingsCommands {
         "restrictions", summary: "Show what this caller may do with the service.",
         options: [OptionSpec("j", "json", help: "Output JSON.")],
         notes: [
-            "Reads are open to the pinned user. Writes are checked by the service against its settings and writers; this command reports the "
-                + "settings it can read, whether the service counts this user as a writer, how this client would be classified and what the "
-                + "service's authorization table says, but it never tries a write."
+            "The state, the rules, the settings and 'explain' are open. The history and every change need a permission that is given in the app, "
+                + "under Settings > Security, and that ends by itself. The service checks it; this command only reports what the service's "
+                + "settings and authorization table say.",
+            "Alerts are answered in the app. No permission lets another program answer one."
         ])
     struct Report: Codable {
         var userID: UInt32
@@ -116,18 +118,20 @@ enum SettingsCommands {
         var allowGlobalRuleEditing: Bool
         var allowProfileSwitching: Bool
         var hideConnectionsFromOtherUsers: Bool
-        var writesBlockedByOrigin: Bool
+        /// What this client is permitted now (`ProgramAccess`), and when that ends, in seconds since 1970.
+        var permissions: [String]
+        var permissionsUntil: Int64?
         var notes: [String]
     }
     /// What the service's authorization table (`ServiceAuthorization`, `AgentOperation.authority`) says for these settings and this
     /// client, read from the table rather than a copy of its rules (SRP-CLI-05).
-    static func restrictionNotes(_ s: ServiceSettings, origin: ClientOrigin, blocked: Bool, isWriter: Bool?) -> [String] {
+    static func restrictionNotes(_ s: ServiceSettings, origin: ClientOrigin, permitted: Set<ProgramAccess>, isWriter: Bool?) -> [String] {
         var notes: [String] = []
-        if blocked {
-            notes.append(
-                "This client runs under a \(origin == .terminal ? "terminal" : "scripting host") and the matching setting is off: the service "
-                    + "refuses its writes."
-            )
+        if permitted.isEmpty {
+            notes.append("Nothing is permitted to this client now: the service refuses the history and every change.")
+        } else if permitted.count < ProgramAccess.allCases.count {
+            let missing = ProgramAccess.allCases.filter { !permitted.contains($0) }.map(\.title)
+            notes.append("Not permitted to this client: \(missing.joined(separator: ", ")).")
         }
         let globalEditing = AuthorityPermission.globalRuleEditing.isGranted(by: s)
         notes.append(
@@ -159,32 +163,34 @@ enum SettingsCommands {
         let snapshot = try await service.settings()
         let s = snapshot.data.isEmpty ? ServiceSettings() : ServiceSettings(json: snapshot.data)
         let origin = ctx.env.clientOrigin()
-        let blocked = !ServiceAuthorization.originPermitted(origin, by: s)
-        let notes = restrictionNotes(s, origin: origin, blocked: blocked, isWriter: snapshot.callerIsWriter)
+        let permitted = s.programAccess(of: origin, at: ctx.env.now())
+        let notes = restrictionNotes(s, origin: origin, permitted: permitted, isWriter: snapshot.callerIsWriter)
         let report = Report(
             userID: service.principal.userID, session: service.principal.sessionID, clientOrigin: origin.rawValue, isWriter: snapshot.callerIsWriter,
             allowTerminalAccess: s.allowTerminalAccess, allowGUIScripting: s.allowGUIScripting, allowGlobalRuleEditing: s.allowGlobalRuleEditing,
             allowProfileSwitching: s.allowProfileSwitching, hideConnectionsFromOtherUsers: s.hideConnectionsFromOtherUsers,
-            writesBlockedByOrigin: blocked, notes: notes)
+            permissions: ProgramAccess.allCases.filter(permitted.contains).map(\.rawValue),
+            permissionsUntil: origin == .direct || permitted.isEmpty ? nil : s.programAccessUntil, notes: notes)
         if args.flag("json") {
             ctx.out(try Format.json(report))
             return
         }
-        let writing =
-            switch (blocked, report.isWriter) {
-            case (true, _): "refused by the service"
-            case (false, true?): "allowed"
-            case (false, false?): "own rules only, plus what the Allow settings open"
-            case (false, nil): "allowed by settings (the writer list may still refuse)"
+        let rights =
+            switch report.isWriter {
+            case true?: "all"
+            case false?: "own rules only, plus what the Allow settings open"
+            case nil: "not reported by the service"
             }
+        let titles = ProgramAccess.allCases.filter(permitted.contains).map(\.title).joined(separator: ", ")
+        let until = report.permissionsUntil.map { " (until \(Format.timestamp(unix: $0, zone: ctx.env.timeZone)))" } ?? ""
         ctx.out(
             """
             User:                          \(report.userID) (\(report.session))
             Client started from:           \(origin == .direct
                 ? "the app" : origin == .terminal ? "the command line" : "a scripting host")
-            Reading:                       allowed
+            Permitted to this client:      \(titles.isEmpty ? "nothing" : titles + until)
             Configuration writer:          \(report.isWriter.map { $0 ? "yes" : "no" } ?? "not reported by the service")
-            Writing from this client:      \(writing)
+            Rights of this user:           \(rights)
             Allow terminal access:         \(s.allowTerminalAccess ? "on" : "off")
             Allow GUI scripting:           \(s.allowGUIScripting ? "on" : "off")
             Allow global rule editing:     \(s.allowGlobalRuleEditing ? "on" : "off")
@@ -192,5 +198,16 @@ enum SettingsCommands {
             Hide connections from others:  \(s.hideConnectionsFromOtherUsers ? "on" : "off")
             """)
         for n in notes { ctx.out("- " + n) }
+    }
+}
+
+extension ProgramAccess {
+    var title: String {
+        switch self {
+        case .readHistory: "read the history"
+        case .changeRules: "change rules"
+        case .changeSettings: "change settings"
+        case .reduceProtection: "reduce the protection"
+        }
     }
 }

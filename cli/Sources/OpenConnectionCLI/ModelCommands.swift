@@ -257,6 +257,21 @@ enum ModelCommands {
         return Prepared(configuration: result.configuration, settings: settings, mergeSettings: true, sourceText: built, dropped: dropped)
     }
 
+    /// What programs may do is given in the app, so a file cannot widen it and the service would refuse the settings that try. The current
+    /// permissions stay; a switch stays on when the file has it on too, or, for the terminal, when asked for.
+    private static func keepProgramAccess(of current: JSONValue, in restored: inout JSONValue, terminalStaysOn: Bool) {
+        let security = "settings.security."
+        for key in ["programAccess", "programAccessUntil"] { restored.set(security + key, to: current.lookup(security + key)) }
+        let now = ServiceSettings(json: current.encoded())
+        let file = ServiceSettings(json: restored.encoded())
+        func setSwitch(_ name: String, flat: String, _ on: Bool) {
+            for key in [flat, security + name] where restored.lookup(key) != nil { restored.set(key, to: .bool(on)) }
+            if on { restored.set(security + name, to: .bool(true)) }
+        }
+        setSwitch("allowTerminalAccess", flat: "allowCommandLineAccess", now.allowTerminalAccess && (file.allowTerminalAccess || terminalStaysOn))
+        setSwitch("allowGUIScripting", flat: "allowGUIScripting", now.allowGUIScripting && file.allowGUIScripting)
+    }
+
     static func restore(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         if args.value("password") != nil {
             throw CLIError.unsupported("model and .lsbackup files are not encrypted here, so there is no key to give (--password)")
@@ -280,25 +295,13 @@ enum ModelCommands {
             guard n == current.revision else { throw CLIError.failure("the service is at revision \(current.revision), not \(n); nothing changed") }
         }
         var settingsToWrite: JSONValue?
-        var liveSettings: JSONValue?
         if !args.flag("no-settings"), var restored = prepared.settings {
-            let needLive = prepared.mergeSettings || args.flag("preserve-terminal-access")
-            if needLive {
-                let live = try await service.settings()
-                if !live.data.isEmpty { liveSettings = try JSONValue.parse(live.data) }
+            let live = try await service.settings().data
+            let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
+            if prepared.mergeSettings, case .object(let incoming) = restored, case .object(let base) = current {
+                restored = .object(base.merging(incoming) { _, new in new })
             }
-            if prepared.mergeSettings, case .object(let incoming) = restored {
-                var base: [String: JSONValue] = [:]
-                if case .object(let live)? = liveSettings { base = live }
-                for (key, value) in incoming { base[key] = value }
-                restored = .object(base)
-            }
-            if args.flag("preserve-terminal-access"), let live = liveSettings,
-                let now = live.lookup("settings.security.allowTerminalAccess") ?? live.lookup("allowCommandLineAccess"), now == .bool(true)
-            {
-                restored.set(
-                    restored.lookup("allowCommandLineAccess") != nil ? "allowCommandLineAccess" : "settings.security.allowTerminalAccess", to: .bool(true))
-            }
+            keepProgramAccess(of: current, in: &restored, terminalStaysOn: args.flag("preserve-terminal-access"))
             settingsToWrite = restored
         }
         let summary =

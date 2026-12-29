@@ -1,5 +1,6 @@
 import Clocks
 import CryptoKit
+import FileSystemPort
 import Foundation
 import PolicyCore
 import PortsTestSupport
@@ -164,6 +165,7 @@ final class ServiceHarness: @unchecked Sendable {
     let configStore: EncryptedConfigurationStore
     let keys = StaticKeys()
     let changes: ServiceChangeHub
+    let accessLog: ProgramAccessLog
     var connections: [NSXPCConnection] = []
     var guardian: ApplicationIdentityGuard?
 
@@ -228,22 +230,23 @@ final class ServiceHarness: @unchecked Sendable {
             dnsBlockingEnabled: { await configuration.enforcedSettings().blocksNames },
             failMode: { await configuration.enforcedSettings().filterFailMode },
             queryIdentity: queryIdentity ?? TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: wallClock))
+        let accessLog = ProgramAccessLog(url: directory.appendingPathComponent("access"), clock: wallClock, fileSystem: LiveFileSystem())
         let agent = AuthenticatedAgentListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: coordinator, configuration: configuration, traffic: hub,
             writers: ConfigurationWriters(listed: writers.map { Array($0) }, membership: FixedGroupMembership.admins(admins)),
-            subscriptions: subscriptions, changes: changes, originClassifier: FixedClientOrigin(origin), dnsTelemetry: dns)
+            subscriptions: subscriptions, changes: changes, originClassifier: FixedClientOrigin(origin), dnsTelemetry: dns, accessLog: accessLog)
         provider.activate()
         agent.activate()
         let harness = ServiceHarness(
             directory: directory, scratch: scratch, coordinator: coordinator, configuration: configuration, hub: hub,
-            provider: provider, agent: agent, pin: pin, token: token, path: identity.executablePath ?? "", store: store, changes: changes)
+            provider: provider, agent: agent, pin: pin, token: token, path: identity.executablePath ?? "", store: store, changes: changes, accessLog: accessLog)
         harness.guardian = identityGuard
         return harness
     }
     private init(
         directory: URL, scratch: ScratchFolder, coordinator: PolicyCoordinator, configuration: ConfigurationService, hub: TrafficStatsHub,
         provider: AuthenticatedProviderListener, agent: AuthenticatedAgentListener, pin: PeerCodePin, token: Data, path: String,
-        store: EncryptedConfigurationStore, changes: ServiceChangeHub
+        store: EncryptedConfigurationStore, changes: ServiceChangeHub, accessLog: ProgramAccessLog
     ) {
         self.directory = directory
         self.scratch = scratch
@@ -258,6 +261,7 @@ final class ServiceHarness: @unchecked Sendable {
         executablePath = path
         configStore = store
         self.changes = changes
+        self.accessLog = accessLog
     }
     func shutdown() async {
         for connection in connections { connection.invalidate() }

@@ -117,6 +117,31 @@ struct ModelCommandsTests {
         #expect(bad.status == 2)
     }
 
+    /// A file cannot widen what programs may do, and the service would refuse one that tries.
+    @Test("a restored file changes no permission of programs")
+    func aRestoredFileChangesNoPermissionOfPrograms() async throws {
+        let source = service()
+        source.settingsData = Data(
+            (#"{"allowCommandLineAccess":true,"settings":{"security":{"allowTerminalAccess":true,"allowGUIScripting":true,"#
+                + #""programAccess":["changeSettings"],"programAccessUntil":4000000000,"filterVerification":true}}}"#).utf8)
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+        for live in [
+            #"{}"#, #"{"settings":{"security":{"allowTerminalAccess":true,"programAccess":["changeRules"],"programAccessUntil":1900000000}}}"#
+        ] {
+            let target = FakeService()
+            target.settingsData = Data(live.utf8)
+            let before = ServiceSettings(json: target.settingsData)
+            #expect(await invoke(["restore-model", "/tmp/m.json"], service: target, files: files).status == 0)
+            let after = ServiceSettings(json: target.settingsData)
+            #expect(after.filterVerification, "the rest is restored")
+            #expect(!after.opensProgramAccess(beyond: before))
+            #expect(after.programAccess == before.programAccess)
+            #expect(after.programAccessUntil == before.programAccessUntil)
+            #expect(after.allowTerminalAccess == before.allowTerminalAccess)
+        }
+    }
+
     @Test("restore from stdin preserve terminal access and no settings")
     func restoreFromStdinPreserveTerminalAccessAndNoSettings() async throws {
         let source = service()

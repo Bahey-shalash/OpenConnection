@@ -270,7 +270,7 @@ struct ProviderEndpointIntegrationTests {
     /// Changing the mode is `AgentOperation.updateSettings`, a writer's call; the provider role can only read it.
     @Test("only a writer changes the mode")
     func onlyAWriterChangesTheMode() async throws {
-        #expect(AgentOperation.updateSettings.authority == OperationAuthority(.writer, origin: .always))
+        #expect(AgentOperation.updateSettings.authority == OperationAuthority(.writer, origin: .access(.changeSettings)))
         #expect(ProviderOperation.filterAvailability.authority == OperationAuthority(.boundConnection))
         let h = try await ServiceHarness.make(writers: [geteuid() &+ 1])
         defer { Task { await h.shutdown() } }

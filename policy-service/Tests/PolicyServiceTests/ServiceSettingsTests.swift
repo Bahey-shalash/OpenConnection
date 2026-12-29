@@ -22,6 +22,8 @@ struct ServiceSettingsTests {
         #expect(defaults == ServiceSettings())
         #expect(!defaults.allowTerminalAccess)
         #expect(!defaults.allowGUIScripting)
+        #expect(defaults.programAccess.isEmpty)
+        #expect(defaults.programAccessUntil == nil)
         #expect(!defaults.allowGlobalRuleEditing)
         #expect(defaults.hideConnectionsFromOtherUsers)
         #expect(defaults.allowProfileSwitching)
@@ -30,11 +32,13 @@ struct ServiceSettingsTests {
             json: Data(
                 settings(
                     #""allowTerminalAccess":true,"allowGUIScripting":true,"allowGlobalRuleEditing":true,"hideConnectionsFromOtherUsers":false,"#
-                        + #""filterVerification":true"#,
+                        + #""filterVerification":true,"programAccess":["changeRules","from a later version",7],"programAccessUntil":1800000000"#,
                     monitor: #""additionalLocalRanges":["203.0.113.0/24"," 198.51.100.7 ",""]"#,
                     profiles: #""automaticSwitching":true,"unknownNetwork":"activate","unknownNetworkProfileID":"p""#
                 ).utf8))
         #expect(app.allowTerminalAccess && app.allowGUIScripting && app.allowGlobalRuleEditing && app.filterVerification && app.automaticProfileSwitching)
+        #expect(app.programAccess == [.changeRules], "what this version does not know permits nothing")
+        #expect(app.programAccessUntil == 1_800_000_000)
         #expect(!app.hideConnectionsFromOtherUsers)
         #expect(app.additionalLocalRanges == ["203.0.113.0/24", "198.51.100.7"])
         #expect(app.unknownNetwork == .activate)

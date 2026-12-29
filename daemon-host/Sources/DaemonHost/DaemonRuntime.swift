@@ -108,6 +108,7 @@ public actor DaemonRuntime {
         await core.coordinator.stop()
         await core.traffic.settle(writingHides: true)
         await core.traffic.saveBuilds()
+        core.accessLog.saveAll()
         phase = .stopped
     }
 }

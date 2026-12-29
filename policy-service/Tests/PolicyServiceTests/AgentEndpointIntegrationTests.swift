@@ -184,7 +184,7 @@ struct AgentEndpointIntegrationTests {
     }
 
     /// Pins invariants.md X26: log-level and subscription writes from a terminal need "Allow access via Terminal", administrators included.
-    @Test("log level and subscription writes from a terminal need the setting")
+    @Test("log level and subscription writes from a terminal need their permission")
     func logLevelAndSubscriptionWritesFromATerminalNeedTheSetting() async throws {
         let h = try await ServiceHarness.make(writers: nil, origin: .terminal, subscriptions: FakeSubscriptions())
         defer { Task { await h.shutdown() } }
@@ -204,7 +204,11 @@ struct AgentEndpointIntegrationTests {
         }
         let current = await h.configuration.settings().revision
         _ = try await h.configuration.updateSettings(
-            SettingsChange(expectedRevision: current, data: Data(#"{"settings":{"security":{"allowTerminalAccess":true}}}"#.utf8)))
+            SettingsChange(
+                expectedRevision: current,
+                data: Data(
+                    #"{"settings":{"security":{"allowTerminalAccess":true,"programAccess":["changeRules","changeSettings"],"programAccessUntil":4000000000}}}"#
+                        .utf8)))
         _ = try await h.agentCall(agent) { $0.addSubscription(payload: add, withReply: $1) }
         _ = try await h.agentCall(agent) { $0.logCategories(withReply: $1) }
         await h.shutdown()

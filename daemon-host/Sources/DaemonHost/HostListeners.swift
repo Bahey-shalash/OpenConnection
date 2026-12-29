@@ -61,7 +61,7 @@ struct HostListeners {
             listener: listener, pin: pin, coordinator: core.coordinator, configuration: core.configuration,
             traffic: core.traffic, writers: ConfigurationWriters(listed: settings.configurationWriterUserIDs, membership: environment.groupMembership),
             subscriptions: subscriptions, changes: core.changes, originClassifier: environment.originClassifier ?? SignedAppOriginClassifier(app: app),
-            dnsTelemetry: core.dnsTelemetry)
+            dnsTelemetry: core.dnsTelemetry, accessLog: core.accessLog)
     }
 
     /// The Endpoint Security extension's own pinned role. A new batch re-checks prompts at once, so a process that just exited cancels now.

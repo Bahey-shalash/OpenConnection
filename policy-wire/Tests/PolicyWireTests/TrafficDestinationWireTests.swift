@@ -77,7 +77,7 @@ struct TrafficDestinationWireTests {
     @Test("the table authorizes the list like the connections and the erase for writers only")
     func theTableAuthorizesTheListLikeTheConnectionsAndTheEraseForWritersOnly() {
         #expect(AgentOperation.trafficDestinations.authority == AgentOperation.trafficConnections.authority)
-        #expect(AgentOperation.trafficDestinations.authority == OperationAuthority(.boundConnection))
-        #expect(AgentOperation.eraseHistory.authority == OperationAuthority(.writer, origin: .always))
+        #expect(AgentOperation.trafficDestinations.authority == OperationAuthority(.boundConnection, origin: .access(.readHistory)))
+        #expect(AgentOperation.eraseHistory.authority == OperationAuthority(.writer, origin: .access(.changeSettings)))
     }
 }

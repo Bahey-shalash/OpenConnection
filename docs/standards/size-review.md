@@ -277,3 +277,4 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `app/Sources/OpenConnectionKit/Views/MonitorInspectors.swift` | `MonitorRowInspector.body` | 62 | one concept | One inspector: its header and the sections of one row, in order; what they show comes from `MonitorRowFacts`. |
 | `app/Sources/OpenConnectionKit/Views/MonitorLogPane.swift` | `MonitorLogPane.body` | 44 | one concept | One log table with its section header, row actions and overlays. |
 | `app/Sources/OpenConnectionKit/Views/MainWindowView.swift` | `MainWindowView.sidebar` | 43 | one concept | One sidebar list of sections and rows; its length is the tokens in the modifier arguments. |
+| `app/Sources/OpenConnectionKit/Models/AppGraph.swift` | `AppGraph.init` | 41 | one concept | The composition root: one line per part, in the order they depend on each other. |

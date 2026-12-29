@@ -2,7 +2,7 @@ import Foundation
 
 extension DaemonSettings {
     /// Where the daemon keeps its files. Each optional location defaults to a name next to the configuration or history file:
-    /// `<configurationPath>.settings`, `.state`, `.coderequirements`, `.subscriptions` and `.geo`, and `<historyPath>.traffic` (a directory
+    /// `<configurationPath>.settings`, `.state`, `.coderequirements`, `.access`, `.subscriptions` and `.geo`, and `<historyPath>.traffic` (a directory
     /// with one sub-folder per user).
     public struct Locations: Sendable {
         public let configurationPath: String
@@ -42,6 +42,8 @@ extension DaemonSettings {
         public var resolvedGeoPath: String { geoPath ?? configurationPath + ".geo" }
         public var resolvedCodeRequirementsPath: String { codeRequirementsPath ?? configurationPath + ".coderequirements" }
         public var resolvedStatePath: String { statePath ?? configurationPath + ".state" }
+        /// The record of what programs other than the app did.
+        public var resolvedAccessLogPath: String { configurationPath + ".access" }
         public var resolvedSettingsPath: String { settingsPath ?? configurationPath + ".settings" }
         public var resolvedTrafficStatsPath: String { trafficStatsPath ?? historyPath + ".traffic" }
         public var resolvedSubscriptionsPath: String { subscriptionsPath ?? configurationPath + ".subscriptions" }
@@ -55,7 +57,7 @@ extension DaemonSettings {
             else { throw DaemonHostError.invalidSettings("Distinct absolute configuration/history paths required") }
             let distinct = [
                 configurationPath, historyPath, resolvedSettingsPath, resolvedStatePath, resolvedTrafficStatsPath, resolvedSubscriptionsPath,
-                resolvedCodeRequirementsPath
+                resolvedCodeRequirementsPath, resolvedAccessLogPath
             ]
             guard distinct.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\0") }), Set(distinct).count == distinct.count else {
                 throw DaemonHostError.invalidSettings("Configuration, history, settings, traffic and subscription locations must be distinct absolute paths")

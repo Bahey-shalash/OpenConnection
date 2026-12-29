@@ -110,7 +110,7 @@ import PolicyWire
             await startPush()
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
             // Seed the service only when it holds no settings at all. Settings it holds but this build cannot read stay untouched.
-            if SettingsEnvelope.isEmpty(settings.data) { settingsSync.schedule() }
+            if SettingsEnvelope.isEmpty(settings.data) { settingsSync.seed() }
         } catch {
             if serviceAway { detach() }
             syncMessage = tr("The rules in the background service could not be read, so you see the copy kept by this app. (%@)", errorText(error))

@@ -10,6 +10,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     let binding: ConnectionBinding
     let operations = ListenerOperationGate()
     let pushes: AgentPushSubscriptions
+    private let authority: AgentAuthority
     private let configurationCalls: AgentConfigurationCalls
     private let promptCalls: AgentPromptCalls
     private let trafficCalls: AgentTrafficCalls
@@ -24,6 +25,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     ) {
         self.binding = binding
         self.pushes = pushes
+        self.authority = authority
         configurationCalls = AgentConfigurationCalls(authority: authority)
         promptCalls = AgentPromptCalls(authority: authority, coordinator: coordinator)
         trafficCalls = AgentTrafficCalls(authority: authority, traffic: traffic)
@@ -33,7 +35,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         explainCalls = AgentExplainCalls(authority: authority, coordinator: coordinator)
     }
 
-    /// Common shape of the new RPCs: connection check, shutdown gate, payload bound, then work.
+    /// Common shape of the new RPCs: connection check, shutdown gate, payload bound, origin gate, then work.
     private func run(_ operation: AgentOperation, _ reply: @escaping Reply, payload: Data? = nil, _ body: @escaping @Sendable () async throws -> Data) {
         guard binding.holdsForCurrentMessage(), operations.begin() else {
             Log.notice(.ipc, "Agent request refused: connection context changed or service stopping")
@@ -45,9 +47,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
             reply(nil, ServiceReplyError.invalid("Payload too large").wire)
             return
         }
-        Task {
+        Task { [authority] in
             defer { operations.end() }
-            do { reply(try await body(), nil) } catch {
+            do { reply(try await authority.admitted(operation, payload: payload, body), nil) } catch {
                 let wire = ServiceReplyError.wire(for: error)
                 Log.info(.ipc, "Agent request \(operation.rawValue) failed: \(wire.split(separator: ":").first.map(String.init) ?? "error")")
                 reply(nil, wire)
@@ -190,32 +192,41 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func setLogCategory(payload: Data, withReply reply: @escaping Reply) {
         run(.setLogCategory, reply, payload: payload) { [administrationCalls] in try await administrationCalls.setLogCategory(payload) }
     }
+    func programAccessLog(withReply reply: @escaping Reply) {
+        run(.programAccessLog, reply) { [administrationCalls] in try await administrationCalls.programAccessLog() }
+    }
 
     // MARK: legacy calls: their own refusal strings, kept as they are on the wire
+
+    /// The origin gate refuses with `unauthorized`, as for every other call.
+    private static let refusal = ServiceReplyError.unauthorized.wire
 
     /// "History unavailable" without a statistics store or while it is unusable, "History read failed" for any other failure.
     func history(withReply reply: @escaping Reply) {
         guard binding.holdsForCurrentMessage(), trafficCalls.traffic != nil, operations.begin() else { return reply(nil, "History unavailable") }
-        Task { [trafficCalls] in
+        Task { [trafficCalls, authority] in
             defer { operations.end() }
-            do { reply(try await trafficCalls.historySnapshot(), nil) } catch ServiceError.statisticsUnavailable {
-                reply(nil, "History unavailable")
-            } catch { reply(nil, "History read failed") }
+            do { reply(try await authority.admitted(.history) { try await trafficCalls.historySnapshot() }, nil) } catch ServiceError.unauthorized {
+                reply(nil, Self.refusal)
+            } catch ServiceError.statisticsUnavailable { reply(nil, "History unavailable") } catch { reply(nil, "History read failed") }
         }
     }
     func hide(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
         guard binding.holdsForCurrentMessage(), trafficCalls.traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID, operations.begin()
         else { return reply(false) }
-        Task { [trafficCalls] in
+        Task { [trafficCalls, authority] in
             defer { operations.end() }
-            reply(await trafficCalls.hide(flowID: flowID))
+            let hidden = try? await authority.admitted(.hide) { Data([await trafficCalls.hide(flowID: flowID) ? 1 : 0]) }
+            reply(hidden == Data([1]))
         }
     }
     func prompts(withReply reply: @escaping Reply) {
         guard binding.holdsForCurrentMessage(), operations.begin() else { return reply(nil, "Unauthorized peer context") }
-        Task { [promptCalls] in
+        Task { [promptCalls, authority] in
             defer { operations.end() }
-            do { reply(try await promptCalls.outstanding(), nil) } catch { reply(nil, "Response encoding failed") }
+            do { reply(try await authority.admitted(.prompts) { try await promptCalls.outstanding() }, nil) } catch ServiceError.unauthorized {
+                reply(nil, Self.refusal)
+            } catch { reply(nil, "Response encoding failed") }
         }
     }
     func respond(token: String, action: String, withReply reply: @escaping Reply) {
@@ -223,9 +234,11 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         guard let token = UUID(uuidString: token), let action = Action(rawValue: action), action != .ask, operations.begin() else {
             return reply(nil, "Invalid response")
         }
-        Task { [promptCalls] in
+        Task { [promptCalls, authority] in
             defer { operations.end() }
-            do { reply(try await promptCalls.respond(token: token, action: action), nil) } catch { reply(nil, "Response rejected") }
+            do {
+                reply(try await authority.admitted(.respond) { try await promptCalls.respond(token: token, action: action) }, nil)
+            } catch { reply(nil, authority.actor.origin == .direct ? "Response rejected" : Self.refusal) }
         }
     }
 }

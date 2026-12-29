@@ -433,6 +433,8 @@ public protocol ConfigurationBackend: Sendable {
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
     /// Why a connection is allowed, blocked or asked about, by the rules in force now.
     func explain(_ request: ExplainRequest) async throws -> ExplainReply
+    /// What programs other than the app did or tried, latest first. For writers.
+    func programAccessLog() async throws -> [ProgramAccessEntry]
     /// Where pushed change hints go.
     func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?)
 }
@@ -460,6 +462,7 @@ extension ConfigurationBackend {
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try unsupported() }
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try unsupported() }
     public func explain(_ request: ExplainRequest) async throws -> ExplainReply { try unsupported() }
+    public func programAccessLog() async throws -> [ProgramAccessEntry] { try unsupported() }
     public func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?) {}
 }
 extension AgentClient: ConfigurationBackend {

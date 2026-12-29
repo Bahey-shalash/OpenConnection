@@ -9,6 +9,8 @@ import TrafficStats
 struct HostCore: Sendable {
     let coordinator: PolicyCoordinator
     let configuration: ConfigurationService
+    /// What programs other than the app did or tried.
+    let accessLog: ProgramAccessLog
     let traffic: TrafficStatsHub
     let changes: ServiceChangeHub
     /// DNS dashboard and log buffer (memory only), fed by the DNS proxy through the provider role.

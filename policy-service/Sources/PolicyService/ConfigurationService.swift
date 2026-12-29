@@ -113,7 +113,9 @@ public actor ConfigurationService: ActiveProfileProviding {
     // MARK: authorization
 
     /// The authorization table answered against the settings in force now (`RequestAuthorizer`).
-    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.settings) }
+    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.settings, now: coordinator.currentTime) }
+    /// What the endpoint asks before every call, whichever part of the service answers it.
+    func authorizeOrigin(of operation: AgentOperation, as actor: ConfigurationActor) throws { try authorizer.authorizeOrigin(of: operation, as: actor) }
     /// For the endpoint's own operations (log levels, other users' rows); the service's methods check their own.
     public func authorize(_ operation: AgentOperation, as actor: ConfigurationActor) throws { try authorizer.authorize(operation, as: actor) }
     public func mayShowOtherUsers(as actor: ConfigurationActor) -> Bool { authorizer.mayShowOtherUsers(actor) }
@@ -228,7 +230,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         await acquire()
         defer { release() }
         guard enforced.store != nil else { throw ServiceReplyError.unavailable }
-        try authorizer.authorize(.updateSettings, as: actor)
+        try authorizer.authorizeSettings(ServiceSettings(json: change.data), as: actor)
         let previous = try await enforced.save(change)
         let parsed = enforced.settings
         filterVerifier.setEnabled(parsed.filterVerification)
@@ -316,7 +318,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func respond(_ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws -> PromptReplyResult {
         guard reply.action != .ask else { throw ServiceError.invalidResponse }
         guard let offered = reply.rule else {
-            // A bare answer is the prompt owner's (the coordinator checks the owner) and passes no origin gate (invariants.md F32).
+            // A bare answer is the prompt owner's (the coordinator checks the owner).
             try authorizer.authorizeReply(rule: nil, as: actor)
             let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal)
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil)

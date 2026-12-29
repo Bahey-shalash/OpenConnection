@@ -205,7 +205,10 @@
       "allowSettingsEditing" : true,
       "allowTerminalAccess" : false,
       "filterVerification" : false,
-      "hideConnectionsFromOtherUsers" : true
+      "hideConnectionsFromOtherUsers" : true,
+      "programAccess" : [
+
+      ]
     },
     "update" : {
       "automaticChecks" : true,

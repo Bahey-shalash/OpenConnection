@@ -17,13 +17,16 @@ public struct AppPorts {
     public var notifier: any UserNotifying
     public var hotKeyRegistrar: any HotKeyRegistering
     public var adminAuthorizer: any AdminAuthorizing
+    /// Confirms that programs get more access.
+    public var accessAuthorizer: any AdminAuthorizing
     public var backupVault: any BackupVaulting
     public var destinationLogURL: URL?
 
     public init(
         clock: any WallClock, fileSystem: any FileSystem, persistence: any ConfigurationPersisting, activator: any SystemExtensionActivating,
         dnsTester: any DNSLookupTesting, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
-        hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, backupVault: any BackupVaulting, destinationLogURL: URL?
+        hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, accessAuthorizer: any AdminAuthorizing,
+        backupVault: any BackupVaulting, destinationLogURL: URL?
     ) {
         self.clock = clock
         self.fileSystem = fileSystem
@@ -35,6 +38,7 @@ public struct AppPorts {
         self.notifier = notifier
         self.hotKeyRegistrar = hotKeyRegistrar
         self.adminAuthorizer = adminAuthorizer
+        self.accessAuthorizer = accessAuthorizer
         self.backupVault = backupVault
         self.destinationLogURL = destinationLogURL
     }
@@ -58,6 +62,7 @@ public struct AppPorts {
     public let ruleActions: RuleActionDispatcher
     public let updates: UpdateModel
     public let backup: BackupController
+    public let programAccess: ProgramAccessModel
     public let policyFile: PolicyFileModel
     public let dns: DNSDashboardModel
     /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` and `recordHistory` are on.
@@ -92,6 +97,7 @@ public struct AppPorts {
         hotKeys = HotKeyCoordinator(registrar: ports.hotKeyRegistrar)
         updates = UpdateModel(store: store, updater: ports.updater)
         backup = BackupController(store: store, authorizer: ports.adminAuthorizer, vault: ports.backupVault, clock: clock)
+        programAccess = ProgramAccessModel(settings: store.settingsStore, mirror: store.mirror, authorizer: ports.accessAuthorizer, clock: clock)
         policyFile = PolicyFileModel(mirror: store.mirror, feed: monitor.feed)
         lists = ListDownloader(fetcher: ports.fetcher)
         navigator = Navigator(monitor: monitor, repository: store.repository)

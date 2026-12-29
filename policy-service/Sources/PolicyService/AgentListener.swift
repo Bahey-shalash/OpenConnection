@@ -16,6 +16,7 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     private let changes: ServiceChangeHub?
     private let dns: DNSTelemetryHub?
     private let classifier: any ClientOriginClassifying
+    private let accessLog: ProgramAccessLog?
     /// - Parameter writers: who may change the configuration and settings, store a rule for everyone with a reply, or see other
     ///   users' rows (owner decision 2): the users the daemon settings list, or the members of the `admin` group when they list none.
     ///   Everyone else whose connection passed the code pin may read and answer and cancel their own prompts. Decided once per
@@ -23,12 +24,13 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     /// - Parameter subscriptions: the host's subscription manager; without one the subscription calls answer `unavailable`.
     /// - Parameter changes: the hub that feeds `AgentChangeReceiver`; without one `subscribeToChanges` answers `unavailable`.
     /// - Parameter originClassifier: decides once per connection whether the client runs under a terminal or a scripting host.
+    /// - Parameter accessLog: where the calls of programs other than the app are written down.
     public init(
         listener: NSXPCListener, pin: PeerCodePin, coordinator: PolicyCoordinator, configuration: ConfigurationService? = nil, traffic: TrafficStatsHub? = nil,
         writers: ConfigurationWriters,
         subscriptions: (any SubscriptionManaging)? = nil, changes: ServiceChangeHub? = nil,
         originClassifier: any ClientOriginClassifying = ProcessAncestryClassifier(),
-        dnsTelemetry: DNSTelemetryHub? = nil
+        dnsTelemetry: DNSTelemetryHub? = nil, accessLog: ProgramAccessLog? = nil
     ) {
         self.dns = dnsTelemetry
         self.reference = XPCListenerReference(listener: listener)
@@ -40,6 +42,7 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
         self.subscriptions = subscriptions
         self.changes = changes
         self.classifier = originClassifier
+        self.accessLog = accessLog
         super.init()
         listener.delegate = self
     }
@@ -57,7 +60,8 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
             userID: binding.userID, isAdministrator: writers.includes(binding.userID), origin: classifier.origin(ofProcess: connection.processIdentifier))
         let pushes = AgentPushSubscriptions(connection: connection, changes: changes, dns: dns)
         let endpoint = AgentEndpoint(
-            binding: binding, authority: AgentAuthority(principal: binding.principal, actor: actor, configuration: configuration), coordinator: coordinator,
+            binding: binding, authority: AgentAuthority(principal: binding.principal, actor: actor, configuration: configuration, accessLog: accessLog),
+            coordinator: coordinator,
             traffic: traffic, subscriptions: subscriptions, pushes: pushes)
         let gate = endpoint.operations
         return connections.accept(connection, exported: endpoint, entry: gate, invalidated: { pushes.unsubscribeAll() }, ended: { await gate.closeAndWait() })

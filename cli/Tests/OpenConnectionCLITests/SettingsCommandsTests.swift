@@ -117,21 +117,26 @@ struct SettingsCommandsTests {
     func restrictionsReportsSettingsAndOrigin() async throws {
         let s = service()
         s.settingsData = Data(#"{"settings":{"security":{"allowTerminalAccess":false,"allowGlobalRuleEditing":true}}}"#.utf8)
-        let direct = await invoke(["restrictions"], service: s)
+        let closed = await invoke(["restrictions"], service: s, origin: .terminal)
         #expect(
-            direct.out.contains("Writing from this client:      allowed by settings") && direct.out.contains("Allow terminal access:         off")
-                && direct.out.contains("Allow global rule editing:     on"), "\(direct.out)")
-        #expect(direct.out.contains("members of the 'admin' group"), "the default writers come from the service's table")
-        let terminal = await invoke(["restrictions"], service: s, origin: .terminal)
-        #expect(terminal.out.contains("refused by the service") && terminal.out.contains("matching setting is off"), "\(terminal.out)")
+            closed.out.contains("Permitted to this client:      nothing") && closed.out.contains("Allow terminal access:         off")
+                && closed.out.contains("Allow global rule editing:     on"), "\(closed.out)")
+        #expect(closed.out.contains("members of the 'admin' group"), "the default writers come from the service's table")
+        // The switch alone, as an earlier version saved it, permits nothing.
+        s.settingsData = Data(#"{"allowCommandLineAccess":true}"#.utf8)
+        #expect(await invoke(["restrictions"], service: s, origin: .terminal).out.contains("Permitted to this client:      nothing"))
+        s.settingsData = Data(
+            #"{"settings":{"security":{"allowTerminalAccess":true,"programAccess":["changeRules","readHistory"],"programAccessUntil":4000000000}}}"#.utf8)
+        let open = await invoke(["restrictions"], service: s, origin: .terminal)
+        #expect(open.out.contains("Permitted to this client:      read the history, change rules (until 2096"), "\(open.out)")
+        #expect(open.out.contains("Not permitted to this client: change settings, reduce the protection."))
         let json = await invoke(["restrictions", "-j"], service: s, origin: .terminal)
         let report = try JSONDecoder().decode(SettingsCommands.Report.self, from: Data(json.out.utf8))
         #expect(report.userID == 501)
-        #expect(report.writesBlockedByOrigin)
+        #expect(report.permissions == ["readHistory", "changeRules"])
+        #expect(report.permissionsUntil == 4_000_000_000)
         #expect(report.clientOrigin == "terminal")
-        s.settingsData = Data(#"{"allowCommandLineAccess":true}"#.utf8)
-        let v52 = await invoke(["restrictions"], service: s, origin: .terminal).out
-        #expect(v52.contains("allowed by settings"))
+        #expect(await invoke(["restrictions"], service: s, origin: .guiScripting).out.contains("Permitted to this client:      nothing"))
         #expect(s.calls == [], "restrictions never writes")
     }
 
@@ -143,11 +148,11 @@ struct SettingsCommandsTests {
         #expect(older.contains("Configuration writer:          not reported by the service"), "\(older)")
         s.callerIsWriter = false
         let user = await invoke(["restrictions"], service: s).out
-        #expect(user.contains("Configuration writer:          no") && user.contains("Writing from this client:      own rules only"), "\(user)")
+        #expect(user.contains("Configuration writer:          no") && user.contains("Rights of this user:           own rules only"), "\(user)")
         #expect(user.contains("does not count this user as one"), "\(user)")
         s.callerIsWriter = true
         let writer = await invoke(["restrictions"], service: s).out
-        #expect(writer.contains("Configuration writer:          yes") && writer.contains("Writing from this client:      allowed\n"), "\(writer)")
+        #expect(writer.contains("Configuration writer:          yes") && writer.contains("Rights of this user:           all\n"), "\(writer)")
         let json = await invoke(["restrictions", "-j"], service: s)
         #expect(try JSONDecoder().decode(SettingsCommands.Report.self, from: Data(json.out.utf8)).isWriter == true)
     }

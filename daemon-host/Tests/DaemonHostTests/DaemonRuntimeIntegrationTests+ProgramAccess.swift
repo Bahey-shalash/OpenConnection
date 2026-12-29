@@ -1,0 +1,27 @@
+import Foundation
+import PolicyService
+import PolicyWire
+import Testing
+
+@testable import DaemonHost
+
+extension DaemonRuntimeIntegrationTests {
+    @Test("the record of what programs may do outlives a restart")
+    func theRecordOfProgramAccessOutlivesARestart() async throws {
+        let first = try await host()
+        let app = try connect(first)
+        let json = #"{"settings":{"security":{"allowTerminalAccess":true,"programAccess":["readHistory"],"programAccessUntil":4000000000}}}"#
+        let payload = try WireCoding.encoder.encode(SettingsChange(expectedRevision: 0, data: Data(json.utf8)))
+        _ = try await agentCall(ConfigurationRevisions.self, app) { $0.updateSettings(payload: payload, withReply: $1) }
+        app.invalidate()
+        try await first.runtime.stop()
+        let mode = try FileManager.default.attributesOfItem(atPath: first.settings.resolvedAccessLogPath)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        let second = try await host(existing: first)
+        let again = try connect(second)
+        let log = try await agentCall([ProgramAccessEntry].self, again) { $0.programAccessLog?(withReply: $1) }
+        #expect(log.map(\.permitted?.access) == [["readHistory"]])
+        again.invalidate()
+        try await second.runtime.stop()
+    }
+}

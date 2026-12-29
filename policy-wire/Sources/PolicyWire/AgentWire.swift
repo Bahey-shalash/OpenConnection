@@ -165,6 +165,8 @@ public struct PeerCodePin: Sendable {
     @objc optional func explain(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// `TrafficNewActivityQuery` -> `TrafficNewActivity`. What the caller's programs did for the first time. A read.
     @objc optional func trafficNewActivity(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// -> `[ProgramAccessEntry]`, latest first. What programs other than the app did or tried. For writers, and for the app only.
+    @objc optional func programAccessLog(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

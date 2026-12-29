@@ -64,7 +64,7 @@ extension RuleRepository {
         ruleMetadata = state.ruleMetadata
         groupMetadata = state.groupMetadata
         activeProfileID = state.activeProfileID
-        settings = state.settings
+        settings = state.settings.keepingProgramAccess(of: settings)
         emit([.replaceConfiguration(configuration)])
         persist()
     }

@@ -41,7 +41,7 @@ extension AppGraph {
                 activator: StubSystemExtensionActivator(),
                 dnsTester: UnavailableDNSLookupTester(), updater: PackageUpdater.make(clock: clock, fileSystem: fileSystem),
                 fetcher: UnavailableSubscriptionFetcher(), notifier: SystemNotifier(), hotKeyRegistrar: CarbonHotKeys(),
-                adminAuthorizer: SystemAdminAuthorizer(),
+                adminAuthorizer: SystemAdminAuthorizer(), accessAuthorizer: TouchIDOrAdminAuthorizer(),
                 backupVault: DirectoryBackupVault(directory: AppLocations.backupDirectory(environment: environment), fileSystem: fileSystem),
                 destinationLogURL: DestinationLog.defaultURL))
         if let activatorFactory { graph.activation.setFactory { activatorFactory(graph) } }

@@ -114,8 +114,9 @@ public struct BackupSettingChange: Identifiable, Equatable, Sendable {
 }
 
 extension AppSettings {
-    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs, every `security` switch and the
-    /// recording of the connection history, which decides what about you is written to disk.
+    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs, the `security` switches and the
+    /// recording of the connection history, which decides what about you is written to disk. What programs may do
+    /// is not among them: no file changes that (`keepingProgramAccess`).
     static var protectedSwitches: [(id: String, title: String, path: WritableKeyPath<AppSettings, Bool>)] {
         [
             ("general.filterEnabled", "Network filter", \.general.filterEnabled),
@@ -125,8 +126,6 @@ extension AppSettings {
             ("security.allowProfileSwitching", "Allow profile switching", \.security.allowProfileSwitching),
             ("security.allowSettingsEditing", "Allow settings editing", \.security.allowSettingsEditing),
             ("security.allowGlobalRuleEditing", "Allow global rule editing", \.security.allowGlobalRuleEditing),
-            ("security.allowTerminalAccess", "Allow access via Terminal", \.security.allowTerminalAccess),
-            ("security.allowGUIScripting", "Allow GUI scripting access", \.security.allowGUIScripting),
             ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
             ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification),
             ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory)
@@ -251,7 +250,7 @@ public struct BackupOutcome: Equatable, Sendable {
         guard let carried = store.carriedSettings(in: result) else { return }
         let current = store.settings
         settingChanges = current.protectedChanges(to: carried)
-        otherSettingsChange = carried.keepingProtectedSwitches(of: current) != current
+        otherSettingsChange = carried.keepingProtectedSwitches(of: current).keepingProgramAccess(of: current) != current
     }
 
     /// Reads and checks the file. Nothing changes until the user confirms on the review page.
@@ -363,7 +362,7 @@ extension RuleRepository {
         }
         groupMetadata = names
         if let carried = carriedSettings(in: result) {
-            settings = applyProtectedSettings ? carried : carried.keepingProtectedSwitches(of: before)
+            settings = (applyProtectedSettings ? carried : carried.keepingProtectedSwitches(of: before)).keepingProgramAccess(of: before)
         } else {
             settings = before
         }

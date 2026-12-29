@@ -17,11 +17,14 @@ extension ServiceSettings {
 
 struct RequestAuthorizerTests {
     let me: UInt32 = 501
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var terminal: ConfigurationActor { ConfigurationActor(userID: me, isAdministrator: true, origin: .terminal) }
+    var scripting: ConfigurationActor { ConfigurationActor(userID: me, isAdministrator: true, origin: .guiScripting) }
     var writer: ConfigurationActor { ConfigurationActor(userID: me, isAdministrator: true) }
     var user: ConfigurationActor { ConfigurationActor(userID: me, isAdministrator: false) }
 
     private func permits(_ operation: AgentOperation, _ actor: ConfigurationActor, _ settings: ServiceSettings) -> Bool {
-        (try? RequestAuthorizer(settings: settings).authorize(operation, as: actor)) != nil
+        (try? RequestAuthorizer(settings: settings, now: now).authorize(operation, as: actor)) != nil
     }
 
     /// The authorizer's answer for every agent call: a writer, a user, a user with each opening setting, and the service itself.
@@ -30,7 +33,7 @@ struct RequestAuthorizerTests {
         let global = ServiceSettings.with { $0.allowGlobalRuleEditing = true }
         let noSwitching = ServiceSettings.with { $0.allowProfileSwitching = false }
         let writerOnly: Set<AgentOperation> = [
-            .updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory, .acceptStatisticsRollback
+            .updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory, .acceptStatisticsRollback, .programAccessLog
         ]
         let globalEditing: Set<AgentOperation> = [
             .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule, .removeCodeRequirement
@@ -46,24 +49,116 @@ struct RequestAuthorizerTests {
         }
     }
 
-    /// Pins invariants.md F32, X25 and X26 in the table: reads and bare answers take any origin; every write, a reply with a rule and the
-    /// identity-change panel need "Allow access via Terminal" or "Allow GUI scripting", writers included. The service itself has no origin.
-    @Test("the origin gate refuses writes from a terminal or a scripting host without their setting")
-    func theOriginGate() {
-        let terminal = ConfigurationActor(userID: me, isAdministrator: true, origin: .terminal)
-        let scripting = ConfigurationActor(userID: me, isAdministrator: true, origin: .guiScripting)
-        for operation in AgentOperation.allCases {
-            let gated = operation.authority.originCheck == .always
-            #expect(permits(operation, terminal, ServiceSettings()) == !gated, "\(operation.rawValue)")
-            #expect(permits(operation, scripting, ServiceSettings()) == !gated, "\(operation.rawValue)")
-            #expect(permits(operation, terminal, ServiceSettings.with { $0.allowTerminalAccess = true }), "\(operation.rawValue)")
-            #expect(permits(operation, scripting, ServiceSettings.with { $0.allowGUIScripting = true }), "\(operation.rawValue)")
+    /// Settings under which programs of this kind hold `access` for one more hour.
+    private func permitting(_ access: Set<ProgramAccess>, _ origin: ClientOrigin = .terminal) -> ServiceSettings {
+        .with {
+            $0.allowTerminalAccess = origin == .terminal
+            $0.allowGUIScripting = origin == .guiScripting
+            $0.programAccess = access
+            $0.programAccessUntil = Int64(now.timeIntervalSince1970) + 3_600
         }
-        let authorizer = RequestAuthorizer(settings: ServiceSettings())
+    }
+
+    /// Pins invariants.md F32, X25 and X26 in the table: another program reads the state of the service and no more, writers included. Each
+    /// permission opens its own calls, and none opens what is the app's alone, such as an answer to a prompt.
+    @Test("another program holds only what it was permitted, and never the app's own calls")
+    func theOriginGate() {
+        let all = Set(ProgramAccess.allCases)
+        for operation in AgentOperation.allCases {
+            let name = operation.rawValue
+            let check = operation.authority.originCheck
+            let open = check == .none || check == .eachOperation
+            for actor in [terminal, scripting] {
+                #expect(permits(operation, actor, ServiceSettings()) == open, "\(name)")
+                #expect(permits(operation, actor, permitting(all, actor.origin)) == (check != .app), "\(name)")
+                let others: ClientOrigin = actor.origin == .terminal ? .guiScripting : .terminal
+                #expect(permits(operation, actor, permitting(all, others)) == open, "\(name): the other switch does not help")
+            }
+            for access in ProgramAccess.allCases {
+                #expect(permits(operation, terminal, permitting([access])) == (open || check == .access(access)), "\(name) with \(access.rawValue)")
+            }
+        }
+        for operation in [AgentOperation.respond, .respondWithRule, .cancelPrompt, .cancelTerminatedPrompts, .prompts, .resolveIdentityChange] {
+            #expect(operation.authority.originCheck == .app, "\(operation.rawValue)")
+        }
+    }
+
+    /// A switch an earlier version left on names no permission and no end, so it opens nothing.
+    @Test("a permission needs an end that lies ahead")
+    func aPermissionNeedsAnEndThatLiesAhead() {
+        var settings = permitting([.readHistory])
+        #expect(permits(.history, terminal, settings))
+        settings.programAccessUntil = Int64(now.timeIntervalSince1970)
+        #expect(!permits(.history, terminal, settings), "the moment it ends")
+        settings.programAccessUntil = nil
+        #expect(!permits(.history, terminal, settings))
+        #expect(!permits(.history, terminal, .with { $0.allowTerminalAccess = true }))
+    }
+
+    @Test("each operation of a change asks for its own permission")
+    func eachOperationOfAChangeAsksForItsOwnPermission() {
+        func allows(_ operation: ConfigurationOperation, _ access: Set<ProgramAccess>) -> Bool {
+            (try? RequestAuthorizer(settings: permitting(access), now: now).authorize([operation], existing: { _ in nil }, as: terminal)) != nil
+        }
+        let rule = ConfigurationOperation.upsertRule(Rule(id: "r", action: .allow))
+        let open = ConfigurationOperation.upsertProfile(Profile(id: "p", name: "P", mode: .silentAllow))
+        let everything = ConfigurationOperation.replaceConfiguration(Configuration(policy: Policy(rules: [])))
+        #expect(!allows(rule, []))
+        #expect(!allows(rule, [.changeSettings, .reduceProtection, .readHistory]))
+        #expect(allows(rule, [.changeRules]))
+        #expect(!allows(.setOperationMode(.silentDeny), [.changeRules]))
+        #expect(allows(.setOperationMode(.silentDeny), [.changeSettings]))
+        #expect(!allows(.setOperationMode(.silentAllow), [.changeSettings]))
+        #expect(allows(.setOperationMode(.silentAllow), [.changeSettings, .reduceProtection]))
+        #expect(!allows(open, [.changeSettings]))
+        #expect(!allows(everything, [.changeRules, .changeSettings]))
+        #expect(allows(everything, [.changeRules, .changeSettings, .reduceProtection]))
+    }
+
+    /// The invariant of the automation mode: no program extends its own reach, whatever it was permitted.
+    @Test("no program can permit programs more")
+    func noProgramCanPermitProgramsMore() {
+        let current = permitting([.changeSettings, .reduceProtection])
+        func saves(_ actor: ConfigurationActor, from settings: ServiceSettings? = nil, _ change: (inout ServiceSettings) -> Void) -> Bool {
+            var proposed = settings ?? current
+            change(&proposed)
+            return (try? RequestAuthorizer(settings: settings ?? current, now: now).authorizeSettings(proposed, as: actor)) != nil
+        }
+        #expect(saves(terminal) { $0.filterVerification = true })
+        #expect(!saves(terminal) { $0.allowGUIScripting = true }, "the other switch")
+        #expect(!saves(terminal) { $0.programAccess.insert(.changeRules) })
+        #expect(!saves(terminal) { $0.programAccessUntil = 1_800_003_601 }, "a later end")
+        #expect(saves(terminal) { $0.programAccess = [] }, "less is fine")
+        #expect(saves(terminal) { $0.allowTerminalAccess = false })
+        #expect(
+            saves(writer) {
+                $0.allowGUIScripting = true
+                $0.programAccess = Set(ProgramAccess.allCases)
+                $0.programAccessUntil = 1_900_000_000
+            }, "the app")
+        // A change that lets more through needs its own permission.
+        let changes: [(inout ServiceSettings) -> Void] = [
+            { $0.filterEnabled = false }, { $0.dnsBlocking = false }, { $0.blockAllTraffic = false }, { $0.filterFailMode = .denyOnOverload }
+        ]
+        var strict = permitting([.changeSettings])
+        strict.blockAllTraffic = true
+        strict.filterFailMode = .denyAll
+        for (index, change) in changes.enumerated() {
+            #expect(!saves(terminal, from: strict, change), "change \(index)")
+            var permitted = strict
+            permitted.programAccess.insert(.reduceProtection)
+            #expect(saves(terminal, from: permitted, change), "change \(index)")
+        }
+        #expect(!saves(ConfigurationActor(userID: me, isAdministrator: false, origin: .terminal)) { $0.filterVerification = true }, "not a writer")
+    }
+
+    @Test("a prompt reply with a rule needs the app, and a lasting one the rule's rights")
+    func promptReplies() {
+        let authorizer = RequestAuthorizer(settings: permitting(Set(ProgramAccess.allCases)), now: now)
         var once = Rule(id: "", action: .allow)
         once.lifetime = Lifetime(.once)
-        #expect(throws: Never.self) { try authorizer.authorizeReply(rule: nil, as: terminal) }
-        #expect(throws: (any Error).self, "a once rule from a terminal") { try authorizer.authorizeReply(rule: once, as: terminal) }
+        #expect(throws: (any Error).self) { try authorizer.authorizeReply(rule: nil, as: terminal) }
+        #expect(throws: (any Error).self) { try authorizer.authorizeReply(rule: once, as: terminal) }
         #expect(throws: Never.self) { try authorizer.authorizeReply(rule: once, as: user) }
         #expect(throws: (any Error).self, "a lasting rule for everyone") { try authorizer.authorizeReply(rule: Rule(id: "", action: .allow), as: user) }
     }
@@ -71,7 +166,7 @@ struct RequestAuthorizerTests {
     /// Pins invariants.md F31 and X23 through the table: what each rule and each configuration operation needs.
     @Test("a rule and a configuration operation need the rights their owner and kind ask for")
     func ruleOwnershipAndConfigurationOperations() throws {
-        let authorizer = RequestAuthorizer(settings: ServiceSettings())
+        let authorizer = RequestAuthorizer(settings: ServiceSettings(), now: now)
         var own = Rule(id: "own", action: .deny)
         own.userID = me
         var grouped = own
@@ -100,10 +195,10 @@ struct RequestAuthorizerTests {
     @Test("other users' rows are shown to a writer only while the hide setting is off")
     func otherUsersRows() {
         let shown = ServiceSettings.with { $0.hideConnectionsFromOtherUsers = false }
-        #expect(!(RequestAuthorizer(settings: ServiceSettings()).mayShowOtherUsers(writer)), "hidden by default")
-        #expect(RequestAuthorizer(settings: shown).mayShowOtherUsers(writer))
-        #expect(RequestAuthorizer(settings: shown).mayShowOtherUsers(.internal))
-        #expect(!(RequestAuthorizer(settings: shown).mayShowOtherUsers(user)))
+        #expect(!(RequestAuthorizer(settings: ServiceSettings(), now: now).mayShowOtherUsers(writer)), "hidden by default")
+        #expect(RequestAuthorizer(settings: shown, now: now).mayShowOtherUsers(writer))
+        #expect(RequestAuthorizer(settings: shown, now: now).mayShowOtherUsers(.internal))
+        #expect(!(RequestAuthorizer(settings: shown, now: now).mayShowOtherUsers(user)))
     }
 
     /// Pins invariants.md X24 (owner decision 2): a list names the writers; without one the members of `admin` are the writers, and a

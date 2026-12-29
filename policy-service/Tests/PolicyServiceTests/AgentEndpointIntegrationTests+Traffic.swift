@@ -114,7 +114,7 @@ extension AgentEndpointIntegrationTests {
         let terminal = try await ServiceHarness.make(origin: .terminal)
         defer { Task { await terminal.shutdown() } }
         await seed(terminal)
-        await #expect(throws: ServiceReplyError.unauthorized, "a writer's call from a terminal needs \"Allow access via Terminal\"") {
+        await #expect(throws: ServiceReplyError.unauthorized, "a writer's call from a terminal needs a permission") {
             _ = try await erase(terminal, terminal.connectAgent())
         }
         let still = try await terminal.hub.connections(userID: me, TrafficConnectionsQuery())

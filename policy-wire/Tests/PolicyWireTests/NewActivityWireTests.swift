@@ -26,6 +26,6 @@ struct NewActivityWireTests {
         let query = TrafficNewActivityQuery()
         #expect(query.windowSeconds == 86_400)
         #expect(query.version == WireVersion.agent)
-        #expect(AgentOperation.trafficNewActivity.authority == OperationAuthority(.boundConnection))
+        #expect(AgentOperation.trafficNewActivity.authority == OperationAuthority(.boundConnection, origin: .access(.readHistory)))
     }
 }
