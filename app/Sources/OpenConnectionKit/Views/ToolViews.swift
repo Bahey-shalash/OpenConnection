@@ -33,7 +33,7 @@ struct ToolNote: View {
 // MARK: Install and Activate
 
 /// State of the network filter, DNS proxy, policy service and packet-filter monitor. The state is read from the system when the
-/// screen appears and on Refresh Status, because nothing is remembered across launches (spec section 10).
+/// screen appears, when the app becomes active and on Refresh Status, because nothing is remembered across launches (spec section 10).
 struct ActivationView: View {
     @Environment(ActivationModel.self) private var activation
     @State private var confirming: ActivationComponent?
@@ -82,6 +82,10 @@ struct ActivationView: View {
         }
         .navigationTitle("Install and Activate")
         .task { await activation.refreshFromSystem() }
+        // The approval happens in System Settings, so look again when the user comes back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await activation.refreshFromSystem() }
+        }
         .confirmationDialog("Uninstall OpenConnection?", isPresented: $confirmingUninstall, titleVisibility: .visible) {
             Button("Uninstall", role: .destructive) { Task { await activation.uninstallAll() } }
             Button("Cancel", role: .cancel) {}
