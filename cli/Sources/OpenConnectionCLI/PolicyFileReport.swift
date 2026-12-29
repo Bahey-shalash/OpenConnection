@@ -6,6 +6,7 @@ import PolicyWire
 struct PolicyFileReport {
     let args: ParsedArguments
     let ctx: CommandContext
+    let titles: GroupNames
 
     func print(_ plan: PolicyFilePlan, _ snapshot: ConfigurationSnapshot) {
         let known = snapshot.configuration.profiles + plan.newProfiles
@@ -25,7 +26,7 @@ struct PolicyFileReport {
             let off = Set(change.group.disabledDomains ?? []).intersection(list.names).count
             if off > 0 { ctx.out("  \(off) of its names are switched off in OpenConnection and stay off") }
         }
-        for group in plan.removedLists { ctx.out("\(group.name ?? group.id): removed, because the policy file does not have it") }
+        for group in plan.removedLists { ctx.out("\(titles.title(group.id)): removed, because the policy file does not have it") }
         for profile in plan.newProfiles { ctx.out("New profile: \(profile.name), in mode \(profile.mode.rawValue)") }
         if plan.sharedNames > 0 { ctx.out("\(plan.sharedNames) names are in more than one list of the file.") }
         guard !plan.isEmpty else { return ctx.out("Nothing to change.") }

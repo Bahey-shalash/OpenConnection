@@ -115,7 +115,8 @@ enum PolicyFileCommand {
                 newlyBlocked: plan.newlyBlocked, newlyUnblocked: plan.newlyUnblocked)
             return ctx.out(try Format.json(report))
         }
-        PolicyFileReport(args: args, ctx: ctx).print(plan, snapshot)
+        let titles = try await GroupNames.load(from: service, for: snapshot.configuration.policy.groups ?? [])
+        PolicyFileReport(args: args, ctx: ctx, titles: titles).print(plan, snapshot)
         if plan.isEmpty { return }
         try await showRecentEffect(plan, snapshot, service, args, ctx)
         if folder.file.mode == .preview { return ctx.out("The mode is preview, so it cannot be applied.") }
@@ -201,9 +202,11 @@ enum PolicyFileCommand {
     // MARK: writing
 
     private static func export(to path: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
-        let snapshot = try await ctx.service().configuration(includeBlocklistRules: true)
+        let service = try ctx.service()
+        let snapshot = try await service.configuration(includeBlocklistRules: true)
         let all = (snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist)
-        let wanted = try args.all("list").map { try ManagementCommands.match($0, in: all.map { ($0.id, $0.name) }, what: "blocklist") }
+        let names = try await GroupNames.load(from: service, for: all)
+        let wanted = try args.all("list").map { try ManagementCommands.match($0, in: all.map { ($0.id, names[$0.id]) }, what: "blocklist") }
         let chosen = wanted.isEmpty ? all.filter(PolicyFilePlan.isManaged).map(\.id) : wanted
         guard !chosen.isEmpty else { throw CLIError.failure("no list came from a policy file; name blocklists with --list") }
         let export: PolicyFile.Export

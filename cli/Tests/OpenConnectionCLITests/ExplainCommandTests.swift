@@ -37,6 +37,16 @@ struct ExplainCommandTests {
                 """, "\(run.err)")
     }
 
+    @Test("a list goes by the name the app gave it")
+    func aListGoesByTheNameTheAppGaveIt() async {
+        let s = service()
+        s.settingsData = Data(#"{"groups":{"blk":{"name":"Trackers"}}}"#.utf8)
+        let run = await invoke(["explain", "ads.example.com"], service: s)
+        #expect(run.out.contains("blocked by blocklist Trackers (entry example.com)") && !run.out.contains("Ad Blocklist"), "\(run.out)\(run.err)")
+        let json = await invoke(["explain", "ads.example.com", "-j"], service: s)
+        #expect(json.out.contains("Trackers") && !json.out.contains("Ad Blocklist"), "\(json.out)")
+    }
+
     @Test("the request carries the program, address, port and protocol")
     func theRequestCarriesTheOptions() async throws {
         let s = service { $0.addressRulesChecked = true }

@@ -36,8 +36,35 @@ enum ExplainCommand {
             request.port = port
         }
         request.process = try args.value("app").map(ctx.env.programIdentity)
-        let reply = try await ctx.service().explain(request)
+        let service = try ctx.service()
+        let reply = try named(try await service.explain(request), settings: try await service.settings().data)
         if args.flag("json") { ctx.out(try Format.json(reply)) } else { report(reply, request, ctx) }
+    }
+
+    /// The reply with the names the app gave the lists and groups; the service knows only a name on the group itself.
+    private static func named(_ reply: ExplainReply, settings: Data) throws -> ExplainReply {
+        func title(_ id: String, _ name: String?) throws -> String? { try GroupNames(settings: settings, groups: [RuleGroup(id: id, name: name)])[id] }
+        func named(_ rule: ExplainedRule?) throws -> ExplainedRule? {
+            guard var rule, let id = rule.groupID else { return rule }
+            rule.groupName = try title(id, rule.groupName)
+            return rule
+        }
+        var reply = reply
+        if var lookup = reply.lookup {
+            lookup.blockedBy = try named(lookup.blockedBy)
+            lookup.otherwiseBlockedBy = try named(lookup.otherwiseBlockedBy)
+            reply.lookup = lookup
+        }
+        reply.connection.rule = try named(reply.connection.rule)
+        if var otherwise = reply.connectionOtherwise {
+            otherwise.rule = try named(otherwise.rule)
+            reply.connectionOtherwise = otherwise
+        }
+        reply.matching = try reply.matching.compactMap(named)
+        for index in reply.exceptions.indices {
+            reply.exceptions[index].groupName = try title(reply.exceptions[index].groupID, reply.exceptions[index].groupName)
+        }
+        return reply
     }
 
     private static func isAddress(_ text: String) -> Bool { PolicyValidator.isValid(Destination(.ip, text)) }

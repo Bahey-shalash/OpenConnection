@@ -32,6 +32,16 @@ struct ListExceptionCommandTests {
         #expect(exceptions(s) == nil)
     }
 
+    @Test("a list goes by the name the app gave it")
+    func aListGoesByTheNameTheAppGaveIt() async {
+        let s = service()
+        s.settingsData = Data(#"{"groups":{"blk":{"name":"Trackers"}}}"#.utf8)
+        let added = await invoke(["list-exception", "-a", "a.example.com", "-l", "trackers"], service: s)
+        #expect(added.out.hasPrefix("Trackers no longer blocks a.example.com"), "\(added.out)\(added.err)")
+        let list = await invoke(["list-exception"], service: s)
+        #expect(list.out.contains("Trackers"), "\(list.out)")
+    }
+
     @Test("an exception whose date has passed is listed as ended")
     func anEndedExceptionIsListedAsEnded() async {
         let s = service()

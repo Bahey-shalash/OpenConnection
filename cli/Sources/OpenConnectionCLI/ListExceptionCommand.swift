@@ -35,10 +35,13 @@ enum ListExceptionCommand {
     }
 
     /// The blocklists `--list` names; every one when none is named.
-    private static func lists(_ args: ParsedArguments, _ snapshot: ConfigurationSnapshot) throws -> [RuleGroup] {
+    private static func lists(
+        _ args: ParsedArguments, _ snapshot: ConfigurationSnapshot, _ service: any ServiceAPI
+    ) async throws -> ([RuleGroup], GroupNames) {
         let all = (snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist)
-        let wanted = try args.all("list").map { try ManagementCommands.match($0, in: all.map { ($0.id, $0.name) }, what: "blocklist") }
-        return wanted.isEmpty ? all : all.filter { wanted.contains($0.id) }
+        let names = try await GroupNames.load(from: service, for: all)
+        let wanted = try args.all("list").map { try ManagementCommands.match($0, in: all.map { ($0.id, names[$0.id]) }, what: "blocklist") }
+        return (wanted.isEmpty ? all : all.filter { wanted.contains($0.id) }, names)
     }
 
     private static func add(_ text: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -54,7 +57,8 @@ enum ListExceptionCommand {
         let profiles = try args.all("profile").map { try ManagementCommands.match($0, in: known, what: "profile") }
         var operations: [ConfigurationOperation] = []
         var lines: [String] = []
-        for var group in try lists(args, snapshot) {
+        let (chosen, titles) = try await lists(args, snapshot, service)
+        for var group in chosen {
             var exceptions = group.exceptions ?? []
             let exception = ListException(
                 id: freeID(for: name, in: exceptions), name: name, includesSubdomains: args.flag("subdomains") ? true : nil,
@@ -62,7 +66,7 @@ enum ListExceptionCommand {
             exceptions.append(exception)
             group.exceptions = exceptions
             operations.append(.upsertGroup(group))
-            lines.append("\(group.name ?? group.id) no longer blocks \(describe(exception, snapshot, ctx)). ID: \(exception.id)")
+            lines.append("\(titles.title(group.id)) no longer blocks \(describe(exception, snapshot, ctx)). ID: \(exception.id)")
         }
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
         lines.forEach { ctx.out($0) }
@@ -81,14 +85,15 @@ enum ListExceptionCommand {
         var found: Set<String> = []
         var operations: [ConfigurationOperation] = []
         var lines: [String] = []
-        for var group in try lists(args, snapshot) {
+        let (chosen, titles) = try await lists(args, snapshot, service)
+        for var group in chosen {
             let doomed = (group.exceptions ?? []).filter { ids.contains($0.id) }
             guard !doomed.isEmpty else { continue }
             found.formUnion(doomed.map(\.id))
             let left = (group.exceptions ?? []).filter { !ids.contains($0.id) }
             group.exceptions = left.isEmpty ? nil : left
             operations.append(.upsertGroup(group))
-            lines += doomed.map { "\(group.name ?? group.id) has no exception for \($0.name) any more" }
+            lines += doomed.map { "\(titles.title(group.id)) has no exception for \($0.name) any more" }
         }
         let missing = ids.filter { !found.contains($0) }
         guard missing.isEmpty else { throw CLIError.failure("no list exception with ID " + missing.joined(separator: ", ")) }
@@ -106,9 +111,11 @@ enum ListExceptionCommand {
             var expiresAt: Date?
             var ended: Bool
         }
-        let snapshot = try await ctx.service().configuration(includeBlocklistRules: false)
+        let service = try ctx.service()
+        let snapshot = try await service.configuration(includeBlocklistRules: false)
         let now = ctx.env.now()
-        let rows = try lists(args, snapshot).flatMap { group in
+        let (chosen, titles) = try await lists(args, snapshot, service)
+        let rows = chosen.flatMap { group in
             (group.exceptions ?? []).map {
                 Row(
                     id: $0.id, list: group.id, name: $0.name, includesSubdomains: $0.includesSubdomains == true, profiles: $0.profiles, expiresAt: $0.expiresAt,
@@ -120,13 +127,12 @@ enum ListExceptionCommand {
         } else if rows.isEmpty {
             ctx.out("No list exceptions.")
         } else {
-            let names = Dictionary((snapshot.configuration.policy.groups ?? []).map { ($0.id, $0.name ?? $0.id) }, uniquingKeysWith: { first, _ in first })
             ctx.out(
                 Format.table(
                     ["ID", "NAME", "LIST", "PROFILES", "UNTIL"],
                     rows.map { row in
                         [
-                            row.id, row.name + (row.includesSubdomains ? " and below" : ""), names[row.list] ?? row.list,
+                            row.id, row.name + (row.includesSubdomains ? " and below" : ""), titles.title(row.list),
                             row.profiles.map { profileNames($0, snapshot) } ?? "all",
                             row.expiresAt.map { Format.timestamp($0, zone: ctx.env.timeZone) + (row.ended ? " (ended)" : "") } ?? "you remove it"
                         ]
