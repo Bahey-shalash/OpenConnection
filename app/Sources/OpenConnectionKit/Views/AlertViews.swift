@@ -2,70 +2,37 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
-private enum InfoTab: String, CaseIterable, Identifiable {
-    case details = "Details", origin = "Origin", notes = "Notes", warnings = "Warnings"
-    var id: String { rawValue }
-}
-
-/// Icon of the connecting program: the enclosing application bundle's icon when there is one, a generic symbol otherwise.
-private struct ProcessIcon: View {
-    let path: String
-    let incoming: Bool
-    @State private var image: NSImage?
-    var body: some View {
-        Group {
-            if let image {
-                Image(nsImage: image).resizable().interpolation(.high)
-            } else {
-                Image(systemName: incoming ? "arrow.down.app.fill" : "app.dashed").resizable().scaledToFit().padding(Theme.Spacing.pt6).foregroundStyle(
-                    .secondary)
-            }
-        }
-        .frame(width: 48, height: 48)
-        .onAppear {
-            // Walk up to the .app bundle so a helper inside an application shows the application's icon.
-            var url = URL(fileURLWithPath: path)
-            var found: URL?
-            while url.path != "/" {
-                if url.pathExtension == "app" { found = url }
-                url.deleteLastPathComponent()
-            }
-            if let found { image = NSWorkspace.shared.icon(forFile: found.path) }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// The connection alert. Shown in its own window and in the Connection Alerts section. Anatomy follows spec section 4.1:
-/// header with the summary sentence, Details / Notes / Warnings, lifetime and profile controls, scope choices, Deny and Allow,
-/// and the automatic-confirmation countdown strip.
+/// the question, what is unusual about it, Block and Allow, how long and for what the answer counts, the automatic-confirmation countdown, and the
+/// Details, Origin, Notes and Warnings behind a disclosure.
 struct AlertCardView: View {
     @Environment(AlertCoordinator.self) private var alerts
-    @Environment(Navigator.self) private var navigator
     @Environment(QuickControls.self) private var controls
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     let request: AlertRequest
+    /// More scope rows (D).
+    @State private var showMoreScopes = false
     @State private var showDetails = false
-    @State private var tab: InfoTab = .details
-    @State private var notes = ""
     @State private var confirmCancelAll = false
     @State private var confirmDisableIdentity = false
     @FocusState private var noteFieldFocused: Bool
     private var terminated: Bool { alerts.cancellation.isTerminated(request) }
     private var siblings: Int { alerts.cancellation.siblings(of: request).count }
-    private var warnings: [String] { AlertPresentation.warnings(for: request) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            infoSection
+        VStack(alignment: .leading, spacing: 14) {
+            AlertQuestion(request: request, terminated: terminated, queuedBehind: alerts.queue.queuedBehind)
+            // What is unusual about a connection belongs next to the question, not behind a tab.
+            ForEach(AlertPresentation.warnings(for: request), id: \.self) { Banner(text: $0) }
             if alerts.identity.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
             countdown
+            DisclosureGroup("Details, Origin, Notes and Warnings", isExpanded: $showDetails) {
+                AlertConnectionDetails(request: request, noteFieldFocused: $noteFieldFocused).padding(.top, Theme.Spacing.pt6)
+            }.font(.callout)
             Text(verbatim: alerts.status).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
         }
         .padding(Theme.Spacing.pt18)
-        .onAppear { notes = "" }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: tr("Connection alert: %@", request.processName)))
         .confirmationDialog("Cancel all \(siblings + 1) attempts?", isPresented: $confirmCancelAll, titleVisibility: .visible) {
@@ -89,7 +56,7 @@ struct AlertCardView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("A replaced or tampered copy of this program would no longer be noticed. Rules made here will match by path only.")
+            Text("A replaced or tampered copy of this app would no longer be noticed. Rules made here will match by path only.")
         }
     }
     private var automaticAction: TimeoutAction {
@@ -110,223 +77,107 @@ struct AlertCardView: View {
         }
     }
 
-    // MARK: header
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ZStack(alignment: .bottomTrailing) {
-                ProcessIcon(path: request.processPath, incoming: request.direction == .incoming)
-                if terminated {
-                    Image(systemName: "xmark.octagon.fill").foregroundStyle(Theme.deny).background(Circle().fill(.background)).accessibilityLabel(
-                        Text("This process has ended."))
-                } else if request.direction == .incoming {
-                    Image(systemName: "arrow.down.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Theme.received).background(
-                        Circle().fill(.background)
-                    ).accessibilityLabel(Text("Incoming"))
-                }
-            }.frame(width: 52, height: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Menu {
-                    Button("Copy Name") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(request.processName, forType: .string)
-                    }
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: request.processPath)]) }
-                    Button("Show in Network Monitor") { navigator.open(.monitor) }
-                    Button("Show Rules") {
-                        navigator.showRules(for: request.processName)
-                    }
-                } label: {
-                    Text(verbatim: request.processName).font(.title3.bold()).lineLimit(1)
-                }
-                .menuStyle(.borderlessButton).fixedSize().help(Text("Actions for this program"))
-                Text(verbatim: AlertRuleBuilder.summary(for: request)).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                if let helper = request.helperPath { Text("via \((helper as NSString).lastPathComponent)").font(.caption).foregroundStyle(.secondary) }
-                if terminated { Text("This process has ended.").font(.caption).foregroundStyle(Theme.deny) }
-            }
-            Spacer(minLength: 0)
-            if alerts.queue.queuedBehind > 0 {
-                Text("\(alerts.queue.queuedBehind) more…").font(.caption).padding(.horizontal, Theme.Spacing.pt8).padding(.vertical, Theme.Spacing.pt2)
-                    .background(.quaternary, in: Capsule())
-            }
-        }
-    }
-
-    // MARK: info tabs
-
-    @ViewBuilder private var infoSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("Section", selection: $tab) {
-                Text("Details").tag(InfoTab.details)
-                Text("Origin").tag(InfoTab.origin)
-                Text("Notes").tag(InfoTab.notes)
-                Text(verbatim: AlertPresentation.warningsTitle(count: warnings.count)).tag(InfoTab.warnings)
-            }.pickerStyle(.segmented).labelsHidden()
-            Group {
-                switch tab {
-                case .details: details
-                case .origin: origin
-                case .notes:
-                    TextField(
-                        "Notes stored with the new rule", text: Binding(get: { alerts.queue.choice.notes }, set: { alerts.queue.choice.notes = $0 }),
-                        axis: .vertical
-                    )
-                    .lineLimit(2...4).textFieldStyle(.roundedBorder).focused($noteFieldFocused)
-                case .warnings:
-                    if warnings.isEmpty {
-                        Label("No warnings for this connection.", systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
-                    } else {
-                        VStack(spacing: 6) { ForEach(warnings, id: \.self) { Banner(text: $0) } }
-                    }
-                }
-            }.frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
-        }
-        .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
-    }
-    /// Who is asking, as LuLu shows it: the helper, the chain of parent processes, the signer, and a VirusTotal lookup.
-    private var origin: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: request.processName).font(.callout.weight(.semibold))
-                if let helper = request.helperPath {
-                    Text(verbatim: tr("via %@", (helper as NSString).lastPathComponent)).font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            if let chain = request.ancestry, !chain.isEmpty {
-                ForEach(Array(chain.enumerated()), id: \.offset) { i, parent in
-                    HStack(spacing: 4) {
-                        Text(verbatim: String(repeating: "  ", count: i) + "└ ").foregroundStyle(.tertiary)
-                        Text(verbatim: parent.path.map { ($0 as NSString).lastPathComponent } ?? tr("unknown")).font(.callout)
-                        Text(verbatim: tr("pid %lld", Int(parent.pid))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }.help(Text(verbatim: parent.path ?? ""))
-                }
-            } else {
-                Text("The parent processes are not known.").font(.caption).foregroundStyle(.secondary)
-            }
-            CodeSignatureFacts(path: request.helperPath ?? request.processPath)
-            Button {
-                Task { _ = await CodeSignatureInfo.openVirusTotal(path: request.helperPath ?? request.processPath) }
-            } label: {
-                Label("Look Up on VirusTotal", systemImage: "safari")
-            }
-            .buttonStyle(.link).font(.callout).help("Opens VirusTotal's page for this program's SHA-256 in your browser. Nothing is uploaded.")
-        }
-    }
-    private var details: some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
-            GridRow {
-                Text("Address").foregroundStyle(.secondary)
-                Text(verbatim: AlertPresentation.addressText(for: request)).textSelection(.enabled)
-            }
-            GridRow {
-                Text("Connection").foregroundStyle(.secondary)
-                Text(verbatim: AlertPresentation.connectionText(for: request))
-            }
-            GridRow {
-                Text("Code").foregroundStyle(.secondary)
-                Text(verbatim: AlertPresentation.codeText(for: request)).fixedSize(horizontal: false, vertical: true)
-            }
-            GridRow {
-                Text("Path").foregroundStyle(.secondary)
-                Text(verbatim: request.processPath).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(Text(verbatim: request.processPath))
-            }
-            if let a = request.assertedHostname, request.verifiedHostnames.isEmpty {
-                GridRow {
-                    Text("App claims").foregroundStyle(.secondary)
-                    Text(verbatim: tr("%@ (not confirmed by DNS)", a)).foregroundStyle(Theme.ask)
-                }
-            }
-            if request.verifiedHostnames.count > 1 {
-                GridRow {
-                    Text("Other names").foregroundStyle(.secondary)
-                    Text(verbatim: request.verifiedHostnames.dropFirst().joined(separator: ", ")).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }.font(.callout)
-    }
-
     // MARK: reply
 
     private var tokens: [AlertToken] {
-        AlertPresentation.tokens(for: request, revealed: showDetails || settingsStore.settings.alert.alwaysShowPortDetails)
+        AlertPresentation.tokens(for: request, revealed: showMoreScopes || settingsStore.settings.alert.alwaysShowPortDetails)
     }
+    /// The answer, then how long it lasts and what it covers.
     private var replyPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
+            answerButtons
+            VStack(alignment: .leading, spacing: 8) {
+                lifetimeRow
+                Divider()
+                scopeRows
+            }
+            .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+            otherButtons.background(shortcuts)
+        }.disabled(alerts.busy)
+    }
+    private var lifetimeRow: some View {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Picker("Effective", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.choice.lifetime = $0 })) {
                     ForEach(Array(AlertRuleBuilder.lifetimeGroups(for: request).enumerated()), id: \.offset) { index, group in
                         if index > 0 { Divider() }
                         ForEach(group) { option in Text(option.appTitle).tag(option) }
                     }
-                }.labelsHidden().frame(maxWidth: 190).help(Text("How long the answer lasts"))
+                }.labelsHidden().fixedSize().help(Text("How long the answer lasts"))
                 if repository.activeProfileID != nil {
                     Picker(
                         "Profile", selection: Binding(get: { alerts.queue.choice.onlyInActiveProfile }, set: { alerts.queue.choice.onlyInActiveProfile = $0 })
                     ) {
                         Text("Effective in all profiles").tag(false)
                         Text("Effective in “\(controls.activeProfileName)”").tag(true)
-                    }.labelsHidden().frame(maxWidth: 240)
+                    }.labelsHidden().frame(maxWidth: 240, alignment: .leading)
                 }
                 Spacer(minLength: 0)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(tokens) { t in
-                    let selected = alerts.queue.selectedTokenID == t.id
-                    Button {
-                        alerts.queue.select(t)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
-                            Text(verbatim: t.title).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 0)
-                        }.padding(.vertical, Theme.Spacing.pt3).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
-                            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
-                    }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
-                }
-                HStack {
-                    if alerts.queue.choice.lifetime == .once {
-                        Text("Once: only this connection is answered. No rule is saved.").font(.caption).foregroundStyle(.secondary).fixedSize(
-                            horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Button(showDetails ? "Fewer Options" : "More Options") { showDetails.toggle() }.buttonStyle(.link).font(.caption).keyboardShortcut(
-                        "d", modifiers: []
-                    ).disabled(plainKeysBlocked)
-                }.padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt2)
-            }
-            HStack(spacing: 8) {
-                Button {
-                    alerts.queue.minimize()
-                } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
-                if terminated {
-                    Button("Cancel") { if siblings > 0 { confirmCancelAll = true } else { Task { await alerts.cancel(all: false) } } }.help(
-                        Text("The process has ended. Cancel this attempt."))
-                } else {
-                    Button("Dismiss") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
-                }
-                Spacer()
-                Button(role: .destructive) {
-                    Task { await alerts.submit(.deny) }
-                } label: {
-                    Text("Deny").frame(minWidth: 62)
-                }.help(Text(verbatim: answerHelp(.deny)))
-                Button {
-                    Task { await alerts.submit(.allow) }
-                } label: {
-                    Text("Allow").frame(minWidth: 62)
-                }.buttonStyle(.borderedProminent).tint(Theme.allow).help(Text(verbatim: answerHelp(.allow)))
-            }.controlSize(.large).disabled(alerts.busy)
-            shortcuts
+            // The time moves on while the alert waits for its answer.
+            TimelineView(.everyMinute) { _ in
+                Text(verbatim: AlertPresentation.expiryText(alerts.queue.choice.lifetime, processName: request.processName, now: alerts.context.clock.now()))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(.horizontal, Theme.Spacing.pt6)
         }
+    }
+    private var scopeRows: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(tokens) { t in
+                let selected = alerts.queue.selectedTokenID == t.id
+                Button {
+                    alerts.queue.select(t)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
+                        Text(verbatim: t.title).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }.padding(.vertical, Theme.Spacing.pt3).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
+                        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
+                }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Button(showMoreScopes ? "Fewer Options" : "More Options") { showMoreScopes.toggle() }.buttonStyle(.link).font(.caption)
+                .keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
+        }
+    }
+    /// Two buttons of one size: the alert asks, it does not recommend.
+    private var answerButtons: some View {
+        HStack(spacing: 10) {
+            answerButton(.deny, title: "Block", symbol: "xmark", tint: Theme.denyButton)
+            answerButton(.allow, title: "Allow", symbol: "checkmark", tint: Theme.allowButton)
+        }
+    }
+    private func answerButton(_ action: Action, title: LocalizedStringKey, symbol: String, tint: Color) -> some View {
+        Button {
+            Task { await alerts.submit(action) }
+        } label: {
+            Label(title, systemImage: symbol).font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(
+                .vertical, Theme.Spacing.pt9
+            ).background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9)).contentShape(RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+        }.buttonStyle(AnswerButtonStyle()).help(Text(verbatim: answerHelp(action)))
+    }
+    private var otherButtons: some View {
+        HStack(spacing: 8) {
+            if terminated {
+                Button("Cancel") { if siblings > 0 { confirmCancelAll = true } else { Task { await alerts.cancel(all: false) } } }.help(
+                    Text("The app has quit. Cancel this attempt."))
+            } else {
+                Button("Dismiss") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
+            }
+            Spacer()
+            Button {
+                alerts.queue.minimize()
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+            }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
+        }.buttonStyle(.borderless).font(.callout)
     }
     /// Keys without a modifier are typing while the notes field has focus.
     private var plainKeysBlocked: Bool { !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused) }
     /// "Allow (Return)": the tooltip of an answer button, naming the key from the shortcut table.
     private func answerHelp(_ action: Action) -> String {
         let key = AlertShortcut.keyName(for: action, confirmWithReturnAndEscape: settingsStore.settings.alert.confirmWithReturnAndEscape) ?? ""
-        return action == .allow ? tr("Allow (%@)", key) : tr("Deny (%@)", key)
+        return action == .allow ? tr("Allow (%@)", key) : tr("Block (%@)", key)
     }
     /// Invisible buttons carry the alert's keyboard shortcuts, one for each row of `AlertShortcut.all`. Answering by key is ignored for the
     /// first second, and a held answer key never answers (`AlertHeldKeyGuard`).
@@ -391,22 +242,22 @@ struct AlertCardView: View {
                         Text(verbatim: "• " + IdentityText.issue($0)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     if !subject.acceptable {
-                        Text("This program cannot be accepted: it does not pass a signature check right now.").font(.caption).foregroundStyle(Theme.ask)
+                        Text("This app cannot be accepted: it does not pass a signature check right now.").font(.caption).foregroundStyle(Theme.ask)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            Text("Until you decide, nothing you click here allows this connection. The alert denies it by itself after the countdown.").font(.caption)
+            Text("Until you decide, nothing you click here allows this connection. The alert blocks it by itself after the countdown.").font(.caption)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
-                Button("Disable Identity Check…") { confirmDisableIdentity = true }.help(Text("Stop checking this program's signature."))
+                Button("Disable Identity Check…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature."))
                 Button("Accept Modification") { Task { await alerts.resolveIdentity(.acceptModification) } }.disabled(!change.subjects.allSatisfy(\.acceptable))
-                    .help(Text("Remember the signature the program has now."))
+                    .help(Text("Remember the signature the app has now."))
                 Spacer(minLength: 0)
-                Button("Deny Any Connection", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
+                Button("Block Any Connection", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
                     .tint(Theme.deny)
-                    .help(Text("Makes an extra-high-priority deny rule for every connection of this program."))
+                    .help(Text("Makes an extra-high-priority rule that blocks every connection of this app."))
             }.disabled(alerts.busy)
         }
     }
@@ -415,19 +266,27 @@ struct AlertCardView: View {
         ToolCard(tint: Theme.deny) {
             Label(issue.headline, systemImage: "exclamationmark.shield.fill").font(.headline).foregroundStyle(Theme.deny)
             Text(verbatim: issue.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Text("Until you decide, nothing you click here allows this connection. The alert denies it by itself after the countdown.").font(.caption)
+            Text("Until you decide, nothing you click here allows this connection. The alert blocks it by itself after the countdown.").font(.caption)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { Task { await alerts.cancel(all: false) } }
                 Button("Disable Identity Check…") { confirmDisableIdentity = true }.help(
-                    Text("Stop checking this program's signature. Rules made here match by path only."))
+                    Text("Stop checking this app's signature. Rules made here match by path only."))
                 Button("Accept Modification") {}.disabled(true).help(Text("Needs the service to store a new code requirement. It does not offer that yet."))
                 Spacer(minLength: 0)
-                Button("Deny Any Connection", role: .destructive) { Task { await alerts.denyAnyConnection() } }.buttonStyle(.borderedProminent).tint(Theme.deny)
-                    .help(Text("Makes an extra-high-priority deny rule for every connection of this program."))
+                Button("Block Any Connection", role: .destructive) { Task { await alerts.denyAnyConnection() } }.buttonStyle(.borderedProminent).tint(
+                    Theme.deny
+                )
+                .help(Text("Makes an extra-high-priority rule that blocks every connection of this app."))
             }
         }
     }
+}
+
+/// The answer buttons carry their colour themselves; pressed or switched off, they fade.
+private struct AnswerButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { configuration.label.opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.75 : 1) }
 }
 
 /// Corner badge shown when the alert is minimized.

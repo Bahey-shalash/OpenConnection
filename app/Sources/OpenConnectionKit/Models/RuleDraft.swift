@@ -43,9 +43,12 @@ public struct RuleDraft: Equatable, Sendable {
         public var path = ""
         public var codeIdentifier = ""
         public var teamIdentifier = ""
+        /// The pattern the draft was made from. It can hold more than the editor shows, such as the path next to a code identifier.
+        private var original: IdentityPattern?
         public init() {}
         init(_ pattern: IdentityPattern?) {
             guard let pattern else { return }
+            original = pattern
             path = pattern.path ?? ""
             codeIdentifier = pattern.codeIdentifier ?? ""
             teamIdentifier = pattern.teamIdentifier ?? ""
@@ -64,6 +67,8 @@ public struct RuleDraft: Equatable, Sendable {
                 let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
                 return t.isEmpty ? nil : t
             }
+            // Dropping a part the editor does not show would make the rule match more programs, so an untouched identity stays whole.
+            if let original, self == Self(original) { return original }
             switch mode {
             case .any: return nil
             case .path: return IdentityPattern(path: trimmed(path))

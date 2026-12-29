@@ -96,14 +96,16 @@ extension AlertCoordinatorTests {
     @Test("denying any connection makes an extra high priority rule")
     func denyingAnyConnectionMakesAnExtraHighPriorityRule() async throws {
         let r = AlertRequest(
-            flowID: "f", processPath: "/tmp/evil", processCodeID: "com.example.evil", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
-            signatureIssue: SignatureIssue(kind: .modified, detail: "changed"))
+            flowID: "f", processPath: "/tmp/evil", processCodeID: "com.example.evil", helperPath: "/usr/bin/curl", remoteAddress: "203.0.113.9",
+            remotePort: 443,
+            processInstanceID: "i", signatureIssue: SignatureIssue(kind: .modified, detail: "changed"))
         let (c, source, store, _, _) = await coordinatorWithNotifier([r])
         await c.denyAnyConnection()
         let rule = try #require(store.rules.first)
         #expect(rule.action == .deny)
         #expect(rule.priority == 2)
         #expect(rule.destination == nil)
+        #expect(rule.helper == nil, "it blocks every connection of the app, not only those of the helper that asked")
         #expect(rule.lifetime == nil)
         let answers = await source.answers
         #expect(answers.map(\.1) == [.deny])

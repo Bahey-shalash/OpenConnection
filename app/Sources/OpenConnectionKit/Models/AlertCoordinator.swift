@@ -158,7 +158,7 @@ import PolicyWire
         queue.choice.scope = .anyServer
         queue.choice.portDetail = .anyPortAndProtocol
         queue.choice.lifetime = .forever
-        await submit(AlertAnswer(action: .deny, priority: 2))
+        await submit(AlertAnswer(action: .deny, priority: 2, everyHelper: true))
     }
     public func disableIdentityCheck() {
         guard let request = queue.current else { return }

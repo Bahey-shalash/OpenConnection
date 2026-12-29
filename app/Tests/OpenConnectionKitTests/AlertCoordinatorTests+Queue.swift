@@ -50,6 +50,25 @@ extension AlertCoordinatorTests {
         #expect(c.queue.choice.notes == "typed")
     }
 
+    /// The attempt an alert shows can close while equal ones wait. The count used to stop there, with the alert kept as it was.
+    @Test("the count of attempts goes on when the attempt shown closes")
+    func countOfAttemptsGoesOnWhenTheAttemptShownCloses() async {
+        let id = UUID()
+        func request(flow: String, attempts: Int?) -> AlertRequest {
+            var r = AlertRequest(id: id, flowID: flow, processPath: "/bin/a", remoteAddress: "192.0.2.7", remotePort: 443)
+            r.attempts = attempts
+            return r
+        }
+        let (c, source) = await make([request(flow: "a", attempts: nil)])
+        #expect(c.queue.current?.attempts == nil)
+        for (flow, attempts) in [("a", 2), ("b", 12), ("b", 11)] {
+            await source.setRequests([request(flow: flow, attempts: attempts)])
+            await c.refresh()
+            #expect(c.queue.current?.attempts == attempts)
+        }
+        #expect(c.queue.current?.flowID == "a", "the alert still shows the connection it opened with")
+    }
+
     @Test("a new front alert gets new defaults and its own countdown")
     func newFrontGetsNewDefaultsAndItsOwnCountdown() async {
         let (c, _) = await make([sampleRequest(), sampleRequest()], timeout: 10)

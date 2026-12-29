@@ -32,4 +32,26 @@ import Testing
         #expect(opened == 1)
         #expect(forward == 1)
     }
+
+    /// Two notifications covered the app's name and the address in the first live alert.
+    @Test(
+        "the window opens clear of the notifications in the top right corner",
+        arguments: [
+            CGRect(x: 0, y: 0, width: 1512, height: 944), CGRect(x: 0, y: 0, width: 1024, height: 740), CGRect(x: -1920, y: 200, width: 1920, height: 1050)
+        ])
+    func windowOpensClearOfTheNotificationsInTheTopRightCorner(area: CGRect) {
+        let size = CGSize(width: 480, height: 450)
+        let corner = AlertWindowPlacement.topLeft(of: size, on: area)
+        let window = CGRect(x: corner.x, y: corner.y - size.height, width: size.width, height: size.height)
+        #expect(area.contains(window))
+        #expect(window.maxX <= area.maxX - AlertWindowPlacement.bannerWidth)
+        #expect(area.maxY - window.maxY == AlertWindowPlacement.topMargin, "near the top")
+        if area.width > 1300 { #expect(window.midX == area.midX) }
+    }
+
+    @Test("on a very narrow screen the window stays on the screen")
+    func onAVeryNarrowScreenTheWindowStaysOnTheScreen() {
+        let corner = AlertWindowPlacement.topLeft(of: CGSize(width: 480, height: 450), on: CGRect(x: 100, y: 0, width: 640, height: 480))
+        #expect(corner.x == 100 + AlertWindowPlacement.sideMargin)
+    }
 }

@@ -48,6 +48,8 @@ extension Theme {
         ThemePair(name: "Menu bar Received on a dark menu bar", foreground: menuBarReceived, surface: .fixed(Color(white: 0.15)), minimum: ThemePair.text),
         ThemePair(name: "Menu bar Sent on a light menu bar", foreground: menuBarSent, surface: .fixed(Color(white: 0.95)), minimum: ThemePair.text),
         ThemePair(name: "Menu bar Received on a light menu bar", foreground: menuBarReceived, surface: .fixed(Color(white: 0.95)), minimum: ThemePair.text),
+        ThemePair(name: "Text on the alert's Allow button", foreground: .white, surface: .window, fill: allowButton, minimum: ThemePair.text),
+        ThemePair(name: "Text on the alert's Deny button", foreground: .white, surface: .window, fill: denyButton, minimum: ThemePair.text),
         ThemePair(name: "Map pill text", foreground: .white, surface: .window, fill: Map.pill, minimum: ThemePair.text),
         ThemePair(name: "My Location symbol", foreground: .white, surface: .window, fill: Map.me, minimum: ThemePair.symbol),
         ThemePair(name: "Denied ring on a pin's disc", foreground: deny, surface: .fixed(Map.disc), minimum: ThemePair.symbol),

@@ -45,7 +45,7 @@ import Testing
     @Test("the countdown sentence names the action and agrees with one second", .shippedCatalogue())
     func countdownSentenceNamesTheActionAndAgreesWithOneSecond() {
         #expect(AlertPresentation.countdownText(.allow, seconds: 12) == "Automatically allowed in 12 seconds")
-        #expect(AlertPresentation.countdownText(.deny, seconds: 1) == "Automatically denied in 1 second")
+        #expect(AlertPresentation.countdownText(.deny, seconds: 1) == "Automatically blocked in 1 second")
         #expect(AlertPresentation.countdownText(.cancel, seconds: 30) == "Automatically cancelled in 30 seconds")
     }
 

@@ -62,12 +62,20 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     }
 
     /// Takes what the source says is pending: requests it no longer has go, new ones join at the back. Returns the new ones. A waiting
-    /// request takes the news about its own connection (its process ended), but never becomes another connection under the person's eyes.
+    /// request takes the news about its own connection (its process ended), but never becomes another connection under the person's eyes. When
+    /// the attempt it shows closed and the service names another one of the same question, only the count of attempts is news.
     func merge(_ fetched: [AlertRequest]) -> [AlertRequest] {
         let known = Set(pending.map(\.id))
         let latest = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let added = fetched.filter { !known.contains($0.id) }
-        pending = pending.compactMap { old in latest[old.id].map { $0.flowID == old.flowID ? $0 : old } } + added
+        pending =
+            pending.compactMap { old in
+                guard let new = latest[old.id] else { return nil }
+                if new.flowID == old.flowID { return new }
+                var kept = old
+                kept.attempts = new.attempts
+                return kept
+            } + added
         return added
     }
     func add(_ request: AlertRequest) -> Bool {

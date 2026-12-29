@@ -130,7 +130,8 @@ in rule-status.md.
   - In Block mode lookups still leave the Mac, so a blocked program can send data inside names. Block All makes lookups time out instead of failing
     at once.
   - The names an alias points to are not checked against blocklists, so a tracker hidden behind a site's own alias passes.
-- "Allow Apple programs" also lets Apple's command-line tools through (`curl`, `nc`, `python3`), which any program can start. LuLu treats these apart.
+- "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
+  by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
 - One site opened over TCP and over QUIC (UDP 443) asks twice. Seen in Ask mode in the VM.
 - About 60% of the service's time per connection goes into checking the same program's signature again (6.5 ms median delay for a new connection in the
   VM). A cache per process instance with the kernel's status flags as a cheap check would remove most of it.

@@ -13,6 +13,8 @@ struct AlertAnswer: Equatable {
     var action: Action
     /// Extra priority for the rule (the deny-any-connection panel).
     var priority = 0
+    /// The rule covers the app with every helper, not only the one that asked (the deny-any-connection panel).
+    var everyHelper = false
     var origin = Origin.person
     var isAutomatic: Bool { origin != .person }
     var sendsRule: Bool { if case .timer(let sends) = origin { sends } else { true } }
@@ -42,7 +44,8 @@ struct AlertAnswer: Equatable {
             if answer.sendsRule {
                 rule = try AlertRuleBuilder.rule(
                     for: request, action: answer.action, choice: queue.choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
-                    priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID())
+                    priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID(),
+                    everyHelper: answer.everyHelper)
             }
         } catch {
             return .kept(tr("%@. Choose a different scope or lifetime.", String(describing: error)))

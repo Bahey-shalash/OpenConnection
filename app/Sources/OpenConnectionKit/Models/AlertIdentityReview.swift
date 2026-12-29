@@ -39,7 +39,7 @@ import PolicyWire
                     r.answeredAs.map {
                         $0 == .allow
                             ? tr("Allowed %@.", request.processName)
-                            : $0 == .deny ? tr("Denied %@.", request.processName) : tr("Answered %@.", request.processName)
+                            : $0 == .deny ? tr("Blocked %@.", request.processName) : tr("Answered %@.", request.processName)
                     } ?? tr("Answered %@.", request.processName)
                 outcome.status =
                     verdict + " "

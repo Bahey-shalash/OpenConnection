@@ -20,7 +20,7 @@ import Testing
         let principal = AgentPrincipal(userID: 501, sessionID: "audit-session:7")
         let json: [String: Any] = [
             "token": UUID().uuidString, "flow": try JSONSerialization.jsonObject(with: JSONEncoder().encode(flow)),
-            "principal": try JSONSerialization.jsonObject(with: JSONEncoder().encode(principal)), "hideFromMonitor": false
+            "principal": try JSONSerialization.jsonObject(with: JSONEncoder().encode(principal)), "hideFromMonitor": false, "attempts": 12
         ]
         let prompt = try JSONDecoder().decode(Prompt.self, from: JSONSerialization.data(withJSONObject: json))
         let request = AlertRequest(prompt: prompt)
@@ -30,6 +30,7 @@ import Testing
         #expect(request.remotePort == 8443)
         #expect(request.loginSessionID == "audit-session:7")
         #expect(request.processInstanceID == "i")
+        #expect(request.attempts == 12, "how often the program asked reaches the alert")
         #expect(AlertRuleBuilder.summary(for: request) == "curl wants to connect to 198.51.100.4 on port 8443")
     }
 }

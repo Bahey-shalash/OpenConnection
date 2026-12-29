@@ -60,6 +60,19 @@ struct RuleDraftTests {
         #expect(throws: (any Error).self) { try RuleDraft.parsePorts(text) }
     }
 
+    @Test("saving a rule without touching who it is about keeps the parts the editor does not show")
+    func untouchedIdentityStaysWhole() throws {
+        var rule = Rule(id: "r1", action: .allow)
+        rule.process = IdentityPattern(path: "/opt/tools/sync", codeIdentifier: "sync")
+        rule.helper = IdentityPattern(path: "/usr/bin/curl", codeIdentifier: "com.apple.curl")
+        var draft = RuleDraft(rule: rule, now: now)
+        draft.notes = "changed"
+        #expect(try draft.makeRule().process == rule.process, "without the path any program signed as sync would match")
+        #expect(try draft.makeRule().helper == rule.helper)
+        draft.process.codeIdentifier = "other"
+        #expect(try draft.makeRule().process == IdentityPattern(codeIdentifier: "other"))
+    }
+
     @Test("validation blocks bad input")
     func validationBlocksBadInput() throws {
         var d = RuleDraft(now: now)

@@ -186,24 +186,32 @@ public enum AlertRuleBuilder {
         }
     }
 
+    /// How a rule recognises a program. A developer's team and code identifier follow it through moves and updates. Without a team
+    /// anyone can sign a program with the same identifier, so the rule holds the path as well.
+    private static func pattern(path: String, codeID: String?, team: String?, pathOnly: Bool) -> IdentityPattern {
+        guard let codeID, !pathOnly else { return IdentityPattern(path: path) }
+        guard let team else { return IdentityPattern(path: path, codeIdentifier: codeID) }
+        return IdentityPattern(codeIdentifier: codeID, teamIdentifier: team, requireTrustedSignature: true)
+    }
+
     /// Returns nil for Once: the verdict applies to this connection alone and nothing is stored.
     ///
     /// Defaults follow the recovered alert-to-rule findings: direction from the attempt; the scope sets endpoint, ports
     /// and protocol together (a port is stored only for TCP and UDP, the protocol whenever the rules can name it); the
     /// profile is the active one or none; `ownerUserID` is the connecting process's user when it is the signed-in user, so
-    /// a standard user's rule is not a global one; `pathOnly` follows the "prefer path-based rules" setting.
+    /// a standard user's rule is not a global one; `pathOnly` follows the "prefer path-based rules" setting; the helper is named
+    /// when there is one, unless `everyHelper` asks for a rule about the whole app.
     public static func rule(
         for request: AlertRequest, action: Action, choice: AlertChoice, activeProfileID: String?, now: Date, priority: Int = 0, pathOnly: Bool = false,
-        automatic: Bool = false, ownerUserID: UInt32? = nil
+        automatic: Bool = false, ownerUserID: UInt32? = nil, everyHelper: Bool = false
     ) throws -> Rule? {
         guard action == .allow || action == .deny else { throw StoreError.invalid(tr("Only Allow and Deny can be saved from an alert.")) }
         if choice.lifetime == .once { return nil }
         var rule = Rule(id: UUID().uuidString, action: action, priority: priority)
-        if let code = request.processCodeID, !pathOnly {
-            rule.process = IdentityPattern(
-                codeIdentifier: code, teamIdentifier: request.processTeam, requireTrustedSignature: request.processTeam == nil ? nil : true)
-        } else {
-            rule.process = IdentityPattern(path: request.processPath)
+        rule.process = pattern(path: request.processPath, codeID: request.processCodeID, team: request.processTeam, pathOnly: pathOnly)
+        // The alert asks about "Terminal via curl", so the answer is not one for every other tool under Terminal.
+        if !everyHelper, let helper = request.helperPath {
+            rule.helper = pattern(path: helper, codeID: request.helperCodeID, team: request.helperTeam, pathOnly: pathOnly)
         }
         if let ownerUserID, request.userID == ownerUserID { rule.userID = ownerUserID }
         rule.direction = request.direction

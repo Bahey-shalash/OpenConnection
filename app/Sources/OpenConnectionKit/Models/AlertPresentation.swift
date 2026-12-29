@@ -22,8 +22,53 @@ public enum AlertPresentation {
     static func countdownText(_ action: TimeoutAction, seconds: Int) -> String {
         switch action {
         case .allow: tr("Automatically allowed in %lld seconds", count: seconds)
-        case .deny: tr("Automatically denied in %lld seconds", count: seconds)
+        case .deny: tr("Automatically blocked in %lld seconds", count: seconds)
         case .cancel: tr("Automatically cancelled in %lld seconds", count: seconds)
+        }
+    }
+
+    // MARK: the question
+
+    /// The line between the program and the server: what the program asks for.
+    static func requestText(for request: AlertRequest) -> String {
+        request.direction == .incoming ? tr("wants to accept a connection from") : tr("wants to connect to")
+    }
+    /// The small line under the server: its address when a name stands above, the port and protocol, and whether it is in the local network.
+    static func destinationDetail(for request: AlertRequest) -> String {
+        var parts: [String] = []
+        if request.bestName != nil { parts.append(request.remoteAddress) }
+        if let port = AlertRuleBuilder.portPhrase(request) { parts.append(port) }
+        if request.isLocalNetwork { parts.append(tr("local network")) }
+        return parts.joined(separator: " · ")
+    }
+    /// "Asked 12 times", or nil when the program asked once. The one answer goes to all of them.
+    static func attemptsText(for request: AlertRequest) -> String? {
+        guard let attempts = request.attempts, attempts > 1 else { return nil }
+        return tr("Asked %lld times", count: attempts)
+    }
+
+    // MARK: how long the answer lasts
+
+    /// When the answer stops applying, in words: the time for a duration, the event for the other lifetimes. `now` is when it would be given.
+    static func expiryText(
+        _ lifetime: LifetimeOption, processName: String, now: Date, calendar: Calendar = .current, locale: Locale = .current
+    ) -> String {
+        switch lifetime {
+        case .once: return tr("Only this time. No rule is saved, so the app asks again.")
+        case .forever: return tr("Does not expire. You can change it under Rules.")
+        case .untilQuit: return tr("Ends when %@ quits.", processName)
+        case .untilLogout: return tr("Ends when you log out.")
+        case .untilRestart: return tr("Ends when the Mac restarts.")
+        case .duration(let seconds):
+            let end = now.addingTimeInterval(seconds)
+            var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            let time = end.formatted(style.hour().minute())
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: end)).day ?? 0
+            if days == 0 { return tr("Ends today at %@.", time) }
+            if days == 1 { return tr("Ends tomorrow at %@.", time) }
+            style = style.day().month(.wide)
+            if calendar.component(.year, from: end) != calendar.component(.year, from: now) { style = style.year() }
+            return tr("Ends on %@ at %@.", end.formatted(style), time)
         }
     }
 

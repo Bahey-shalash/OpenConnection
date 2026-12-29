@@ -159,6 +159,8 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public let processCodeID: String?
     public let processTeam: String?
     public let helperPath: String?
+    public let helperCodeID: String?
+    public let helperTeam: String?
     public let remoteAddress: String
     public let remotePort: UInt16?
     public let transport: Transport
@@ -185,6 +187,8 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public let identityChange: IdentityChange?
     /// The socket owner's parent processes, nearest first (LuLu's process tree). nil when the service could not establish it.
     public var ancestry: [ProcessAncestor]? = nil
+    /// How many equal attempts of the program wait for this one answer. nil for a single one.
+    public var attempts: Int? = nil
     static func issue(from change: IdentityChange) -> SignatureIssue {
         let reasons = Array(Set(change.subjects.flatMap(\.issues))).sorted { $0.rawValue < $1.rawValue }.map(IdentityText.issue)
         return SignatureIssue(kind: change.severity == .suspicious ? .suspicious : .modified, detail: reasons.joined(separator: " "))
@@ -197,6 +201,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
 
     public init(
         id: UUID = UUID(), flowID: String, processPath: String, processCodeID: String? = nil, processTeam: String? = nil, helperPath: String? = nil,
+        helperCodeID: String? = nil, helperTeam: String? = nil,
         remoteAddress: String, remotePort: UInt16?, transport: Transport = .tcp, direction: Direction = .outgoing, verifiedHostnames: [String] = [],
         assertedHostname: String? = nil, isLocalNetwork: Bool = false, userID: UInt32 = 501, processInstanceID: String? = nil, loginSessionID: String? = nil,
         bootID: String? = nil, createdAt: Date = .distantPast, evidenceReason: String? = nil, evidenceUnresolved: Bool = false, limitations: [String] = [],
@@ -209,6 +214,8 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
         self.processCodeID = processCodeID
         self.processTeam = processTeam
         self.helperPath = helperPath
+        self.helperCodeID = helperCodeID
+        self.helperTeam = helperTeam
         self.remoteAddress = remoteAddress
         self.remotePort = remotePort
         self.transport = transport
@@ -234,7 +241,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
         let f = prompt.flow
         self.init(
             id: prompt.token, flowID: f.id, processPath: f.process.path, processCodeID: f.process.codeIdentifier, processTeam: f.process.teamIdentifier,
-            helperPath: f.helper?.path,
+            helperPath: f.helper?.path, helperCodeID: f.helper?.codeIdentifier, helperTeam: f.helper?.teamIdentifier,
             remoteAddress: f.remoteAddress, remotePort: f.remotePort, transport: f.transport, direction: f.direction,
             verifiedHostnames: f.verifiedHostnames ?? [], assertedHostname: f.assertedHostname, isLocalNetwork: f.isLocalNetwork == true, userID: f.userID,
             processInstanceID: f.process.instanceID, loginSessionID: f.loginSessionID, bootID: f.bootID, createdAt: f.timestamp,
@@ -245,6 +252,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
                 ? SignatureIssue(kind: .suspicious, detail: tr("The operating system reports this program's code signature as not trusted.")) : nil,
             processEnded: prompt.processEnded, identityChange: prompt.identityChange)
         ancestry = prompt.ancestry
+        attempts = prompt.attempts
     }
 }
 

@@ -114,6 +114,11 @@ extension Theme {
         static let disc = Color(white: 0.86)
     }
 
+    /// The green behind the alert's Allow button. White on it reads at 5:1, on the plain green only at 2:1.
+    static let allowButton = Color(red: 0.08, green: 0.50, blue: 0.24)
+    /// The red behind the alert's Deny button, for the same reason.
+    static let denyButton = Color(red: 0.78, green: 0.16, blue: 0.15)
+
     /// The two blues of the app's own icon tile in the welcome tour, top and bottom.
     static let appIconTop = Color(red: 0.28, green: 0.62, blue: 0.98)
     static let appIconBottom = Color(red: 0.16, green: 0.36, blue: 0.86)
