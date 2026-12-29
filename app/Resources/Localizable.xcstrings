@@ -16605,6 +16605,17 @@
         }
       }
     },
+    "Unnamed List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste ohne Namen"
+          }
+        }
+      }
+    },
     "Unsupported rules": {
       "extractionState": "manual",
       "localizations": {
@@ -17192,6 +17203,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Port %@ %@"
+          }
+        }
+      }
+    },
+    "probably %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wahrscheinlich %@"
           }
         }
       }

@@ -209,6 +209,8 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public var ancestry: [ProcessAncestor]? = nil
     /// How many equal attempts of the program wait for this one answer. nil for a single one.
     public var attempts: Int? = nil
+    /// Names lookups by any program led to the address, latest first, when the connection itself carries none. To read, never to allow by.
+    public var suspectedHostnames: [String] = []
     static func issue(from change: IdentityChange) -> SignatureIssue {
         let reasons = Array(Set(change.subjects.flatMap(\.issues))).sorted { $0.rawValue < $1.rawValue }.map(IdentityText.issue)
         return SignatureIssue(kind: change.severity == .suspicious ? .suspicious : .modified, detail: reasons.joined(separator: " "))
@@ -271,6 +273,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
             processEnded: prompt.processEnded, identityChange: prompt.identityChange)
         ancestry = prompt.ancestry
         attempts = prompt.attempts
+        suspectedHostnames = f.suspectedHostnames ?? []
     }
 }
 

@@ -36,6 +36,15 @@ extension RuleRepositoryTests {
         #expect(store.repository.status(of: record()).kind == .unknown)
     }
 
+    @Test("a list that came without a name shows no bare identifier")
+    func aListThatCameWithoutANameShowsNoBareIdentifier() throws {
+        let store = makeStore()
+        let id = "95592ED5-C0A6-4363-9BC5-BA4D483A80A9"
+        try store.replace(with: Policy(rules: [], groups: [RuleGroup(id: id, isBlocklist: true), RuleGroup(id: "ads", isBlocklist: true)]))
+        #expect(store.groupName(id) == "Unnamed List")
+        #expect(store.groupName("ads") == "ads", "an identifier somebody chose says something")
+    }
+
     @Test("the statuses of many records come from one engine, keyed by record")
     func statusesEvaluateManyRecordsWithOneEngineAndKeyThemByRecord() throws {
         let store = makeStore()

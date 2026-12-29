@@ -16,6 +16,7 @@ import Testing
             userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "198.51.100.4", remotePort: 8443, verifiedHostnames: nil,
             timestamp: Date(timeIntervalSince1970: 1_800_000_000))
         flow.assertedHostname = "claimed.example.com"
+        flow.suspectedHostnames = ["guess.example.com"]
         flow.loginSessionID = "audit-session:7"
         let principal = AgentPrincipal(userID: 501, sessionID: "audit-session:7")
         let json: [String: Any] = [
@@ -26,6 +27,7 @@ import Testing
         let request = AlertRequest(prompt: prompt)
         #expect(request.verifiedHostnames.isEmpty)
         #expect(request.assertedHostname == "claimed.example.com")
+        #expect(request.suspectedHostnames == ["guess.example.com"] && request.bestName == nil, "a guess is no name to make a rule from")
         #expect(request.displayHost == "198.51.100.4", "an asserted name is never shown as the destination")
         #expect(request.remotePort == 8443)
         #expect(request.loginSessionID == "audit-session:7")

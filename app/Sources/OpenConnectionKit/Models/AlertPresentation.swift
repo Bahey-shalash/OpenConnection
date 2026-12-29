@@ -36,10 +36,15 @@ public enum AlertPresentation {
     /// The small line under the server: its address when a name stands above, the port and protocol, and whether it is in the local network.
     static func destinationDetail(for request: AlertRequest) -> String {
         var parts: [String] = []
-        if request.bestName != nil { parts.append(request.remoteAddress) }
+        if request.bestName != nil { parts.append(request.remoteAddress) } else if let guess = probableName(of: request) { parts.append(guess) }
         if let port = AlertRuleBuilder.portPhrase(request) { parts.append(port) }
         if request.isLocalNetwork { parts.append(tr("local network")) }
         return parts.joined(separator: " · ")
+    }
+    /// "probably time.example.com" for a bare address somebody looked up lately, or nil. An address with many names says nothing about this one.
+    private static func probableName(of request: AlertRequest) -> String? {
+        guard (1...3).contains(request.suspectedHostnames.count) else { return nil }
+        return tr("probably %@", request.suspectedHostnames.formatted(.list(type: .or)))
     }
     /// "Asked 12 times", or nil when the program asked once. The one answer goes to all of them.
     static func attemptsText(for request: AlertRequest) -> String? {

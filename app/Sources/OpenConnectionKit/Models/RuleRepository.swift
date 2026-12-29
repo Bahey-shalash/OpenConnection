@@ -80,7 +80,11 @@ import PolicyWire
     }
     public func rule(_ id: String) -> Rule? { policy.rules.first { $0.id == id } }
     public func metadata(for ruleID: String) -> RuleMetadata { ruleMetadata[ruleID] ?? RuleMetadata(createdAt: .distantPast) }
-    public func groupName(_ id: String) -> String { groupMetadata[id]?.name ?? id }
+    /// The group's name. One that came without a name shows no bare UUID.
+    public func groupName(_ id: String) -> String {
+        let name = groupMetadata[id]?.name ?? id
+        return UUID(uuidString: name) == nil ? name : tr("Unnamed List")
+    }
     public var configuration: Configuration { Configuration(policy: policy, profiles: profiles) }
     public var blocklists: [RuleGroup] { groups.filter(\.isBlocklist) }
     public var ruleGroups: [RuleGroup] { groups.filter { !$0.isBlocklist } }

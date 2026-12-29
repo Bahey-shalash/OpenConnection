@@ -26,6 +26,19 @@ extension AlertPresentationTests {
         #expect(AlertPresentation.destinationDetail(for: incoming) == "ICMP")
     }
 
+    @Test("a bare address shows the name it was looked up by, unless it has too many or a confirmed one")
+    func bareAddressShowsTheNameItWasLookedUpBy() {
+        func detail(_ names: [String], host: String? = nil) -> String {
+            var request = sampleRequest(host: host)
+            request.suspectedHostnames = names
+            return AlertPresentation.destinationDetail(for: request)
+        }
+        #expect(detail(["time.example.com"]) == "probably time.example.com · port 443 TCP")
+        #expect(detail(["a.example", "b.example"]).hasPrefix("probably a.example or b.example · "))
+        #expect(detail(["a.example", "b.example", "c.example", "d.example"]) == "port 443 TCP")
+        #expect(detail(["other.example"], host: "files.example.org") == "203.0.113.7 · port 443 TCP")
+    }
+
     private func expiry(_ lifetime: LifetimeOption, at time: String, language: String = "en_GB") throws -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Zurich"))
