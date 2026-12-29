@@ -17,7 +17,7 @@ extension SubscriptionUpdaterTests {
         try await updater.add(SubscriptionConfig(id: "ip", url: "https://lists.example.com/ip.txt", kind: .blocklist, groupID: "ip", updateInterval: 3600))
         net.reset { req in
             req.url.path.hasSuffix("ab.txt")
-                ? self.plainReply("[Adblock Plus 2.0]\n||ads.example.com^\n||keep.example.com^\n@@||keep.example.com^\nsite.com##.x\n||x.com/path^\n")
+                ? self.plainReply("[Adblock Plus 2.0]\n||ads.example.com^\n||keep.example.com^\n@@||keep.example.com^\nsite.com##.x\n||x.com/path^\n||co.uk^\n")
                 : self.plainReply("203.0.113.7\n198.51.100.0/24\n2001:db8::/32\nnot-an-address\n")
         }
         var current = policy
@@ -33,7 +33,8 @@ extension SubscriptionUpdaterTests {
         let state = try store.load()
         #expect(state.first { $0.config.id == "ab" }?.state.parseCounts?["cosmeticRulesIgnored"] == 1)
         #expect(state.first { $0.config.id == "ab" }?.state.parseCounts?["unsupportedRules"] == 1)
-        #expect(state.first { $0.config.id == "ab" }?.state.rejectedLineCount == 1)
+        #expect(state.first { $0.config.id == "ab" }?.state.rejectedLineCount == 2)
+        #expect(state.first { $0.config.id == "ab" }?.state.parseCounts?["publicSuffixes"] == 1)
         #expect(state.first { $0.config.id == "ip" }?.state.parseCounts?["ipv6"] == 1)
         #expect(state.first { $0.config.id == "ip" }?.state.rejectedLineCount == 1)
     }

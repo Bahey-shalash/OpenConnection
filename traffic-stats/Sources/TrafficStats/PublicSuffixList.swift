@@ -132,6 +132,16 @@ public struct PublicSuffixList: Sendable {
         return labels[(start - 1)...].joined(separator: ".")
     }
 
+    /// Whether `host` is itself a public suffix that the list names, so that sites of different owners lie directly below it (`co.uk`).
+    /// Made for a check of every line of a long list: `registrableDomain` says the same of a name with a dot, and builds all its parts.
+    public func isPublicSuffix(_ host: String, sections: Sections = .icannOnly) -> Bool {
+        func allowed(_ rule: Rule?) -> Bool { rule.map { sections == .includingPrivate || !$0.isPrivate } ?? false }
+        if allowed(exception[host]) { return false }
+        if allowed(normal[host]) { return true }
+        guard let dot = host.firstIndex(of: ".") else { return false }
+        return allowed(wildcard[String(host[host.index(after: dot)...])])
+    }
+
     func suffixStart(_ labels: [String], _ sections: Sections) -> Int {
         func allowed(_ r: Rule) -> Bool { sections == .includingPrivate || !r.isPrivate }
         let n = labels.count

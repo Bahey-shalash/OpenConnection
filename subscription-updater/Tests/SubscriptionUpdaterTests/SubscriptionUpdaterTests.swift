@@ -27,7 +27,7 @@ struct SubscriptionUpdaterTests {
         let c = clock
         return SubscriptionUpdater(
             store: store, fetcher: HTTPSFetcher(limits: limits, transport: transport ?? net.transport), clock: c, backoff: backoff,
-            lsrulesParser: lsrules)
+            lsrulesParser: lsrules, isPublicSuffix: { $0 == "co.uk" })
     }
 
     func config(kind: SubscriptionKind = .blocklist, strategy: RuleImportStrategy = .replaceGroup, url: String? = nil) -> SubscriptionConfig {

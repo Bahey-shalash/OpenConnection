@@ -75,7 +75,7 @@ extension RuleRepository {
         group: RuleGroup, imported: Int, rejectedLines: [Int]
     ) {
         try guardEditing()
-        let parsed = try BlocklistParser.parse(data)
+        let parsed = try BlocklistParser.parse(data, isPublicSuffix: RegistrableDomain.isPublicSuffix)
         if let existing, link?.isPartial(blocklist: existing) == true {
             throw StoreError.invalid(tr("The service sent only part of this blocklist, so it cannot be refreshed from here."))
         }

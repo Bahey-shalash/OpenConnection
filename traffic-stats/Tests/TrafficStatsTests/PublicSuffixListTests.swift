@@ -51,6 +51,22 @@ struct PublicSuffixListTests {
         #expect(psl.registrableDomain(of: "ec2.us-east-1.compute.amazonaws.com", sections: .includingPrivate) == "ec2.us-east-1.compute.amazonaws.com")
     }
 
+    /// The short check has to say what the whole algorithm says, for every rule of the real list and the names around it.
+    @Test("the check for a public suffix agrees with the registrable domain", arguments: [PublicSuffixList.Sections.icannOnly, .includingPrivate])
+    func thePublicSuffixCheckAgrees(sections: PublicSuffixList.Sections) throws {
+        let list = try PublicSuffixList.loadBundled()
+        let rules = Set(list.normal.keys).union(list.wildcard.keys).union(list.exception.keys)
+        var wrong: [String] = []
+        for rule in rules {
+            for name in [rule, "a." + rule, "b.a." + rule] where name.contains(".") {
+                if list.isPublicSuffix(name, sections: sections) != (list.registrableDomain(of: name, sections: sections) == nil) { wrong.append(name) }
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.prefix(5))")
+        #expect(list.isPublicSuffix("co.uk", sections: sections) && !list.isPublicSuffix("bbc.co.uk", sections: sections))
+        #expect(list.isPublicSuffix("github.io", sections: sections) == (sections == .includingPrivate), "lists block such hosts on purpose")
+    }
+
     @Test("synthetic list covers all rule kinds")
     func syntheticListCoversAllRuleKinds() {
         let list = PublicSuffixList(

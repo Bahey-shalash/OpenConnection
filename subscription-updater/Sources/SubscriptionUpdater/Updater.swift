@@ -24,16 +24,19 @@ public actor SubscriptionUpdater {
     private let clock: any WallClock
     private let backoff: BackoffPolicy
     private let lsrulesParser: LSRulesParser?
+    private let isPublicSuffix: @Sendable (String) -> Bool
 
+    /// - Parameter isPublicSuffix: a list line with such a name (`co.uk`) is refused (`BlocklistParser.parse`).
     public init(
         store: SubscriptionStore, fetcher: SubscriptionFetching, clock: any WallClock, backoff: BackoffPolicy = BackoffPolicy(),
-        lsrulesParser: LSRulesParser? = nil
+        lsrulesParser: LSRulesParser? = nil, isPublicSuffix: @escaping @Sendable (String) -> Bool
     ) {
         self.store = store
         self.fetcher = fetcher
         self.clock = clock
         self.backoff = backoff
         self.lsrulesParser = lsrulesParser
+        self.isPublicSuffix = isPublicSuffix
     }
 
     // MARK: management
@@ -204,7 +207,7 @@ public actor SubscriptionUpdater {
         switch format {
         case .domainList:
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got a domain list") }
-            let parsed = try BlocklistParser.parse(data)
+            let parsed = try BlocklistParser.parse(data, isPublicSuffix: isPublicSuffix)
             guard !parsed.domains.isEmpty else {
                 throw FetchError.unexpectedContent(
                     "no valid domains (\(parsed.rejectedLineNumbers.count) rejected lines, \(parsed.cosmeticRuleCount) cosmetic)")
@@ -212,6 +215,7 @@ public actor SubscriptionUpdater {
             // Only what the list has: a plain list reports none of these.
             let counts = [
                 "cosmeticRulesIgnored": parsed.cosmeticRuleCount, "unsupportedRules": parsed.unsupportedRuleCount,
+                "publicSuffixes": parsed.publicSuffixCount,
                 "exceptions": parsed.exceptionDomains.count, "removedByExceptions": parsed.domainsRemovedByExceptions,
                 "unrepresentableExceptions": parsed.unrepresentableExceptions
             ]

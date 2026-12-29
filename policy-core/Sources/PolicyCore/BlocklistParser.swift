@@ -14,6 +14,8 @@ public struct BlocklistParseResult: Sendable, Equatable {
     public var unrepresentableExceptions = 0
     /// Element-hiding, scriptlet and similar rules, which are about pages and not about connections.
     public var cosmeticRuleCount = 0
+    /// Lines that name a public suffix such as `co.uk`, which would block (or let through) every site under it. Also in `rejectedLineNumbers`.
+    public var publicSuffixCount = 0
     /// Adblock rules outside the supported part: paths, wildcards, ports, restrictive options, `$badfilter`. Also in `rejectedLineNumbers`.
     public var unsupportedRuleCount = 0
 
@@ -46,11 +48,17 @@ public enum BlocklistParser {
         case except(String)
     }
 
-    public static func parse(_ data: Data) throws -> BlocklistParseResult {
+    /// - Parameter isPublicSuffix: whether sites of different owners are registered directly under a name. The caller has the list of them;
+    ///   without it only names without a dot are refused.
+    public static func parse(_ data: Data, isPublicSuffix: (String) -> Bool = { _ in false }) throws -> BlocklistParseResult {
         var result = BlocklistParseResult(domains: [], rejectedLineNumbers: [])
         var blocked = Set<String>()
         var important = Set<String>()
         var excepted = Set<String>()
+        func refuseSuffix(_ index: Int) {
+            result.publicSuffixCount += 1
+            result.rejectedLineNumbers.append(index + 1)
+        }
         for (index, original) in try lines(of: data).enumerated() {
             switch original.utf8.count > maximumLineBytes ? .invalid : classify(original) {
             case .nothing: break
@@ -59,13 +67,17 @@ public enum BlocklistParser {
             case .unsupported:
                 result.unsupportedRuleCount += 1
                 result.rejectedLineNumbers.append(index + 1)
-            case .block(let names, let isImportant):
+            case .block(let listed, let isImportant):
+                let names = listed.filter { !isPublicSuffix($0) }
+                if names.count < listed.count { refuseSuffix(index) }
                 blocked.formUnion(names)
                 if isImportant { important.formUnion(names) }
-            case .partly(let names):
+            case .partly(let listed):
+                let names = listed.filter { !isPublicSuffix($0) }
+                if names.count < listed.count { result.publicSuffixCount += 1 }
                 blocked.formUnion(names)
                 result.rejectedLineNumbers.append(index + 1)
-            case .except(let name): excepted.insert(name)
+            case .except(let name): if isPublicSuffix(name) { refuseSuffix(index) } else { excepted.insert(name) }
             }
         }
         // An exception takes out its name and all below it, except an `$important` block: in Adblock lists an ordinary exception does not

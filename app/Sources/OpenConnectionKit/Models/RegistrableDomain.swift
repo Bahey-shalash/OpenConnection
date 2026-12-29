@@ -31,6 +31,9 @@ public enum RegistrableDomain {
         use(PublicSuffixList.bundled)
     }
 
+    /// Whether sites of different owners lie directly below `name` (`co.uk`). False without the list.
+    static func isPublicSuffix(_ name: String) -> Bool { current?.isPublicSuffix(name) ?? false }
+
     public static func of(_ host: String) -> String? {
         current?.registrableDomain(of: host)
     }

@@ -5,6 +5,7 @@ import PolicyCore
 import PolicyService
 import PolicyWire
 import SubscriptionUpdater
+import TrafficStats
 
 /// Automatic profile switching: reports each network change to the configuration service.
 struct NetworkDiscoveryFeature: HostFeature {
@@ -34,7 +35,7 @@ struct SubscriptionsFeature: HostFeature {
         } catch { Log.error(.subscriptions, "The online list store could not be read", detail: "\(error)") }
         let updater = SubscriptionUpdater(
             store: store, fetcher: environment.fetcher ?? HTTPSFetcher(transport: environment.transport), clock: environment.clock,
-            lsrulesParser: LSRulesParsers.policyCore)
+            lsrulesParser: LSRulesParsers.policyCore, isPublicSuffix: { PublicSuffixList.bundled?.isPublicSuffix($0) ?? false })
         let scheduler = SubscriptionScheduler(updater: updater, store: store, configuration: core.configuration, clock: environment.clock)
         let changes = core.changes
         await scheduler.setChangeHandler { changes.publish(.subscriptions) }

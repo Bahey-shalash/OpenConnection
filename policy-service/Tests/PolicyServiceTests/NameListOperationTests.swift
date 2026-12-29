@@ -28,6 +28,14 @@ struct NameListOperationTests {
         #expect(next.policy.rules.first?.notes == "kept")
     }
 
+    @Test("a name every owner's sites lie under is refused, with the name")
+    func aPublicSuffixIsRefused() {
+        let error = #expect(throws: ServiceError.self) {
+            try apply(.replaceNameList(group: list, names: ["a.example", "co.uk"]), to: Configuration(policy: Policy(rules: [])))
+        }
+        #expect(error.map { "\($0)" }?.contains("co.uk") == true)
+    }
+
     @Test("an empty list and a group that is no blocklist are refused")
     func anEmptyListIsRefused() {
         let current = Configuration(policy: Policy(rules: []))

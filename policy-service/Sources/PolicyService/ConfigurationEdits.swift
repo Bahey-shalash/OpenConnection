@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import TrafficStats
 
 /// The pure edits of a configuration (SRP-SVC-03): what one change's operations make of it, a subscription's group replacement,
 /// which rules an edit removed, what a client sees without the blocklists, and the rule an answer to a prompt stores. Nothing
@@ -135,6 +136,10 @@ enum ConfigurationEdits {
         guard group.isBlocklist, !group.id.isEmpty else { throw ServiceError.invalidConfiguration("Only a blocklist holds a list of names") }
         // An empty list would switch the protection off without saying so; `deleteGroup` says it.
         guard !names.isEmpty else { throw ServiceError.invalidConfiguration("The list is empty") }
+        let suffixes = names.filter { PublicSuffixList.bundled?.isPublicSuffix($0) == true }
+        guard suffixes.isEmpty else {
+            throw ServiceError.invalidConfiguration("These would block every site under them: " + suffixes.prefix(5).joined(separator: ", "))
+        }
         var candidate = configuration
         upsert(group, in: &candidate)
         return try replacingGroupRules(of: group.id, with: BlocklistParser.rules(for: names, groupID: group.id), creating: nil, in: candidate)
