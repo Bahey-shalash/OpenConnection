@@ -17,6 +17,7 @@ public enum CLI {
         Command(spec: ModelCommands.exportSpec, run: ModelCommands.export),
         Command(spec: ListExceptionCommand.spec, run: ListExceptionCommand.run),
         Command(spec: ExplainCommand.spec, run: ExplainCommand.run),
+        Command(spec: NewActivityCommand.spec, run: NewActivityCommand.run),
         Command(spec: PolicyFileCommand.spec, run: PolicyFileCommand.run),
         Command(spec: SettingsCommands.listSpec, run: SettingsCommands.list),
         Command(spec: LogCommands.logSpec, run: LogCommands.log),

@@ -163,6 +163,8 @@ public struct PeerCodePin: Sendable {
 
     /// `ExplainRequest` -> `ExplainReply`. Which rule decides about a program and a server now, and what would without it. A read.
     @objc optional func explain(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// `TrafficNewActivityQuery` -> `TrafficNewActivity`. What the caller's programs did for the first time. A read.
+    @objc optional func trafficNewActivity(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

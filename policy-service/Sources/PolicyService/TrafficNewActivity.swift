@@ -1,0 +1,85 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import ProcessIdentityBoundary
+import TrafficStats
+
+extension TrafficStatsHub {
+    /// Builds noted within this time are written together.
+    static let buildSaveDelay = Duration.seconds(60)
+
+    /// Notes the build of a program that connects. Nothing is written unless the build is new, and then later and away from the
+    /// connection's path.
+    nonisolated func programSeen(_ program: ResolvedProcessIdentity, at time: Date) {
+        guard program.signature.metadataValidatedAgainstRunningCode, let path = program.executablePath, let hash = program.codeDirectoryHash,
+            builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970))
+        else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.buildSaveDelay)
+            await self?.saveBuilds()
+        }
+    }
+    func saveBuilds() {
+        do { try builds.save() } catch { Log.error(.statistics, "Program builds could not be saved", detail: "\(error)") }
+    }
+
+    /// What the viewer's programs did for the first time (`TrafficHistory.newActivity`), with the updates seen in the same time.
+    func newActivity(viewer: UInt32, _ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        guard (1...TrafficNewActivityQuery.maximumWindowSeconds).contains(query.windowSeconds), query.sinceUpdate != true || query.process != nil else {
+            throw ServiceError.invalidConfiguration("Invalid new-activity query")
+        }
+        let history = try await settledStore()
+        var since = max(history.now - query.windowSeconds, 0)
+        if query.sinceUpdate == true, let program = query.process {
+            guard let update = builds.updates(of: program).last else { throw ServiceError.invalidConfiguration("No update of this program was seen") }
+            since = update.firstSeen
+        }
+        let local = LocalNetwork.builtIn
+        let found = history.newActivity(user: viewer, since: since, program: query.process, suffixes: PublicSuffixList.bundled) { host in
+            // A name without a dot and one of multicast DNS belong to the local network.
+            IPAddressSyntax.isValid(host) ? local.isLocalTraffic(host) : !host.contains(".") || host.hasSuffix(".local")
+        }
+        var rows = found.programs.map { row($0, updates: updates(of: $0.program, since: since)) }
+        rows += updatedOnly(history, viewer, query.process, since: since, known: Set(rows.map(\.process)))
+        return TrafficNewActivity(
+            since: since, until: history.now, historyStart: found.historyStart, recording: await isRecording(),
+            programs: Array(rows.prefix(TrafficNewActivity.maximumPrograms)), programCount: rows.count)
+    }
+
+    private func updates(of program: String, since: Int64) -> [Int64] { builds.updates(of: program).map(\.firstSeen).filter { $0 >= since } }
+
+    /// Programs of the viewer with a new build and nothing else new.
+    private func updatedOnly(_ history: TrafficHistory, _ viewer: UInt32, _ only: String?, since: Int64, known: Set<String>) -> [ProgramActivityRow] {
+        var filter = DestinationFilter()
+        filter.seenSince = since
+        filter.codeIdentity = only
+        var first: [String: Int64] = [:]
+        for pair in history.destinations(matching: filter, limit: Int.max, scope: .user(viewer)) where !known.contains(pair.codeIdentity) {
+            first[pair.codeIdentity] = min(first[pair.codeIdentity] ?? pair.firstSeen, pair.firstSeen)
+        }
+        return first.sorted { $0.key < $1.key }.compactMap { program, firstSeen in
+            let times = updates(of: program, since: since)
+            guard !times.isEmpty else { return nil }
+            return ProgramActivityRow(
+                process: program, kind: .updated, firstSeen: firstSeen, usualPerDay: 0, newServerCount: 0, newServers: [], updates: times)
+        }
+    }
+
+    private func row(_ activity: ProgramActivity, updates: [Int64]) -> ProgramActivityRow {
+        let kind: ProgramActivityRow.Kind =
+            switch activity.kind {
+            case .notable: .notable
+            case .newProgram: .newProgram
+            case .learning: .learning
+            case .routine: .routine
+            }
+        let servers = activity.servers.prefix(ProgramActivityRow.maximumServers).map {
+            NewServerRow(
+                name: $0.name, firstSeen: $0.firstSeen, hosts: $0.hosts, connections: $0.counters.connections, allowed: $0.counters.allowed,
+                denied: $0.counters.denied, bytesIn: $0.counters.bytesIn, bytesOut: $0.counters.bytesOut, newToUser: $0.newToUser)
+        }
+        return ProgramActivityRow(
+            process: activity.program, kind: kind, firstSeen: activity.firstSeen, usualPerDay: activity.usualPerDay, newServerCount: activity.servers.count,
+            newServers: Array(servers), updates: updates)
+    }
+}

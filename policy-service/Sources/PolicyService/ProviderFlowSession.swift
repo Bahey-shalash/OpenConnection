@@ -79,8 +79,12 @@ actor ProviderFlowSession {
         admitted.insert(id)
         resolvedFlows[id] = resolved
         switch evaluation {
-        case .pending: return ProviderEvaluation(state: .pending, decision: nil)
-        case .decided(let result): return ProviderEvaluation(state: .decided, decision: result)
+        case .pending:
+            if firstAdmission { traffic?.programSeen(resolved.primaryEvidence, at: times.trusted) }
+            return ProviderEvaluation(state: .pending, decision: nil)
+        case .decided(let result):
+            if firstAdmission, !result.hideFromMonitor { traffic?.programSeen(resolved.primaryEvidence, at: times.trusted) }
+            return ProviderEvaluation(state: .decided, decision: result)
         }
     }
     /// The coordinator's verdict for a resolved flow. A refused admission of a flow this connection never admitted leaves nothing

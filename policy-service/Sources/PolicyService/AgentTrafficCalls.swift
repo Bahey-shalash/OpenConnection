@@ -40,6 +40,10 @@ struct AgentTrafficCalls: Sendable {
         let others = await authority.mayShowOthers(query.includeOtherUsers)
         return try AgentPayload.encode(try await available(traffic).destinations(viewer: viewer, includeOtherUsers: others, query))
     }
+    func newActivity(_ payload: Data) async throws -> Data {
+        let hub = try available(traffic)
+        return try AgentPayload.encode(try await hub.newActivity(viewer: viewer, try AgentPayload.decode(TrafficNewActivityQuery.self, payload)))
+    }
     /// Erases the recorded history of every user: a writer's call, checked here because the hub knows nothing of callers.
     func eraseHistory(_ payload: Data) async throws -> Data {
         let hub = try available(traffic)

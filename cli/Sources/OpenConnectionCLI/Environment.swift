@@ -38,6 +38,7 @@ public protocol ServiceAPI: Sendable {
     func filterVerification() async throws -> FilterVerificationStatus
     /// Which rule decides about a connection now (added 29 December 2026); the default below answers "not supported".
     func explain(_ request: ExplainRequest) async throws -> ExplainReply
+    func trafficNewActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
 }
 
 public extension ServiceAPI {
@@ -60,6 +61,9 @@ public extension ServiceAPI {
     }
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { SubscriptionStoreStatus() }
     func filterVerification() async throws -> FilterVerificationStatus { throw CLIError.unsupported("this service does not report its filter") }
+    func trafficNewActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        throw CLIError.unsupported("this service cannot list new activity")
+    }
     func explain(_ request: ExplainRequest) async throws -> ExplainReply { throw CLIError.unsupported("this service cannot explain decisions") }
 }
 

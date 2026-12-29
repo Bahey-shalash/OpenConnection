@@ -40,6 +40,8 @@ public actor TrafficStatsHub: DecisionObserver {
     private let fileSystem: any FileSystem
     private let protection: GenerationProtection
     private let recorder: TrafficRecorder
+    /// Which builds of each program connected (`programSeen`).
+    nonisolated let builds: ProgramBuildLog
     private var store: PersistentTrafficHistory?
     public private(set) var integrity: Integrity = .ok
     private var geo: (any GeoLocationProviding)?
@@ -71,6 +73,8 @@ public actor TrafficStatsHub: DecisionObserver {
         store = opened
         self.integrity = integrity
         recorder = TrafficRecorder(store: opened)
+        builds = ProgramBuildLog(directory: directory, key: key, fileSystem: fileSystem)
+        if builds.foundDamage { Log.error(.statistics, "The record of program builds could not be read and begins anew") }
     }
 
     private static func open(
@@ -166,7 +170,10 @@ public actor TrafficStatsHub: DecisionObserver {
     public nonisolated func recordRuleMatch(ruleID: String, userID: UInt32) { recorder.enqueue(.ruleMatch(ruleID: ruleID, userID: userID, at: nowSeconds)) }
     /// The `settings.monitor.recordHistory` switch, in order with the events around it. Off keeps nothing that names a program or a
     /// server on disk; the store keeps nameless totals and rule usage, and the monitor works from memory (history-store-design.md, 3).
-    public nonisolated func setRecording(_ on: Bool) { recorder.enqueue(.recording(on)) }
+    public nonisolated func setRecording(_ on: Bool) {
+        builds.setRecording(on)
+        recorder.enqueue(.recording(on))
+    }
     /// Whether connections are recorded, after everything queued so far.
     public func isRecording() async -> Bool {
         await recorder.drain()
@@ -184,6 +191,9 @@ public actor TrafficStatsHub: DecisionObserver {
         let history = await (try requireStore()).history
         return (history, await recorder.live)
     }
+
+    /// The recorded history alone, after everything queued so far.
+    func settledStore() async throws -> TrafficHistory { try await settled().store }
 
     // MARK: queries (scoped to one user unless the caller has been authorized for more)
 
@@ -331,6 +341,7 @@ public actor TrafficStatsHub: DecisionObserver {
     /// (history-store-design.md, section 9, answer 2). Rule usage stays unless the request asks for it too. Recording goes on as before.
     public func eraseHistory(_ request: EraseHistoryRequest) async throws -> EraseHistoryResult {
         let store = try requireStore()
+        try builds.erase()
         let erased = try await recorder.erase(in: store, includingRuleUsage: request.includeRuleUsage == true)
         Log.notice(.statistics, "Recorded history erased", detail: "\(erased.connections) connections, \(erased.destinations) destinations")
         return EraseHistoryResult(

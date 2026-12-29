@@ -128,6 +128,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func trafficDestinations(payload: Data, withReply reply: @escaping Reply) {
         run(.trafficDestinations, reply, payload: payload) { [trafficCalls] in try await trafficCalls.destinations(payload) }
     }
+    func trafficNewActivity(payload: Data, withReply reply: @escaping Reply) {
+        run(.trafficNewActivity, reply, payload: payload) { [trafficCalls] in try await trafficCalls.newActivity(payload) }
+    }
     func eraseHistory(payload: Data, withReply reply: @escaping Reply) {
         run(.eraseHistory, reply, payload: payload) { [trafficCalls] in try await trafficCalls.eraseHistory(payload) }
     }

@@ -356,6 +356,16 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             return explanation
         }
     }
+    /// The answer to `new-activity`; nil makes the call answer "not supported".
+    var newActivity: TrafficNewActivity?
+    private(set) var newActivityQueries: [TrafficNewActivityQuery] = []
+    func trafficNewActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        try lock.withLock {
+            newActivityQueries.append(query)
+            guard let newActivity else { throw CLIError.unsupported("this service cannot list new activity") }
+            return newActivity
+        }
+    }
     var calls: [String] { lock.withLock { log } }
     func lastQuery() -> TrafficConnectionsQuery? { lock.withLock { queries.last } }
 }
@@ -388,20 +398,6 @@ func makeEnvironment(
             guard let data = files[folder + "/" + name] else { throw CLIError.failure("cannot read \(name)") }
             return data
         }, writeListFile: { try files.write($2 + "/" + $1, $0, replace: true) })
-}
-final class SleepLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var list: [Double] = []
-    /// Called with the number of sleeps so far, before sleep returns; lets a test change the fake between polls.
-    var onSleep: (@Sendable (Int) -> Void)?
-    var intervals: [Double] { lock.withLock { list } }
-    func sleep(_ s: Double) async throws {
-        let n = lock.withLock {
-            list.append(s)
-            return list.count
-        }
-        onSleep?(n)
-    }
 }
 
 func invoke(
