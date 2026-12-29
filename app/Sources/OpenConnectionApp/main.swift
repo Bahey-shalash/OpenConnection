@@ -33,11 +33,14 @@ import OpenConnectionKit
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     // The composition root: one clock and one file system for the whole process.
     let graph = AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
+    private let dock = DockPresence()
     func applicationDidFinishLaunching(_ notification: Notification) {
         // macOS reopens what ran when the Mac was restarted, and that start looks like the person's own. Only the login item opens the app at
         // login, so that the switch in Settings is what decides and the app comes back without a window.
         NSApp.disableRelaunchOnLogin()
-        graph.launch(atLogin: openedAtLogin)
+        let atLogin = openedAtLogin
+        dock.start(withoutWindow: atLogin)
+        graph.launch(atLogin: atLogin)
     }
     /// Opening the app while it runs without a window (a click in the Dock, Finder or Spotlight) shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
