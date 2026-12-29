@@ -20,6 +20,7 @@ import OpenConnectionKit
     private let clock: any WallClock
     private let publishProxySettings: @MainActor (String?) async -> Void
     private var controllerChanges: AnyCancellable?
+    private var lastPublish: Task<Void, Never>?
     var onStateChange: (@MainActor () -> Void)?
     /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
     /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
@@ -39,16 +40,26 @@ import OpenConnectionKit
         controllerChanges = controller.objectWillChange.sink { [weak self] in
             Task { @MainActor in self?.onStateChange?() }
         }
-        controller.onProxySettings = { settings in
+        controller.onProxySettings = { [weak self] settings in
             // Never let an encoding failure clear the stored settings: the proxy would fall back to plain system DNS.
             guard let settings else {
-                Task { await publishProxySettings(nil) }
+                self?.publishInOrder(nil)
                 return
             }
             guard let json = Self.json(settings) else { return }
-            Task { await publishProxySettings(json) }
+            self?.publishInOrder(json)
         }
     }
+    /// Publishes after everything handed over before has been stored. Separate tasks could finish in either order, and the service would
+    /// keep the older settings.
+    private func publishInOrder(_ json: String?) {
+        let previous = lastPublish
+        lastPublish = Task { [publishProxySettings] in
+            await previous?.value
+            await publishProxySettings(json)
+        }
+    }
+
     /// The proxy dictionary as compact JSON text with sorted keys, so unchanged settings produce the same text.
     static func json(_ settings: DNSProxySettings) -> String? {
         (try? settings.jsonData()).map { String(decoding: $0, as: UTF8.self) }
@@ -81,7 +92,10 @@ import OpenConnectionKit
                         return .unavailable("DNS settings are not usable by the proxy: \(error).")
                     }
                     // The proxy fetches its settings from the service when it starts, which saving the configuration triggers: store them first.
-                    if let settings = controller.dnsProxySettings { await publishProxySettings(Self.json(settings)) }
+                    if let settings = controller.dnsProxySettings {
+                        publishInOrder(Self.json(settings))
+                        await lastPublish?.value
+                    }
                 }
                 if controller.extensionStep == .completed {
                     if component == .dnsProxy, let settings = controller.dnsProxySettings { controller.configureDNSProxy(settings) }

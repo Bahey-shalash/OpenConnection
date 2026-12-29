@@ -61,6 +61,11 @@ extension DNSProxySettings {
         }
         let pinText = choice.spkiBase64.trimmingCharacters(in: .whitespaces)
         let pin = pinText.isEmpty ? nil : Data(base64Encoded: pinText)
+        // A pin that cannot be read is refused, never dropped: without it the resolver would be trusted on its certificate alone.
+        guard pin != nil || pinText.isEmpty else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
+        // `URL.port` is an Int, and an address may say `:70000`.
+        let urlPort = url?.port.map { UInt16(exactly: $0) }
+        if case .some(.none) = urlPort { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
         // Encrypted transports authenticate the configured host name; cleartext ones take no server name.
         let serverName = (kind == .tls || kind == .quic) ? host : nil
         // A bootstrap IP lets a named resolver be reached without system DNS while its name is still authenticated.
@@ -71,7 +76,7 @@ extension DNSProxySettings {
         let dohBootstrap = kind == .https ? bootstrap : nil
         do {
             return try ResolverEndpoint(
-                kind: kind, host: connectHost, port: kind == .https ? url?.port.map { UInt16($0) } : choice.port, serverName: serverName, url: url,
+                kind: kind, host: connectHost, port: kind == .https ? urlPort.flatMap { $0 } : choice.port, serverName: serverName, url: url,
                 spkiSHA256: pin, bootstrapAddress: dohBootstrap)
         } catch { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
     }

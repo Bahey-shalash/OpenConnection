@@ -174,8 +174,9 @@ class BuiltApp:
     def undefined_symbols(self, binary_name):
         return self.symbols(binary_name, ['-u'])
 
-    def defined_global_symbols(self, binary_name):
-        return self.symbols(binary_name, ['-U', '-g'])
+    def defined_symbols(self, binary_name):
+        # Local symbols count too: a release build exports none, and macOS finds the classes through the Objective-C class list.
+        return self.symbols(binary_name, ['-U'])
 
     def binary_bytes(self, binary_name):
         return self.binaries[binary_name].read_bytes()
@@ -298,7 +299,7 @@ def check_filter_provider_symbols(app):
     the SDK's NEDNSProxyProvider."""
     require('_OBJC_CLASS_$_OpenConnectionXPCFilterDataProvider' in app.all_symbols('filter'),
             'the filter extension has no OpenConnectionXPCFilterDataProvider class symbol')
-    defined = app.defined_global_symbols('filter')
+    defined = app.defined_symbols('filter')
     require(re.search(r' [SsDd] _OBJC_CLASS_\$_OpenConnectionDNSProxyProvider$', defined, re.M),
             'DNS proxy provider class is not defined in the extension')
     require(re.search(r' [SsDd] _OBJC_CLASS_\$_OpenConnectionXPCFilterDataProvider$', defined, re.M),

@@ -217,4 +217,21 @@ struct DNSSettingsConversionTests {
         app.profileResolvers[""] = DNSProfileResolver(primary: DNSResolverChoice(preset: "Quad9", dnsProtocol: .https))
         #expect(throws: (any Error).self) { try DNSProxySettings(appSettings: app) }
     }
+
+    @Test("an address with a port above 65535 is refused, not a crash")
+    func portAboveTheRangeIsRefused() {
+        var app = enabled()
+        app.primary = DNSResolverChoice(dnsProtocol: .https, host: "dns.example", url: "https://dns.example:70000/dns-query")
+        let error = #expect(throws: DNSSettingsConversionError.self) { try DNSProxySettings(appSettings: app) }
+        #expect(isInvalidResolver(error))
+    }
+
+    /// A preset skips the app's own check of the pin, so this is the only place that can notice it.
+    @Test("a pin that cannot be read is refused, never dropped")
+    func unreadablePinIsRefused() {
+        var app = enabled()
+        app.primary = DNSResolverChoice(preset: "Cloudflare", dnsProtocol: .tls, spkiBase64: "not base64!")
+        let error = #expect(throws: DNSSettingsConversionError.self) { try DNSProxySettings(appSettings: app) }
+        #expect(isInvalidResolver(error))
+    }
 }

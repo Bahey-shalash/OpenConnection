@@ -433,6 +433,7 @@
 		CA844F527B2C651E194B0FF5 /* ReviewedSendables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4740C6F5D3BA9BF4744723ED /* ReviewedSendables.swift */; };
 		CAAD2E2C64371703E098CF1B /* LocalStorageBoundary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65242FE7872C7EAEE623ED2C /* LocalStorageBoundary.swift */; };
 		CAE2FA9B690E70F6E3FE3732 /* LifetimeOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1561941504D08D9B38DA3F /* LifetimeOptions.swift */; };
+		CB258302F638CE1D07246AD9 /* RuleIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77178D170192A98C3E9A91E3 /* RuleIndex.swift */; };
 		CB400E4310A7B914CA760056 /* ResponsePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E707DCEC92A3CA9496714FE /* ResponsePolicy.swift */; };
 		CD4D9B71BE3D82DCF28B7E51 /* OtherCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70BA0981D1DB245057553BC /* OtherCommands.swift */; };
 		CE674299838951BCA4E3BC15 /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
@@ -1522,6 +1523,7 @@
 		76731DE2FE72C1121B1467A6 /* Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snapshot.swift; sourceTree = "<group>"; };
 		7689EC6E1A9BF62ACC5322AA /* SubscriptionPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionPresentation.swift; sourceTree = "<group>"; };
 		76A870184DD90756F3E73527 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		77178D170192A98C3E9A91E3 /* RuleIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleIndex.swift; sourceTree = "<group>"; };
 		7846510E231B96E37DCABED2 /* XPCDNSServiceRoles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XPCDNSServiceRoles.swift; sourceTree = "<group>"; };
 		786BAB43B93D586501DD183E /* RuleQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleQuery.swift; sourceTree = "<group>"; };
 		793C68EC1ABF02323C4E29C5 /* BootIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BootIdentity.swift; sourceTree = "<group>"; };
@@ -2434,6 +2436,7 @@
 				5DD0D1C5B168EFF787930504 /* PrecedenceRuleComparator.swift */,
 				0C23042002FE627EC5371DF8 /* RuleActivity.swift */,
 				25A70341004DDEED8E3F8BB6 /* RuleIdentity.swift */,
+				77178D170192A98C3E9A91E3 /* RuleIndex.swift */,
 				8D8C52E8B053F98D82BB9179 /* RuleMatcher.swift */,
 				424D1FD90CEF7087A5EAEF17 /* RulePriority.swift */,
 				F840A458E0676E12AE296DC3 /* StrictJSON.swift */,
@@ -3547,7 +3550,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					1DD29698B3045C1C385185FB = {
 						DevelopmentTeam = XXXXXXXXXX;
@@ -4155,6 +4158,7 @@
 				C75174784446F2B6C9526912 /* PrecedenceRuleComparator.swift in Sources */,
 				797B93AB8EB991A144821231 /* RuleActivity.swift in Sources */,
 				0A049F290B2EA1770B6372C4 /* RuleIdentity.swift in Sources */,
+				CB258302F638CE1D07246AD9 /* RuleIndex.swift in Sources */,
 				1E61EAC1236E330C1E16CA25 /* RuleMatcher.swift in Sources */,
 				2FE8570E600FD66C7CCA1067 /* RulePriority.swift in Sources */,
 				6F8DF7900BA3D59B45491918 /* StrictJSON.swift in Sources */,
@@ -4856,6 +4860,10 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -parse-as-library";
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.app;
 				SDKROOT = macosx;
@@ -4879,6 +4887,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.SubscriptionUpdater;
 				PRODUCT_MODULE_NAME = SubscriptionUpdater;
 				SDKROOT = macosx;
@@ -4898,6 +4910,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -parse-as-library";
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.app;
@@ -4947,6 +4963,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.OpenConnectionCLI;
 				PRODUCT_MODULE_NAME = OpenConnectionCLI;
 				SDKROOT = macosx;
@@ -4972,6 +4992,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.PolicyWire;
 				PRODUCT_MODULE_NAME = PolicyWire;
 				SDKROOT = macosx;
@@ -5022,6 +5046,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.ProcessIdentityBoundary;
 				PRODUCT_MODULE_NAME = ProcessIdentityBoundary;
 				SDKROOT = macosx;
@@ -5039,6 +5067,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.cli;
 				PRODUCT_NAME = openconnection;
@@ -5064,6 +5096,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.GeoLookup;
 				PRODUCT_MODULE_NAME = GeoLookup;
 				SDKROOT = macosx;
@@ -5082,6 +5118,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.filter;
 				PRODUCT_NAME = local.openconnection.filter;
@@ -5109,6 +5149,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.OpenConnectionUpdater;
 				PRODUCT_MODULE_NAME = OpenConnectionUpdater;
 				SDKROOT = macosx;
@@ -5209,6 +5253,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.AgentClient;
 				PRODUCT_MODULE_NAME = AgentClient;
 				SDKROOT = macosx;
@@ -5234,6 +5282,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.DaemonHost;
 				PRODUCT_MODULE_NAME = DaemonHost;
 				SDKROOT = macosx;
@@ -5259,6 +5311,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.TrafficStats;
 				PRODUCT_MODULE_NAME = TrafficStats;
 				SDKROOT = macosx;
@@ -5284,6 +5340,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.AgentClient;
 				PRODUCT_MODULE_NAME = AgentClient;
 				SDKROOT = macosx;
@@ -5309,6 +5369,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.DNSProxyCore;
 				PRODUCT_MODULE_NAME = DNSProxyCore;
 				SDKROOT = macosx;
@@ -5334,6 +5398,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.SubscriptionUpdater;
 				PRODUCT_MODULE_NAME = SubscriptionUpdater;
 				SDKROOT = macosx;
@@ -5352,6 +5420,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.filter;
 				PRODUCT_NAME = local.openconnection.filter;
@@ -5472,6 +5544,10 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -parse-as-library";
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.daemon;
 				PRODUCT_NAME = "openconnection-daemon";
@@ -5497,6 +5573,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.GeoLookup;
 				PRODUCT_MODULE_NAME = GeoLookup;
 				SDKROOT = macosx;
@@ -5522,6 +5602,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.OpenConnectionUpdater;
 				PRODUCT_MODULE_NAME = OpenConnectionUpdater;
 				SDKROOT = macosx;
@@ -5547,6 +5631,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.OpenConnectionCLI;
 				PRODUCT_MODULE_NAME = OpenConnectionCLI;
 				SDKROOT = macosx;
@@ -5572,6 +5660,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.OpenConnectionKit;
 				PRODUCT_MODULE_NAME = OpenConnectionKit;
 				SDKROOT = macosx;
@@ -5622,6 +5714,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.OpenConnectionKit;
 				PRODUCT_MODULE_NAME = OpenConnectionKit;
 				SDKROOT = macosx;
@@ -5647,6 +5743,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.TrafficStats;
 				PRODUCT_MODULE_NAME = TrafficStats;
 				SDKROOT = macosx;
@@ -5664,6 +5764,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -parse-as-library";
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.daemon;
@@ -5690,6 +5794,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.ProcessIdentityBoundary;
 				PRODUCT_MODULE_NAME = ProcessIdentityBoundary;
 				SDKROOT = macosx;
@@ -5715,6 +5823,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.DaemonHost;
 				PRODUCT_MODULE_NAME = DaemonHost;
 				SDKROOT = macosx;
@@ -5740,6 +5852,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.PolicyService;
 				PRODUCT_MODULE_NAME = PolicyService;
 				SDKROOT = macosx;
@@ -5765,6 +5881,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.PolicyService;
 				PRODUCT_MODULE_NAME = PolicyService;
 				SDKROOT = macosx;
@@ -5856,6 +5976,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.PolicyWire;
 				PRODUCT_MODULE_NAME = PolicyWire;
 				SDKROOT = macosx;
@@ -5881,6 +6005,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.DNSResolver;
 				PRODUCT_MODULE_NAME = DNSResolver;
 				SDKROOT = macosx;
@@ -5931,6 +6059,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.DNSResolver;
 				PRODUCT_MODULE_NAME = DNSResolver;
 				SDKROOT = macosx;
@@ -6029,6 +6161,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACH_O_TYPE = staticlib;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.module.DNSProxyCore;
 				PRODUCT_MODULE_NAME = DNSProxyCore;
 				SDKROOT = macosx;
@@ -6046,6 +6182,10 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = local.openconnection.cli;
 				PRODUCT_NAME = openconnection;

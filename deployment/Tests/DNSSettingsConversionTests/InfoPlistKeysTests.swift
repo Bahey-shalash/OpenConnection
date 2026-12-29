@@ -1,4 +1,5 @@
 import Foundation
+import OpenConnectionKit
 import Testing
 
 /// Pins the Info.plist keys the extensions and the app read (invariants.md D61), the Network Extension provider classes and slots (D60),
@@ -96,5 +97,11 @@ struct InfoPlistKeysTests {
         #expect(String(number) == version, "no sign, no leading zero")
         #expect(number > 20_261_028, "macOS compares 20261028.1855 component by component: the first integer must grow")
         #expect(number <= Int(Int32.max))
+    }
+
+    @Test("the app's plist declares the link scheme the app answers")
+    func appPlistDeclaresTheLinkScheme() throws {
+        let types = try #require(DeploymentFiles.plist("Config/AppInfo.plist")["CFBundleURLTypes"] as? [[String: Any]])
+        #expect(types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] } == [DeepLink.scheme])
     }
 }

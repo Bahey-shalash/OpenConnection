@@ -158,6 +158,12 @@ def app_info(build_number):
         'CFBundlePackageType': 'APPL',
         'CFBundleLocalizations': ['en', 'de'],
         'NSHighResolutionCapable': True,
+        # `DeepLink.scheme`: links such as openconnection://monitor open the app.
+        'CFBundleURLTypes': [{
+            'CFBundleURLName': '$(PRODUCT_BUNDLE_IDENTIFIER)',
+            'CFBundleURLSchemes': ['openconnection'],
+            'CFBundleTypeRole': 'Viewer',
+        }],
         'NSSystemExtensionUsageDescription': 'OpenConnection needs its network filter to apply your application connection rules.',
         'OpenConnectionSigningTeam': '$(OPENCONNECTION_TEAM_ID)',
     })
