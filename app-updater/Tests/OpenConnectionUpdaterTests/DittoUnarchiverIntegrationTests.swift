@@ -111,4 +111,17 @@ struct DittoUnarchiverIntegrationTests {
         let standard = DittoUnarchiver(fileSystem: LiveFileSystem(), clock: SystemClock())
         #expect(throws: Never.self) { try standard.unpack(archive: zip, into: root.appendingPathComponent("out-default")) }
     }
+
+    /// A folder that cannot be listed hides its files from the count, so the size is unknown and the download is refused.
+    @Test("unpacked files that cannot be counted are refused")
+    func unpackedFilesThatCannotBeCountedAreRefused() throws {
+        defer { chmod(out.appendingPathComponent("hidden").path, 0o700) }
+        let error = #expect(throws: UpdateError.self) {
+            try runShell("mkdir \"$1/hidden\" && head -c 5000 /dev/zero > \"$1/hidden/big\" && chmod 0 \"$1/hidden\"", maximumBytes: 1000)
+        }
+        guard case .unarchiveFailed = try #require(error) else {
+            Issue.record("\(String(describing: error))")
+            return
+        }
+    }
 }

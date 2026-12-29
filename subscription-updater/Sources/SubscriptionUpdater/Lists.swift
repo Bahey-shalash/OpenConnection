@@ -5,7 +5,7 @@ import PolicyCore
 // MARK: shared helpers
 
 enum ListText {
-    static let maxBytes = 16 * 1024 * 1024
+    static let maxBytes = FetchLimits.maximumListBytes
     static let maxLineBytes = 4096
 
     /// UTF-8 text with an optional BOM removed, split into lines (CR, LF and CRLF).

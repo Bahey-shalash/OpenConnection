@@ -122,4 +122,9 @@ struct HTTPSFetcherTests {
         }
         #expect(stub.seen.allSatisfy { $0.url.scheme != "http" })
     }
+
+    @Test("a list is downloaded only up to the size its parser reads")
+    func aListIsDownloadedOnlyUpToTheSizeItsParserReads() {
+        #expect(FetchLimits().maximumBodyBytes == ListText.maxBytes)
+    }
 }

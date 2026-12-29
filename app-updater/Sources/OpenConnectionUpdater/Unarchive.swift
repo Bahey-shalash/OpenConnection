@@ -60,7 +60,8 @@ public struct DittoUnarchiver: Unarchiver {
         while exited.wait(timeout: .now() + 0.2) == .timedOut {
             if clock.uptime() >= deadline {
                 refusal = "the unpacker did not finish within \(Int(timeout)) seconds"
-            } else if size(of: watching, over: maximumBytes, fileSystem: fileSystem) > maximumBytes {
+            } else if ((try? size(of: watching, over: maximumBytes, fileSystem: fileSystem)) ?? 0) > maximumBytes {
+                // A listing can fail while the unpacker is still creating the folders; the count after it ends decides.
                 refusal = "the download unpacks to more than \(maximumBytes) bytes"
             }
             guard refusal != nil else { continue }
@@ -74,18 +75,22 @@ public struct DittoUnarchiver: Unarchiver {
             let message = (try? FileHandle(forReadingFrom: log).read(upToCount: 4096)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) } ?? ""
             throw UpdateError.unarchiveFailed("ditto exit \(p.terminationStatus) \(message)")
         }
-        guard size(of: watching, over: maximumBytes, fileSystem: fileSystem) <= maximumBytes else {
+        guard let unpacked = try? size(of: watching, over: maximumBytes, fileSystem: fileSystem) else {
+            throw UpdateError.unarchiveFailed("the size of the unpacked files could not be checked")
+        }
+        guard unpacked <= maximumBytes else {
             throw UpdateError.unarchiveFailed("the download unpacks to more than \(maximumBytes) bytes")
         }
     }
 
-    /// Sum of the regular files under `directory`, not following links. Stops counting once the sum passes `limit`.
-    static func size(of directory: URL, over limit: Int64, fileSystem: any FileSystem) -> Int64 {
+    /// Sum of the regular files under `directory`, not following links. Stops counting once the sum passes `limit`. Throws when a
+    /// folder or a file cannot be read, so files that were not counted never pass as no files.
+    static func size(of directory: URL, over limit: Int64, fileSystem: any FileSystem) throws(FileSystemError) -> Int64 {
         var total: Int64 = 0
         var pending = [directory]
         while let next = pending.popLast() {
-            for entry in (try? fileSystem.list(next)) ?? [] {
-                guard let attributes = try? fileSystem.attributes(entry) else { continue }
+            for entry in try fileSystem.list(next) {
+                let attributes = try fileSystem.attributes(entry)
                 switch attributes.kind {
                 case .directory: pending.append(entry)
                 case .regular:

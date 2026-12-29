@@ -23,11 +23,15 @@ public protocol SubscriptionFetching: Sendable {
 }
 
 public struct FetchLimits: Sendable {
+    /// The largest list the parsers read. The download stops there too, so a larger list fails at once and not after 64 MiB.
+    public static let maximumListBytes = 16 * 1024 * 1024
     public var maximumBodyBytes: Int
     public var maximumRedirects: Int
     public var requestTimeout: TimeInterval
     public var totalTimeout: TimeInterval
-    public init(maximumBodyBytes: Int = 64 * 1024 * 1024, maximumRedirects: Int = 5, requestTimeout: TimeInterval = 30, totalTimeout: TimeInterval = 120) {
+    public init(
+        maximumBodyBytes: Int = FetchLimits.maximumListBytes, maximumRedirects: Int = 5, requestTimeout: TimeInterval = 30, totalTimeout: TimeInterval = 120
+    ) {
         self.maximumBodyBytes = maximumBodyBytes
         self.maximumRedirects = maximumRedirects
         self.requestTimeout = requestTimeout
