@@ -22059,13 +22059,24 @@
         }
       }
     },
-    "It is turned off in System Settings, so macOS does not open it.": {
+    "macOS is not allowing this yet. Turn OpenConnection on in System Settings.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es ist in den Systemeinstellungen ausgeschaltet, deshalb öffnet macOS es nicht."
+            "value": "macOS erlaubt das noch nicht. Schalten Sie OpenConnection in den Systemeinstellungen ein."
+          }
+        }
+      }
+    },
+    "This copy of OpenConnection is not signed, so macOS cannot open it at login.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection ist nicht signiert, deshalb kann macOS sie nicht bei der Anmeldung öffnen."
           }
         }
       }

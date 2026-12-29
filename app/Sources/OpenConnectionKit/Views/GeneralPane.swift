@@ -37,6 +37,8 @@ struct GeneralPane: View {
 /// Whether macOS opens the app at login. The switch shows what macOS reports, which the person can also change in System Settings.
 private struct LoginSection: View {
     @Environment(ActivationModel.self) private var activation
+    /// Nothing is said about a build that cannot be registered before macOS was asked once.
+    @State private var asked = false
     var body: some View {
         CardSection("At Login") {
             CheckBlock(
@@ -48,13 +50,23 @@ private struct LoginSection: View {
             )
             .disabled(activation.loginStart == .unavailable)
             if activation.loginStart == .awaitingUserApproval {
-                ValueRow("It is turned off in System Settings, so macOS does not open it.") {
+                ValueRow("macOS is not allowing this yet. Turn OpenConnection on in System Settings.") {
                     Button("Open System Settings") { activation.openApprovalSettings() }
                 }
             }
+            if asked, activation.loginStart == .unavailable {
+                Note("This copy of OpenConnection is not signed, so macOS cannot open it at login.")
+            }
             if let problem = activation.loginStartProblem { Banner(text: problem, tint: .red) }
         }
-        .task { await activation.refreshFromSystem() }
+        .task {
+            await activation.refreshFromSystem()
+            asked = true
+        }
+        // The person may come back from System Settings, where the answer changes.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await activation.refreshFromSystem() }
+        }
     }
 }
 
