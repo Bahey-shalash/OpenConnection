@@ -11760,6 +11760,61 @@
         }
       }
     },
+    "Erase the connection history?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsverlauf löschen?"
+          }
+        }
+      }
+    },
+    "Erase History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf löschen"
+          }
+        }
+      }
+    },
+    "Erase History…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf löschen …"
+          }
+        }
+      }
+    },
+    "%lld connections were erased.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Verbindungen wurden gelöscht."
+          }
+        }
+      }
+    },
+    "This deletes the recorded connections, charts and destinations of every user on this Mac, and empties destinations.csv. It cannot be undone. Your rules are not touched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies löscht die aufgezeichneten Verbindungen, Diagramme und Ziele aller Benutzer dieses Macs und leert destinations.csv. Es kann nicht rückgängig gemacht werden. Ihre Regeln bleiben unverändert."
+          }
+        }
+      }
+    },
     "Service Not Running": {
       "extractionState": "manual",
       "localizations": {

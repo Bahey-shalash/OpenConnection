@@ -5,6 +5,9 @@ import PolicyWire
 struct MonitorPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(DestinationLog.self) private var destinations
+    @Environment(ConfigurationMirror.self) private var mirror
+    @State private var confirmEraseHistory = false
+    @State private var eraseMessage: String?
     @State private var newRange = ""
     @State private var confirmClearDestinations = false
     @State private var destinationsMessage: String?
@@ -48,6 +51,17 @@ struct MonitorPane: View {
                 rangeEditor
             }
         }
+        .confirmationDialog("Erase the connection history?", isPresented: $confirmEraseHistory, titleVisibility: .visible) {
+            Button("Erase History", role: .destructive) { eraseHistory() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                """
+                This deletes the recorded connections, charts and destinations of every user on this Mac, and empties destinations.csv. It cannot be \
+                undone. Your rules are not touched.
+                """
+            )
+        }
         .confirmationDialog("Clear the destination list?", isPresented: $confirmClearDestinations, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
                 destinations.clearAndSave()
@@ -77,6 +91,20 @@ struct MonitorPane: View {
                 )
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            HStack {
+                Button("Erase History…") { confirmEraseHistory = true }.disabled(!mirror.isRemote || mirror.serviceAway)
+                if let eraseMessage { Text(verbatim: eraseMessage).font(.callout).foregroundStyle(.secondary) }
+            }
+        }
+    }
+    private func eraseHistory() {
+        Task {
+            guard let result = await mirror.eraseHistory() else {
+                eraseMessage = mirror.syncMessage
+                return
+            }
+            destinations.clearAndSave()
+            eraseMessage = tr("%lld connections were erased.", result.connections)
         }
     }
     private var destinationsSection: some View {

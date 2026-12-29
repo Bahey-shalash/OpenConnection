@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 134 items in four groups: 33 need an owner decision, 52 are real defects or gaps, 19 wait for the UI rebuild and
+The list has 132 items in four groups: 32 need an owner decision, 51 are real defects or gaps, 19 wait for the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 315
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -62,8 +62,6 @@ in rule-status.md.
 - Split the app's Models and Views into separate targets, or accept one target with 199 public declarations. Recorded in app-models.md DIP-MDL-05.
 - Delete or keep `ProfileController.networkChanged`, `lastSwitchNote` and the "new network" question UI nothing can set (the service switches
   profiles). Recorded in app-models.md CC-MDL-10; dead-code-allow.txt.
-- Wire or delete Erase History in the app (`ConfigurationMirror.eraseHistory`, `ConfigurationBackend.eraseHistory`). Recorded in dead-code-allow.txt
-  (Not wired); fix-waves.md wave 7.
 - The `includeExtensionTraffic` setting is stored with no control and no reader: remove or implement. Recorded in app-models.md BUG-MDL-10 remainder.
 - Record a strong reason for the four view files over 500 code lines (`MonitorView` 530, `GeoMapView` 628, `MenuBarView` 567, `AlertViews` 592).
   Recorded in size-review.md; app-views-activity.md.
@@ -80,7 +78,6 @@ in rule-status.md.
 
 ### Features that look meant to run and do not ("Not wired")
 
-- The app's Erase History action never runs (only the CLI's `erase-history` does). Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `LogRedaction.url` is called by no log line. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `UpgradePlan` is a runbook no installer runs; only tests read it. Recorded in dead-code-allow.txt (Not wired).
 - `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult` are dead in production and pinned by tests; the "new network" question UI
