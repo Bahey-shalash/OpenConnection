@@ -24,12 +24,24 @@ struct ProgramBuildLogTests {
         #expect(log.note(program: "/a", codeHash: Data([1]), at: 10))
         #expect(!log.note(program: "/a", codeHash: Data([1]), at: 11), "nothing new")
         #expect(log.updates(of: "/a").isEmpty)
-        #expect(!log.note(program: "/a", codeHash: Data([2]), at: 20), "new, and a save is waiting already")
+        #expect(log.note(program: "/a", codeHash: Data([2]), at: 20))
         #expect(!log.note(program: "/a", codeHash: Data([1]), at: 30))
         #expect(!log.note(program: "/a", codeHash: Data([2]), at: 40))
         #expect(log.updates(of: "/a") == [ProgramBuild(codeHash: Data([2]), firstSeen: 20)])
-        try log.save()
-        #expect(log.note(program: "/a", codeHash: Data([3]), at: 50), "the next save is asked for again")
+    }
+
+    @Test("new builds are written once, when the first of them is old enough")
+    func newBuildsAreWrittenOnce() throws {
+        let log = try log()
+        log.note(program: "/a", codeHash: Data([1]), at: 10)
+        log.note(program: "/b", codeHash: Data([1]), at: 60)
+        try log.saveBuildsNoted(upTo: 9)
+        #expect(!files.exists(url))
+        try log.saveBuildsNoted(upTo: 10)
+        #expect(files.exists(url))
+        try files.remove(url)
+        try log.saveBuildsNoted(upTo: 1_000)
+        #expect(!files.exists(url), "nothing new since")
     }
 
     @Test("the record survives a restart, sealed, and a file that cannot be read starts it anew")

@@ -108,15 +108,16 @@ struct HostWiring {
         }
     }
 
-    /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides are written too. The same tick looks for
-    /// prompts whose process has ended, which announces a prompt change to subscribed agents.
+    /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides and new program builds are written too.
+    /// The same tick looks for prompts whose process has ended, which announces a prompt change to subscribed agents.
     private func makeTicker(_ core: HostCore) -> ServiceTicker {
         let traffic = core.traffic
         let coordinator = core.coordinator
         return ServiceTicker.expiry(
             of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock,
-            also: { _ in
+            also: { now in
                 await traffic.settle()
+                await traffic.saveBuilds(at: now)
                 await coordinator.refreshProcessLiveness()
             })
     }

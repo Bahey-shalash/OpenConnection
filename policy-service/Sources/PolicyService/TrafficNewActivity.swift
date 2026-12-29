@@ -6,21 +6,20 @@ import TrafficStats
 
 extension TrafficStatsHub {
     /// Builds noted within this time are written together.
-    static let buildSaveDelay = Duration.seconds(60)
+    static let buildSaveDelay: TimeInterval = 60
 
-    /// Notes the build of a program that connects. Nothing is written unless the build is new, and then later and away from the
-    /// connection's path.
+    /// Notes the build of a program that connects. Nothing is written here (`saveBuilds`).
     nonisolated func programSeen(_ program: ResolvedProcessIdentity, at time: Date) {
-        guard program.signature.metadataValidatedAgainstRunningCode, let path = program.executablePath, let hash = program.codeDirectoryHash,
-            builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970))
+        guard program.signature.metadataValidatedAgainstRunningCode, let path = program.executablePath, let hash = program.codeDirectoryHash
         else { return }
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.buildSaveDelay)
-            await self?.saveBuilds()
-        }
+        builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970))
     }
-    func saveBuilds() {
-        do { try builds.save() } catch { Log.error(.statistics, "Program builds could not be saved", detail: "\(error)") }
+    /// Writes new builds that have waited long enough at `now`. The host calls it with its regular tick.
+    public func saveBuilds(at now: Date) { saveBuilds(notedUpTo: Int64((now.timeIntervalSince1970 - Self.buildSaveDelay).rounded(.down))) }
+    /// Writes every new build, for a host that stops.
+    public func saveBuilds() { saveBuilds(notedUpTo: .max) }
+    private func saveBuilds(notedUpTo time: Int64) {
+        do { try builds.saveBuildsNoted(upTo: time) } catch { Log.error(.statistics, "Program builds could not be saved", detail: "\(error)") }
     }
 
     /// What the viewer's programs did for the first time (`TrafficHistory.newActivity`), with the updates seen in the same time.

@@ -73,7 +73,8 @@ enum NewActivityCommand {
             guard servers else { continue }
             for server in program.newServers {
                 ctx.out(
-                    "    \(server.name)  since \(time(server.firstSeen))  connections=\(server.connections) (\(server.allowed) allowed, \(server.denied) denied)"
+                    "    \(server.name)  since \(time(server.firstSeen))"
+                        + "  connections=\(server.connections) (\(server.allowed) allowed, \(server.denied) denied)"
                         + "  in=\(Format.bytes(server.bytesIn)) out=\(Format.bytes(server.bytesOut))" + (server.newToUser ? "  new to every program" : ""))
             }
             if program.newServerCount > program.newServers.count { ctx.out("    and \(program.newServerCount - program.newServers.count) more") }

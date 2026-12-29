@@ -49,6 +49,17 @@ struct NewActivityIntegrationTests {
         #expect(hub.builds.updates(of: row.process).isEmpty)
     }
 
+    @Test("the host's tick saves a new build a minute after it was seen")
+    func theTickSavesANewBuild() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        let hub = try #require(rig.hub)
+        try await rig.admit(UUID())
+        await hub.saveBuilds(at: rig.clock.now().addingTimeInterval(TrafficStatsHub.buildSaveDelay - 1))
+        #expect(!FileManager.default.fileExists(atPath: file(rig).path))
+        await hub.saveBuilds(at: rig.clock.now().addingTimeInterval(TrafficStatsHub.buildSaveDelay))
+        #expect(FileManager.default.fileExists(atPath: file(rig).path))
+    }
+
     @Test("without recording nothing names a program on disk")
     func withoutRecording() async throws {
         let rig = try FeedRig.make(scratch: scratch)

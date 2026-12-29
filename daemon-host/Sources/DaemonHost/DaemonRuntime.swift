@@ -107,6 +107,7 @@ public actor DaemonRuntime {
         listeners = nil
         await core.coordinator.stop()
         await core.traffic.settle()
+        await core.traffic.saveBuilds()
         phase = .stopped
     }
 }

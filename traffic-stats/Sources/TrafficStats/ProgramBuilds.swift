@@ -24,7 +24,8 @@ public final class ProgramBuildLog: Sendable {
     private struct State {
         var programs: [String: [ProgramBuild]] = [:]
         var recording = true
-        var saveQueued = false
+        /// When the first build that is not on disk yet was noted.
+        var unsavedSince: Int64?
     }
     static let maximumPrograms = 2_000
     /// Builds kept of one program, the latest ones. A program under development gets a new one with every compile.
@@ -57,8 +58,9 @@ public final class ProgramBuildLog: Sendable {
         state = Mutex(initial)
     }
 
-    /// Notes that a build of `program` connected. Returns true when something is new and no save is waiting yet: the caller then calls
-    /// `save()` a little later, away from the connection's path. A build lost before that is noted again at its next connection.
+    /// Notes that a build of `program` connected, and returns whether it is new. `saveBuildsNoted(upTo:)` writes it later, away from the
+    /// connection's path. A build lost before that is noted again at its next connection.
+    @discardableResult
     public func note(program: String, codeHash: Data, at time: Int64) -> Bool {
         state.withLock { state in
             guard state.recording, state.programs[program]?.last?.codeHash != codeHash else { return false }
@@ -68,8 +70,8 @@ public final class ProgramBuildLog: Sendable {
             if builds.isEmpty, state.programs.count >= Self.maximumPrograms { Self.makeRoom(&state.programs) }
             builds.append(ProgramBuild(codeHash: codeHash, firstSeen: time))
             state.programs[program] = builds.suffix(Self.maximumBuilds)
-            defer { state.saveQueued = true }
-            return !state.saveQueued
+            state.unsavedSince = state.unsavedSince ?? time
+            return true
         }
     }
     /// The programs whose build changed longest ago leave first.
@@ -83,9 +85,14 @@ public final class ProgramBuildLog: Sendable {
 
     public func setRecording(_ on: Bool) { state.withLock { $0.recording = on } }
 
+    /// Writes the log when a build noted at `time` or before is not on disk yet.
+    public func saveBuildsNoted(upTo time: Int64) throws {
+        guard state.withLock({ $0.unsavedSince.map { $0 <= time } ?? false }) else { return }
+        try save()
+    }
     public func save() throws {
         let programs = state.withLock { state in
-            state.saveQueued = false
+            state.unsavedSince = nil
             return state.programs
         }
         let encoder = JSONEncoder()
@@ -99,7 +106,10 @@ public final class ProgramBuildLog: Sendable {
 
     /// Forgets every program, in memory and on disk.
     public func erase() throws {
-        state.withLock { $0.programs = [:] }
+        state.withLock {
+            $0.programs = [:]
+            $0.unsavedSince = nil
+        }
         try fileSystem.remove(url)
     }
 }
