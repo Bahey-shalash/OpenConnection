@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 public struct BlocklistParseResult: Sendable {
     public var domains: [String]
@@ -76,22 +75,10 @@ public enum BlocklistParser {
     public static func rules(from result: BlocklistParseResult, groupID: String) -> [Rule] {
         result.domains.map { domain in
             var rule = Rule(
-                id: "subscription-\(hex(SHA256.hash(data: Data("\(groupID)\0\(domain)".utf8))))", action: .deny, destination: Destination(.domain, domain))
+                id: RuleIdentity.listEntry(groupID: groupID, kind: .domain, value: domain), action: .deny, destination: Destination(.domain, domain))
             rule.groupID = groupID
             return rule
         }
-    }
-
-    /// Lowercase hex. `String(format:)` per byte took 6 seconds for a list of 150,000 names.
-    private static func hex(_ bytes: some Sequence<UInt8>) -> String {
-        func digit(_ value: UInt8) -> UInt8 { value + (value < 10 ? 0x30 : 0x57) }
-        var text: [UInt8] = []
-        text.reserveCapacity(64)
-        for byte in bytes {
-            text.append(digit(byte >> 4))
-            text.append(digit(byte & 15))
-        }
-        return String(decoding: text, as: UTF8.self)
     }
 
     private static func validDomain(_ domain: String) -> Bool {

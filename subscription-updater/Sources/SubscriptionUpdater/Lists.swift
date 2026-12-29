@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 import PolicyCore
 
 // MARK: shared helpers
@@ -39,11 +38,6 @@ enum ListText {
         }
         lines.append(current)
         return lines
-    }
-
-    static func ruleID(group: String, kind: String, value: String) -> String {
-        let digest = SHA256.hash(data: Data("\(group)\0\(kind)\0\(value)".utf8)).map { String(format: "%02x", $0) }.joined()
-        return "subscription-" + digest
     }
 }
 
@@ -186,12 +180,11 @@ public enum AdblockListParser {
         return result
     }
 
-    /// Deny-only blocklist rules, one per domain (same shape as plain domain lists). The IDs are not the same: the recipe here adds the kind
-    /// (`groupID NUL "domain" NUL domain`, see `ListText.ruleID`), so one domain gets a different ID in an Adblock list than in a plain list.
-    /// Stored rules, disabled states and usage counters are keyed by these IDs, so they stay as they are (BUG-SUB-03).
+    /// Deny-only blocklist rules, one per domain, with the shape and the IDs of a plain domain list's.
     public static func rules(from result: AdblockParseResult, groupID: String) -> [Rule] {
         result.domains.map { domain in
-            var rule = Rule(id: ListText.ruleID(group: groupID, kind: "domain", value: domain), action: .deny, destination: Destination(.domain, domain))
+            let id = RuleIdentity.listEntry(groupID: groupID, kind: .domain, value: domain)
+            var rule = Rule(id: id, action: .deny, destination: Destination(.domain, domain))
             rule.groupID = groupID
             return rule
         }
@@ -330,7 +323,7 @@ public enum AddressListParser {
                 d.values = [entry.text]
                 destination = d
             }
-            var rule = Rule(id: ListText.ruleID(group: groupID, kind: "address", value: entry.text), action: .deny, destination: destination)
+            var rule = Rule(id: RuleIdentity.listEntry(groupID: groupID, kind: .address, value: entry.text), action: .deny, destination: destination)
             rule.groupID = groupID
             return rule
         }

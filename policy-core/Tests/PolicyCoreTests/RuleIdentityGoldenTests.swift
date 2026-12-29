@@ -4,7 +4,7 @@ import SharedTestSupport
 import Testing
 @testable import PolicyCore
 
-/// Generated rule IDs (`lsrules-`, `lsbackup-`, `subscription-`) as literal values. Usage counters, history rows, per-rule
+/// Generated rule IDs (`lsrules-`, `lsbackup-`, `b-`) as literal values. Usage counters, history rows, per-rule
 /// metadata and a subscription's disabled entries are keyed by them, so any change to a recipe or to `Rule`'s `Codable`
 /// layout must fail here first (CC-CORE-05).
 struct RuleIdentityGoldenTests {
@@ -53,7 +53,7 @@ struct RuleIdentityGoldenTests {
         let golden = try JSONDecoder().decode(Golden.self, from: try GoldenFile.read(Self.topic, "rule-ids.json"))
         #expect(golden == produced)
         #expect(golden.lsrulesImport.allSatisfy { $0.hasPrefix("lsrules-") && $0.count == 8 + 32 })
-        #expect(golden.subscription.allSatisfy { $0.hasPrefix("subscription-") && $0.count == 13 + 64 })
+        #expect(golden.subscription.allSatisfy { $0.hasPrefix("b-") && $0.utf8.count == 15 })
         #expect(golden.lsbackupImport.contains("user-chosen-id"), "a unique x-openconnection-id is kept")
         #expect(golden.lsbackupImport.filter { $0.hasPrefix("lsbackup-") }.count == golden.lsbackupImport.count - 1)
     }
@@ -102,13 +102,23 @@ struct RuleIdentityGoldenTests {
         #expect(try LSBackupImporter.derivedID(disabled) == LSBackupImporter.derivedID(full), "the enabled state is not")
     }
 
-    /// Pins invariants.md M19: `subscription-` is the full SHA-256 of the group ID, a NUL byte and the domain.
-    @Test("the subscription ID hashes the group, a NUL byte and the domain")
-    func theSubscriptionIDHashesTheGroupANULByteAndTheDomain() throws {
+    /// Pins invariants.md M19: a list entry's ID is `b-` and 13 characters of the SHA-256 of the group ID, the kind and the value.
+    @Test("a list entry's ID hashes the group, the kind and the value")
+    func listEntryIDHashesTheGroupTheKindAndTheValue() throws {
         let rules = BlocklistParser.rules(from: BlocklistParseResult(domains: ["ads.example"], rejectedLineNumbers: []), groupID: "privacy")
-        #expect(rules.map(\.id) == ["subscription-" + Self.hex(SHA256.hash(data: Data("privacy\u{0}ads.example".utf8)), bytes: 32)])
+        #expect(rules.map(\.id) == ["b-IRb97lb_l1PUf"])
         #expect(rules.first?.groupID == "privacy")
         #expect(rules.first?.destination?.kind == .domain)
+        #expect(RuleIdentity.listEntry(groupID: "privacy", kind: .address, value: "ads.example") != rules[0].id)
+        #expect(RuleIdentity.listEntry(groupID: "other", kind: .domain, value: "ads.example") != rules[0].id)
+    }
+
+    /// An ID longer than 15 bytes would cost every entry of a list its own piece of memory.
+    @Test("list entry IDs fit inside the string value and differ across a long list")
+    func listEntryIDsFitInsideTheStringValueAndDifferAcrossALongList() {
+        let ids = (0..<20_000).map { RuleIdentity.listEntry(groupID: "g", kind: .domain, value: "ads\($0).example") }
+        #expect(ids.allSatisfy { $0.utf8.count == 15 })
+        #expect(Set(ids).count == ids.count)
     }
 
     /// BUG-CORE-06: a failed encode is an error, not the hash of empty data that every rule would share.

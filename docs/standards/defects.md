@@ -112,11 +112,8 @@ Two defects are only partly fixed:
 - **BUG-MON-05.** The record of where an overflowed share went is kept in memory only, because the snapshot format is
   pinned. After a restart or a roll-up into a coarser tier, `hide` falls back to the old rule. A full fix changes the
   snapshot format and belongs to wave 5.
-- **BUG-SUB-03.** Only the comment was wrong. Adblock and plain-list rule IDs stay different, because changing them
-  would change the IDs of rules already stored on installed Macs. The IDs are pinned by `SubscriptionRuleIDTests`.
-
-Choices made while fixing, each the safer option for the user:
-
+- **BUG-SUB-03.** Adblock and plain-list rule IDs differed for the same domain. First only the comment was corrected; on 29 December 2026, before any
+  release, both moved to one recipe (`RuleIdentity.listEntry`).
 - Profile edits are refused while rule editing is locked (BUG-MDL-15, F30).
 - A restore shows the backup's settings, the security switches first, and applies them only after a confirmation
   (BUG-MDL-13).

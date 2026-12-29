@@ -391,7 +391,7 @@ subscription-updater/: [subscriptions.md](areas/subscriptions.md).
 | TST-SUB-04 | Closed | One suite per production type (test file listing) |
 | BUG-SUB-01 | Closed | `.cancelled` rethrown without state change (Updater.swift:120-124, Fetcher.swift:85) |
 | BUG-SUB-02 | Closed | One splitter for CR, LF, CRLF (Lists.swift:21-42) |
-| BUG-SUB-03 | Closed | Comment now states the two recipes, pinned by tests (Lists.swift:189-191, AdblockListParserTests+RuleIDs.swift:20,29); the IDs themselves were deliberately kept |
+| BUG-SUB-03 | Closed | One recipe for every list format since 29 December 2026 (`RuleIdentity.listEntry`), pinned by AdblockListParserTests+RuleIDs.swift |
 | BUG-SUB-04 | Closed | `$important` blocks survive ordinary exceptions (Lists.swift:176-180) |
 | BUG-SUB-05 | Closed | Commit only after apply; 304 restores last-good (Updater.swift:136-157, SubscriptionScheduler.swift:178-196) |
 | BUG-SUB-06 | Closed | Earlier results kept when a later list fails (Updater.swift:88-94) |

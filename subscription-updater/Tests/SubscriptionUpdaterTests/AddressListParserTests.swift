@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import PolicyCore
 import Testing
@@ -8,7 +7,6 @@ import Testing
 /// The IP and CIDR list format: entries, ranges, refusals, and the rules that match flows.
 struct AddressListParserTests {
     private func data(_ s: String) -> Data { Data(s.utf8) }
-    private func sha(_ text: String) -> String { SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
 
     @Test("mixed families, ranges and CIDR are read and counted")
     func mixedFamiliesRangesAndCIDR() throws {
@@ -103,7 +101,6 @@ struct AddressListParserTests {
     func ruleIDsUseTheAddressRecipe() throws {
         let parsed = try AddressListParser.parse(Data("203.0.113.9\n198.51.100.0/24\n".utf8))
         let rules = AddressListParser.rules(from: parsed, groupID: "g1")
-        #expect(Set(rules.map(\.id)) == ["subscription-" + sha("g1\0address\0203.0.113.9"), "subscription-" + sha("g1\0address\0198.51.100.0/24")])
-        #expect(rules.contains { $0.id == "subscription-73ba20363201fb47542686a6475cfac644b2ac23fa98dd72f9cfaf50a1756bf3" })
+        #expect(Set(rules.map(\.id)) == ["b-c7ogNjIB-0VCa", "b-CTmOeAnxtCDay"])
     }
 }

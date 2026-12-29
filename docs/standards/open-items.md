@@ -134,14 +134,10 @@ in rule-status.md.
 - An install writes no `generationCounterPath` or `generationCounterKeychainAccount`, so the statistics rollback counter sits inside the statistics
   directory and restoring the whole directory is not detected; only a partial restore is. `TrafficStatsHub`'s comment says production keeps it outside.
   Seen in the test VM's settings.json. Recorded in DaemonSettingsLocations.swift:17-19.
-- `DNSBlockGateTests` "the cache is bounded and keeps the newest entry" failed once in a loaded full run and passed five runs alone: it uses the system
-  clock, so a slow machine can expire an entry. Recorded in DNSBlockGateTests.swift:107. Needs a `ManualClock`.
 
 - The shared DoH pool: `HTTPSDNSTransport.sharedPool` and `sharedSessions` are process-wide statics reached by `public init()`,
   `NetworkDNSTransport.init()` and the `FailoverResolver.init` default; test-only `closeConnections()` closes them for every transport. Production
   composition builds private pools. Recorded in resolver.md DIP-RES-02; fix-waves.md wave 7; HTTPSTransport.swift:16-18.
-- The monitor's status line is hidden by comparing English text, so German users always see it. Recorded in app-views-activity.md CC-ACT-07;
-  MonitorView.swift:158.
 - `DNSLogOutcome` decodes any newer value as `.dropped`, which counts as an error; its comment says the opposite. Recorded in service.md;
   DNSTelemetryWire.swift:225-239.
 - `TrafficStatsHub.history(userID:)` is public, ignores the user and returns every user's history; only tests call it, so nothing leaks today. Recorded in service.md;
@@ -169,9 +165,6 @@ in rule-status.md.
   app-views-configuration.md CC-CFG-06.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
-- An online list of 150,000 domains costs the service about 125 MB, nearly all of it the entries themselves: each is a whole `Rule` of 344 bytes and
-  its strings. An update of such a list takes about 2 s in `RuleImporter.merge`. Measured on 29 December 2026 in a release build. Decisions take
-  0.01 ms and a save 0.25 s.
 - Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`,
   `GeoMapView.region(fitting:)`, a never-read `notes` state in `AlertCardView`, a permanently disabled "Accept Modification" button. Recorded in
   rule-status.md FR-47; policy-core.md CC-CORE-09; app-views-activity.md.
