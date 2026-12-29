@@ -106,6 +106,10 @@ public struct CLIEnvironment: Sendable {
     public var clientOrigin: @Sendable () -> ClientOrigin
     /// The program at a path as the filter would name it (`explain --app`).
     public var programIdentity: @Sendable (String) throws -> ProcessIdentity
+    /// Reads a file below a folder, and never through a link (`policy-file`): its path in the folder, then the folder.
+    public var readListFile: @Sendable (String, String) throws -> Data
+    /// Writes a file into a folder, which is made if it is not there: the bytes, the name, the folder.
+    public var writeListFile: @Sendable (Data, String, String) throws -> Void
     /// The service this copy belongs to when it ships inside the signed app (`Contents/Helpers/openconnection`): the installed
     /// policy service, pinned to the team that signed this tool. nil for an unsigned or separately built tool, which must be told.
     public var installedService: ConnectionOptions? = nil
@@ -115,7 +119,8 @@ public struct CLIEnvironment: Sendable {
         writeFile: @escaping @Sendable (String, Data, Bool) throws -> Void, now: @escaping @Sendable () -> Date,
         sleep: @escaping @Sendable (Double) async throws -> Void, timeZone: TimeZone, environment: [String: String],
         currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin,
-        programIdentity: @escaping @Sendable (String) throws -> ProcessIdentity
+        programIdentity: @escaping @Sendable (String) throws -> ProcessIdentity, readListFile: @escaping @Sendable (String, String) throws -> Data,
+        writeListFile: @escaping @Sendable (Data, String, String) throws -> Void
     ) {
         self.connect = connect
         self.stdout = stdout
@@ -131,6 +136,8 @@ public struct CLIEnvironment: Sendable {
         self.userIDForName = userIDForName
         self.clientOrigin = clientOrigin
         self.programIdentity = programIdentity
+        self.readListFile = readListFile
+        self.writeListFile = writeListFile
     }
 }
 

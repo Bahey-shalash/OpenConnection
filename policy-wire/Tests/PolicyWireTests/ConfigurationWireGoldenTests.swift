@@ -60,7 +60,8 @@ struct ConfigurationWireGoldenTests {
         let operations: [ConfigurationOperation] = [
             .upsertRule(F.rule), .deleteRule(id: "rule-1"), .setRuleEnabled(id: "rule-1", enabled: false), .upsertGroup(RuleGroup(id: "group-2")),
             .deleteGroup(id: "group-2", deleteRules: true), .upsertProfile(Profile(id: "home", name: "Home")), .deleteProfile(id: "home"),
-            .setOperationMode(.silentAllow), .setActiveProfile("work"), .setActiveProfile(nil), .replaceConfiguration(F.configuration)
+            .setOperationMode(.silentAllow), .setActiveProfile("work"), .setActiveProfile(nil), .replaceConfiguration(F.configuration),
+            .replaceNameList(group: RuleGroup(id: "list", isBlocklist: true), names: ["a.example"])
         ]
         let change = try expectGolden(ConfigurationChange(expectedRevision: 3, operations: operations), "ConfigurationChange")
         // Case name as key, labelled payload; an unlabelled value is `_0`.

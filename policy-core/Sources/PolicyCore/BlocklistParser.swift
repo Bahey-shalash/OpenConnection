@@ -47,15 +47,11 @@ public enum BlocklistParser {
     }
 
     public static func parse(_ data: Data) throws -> BlocklistParseResult {
-        guard data.count <= maximumBytes, var text = String(data: data, encoding: .utf8) else {
-            throw PolicyError.invalid("Blocklist must be UTF-8 and at most 16 MiB")
-        }
-        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         var result = BlocklistParseResult(domains: [], rejectedLineNumbers: [])
         var blocked = Set<String>()
         var important = Set<String>()
         var excepted = Set<String>()
-        for (index, original) in splitLines(text).enumerated() {
+        for (index, original) in try lines(of: data).enumerated() {
             switch original.utf8.count > maximumLineBytes ? .invalid : classify(original) {
             case .nothing: break
             case .cosmetic: result.cosmeticRuleCount += 1
@@ -82,8 +78,27 @@ public enum BlocklistParser {
         return result
     }
 
+    private static func lines(of data: Data) throws -> [String] {
+        guard data.count <= maximumBytes, var text = String(data: data, encoding: .utf8) else {
+            throw PolicyError.invalid("Blocklist must be UTF-8 and at most 16 MiB")
+        }
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        return splitLines(text)
+    }
+
+    /// The names each line blocks by itself, with the 1-based number of the line. Lines that block nothing are left out.
+    static func namesByLine(_ data: Data) throws -> [(line: Int, names: [String])] {
+        try lines(of: data).enumerated().compactMap { index, line in
+            guard line.utf8.count <= maximumLineBytes else { return nil }
+            switch classify(line) {
+            case .block(let names, _), .partly(let names): return names.isEmpty ? nil : (index + 1, names)
+            default: return nil
+            }
+        }
+    }
+
     /// Whether `names` holds `name` or a parent of it.
-    private static func covers(_ names: Set<String>, _ name: String) -> Bool {
+    static func covers(_ names: Set<String>, _ name: String) -> Bool {
         var rest = Substring(name)
         while true {
             if names.contains(String(rest)) { return true }
@@ -174,8 +189,9 @@ public enum BlocklistParser {
     }
 
     /// Deny rules, one per name.
-    public static func rules(from result: BlocklistParseResult, groupID: String) -> [Rule] {
-        result.domains.map { domain in
+    public static func rules(from result: BlocklistParseResult, groupID: String) -> [Rule] { rules(for: result.domains, groupID: groupID) }
+    public static func rules(for names: [String], groupID: String) -> [Rule] {
+        names.map { domain in
             var rule = Rule(
                 id: RuleIdentity.listEntry(groupID: groupID, kind: .domain, value: domain), action: .deny, destination: Destination(.domain, domain))
             rule.groupID = groupID

@@ -218,6 +218,9 @@ actor FakeBackend: ConfigurationBackend {
             case .deleteProfile(let id): c.profiles.removeAll { $0.id == id }
             case .setOperationMode(let m): c.policy.mode = m
             case .setActiveProfile(let id): active = id
+            case .replaceNameList(let group, let names):
+                c.policy.groups = (c.policy.groups ?? []).filter { $0.id != group.id } + [group]
+                c.policy.rules = c.policy.rules.filter { $0.groupID != group.id } + BlocklistParser.rules(for: names, groupID: group.id)
             case .replaceConfiguration(let n): c = n
             }
         }

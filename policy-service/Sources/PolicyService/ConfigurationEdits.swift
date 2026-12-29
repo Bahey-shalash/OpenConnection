@@ -130,6 +130,22 @@ enum ConfigurationEdits {
         return rule
     }
 
+    /// The configuration with `group` stored as it is given and `names` as its entries. A name the user switched off stays off.
+    private static func replacing(_ group: RuleGroup, names: [String], in configuration: Configuration) throws -> Configuration {
+        guard group.isBlocklist, !group.id.isEmpty else { throw ServiceError.invalidConfiguration("Only a blocklist holds a list of names") }
+        // An empty list would switch the protection off without saying so; `deleteGroup` says it.
+        guard !names.isEmpty else { throw ServiceError.invalidConfiguration("The list is empty") }
+        var candidate = configuration
+        upsert(group, in: &candidate)
+        return try replacingGroupRules(of: group.id, with: BlocklistParser.rules(for: names, groupID: group.id), creating: nil, in: candidate)
+    }
+
+    private static func upsert(_ group: RuleGroup, in configuration: inout Configuration) {
+        var groups = configuration.policy.groups ?? []
+        if let index = groups.firstIndex(where: { $0.id == group.id }) { groups[index] = group } else { groups.append(group) }
+        configuration.policy.groups = groups
+    }
+
     private static func mutate(_ configuration: inout Configuration, _ active: inout String?, _ operation: ConfigurationOperation) throws {
         switch operation {
         case .upsertRule(let rule):
@@ -145,14 +161,12 @@ enum ConfigurationEdits {
         case .setRuleEnabled(let id, let enabled):
             guard let index = configuration.policy.rules.firstIndex(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown rule") }
             configuration.policy.rules[index].enabled = enabled
-        case .upsertGroup(let group):
-            var groups = configuration.policy.groups ?? []
-            if let index = groups.firstIndex(where: { $0.id == group.id }) { groups[index] = group } else { groups.append(group) }
-            configuration.policy.groups = groups
+        case .upsertGroup(let group): upsert(group, in: &configuration)
         case .deleteGroup(let id, let deleteRules):
             guard (configuration.policy.groups ?? []).contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown group") }
             if deleteRules { configuration.policy.rules.removeAll { $0.groupID == id } }
             configuration.policy.groups?.removeAll { $0.id == id }
+        case .replaceNameList(let group, let names): configuration = try replacing(group, names: names, in: configuration)
         case .upsertProfile(let profile):
             if let index = configuration.profiles.firstIndex(where: { $0.id == profile.id }) {
                 configuration.profiles[index] = profile

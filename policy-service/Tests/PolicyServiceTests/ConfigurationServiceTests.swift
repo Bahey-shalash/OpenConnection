@@ -242,6 +242,7 @@ struct ConfigurationServiceTests {
             ("delete global", .deleteRule(id: "global"), [true, false, true, false]),
             ("disable global", .setRuleEnabled(id: "global", enabled: false), [true, false, true, false]),
             ("group", .upsertGroup(RuleGroup(id: "g2")), [true, false, true, false]),
+            ("list", .replaceNameList(group: RuleGroup(id: "l2", isBlocklist: true), names: ["l.example"]), [true, false, true, false]),
             ("delete group", .deleteGroup(id: "g", deleteRules: false), [true, false, true, false]),
             ("profile", .upsertProfile(Profile(id: "home", name: "Home")), [true, false, false, false]),
             ("delete profile", .deleteProfile(id: "work"), [true, false, false, false]),

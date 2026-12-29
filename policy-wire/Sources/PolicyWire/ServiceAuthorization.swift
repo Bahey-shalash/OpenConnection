@@ -126,7 +126,7 @@ extension ConfigurationOperation {
     public var requirement: AuthorityRequirement {
         switch self {
         case .upsertRule, .deleteRule, .setRuleEnabled: .ruleOwnership
-        case .upsertGroup, .deleteGroup, .replaceConfiguration: .writerOr(.globalRuleEditing)
+        case .upsertGroup, .deleteGroup, .replaceNameList, .replaceConfiguration: .writerOr(.globalRuleEditing)
         case .upsertProfile, .deleteProfile, .setOperationMode: .writer
         case .setActiveProfile: .writerOr(.profileSwitching)
         }

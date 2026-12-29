@@ -169,6 +169,9 @@ public enum ConfigurationOperation: Codable, Sendable {
     case upsertGroup(RuleGroup)
     /// With `deleteRules` false, rules that still reference the group make the change invalid.
     case deleteGroup(id: String, deleteRules: Bool)
+    /// Stores a blocklist group and makes `names` its entries, each with all below it. An entry the user switched off stays off. One
+    /// operation with the bare names, so a long list is one change that happens as a whole or not at all.
+    case replaceNameList(group: RuleGroup, names: [String])
     case upsertProfile(Profile)
     /// Rules that still reference the profile make the change invalid.
     case deleteProfile(id: String)

@@ -144,6 +144,14 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
                     var groups = configuration.policy.groups ?? []
                     if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
                     configuration.policy.groups = groups
+                case .replaceNameList(let g, let names):
+                    configuration.policy.groups = (configuration.policy.groups ?? []).filter { $0.id != g.id } + [g]
+                    configuration.policy.rules.removeAll { $0.groupID == g.id }
+                    configuration.policy.rules += BlocklistParser.rules(for: names, groupID: g.id)
+                case .deleteGroup(let id, true):
+                    configuration.policy.rules.removeAll { $0.groupID == id }
+                    configuration.policy.groups?.removeAll { $0.id == id }
+                case .upsertProfile(let p): configuration.profiles.append(p)
                 default: throw AgentClientError.service(.invalid("unexpected operation in fake"))
                 }
             }
@@ -352,23 +360,6 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     func lastQuery() -> TrafficConnectionsQuery? { lock.withLock { queries.last } }
 }
 
-/// Files kept in memory so tests never touch the disk.
-final class MemoryFiles: @unchecked Sendable {
-    private let lock = NSLock()
-    private var files: [String: Data] = [:]
-    var stdin = Data()
-    subscript(path: String) -> Data? {
-        get { lock.withLock { files[path] } }
-        set { lock.withLock { files[path] = newValue } }
-    }
-    func write(_ path: String, _ data: Data, replace: Bool) throws {
-        try lock.withLock {
-            if !replace, files[path] != nil { throw CLIError.failure("\(path) exists; use --force to replace it") }
-            files[path] = data
-        }
-    }
-}
-
 struct Run {
     var status: Int32
     var out: String
@@ -392,7 +383,11 @@ func makeEnvironment(
         programIdentity: { path in
             guard path == "/Applications/Example.app" else { throw CLIError.failure("no program at \(path)") }
             return ProcessIdentity(path: path + "/Contents/MacOS/Example", codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456")
-        })
+        },
+        readListFile: { name, folder in
+            guard let data = files[folder + "/" + name] else { throw CLIError.failure("cannot read \(name)") }
+            return data
+        }, writeListFile: { try files.write($2 + "/" + $1, $0, replace: true) })
 }
 final class SleepLog: @unchecked Sendable {
     private let lock = NSLock()
