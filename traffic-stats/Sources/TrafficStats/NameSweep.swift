@@ -5,6 +5,21 @@ extension UserTrafficHistory {
     /// tiers past 3 days.
     var sweepsNames: Bool { configuration.tiers.contains { $0.foldsSweptNames } }
 
+    /// How long a sweep that freed nothing keeps the next one away. A sweep reads the whole history, and while more recent names than the
+    /// table holds are in use (a program that contacts thousands of addresses a day), every new name would pay for one.
+    static let nameSweepPauseSeconds: Int64 = 3_600
+
+    /// Runs the name sweep unless the last one freed nothing less than an hour ago. Returns whether names were freed.
+    mutating func makesRoom(for kind: CounterKind) -> Bool {
+        if let pause = nameSweepPause[kind], watermark < pause { return false }
+        if sweepNames(kind) {
+            nameSweepPause[kind] = nil
+            return true
+        }
+        nameSweepPause[kind] = watermark + Self.nameSweepPauseSeconds
+        return false
+    }
+
     /// The name sweep (history-store-design.md, section 2 C), run when `kind`'s table is full. The candidates are the names that
     /// nothing recent refers to: no bucket of a tier that keeps its names, no row and no destination. The tenth of them with the
     /// lowest all-time byte count (then the lowest name) is folded into "(other)" in the folding tiers and the totals, and their
@@ -40,4 +55,10 @@ extension UserTrafficHistory {
         foldedNames &+= UInt64(victims.count)
         return true
     }
+}
+
+extension TrafficHistory {
+    /// Forgets which name sweeps are paused. A snapshot does not hold the pauses, so the store calls this when it writes one: the journal
+    /// then replays into the same names.
+    mutating func endNameSweepPauses() { for user in partitions.keys { partitions[user]?.nameSweepPause = [:] } }
 }

@@ -59,6 +59,8 @@ struct UserTrafficHistory: Sendable {
     var destinations = DestinationTable()
     /// Names the name sweep folded into "(other)" since the store began.
     var foldedNames: UInt64 = 0
+    /// Until when a kind's name sweep is not tried again, because the last one could free nothing.
+    var nameSweepPause: [CounterKind: Int64] = [:]
 
     public init(configuration: HistoryConfiguration = HistoryConfiguration(), salt: [UInt8]? = nil) throws {
         try configuration.validate()
@@ -97,7 +99,7 @@ struct UserTrafficHistory: Sendable {
     mutating func intern(_ kind: CounterKind, _ name: String) -> UInt32 {
         let k = Int(kind.rawValue)
         if let slot = interns[k].intern(name, limit: configuration.maxKeysPerKind) { return Self.key(kind, slot) }
-        if sweepsNames, sweepNames(kind), let slot = interns[k].intern(name, limit: configuration.maxKeysPerKind) { return Self.key(kind, slot) }
+        if sweepsNames, makesRoom(for: kind), let slot = interns[k].intern(name, limit: configuration.maxKeysPerKind) { return Self.key(kind, slot) }
         return Self.key(kind, 0)
     }
     /// Forgets a name nothing refers to any more, so hidden identities do not linger in the key tables.

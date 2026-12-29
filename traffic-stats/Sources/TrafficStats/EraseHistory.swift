@@ -26,6 +26,7 @@ extension UserTrafficHistory {
         hiddenDigests = [:]
         destinations = DestinationTable()
         foldedNames = 0
+        nameSweepPause = [:]
         nextSweep = 0
         if includingRuleUsage { ruleStats = [:] }
         return erased

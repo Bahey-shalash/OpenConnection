@@ -65,6 +65,30 @@ extension TrafficHistoryTests {
         #expect(fresh.partitions[0]!.totals[UserTrafficHistory.key(.process, 0)]?.connections == 1)
     }
 
+    @Test("a sweep that frees nothing is not tried again for an hour, unless a snapshot is written")
+    func aSweepThatFreesNothingIsNotTriedAgain() throws {
+        var h = try TrafficHistory(configuration: configuration, salt: Array(repeating: 5, count: 16))
+        func open(_ name: String, _ after: Int64) {
+            #expect(h.apply(.event(.open(at: t0 + after, connectionID: name, codeIdentity: "/" + name, outcome: .allowed))) == nil)
+        }
+        for i in 1...10 { open("r\(i)", 0) }
+        open("early", 1)
+        #expect(h.partitions[0]?.nameSweepPause == [.process: t0 + 1 + 3_600])
+        // The ten names could go by now, but the sweep is not tried.
+        open("paused", 2_000)
+        #expect(h.foldedNames == 0)
+        #expect(h.partitions[0]?.lookup(.process, "/paused") == nil)
+        var written = h
+        written.endNameSweepPauses()
+        #expect(written.apply(.event(.open(at: t0 + 2_001, connectionID: "w", codeIdentity: "/w", outcome: .allowed))) == nil)
+        #expect(written.foldedNames == 1)
+        open("later", 3_601)
+        #expect(h.foldedNames == 1)
+        #expect(h.partitions[0]?.lookup(.process, "/later") != nil)
+        #expect(h.partitions[0]?.nameSweepPause == [:])
+        #expect(h.counters(.all).connections == 13, "every connection is counted all the same")
+    }
+
     @Test("today's tiers never sweep")
     func todaysTiersNeverSweep() throws {
         var configuration = HistoryConfiguration()

@@ -312,6 +312,7 @@ public actor PersistentTrafficHistory {
         let next = lastSeq + 1
         try Self.writeSnapshot(history, seq: next, to: snapURL, key: key, durable: durable, fileSystem: fileSystem)
         lastSeq = next
+        history.endNameSweepPauses()
         // The new journal is created and opened before the old handle is given up: if either step fails, appends continue on the old
         // journal (its records are older than the snapshot and are skipped on recovery, the next record continues at `next + 1`).
         try Self.writeLog(header: logURL, durable: durable, fileSystem: fileSystem)
