@@ -16,11 +16,15 @@ import Synchronization
 public struct TrafficControls: Equatable, Sendable {
     public var allowApplePrograms = true
     public var blockAllTraffic = false
-    public init(allowApplePrograms: Bool = true, blockAllTraffic: Bool = false) {
+    public var filterEnabled = true
+    public init(allowApplePrograms: Bool = true, blockAllTraffic: Bool = false, filterEnabled: Bool = true) {
         self.allowApplePrograms = allowApplePrograms
+        self.filterEnabled = filterEnabled
         self.blockAllTraffic = blockAllTraffic
     }
-    public init(_ settings: ServiceSettings) { self.init(allowApplePrograms: settings.allowApplePrograms, blockAllTraffic: settings.blockAllTraffic) }
+    public init(_ settings: ServiceSettings) {
+        self.init(allowApplePrograms: settings.allowApplePrograms, blockAllTraffic: settings.blockAllTraffic, filterEnabled: settings.filterEnabled)
+    }
     /// Decision texts the monitor shows.
     public static let appleAllowedReason = "Apple program allowed by setting"
     /// OpenConnection's own app, command line tool, filter and DNS proxy, and daemon: never asked about or blocked by the mode.

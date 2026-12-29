@@ -63,10 +63,7 @@ public struct PolicyEngine {
     func decide(_ flow: Flow) -> (decision: Decision, consumes: String?) {
         // Row 14: with the filter off everything is allowed and no rule is looked at.
         guard compiled.policy.filterEnabled != false else {
-            let decision = Decision(
-                flowID: flow.id, action: .allow, ruleID: nil, matchingRuleIDs: [], reason: "Network filter is disabled; every flow is allowed",
-                hideFromMonitor: false, notify: false, playSound: false, selectionStatus: .filterDisabled)
-            return (decision, nil)
+            return (.filterDisabled(flowID: flow.id), nil)
         }
         let matcher = matcher
         let names = matcher.evaluationNames(flow)

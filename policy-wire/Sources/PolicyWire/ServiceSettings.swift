@@ -24,6 +24,8 @@ import PolicyCore
 /// - `allowApplePrograms` (LuLu's "Allow Apple programs", `settings.general.allowApplePrograms`, default on): a flow that no rule matched, and
 ///   that the operation mode would alert for or deny, is allowed when the process (and the helper) is Apple's, judged from the running code's
 ///   signature (`anchor apple` or a platform binary), never from a path. Deny rules and blocklists still win. Recorded as "Apple program allowed by setting".
+/// - `filterEnabled` (the switch "Network Filter", `settings.general.filterEnabled`, default on). Off: every flow is allowed, no rule is
+///   looked at and no name is blocked, except that `blockAllTraffic` still blocks. A backup can also switch off the policy itself.
 /// - `blockAllTraffic` (LuLu's block mode / a kill switch, `settings.general.blockAllTraffic`, default off): every flow is denied without a prompt,
 ///   rules notwithstanding, except loopback, the product's own processes and the DNS proxy's upstream traffic (`BlockAllExemptions`).
 ///   Takes effect when the setting is saved; nothing is stored as a rule.
@@ -57,12 +59,16 @@ public struct ServiceSettings: Equatable, Sendable {
     public var dnsBlocking = true
     /// See `allowApplePrograms` above. On by default.
     public var allowApplePrograms = true
+    /// See `filterEnabled` above. On by default.
+    public var filterEnabled = true
     /// See `blockAllTraffic` above. Off by default.
     public var blockAllTraffic = false
     /// See `filterFailMode` above. `allow` by default.
     public var filterFailMode = FilterFailMode.allow
     /// See `recordHistory` above. On by default.
     public var recordHistory = true
+    /// Whether the DNS proxy answers blocked names itself.
+    public var blocksNames: Bool { dnsBlocking && filterEnabled }
     public init() {}
 
     public init(json: Data) {
@@ -86,6 +92,7 @@ public struct ServiceSettings: Equatable, Sendable {
         dnsBlocking = ((inner?["dns"] as? [String: Any])?["dnsBlocking"] as? Bool) ?? (inner?["dnsBlocking"] as? Bool) ?? (root["dnsBlocking"] as? Bool) ?? true
         let general = inner?["general"] as? [String: Any]
         allowApplePrograms = flag(general, "allowApplePrograms", "allowApplePrograms", true)
+        filterEnabled = flag(general, "filterEnabled", "filterEnabled", true)
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
         dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty || $0.utf8.count > 65_536 ? nil : Data($0.utf8) }

@@ -225,7 +225,7 @@ final class ServiceHarness: @unchecked Sendable {
             dns: DNSAttributionService.makeDefault(identity: resolver, clock: wallClock), traffic: hub, bootID: bootID,
             verifier: configuration.filterVerifier, dnsTelemetry: dns,
             processResolver: processResolver ?? AuditDNSProcessResolver(identity: resolver, clock: wallClock),
-            dnsBlockingEnabled: { await configuration.enforcedSettings().dnsBlocking },
+            dnsBlockingEnabled: { await configuration.enforcedSettings().blocksNames },
             failMode: { await configuration.enforcedSettings().filterFailMode },
             queryIdentity: queryIdentity ?? TrustedDNSQueryIdentityResolver(resolver: flowResolver, clock: wallClock))
         let agent = AuthenticatedAgentListener(

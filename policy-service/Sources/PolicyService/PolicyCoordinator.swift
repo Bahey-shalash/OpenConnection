@@ -135,7 +135,8 @@ public actor PolicyCoordinator {
 
     // MARK: LuLu-style switches
 
-    /// The enforced settings. Applies at once: with block-everything on, waiting prompts that are not exempt are denied; with Apple programs
+    /// The enforced settings. Applies at once: with block-everything on, waiting prompts that are not exempt are denied; with the
+    /// filter off they are allowed; with Apple programs
     /// allowed, waiting prompts of Apple programs that no rule matched are allowed. Decisions already made stay as they were.
     public func setControls(_ new: TrafficControls) {
         guard new != verdicts.controls else { return }
@@ -150,7 +151,9 @@ public actor PolicyCoordinator {
             if case .decided(let decided, _) = verdict { _ = finish(token: token, source: .policyChanged, now: now) { _ in decided } }
         }
         Log.notice(
-            .policy, "Traffic controls: allow Apple programs \(new.allowApplePrograms ? "on" : "off"), block all traffic \(new.blockAllTraffic ? "on" : "off")")
+            .policy,
+            "Traffic controls: filter \(new.filterEnabled ? "on" : "off"), allow Apple programs \(new.allowApplePrograms ? "on" : "off"), "
+                + "block all traffic \(new.blockAllTraffic ? "on" : "off")")
     }
     public func currentControls() -> TrafficControls { verdicts.controls }
 
@@ -330,6 +333,7 @@ extension ConnectionVerdictPipeline.Stage {
         let route = "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")"
         switch self {
         case .blockAll: Log.debug(.policy, "Decision deny (Block All Traffic)", detail: route)
+        case .filterOff: Log.debug(.policy, "Decision allow (filter off)", detail: route)
         case .ownTraffic: Log.debug(.policy, "Decision allow (own traffic)", detail: route)
         case .applePrograms: Log.debug(.policy, "Decision allow (Apple program)", detail: route)
         case .pendingLimit: Log.info(.prompts, "Decision deny (pending prompt limit)", detail: route)

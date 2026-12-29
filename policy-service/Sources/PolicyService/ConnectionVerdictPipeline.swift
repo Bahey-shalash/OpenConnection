@@ -3,8 +3,8 @@ import PolicyCore
 import PolicyWire
 
 /// The one place a flow's verdict is assembled (SRP-SVC-02). A new admission and every re-decision of a waiting flow (the switches
-/// saved, the policy replaced, an application change resolved) run the same stages in the same order: Block All Traffic, own
-/// traffic, Apple programs, then the engine's answer, with the pending-prompt limit at admission only. The end of a prompt (an
+/// saved, the policy replaced, an application change resolved) run the same stages in the same order: Block All Traffic, the
+/// filter switched off, own traffic, Apple programs, then the engine's answer, with the pending-prompt limit at admission only. The end of a prompt (an
 /// answer, the deadline, a replaced policy, the service stopping, a cancel) is built here too. The coordinator's paths differ only
 /// in what they do with the result: record it, finish a prompt, or keep the prompt waiting.
 struct ConnectionVerdictPipeline: Sendable {
@@ -29,7 +29,7 @@ struct ConnectionVerdictPipeline: Sendable {
         }
     }
     /// The stage that decided.
-    enum Stage: Sendable, Equatable { case blockAll, ownTraffic, applePrograms, pendingLimit, policy }
+    enum Stage: Sendable, Equatable { case blockAll, filterOff, ownTraffic, applePrograms, pendingLimit, policy }
     enum Verdict: Sendable {
         case decided(ServiceDecision, by: Stage)
         /// No stage decided: the flow asks (or keeps asking) with this evidence.
@@ -51,12 +51,18 @@ struct ConnectionVerdictPipeline: Sendable {
     let exemptions: BlockAllExemptions
     let appleVerifier: any ApplePlatformVerifying
 
-    /// The verdict for `flow`. `policy` gives the engine's answer and is called only when Block All does not decide, so a blocked
-    /// flow consults no rule.
+    /// The verdict for `flow`. `policy` gives the engine's answer and is called only when neither switch decides, so a
+    /// flow that Block All blocks or the filter lets through consults no rule.
     func verdict(for flow: Flow, identityChange: IdentityChange?, occasion: Occasion, policy: () -> Decision) -> Verdict {
         if controls.blockAllTraffic, !exemptions.exempts(flow) {
             return .decided(
                 ServiceDecision(flowID: flow.id, action: .deny, ruleID: nil, reason: TrafficControls.blockedReason, hideFromMonitor: false), by: .blockAll)
+        }
+        guard controls.filterEnabled else {
+            let off = Decision.filterDisabled(flowID: flow.id)
+            return .decided(
+                ServiceDecision(flowID: flow.id, action: off.action, ruleID: nil, reason: off.reason, hideFromMonitor: false, policyEvidence: off),
+                by: .filterOff)
         }
         let decision = policy()
         if let allowed = ownAllowance(decision, flow: flow, identityChange: identityChange) { return .decided(allowed, by: .ownTraffic) }

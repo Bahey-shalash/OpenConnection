@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 132 items in four groups: 32 need an owner decision, 51 are real defects or gaps, 19 wait for the UI rebuild and
+The list has 133 items in four groups: 32 need an owner decision, 52 are real defects or gaps, 19 wait for the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 315
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -78,6 +78,9 @@ in rule-status.md.
 
 ### Features that look meant to run and do not ("Not wired")
 
+- Nine settings are shown and stored but nothing reads them: Traffic meter, Warn before denying, Save locations of networks, Distinguish OpenVPN remote
+  servers, the asserted-names check in Security (`verifyAssertedNames`), three notifications (denied during an update, ignored simulated input, list
+  update failures) and Keep a diagnostic log. Wire or drop each in the UI rebuild. Found 29 December 2026 by listing every setting's readers.
 - `LogRedaction.url` is called by no log line. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `UpgradePlan` is a runbook no installer runs; only tests read it. Recorded in dead-code-allow.txt (Not wired).
 - `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult` are dead in production and pinned by tests; the "new network" question UI

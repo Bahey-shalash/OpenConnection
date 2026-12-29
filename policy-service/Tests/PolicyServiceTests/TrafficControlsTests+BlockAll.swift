@@ -35,6 +35,25 @@ extension TrafficControlsTests {
         #expect(verdict8?.action == .deny)
     }
 
+    /// The app's main switch: it was saved and shown, but the engine never read it, so "Not Filtering" still filtered.
+    @Test("with the filter switched off everything passes, waiting prompts too, and switching it on brings the rules back")
+    func theFilterSwitchLetsEverythingThrough() async throws {
+        let off = TrafficControls(ServiceSettings(json: Data(#"{"settings":{"general":{"filterEnabled":false}}}"#.utf8)))
+        let deny = Rule(id: "deny", action: .deny, destination: Destination(.ip, "203.0.113.9"))
+        let service = try await coordinator(Policy(rules: [deny]))
+        #expect(try decided(await service.evaluate(flow("before"), principal: principal))?.action == .deny)
+        _ = try await service.evaluate(flow("waiting", instance: otherID, address: "203.0.113.10"), principal: principal)
+        await service.setControls(off)
+        #expect(await service.decision(for: "waiting")?.action == .allow)
+        let passed = try decided(await service.evaluate(flow("after"), principal: principal))
+        #expect(passed?.action == .allow && passed?.ruleID == nil)
+        #expect(passed?.policyEvidence?.selectionStatus == .filterDisabled)
+        await service.setControls(TrafficControls(blockAllTraffic: true, filterEnabled: false))
+        #expect(try decided(await service.evaluate(flow("blocked"), principal: principal))?.action == .deny, "Block All is the stronger switch")
+        await service.setControls(TrafficControls())
+        #expect(try decided(await service.evaluate(flow("again"), principal: principal))?.action == .deny)
+    }
+
     @Test("Block All takes effect at once and ends at once")
     func blockAllTakesEffectAtOnceAndEndsAtOnce() async throws {
         let service = try await coordinator()

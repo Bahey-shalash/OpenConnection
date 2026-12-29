@@ -238,4 +238,10 @@ public struct Decision: Codable, Sendable {
     /// the names disagreed, selection was unresolved or the filter is off. Lets an adapter add its own default (for example "allow Apple programs")
     /// without ever overriding a rule.
     public var noRuleMatched: Bool? = nil
+    /// The answer for every flow while the filter is switched off.
+    public static func filterDisabled(flowID: String) -> Decision {
+        Decision(
+            flowID: flowID, action: .allow, ruleID: nil, matchingRuleIDs: [], reason: "Network filter is disabled; every flow is allowed",
+            hideFromMonitor: false, notify: false, playSound: false, selectionStatus: .filterDisabled)
+    }
 }
