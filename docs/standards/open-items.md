@@ -185,8 +185,6 @@ in rule-status.md.
   `CodeSignatureFixtures`, two app and one resolver integration test). Recorded in platform.md TST-PLAT-02; cross-cutting.md TST-ARCH-02.
 - `BUG-ACT-05` (DNS "Now" button) and the `BUG-ACT-01` fix with the menu bar item hidden still want a real-build check. Recorded in
   app-views-activity.md.
-- The UI-visible misses: the sidebar's labels are clipped ("tivity") on the Activity page with the window fully on screen. Recorded in fix-waves.md
-  wave 6 "Found".
 
 ## 3. Waits for the UI rebuild
 

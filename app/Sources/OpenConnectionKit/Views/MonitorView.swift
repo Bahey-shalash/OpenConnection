@@ -33,13 +33,14 @@ public struct MonitorWindowView: View {
         // part left uncovered. With the log, or nothing in the middle, it is an ordinary third column.
         HSplitView {
             if centre == .none {
-                listPane(rows, selected: selected).frame(minWidth: 320, maxWidth: .infinity)
+                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, maxWidth: .infinity)
             } else {
-                listPane(rows, selected: selected).frame(minWidth: 320, idealWidth: 380, maxWidth: 520)
-                centrePane(selected).frame(minWidth: centre == .map ? 560 : 320, idealWidth: 900, maxWidth: .infinity)
+                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, idealWidth: 380, maxWidth: 520)
+                centrePane(selected).frame(
+                    minWidth: centre == .map ? WindowLayout.monitorMap : WindowLayout.monitorLog, idealWidth: 900, maxWidth: .infinity)
             }
             if showInspector, centre != .map {
-                inspector(selected).frame(minWidth: 280, idealWidth: 330, maxWidth: 460).background(.background.secondary)
+                inspector(selected).frame(minWidth: WindowLayout.monitorInspector, idealWidth: 330, maxWidth: 460).background(.background.secondary)
             }
         }
         .navigationTitle(embedded ? tr("Activity") : tr("Network Monitor"))
@@ -76,7 +77,7 @@ public struct MonitorWindowView: View {
         }
         // Screenshots and checks: start with the row of this name selected, its parents open, once the rows have arrived.
         .onChange(of: rows.count, initial: true) { _, _ in list.selectPending(in: rows) }
-        .frame(minWidth: 900, idealWidth: 1300, minHeight: 560, idealHeight: 800)
+        .frame(minWidth: WindowLayout.monitor, idealWidth: 1300, minHeight: 560, idealHeight: 800)
         .onAppear { monitor.feed.watch() }.onDisappear { monitor.feed.unwatch() }
     }
 

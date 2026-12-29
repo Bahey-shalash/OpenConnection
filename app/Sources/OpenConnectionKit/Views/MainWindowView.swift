@@ -40,7 +40,7 @@ public struct MainWindowView: View {
 
     public var body: some View {
         NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+            sidebar.navigationSplitViewColumnWidth(min: WindowLayout.sidebar.lowerBound, ideal: 220, max: WindowLayout.sidebar.upperBound)
         } detail: {
             VStack(spacing: 0) {
                 ProtectionBanner { location.go(.status(.components)) }
@@ -56,7 +56,7 @@ public struct MainWindowView: View {
             case .profile: NewProfileSheet { location.go(.rules(.profile($0.id))) }
             }
         }
-        .frame(minWidth: 1000, minHeight: 640)
+        .frame(minWidth: WindowLayout.main, minHeight: 640)
         .sheet(isPresented: $location.showTour) { WelcomeTourView() }
         .onChange(of: navigator.pending) { _, _ in navigator.deliverPending(to: &location) }
         .onOpenURL { navigator.handle($0) }
