@@ -15,7 +15,7 @@ struct ChangeReceiverTests {
     @Test("a change notification over 64 KiB is ignored, and one at the limit is delivered")
     func changeNotificationOver64KiBIsIgnored() {
         let receiver = ChangeReceiver()
-        let counter = LockedCounter()
+        let counter = LockedList<Int>()
         receiver.setHandler { note in counter.add(Int(note.sequence)) }
         let json = "{\"sequence\":5,\"kinds\":[\"configuration\"]}"
         receiver.serviceDidChange(payload: padded(json, to: 64 * 1024 + 1))
@@ -30,7 +30,7 @@ struct ChangeReceiverTests {
     @Test("a DNS push over 2 MiB is ignored, and one at the limit is delivered")
     func dnsPushOver2MiBIsIgnored() {
         let receiver = ChangeReceiver()
-        let counter = LockedCounter()
+        let counter = LockedList<Int>()
         receiver.setDNSHandler { push in counter.add(Int(push.lastLogSequence)) }
         let json = "{\"sequence\":1,\"entries\":[],\"previousLogSequence\":4,\"lastLogSequence\":6}"
         receiver.dnsDidUpdate(payload: padded(json, to: 2 * 1024 * 1024 + 1))
@@ -38,17 +38,29 @@ struct ChangeReceiverTests {
         receiver.dnsDidUpdate(payload: padded(json, to: 2 * 1024 * 1024))
         #expect(counter.values == [6])
     }
+
+    /// A dropped change leaves the app showing old rules, so the log has to say that it happened.
+    @Test("a push that does not decode is logged")
+    func anUnreadablePushIsLogged() {
+        let lines = LockedList<String>()
+        let log = ServiceLog()
+        log.setSink { _, _, text, _ in lines.add(text) }
+        let receiver = ChangeReceiver(log: log)
+        receiver.serviceDidChange(payload: Data("{".utf8))
+        receiver.dnsDidUpdate(payload: Data("{".utf8))
+        #expect(lines.values.map { $0.contains("(1 bytes)") } == [true, true])
+    }
 }
 
-private final class LockedCounter: @unchecked Sendable {
+private final class LockedList<Element: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
-    private var stored: [Int] = []
-    func add(_ value: Int) {
+    private var stored: [Element] = []
+    func add(_ value: Element) {
         lock.lock()
         stored.append(value)
         lock.unlock()
     }
-    var values: [Int] {
+    var values: [Element] {
         lock.lock()
         defer { lock.unlock() }
         return stored

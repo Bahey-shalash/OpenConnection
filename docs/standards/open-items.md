@@ -5,9 +5,10 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 135 items in four groups: 33 need an owner decision, 53 are real defects or gaps, 19 wait for the UI rebuild and
-30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each item is one line and names where it is recorded. Behind the refactors are the 315 findings of
-the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
+The list has 134 items in four groups: 33 need an owner decision, 52 are real defects or gaps, 19 wait for the UI rebuild and
+30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
+item is one line and names where it is recorded. Behind the refactors are the 315
+findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 
 Where this list disagrees with fix-waves.md, it follows the code as read for this review: see "Where a wave's claim did not hold"
@@ -104,8 +105,7 @@ in rule-status.md.
   DestinationLog.swift:286.
 - Re-encryption rollback failures are never logged, so the files and the key record can disagree silently. Recorded in service.md;
   StoreRekeyer.swift:67-77.
-- Silent failures: `ActiveProfileTracker.persist`, the network re-evaluation after a settings change, the legacy `hide` reply, an undecodable push in
-  `AgentClient`. Recorded in service.md CC-SVC-02.
+- Silent failures: `ActiveProfileTracker.persist`, the network re-evaluation after a settings change, the legacy `hide` reply. Recorded in service.md CC-SVC-02.
 - `ResponsibleProcess.identity` returns one `nil` for every failure and logs nothing (fail-silent, not fail-closed). Recorded in identity.md
   CC-IDN-02.
 - `PersistentTrafficHistory.compact()` can fail after the snapshot or log rename succeeded; later appends are then acknowledged but lost (plausible,
@@ -147,10 +147,7 @@ in rule-status.md.
 - `TrafficStatsHub.history(userID:)` is public, ignores the user and returns every user's history; only tests call it, so nothing leaks today. Recorded in service.md;
   TrafficStatsHub.swift:346-351.
 - The production daemon leaves `bootID` to its default `BootIdentity.current()` (a sysctl). Recorded in service.md; HostListeners.swift:44-52.
-- `AgentClient` times out on real `DispatchQueue` time with no clock port and drops a push that does not decode without a log. Recorded in service.md;
-  AgentClient.swift:389.
-- The alert countdown counts one-second ticks and the ticker awaits the answer in its loop, so a slow XPC call stretches the timeout. Recorded in
-  fix-waves.md wave 6; AlertCountdown.swift, AppLifecycle.swift:106-116.
+- `AgentClient` times out on real `DispatchQueue` time with no clock port. Recorded in service.md; AgentClient.swift.
 - The first monitor open of every run overwrites the saved log/map layout. Recorded in app-views-activity.md CC-ACT-14;
   MonitorScreenModel.swift:73-77.
 - A filter flow ID is reused across DNS connections (12 of 1,415 flows in the VM had different programs or byte counts in the two old stores).

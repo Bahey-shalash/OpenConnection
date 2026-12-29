@@ -81,38 +81,6 @@ final class ReplyGate: @unchecked Sendable {
     }
 }
 
-/// Exported on the client's connection so the service can push change hints. Only forwards what it is given.
-final class ChangeReceiver: NSObject, AgentChangeReceiver, @unchecked Sendable {
-    private let lock = NSLock()
-    private var handler: (@Sendable (ChangeNotification) -> Void)?
-    func setHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) {
-        lock.lock()
-        handler = h
-        lock.unlock()
-    }
-    private var dnsHandler: (@Sendable (DNSPush) -> Void)?
-    func setDNSHandler(_ h: (@Sendable (DNSPush) -> Void)?) {
-        lock.lock()
-        dnsHandler = h
-        lock.unlock()
-    }
-    /// The DNS stream (`subscribeToDNS`). A push that does not decode, or that is far larger than the service sends, is ignored.
-    func dnsDidUpdate(payload: Data) {
-        guard payload.count <= 2 * 1024 * 1024, let push = try? WireCoding.decoder.decode(DNSPush.self, from: payload) else { return }
-        lock.lock()
-        let h = dnsHandler
-        lock.unlock()
-        h?(push)
-    }
-    func serviceDidChange(payload: Data) {
-        guard payload.count <= 64 * 1024, let note = try? WireCoding.decoder.decode(ChangeNotification.self, from: payload) else { return }
-        lock.lock()
-        let h = handler
-        lock.unlock()
-        h?(note)
-    }
-}
-
 /// Original pinned XPC client. It exposes no wildcard peer requirement and performs no installation.
 /// Peer identities come from authenticated installation configuration, never a remote response.
 public final class AgentClient: @unchecked Sendable {
