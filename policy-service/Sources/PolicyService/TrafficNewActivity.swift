@@ -28,7 +28,9 @@ extension TrafficStatsHub {
             throw ServiceError.invalidConfiguration("Invalid new-activity query")
         }
         let history = try await settledStore()
-        var since = max(history.now - query.windowSeconds, 0)
+        // The clock's time, not the history's, which stands still at the last connection.
+        let now = max(nowSeconds, history.now)
+        var since = max(now - query.windowSeconds, 0)
         if query.sinceUpdate == true, let program = query.process {
             guard let update = builds.updates(of: program).last else { throw ServiceError.invalidConfiguration("No update of this program was seen") }
             since = update.firstSeen
@@ -41,7 +43,7 @@ extension TrafficStatsHub {
         var rows = found.programs.map { row($0, updates: updates(of: $0.program, since: since)) }
         rows += updatedOnly(history, viewer, query.process, since: since, known: Set(rows.map(\.process)))
         return TrafficNewActivity(
-            since: since, until: history.now, historyStart: found.historyStart, recording: await isRecording(),
+            since: since, until: now, historyStart: found.historyStart, recording: await isRecording(),
             programs: Array(rows.prefix(TrafficNewActivity.maximumPrograms)), programCount: rows.count)
     }
 

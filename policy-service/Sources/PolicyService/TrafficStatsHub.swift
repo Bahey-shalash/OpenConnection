@@ -141,7 +141,7 @@ public actor TrafficStatsHub: DecisionObserver {
 
     // MARK: recording
 
-    private nonisolated var nowSeconds: Int64 { Int64(clock.now().timeIntervalSince1970) }
+    nonisolated var nowSeconds: Int64 { Int64(clock.now().timeIntervalSince1970) }
 
     public nonisolated func decisionMade(_ event: DecisionEvent) { recorder.enqueue(.decision(event)) }
     /// A provider report that the session accepted: byte deltas since the previous accepted report.

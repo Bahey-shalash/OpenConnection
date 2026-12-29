@@ -49,6 +49,19 @@ struct NewActivityIntegrationTests {
         #expect(hub.builds.updates(of: row.process).isEmpty)
     }
 
+    @Test("the time asked about ends now, also without any or any recent connection")
+    func theTimeAskedAboutEndsNow() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        let hub = try #require(rig.hub)
+        func now() -> Int64 { Int64(rig.clock.now().timeIntervalSince1970) }
+        let empty = try await hub.newActivity(viewer: rig.user, TrafficNewActivityQuery())
+        #expect(empty.until == now())
+        #expect(empty.since == now() - 86_400)
+        try await rig.admit(UUID())
+        rig.clock.advance(by: 3 * 86_400)
+        #expect(try await hub.newActivity(viewer: rig.user, TrafficNewActivityQuery()).programs.isEmpty, "three days ago is not in the last day")
+    }
+
     @Test("the host's tick saves a new build a minute after it was seen")
     func theTickSavesANewBuild() async throws {
         let rig = try FeedRig.make(scratch: scratch)
