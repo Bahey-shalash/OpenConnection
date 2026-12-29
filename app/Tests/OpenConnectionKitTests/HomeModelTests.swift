@@ -1,0 +1,49 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// What Home says at the top, and what it lists as waiting for the person.
+@MainActor struct HomeModelTests {
+    @Test("with the filter off, Home says that protection is off", .shippedCatalogue())
+    func filterOffIsSaid() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.controls.filterEnabled = false
+        #expect(graph.home.headline == "Protection is off")
+    }
+
+    @Test("Home never claims protection while a needed part is missing", .shippedCatalogue())
+    func noProtectionIsClaimedWithoutTheParts() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.controls.filterEnabled = true
+        #expect(graph.home.headline == "Your Mac is not protected")
+        graph.controls.blockAllTraffic = true
+        #expect(graph.home.headline == "Your Mac is not protected", "nothing is blocked either when nothing filters")
+    }
+
+    @Test("nothing is listed when nothing waits")
+    func nothingIsListedWhenNothingWaits() {
+        #expect(AppGraph.testing(notifier: RecordingNotifier()).home.needs.isEmpty)
+    }
+
+    @Test("a waiting question comes first and rules to look over last", .shippedCatalogue())
+    func waitingQuestionComesFirst() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        try graph.store.repository.add(Rule(id: "new", action: .allow), approved: false)
+        graph.alerts.context.source = FakeSource([sampleRequest()])
+        await graph.alerts.refresh()
+        let needs = graph.home.needs
+        #expect(needs.map(\.id) == ["questions", "rules"])
+        #expect(needs.map(\.isUrgent) == [true, false])
+        #expect(needs.last?.title == "1 new rule to look over")
+        #expect(needs.map(\.destination) == [.alerts, .rules(.unapproved)])
+    }
+
+    @Test("one question names the app and the place, several are counted", .shippedCatalogue())
+    func oneQuestionNamesTheAppAndThePlace() {
+        #expect(HomeNeed.questions(count: 1, app: "Mail", place: "imap.example.com").title == "Mail wants to connect to imap.example.com")
+        #expect(HomeNeed.questions(count: 3, app: "Mail", place: "imap.example.com").title == "3 connections are waiting for your answer")
+    }
+}

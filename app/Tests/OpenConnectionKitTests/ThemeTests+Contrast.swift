@@ -4,7 +4,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// The colour pairs of the tokens meet WCAG AA, except the pairs recorded here as known exceptions.
+/// The colour pairs of the tokens meet WCAG AA.
 extension ThemeTests {
     private struct RGB {
         var r: Double, g: Double, b: Double
@@ -54,47 +54,20 @@ extension ThemeTests {
         return ratio(foreground, background)
     }
 
-    /// Pairs that fall short of their minimum today, with the ratio they have in the light and the dark appearance. They are listed for the
-    /// interface rebuild; the colours are not changed to pass. A new failure, or one that changed, fails the test.
     /// The names of the pairs, which are the cases of the contrast test.
     nonisolated static var pairNames: [String] { Theme.contrastPairs.map(\.name) }
 
-    private var knownExceptions: [String: (light: Double, dark: Double)] {
-        [
-            "Verdict mark on Allow": (2.22, 2.02), "Verdict mark on Ask": (2.31, 2.23),
-            "Allow as text": (2.22, 8.25), "Deny as text": (3.57, 4.86), "Ask as text": (2.31, 7.47), "Deny as text on a panel": (3.20, 4.16),
-            "Traffic capsule text on Sent": (2.74, 5.77), "Traffic capsule text on Received": (2.74, 5.76),
-            "Symbol on a group tile": (2.16, 1.86), "Symbol on the app tile (top)": (2.78, 2.78),
-            "Menu bar Sent on a light menu bar": (2.04, 2.04), "Menu bar Received on a light menu bar": (1.88, 1.88),
-            "Denied ring on a pin's disc": (2.59, 2.49), "Ask ring on a pin's disc": (1.67, 1.62), "Quiet ring on a pin's disc": (2.68, 2.68)
-        ]
-    }
-
-    @Test("a colour pair meets WCAG AA unless it is a known exception, whose ratios stay as recorded", arguments: ThemeTests.pairNames)
-    func colourPairMeetsWCAGAAUnlessItIsAKnownExceptionWhoseRatiosStayAsRecorded(name: String) throws {
+    @Test("a colour pair meets WCAG AA in the light and the dark appearance", arguments: ThemeTests.pairNames)
+    func colourPairMeetsWCAGAAInTheLightAndTheDarkAppearance(name: String) throws {
         let pair = try #require(Theme.contrastPairs.first { $0.name == name })
         let light = contrast(pair, dark: false)
         let dark = contrast(pair, dark: true)
         let fails = light < pair.minimum || dark < pair.minimum
-        if let known = knownExceptions[pair.name] {
-            #expect(fails, "\(pair.name) passes now: remove it from the known exceptions")
-            #expect(abs(light - known.light) <= 0.05, "\(pair.name)")
-            #expect(abs(dark - known.dark) <= 0.05, "\(pair.name)")
-        } else {
-            #expect(!fails, "\(pair.name) is below WCAG AA: light \(light), dark \(dark), needs \(pair.minimum)")
-        }
+        #expect(!fails, "\(pair.name) is below WCAG AA: light \(light), dark \(dark), needs \(pair.minimum)")
     }
 
-    @Test("the pair names are unique and every known exception names a pair")
-    func pairNamesAreUniqueAndEveryKnownExceptionNamesAPair() {
-        // The ratios of every pair, for the interface rebuild that will change the colours.
-        let report = Theme.contrastPairs.map { pair in
-            let light = String(format: "%.2f", contrast(pair, dark: false))
-            let dark = String(format: "%.2f", contrast(pair, dark: true))
-            return "\(pair.name): light \(light), dark \(dark), needs \(pair.minimum)"
-        }
-        print(report.joined(separator: "\n"))
+    @Test("the pair names are unique")
+    func pairNamesAreUnique() {
         #expect(Set(Theme.contrastPairs.map(\.name)).count == Theme.contrastPairs.count, "pair names are unique")
-        #expect(Set(knownExceptions.keys).isSubset(of: Set(Theme.contrastPairs.map(\.name))))
     }
 }

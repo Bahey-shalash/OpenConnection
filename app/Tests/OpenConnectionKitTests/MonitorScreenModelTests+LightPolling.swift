@@ -35,6 +35,22 @@ extension MonitorScreenModelTests {
         #expect(traffic.lastQuery != nil, "an explicit refresh is always full")
     }
 
+    @Test("the map on Home gets its places while the Map page shows no map, for the last day")
+    func mapOnHomeGetsItsPlaces() async throws {
+        let traffic = FakeTraffic()
+        traffic.geo = try GeoMapFakes.standard()
+        let m = MonitorScreenModel(clock: ManualClock(now: Date(timeIntervalSince1970: 1_000_000)))
+        m.feed.trafficSource = traffic
+        m.geo.source = traffic
+        m.range = .hour
+        await m.refresh()
+        #expect(m.geo.markers.isEmpty, "no map shows, so none is asked for")
+        m.mapOnHome = true
+        await m.refresh()
+        #expect(!m.geo.markers.isEmpty)
+        #expect(traffic.lastGeoQuery?.windowSeconds == 86_400)
+    }
+
     @Test("a poll that brings nothing new changes nothing a view reads")
     func aPollThatBringsNothingNewChangesNothingAViewReads() async throws {
         let traffic = FakeTraffic()

@@ -35,7 +35,7 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
 @MainActor @Observable public final class GeoMapModel {
     public var source: (any TrafficSource)?
     public private(set) var summary: TrafficGeoSummary?
-    public private(set) var status = tr("The map shows where connections went once the policy service is connected.")
+    public private(set) var status = tr("The map shows where connections went once the background service is connected.")
     /// Not observed: no view shows it, and the poll sets it every few seconds.
     @ObservationIgnored public private(set) var busy = false
     /// Group keys the user selected on the map or in the list. The connection list shows only these places.

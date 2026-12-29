@@ -143,8 +143,8 @@ struct AlertCardView: View {
     /// Two buttons of one size: the alert asks, it does not recommend.
     private var answerButtons: some View {
         HStack(spacing: 10) {
-            answerButton(.deny, title: "Block", symbol: "xmark", tint: Theme.denyButton)
-            answerButton(.allow, title: "Allow", symbol: "checkmark", tint: Theme.allowButton)
+            answerButton(.deny, title: "Block", symbol: "xmark", tint: Theme.denyFill)
+            answerButton(.allow, title: "Allow", symbol: "checkmark", tint: Theme.allowFill)
         }
     }
     private func answerButton(_ action: Action, title: LocalizedStringKey, symbol: String, tint: Color) -> some View {
@@ -447,7 +447,7 @@ struct AlertQueueView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                CategoryHeader(title: "Connection Alerts", subtitle: subtitle, symbol: "bell.badge", tint: Theme.ask)
+                CategoryHeader(title: "Questions", subtitle: subtitle, symbol: "bell.badge", tint: Theme.ask)
                 switch alerts.queue.nextKind {
                 case .connection:
                     if let current = alerts.queue.current { alertBox { AlertCardView(request: current).id(current.id) } }
@@ -459,7 +459,7 @@ struct AlertQueueView: View {
                         description: Text(
                             service.authenticated
                                 ? "The service returned no prompts for your user and session."
-                                : "Connect the policy service, or evaluate a synthetic connection in Simulation to see an alert.")
+                                : "Connect the background service, or evaluate a synthetic connection in Simulation to see an alert.")
                     ).frame(maxWidth: .infinity)
                 }
                 if alerts.cancellation.hasEnded { Button("Cancel All Attempts of Ended Processes") { Task { await alerts.cancelAllEnded() } } }
@@ -480,7 +480,7 @@ struct AlertQueueView: View {
                     }.frame(maxWidth: 560)
                 }
             }.padding(Theme.Spacing.pt20).frame(maxWidth: .infinity, alignment: .topLeading)
-        }.navigationTitle("Connection Alerts")
+        }.navigationTitle("Questions")
     }
     private func alertBox<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         content().frame(maxWidth: 560, alignment: .leading)

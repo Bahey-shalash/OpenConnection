@@ -1,0 +1,115 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import SharedTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// Allow, Ask and Block for a whole app: what the rules behind them do to connections, and what the Apps page says about them.
+@MainActor @Suite(.publicSuffixList)
+struct AppAccessTests {
+    private let tool = AppSubject(path: "/opt/tool")
+    private let signed = AppSubject(path: "/Applications/Mail.app/Contents/MacOS/Mail", codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456")
+
+    private func repository(_ mode: OperationMode = .interactive) -> RuleRepository {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.controls.operationMode = mode
+        return graph.store.repository
+    }
+    private func standing(_ subject: AppSubject, in repository: RuleRepository, apple: Bool = false) -> AppStanding? {
+        AppStanding.evaluate(
+            [subject], configuration: repository.configuration, profileID: repository.activeProfileID, allowApplePrograms: apple, at: repository.now)[
+                subject.path]
+    }
+    /// What the policy engine decides for one connection of the program.
+    private func verdict(_ subject: AppSubject, to host: String, in repository: RuleRepository) throws -> Action {
+        var engine = try PolicyEngine(policy: repository.configuration.policy(forProfile: repository.activeProfileID))
+        return engine.evaluate(
+            Flow(
+                id: "flow", process: subject.process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.9", remotePort: 443,
+                verifiedHostnames: [host], timestamp: repository.now)
+        ).action
+    }
+
+    @Test(
+        "an app nobody decided about follows the choice for new apps",
+        arguments: [(OperationMode.interactive, AppAccess.ask), (.silentAllow, .allow), (.silentDeny, .block)])
+    func undecidedAppFollowsTheChoiceForNewApps(mode: OperationMode, access: AppAccess) throws {
+        let found = try #require(standing(tool, in: repository(mode)))
+        #expect(found.access == access)
+        #expect(found.isDefault)
+    }
+
+    @Test("an app from Apple is allowed by the setting for them, and only by that")
+    func appFromAppleIsAllowedByTheSettingForThem() {
+        let apple = AppSubject(path: "/usr/libexec/thing", isApple: true)
+        let repository = repository()
+        #expect(standing(apple, in: repository, apple: true)?.access == .allow)
+        #expect(standing(apple, in: repository, apple: false)?.access == .ask)
+        #expect(standing(tool, in: repository, apple: true)?.access == .ask)
+    }
+
+    @Test("a decision is shown and holds for the app's connections", arguments: AppAccess.allCases)
+    func decisionIsShownAndHolds(access: AppAccess) throws {
+        let repository = repository()
+        try repository.setAccess(access, for: tool, pathOnly: false)
+        let found = try #require(standing(tool, in: repository))
+        #expect(found.access == access)
+        #expect(!found.isDefault)
+        #expect(try verdict(tool, to: "api.example.com", in: repository) == access.action)
+        #expect(standing(signed, in: repository)?.isDefault == true, "another app is not touched")
+    }
+
+    @Test("a new decision replaces the old one and nil forgets it")
+    func newDecisionReplacesTheOldOne() throws {
+        let repository = repository()
+        try repository.setAccess(.block, for: tool, pathOnly: false)
+        try repository.setAccess(.allow, for: tool, pathOnly: false)
+        #expect(repository.rules.count == 1)
+        #expect(standing(tool, in: repository)?.access == .allow)
+        try repository.setAccess(nil, for: tool, pathOnly: false)
+        #expect(repository.rules.isEmpty)
+        #expect(standing(tool, in: repository)?.isDefault == true)
+    }
+
+    @Test("rules for single places are counted, kept, and lose only against Block")
+    func rulesForSinglePlacesAreKept() throws {
+        let repository = repository()
+        var place = Rule(id: "place", action: .allow)
+        place.process = IdentityPattern(path: tool.path)
+        place.destination = Destination(.host, "good.example.com")
+        try repository.add(place, approved: true)
+        try repository.setAccess(.ask, for: tool, pathOnly: false)
+        #expect(standing(tool, in: repository)?.exceptions == 1)
+        #expect(try verdict(tool, to: "good.example.com", in: repository) == .allow)
+        try repository.setAccess(.block, for: tool, pathOnly: false)
+        #expect(try verdict(tool, to: "good.example.com", in: repository) == .deny, "blocked means blocked")
+        #expect(repository.rules.contains { $0.id == "place" })
+    }
+
+    @Test("an allowed app still cannot reach a blocked site")
+    func allowedAppStillCannotReachABlockedSite() throws {
+        let repository = repository()
+        try repository.setAccess(.allow, for: tool, pathOnly: false)
+        try repository.blockSite("ads.example.com")
+        #expect(try verdict(tool, to: "ads.example.com", in: repository) == .deny)
+        #expect(try verdict(tool, to: "banner.ads.example.com", in: repository) == .deny, "everything under the site is blocked too")
+        #expect(try verdict(tool, to: "api.example.com", in: repository) == .allow, "its neighbours are not")
+    }
+
+    @Test("a signed app is named by its developer's signature, or by its path when the setting says so")
+    func signedAppIsNamedByItsSignature() throws {
+        let repository = repository()
+        try repository.setAccess(.allow, for: signed, pathOnly: false)
+        let rule = try #require(repository.rules.first)
+        #expect(rule.process == IdentityPattern(codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456", requireTrustedSignature: true))
+        var moved = signed
+        moved.path = "/Applications/Old/Mail.app/Contents/MacOS/Mail"
+        #expect(standing(moved, in: repository)?.access == .allow, "the decision survives a move")
+        let impostor = AppSubject(path: signed.path, codeIdentifier: "com.example.mail", teamIdentifier: "OTHER56789")
+        #expect(standing(impostor, in: repository)?.access == .ask, "another developer's program is not the app")
+        try repository.setAccess(.allow, for: signed, pathOnly: true)
+        #expect(repository.rules.map(\.process) == [IdentityPattern(path: signed.path)])
+    }
+}

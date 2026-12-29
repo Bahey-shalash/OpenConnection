@@ -70,7 +70,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     public private(set) var loggingActive = false
     public private(set) var capacity = 0
     public private(set) var missed: UInt64 = 0
-    public private(set) var status = tr("Connect the policy service to see DNS activity.")
+    public private(set) var status = tr("Connect the background service to see DNS activity.")
     public private(set) var subscribed = false
     public private(set) var lastSequence: UInt64 = 0
     /// Entries at or below this sequence were cleared by the user and stay hidden.

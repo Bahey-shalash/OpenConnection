@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 125 items in four groups: 32 need an owner decision, 43 are real defects or gaps, 20 wait for the UI rebuild and
+The list has 122 items in four groups: 31 need an owner decision, 42 are real defects or gaps, 19 are left from the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 311
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -71,8 +71,6 @@ in rule-status.md.
   ThemeTests+Contrast.swift.
 - Route `DispatchTime.now()` and implicit `.now` (`Unarchive.swift:60,68`, `AgentClient.swift:389`, `MonitorView.swift:558`) through `WallClock`, or
   record an exception. Recorded in rule-status.md FR-33.
-- One UI name for blocklists, online lists and subscriptions, and for Dashboard, Centre and Center. Recorded in glossary.md section 3;
-  app-views-configuration.md CC-CFG-11.
 
 ## 2. Real defects and gaps
 
@@ -80,7 +78,8 @@ in rule-status.md.
 
 - Nine settings that nothing read were removed on 29 December 2026: Traffic meter, Warn before denying, Save locations of networks, Distinguish OpenVPN
   remote servers, the asserted-names check in Security, three notifications (denied during an update, ignored simulated input, list update failures)
-  and Keep a diagnostic log. A notification for failed list updates is worth building properly in the UI rebuild.
+  and Keep a diagnostic log. The UI rebuild removed one more, a notification for apps decided without a question, and built the one for failed
+  list updates.
 - `LogRedaction.url` is called by no log line. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `UpgradePlan` is a runbook no installer runs; only tests read it. Recorded in dead-code-allow.txt (Not wired).
 - `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult` are dead in production and pinned by tests; the "new network" question UI
@@ -159,8 +158,6 @@ in rule-status.md.
   only grow, and refusing a newer peer would cut the filter off from its service.
 - `geo-build` exits 2 for every failure, validates the month only without `--source-url`, builds a 1970 header for a bad month, and has no test.
   Recorded in geo.md CC-GEO-08.
-- `ProfilesPane` swallows a failed "remember profile for this network" and a group created inactive can end up active. Recorded in
-  app-views-configuration.md CC-CFG-06.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
 - Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`,
@@ -177,10 +174,10 @@ in rule-status.md.
 - `BUG-ACT-05` (DNS "Now" button) and the `BUG-ACT-01` fix with the menu bar item hidden still want a real-build check. Recorded in
   app-views-activity.md.
 
-## 3. Waits for the UI rebuild
+## 3. Left from the UI rebuild
 
-The owner decided on 1 November 2026 that the UI is rethought and rebuilt once the features are done, so these wait. They
-stay in the register as the rebuild's input.
+The UI was rebuilt on 29 December 2026: Home, Apps, Blocking, Profiles, the menu bar panel, the welcome, Settings and one set of words
+(`design/DESIGN.md`, glossary.md section 3). The map, the alert window and the Advanced pages kept their structure. What follows is still open.
 
 - The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
   the window closes: Apple's map redraws on its own and its engine is never unloaded. The owner decided on 29 December 2026 to keep Apple's
@@ -195,8 +192,7 @@ stay in the register as the rebuild's input.
   users. Recorded in app-views-configuration.md CC-CFG-05; app-views-activity.md CC-ACT-06.
 - Design tokens for `.frame` sizes, stack spacing, opacities and named colours, and a `ThemeTests` that sees multi-line calls; `SubscriptionViews`
   paints blocklists indigo while `Theme.Kind.blocklist` is red. Recorded in app-views-activity.md CC-ACT-02; app-views-configuration.md CC-CFG-03.
-- The 15 colour pairs below WCAG AA and white symbols on tiles with no pair. Recorded in fix-waves.md wave 6; ThemeTests+Contrast.swift.
-- Split `MonitorView.swift` (10 types), `GeoMapView.swift`, `MenuBarContent` and the 109-line `DNSPane.body` and 88-line `AdvancedPane.body` into
+- Split `MonitorView.swift` (10 types), `GeoMapView.swift` and the 109-line `DNSPane.body` and 88-line `AdvancedPane.body` into
   section views. Recorded in app-views-activity.md SRP-ACT-02.04; app-views-configuration.md CC-CFG-02.
 - Recomputed getters per body (monitor records, rows, map markers, the menu bar label image, an icon lookup that reads disk). Recorded in
   app-views-activity.md CC-ACT-03, CC-ACT-04; rule-status.md FR-09.
@@ -207,12 +203,12 @@ stay in the register as the rebuild's input.
   Recorded in app-views-activity.md CC-ACT-07; app-views-configuration.md CC-CFG-04, CC-CFG-09.
 - `simulation.refresh()` still has to be remembered at 13 view call sites (the rules context menu omits it): `Simulation` should observe the
   repository. Recorded in app-views-configuration.md SRP-CFG-09; app-models.md CC-MDL-12.
-- The tour page and DNS tab are `Int` indexes with `default:` branches, settings rows are hand-written per pane and pane heights are literals.
+- The DNS tab is an `Int` index with a `default:` branch, settings rows are hand-written per pane and pane heights are literals.
   Recorded in app-views-configuration.md OCP-CFG-01, OCP-CFG-04.
 - About 27 unowned `Task {}` blocks each in the configuration and activity views. Recorded in app-views-configuration.md CC-CFG-10;
   app-views-activity.md.
 - Views without a test: `GeoMapView` fit/dock/zoom, `AlertCardView` identity panel and "N more" badge, `AddSubscriptionSheet` button enabling,
-  `DNSPane` profile rows and exception sheet, the installed-apps scan, `MenuBarContent` widget and footer, `TrafficCapsule` and `AllowDenyChip` tints.
+  `DNSPane` profile rows and exception sheet, the installed-apps scan, `MenuBarContent`, `TrafficCapsule` and `AllowDenyChip` tints.
   Recorded in fix-waves.md wave 6 part C; app-views-activity.md TST-ACT-01.
 - The app's Erase History action. Recorded in dead-code-allow.txt (Not wired).
 - Demo and development switches in views (Demonstration button, `OPENCONNECTION_*` hooks, `SimulationView`, "Load Example Rules", the service-pin

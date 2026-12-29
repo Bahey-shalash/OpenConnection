@@ -43,7 +43,7 @@ public struct MonitorWindowView: View {
                 inspector(selected).frame(minWidth: WindowLayout.monitorInspector, idealWidth: 330, maxWidth: 460).background(.background.secondary)
             }
         }
-        .navigationTitle(embedded ? tr("Activity") : tr("Network Monitor"))
+        .navigationTitle(tr("Map"))
         .background {
             if !embedded { WindowLevelSetter(floating: settingsStore.settings.monitor.floatOnTop) }
         }
@@ -148,7 +148,7 @@ public struct MonitorWindowView: View {
                 ContentUnavailableView {
                     Label("No service history", systemImage: "clock")
                 } description: {
-                    Text(monitor.feed.status + " Connect the policy service in the main window, or load demonstration history below.")
+                    Text(monitor.feed.status + " Connect the background service in the main window, or load demonstration history below.")
                 } actions: {
                     Button("Show Demonstration History") { Task { await monitor.loadDemoHistory() } }
                 }
@@ -239,7 +239,7 @@ public struct MonitorWindowView: View {
 
     @ViewBuilder private func rowMenu(_ row: MonitorRow) -> some View {
         Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
-        Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
+        Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
         Divider()
         Button("Show Rules") { navigator.showRules(for: row.title) }
         Button("Copy Name") {
@@ -363,7 +363,7 @@ private struct FilterBar: View {
             }
             Divider().frame(height: 16)
             toggle("arrow.down.left", "Only show incoming connections", on: monitor.filter == .incoming) { monitor.toggleFilter(.incoming) }
-            toggle("xmark.rectangle", "Only show denied connections", on: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
+            toggle("xmark.rectangle", "Only show blocked connections", on: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
             Divider().frame(height: 16)
             Menu {
                 Picker("Time range", selection: Binding(get: { monitor.range }, set: { monitor.range = $0 })) {
@@ -499,10 +499,10 @@ private struct ConnectionListRow: View {
             ActivityStrip(sent: row.activitySent, received: row.activityReceived, peak: peak, totalSent: row.sent, totalReceived: row.received, bits: bits)
             AllowDenyChip(allowed: allowed, onChange: verdict)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(allowed == true ? "Allowed" : allowed == false ? "Denied" : "Mixed outcomes")
+                .accessibilityLabel(allowed == true ? "Allowed" : allowed == false ? "Blocked" : "Mixed outcomes")
                 .accessibilityAction(named: "Allow Permanently") { verdict(true) }
-                .accessibilityAction(named: "Deny Permanently") { verdict(false) }
-                .help("Allow or deny permanently")
+                .accessibilityAction(named: "Block Permanently") { verdict(false) }
+                .help("Allow or block permanently")
         }
         .frame(height: 24)
     }

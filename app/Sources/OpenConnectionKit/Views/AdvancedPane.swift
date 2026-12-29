@@ -21,7 +21,7 @@ struct AdvancedPane: View {
                     CheckBlock(
                         "Mark new rules as unapproved",
                         detail:
-                            "New rules from a connection alert or the Network Monitor wait for your review.",
+                            "New rules from a question or the map wait for your review.",
                         isOn: $store.settings.advanced.markNewRulesUnapproved)
                     CheckBlock(
                         "Mark new blocklist entries as unapproved",
@@ -77,7 +77,7 @@ struct AdvancedPane: View {
                             }
                             if t.droppedJobs > 0 { Note(tr("%lld statistics events could not be recorded.", count: t.droppedJobs)) }
                         } else {
-                            Note(mirror.isRemote ? "No status reported yet." : "Statistics are kept by the policy service.")
+                            Note(mirror.isRemote ? "No status reported yet." : "Statistics are kept by the background service.")
                         }
                         if let p = monitor.feed.statisticsProblem { Note(p) }
                     }
@@ -144,7 +144,7 @@ struct EncryptionAndLoggingSection: View {
         VStack(alignment: .leading, spacing: 22) {
             CardSection("Re-encrypt configuration") {
                 if !mirror.isRemote {
-                    Note("Connect the policy service. An administrator can rewrite its encrypted files under a new key.")
+                    Note("Connect the background service. An administrator can rewrite its encrypted files under a new key.")
                 } else {
                     HStack {
                         TextField("New key identifier", text: $keyIdentifier).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
@@ -162,7 +162,7 @@ struct EncryptionAndLoggingSection: View {
             }
             CardSection("Logging") {
                 if !mirror.isRemote {
-                    Note("The policy service writes to the system log. Connect it to change how much it writes.")
+                    Note("The background service writes to the system log. Connect it to change how much it writes.")
                 } else {
                     if mirror.status.logCategories.isEmpty { Button("Load Categories") { Task { await mirror.refreshLogCategories() } } }
                     ForEach(mirror.status.logCategories, id: \.name) { c in

@@ -135,7 +135,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         await alerts.submit(.allow)
         #expect(alerts.status.contains("saved by the service"), "\(alerts.status)")
         let stored = try await h.client.configuration(includeBlocklistRules: true).configuration.policy.rules.first {
-            $0.notes?.contains("connection alert") == true
+            $0.notes?.contains("from a question") == true
         }
         let rule = try #require(stored)
         #expect(rule.action == .allow)
@@ -166,7 +166,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         alerts.queue.choice.lifetime = .once
         await alerts.submit(.deny)
         let after = try await h.client.configuration(includeBlocklistRules: true)
-        #expect(after.configuration.policy.rules.filter { $0.notes?.contains("connection alert") == true }.count == 1, "once is answered, not stored")
+        #expect(after.configuration.policy.rules.filter { $0.notes?.contains("from a question") == true }.count == 1, "once is answered, not stored")
 
         // 6. Monitor: statistics and hide through the traffic RPCs.
         let monitor = MonitorScreenModel()

@@ -7,6 +7,7 @@ struct ProfilesPane: View {
     @Environment(ProfileController.self) private var profiles
     @Environment(RuleRepository.self) private var repository
     @Environment(ConfigurationMirror.self) private var mirror
+    @State private var answerProblem: String?
     var body: some View {
         @Bindable var store = settingsStore
         let on = store.settings.profiles.automaticSwitching
@@ -44,20 +45,20 @@ struct ProfilesPane: View {
                     CardSection("Unknown network") {
                         Text(verbatim: SettingsText.unknownNetworkQuestion(ssid: q.wifiSSID))
                         ForEach(repository.profiles, id: \.id) { p in
-                            Button("Activate \(p.name) and remember") { try? profiles.answerNetworkQuestion(profileID: p.id, remember: true) }
+                            Button("Activate \(p.name) and remember") { answer(profileID: p.id, remember: true) }
                         }
-                        Button("Deactivate profile") { try? profiles.answerNetworkQuestion(profileID: nil, remember: false) }
+                        Button("Deactivate profile") { answer(profileID: nil, remember: false) }
+                        if let answerProblem { Text(verbatim: answerProblem).font(.callout).foregroundStyle(Theme.deny) }
                     }
                 }
                 CardSection("Network") { NetworkStatusSection() }
-                CardSection("Profiles") {
-                    if repository.profiles.isEmpty { Note("No profiles yet. Create one with Add in the rules window.") }
-                    ForEach(repository.profiles, id: \.id) { p in
-                        LabeledContent(p.name, value: SettingsText.profileSummary(networks: p.networks.count, mode: p.mode.title))
-                    }
-                }
             }
         }
+    }
+    /// A refused answer keeps the question open and says why.
+    private func answer(profileID: String?, remember: Bool) {
+        answerProblem = nil
+        do { try profiles.answerNetworkQuestion(profileID: profileID, remember: remember) } catch { answerProblem = String(describing: error) }
     }
 }
 
@@ -79,7 +80,7 @@ struct NetworkStatusSection: View {
                 if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o)) }
                 if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }
             } else {
-                Note(mirror.isRemote ? "The service has not reported a network yet." : "Network status comes from the policy service.")
+                Note(mirror.isRemote ? "The service has not reported a network yet." : "Network status comes from the background service.")
             }
             LabeledContent(
                 "Active profile",

@@ -78,7 +78,7 @@ private struct MonitorSummaryInspector: View {
                     TrafficCapsule(direction: .received, bytes: t.received)
                 }
                 InspectorSection("Connections", collapsed: $collapsed) {
-                    statLine("xmark.rectangle", tr("%lld denied", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
+                    statLine("xmark.rectangle", tr("%lld blocked", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
                     statLine("questionmark.square", tr("%lld unconfirmed", facts.unconfirmed), active: false, action: nil)
                     statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
                         monitor.toggleFilter(.incoming)
@@ -146,7 +146,7 @@ private struct MonitorPlaceInspector: View {
                             if chosen.count > 1 { Text(m.title).font(.callout.bold()).lineLimit(1) }
                             LabeledContent("Connections", value: "\(m.connections)")
                             LabeledContent("Open now", value: "\(m.active)")
-                            LabeledContent("Allowed / denied", value: "\(m.allowed) / \(m.denied)")
+                            LabeledContent("Allowed / blocked", value: "\(m.allowed) / \(m.denied)")
                             LabeledContent("Last activity", value: m.lastSeen.formatted(date: .abbreviated, time: .standard))
                             if let lat = m.latitude, let lon = m.longitude { LabeledContent("Coordinates", value: String(format: "%.2f, %.2f", lat, lon)) }
                         }
@@ -205,7 +205,7 @@ private struct MonitorRowInspector: View {
                 InspectorSection("Rules", collapsed: $collapsed) { rulesSection(facts) }
                 if let signed = facts.signedPath { InspectorSection("Code Signature", collapsed: $collapsed) { CodeSignatureFacts(path: signed) } }
                 InspectorSection("Connection Details", collapsed: $collapsed) {
-                    Fact("Allowed / denied", "\(row.allowed) / \(row.denied)")
+                    Fact("Allowed / blocked", "\(row.allowed) / \(row.denied)")
                     if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
                     ForEach(Array(shown)) { r in
                         VStack(alignment: .leading, spacing: 1) {
@@ -250,7 +250,7 @@ private struct MonitorRowInspector: View {
         ForEach(found.missing, id: \.self) { id in Text("Rule \(id.prefix(8)) (no longer present)").font(.caption).foregroundStyle(.secondary) }
         HStack {
             Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
-            Menu("Deny") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
+            Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
             Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link)
         }.fixedSize()
     }

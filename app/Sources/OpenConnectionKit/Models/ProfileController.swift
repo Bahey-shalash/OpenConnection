@@ -175,6 +175,10 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         states[c] = s
         log.append(tr("%@: %@", c.title, s.title))
     }
+    /// Turns on every required part that is not running, one after the other: macOS shows one permission request at a time.
+    public func activateRequired() async {
+        for c in ActivationComponent.allCases where c.required && !state(c).isActive { await activate(c) }
+    }
     public func deactivate(_ c: ActivationComponent) async {
         guard !busy.contains(c) else { return }
         busy.insert(c)

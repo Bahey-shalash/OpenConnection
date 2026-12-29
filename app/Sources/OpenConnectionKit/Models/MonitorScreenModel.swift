@@ -16,6 +16,8 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
     public let geo: GeoMapModel
+    /// Home shows its small map, which needs the places also while the Map page shows no map.
+    public var mapOnHome = false
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
     public var search = ""
@@ -143,7 +145,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
         let ids = Set(row.flowIDs)
         return records.filter { ids.contains($0.id) }
     }
-    /// Denied connections seen in the last five minutes, for the Control Center panel.
+    /// Denied connections seen in the last five minutes, for the menu bar panel.
     public func recentlyDenied(now: Date) -> [MonitorConnection] {
         feed.connections.filter { $0.outcome == .denied && now.timeIntervalSince($0.lastSeen) <= 300 }.sorted { $0.lastSeen > $1.lastSeen }
     }
@@ -153,7 +155,10 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public func refresh(background: Bool = false) async {
         guard !feed.refreshing else { return }
         await feed.refresh(background: background)
-        if geo.visible, !feed.isLight(background: background) { await geo.refresh(range: range, userScope: userScope) }
+        if geo.visible || mapOnHome, !feed.isLight(background: background) {
+            // Home speaks of the last day, whatever range the Map page is set to.
+            await geo.refresh(range: mapOnHome ? .day : range, userScope: userScope)
+        }
     }
     /// Hide is destructive in current history. The caller confirms first via `pendingHide`.
     public func hide(_ row: MonitorRow) async {

@@ -62,7 +62,7 @@ extension ConfigurationMirror {
     @discardableResult public func addSubscription(
         url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true
     ) async throws -> SubscriptionInfo {
-        guard let backend, isRemote else { throw StoreError.invalid(tr("Online lists are managed by the policy service. Connect it first.")) }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Online lists are managed by the background service. Connect it first.")) }
         try repository.guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the list.")) }
@@ -95,7 +95,7 @@ extension ConfigurationMirror {
     public func subscription(forGroup id: String) -> SubscriptionInfo? { status.subscriptions.first { $0.descriptor.groupID == id } }
 
     public func removeSubscription(_ info: SubscriptionInfo, deleteRules: Bool) async throws {
-        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
             throw StoreError.invalid(Self.describeSync(error))
@@ -113,7 +113,7 @@ extension ConfigurationMirror {
         repository.persist()
     }
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {
-        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         await reloadConfiguration()
@@ -121,7 +121,7 @@ extension ConfigurationMirror {
     }
     /// How often the list is fetched from now on: only when asked, weekly or monthly.
     public func setSubscriptionSchedule(_ info: SubscriptionInfo, _ interval: SubscriptionInterval) async throws {
-        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch {
             throw StoreError.invalid(Self.describeSync(error))
@@ -130,7 +130,7 @@ extension ConfigurationMirror {
     }
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
-        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the policy service first.")) }
+        guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         let result: SubscriptionUpdateResult
         do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(Self.describeSync(error)) }
         if result.applied { await reloadConfiguration() }

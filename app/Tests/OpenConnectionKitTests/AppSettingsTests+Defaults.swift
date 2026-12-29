@@ -30,10 +30,17 @@ extension AppSettingsTests {
 }
 
 extension AppSettingsTests {
-    @Test("old settings get the rates style")
-    func oldSettingsGetTheRatesStyle() throws {
+    @Test("settings saved before the shield get the shield")
+    func settingsSavedBeforeTheShieldGetTheShield() throws {
         let decoded = try JSONDecoder().decode(AppSettings.ControlCenter.self, from: Data(#"{"numericRates":false}"#.utf8))
-        #expect(decoded.menuBarStyle == .rates)
+        #expect(decoded.menuBarStyle == .symbol)
+    }
+
+    @Test("settings of the removed widgets are read past")
+    func settingsOfTheRemovedWidgetsAreReadPast() throws {
+        let old = #"{"flashOnBlocked":false,"ratesAboveChart":"automatic","recentlyDeniedExpanded":true,"widgets":[{"kind":"denied","size":"small"}]}"#
+        let decoded = try JSONDecoder().decode(AppSettings.ControlCenter.self, from: Data(old.utf8))
+        #expect(!decoded.flashOnBlocked)
     }
 }
 

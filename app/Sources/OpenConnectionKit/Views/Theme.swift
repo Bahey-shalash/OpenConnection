@@ -4,9 +4,6 @@ import PolicyCore
 /// Shared look for every window. The layout follows the reference screenshots (private research notes); the colors,
 /// symbols and shapes are our own (SF Symbols only). Window files use these pieces instead of styling the same things twice.
 enum Theme {
-    static let allow = Color.green
-    static let deny = Color.red
-    static let ask = Color.orange
     static let cardCorner = Radius.pt10
     static let panelBackground = Color.secondary.opacity(0.10)
     static func bytes(_ count: UInt64) -> String { ByteFormat.file(count) }
@@ -73,7 +70,7 @@ struct VerdictGlyph: View {
     let action: Action
     var size: CGFloat = 16
     var body: some View {
-        Image(systemName: action.symbol).symbolRenderingMode(.palette).foregroundStyle(.white, action.tint)
+        Image(systemName: action.symbol).symbolRenderingMode(.palette).foregroundStyle(.white, action.fill)
             .font(.system(size: size)).accessibilityLabel(Text(verbatim: action.title))
     }
 }
@@ -93,7 +90,7 @@ struct TrafficCapsule: View {
             Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold))
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
-        .background(tint.opacity(0.75), in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+        .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
     }
 }
 
@@ -103,8 +100,8 @@ struct AllowDenyChip: View {
     var onChange: ((Bool) -> Void)?
     var body: some View {
         HStack(spacing: 0) {
-            half(symbol: "xmark", active: allowed == false, tint: Theme.deny) { onChange?(false) }
-            half(symbol: "checkmark", active: allowed == true, tint: Theme.allow) { onChange?(true) }
+            half(symbol: "xmark", active: allowed == false, tint: Theme.denyFill) { onChange?(false) }
+            half(symbol: "checkmark", active: allowed == true, tint: Theme.allowFill) { onChange?(true) }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt6))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt6).strokeBorder(Color.secondary.opacity(0.35)))

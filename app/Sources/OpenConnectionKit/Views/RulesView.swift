@@ -165,7 +165,7 @@ struct RulesContentView: View {
                         systemImage: query.filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
                     ).labelStyle(.titleAndIcon)
                 }
-                .help("Show only some rules: allow or deny, incoming, owner, program type, server").popover(isPresented: $showFilters, arrowEdge: .bottom) {
+                .help("Show only some rules: allow or block, incoming, owner, program type, server").popover(isPresented: $showFilters, arrowEdge: .bottom) {
                     filterPopover
                 }
                 Button {
@@ -197,7 +197,7 @@ struct RulesContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Verdict and Direction").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Toggle(isOn: membership($query.filter.verdicts, .allow)) { Label("Allowing rules", systemImage: "checkmark.circle") }
-            Toggle(isOn: membership($query.filter.verdicts, .deny)) { Label("Denying rules", systemImage: "xmark.circle") }
+            Toggle(isOn: membership($query.filter.verdicts, .deny)) { Label("Blocking rules", systemImage: "xmark.circle") }
             Toggle(isOn: membership($query.filter.directions, .incoming)) { Label("Incoming connections", systemImage: "arrow.down.left.circle") }
             Divider().padding(.vertical, Theme.Spacing.pt2)
             Text("Process Owner").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -411,7 +411,7 @@ struct RulesContentView: View {
             } description: {
                 Text(
                     """
-                    Rules decide which programs may connect to which servers. Create one, answer a connection alert, or load a small synthetic example \
+                    Rules decide which programs may connect to which servers. Create one, answer a question, or load a small synthetic example \
                     set to explore the interface.
                     """
                 )

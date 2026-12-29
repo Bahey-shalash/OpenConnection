@@ -90,6 +90,23 @@ struct OnOffSwitch: View {
     }
 }
 
+/// A setting with its name on the left and its control on the right.
+struct ValueRow<Control: View>: View {
+    let title: String
+    @ViewBuilder let control: () -> Control
+    init(_ title: String, @ViewBuilder control: @escaping () -> Control) {
+        self.title = title
+        self.control = control
+    }
+    var body: some View {
+        HStack {
+            Text(verbatim: tr(title))
+            Spacer(minLength: 8)
+            control()
+        }
+    }
+}
+
 /// Titled group: a heading and a rounded panel whose rows are separated by hairlines.
 struct CardSection<Content: View>: View {
     let title: String?

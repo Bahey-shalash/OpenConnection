@@ -29,7 +29,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .recentChanges: tr("Recent Changes")
         case .unapproved: tr("Unapproved")
         case .temporary: tr("Temporary")
-        case .denied: tr("Denied")
+        case .denied: tr("Blocked")
         case .group: tr("Rule Group")
         case .blocklist: tr("Blocklist")
         case .profile: tr("Profile")
@@ -61,9 +61,9 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .recentChanges: tr("Rules added or modified in the last 7 days.")
         case .unapproved: tr("New rules waiting for your review. Approve them once you have checked them.")
         case .temporary: tr("Rules that end after a time, a quit, a logout or a restart.")
-        case .denied: tr("Rules that deny connections.")
+        case .denied: tr("Rules that block connections.")
         case .group: tr("Rules in this group.")
-        case .blocklist: tr("Entries of this blocklist. All entries deny.")
+        case .blocklist: tr("Entries of this blocklist. All entries block.")
         case .profile: tr("Rules that apply only while this profile is active.")
         case .maintenance(let m): m.explanation
         case .suggestion(let k): k.explanation

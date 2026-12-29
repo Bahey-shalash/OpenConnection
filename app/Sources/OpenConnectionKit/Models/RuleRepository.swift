@@ -99,7 +99,7 @@ import PolicyWire
         if settingsStore.editingLocked { throw StoreError.locked }
         if link?.serviceAway == true { throw StoreError.invalid(Self.serviceAwayMessage) }
     }
-    static var serviceAwayMessage: String { tr("The policy service is not reachable, so rules cannot be changed until it reconnects.") }
+    static var serviceAwayMessage: String { tr("The background service is not reachable, so rules cannot be changed until it reconnects.") }
     func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
         do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(String(describing: error)) }
         policy = candidate

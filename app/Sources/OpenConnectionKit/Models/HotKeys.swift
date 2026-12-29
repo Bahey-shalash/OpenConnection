@@ -39,7 +39,7 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
 public enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
     case controlCenter, monitor
     public var id: String { rawValue }
-    public var title: String { self == .controlCenter ? tr("Show Control Center") : tr("Show Network Monitor") }
+    public var title: String { self == .controlCenter ? tr("Show the menu bar panel") : tr("Show the map") }
 }
 
 public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendable {

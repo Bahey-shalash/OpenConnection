@@ -115,7 +115,7 @@ import PolicyWire
                 autoDecisions.append((request, verdict))
                 if context.notificationsEnabled(.alertTimeout) {
                     context.notifier?.post(
-                        kind: .alertTimeout, title: verdict == .allow ? tr("Connection allowed automatically") : tr("Connection denied automatically"),
+                        kind: .alertTimeout, title: verdict == .allow ? tr("Connection allowed automatically") : tr("Connection blocked automatically"),
                         body: "\(request.processName) → \(request.displayHost)")
                 }
             }

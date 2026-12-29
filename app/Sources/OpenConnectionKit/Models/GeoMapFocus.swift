@@ -56,6 +56,6 @@ enum GeoPlaceText {
     static func accessibilityLabel(_ place: GeoMarker, bytes: String) -> String { tr("%@, %@, %@", place.title, connections(place), bytes) }
     /// The second line of a row in the places list: the connections and, when some were denied, how many.
     static func rowDetail(_ place: GeoMarker) -> String {
-        place.denied > 0 ? tr("%@, %@", connections(place), tr("%lld denied", place.denied)) : connections(place)
+        place.denied > 0 ? tr("%@, %@", connections(place), tr("%lld blocked", place.denied)) : connections(place)
     }
 }

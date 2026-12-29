@@ -5,7 +5,8 @@ import PolicyWire
 extension RuleRepository {
     // MARK: groups and blocklists
     @discardableResult public func addGroup(
-        name: String, details: String = "", kind: GroupKind = .local, isBlocklist: Bool = false, subscriptionURL: String? = nil
+        name: String, details: String = "", kind: GroupKind = .local, isBlocklist: Bool = false, subscriptionURL: String? = nil,
+        enabled: Bool = true
     ) throws -> RuleGroup {
         try guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -13,7 +14,7 @@ extension RuleRepository {
         guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
         }
-        let group = RuleGroup(id: UUID().uuidString, enabled: true, isBlocklist: isBlocklist)
+        let group = RuleGroup(id: UUID().uuidString, enabled: enabled, isBlocklist: isBlocklist)
         var candidate = policy
         candidate.groups = (candidate.groups ?? []) + [group]
         try commit(candidate)

@@ -32,7 +32,7 @@ import PolicyWire
         var outcome = Outcome()
         do {
             let r = try await source.resolveIdentityChange(request, action: action)
-            if let ruleError = r.ruleError { outcome.status = tr("The flow was denied, but the deny rule was not stored: %@.", ruleError) }
+            if let ruleError = r.ruleError { outcome.status = tr("The flow was blocked, but the block rule was not stored: %@.", ruleError) }
             if r.answered {
                 queue.remove([request.id])
                 let verdict =
@@ -44,7 +44,7 @@ import PolicyWire
                 outcome.status =
                     verdict + " "
                     + (action == .denyAnyConnection
-                        ? tr("A deny rule for every connection of this program was made.")
+                        ? tr("A block rule for every connection of this program was made.")
                         : action == .acceptModification ? tr("The new signature was accepted.") : tr("Its identity is no longer checked."))
                 outcome.queueChanged = true
                 outcome.answered = r.answeredAs ?? .deny

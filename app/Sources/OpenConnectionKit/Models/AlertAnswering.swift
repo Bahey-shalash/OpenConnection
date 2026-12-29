@@ -68,7 +68,8 @@ struct AlertAnswer: Equatable {
         queue.remove([request.id])
         var message =
             answer.action == .allow
-            ? tr("Allowed %@ to %@.", request.processName, request.displayHost) : tr("Denied %@ to %@.", request.processName, request.displayHost)
+            ? tr("Allowed %@ to %@.", request.processName, request.displayHost)
+            : tr("Blocked %@ from connecting to %@.", request.processName, request.displayHost)
         if let rule { message += " " + keep(rule, of: answer, serviceStores: serviceStores, outcome: outcome) }
         return .answered(message, rule: rule)
     }

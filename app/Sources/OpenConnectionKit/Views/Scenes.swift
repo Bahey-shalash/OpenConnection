@@ -33,10 +33,10 @@ public struct OpenConnectionScenes: Scene {
             ProtectionCommands(controls: graph.controls, settings: graph.store.settingsStore)
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
-        Window("Network Monitor", id: AppWindow.monitor.id) { MonitorWindowView().appParts(graph) }.defaultSize(width: 1300, height: 800)
+        Window("Map", id: AppWindow.monitor.id) { MonitorWindowView().appParts(graph) }.defaultSize(width: 1300, height: 800)
         Window("DNS Encryption Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().appParts(graph) }.defaultSize(width: 900, height: 700)
         Window("DNS Encryption Log", id: AppWindow.dnsLog.id) { DNSLogView().appParts(graph) }.defaultSize(width: 1000, height: 520)
-        Window("Control Center", id: AppWindow.controlCenter.id) { MenuBarContent(detached: true).appParts(graph) }.windowResizability(.contentSize)
+        Window("OpenConnection Panel", id: AppWindow.controlCenter.id) { MenuBarContent().appParts(graph) }.windowResizability(.contentSize)
         Window("Connection Alert", id: AppWindow.alert.id) { AlertWindowView().appParts(graph) }.windowResizability(.contentSize).defaultPosition(.top)
         MenuBarExtra(
             isInserted: Binding(
@@ -67,6 +67,8 @@ extension View {
             .environment(graph.monitorActions)
             .environment(graph.rulesScreen)
             .environment(graph.destinationsScreen)
+            .environment(graph.appsScreen)
+            .environment(graph.home)
             .environment(graph.profiles)
             .environment(graph.activation)
             .environment(graph.simulation)

@@ -35,7 +35,7 @@ public struct MenuBarStatus: Equatable, Sendable {
         } else if protection == .off {
             accessibilityDescription = tr("OpenConnection, network filter off")
         } else if hasPendingAlert {
-            accessibilityDescription = tr("OpenConnection, connection alert pending")
+            accessibilityDescription = tr("OpenConnection, a question is waiting")
         } else {
             accessibilityDescription = tr("OpenConnection, %@", operationMode.title)
         }

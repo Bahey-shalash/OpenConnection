@@ -1,0 +1,235 @@
+import SwiftUI
+import PolicyCore
+import PolicyWire
+
+/// What nobody on this Mac may talk to: the lists other people keep, the sites added here, and what they stopped. The Mac's "no-no list".
+struct BlockingView: View {
+    @Environment(DNSDashboardModel.self) private var dns
+    @Environment(HomeModel.self) private var home
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(ActivationModel.self) private var activation
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
+    var open: (MainDestination) -> Void
+    var addList: (_ name: String, _ url: String) -> Void
+    @State private var problem: String?
+    @State private var newSite = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                header
+                HStack(alignment: .top, spacing: 22) {
+                    lists.frame(maxWidth: .infinity)
+                    VStack(spacing: 22) {
+                        mySites
+                        stopped
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(Theme.Spacing.pt24).frame(maxWidth: 1040).frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Blocking")
+        .errorAlert($problem)
+        .task {
+            monitor.feed.watch()
+            await dns.acquire()
+        }
+        .onDisappear {
+            monitor.feed.unwatch()
+            Task { await dns.release() }
+        }
+    }
+
+    // MARK: the day in one line
+
+    private var header: some View {
+        let on = settingsStore.settings.dns.dnsBlocking
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: headline).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text("Ads, trackers and sites on these lists are blocked for every app on this Mac.").foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if on, !activation.state(.dnsProxy).isActive {
+                HStack(spacing: 8) {
+                    Label("Some sites can still get through, because one part of OpenConnection is not running.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.ask)
+                    Spacer(minLength: 8)
+                    Button("Fix It…") { open(.status(.components)) }
+                }
+                .font(.callout)
+            }
+        }
+        .padding(Theme.Spacing.pt20).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
+    }
+    private var headline: String { tr("%lld connections blocked in the last 24 hours", count: monitor.feed.daily.denied) }
+
+    // MARK: lists
+
+    private var listGroups: [RuleGroup] {
+        repository.blocklists.filter { repository.groupMetadata[$0.id]?.name != RuleRepository.myBlocklistName }
+    }
+    private var lists: some View {
+        PageCard("Lists") {
+            addMenu
+        } content: {
+            if listGroups.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    EmptyRow("Lists name the servers that track you. Start with the ones that come with OpenConnection.")
+                    Button("Add the Built-in Lists") { act { try repository.installMissingBuiltInBlocklists() } }.disabled(settingsStore.editingLocked)
+                }
+            }
+            ForEach(listGroups, id: \.id) { listRow($0) }
+        }
+    }
+    private var addMenu: some View {
+        Menu("Add List") {
+            let missing = BuiltInBlocklists.catalogue.filter { repository.builtInGroup($0.id) == nil }
+            if !missing.isEmpty {
+                Section("Comes with OpenConnection") { ForEach(missing) { item in Button(tr(item.name)) { act { _ = try repository.installBuiltIn(item) } } } }
+            }
+            Section("From the Web, Kept Up to Date") {
+                ForEach(BuiltInBlocklists.suggestedSubscriptions) { s in Button(s.name) { addList(s.name, s.url) } }
+                Button("Another Web Address…") { addList("", "") }
+            }
+            Divider()
+            Button("Manage Web Lists…") { open(.subscriptions()) }
+        }
+        .fixedSize().disabled(settingsStore.editingLocked)
+    }
+    private func listRow(_ g: RuleGroup) -> some View {
+        let meta = repository.groupMetadata[g.id]
+        let sub = mirror.subscription(forGroup: g.id)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: shortName(g)).fontWeight(.medium).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1)
+                if let problem = sub?.lastError {
+                    Text(verbatim: tr("Could not update: %@", problem)).font(.callout).foregroundStyle(Theme.deny).lineLimit(2)
+                } else {
+                    Text(verbatim: listDetail(g, details: meta?.details ?? "", updated: sub?.lastSuccess)).font(.callout).foregroundStyle(.secondary).lineLimit(
+                        2)
+                }
+            }
+            Spacer(minLength: 8)
+            listMenu(g, subscription: sub)
+            Toggle(shortName(g), isOn: Binding(get: { g.enabled }, set: { on in act { try repository.setGroupEnabled(on, groupID: g.id) } }))
+                .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(settingsStore.editingLocked)
+        }
+        .accessibilityElement(children: .contain)
+    }
+    private func listMenu(_ g: RuleGroup, subscription: SubscriptionInfo?) -> some View {
+        Menu {
+            Button("Show Entries") { open(.rules(.blocklist(g.id))) }
+            if let sub = subscription {
+                Button("Update Now") {
+                    Task {
+                        do { _ = try await mirror.updateSubscription(sub, force: false) } catch { problem = ServiceText.describe(error: error) }
+                    }
+                }.disabled(settingsStore.editingLocked)
+            }
+            if !repository.profiles.isEmpty {
+                Section("Applies In") {
+                    ForEach(repository.profiles, id: \.id) { p in
+                        Toggle(
+                            p.name,
+                            isOn: Binding(
+                                get: { repository.group(g.id, appliesIn: p.id) },
+                                set: { on in act { try repository.setGroup(g.id, disabled: !on, inProfile: p.id) } }))
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text(verbatim: tr("More for %@", shortName(g))))
+    }
+    /// The list's name without the "Telemetry · " that sorts the built-in ones together elsewhere.
+    private func shortName(_ g: RuleGroup) -> String {
+        let name = repository.groupName(g.id)
+        let prefix = tr("Telemetry") + " · "
+        return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
+    }
+    private func listDetail(_ g: RuleGroup, details: String, updated: Date?) -> String {
+        var parts = [tr("%lld sites", count: repository.rules(inGroup: g.id).count)]
+        if let updated { parts.append(tr("updated %@", updated.formatted(.relative(presentation: .named)))) }
+        let off = (g.disabledInProfiles ?? []).compactMap { id in repository.profiles.first { $0.id == id }?.name }
+        if !off.isEmpty { parts.append(tr("off in %@", off.joined(separator: ", "))) }
+        return parts.joined(separator: " · ") + (details.isEmpty ? "" : "\n" + details)
+    }
+
+    // MARK: my own sites
+
+    private var myRules: [Rule] {
+        guard let g = repository.blocklists.first(where: { repository.groupMetadata[$0.id]?.name == RuleRepository.myBlocklistName }) else { return [] }
+        return repository.rules(inGroup: g.id).sorted { ($0.destination?.value ?? "") < ($1.destination?.value ?? "") }
+    }
+    private var mySites: some View {
+        PageCard("Sites You Blocked") {
+            HStack(spacing: 8) {
+                TextField("Site to block", text: $newSite, prompt: Text(verbatim: "ads.example.com")).textFieldStyle(.roundedBorder).onSubmit(blockSite)
+                Button("Block", action: blockSite).disabled(site == nil || settingsStore.editingLocked)
+            }
+            Text("A new block starts with the next connection. What is already open runs until it ends.").font(.callout).foregroundStyle(.secondary)
+            if myRules.isEmpty { EmptyRow("Blocking a site also blocks everything under it, for every app.") }
+            ForEach(myRules, id: \.id) { rule in
+                HStack {
+                    Text(verbatim: rule.destination?.value ?? "").lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Button("Unblock") { act { try repository.delete(ruleIDs: [rule.id]) } }.controlSize(.small).disabled(settingsStore.editingLocked)
+                }
+            }
+        }
+    }
+    /// The server named in the field: people paste whole web addresses.
+    private var site: String? { SiteEntry.host(in: newSite) }
+    private func blockSite() {
+        guard let site else { return }
+        act {
+            try repository.blockSite(site)
+            newSite = ""
+        }
+    }
+
+    // MARK: what was stopped
+
+    private var stopped: some View {
+        let top = dns.topBlocked.prefix(6)
+        let blocked = home.blockedLately(limit: 6)
+        return PageCard("Blocked Lately") {
+            if top.isEmpty && blocked.isEmpty { EmptyRow("Nothing was blocked in the last 24 hours.") }
+            ForEach(blocked) { c in
+                HStack(spacing: 8) {
+                    AppAndPlace(path: c.processPath, place: c.displayHost)
+                    Spacer(minLength: 8)
+                    AllowMenu(connection: c)
+                }
+            }
+            ForEach(top, id: \.name) { item in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: item.name).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: tr("looked up %lld times", count: item.count)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Allow") { allow(item.name) }.disabled(settingsStore.editingLocked).help("Lets every app reach this site again")
+                }
+            }
+        }
+    }
+    private func allow(_ name: String) {
+        var r = Rule(id: UUID().uuidString, action: .allow, priority: RulePriority.overridesBlocklist, destination: Destination(.host, name))
+        r.notes = tr("Allowed on the Blocking page.")
+        act { _ = try repository.add(r, approved: true) }
+    }
+    private func act(_ change: () throws -> Void) {
+        do {
+            try change()
+            simulation.refresh()
+        } catch { problem = ServiceText.describe(error: error) }
+    }
+}

@@ -4,7 +4,7 @@ import PolicyCore
 
 /// Whether the rules in force today let a program reach a server, for the Destinations list. It is worked out with the
 /// policy engine on a made-up flow for the recorded program, server and port, so it follows the same precedence as live
-/// traffic. Rules that name a program by signature (not by path) cannot be matched from a recorded path and show as unknown.
+/// traffic. Rules that name a program by signature are matched when the caller passes the signature of the recorded path.
 public struct DestinationStatus: Equatable, Sendable {
     public enum Kind: String, Sendable { case blocked, allowed, unknown }
     public var kind: Kind
@@ -25,7 +25,8 @@ public struct DestinationStatus: Equatable, Sendable {
 
     /// One policy engine for all records. Safe off the main actor: it only reads the values passed in.
     nonisolated public static func evaluate(
-        _ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String], at now: Date
+        _ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String],
+        subjects: [String: AppSubject] = [:], at now: Date
     )
         -> [String: DestinationStatus]
     {
@@ -37,7 +38,8 @@ public struct DestinationStatus: Equatable, Sendable {
             let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
             let named = !IPAddressSyntax.isValid(record.destination)
             let flow = Flow(
-                id: "destination-" + record.key, process: ProcessIdentity(path: record.processPath), userID: getuid(), direction: .outgoing, transport: .tcp,
+                id: "destination-" + record.key, process: (subjects[record.processPath] ?? AppSubject(path: record.processPath)).process, userID: getuid(),
+                direction: .outgoing, transport: .tcp,
                 remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID,
                 timestamp: now)
             let d = engine.evaluate(flow)
@@ -110,14 +112,23 @@ extension RuleRepository {
             return g
         }
         return try addGroup(
-            name: Self.myBlocklistName, details: tr("Servers you blocked for every program, from the Destinations list."), kind: .local, isBlocklist: true)
+            name: Self.myBlocklistName, details: tr("Sites you blocked for every app."), kind: .local, isBlocklist: true)
     }
 
     /// Blocks a server for every program in every profile: a deny entry for its registrable domain (or the host, or the IP address) in
     /// "My Blocklist". Returns the entry; an entry that is already there is returned and nothing is added. Switches the list on if it was off.
     @discardableResult public func blockEverywhere(destination server: String) throws -> Rule {
+        try addToMyBlocklist(Self.everywhereDestination(server))
+    }
+    /// Blocks exactly the site a person typed or picked, with everything under it, for every program in every profile. Unlike
+    /// `blockEverywhere` it never widens `ads.example.com` to `example.com`: a person who names one site means that one.
+    @discardableResult public func blockSite(_ server: String) throws -> Rule {
+        let exact = Self.exactDestination(server)
+        let named = exact.kind == .host && exact.value?.contains(".") == true
+        return try addToMyBlocklist(named ? Destination(.domain, exact.value) : exact)
+    }
+    private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
-        let target = Self.everywhereDestination(server)
         guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This destination has no name or address to block.")) }
         let group = try myBlocklist()
         if let existing = rules(inGroup: group.id).first(where: { Self.same($0.destination, target) }) {
@@ -150,7 +161,7 @@ extension RuleRepository {
         var rule = Rule(id: UUID().uuidString, action: .deny, priority: 0, destination: target)
         rule.process = IdentityPattern(path: record.processPath)
         rule.direction = .outgoing
-        rule.notes = "Created from the Destinations list: \(record.processName) to \(record.destination)."
+        rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         if !opposing.isEmpty { try delete(ruleIDs: opposing) }
         return try add(rule, approved: true)
     }
@@ -181,7 +192,7 @@ extension RuleRepository {
         rule.process = IdentityPattern(path: record.processPath)
         rule.direction = .outgoing
         rule.profileID = profileID
-        rule.notes = "Created from the Destinations list: \(record.processName) to \(record.destination)."
+        rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         return try add(rule, approved: true)
     }
 }

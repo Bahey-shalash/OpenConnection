@@ -12,7 +12,7 @@ struct SecurityPane: View {
                 if !mirror.isRemote {
                     Banner(
                         text:
-                            "These settings are enforced by the policy service. While it is not connected, only the rule, profile and settings "
+                            "These settings are enforced by the background service. While it is not connected, only the rule, profile and settings "
                             + "locks in this app apply.",
                         tint: .orange)
                 }
@@ -42,6 +42,17 @@ struct SecurityPane: View {
                         "Allow GUI scripting access",
                         detail: "Changes sent from a script host are refused unless this is on. Both checks go by the program's path, not its signature.",
                         isOn: $store.settings.security.allowGUIScripting)
+                }
+                CardSection("If OpenConnection Cannot Decide") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("Then", selection: $store.settings.general.filterFailMode) {
+                            Text("Allow the connection").tag(FilterFailMode.allow)
+                            Text("Block only when overloaded").tag(FilterFailMode.denyOnOverload)
+                            Text("Block the connection").tag(FilterFailMode.denyAll)
+                        }.fixedSize()
+                        Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 CardSection("Privacy and verification") {
                     CheckBlock(
@@ -82,7 +93,7 @@ struct FilterVerificationSection: View {
                 }
                 if !v.enabled { Text("Checking is off.").font(.caption).foregroundStyle(.secondary) }
             } else {
-                Text(mirror.isRemote ? "No verification report yet." : "Available when the policy service is connected.").font(.caption).foregroundStyle(
+                Text(mirror.isRemote ? "No verification report yet." : "Available when the background service is connected.").font(.caption).foregroundStyle(
                     .secondary)
             }
         }
@@ -95,7 +106,7 @@ struct CodeRequirementsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !mirror.isRemote {
-                Note("The policy service keeps the signature of each program it has seen. Connect it to see the list.")
+                Note("The background service keeps the signature of each program it has seen. Connect it to see the list.")
             } else {
                 if mirror.status.codeRequirements.isEmpty { Note("No program has been remembered yet.") }
                 ForEach(mirror.status.codeRequirements, id: \.key) { r in

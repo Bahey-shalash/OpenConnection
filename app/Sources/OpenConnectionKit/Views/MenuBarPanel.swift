@@ -1,0 +1,188 @@
+import SwiftUI
+import PolicyCore
+
+/// The panel under the menu bar item: is this Mac protected, does something wait, who is talking now, and what was just stopped. Everything
+/// else is one click away in the window. The same view also runs in a window of its own for the shortcut and the menu command.
+public struct MenuBarContent: View {
+    @Environment(QuickControls.self) private var controls
+    @Environment(HomeModel.self) private var home
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(TemporaryVerdicts.self) private var verdicts
+    @Environment(Navigator.self) private var navigator
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
+    @Environment(\.openWindow) private var openWindow
+    /// Changes every second so the panel redraws; the figures themselves read the store's time.
+    @State private var now = Date.distantPast
+    public init() {}
+    private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            status
+            needs
+            choices
+            Divider()
+            talking
+            blocked
+            temporary
+            Divider()
+            footer
+        }
+        .padding(Theme.Spacing.pt14).frame(width: 340)
+        .onAppear {
+            monitor.feed.watch()
+            Task { await monitor.refresh() }
+        }
+        .onDisappear { monitor.feed.unwatch() }
+        .task {
+            while !Task.isCancelled {
+                now = monitor.feed.clock.now()
+                try? await monitor.feed.clock.sleep(for: 1)
+            }
+        }
+    }
+
+    // MARK: protection
+
+    private var status: some View {
+        @Bindable var controls = controls
+        return HStack(alignment: .center, spacing: 12) {
+            ProtectionSymbol(size: Theme.FontSize.pt26).frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(verbatim: home.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if controls.protection.isBroken { Button("Fix It…") { navigator.open(.status()) }.padding(.top, Theme.Spacing.pt4) }
+            }
+            Spacer(minLength: 4)
+            Toggle("Protection", isOn: $controls.filterEnabled).toggleStyle(.switch).labelsHidden().help("Turn all checking on or off")
+        }
+    }
+
+    /// What waits for the person. The panel shows the first things; the window has them all.
+    @ViewBuilder private var needs: some View {
+        ForEach(home.needs.prefix(2)) { need in
+            strip(need.title, tint: need.isUrgent ? Theme.ask : .secondary, action: need.action) {
+                if case .questions = need { navigator.open(.alert) } else { navigator.open(need.destination) }
+            }
+        }
+        if let problem = controls.notice ?? verdicts.lastError { Text(verbatim: problem).font(.callout).foregroundStyle(Theme.deny) }
+    }
+    private func strip(_ text: String, tint: Color, action: String, perform: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: text).font(.callout.weight(.medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(tr(action), action: perform).controlSize(.small).fixedSize()
+        }
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt8)
+        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NewAppsPicker(stacked: true)
+            HStack {
+                ProfileMenu()
+                Spacer(minLength: 0)
+                BlockEverythingButton()
+            }
+        }
+    }
+
+    // MARK: who is talking
+
+    private var talking: some View {
+        let apps = monitor.topApps(now: repository.now).prefix(4)
+        let rate = MenuBarRates.current(monitor.feed.recent, now: repository.now)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                heading("Connected Now")
+                Spacer(minLength: 8)
+                Text(verbatim: "↑ " + ByteFormat.string(rate.sent, bits: bits) + "/s  ↓ " + ByteFormat.string(rate.received, bits: bits) + "/s")
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .accessibilityLabel(
+                        Text(
+                            verbatim: tr(
+                                "Sending %@ and receiving %@ per second", ByteFormat.string(rate.sent, bits: bits), ByteFormat.string(rate.received, bits: bits)
+                            )))
+            }
+            if apps.isEmpty { EmptyRow("No app used the network in the last 5 minutes.") }
+            ForEach(apps) { app($0) }
+        }
+    }
+    private func app(_ row: MonitorRow) -> some View {
+        Button {
+            navigator.open(.apps(row.subtitle))
+        } label: {
+            HStack(spacing: 10) {
+                AppIcon(path: row.subtitle ?? "", size: 22)
+                Text(verbatim: row.subtitle.map(AppName.of) ?? row.title).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(verbatim: ByteFormat.string(row.total, bits: bits)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Show this app and the places it talks to")
+        .contextMenu {
+            Button("Block for 5 Minutes") { if let p = monitor.records(for: row).first?.processPath { verdicts.denyTemporarily(processPath: p) } }
+        }
+    }
+
+    // MARK: blocked and temporary
+
+    @ViewBuilder private var blocked: some View {
+        let list = home.blockedLately(limit: 3)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                heading("Blocked Lately")
+                ForEach(list) { c in
+                    HStack(spacing: 8) {
+                        AppAndPlace(path: c.processPath, place: c.displayHost, size: 22)
+                        Spacer(minLength: 8)
+                        AllowMenu(connection: c).controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+    /// Answers with an end: what they do and how long they still last.
+    @ViewBuilder private var temporary: some View {
+        let list = verdicts.active
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                heading("For Now")
+                ForEach(list) { v in
+                    HStack(spacing: 8) {
+                        VerdictGlyph(action: v.action, size: 14)
+                        Text(verbatim: v.title).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Text(verbatim: Self.countdown(v.remaining(at: repository.now))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        Button("End") { verdicts.cancel(v.id) }.controlSize(.small).help("The usual rules apply again")
+                    }
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button("Open OpenConnection") { navigator.open(.home) }
+            Spacer(minLength: 0)
+            SettingsLink { Text("Settings…") }
+            Button("Quit") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q").help("Closes this app. Your rules keep working.")
+        }
+    }
+    private func heading(_ text: String) -> some View { Text(verbatim: tr(text)).font(.headline).accessibilityAddTraits(.isHeader) }
+    private static func countdown(_ t: TimeInterval) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+}
+
+/// The shield, or the hand while everything is blocked, in the colour of the state.
+struct ProtectionSymbol: View {
+    @Environment(QuickControls.self) private var controls
+    let size: CGFloat
+    var body: some View {
+        let blocking = controls.blockAllTraffic && !controls.protection.isBroken && controls.protection != .off
+        Image(systemName: blocking ? "hand.raised.fill" : controls.protection.symbol).font(.system(size: size, weight: .semibold))
+            .foregroundStyle(blocking ? Theme.deny : controls.protection.tint).accessibilityHidden(true)
+    }
+}

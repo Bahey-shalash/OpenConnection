@@ -81,7 +81,7 @@ extension ConfigurationMirrorTests {
         let localError = await #expect(throws: (any Error).self, "local mode") {
             _ = try await local.mirror.addSubscription(url: "https://example.org/x", name: "L", kind: .blocklist)
         }
-        #expect(String(describing: try #require(localError)).contains("policy service"))
+        #expect(String(describing: try #require(localError)).contains("background service"))
         store.settings.security.allowRuleEditing = false
         await #expect(throws: StoreError.locked, "locked") {
             _ = try await store.mirror.addSubscription(url: "https://example.org/z", name: "Locked", kind: .blocklist)

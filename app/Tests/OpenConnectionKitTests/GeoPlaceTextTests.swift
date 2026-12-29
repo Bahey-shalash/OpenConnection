@@ -13,7 +13,7 @@ struct GeoPlaceTextTests {
         #expect(GeoPlaceText.help(many, bytes: "1.2 MB") == "Title Paris: 3 connections, 1.2 MB")
         #expect(GeoPlaceText.accessibilityLabel(one, bytes: "5 KB") == "Title Berlin, 1 connection, 5 KB")
         #expect(GeoPlaceText.rowDetail(one) == "1 connection")
-        #expect(GeoPlaceText.rowDetail(many) == "3 connections, 2 denied")
+        #expect(GeoPlaceText.rowDetail(many) == "3 connections, 2 blocked")
         #expect(GeoPlaceText.pillCaption(many) == "Paris")
         var noCity = GeoMapFakes.place("x")
         noCity.location = TrafficLocation(kind: .located, countryCode: "XX", latitude: 1, longitude: 2)

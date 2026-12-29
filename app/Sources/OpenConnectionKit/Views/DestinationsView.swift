@@ -29,14 +29,14 @@ struct DestinationsView: View {
             if all.isEmpty { emptyState } else { table(rows) }
         }
         .padding([.horizontal, .top], Theme.Spacing.pt12)
-        .navigationTitle(tr("Destinations"))
+        .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
         .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
         .onAppear { screen.screenAppeared() }.onDisappear { screen.screenDisappeared() }
         .searchable(text: $state.search, placement: .toolbar, prompt: Text("Search programs, servers and places"))
         .toolbar { toolbar }
         .inspector(isPresented: $showInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
-        .confirmationDialog("Clear the destination list?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .confirmationDialog("Clear the list of places?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
                 state.receive(screen.clear())
                 selection = []
@@ -123,7 +123,7 @@ struct DestinationsView: View {
                     .secondary)
             }.width(min: 70, ideal: 90)
             TableColumn("Connections", value: \.connections) { row in Text(verbatim: row.connections.formatted()).monospacedDigit() }.width(min: 62, ideal: 70)
-            TableColumn("Denied", value: \.denied) { row in
+            TableColumn("Blocked", value: \.denied) { row in
                 Text(verbatim: row.denied.formatted()).monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
             }.width(min: 44, ideal: 50)
             TableColumn("Data", value: \.data) { row in
@@ -180,7 +180,7 @@ struct DestinationsView: View {
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("No destinations recorded yet", systemImage: "list.bullet.rectangle")
+            Label("No places recorded yet", systemImage: "list.bullet.rectangle")
         } description: {
             let recording = settingsStore.settings.monitor.recordsDestinations
             Text(
@@ -268,7 +268,7 @@ struct DestinationsView: View {
                 ForEach(repository.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
             }.disabled(!editable)
             Divider()
-            if records.count == 1 { Button("Show in Network Monitor") { showInMonitor(records[0]) } }
+            if records.count == 1 { Button("Show on the Map") { showInMonitor(records[0]) } }
             Button("Copy Server") { copy(DestinationsScreenModel.serverLines(records)) }
             Button("Copy Program and Server") { copy(DestinationsScreenModel.programAndServerLines(records)) }
         }
@@ -280,7 +280,7 @@ struct DestinationsView: View {
         let chosen = selectedRecords
         if chosen.isEmpty {
             InfoPanel(
-                title: "Destinations", symbol: "list.bullet.rectangle",
+                title: "History", symbol: "list.bullet.rectangle",
                 text:
                     "Select a row to see its details and decide about it. Block Everywhere adds the server's domain to My Blocklist, which applies "
                     + "to every program in every profile. Allow in Profile overrides blocklists for one program."
@@ -288,7 +288,7 @@ struct DestinationsView: View {
         } else if chosen.count > 1 {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: String(format: tr("%d destinations selected"), chosen.count)).font(.title3.weight(.semibold))
+                    Text(verbatim: String(format: tr("%d places selected"), chosen.count)).font(.title3.weight(.semibold))
                     actionButtons(chosen)
                 }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -343,7 +343,7 @@ struct DestinationsView: View {
                     Button {
                         showInMonitor(records[0])
                     } label: {
-                        Label("Show in Network Monitor", systemImage: "chart.xyaxis.line")
+                        Label("Show on the Map", systemImage: "chart.xyaxis.line")
                     }
                 }
             }.controlSize(.small)

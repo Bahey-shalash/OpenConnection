@@ -69,9 +69,9 @@ struct DestinationsScreenModelTests {
         let facts = Dictionary(graph.destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
         #expect(facts[tr("Addresses")] == nil, "no addresses recorded")
         #expect(facts[tr("Ports")] == nil)
-        #expect(facts[tr("Connections")] == "5 (" + String(format: tr("%d denied"), 2) + ")")
+        #expect(facts[tr("Connections")] == "5 (" + String(format: tr("%d blocked"), 2) + ")")
         #expect(facts[tr("Sent")] == ByteFormat.file(0))
-        #expect(facts[tr("Last verdict")] == tr("Denied"))
+        #expect(facts[tr("Last verdict")] == tr("Blocked"))
         #expect(facts[tr("Last rule")] != nil)
         r.addresses = ["192.0.2.1"]
         r.ports = [443, 80]
@@ -145,7 +145,7 @@ struct DestinationsScreenModelTests {
         let screen = graph.destinationsScreen
         let refreshes = graph.countingSimulationRefreshes()
         let one = screen.blockEverywhere([record("Tracker.Example.com")])
-        #expect(one == .done(String(format: tr("Blocked %@ for every program (in My Blocklist)."), "tracker.example.com")))
+        #expect(one == .done(String(format: tr("Blocked %@ for every program (in My Blocklist)."), "example.com")), "the rule covers the whole domain")
         #expect(refreshes() == 1)
         let two = screen.blockEverywhere([record("a.example.com"), record("A.example.com", path: "/bin/b"), record("b.example.com")])
         #expect(two == .done(String(format: tr("Blocked %d servers for every program (in My Blocklist)."), 2)), "servers are counted once")
@@ -184,7 +184,7 @@ struct DestinationsScreenModelTests {
     func clearingForgetsTheRows() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         graph.destinations.merge([connection("1", "a.example.com")])
-        #expect(graph.destinationsScreen.clear() == .done(tr("The destination list was cleared.")))
+        #expect(graph.destinationsScreen.clear() == .done(tr("The list of places was cleared.")))
         #expect(graph.destinations.records.isEmpty)
     }
 

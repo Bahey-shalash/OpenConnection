@@ -6,20 +6,22 @@ public enum AppWindow: String, Sendable {
     public var id: String { rawValue }
 }
 
-/// The tabs of the Status section.
+/// The tabs of the System page.
 public enum StatusTab: String, CaseIterable, Identifiable, Sendable {
-    case components, service, simulation, alerts
+    case components, service, simulation
     public var id: String { rawValue }
 }
 
 /// A page of the main window: one sidebar row, or a page shown under one (Subscriptions under Blocklists).
 public enum MainSection: Hashable, Sendable {
-    case activity, destinations, alerts, rules, blocklists, subscriptions, dns, profiles, status
+    case home, activity, apps, destinations, alerts, rules, blocklists, subscriptions, dns, profiles, status
 }
 
 /// Everywhere the main window can be asked to go. Links, shortcuts, menus and views all ask with this one type, through `Navigator`.
 public enum MainDestination: Hashable, Sendable {
-    case activity, destinations, alerts, blocklists, dns, profiles
+    case home, activity, destinations, alerts, blocklists, dns, profiles
+    /// The Apps page, showing one app when its program path is given.
+    case apps(String? = nil)
     /// A rule category, with the text the list should search for when one is asked for ("Show Rules" of a program).
     case rules(RuleSidebarItem = .all, search: String? = nil)
     /// A rule group or blocklist by name or id, as a link gives it. The window looks it up when it takes the request.
@@ -30,9 +32,11 @@ public enum MainDestination: Hashable, Sendable {
     /// The welcome tour, over whichever section is showing.
     case welcome
 
-    /// The one mapper from the launch environment's section names (OPENCONNECTION_START_SECTION). Anything else starts at Activity.
+    /// The one mapper from the launch environment's section names (OPENCONNECTION_START_SECTION). Anything else starts at Home.
     public init(launchSection name: String?) {
         switch name {
+        case "activity", "map": self = .activity
+        case "apps": self = .apps()
         case "alerts": self = .alerts
         case "simulation": self = .status(.simulation)
         case "service": self = .status(.service)
@@ -50,7 +54,7 @@ public enum MainDestination: Hashable, Sendable {
         case "temporary": self = .rules(.temporary)
         case "all", "rules": self = .rules(.all)
         case "active": self = .rules(.active)
-        default: self = .activity
+        default: self = .home
         }
     }
 }
@@ -58,19 +62,25 @@ public enum MainDestination: Hashable, Sendable {
 /// Where one main window is: the page, the Rules and Status tabs it remembers while another page shows, and what its rules list and
 /// tour still have to take. A value the window keeps as its own state, so a closed window starts afresh.
 public struct MainLocation: Equatable, Sendable {
-    public private(set) var section: MainSection = .activity
+    public private(set) var section: MainSection = .home
     public var ruleScope: RuleSidebarItem = .all
     public var statusTab: StatusTab = .components
     /// Search text for the rules list. The list takes it and clears it.
     public var ruleSearch: String?
+    /// The app the Apps page shows on the right.
+    public var selectedApp: String?
     public var showTour = false
 
-    public init(start: MainDestination = .activity) { go(start) }
+    public init(start: MainDestination = .home) { go(start) }
 
     /// Moves to a destination. A group by name goes through `Navigator`, which looks it up.
     public mutating func go(_ destination: MainDestination) {
         switch destination {
+        case .home: section = .home
         case .activity: section = .activity
+        case .apps(let path):
+            if let path { selectedApp = path }
+            section = .apps
         case .destinations: section = .destinations
         case .alerts: section = .alerts
         case .blocklists: section = .blocklists

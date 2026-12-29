@@ -46,7 +46,7 @@ extension AppSettingsTests {
     @Test(
         "a choice this build does not know becomes the default and the rest is kept",
         arguments: [
-            ["controlCenter", "ratesAboveChart"], ["controlCenter", "rateUnit"],
+            ["controlCenter", "rateUnit"],
             ["controlCenter", "menuBarStyle"], ["alert", "timeoutAction"], ["alert", "defaultScope"], ["alert", "portDetail"],
             ["monitor", "hierarchy"], ["monitor", "range"], ["monitor", "sort"], ["monitor", "userScope"], ["profiles", "unknownNetwork"],
             ["update", "channel"]
@@ -63,10 +63,12 @@ extension AppSettingsTests {
         #expect(read == saved)
     }
 
-    @Test("an unknown dashboard tile is left out and the others stay")
-    func unknownDashboardTileIsLeftOut() throws {
-        let text = #"{"controlCenter":{"widgets":[{"kind":"denied","size":"small"},{"kind":"hologram","size":"small"},{"kind":"blocked","size":"large"}]}}"#
+    @Test("the widget settings of an older version are ignored and the rest is read")
+    func widgetSettingsOfAnOlderVersionAreIgnored() throws {
+        let text =
+            #"{"controlCenter":{"widgets":[{"kind":"denied","size":"small"}],"ratesAboveChart":"always","recentlyDeniedExpanded":false,"rateUnit":"bits"}}"#
         let read = try JSONDecoder().decode(AppSettings.self, from: Data(text.utf8))
-        #expect(read.controlCenter.widgets == [DashboardWidget(.denied), DashboardWidget(.blocked, .large)])
+        #expect(read.controlCenter.rateUnit == .bits)
+        #expect(read.controlCenter.menuBarStyle == .symbol, "a missing choice is the calm one")
     }
 }

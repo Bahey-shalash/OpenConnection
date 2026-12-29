@@ -6,7 +6,7 @@ import Testing
 struct MainLocationTests {
     @Test("a start destination sets the page and its tab")
     func startDestinationSetsThePageAndItsTab() {
-        #expect(MainLocation().section == .activity)
+        #expect(MainLocation().section == .home)
         let denied = MainLocation(start: .rules(.denied))
         #expect(denied.section == .rules)
         #expect(denied.ruleScope == .denied)
@@ -18,7 +18,8 @@ struct MainLocationTests {
     @Test(
         "each destination opens its page",
         arguments: [
-            (MainDestination.activity, MainSection.activity), (.destinations, .destinations), (.alerts, .alerts), (.blocklists, .blocklists),
+            (MainDestination.home, MainSection.home), (.activity, .activity), (.apps("/usr/bin/curl"), .apps), (.destinations, .destinations),
+            (.alerts, .alerts), (.blocklists, .blocklists),
             (.dns, .dns), (.profiles, .profiles), (.subscriptions(), .subscriptions), (.rules(.all), .rules), (.status(), .status)
         ])
     func eachDestinationOpensItsPage(destination: MainDestination, section: MainSection) {
@@ -38,6 +39,17 @@ struct MainLocationTests {
         #expect(location.ruleSearch == "curl")
         location.go(.rules(.denied))
         #expect(location.ruleSearch == "curl", "a request without a search does not clear one the list has not taken")
+    }
+
+    @Test("asking for an app selects it, and asking for the page keeps the selection")
+    func askingForAnAppSelectsIt() {
+        var location = MainLocation()
+        location.go(.apps("/usr/bin/curl"))
+        #expect(location.selectedApp == "/usr/bin/curl")
+        location.go(.home)
+        location.go(.apps())
+        #expect(location.section == .apps)
+        #expect(location.selectedApp == "/usr/bin/curl")
     }
 
     @Test("the tour opens over the page that shows")

@@ -573,7 +573,7 @@ app/ configuration views: [app-views-configuration.md](areas/app-views-configura
 | CC-CFG-03 | Open | (partly: padding, radius, font-size and RGB tokens and a lint; frame literals and system colours remain) |
 | CC-CFG-04 | Open | (partly: catalogue and tests cover literals, plurals exist; hand plural `RulesView.swift:126`, concatenated `countText`) |
 | CC-CFG-05 | Open | 22 `String(describing: error)` in views; no presenter. |
-| CC-CFG-06 | Open | `try?` at `ProfilesPane.swift:57,59`, `GroupViews.swift:437`, `InstalledAppsSheet.swift:56`, `RuleEditorView.swift:245`, no comments. |
+| CC-CFG-06 | Open | (partly: the profile answer shows its error and a group is created inactive in one step; `InstalledAppsSheet.swift` and `RuleEditorView.swift` still have a `try?` without a comment) |
 | CC-CFG-07 | Open | `Note`/`ToolNote`, `CardSection`/`ToolCard`, `EditorNotice`/`Banner`, three creation sheets unchanged. |
 | CC-CFG-08 | Open | (partly: query moved to the model, still evaluated in `body` `RulesView.swift:85`; `RuleProcessIcon.body` touches disk `RuleEditorView.swift:28`) |
 | CC-CFG-09 | Open | (partly: `Date()` replaced by `repository.now`; `5...300`, `1...60`, "200 ms", "2 minutes" remain) |

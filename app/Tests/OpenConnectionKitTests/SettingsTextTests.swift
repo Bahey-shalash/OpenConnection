@@ -19,8 +19,8 @@ struct SettingsTextTests {
 
     @Test("the note on the confirm keys follows the setting")
     func noteOnTheConfirmKeysFollowsTheSetting() {
-        #expect(SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: true) == "Return allows, Escape denies.")
-        #expect(SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: false) == "Only ⌘-Return allows and ⌥-Return denies.")
+        #expect(SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: true) == "Return allows, Escape blocks.")
+        #expect(SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: false) == "Only ⌘-Return allows and ⌥-Return blocks.")
     }
 
     @Test("the network line names the interface, the network and the name")
@@ -50,12 +50,10 @@ struct SettingsTextTests {
         #expect(SettingsText.networkOutcome(.offline) == "No usable connection")
     }
 
-    @Test("the unknown-network question and the profile summary read in words", .shippedCatalogue())
-    func unknownNetworkQuestionAndTheProfileSummaryReadInWords() {
+    @Test("the unknown-network question and a network match read in words", .shippedCatalogue())
+    func unknownNetworkQuestionAndANetworkMatchReadInWords() {
         #expect(SettingsText.unknownNetworkQuestion(ssid: "Cafe") == "Joined an unknown network: Cafe. Which profile should apply?")
         #expect(SettingsText.unknownNetworkQuestion(ssid: nil) == "Joined an unknown network. Which profile should apply?")
-        #expect(SettingsText.profileSummary(networks: 1, mode: "Alert") == "1 network · Alert")
-        #expect(SettingsText.profileSummary(networks: 2, mode: "Alert") == "2 networks · Alert")
         let match = NetworkMatch(interfaceName: "en0", networkFingerprint: "0123456789abcdef", wifiSSID: "Home", vpnRemoteHostname: "vpn.example")
         #expect(SettingsText.networkMatchLine(match) == "Wi-Fi Home, VPN vpn.example, Interface en0, Network 01234567…")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")
@@ -64,7 +62,7 @@ struct SettingsTextTests {
     @Test("filter mismatches and statistics states have words")
     func filterMismatchesAndStatisticsStatesHaveWords() {
         #expect(SettingsText.filterMismatchKind(.allowedWithoutAllowDecision) == "allow reported without an allow decision")
-        #expect(SettingsText.filterMismatchKind(.deniedAllowedFlow) == "deny reported for an allowed flow")
+        #expect(SettingsText.filterMismatchKind(.deniedAllowedFlow) == "block reported for an allowed flow")
         #expect(SettingsText.filterMismatchKind(.unknownFlow) == "report for a flow the service never admitted")
         #expect(SettingsText.statisticsState(.ok) == "Working")
         #expect(SettingsText.statisticsState(.rollbackDetected) == "Rollback detected")

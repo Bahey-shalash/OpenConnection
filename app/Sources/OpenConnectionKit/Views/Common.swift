@@ -6,7 +6,7 @@ extension Action {
     var title: String {
         switch self {
         case .allow: tr("Allow")
-        case .deny: tr("Deny")
+        case .deny: tr("Block")
         case .ask: tr("Ask")
         }
     }
@@ -17,6 +17,7 @@ extension Action {
         case .ask: "questionmark.circle.fill"
         }
     }
+    /// The verdict's colour for words and symbols.
     var tint: Color {
         switch self {
         case .allow: Theme.allow
@@ -24,18 +25,18 @@ extension Action {
         case .ask: Theme.ask
         }
     }
+    /// The verdict's colour behind white symbols and words.
+    var fill: Color {
+        switch self {
+        case .allow: Theme.allowFill
+        case .deny: Theme.denyFill
+        case .ask: Theme.askFill
+        }
+    }
 }
 /// What each operation mode is called and shown as. `allCases` is the one list of modes the pickers offer.
 extension OperationMode {
-    /// The verdict a connection that no rule covers gets: Ask for Alert, Allow for Silent Allow, Deny for Silent Deny.
-    var verdict: Action {
-        switch self {
-        case .interactive: .ask
-        case .silentAllow: .allow
-        case .silentDeny: .deny
-        }
-    }
-    /// The symbol of the mode in the Control Center's mode list.
+    /// The symbol of the mode in the lists of modes.
     var symbol: String {
         switch self {
         case .interactive: "bell.fill"
@@ -53,20 +54,27 @@ extension OperationMode {
     }
     var title: String {
         switch self {
-        case .interactive: tr("Alert")
-        case .silentAllow: tr("Silent Allow")
-        case .silentDeny: tr("Silent Deny")
+        case .interactive: tr("Ask About New Apps")
+        case .silentAllow: tr("Allow New Apps")
+        case .silentDeny: tr("Block New Apps")
+        }
+    }
+    /// What happens to a new app, as a promise in one sentence.
+    var promise: String {
+        switch self {
+        case .interactive: tr("New apps have to ask you before they connect.")
+        case .silentAllow: tr("New apps may connect. Trackers and everything you blocked stay blocked.")
+        case .silentDeny: tr("Only apps you allowed may connect.")
         }
     }
     var detail: String {
         switch self {
         case .interactive: tr("Asks about every connection that no rule covers.")
         case .silentAllow: tr("Allows connections that no rule covers, without asking.")
-        case .silentDeny: tr("Denies connections that no rule covers, without asking.")
+        case .silentDeny: tr("Blocks connections that no rule covers, without asking.")
         }
     }
 }
-extension RatesDisplay { var title: String { tr(rawValue.capitalized) } }
 extension LogLevel { var title: String { tr(rawValue.capitalized) } }
 extension Direction { var title: String { self == .incoming ? tr("Incoming") : tr("Outgoing") } }
 extension Transport { var title: String { rawValue.uppercased() } }
@@ -110,11 +118,6 @@ struct Banner: View {
         }.font(.callout).padding(Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
             .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6)).textSelection(.enabled)
     }
-}
-
-struct CountBadge: View {
-    let count: Int
-    var body: some View { Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
 }
 
 extension View {

@@ -28,7 +28,7 @@ extension RuleSidebarItem {
         switch self {
         case .unapproved: tr("Nothing waits for review")
         case .temporary: tr("No temporary rules")
-        case .denied: tr("No rule denies anything")
+        case .denied: tr("No rule blocks anything")
         case .maintenance, .suggestion: tr("Nothing to clean up")
         case .recentChanges: tr("No changes this week")
         case .recentlyUsed: tr("No rule was used this week")
@@ -97,7 +97,7 @@ extension RuleSidebarItem {
         switch item {
         case .all: tr("All Rules")
         case .active: tr("Active Rules")
-        case .denied: tr("Denied Rules")
+        case .denied: tr("Blocking Rules")
         case .recentlyUsed: tr("Recently Used Rules")
         case .recentChanges: tr("Recent Changes")
         case .unapproved: tr("Unapproved Rules")

@@ -4,7 +4,7 @@ import UserNotifications
 
 /// Categories that Settings > Notifications can switch off.
 public enum NotificationKind: String, Sendable, CaseIterable {
-    case connectionAlert, alertTimeout, profileSwitch, silentMode, subscription, ruleNotification
+    case connectionAlert, alertTimeout, profileSwitch, subscription, ruleNotification
 }
 
 /// Where notifications and rule sounds go. The system implementation talks to the user's notification center and plays

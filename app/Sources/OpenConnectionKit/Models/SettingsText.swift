@@ -31,7 +31,7 @@ enum SettingsText {
 
     /// The Alert pane's note under the confirm option.
     static func confirmKeysDetail(confirmWithReturnAndEscape: Bool) -> String {
-        confirmWithReturnAndEscape ? tr("Return allows, Escape denies.") : tr("Only ⌘-Return allows and ⌥-Return denies.")
+        confirmWithReturnAndEscape ? tr("Return allows, Escape blocks.") : tr("Only ⌘-Return allows and ⌥-Return blocks.")
     }
 
     /// The network as the Profiles pane names it: "Wi-Fi · “Home” · en0", or that there is no usable connection.
@@ -66,13 +66,11 @@ enum SettingsText {
     static func unknownNetworkQuestion(ssid: String?) -> String {
         ssid.map { tr("Joined an unknown network: %@. Which profile should apply?", $0) } ?? tr("Joined an unknown network. Which profile should apply?")
     }
-    /// A profile in the Profiles list: "Home — 2 networks · Alert".
-    static func profileSummary(networks: Int, mode: String) -> String { tr("%@ · %@", tr("%lld networks", count: networks), mode) }
 
     static func filterMismatchKind(_ kind: FilterMismatchKind) -> String {
         switch kind {
         case .allowedWithoutAllowDecision: tr("allow reported without an allow decision")
-        case .deniedAllowedFlow: tr("deny reported for an allowed flow")
+        case .deniedAllowedFlow: tr("block reported for an allowed flow")
         case .unknownFlow: tr("report for a flow the service never admitted")
         }
     }

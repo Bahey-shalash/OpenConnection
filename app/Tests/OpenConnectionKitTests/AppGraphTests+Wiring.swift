@@ -43,10 +43,8 @@ extension AppGraphTests {
         #expect(!enabled(.alertTimeout))
         model.store.settings.notifications.profileSwitching = false
         #expect(!enabled(.profileSwitch))
-        model.store.settings.notifications.silentModeConnections = false
-        #expect(!enabled(.silentMode))
-        model.store.settings.notifications.subscriptionUpdates = true
-        #expect(enabled(.subscription))
+        model.store.settings.notifications.listFailures = false
+        #expect(!enabled(.subscription))
         model.store.settings.notifications.enableShowNotificationRules = false
         #expect(!enabled(.ruleNotification))
         #expect(enabled(.connectionAlert))

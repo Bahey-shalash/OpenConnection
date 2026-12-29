@@ -4,11 +4,12 @@ import Testing
 
 /// The one list of settings panes: their tabs, titles, heights and the names links use for them.
 struct SettingsPaneTests {
-    @Test("no pane has two tabs and the hotkeys pane is hosted in Control Center")
-    func noPaneHasTwoTabsAndTheHotKeysPaneIsHostedInControlCenter() {
+    @Test("no pane has two tabs, and a pane without a tab shows in its host")
+    func noPaneHasTwoTabsAndAPaneWithoutATabShowsInItsHost() {
         let tabs = SettingsPane.tabs.map(\.pane)
         #expect(Set(tabs).count == tabs.count, "no pane has two tabs")
-        #expect(SettingsPane.hotKeys.tab == .controlCenter)
+        #expect([SettingsPane.controlCenter, .hotKeys, .update].allSatisfy { $0.tab == .general })
+        #expect(SettingsPane.notifications.tab == .alert)
     }
 
     @Test("every pane is a tab or is hosted in one, and its tab exists", arguments: SettingsPane.allCases)
@@ -22,15 +23,14 @@ struct SettingsPaneTests {
     func tabsKeepTheirOrderTitlesSymbolsAndHeights() {
         #expect(
             SettingsPane.tabs.map(\.title) == [
-                "General", "Control Center", "Alert", "Monitor", "Profiles", "Security", "DNS", "Notifications", "Update", "Advanced"
+                "General", "Questions", "History", "Profiles", "DNS", "Security", "Advanced"
             ])
-        #expect(SettingsPane.tabs.map(\.height) == [680, 560, 700, 760, 700, 760, 720, 780, 600, 760])
+        #expect(SettingsPane.tabs.map(\.height) == [700, 700, 760, 560, 720, 760, 760])
         #expect(
             SettingsPane.tabs.map(\.symbol) == [
-                "gearshape", "menubar.rectangle", "bell.badge", "chart.xyaxis.line", "person.crop.square", "lock", "lock.shield", "bell",
-                "arrow.down.circle", "gearshape.2"
+                "gearshape", "questionmark.bubble", "clock.arrow.circlepath", "person.crop.square", "character.book.closed", "lock", "gearshape.2"
             ])
-        #expect(SettingsPane.hotKeys.height == SettingsPane.controlCenter.height, "a hosted pane shows in its host's window")
+        #expect(SettingsPane.hotKeys.height == SettingsPane.general.height, "a hosted pane shows in its host's window")
     }
 
     @Test("a tab title is in the catalogue with a German text", arguments: SettingsPane.tabs.map(\.title))

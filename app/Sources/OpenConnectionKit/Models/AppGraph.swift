@@ -70,6 +70,8 @@ public struct AppPorts {
     public let monitorActions: MonitorActions
     public let rulesScreen: RulesScreenModel
     public let destinationsScreen: DestinationsScreenModel
+    public let appsScreen: AppsScreenModel
+    public let home: HomeModel
 
     public init(ports: AppPorts) {
         clock = ports.clock
@@ -99,10 +101,13 @@ public struct AppPorts {
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
             clock: clock)
+        appsScreen = AppsScreenModel(
+            log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
+        home = HomeModel(
+            controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
-            hotKeys: hotKeys,
-            navigator: navigator, controls: controls)
+            hotKeys: hotKeys, navigator: navigator, controls: controls)
         wireConfiguration()
         wireAlerts()
         wireMonitor()
@@ -143,8 +148,7 @@ public struct AppPorts {
             case .connectionAlert: return true
             case .alertTimeout: return n.alertTimeout
             case .profileSwitch: return n.profileSwitching
-            case .silentMode: return n.silentModeConnections
-            case .subscription: return n.subscriptionUpdates
+            case .subscription: return n.listFailures
             case .ruleNotification: return n.enableShowNotificationRules
             }
         }
@@ -200,10 +204,12 @@ public struct AppPorts {
                 self.simulation.refresh()
             }
         }
-        service.onPoll = { [alerts, monitor, store] in
+        let listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: notifier)
+        service.onPoll = { [alerts, monitor, store, listFailures] in
             await alerts.refresh()
             if monitor.feed.scheduledRefreshIsDue() { await monitor.refresh(background: true) }
             await store.poll()
+            listFailures.check(store.mirror.status.subscriptions)
         }
     }
 }

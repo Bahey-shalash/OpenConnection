@@ -19,7 +19,7 @@ import PolicyWire
     public private(set) var hasData = false
     /// Set when the service reports that its statistics are paused (rollback detected) or unavailable.
     public private(set) var statisticsProblem: String?
-    public private(set) var status = tr("Not connected to the policy service.") { didSet { statusIsRoutine = false } }
+    public private(set) var status = tr("Not connected to the background service.") { didSet { statusIsRoutine = false } }
     /// The status says only that the numbers arrived, so the window leaves the line out.
     public private(set) var statusIsRoutine = false
     /// A refresh or a change the user asked for is under way.
@@ -135,8 +135,8 @@ import PolicyWire
         statisticsProblem = nil
         status =
             readPreferences().userScope == .all
-            ? tr("Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules.")
-            : tr("Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules.")
+            ? tr("Statistics from the background service for all users. Outcomes are as recorded, not re-evaluated against current rules.")
+            : tr("Statistics from the background service for your user. Outcomes are as recorded, not re-evaluated against current rules.")
         statusIsRoutine = true
     }
     private func refresh(history source: any HistorySource) async {

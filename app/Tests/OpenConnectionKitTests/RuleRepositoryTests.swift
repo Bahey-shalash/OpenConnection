@@ -54,6 +54,18 @@ import Testing
         #expect(store.blocklists.count == 1)
     }
 
+    @Test("blocking a site blocks the site that was named, not its whole domain")
+    func blockingASiteBlocksTheSiteThatWasNamed() throws {
+        let store = makeStore()
+        let site = try store.repository.blockSite(" Ads.Example.com").destination
+        #expect(site?.kind == .domain && site?.value == "ads.example.com")
+        let address = try store.repository.blockSite("198.51.100.9").destination
+        #expect(address?.kind == .ip && address?.value == "198.51.100.9")
+        let single = try store.repository.blockSite("printer").destination
+        #expect(single?.kind == .host && single?.value == "printer")
+        #expect(throws: (any Error).self) { try store.repository.blockSite(" ") }
+    }
+
     @Test("blocking everywhere uses the address for an IP and the host when there is no domain")
     func blockEverywhereUsesTheAddressForAnIPAndTheHostWhenThereIsNoDomain() throws {
         let store = makeStore()

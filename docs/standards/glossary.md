@@ -67,7 +67,7 @@ ones, so the saved record stays untouched.
 | **agent role** | The service listener that the app and the command line connect to, exporting `AgentRPC`: reading and writing configuration, answering prompts, history, statistics. Pinned to the app's (or the tool's) signing identity. | `policy-service`, `policy-wire`, `AgentClient` |
 | **lifecycle role** | The service listener that the Endpoint Security extension connects to, exporting `LifecycleRPC`: batches of process `exec` and `exit` events. Exists only when all three lifecycle settings are set. | `policy-service`, `endpoint-security` |
 | **DNS proxy** | The `NEDNSProxyProvider` in the filter extension. It receives the system's DNS queries, answers blocked names, forwards the rest over `dns-resolver` transports, and reports what it did to the service. `DNSProxyCore` holds its logic; the DNS dashboard shows its last two minutes. | `filter-platform`, `dns-resolver` |
-| **destination** | The remote side of a connection: a host name, domain or address (and port). In rules it is what a rule matches. In traffic statistics it is a table entry per remote host. In the app, **Destinations** is the list of servers the user blocked or allowed for every program. | `policy-core`, `traffic-stats`, `app` |
+| **destination** | The remote side of a connection: a host name, domain or address (and port). In rules it is what a rule matches. In traffic statistics it is a table entry per remote host. In the app it is called a **place**, and the page **History** lists them. | `policy-core`, `traffic-stats`, `app` |
 | **hidden** | A connection kept out of the monitor. Two meanings: a rule of the *hide* kind (`hideFromMonitor`) removes the connection from what the monitor shows, and the setting "Hide my connections from other users" keeps one user's rows from another user. The statistics store records hidden traffic under the label "Hidden Connections" so totals still add up. | `policy-core`, `policy-service`, `traffic-stats` |
 | **profile** | A named set of rule groups to enable, with an operation mode, optionally tied to a network so it is chosen automatically (`automaticSwitching`, `unknownNetwork`). One profile is active at a time; the filter and the DNS proxy learn the active profile from the service. | `policy-core`, `policy-service`, `app` |
 | **operation mode** | How an unmatched flow is handled: interactive (ask), silent allow or silent deny. | `policy-core` |
@@ -75,17 +75,23 @@ ones, so the saved record stays untouched.
 
 ## 3. User-interface words
 
-CC-ACT-13: the UI uses several words for one thing, and one word for several things. The UI rebuild should use the term
-in the last column. Strings are not changed in wave 7.
+CC-ACT-13 is done: the rebuild of 29 December 2026 gave each thing one word. New text uses the word in the first column. The code keeps its
+older names, which the last column lists.
 
-| Word in the code or UI today | What it names | Term for the UI rebuild |
+| Word in the UI | What it names | Name in the code |
 |---|---|---|
-| "Control Center" (window, tab, hot key, `controlCenter`) | The menu bar panel with the quick switches, the last-five-minutes chart and the widgets. | **Control Center**, American spelling, everywhere. |
-| "Centre" (`MonitorCentre`, `centre`) | The middle region of the Network Monitor: map, log or nothing. | **Detail area**, proposed: a neutral word that avoids the Centre and Center clash. It has no user-facing text today. |
-| "Map Centre" ("Set My Location to the Map Centre") | The map's centre point. | **Map Center**, with the same American spelling as Control Center. |
-| "Dashboard" (`DashboardView`, `DashboardWidget`, the `Dashboard` string) | The widget grid of the Control Center. | **Widgets** in the UI, `ControlCenterWidgetsView` in the code. |
-| "DNS Encryption Dashboard", "Open Dashboard…", `DNSDashboardView` | The DNS window with what the DNS proxy did in its last two minutes. | **DNS Dashboard**: the only thing called Dashboard. |
-| "Dashboard" (first tab of the DNS page, beside "Log") | The same DNS dashboard, embedded in the DNS section of the main window. | **Dashboard** inside the DNS page, which is the DNS Dashboard. |
-| "Network Monitor", "Activity", `Monitor*` | The monitor window; "Activity" is its embedded title in the main window. | **Network Monitor** for the window, **Activity** for the main-window section. |
-| "Alert" and "prompt" | The same ask-the-user event. | **Alert** for what the user sees, **prompt** only in code and on the wire. |
-| "Blocklists" and "subscriptions" | Online lists the user subscribes to, and the rule groups they fill. | **Blocklists** for the user, **subscription** for the online source. |
+| **App** | A program that connects. The Advanced pages also say "program" for one without an app, such as `curl`. | `processPath`, `AppEntry`, `AppSubject` |
+| **Place** | A server, site or address an app talks to. | `Destination`, `DestinationRecord` |
+| **Site** | A server's name, when it is blocked or allowed for every app. | `SiteEntry`, `blockSite` |
+| **Allow, Ask, Block** | The three decisions. "Deny" is not used in the UI. | `Action.allow`, `.ask`, `.deny` |
+| **Question** | A connection that waits for an answer. | `AlertRequest` in the app, **prompt** in the service and on the wire |
+| **When a new app connects** | What happens without a rule: Ask, Allow or Block. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
+| **Block Everything** | No app can open a new connection until it is turned off. Connections already open run until they end. | `blockAllTraffic` |
+| **List**, **blocklist** | Sites blocked for every app, built in or kept up to date from the web. | blocklist `RuleGroup`, **subscription** for the online source |
+| **Map** | The page and the window with the map and the list of connections. | `Monitor*`, `MainDestination.activity` |
+| **History** | Every place each app has connected to. | `DestinationsView`, `DestinationLog` |
+| **Menu bar panel** | What opens from the menu bar item. As a window it is "OpenConnection Panel". | `MenuBarContent`, `AppWindow.controlCenter` |
+| **Background service** | The service that keeps the rules and decides. | policy service, `policyDaemon` |
+| **Parts** | What OpenConnection installs: network filter, DNS proxy, background service, packet filter monitoring. | `ActivationComponent` |
+| **Map Center** | The map's centre point, in American spelling. | `centre` |
+| **DNS Dashboard** | What the DNS proxy did in its last two minutes. The only thing called Dashboard. | `DNSDashboardView` |

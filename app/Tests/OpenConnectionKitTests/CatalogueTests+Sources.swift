@@ -113,7 +113,10 @@ extension CatalogueTests {
             "Text", "Button", "Label", "Toggle", "Picker", "Section", "TextField", "LabeledContent", "Menu", "Link", "ProgressView", "Stepper",
             "ContentUnavailableView"
         ]
-        let components = ["Note", "ToolNote", "CardSection", "CheckBlock", "OnOffSwitch", "StatusDot", "Banner", "CategoryHeader", "ToolCard", "InfoPanel"]
+        let components = [
+            "Note", "ToolNote", "CardSection", "CheckBlock", "OnOffSwitch", "StatusDot", "Banner", "CategoryHeader", "ToolCard", "InfoPanel", "PageCard",
+            "EmptyRow", "ValueRow"
+        ]
         let modifiers = ["help", "navigationTitle", "accessibilityLabel", "confirmationDialog", "alert"]
         let call = "(?:\\b(?:" + (views + components).joined(separator: "|") + ")\\(|\\.(?:" + modifiers.joined(separator: "|") + ")\\()"
         let named = #"(?:\b(?:label|title|detail|text|subtitle|caption|prompt): )"#

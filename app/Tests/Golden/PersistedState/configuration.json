@@ -114,34 +114,10 @@
     "controlCenter" : {
       "flashOnBlocked" : true,
       "inactivityWarning" : true,
-      "menuBarStyle" : "rates",
+      "menuBarStyle" : "symbol",
       "numericRates" : false,
       "rateUnit" : "bytes",
-      "ratesAboveChart" : "automatic",
-      "recentlyDeniedExpanded" : true,
-      "silentModeSymbol" : true,
-      "widgets" : [
-        {
-          "kind" : "trafficVolume",
-          "size" : "large"
-        },
-        {
-          "kind" : "denied",
-          "size" : "small"
-        },
-        {
-          "kind" : "blocked",
-          "size" : "small"
-        },
-        {
-          "kind" : "trafficRate",
-          "size" : "small"
-        },
-        {
-          "kind" : "dnsEncryption",
-          "size" : "small"
-        }
-      ]
+      "silentModeSymbol" : true
     },
     "dns" : {
       "disabledInProfiles" : [
@@ -213,10 +189,9 @@
       "alertTimeout" : true,
       "enablePlaySoundRules" : true,
       "enableShowNotificationRules" : true,
+      "listFailures" : true,
       "profileSwitching" : true,
-      "silentModeConnections" : true,
-      "soundName" : "Glass",
-      "subscriptionUpdates" : false
+      "soundName" : "Glass"
     },
     "profiles" : {
       "automaticSwitching" : false,

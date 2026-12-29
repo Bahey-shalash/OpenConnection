@@ -14,16 +14,16 @@ public enum ActivationComponent: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .filterExtension: tr("Network filter")
         case .dnsProxy: tr("DNS proxy")
-        case .policyDaemon: tr("Policy service")
+        case .policyDaemon: tr("Background service")
         case .endpointSecurity: tr("Packet filter monitoring")
         }
     }
     public var summary: String {
         switch self {
-        case .filterExtension: tr("System extension that sees each connection and asks the policy service for a verdict.")
-        case .dnsProxy: tr("System extension that attributes names to connections and carries encrypted DNS.")
-        case .policyDaemon: tr("Background service that holds rules and answers the filter and this app.")
-        case .endpointSecurity: tr("Optional extension that reports and restricts access to the Berkeley Packet Filter.")
+        case .filterExtension: tr("Sees every connection and lets it through or stops it.")
+        case .dnsProxy: tr("Tells which site a connection goes to, blocks sites by name and can encrypt the lookups.")
+        case .policyDaemon: tr("Keeps your rules and applies them, also while this app is closed.")
+        case .endpointSecurity: tr("Reports programs that read network traffic past the filter.")
         }
     }
     public var required: Bool { self != .endpointSecurity }

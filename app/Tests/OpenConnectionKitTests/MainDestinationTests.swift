@@ -12,14 +12,14 @@ struct MainDestinationTests {
             ("maintenance", .rules(.maintenance(.noIdentityCheck))), ("unused", .rules(.maintenance(.unused))),
             ("suggestions", .rules(.suggestion(.alertTimeout))),
             ("denied", .rules(.denied)), ("unapproved", .rules(.unapproved)), ("temporary", .rules(.temporary)), ("all", .rules(.all)),
-            ("rules", .rules(.all)), ("active", .rules(.active)), ("anything else", .activity)
+            ("rules", .rules(.all)), ("active", .rules(.active)), ("activity", .activity), ("map", .activity), ("apps", .apps()), ("anything else", .home)
         ])
     func everyLaunchSectionNameMapsToItsDestination(name: String, destination: MainDestination) {
         #expect(MainDestination(launchSection: name) == destination, "\(name)")
     }
 
-    @Test("no launch section name opens the activity page")
-    func noLaunchSectionNameOpensTheActivityPage() {
-        #expect(MainDestination(launchSection: nil) == .activity, "nil")
+    @Test("no launch section name opens Home")
+    func noLaunchSectionNameOpensHome() {
+        #expect(MainDestination(launchSection: nil) == .home, "nil")
     }
 }

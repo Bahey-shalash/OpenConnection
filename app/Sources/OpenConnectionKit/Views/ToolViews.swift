@@ -45,16 +45,13 @@ struct ActivationView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(
-                    title: "Install and Activate", subtitle: tr("%lld of %lld required components active", requiredActive, requiredTotal),
-                    symbol: "shield.lefthalf.filled", tint: activation.canRunFilter ? Theme.allow : Theme.ask)
-                Text(
-                    """
-                    Filtering needs a signed network extension, a DNS proxy and a background service. Nothing is installed until you press a button, and \
-                    macOS asks for your approval in System Settings.
-                    """
-                ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !(activation.state(.filterExtension).isActive && activation.state(.policyDaemon).isActive) {
-                    Banner(text: "The network filter is not active, so rules are saved but no connection is filtered.")
+                    title: "What Is Installed", subtitle: tr("%lld of %lld needed parts are running", requiredActive, requiredTotal),
+                    symbol: "shield.lefthalf.filled", tint: activation.canRunFilter ? Theme.allowFill : Theme.askFill)
+                Text("These are all the parts OpenConnection adds to macOS. Nothing is added until you ask for it, and you can remove everything here.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !activation.canRunFilter {
+                    Button("Turn On All Needed Parts") { Task { await activation.activateRequired() } }.buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(!activation.busy.isEmpty)
                 }
                 ForEach(ActivationComponent.allCases) { c in componentRow(c) }
                 HStack {
@@ -80,7 +77,7 @@ struct ActivationView: View {
                 }
             }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .navigationTitle("Install and Activate")
+        .navigationTitle("System")
         .task { await activation.refreshFromSystem() }
         // The approval happens in System Settings, so look again when the user comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -98,19 +95,19 @@ struct ActivationView: View {
             )
         }
         .confirmationDialog(
-            confirming.map { activation.state($0).isActive ? "Remove \($0.title)?" : "Activate \($0.title)?" } ?? "",
+            confirming.map { activation.state($0).isActive ? "Remove \($0.title)?" : "Turn on \($0.title)?" } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible
         ) {
             if let c = confirming {
                 if activation.state(c).isActive {
                     Button("Remove", role: .destructive) { Task { await activation.deactivate(c) } }
                 } else {
-                    Button("Request Activation") { Task { await activation.activate(c) } }
+                    Button("Turn On") { Task { await activation.activate(c) } }
                 }
                 Button("Cancel", role: .cancel) {}
             }
         } message: {
-            Text("macOS may ask you to approve this in System Settings. This build can only send the request if it is signed with the right entitlements.")
+            Text("macOS may ask for your permission in System Settings.")
         }
     }
 
@@ -131,11 +128,11 @@ struct ActivationView: View {
                     } icon: {
                         Image(systemName: symbol(state))
                     }
-                    .font(.callout).foregroundStyle(color(state) == .gray ? Color.secondary : color(state))
+                    .font(.callout).foregroundStyle(textColor(state))
                 }
                 Spacer(minLength: 8)
                 if activation.busy.contains(c) { ProgressView().controlSize(.small) }
-                Button(state.isActive ? "Remove…" : "Activate…") { confirming = c }.disabled(activation.busy.contains(c))
+                Button(state.isActive ? "Remove…" : "Turn On…") { confirming = c }.disabled(activation.busy.contains(c))
             }
         }
         .accessibilityElement(children: .contain)
@@ -156,11 +153,20 @@ struct ActivationView: View {
         case .notInstalled: "circle"
         }
     }
-    private func color(_ s: ActivationState) -> Color {
+    private func textColor(_ s: ActivationState) -> Color {
         switch s {
         case .active: Theme.allow
         case .failed: Theme.deny
         case .unavailable: Theme.ask
+        case .awaitingUserApproval, .requested, .notInstalled: .secondary
+        }
+    }
+    /// The fill of the part's tile.
+    private func color(_ s: ActivationState) -> Color {
+        switch s {
+        case .active: Theme.allowFill
+        case .failed: Theme.denyFill
+        case .unavailable: Theme.askFill
         case .awaitingUserApproval, .requested: .blue
         case .notInstalled: .gray
         }
@@ -177,9 +183,9 @@ struct ServicePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(
-                    title: "Policy Service", subtitle: mirror.isRemote ? tr("Connected") : tr("Not connected"),
-                    symbol: "server.rack", tint: mirror.isRemote ? Theme.allow : .gray)
-                ToolCard(title: "Authenticated policy service") {
+                    title: "Background Service", subtitle: mirror.isRemote ? tr("Connected") : tr("Not connected"),
+                    symbol: "server.rack", tint: mirror.isRemote ? Theme.allowFill : .gray)
+                ToolCard(title: "Authenticated background service") {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
                         SettingsRow(label: "Mach service name") { TextField("Installed Mach service name", text: $agent.serviceName).labelsHidden() }
                         SettingsRow(label: "Domain") { Toggle("System daemon (privileged launchd domain)", isOn: $agent.privilegedService) }
@@ -210,7 +216,7 @@ struct ServicePanel: View {
                     }
                 }
                 ToolNote(
-                    "Prompts from this service appear in Connection Alerts. Statistics appear in the Network Monitor. No daemon or network "
+                    "Prompts from this service appear in Questions. Statistics appear on the map. No daemon or network "
                         + "extension is installed by this app."
                 )
                 ToolCard(title: "What connecting changes") {
@@ -237,7 +243,7 @@ struct ServicePanel: View {
                 if let notice = mirror.status.repairNotice(groupName: mirror.repository.groupName) { Banner(text: notice, tint: .orange) }
                 if let message = mirror.syncMessage { Banner(text: message) }
             }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
-        }.navigationTitle("Policy Service")
+        }.navigationTitle("System")
     }
     private var statusTint: Color { agent.authenticated ? Theme.allow : agent.busy ? Theme.ask : agent.configured ? .gray : Theme.deny }
 }
@@ -253,7 +259,7 @@ struct SimulationView: View {
         VStack(alignment: .leading, spacing: 12) {
             CategoryHeader(
                 title: "Simulation",
-                subtitle: mirror.isRemote ? tr("Using the policy service's rules") : tr("Using this app's rules"),
+                subtitle: mirror.isRemote ? tr("Using the background service's rules") : tr("Using this app's rules"),
                 symbol: "testtube.2", tint: .purple)
             ToolCard(title: "Synthetic connection") {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
@@ -262,13 +268,13 @@ struct SimulationView: View {
                     SettingsRow(label: "Remote IP") { TextField("Remote IP", text: $sim.address).labelsHidden() }
                     SettingsRow(label: "Port") { TextField("Port", text: $sim.port).labelsHidden().frame(width: 80) }
                 }
-                ToolNote("Inputs are test data, including the claimed process identity and verified hostname. A result of Ask raises a connection alert.")
+                ToolNote("Inputs are test data, including the claimed process identity and verified hostname. A result of Ask raises a question.")
             }
             HStack(spacing: 8) {
                 Button("Evaluate connection", systemImage: "play.fill") { sim.simulate() }.buttonStyle(.borderedProminent)
                 Picker("Action", selection: $sim.selectedAction) {
                     Text("Allow").tag(Action.allow)
-                    Text("Deny").tag(Action.deny)
+                    Text("Block").tag(Action.deny)
                     Text("Ask").tag(Action.ask)
                 }.frame(maxWidth: 200)
                 Button("Add domain rule", systemImage: "plus") { sim.addDomainRule() }
@@ -285,7 +291,7 @@ struct SimulationView: View {
                 .frame(minHeight: 160)
             Text(verbatim: sim.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }
-        .padding(Theme.Spacing.pt20).navigationTitle("Simulation")
+        .padding(Theme.Spacing.pt20).navigationTitle("System")
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
             switch r {
             case .success(let url): sim.importPolicy(url)
@@ -306,7 +312,7 @@ struct SimulationView: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(verbatim: e.answeredAs.map { tr("Answered %@", $0.title) } ?? e.decision.action.title).bold()
-                Text(verbatim: e.decision.ruleID.map { tr("Rule %@", String($0.prefix(8))) } ?? tr("Operation Mode")).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: e.decision.ruleID.map { tr("Rule %@", String($0.prefix(8))) } ?? tr("New Apps")).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, Theme.Spacing.pt3)
     }

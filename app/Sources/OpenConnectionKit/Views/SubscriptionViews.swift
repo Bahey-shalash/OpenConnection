@@ -18,7 +18,7 @@ struct SubscriptionsView: View {
                 subtitle: SubscriptionPresentation.listCountText(mirror.status.subscriptions.count),
                 symbol: "arrow.down.circle", tint: .teal)
             HStack {
-                Text("The policy service downloads each list over HTTPS and keeps its group up to date.").foregroundStyle(.secondary).fixedSize(
+                Text("The background service downloads each list over HTTPS and keeps its group up to date.").foregroundStyle(.secondary).fixedSize(
                     horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button {
@@ -33,7 +33,8 @@ struct SubscriptionsView: View {
                 }.buttonStyle(.borderedProminent).disabled(!mirror.isRemote || settingsStore.editingLocked)
             }
             if !mirror.isRemote {
-                Banner(text: "Connect the policy service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange)
+                Banner(
+                    text: "Connect the background service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange)
             }
             if let copy = mirror.status.unreadableSubscriptionStore {
                 Banner(
@@ -223,8 +224,8 @@ struct AddSubscriptionSheet: View {
             Toggle("Disable new allow rules so I can review them", isOn: $disableAllow)
             Text(
                 kind == .blocklist
-                    ? "Blocklists only deny. Supported formats: plain domain lists, hosts files, Adblock-style domain rules and address lists."
-                    : "A rule group can hold allow, deny and ask rules."
+                    ? "Blocklists only block. Supported formats: plain domain lists, hosts files, Adblock-style domain rules and address lists."
+                    : "A rule group can hold allow, block and ask rules."
             ).font(.caption).foregroundStyle(.secondary)
             if let error {
                 Label {

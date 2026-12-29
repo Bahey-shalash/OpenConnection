@@ -53,4 +53,12 @@ import Testing
         #expect(ActivationComponent.allCases.allSatisfy { m.state($0) == .notInstalled }, "uninstall clears every component, installed or not")
         #expect(m.log.last == "Removed.")
     }
+
+    @Test("turning on protection asks for every needed part once and leaves the optional one alone")
+    func turningOnProtectionAsksForEveryNeededPartOnce() async {
+        let stub = StubSystemExtensionActivator()
+        await ActivationModel(activator: stub).activateRequired()
+        #expect(stub.requests.map(\.0) == ActivationComponent.allCases.filter(\.required))
+        #expect(stub.requests.map(\.1) == [true, true, true])
+    }
 }

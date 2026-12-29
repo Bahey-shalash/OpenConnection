@@ -200,7 +200,7 @@ struct BlocklistInspector: View {
                     Image(systemName: builtIn != nil ? "shippingbox" : meta?.subscriptionURL != nil ? "arrow.down.circle" : "doc.text")
                 }.font(.callout).foregroundStyle(.secondary)
                 if let d = meta?.details, !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary) }
-                Text("Blocklist entries only deny. Override one with a higher-priority allow rule.").font(.callout).foregroundStyle(.secondary)
+                Text("Blocklist entries only block. Override one with a higher-priority allow rule.").font(.callout).foregroundStyle(.secondary)
             }
             Section("Blocking") {
                 Toggle(
@@ -214,10 +214,10 @@ struct BlocklistInspector: View {
                         })
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(enabled ? "On: these servers are denied" : "Off: this list is ignored").font(.headline)
+                        Text(enabled ? "On: these servers are blocked" : "Off: this list is ignored").font(.headline)
                         Text(
                             enabled
-                                ? "\(entries.count.formatted()) entries are denied in every profile, except those below that switch it off."
+                                ? "\(entries.count.formatted()) entries are blocked in every profile, except those below that switch it off."
                                 : "No entry of this list is checked."
                         ).font(.caption).foregroundStyle(.secondary)
                     }
@@ -433,8 +433,7 @@ struct NewGroupSheet: View {
     }
     private func create() {
         do {
-            let group = try repository.addGroup(name: name, details: details)
-            if !active { try? repository.setGroupEnabled(false, groupID: group.id) }
+            let group = try repository.addGroup(name: name, details: details, enabled: active)
             onCreated(group)
             dismiss()
         } catch { self.error = String(describing: error) }
@@ -571,7 +570,7 @@ struct NewProfileSheet: View {
                 }.padding(Theme.Spacing.pt8)
             }
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
-            Picker("Operation mode when active", selection: $mode) {
+            Picker("When a new app connects", selection: $mode) {
                 ForEach(OperationMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             if let error { Text(error).foregroundStyle(.red).font(.callout) }

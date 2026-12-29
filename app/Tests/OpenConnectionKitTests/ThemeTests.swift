@@ -56,7 +56,7 @@ import Testing
         #expect(Theme.cardCorner == 10)
         #expect([Theme.Spacing.pt2, Theme.Spacing.pt9, Theme.Spacing.pt20, Theme.Spacing.pt36] == [2, 9, 20, 36])
         #expect([Theme.Radius.pt1, Theme.Radius.pt7, Theme.Radius.pt14, Theme.Radius.pt17] == [1, 7, 14, 17])
-        #expect([Theme.FontSize.pt12_5, Theme.FontSize.pt13_5, Theme.FontSize.pt54] == [12.5, 13.5, 54])
+        #expect([Theme.FontSize.pt12_5, Theme.FontSize.pt13_5, Theme.FontSize.pt34] == [12.5, 13.5, 34])
     }
 
     @Test("a verdict is tinted with the theme's token for it")
@@ -64,14 +64,13 @@ import Testing
         #expect(Action.allow.tint == Theme.allow)
         #expect(Action.deny.tint == Theme.deny)
         #expect(Action.ask.tint == Theme.ask)
-        #expect(OperationMode.silentDeny.verdict.tint == Theme.deny)
     }
 
     @Test("a group, a blocklist and a profile keep their colours")
     func groupBlocklistAndProfileKeepTheirColours() {
         #expect(Theme.Kind.allCases == [.group, .blocklist, .profile])
-        #expect(Theme.Kind.group.tint == .teal)
-        #expect(Theme.Kind.blocklist.tint == .red)
+        #expect(Theme.Kind.group.tint == Color(red: 0.05, green: 0.46, blue: 0.50))
+        #expect(Theme.Kind.blocklist.tint == Theme.denyFill)
         #expect(Theme.Kind.profile.tint == .indigo)
     }
 }

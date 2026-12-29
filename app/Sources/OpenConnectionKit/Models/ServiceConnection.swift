@@ -123,8 +123,8 @@ import PolicyWire
                         }
                         self.status =
                             was
-                            ? tr("Lost the policy service; reconnecting…")
-                            : tr("Policy service not reachable (%@); retrying…", String(describing: error))
+                            ? tr("Lost the background service; reconnecting…")
+                            : tr("Background service not reachable (%@); retrying…", String(describing: error))
                         do { try await clock.sleep(for: self.retryDelay) } catch { return }
                         guard self.generation == activeGeneration else { return }
                         self.tearDown()

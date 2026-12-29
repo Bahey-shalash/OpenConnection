@@ -205,7 +205,7 @@ public enum AlertRuleBuilder {
         for request: AlertRequest, action: Action, choice: AlertChoice, activeProfileID: String?, now: Date, priority: Int = 0, pathOnly: Bool = false,
         automatic: Bool = false, ownerUserID: UInt32? = nil, everyHelper: Bool = false
     ) throws -> Rule? {
-        guard action == .allow || action == .deny else { throw StoreError.invalid(tr("Only Allow and Deny can be saved from an alert.")) }
+        guard action == .allow || action == .deny else { throw StoreError.invalid(tr("Only Allow and Block can be saved from an alert.")) }
         if choice.lifetime == .once { return nil }
         var rule = Rule(id: UUID().uuidString, action: action, priority: priority)
         rule.process = pattern(path: request.processPath, codeID: request.processCodeID, team: request.processTeam, pathOnly: pathOnly)
@@ -240,7 +240,7 @@ public enum AlertRuleBuilder {
         df.timeStyle = .short
         let extra = choice.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.notes =
-            "Created from a connection alert on \(df.string(from: now)): \(request.processName) to \(request.displayHost)." + (extra.isEmpty ? "" : " " + extra)
+            "Created from a question on \(df.string(from: now)): \(request.processName) to \(request.displayHost)." + (extra.isEmpty ? "" : " " + extra)
             + (automatic ? " " + RuleRepository.alertTimeoutMarker : "")
         return rule
     }

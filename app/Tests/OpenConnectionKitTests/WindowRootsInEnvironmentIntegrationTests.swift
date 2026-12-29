@@ -23,7 +23,6 @@ import Testing
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         draw(MenuBarLabel().appParts(graph))
         draw(MenuBarContent().appParts(graph))
-        draw(MenuBarContent(detached: true).appParts(graph))
     }
 
     @Test("the alert and DNS windows draw")
@@ -48,7 +47,7 @@ import Testing
         graph.store.settings.general.welcomeShown = true
         let pages: [MainDestination] = [
             .destinations, .alerts, .rules(.all), .rules(.denied), .blocklists, .subscriptions(), .dns, .profiles, .status(.components), .status(.service),
-            .status(.simulation), .status(.alerts), .activity
+            .status(.simulation), .activity, .home, .apps("/usr/bin/curl")
         ]
         for page in pages { draw(MainWindowView(start: page).appParts(graph)) }
     }

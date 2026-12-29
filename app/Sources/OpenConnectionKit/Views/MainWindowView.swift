@@ -2,29 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PolicyCore
 
-/// One sidebar line: tinted symbol, title and an optional count.
-private struct SidebarRow: View {
-    let title: String
-    let symbol: String
-    let tint: Color
-    var count: Int?
-    var dimmed = false
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
-            Text(verbatim: title).lineLimit(1).truncationMode(.tail).foregroundStyle(dimmed ? .secondary : .primary)
-            Spacer(minLength: 4)
-            if let count { CountBadge(count: count) }
-        }
-    }
-}
-
 public struct MainWindowView: View {
     @Environment(Navigator.self) private var navigator
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(RuleRepository.self) private var repository
     @Environment(ActivationModel.self) private var activation
-    @Environment(DestinationLog.self) private var destinations
     @Environment(AlertCoordinator.self) private var alerts
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -36,15 +17,18 @@ public struct MainWindowView: View {
         var id: Self { self }
     }
 
-    public init(start: MainDestination = .activity) { _location = State(initialValue: MainLocation(start: start)) }
+    public init(start: MainDestination = .home) { _location = State(initialValue: MainLocation(start: start)) }
 
     public var body: some View {
         NavigationSplitView {
             sidebar.navigationSplitViewColumnWidth(min: WindowLayout.sidebar.lowerBound, ideal: 220, max: WindowLayout.sidebar.upperBound)
         } detail: {
             VStack(spacing: 0) {
-                ProtectionBanner { location.go(.status(.components)) }
-                BlockAllBanner()
+                // Home says both in its first sentence.
+                if location.section != .home {
+                    ProtectionBanner { location.go(.status(.components)) }
+                    BlockAllBanner()
+                }
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -75,11 +59,13 @@ public struct MainWindowView: View {
 
     @ViewBuilder private var detail: some View {
         switch location.section {
+        case .home: HomeView(open: { location.go($0) })
         case .activity: MonitorWindowView(embedded: true)
+        case .apps: AppsView(selection: $location.selectedApp, open: { location.go($0) })
         case .destinations: DestinationsView()
         case .alerts: AlertQueueView()
         case .rules: RulesSection(scope: $location.ruleScope, searchRequest: $location.ruleSearch, newGroup: { sheet = .group })
-        case .blocklists: BlocklistsPage(open: { location.go($0) }, addList: { sheet = .blocklist(name: $0, url: $1) })
+        case .blocklists: BlockingView(open: { location.go($0) }, addList: { sheet = .blocklist(name: $0, url: $1) })
         case .subscriptions: SubscriptionsView()
         case .dns: DNSPage()
         case .profiles: ProfilesPage(open: { location.go($0) }, newProfile: { sheet = .profile })
@@ -99,45 +85,26 @@ public struct MainWindowView: View {
             })
     }
 
+    /// Five places for every day, and below them the four for people who want to see how it works.
     private var sidebar: some View {
-        let lists = repository.blocklists
-        let running = activation.canRunFilter
-        return List(selection: sidebarSelection) {
-            Section("Monitor") {
-                SidebarRow(title: tr("Activity"), symbol: "waveform.path.ecg", tint: .accentColor).tag(MainSection.activity)
-                    .help("What programs are connecting to now, on a map")
-                SidebarRow(
-                    title: tr("Destinations"), symbol: "network", tint: .cyan,
-                    count: destinations.records.isEmpty ? nil : destinations.records.count
-                ).tag(MainSection.destinations)
-                    .help("Every server each program has connected to")
+        List(selection: sidebarSelection) {
+            Section {
+                Label("Home", systemImage: "house").tag(MainSection.home)
                 if !alerts.queue.pending.isEmpty {
-                    SidebarRow(title: tr("Connection Alerts"), symbol: "bell.badge", tint: .orange, count: alerts.queue.pending.count).tag(MainSection.alerts)
+                    Label("Questions", systemImage: "questionmark.bubble").badge(alerts.queue.pending.count).tag(MainSection.alerts)
+                        .help("Apps that wait for your answer")
                 }
+                Label("Map", systemImage: "globe.europe.africa").tag(MainSection.activity).help("Where apps connect right now")
+                Label("Apps", systemImage: "square.grid.2x2").tag(MainSection.apps).help("What each app may do, and where it goes")
+                Label("Blocking", systemImage: "hand.raised").tag(MainSection.blocklists).help("Lists and sites that are blocked for every app")
+                Label("Profiles", systemImage: "person.crop.square").tag(MainSection.profiles).help("Different rules for home, work and travel")
             }
-            Section("Protection") {
-                SidebarRow(title: tr("Rules"), symbol: "checklist", tint: .accentColor, count: RuleQuery.count(in: repository, item: .all)).tag(
-                    MainSection.rules
-                )
-                .help("Allow and deny rules for programs and servers")
-                SidebarRow(
-                    title: tr("Blocklists"), symbol: "hand.raised", tint: Theme.Kind.blocklist.tint, count: lists.isEmpty ? nil : lists.filter(\.enabled).count
-                ).tag(
-                    MainSection.blocklists
-                )
-                .help("Telemetry and tracker lists, and DNS blocking")
-                SidebarRow(title: tr("DNS"), symbol: "network.badge.shield.half.filled", tint: .teal).tag(MainSection.dns)
-                    .help("Encrypted DNS, the DNS log and what was blocked")
-            }
-            Section("Setup") {
-                SidebarRow(
-                    title: tr("Profiles"), symbol: "person.crop.square", tint: Theme.Kind.profile.tint,
-                    count: repository.profiles.isEmpty ? nil : repository.profiles.count
-                ).tag(
-                    MainSection.profiles)
-                SidebarRow(title: tr("Status"), symbol: running ? "checkmark.seal.fill" : "exclamationmark.triangle.fill", tint: running ? .green : .orange)
-                    .tag(MainSection.status)
-                    .help(running ? "The filter, DNS proxy and policy service are running" : "Some components are not running")
+            Section("Advanced") {
+                Label("Rules", systemImage: "checklist").tag(MainSection.rules).help("Every rule, one by one")
+                Label("History", systemImage: "clock.arrow.circlepath").tag(MainSection.destinations).help("Every place each app has connected to")
+                Label("DNS", systemImage: "character.book.closed").tag(MainSection.dns).help("How names are looked up, and through whom")
+                Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").tag(MainSection.status)
+                    .help("What OpenConnection installed on this Mac, and whether it runs")
             }
         }
         .listStyle(.sidebar)

@@ -41,8 +41,6 @@ struct MonitorPane: View {
                         }.fixedSize()
                     }
                     Divider()
-                    MonitorHotKeyRow()
-                    Divider()
                     CheckRow(title: "Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
                     CheckRow(title: "Keep the monitor above other windows", isOn: $store.settings.monitor.floatOnTop)
                 }
@@ -62,10 +60,10 @@ struct MonitorPane: View {
                 """
             )
         }
-        .confirmationDialog("Clear the destination list?", isPresented: $confirmClearDestinations, titleVisibility: .visible) {
+        .confirmationDialog("Clear the list of places?", isPresented: $confirmClearDestinations, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
                 destinations.clearAndSave()
-                destinationsMessage = tr("The destination list was cleared.")
+                destinationsMessage = tr("The list of places was cleared.")
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -84,7 +82,7 @@ struct MonitorPane: View {
                 OnOffSwitch(title: "Record connection history", isOn: $store.settings.monitor.recordHistory)
                 Text(
                     """
-                    Keeps which program connected to which server, for the monitor, the map and the destination list. Off: nothing that names a \
+                    Keeps which program connected to which server, for the monitor, the map and the list of places. Off: nothing that names a \
                     program or a server is saved, destinations.csv included, and the monitor shows live connections only until the next restart. \
                     The traffic totals and each rule's last use are still kept, and what was recorded before stays.
                     """
@@ -110,13 +108,13 @@ struct MonitorPane: View {
     private var destinationsSection: some View {
         @Bindable var store = settingsStore
         let log = destinations
-        return CardSection("Destinations") {
+        return CardSection("Places") {
             VStack(alignment: .leading, spacing: 4) {
-                OnOffSwitch(title: "Record destinations", isOn: $store.settings.monitor.recordDestinations)
+                OnOffSwitch(title: "Keep a list of places", isOn: $store.settings.monitor.recordDestinations)
                 Text(
                     """
                     Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, \
-                    connections, data and the verdict. Review it in the Destinations list, where you can block servers for every program. Nothing leaves \
+                    connections, data and the verdict. Review it in History, where you can block servers for every program. Nothing leaves \
                     this Mac.
                     """
                 )

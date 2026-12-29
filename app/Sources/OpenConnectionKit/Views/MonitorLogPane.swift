@@ -69,7 +69,7 @@ private struct LogRow: View {
             Text("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")").lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 4)
             if let place = GeoMapModel.caption(for: c.location) { Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
-            if c.outcome == .denied { PillBadge(text: tr("denied"), tint: Theme.deny) }
+            if c.outcome == .denied { PillBadge(text: tr("blocked"), tint: Theme.deny) }
         }
         .foregroundStyle(tint).accessibilityElement(children: .combine)
     }

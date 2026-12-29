@@ -16,14 +16,14 @@ struct AppTile: View {
                 )
                 .shadow(color: .black.opacity(0.25), radius: size * 0.05, y: size * 0.03)
             if let badge {
-                Image(systemName: badge).font(.system(size: size * 0.36)).symbolRenderingMode(.palette).foregroundStyle(.white, Theme.allow)
+                Image(systemName: badge).font(.system(size: size * 0.36)).symbolRenderingMode(.palette).foregroundStyle(.white, Theme.allowFill)
                     .background(Circle().fill(.background).padding(size * 0.03)).offset(x: size * 0.1, y: size * 0.1)
             }
         }.accessibilityHidden(true)
     }
 }
 
-/// The mode page's state. The tour changes the operation mode only when the user picked one there; finishing or skipping
+/// The last step's state. The welcome changes the operation mode only when the user picked one there; finishing or skipping
 /// without a pick leaves the mode as it is, and the page shows the mode in force until then.
 struct TourModeChoice: Equatable {
     private(set) var picked: OperationMode?
@@ -32,358 +32,173 @@ struct TourModeChoice: Equatable {
     @MainActor func apply(to controls: QuickControls) { if let picked { controls.operationMode = picked } }
 }
 
-/// First-run tour. Our own words and drawings: what alerts are, how to choose a mode, where lists and groups come from, and
-/// where the Control Center and the Network Monitor are (spec section 10: Welcome, Intro, Mode, Blocklists and rule groups,
-/// Control Center, Network Monitor, Finish).
+/// The first run in three steps: what the app does, switching it on, and the one choice that shapes every day. Nothing here explains the
+/// interface, because each page says itself what it is for.
 struct WelcomeTourView: View {
     @Environment(QuickControls.self) private var controls
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ActivationModel.self) private var activation
     @Environment(\.dismiss) private var dismiss
-    @State private var page = 0
+    @State private var page: Int
     @State private var modeChoice = TourModeChoice()
-    private let pageCount = 7
+    @State private var reviewingApps = false
+    private static let pageCount = 3
+    /// `page` is the step to begin with.
+    init(page: Int = 0) { _page = State(initialValue: page) }
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
+            Group {
                 switch page {
                 case 0: welcome
-                case 1: alertPage
-                case 2: modePage
-                case 3: listsPage
-                case 4: controlCenterPage
-                case 5: monitorPage
-                default: finishPage
+                case 1: turnOn
+                default: newApps
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(page).transition(.opacity)
+            .padding(.horizontal, Theme.Spacing.pt30).padding(.vertical, Theme.Spacing.pt24).frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             HStack(spacing: 10) {
-                if page < pageCount - 1 { Button("Skip Tour") { finish() }.buttonStyle(.plain).foregroundStyle(.secondary) }
+                Text(verbatim: tr("Step %lld of %lld", page + 1, Self.pageCount)).font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                HStack(spacing: 7) {
-                    ForEach(0..<pageCount, id: \.self) { i in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { page = i }
-                        } label: {
-                            Circle().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 8, height: 8)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel(Text(verbatim: tr("Page %lld", i + 1))).accessibilityAddTraits(
-                            i == page ? .isSelected : [])
-                    }
-                }
-                Spacer()
-                Button {
-                    go(-1)
-                } label: {
-                    Image(systemName: "chevron.left")
-                }.disabled(page == 0).accessibilityLabel(Text("Back")).help(Text("Back"))
-                if page < pageCount - 1 {
-                    Button {
-                        go(1)
-                    } label: {
-                        Label("Next", systemImage: "chevron.right").labelStyle(.titleAndIcon)
-                    }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                if page > 0 { Button("Back") { page -= 1 } }
+                if page < Self.pageCount - 1 {
+                    // Setting up can wait: the app then says on Home that it does not protect yet.
+                    Button(page == 1 && !activation.canRunFilter ? "Set Up Later" : "Continue") { page += 1 }
+                        .keyboardShortcut(page == 1 && !activation.canRunFilter ? nil : .defaultAction)
                 } else {
-                    Button("Finish") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    Button("Done") { finish() }.keyboardShortcut(.defaultAction)
                 }
-            }.padding(Theme.Spacing.pt14)
-        }.frame(width: 720, height: 500)
+            }
+            .controlSize(.large).padding(Theme.Spacing.pt14)
+        }
+        .frame(width: 600, height: 480)
+        .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
     }
-
-    private func go(_ delta: Int) { withAnimation(.easeInOut(duration: 0.2)) { page = min(max(page + delta, 0), pageCount - 1) } }
     private func finish() {
         modeChoice.apply(to: controls)
         settingsStore.settings.general.welcomeShown = true
         dismiss()
     }
 
-    // MARK: pages
+    // MARK: 1. what it does
 
     private var welcome: some View {
-        VStack(spacing: 18) {
-            AppTile(size: 128)
-            VStack(spacing: 2) {
-                Text("Welcome to").font(.title2)
-                Text("OpenConnection").font(.system(size: Theme.FontSize.pt38, weight: .bold))
-            }
-            Text("OpenConnection shows which programs on your Mac connect to the network, and lets you decide which connections may happen.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 440)
-        }.padding(Theme.Spacing.pt24)
-    }
-
-    private var alertPage: some View {
-        TourPage(
-            symbol: "bell.badge", title: "Programs ask first",
-            intro: "Most apps connect without asking. OpenConnection shows an alert where you decide to allow or deny the connection.",
-            points: [
-                ("Choose the scope", "One server, a domain, a port, or everything."),
-                ("Choose how long", "Forever, until the program quits, for a time, or Once, which saves nothing."),
-                ("See the details", "The address, the program's signature and any warnings.")
-            ]
-        ) { MockAlert() }
-    }
-
-    private var modePage: some View {
-        let selected = modeChoice.selected(current: controls.operationMode)
-        return VStack(spacing: 16) {
-            Image(systemName: "switch.2").font(.system(size: Theme.FontSize.pt44)).foregroundStyle(.tint).accessibilityHidden(true)
-            Text("Choose how to begin").font(.title.bold())
-            Text("You can change this at any time in the menu bar.").foregroundStyle(.secondary)
-            VStack(spacing: 8) {
-                ForEach([OperationMode.silentAllow, .interactive], id: \.self) { m in
-                    Button {
-                        modeChoice.pick(m)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: m == .interactive ? "bell.fill" : "checkmark").font(.system(size: Theme.FontSize.pt16, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 34, height: 34)
-                                .background((m == .interactive ? Theme.ask : Theme.allow).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: tr(m == .interactive ? "Show connection alerts" : "Allow connections silently")).font(.headline)
-                                Text(
-                                    verbatim: tr(
-                                        m == .interactive
-                                            ? "You answer each new connection yourself."
-                                            : "Recommended for new users. Rules and blocklists still apply, and nothing interrupts you.")
-                                ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: selected == m ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(
-                                selected == m ? Color.accentColor : .secondary)
-                        }
-                        .padding(Theme.Spacing.pt10).contentShape(Rectangle())
-                        .background(
-                            selected == m ? Color.accentColor.opacity(0.14) : Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)
-                        )
-                        .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(selected == m ? Color.accentColor.opacity(0.6) : .clear))
-                    }.buttonStyle(.plain).accessibilityAddTraits(selected == m ? .isSelected : [])
-                }
-            }.frame(maxWidth: 480)
-        }.padding(Theme.Spacing.pt24)
-    }
-
-    private var listsPage: some View {
-        TourPage(
-            symbol: "arrow.down.circle", title: "Lists and rule groups",
-            intro: "Make rules, group them, and add blocklists.",
-            points: [
-                ("Blocklists", "Deny known tracking and advertising servers."),
-                ("Rule groups", "Bundle rules for a set of programs."),
-                ("Online Lists", "Public blocklists from the web, downloaded over HTTPS and kept up to date. Add them with Add List on the Blocklists page.")
-            ]
-        ) { MockRules() }
-    }
-
-    private var controlCenterPage: some View {
-        TourPage(
-            symbol: "menubar.rectangle", title: "Control Center",
-            intro: "Manage and analyze recent network activity, and reach frequently used settings from the menu bar.",
-            points: [
-                ("Change how new connections are handled", "Operation mode, profile and the network filter."),
-                ("See which apps are active", "The last five minutes, by traffic."),
-                ("Review recently denied connections", "And allow one for five minutes."),
-                ("Quick access", "To the Network Monitor, Rules and Profiles and Settings.")
-            ]
-        ) { MockControlCenter() }
-    }
-
-    private var monitorPage: some View {
-        TourPage(
-            symbol: "chart.bar.xaxis", title: "Network Monitor", intro: "See what your Mac talks to.",
-            points: [
-                ("The connection list", "Every app with its connections."),
-                ("The world map", "Shows where your apps connect."),
-                ("The traffic chart", "Shows data transfers over time.")
-            ]
-        ) { MockMonitor() }
-    }
-
-    private var finishPage: some View {
-        VStack(spacing: 18) {
-            AppTile(size: 128, badge: "checkmark.circle.fill")
-            Text("Ready to go!").font(.system(size: Theme.FontSize.pt34, weight: .bold))
-            Text(
-                """
-                Rules you make appear in the list on the left. New ones can wait under Unapproved until you have looked at them. Live filtering also \
-                needs the filter extension to be installed, which you do under Install and Activate.
-                """
-            )
-            .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 460)
-        }.padding(Theme.Spacing.pt24)
-    }
-}
-
-/// Text on the left (heading, introduction, numbered points), a drawing on the right.
-private struct TourPage<Art: View>: View {
-    let symbol: String
-    let title: String
-    let intro: String
-    let points: [(String, String)]
-    @ViewBuilder let art: () -> Art
-    var body: some View {
-        HStack(alignment: .center, spacing: 24) {
+        VStack(spacing: 24) {
+            AppTile(size: 96)
+            Text("See what your Mac talks to. Decide once.").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: symbol).font(.system(size: Theme.FontSize.pt34)).foregroundStyle(.tint).accessibilityHidden(true)
-                Text(verbatim: tr(title)).font(.largeTitle.bold())
-                Text(verbatim: tr(intro)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(points.enumerated()), id: \.offset) { i, p in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text(verbatim: "\(i + 1)").font(.callout.weight(.bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(
-                                Color.orange, in: Circle()
-                            ).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: tr(p.0)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                                Text(verbatim: tr(p.1)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
+                point("globe.europe.africa", "Every app and every place it connects to, on a map.")
+                point("hand.raised", "Ads and trackers blocked for the whole Mac.")
+                point("checkmark.shield", "Runs quietly in the background. No account, no tracking.")
+            }
+        }
+    }
+    private func point(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
+            Text(verbatim: tr(text)).font(.title3).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: 2. switching it on
+
+    private var turnOn: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            heading("Turn on protection", "OpenConnection adds three parts to macOS. You can see and remove them at any time under System.")
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(ActivationComponent.allCases.filter(\.required)) { c in
+                    if c != .filterExtension { Divider() }
+                    ComponentLine(component: c)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
+            if activation.canRunFilter {
+                Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow)
+            } else {
+                HStack(spacing: 12) {
+                    Button("Turn On") { Task { await activation.activateRequired() } }.buttonStyle(.borderedProminent).controlSize(.large)
+                        .keyboardShortcut(.defaultAction).disabled(!activation.busy.isEmpty)
+                    Text("macOS asks for your permission in System Settings. Come back here afterwards.").font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .task { await activation.refreshFromSystem() }
+        // The permission is given in System Settings, so look again when the person comes back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await activation.refreshFromSystem() }
+        }
+    }
+
+    // MARK: 3. new apps
+
+    private var newApps: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            heading("When a new app connects", "Blocked sites stay blocked either way. You can change this at any time on Home.")
+            VStack(spacing: 10) {
+                choice(.silentAllow, "Let it through", "Recommended. You are not interrupted, and you can look at every app later.")
+                choice(.interactive, "Ask me", "You get a question for every app you have not decided about. Expect several on the first day.")
+            }
+            if modeChoice.selected(current: controls.operationMode) == .interactive {
+                HStack(spacing: 12) {
+                    Button("Allow Apps I Already Have…") { reviewingApps = true }
+                    Text("Saves you most of the first questions.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+        // The first time, the calm choice is ticked. It counts only when the person leaves with Done and has it before their eyes.
+        .onAppear { if !settingsStore.settings.general.welcomeShown, modeChoice.picked == nil { modeChoice.pick(.silentAllow) } }
+    }
+    private func choice(_ mode: OperationMode, _ title: String, _ detail: String) -> some View {
+        let on = modeChoice.selected(current: controls.operationMode) == mode
+        return Button {
+            modeChoice.pick(mode)
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.title2).foregroundStyle(on ? Color.accentColor : .secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: tr(title)).font(.headline)
+                    Text(verbatim: tr(detail)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            art().frame(width: 290).accessibilityHidden(true)
-        }.padding(.horizontal, Theme.Spacing.pt30).padding(.vertical, Theme.Spacing.pt26)
+            }
+            .padding(Theme.Spacing.pt14).contentShape(Rectangle())
+            .background(on ? Color.accentColor.opacity(0.12) : Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt12).strokeBorder(on ? Color.accentColor : .clear))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
-}
-
-// MARK: drawings (decorative, not interactive)
-
-private struct MockFrame<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8, content: content).padding(Theme.Spacing.pt12)
-            .background(.background, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Color.secondary.opacity(0.3)))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-    }
-}
-private func placeholderBar(_ width: CGFloat) -> some View { Capsule().fill(Color.secondary.opacity(0.2)).frame(width: width, height: 8) }
-
-private struct MockAlert: View {
-    var body: some View {
-        MockFrame {
-            HStack(spacing: 8) {
-                Image(systemName: "app.dashed").font(.title2).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Browser").font(.callout.bold())
-                    placeholderBar(120)
-                }
-            }
-            Text("Forever").font(.caption).padding(.horizontal, Theme.Spacing.pt8).padding(.vertical, Theme.Spacing.pt3).background(
-                .quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.pt5))
-            HStack {
-                Image(systemName: "circle").foregroundStyle(.secondary)
-                Text("Any connection").font(.caption)
-            }
-            HStack {
-                Image(systemName: "largecircle.fill.circle").foregroundStyle(Color.accentColor)
-                Text("Only domain").font(.caption)
-                placeholderBar(60)
-            }
-            HStack(spacing: 6) {
-                Spacer()
-                Text("Deny").font(.caption.weight(.medium)).padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt4).background(
-                    .quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
-                Text("Allow").font(.caption.weight(.medium)).foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt14).padding(
-                    .vertical, Theme.Spacing.pt4
-                ).background(
-                    Theme.allow, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
-            }
+    private func heading(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: tr(title)).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Text(verbatim: tr(text)).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-private struct MockRules: View {
+/// One part of OpenConnection, what it is for, and whether it runs.
+private struct ComponentLine: View {
+    @Environment(ActivationModel.self) private var activation
+    let component: ActivationComponent
     var body: some View {
-        MockFrame {
-            ForEach(
-                [
-                    ("checkmark.circle.fill", Theme.allow, "allow domain example.org"), ("xmark.circle.fill", Theme.deny, "deny domain tracker.example"),
-                    ("questionmark.circle.fill", Theme.ask, "ask any outgoing connection")
-                ], id: \.2
-            ) { s in
-                HStack(spacing: 6) {
-                    Image(systemName: s.0).foregroundStyle(s.1)
-                    Text(verbatim: s.2).font(.caption)
-                    Spacer(minLength: 0)
-                }
+        let state = activation.state(component)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: component.title).fontWeight(.medium)
+                Text(verbatim: component.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Divider()
-            HStack(spacing: 6) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(.indigo)
-                Text("Blocklist").font(.caption.weight(.semibold))
-                placeholderBar(70)
-            }
-            HStack(spacing: 6) {
-                Image(systemName: "folder.fill").foregroundStyle(.blue)
-                Text("Rule group").font(.caption.weight(.semibold))
-                placeholderBar(70)
+            Spacer(minLength: 12)
+            if activation.busy.contains(component) {
+                ProgressView().controlSize(.small)
+            } else {
+                Text(verbatim: state.title).font(.callout).lineLimit(2).help(Text(verbatim: state.title)).foregroundStyle(
+                    state.isActive ? Theme.allow : .secondary
+                ).multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 170, alignment: .trailing)
             }
         }
-    }
-}
-
-private struct MockControlCenter: View {
-    private let bars: [(CGFloat, CGFloat)] = [(10, 6), (16, 12), (8, 18), (20, 8), (12, 14), (6, 10), (18, 16), (9, 7), (14, 20), (11, 9), (17, 13), (7, 11)]
-    var body: some View {
-        MockFrame {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white).frame(width: 24, height: 24).background(
-                    Theme.allow.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Operation Mode").font(.caption2).foregroundStyle(.secondary)
-                    Text("Silent Allow").font(.caption.weight(.semibold))
-                }
-                Spacer()
-            }
-            HStack(alignment: .center, spacing: 3) {
-                ForEach(Array(bars.enumerated()), id: \.offset) { _, b in
-                    VStack(spacing: 1) {
-                        Capsule().fill(Theme.sent).frame(width: 7, height: b.0)
-                        Capsule().fill(Theme.received).frame(width: 7, height: b.1)
-                    }
-                }
-            }.frame(maxWidth: .infinity).frame(height: 48)
-            HStack {
-                placeholderBar(80)
-                Spacer()
-                Capsule().fill(Theme.received).frame(width: 60, height: 5)
-            }
-            HStack(spacing: 6) {
-                Text("3").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt7).background(Theme.deny, in: Capsule())
-                Text("Recently Denied").font(.caption.weight(.semibold))
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private struct MockMonitor: View {
-    var body: some View {
-        MockFrame {
-            ForEach(["Mail", "Browser", "Updater"], id: \.self) { n in
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-                    Text(verbatim: n).font(.caption.weight(.semibold))
-                    Spacer()
-                    HStack(spacing: 0) {
-                        Image(systemName: "xmark").frame(width: 18, height: 14).background(.quaternary)
-                        Image(systemName: "checkmark").foregroundStyle(.white).frame(width: 18, height: 14).background(Color.accentColor)
-                    }.font(.system(size: Theme.FontSize.pt8, weight: .bold)).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt4))
-                }
-            }
-            Divider()
-            HStack(spacing: 6) {
-                Label("sent", systemImage: "arrow.up").font(.caption2).foregroundStyle(Theme.sent)
-                Label("received", systemImage: "arrow.down").font(.caption2).foregroundStyle(Theme.received)
-                Spacer()
-            }
-            Image(systemName: "map").font(.system(size: Theme.FontSize.pt54, weight: .ultraLight)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-        }
+        .padding(.vertical, Theme.Spacing.pt10).accessibilityElement(children: .combine)
     }
 }
 

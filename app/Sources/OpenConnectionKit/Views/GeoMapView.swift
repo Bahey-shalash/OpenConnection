@@ -168,6 +168,7 @@ struct GeoMapView: View {
                 }
             }
             .environment(\.colorScheme, .dark)
+            .clipShape(RoundedRectangle(cornerRadius: preview ? Theme.Radius.pt14 : 0))
             .allowsHitTesting(!preview)
             if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
@@ -240,7 +241,7 @@ struct GeoMapView: View {
                 .vertical, 4
             )
             .background(
-                item.chosen ? Color.accentColor : (item.denied ? Theme.deny.opacity(0.8) : Theme.Map.pill),
+                item.chosen ? Color.accentColor : (item.denied ? Theme.denyFill : Theme.Map.pill),
                 in: UnevenRoundedRectangle(
                     topLeadingRadius: rounded ? Theme.Radius.pt12 : 0, bottomLeadingRadius: rounded ? Theme.Radius.pt12 : 0,
                     bottomTrailingRadius: Theme.Radius.pt12, topTrailingRadius: Theme.Radius.pt12)
@@ -285,7 +286,7 @@ struct GeoMapView: View {
     }
     private var footer: some View {
         HStack(spacing: 8) {
-            Text(geo.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.status)
+            if !preview { Text(geo.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.status) }
             Spacer(minLength: 4)
             if geo.hasSelection { Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link).font(.caption).fixedSize() }
             attribution.fixedSize().layoutPriority(2)
@@ -458,12 +459,12 @@ struct GeoMapView: View {
                         MapPolyline(coordinates: points).stroke(Color.black.opacity(0.35), lineWidth: 6)
                         // Dashed as well as red, so a denial is not told by colour alone.
                         if arc.denied {
-                            MapPolyline(coordinates: points).stroke(Theme.deny, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [7, 5]))
+                            MapPolyline(coordinates: points).stroke(Theme.Map.blocked, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [7, 5]))
                         } else if arc.mixed {
                             MapPolyline(coordinates: points).stroke(
-                                Gradient(colors: [Theme.allow, .yellow, Theme.deny]), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                Gradient(colors: [Theme.Map.allowed, .yellow, Theme.Map.blocked]), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         } else {
-                            MapPolyline(coordinates: points).stroke(Theme.allow, lineWidth: 3)
+                            MapPolyline(coordinates: points).stroke(Theme.Map.allowed, lineWidth: 3)
                         }
                     } else {
                         MapPolyline(coordinates: points).stroke(Theme.Map.arc.opacity(0.5), lineWidth: 1.4)
@@ -542,7 +543,7 @@ struct GeoMapView: View {
         let r = GeoMapModel.radius(bytes: m.bytes, maximum: geo.maximumBytes, smallest: 7, largest: 14)
         let chosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
         let faded = hasFocus && !chosen
-        let ring: Color = m.onlyDenied ? Theme.deny : m.denied > 0 ? Theme.ask : Theme.Map.ring
+        let ring: Color = m.onlyDenied ? Theme.denyFill : m.denied > 0 ? Theme.askFill : Theme.Map.ring
         let caption = GeoPlaceText.pillCaption(m)
         return Button {
             geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))

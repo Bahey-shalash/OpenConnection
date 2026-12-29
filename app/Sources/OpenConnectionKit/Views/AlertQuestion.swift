@@ -85,7 +85,7 @@ struct AlertQuestion: View {
                     NSPasteboard.general.setString(request.processName, forType: .string)
                 }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: request.processPath)]) }
-                Button("Show in Network Monitor") { navigator.open(.monitor) }
+                Button("Show on the Map") { navigator.open(.monitor) }
                 Button("Show Rules") { navigator.showRules(for: request.processName) }
             } label: {
                 Text(verbatim: request.processName).font(.title2.weight(.semibold)).lineLimit(1)

@@ -42,7 +42,6 @@ extension Theme {
     enum Radius {
         static let pt1: CGFloat = 1
         static let pt3: CGFloat = 3
-        static let pt4: CGFloat = 4
         static let pt5: CGFloat = 5
         static let pt6: CGFloat = 6
         static let pt7: CGFloat = 7
@@ -61,23 +60,17 @@ extension Theme {
     enum FontSize {
         static let pt8: CGFloat = 8
         static let pt10: CGFloat = 10
-        static let pt11: CGFloat = 11
         static let pt12_5: CGFloat = 12.5
         static let pt13: CGFloat = 13
         static let pt13_5: CGFloat = 13.5
         static let pt14: CGFloat = 14
         static let pt15: CGFloat = 15
-        static let pt16: CGFloat = 16
         static let pt17: CGFloat = 17
-        static let pt19: CGFloat = 19
         static let pt20: CGFloat = 20
         static let pt22: CGFloat = 22
         static let pt24: CGFloat = 24
         static let pt26: CGFloat = 26
         static let pt34: CGFloat = 34
-        static let pt38: CGFloat = 38
-        static let pt44: CGFloat = 44
-        static let pt54: CGFloat = 54
     }
 
     /// What a rule group, a blocklist and a profile are called by colour wherever they show: sidebar rows, headers, badges and sheets.
@@ -85,20 +78,33 @@ extension Theme {
         case group, blocklist, profile
         var tint: Color {
             switch self {
-            case .group: .teal
-            case .blocklist: .red
+            case .group: Color(red: 0.05, green: 0.46, blue: 0.50)
+            case .blocklist: denyFill
             case .profile: .indigo
             }
         }
     }
 
-    /// Upload / download, as in the monitor's traffic capsules and charts.
-    static let sent = Color(red: 0.62, green: 0.38, blue: 0.86)
-    static let received = Color(red: 0.25, green: 0.48, blue: 0.92)
+    /// One colour, two values: what it is on a light window and on a dark one.
+    private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+                return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+            })
+    }
+    /// The three verdicts as text and symbols: at least 4.5:1 on the window, on a panel and on their own pale tint, in both appearances.
+    static let allow = adaptive(light: (0.06, 0.40, 0.20), dark: (0.36, 0.84, 0.54))
+    static let deny = adaptive(light: (0.68, 0.13, 0.10), dark: (1, 0.56, 0.52))
+    static let ask = adaptive(light: (0.52, 0.28, 0), dark: (1, 0.71, 0.33))
+    /// The same verdicts as a filled shape with a white symbol or white words on it. A fill does not change with the appearance.
+    static let allowFill = Color(red: 0.08, green: 0.50, blue: 0.25)
+    static let denyFill = Color(red: 0.77, green: 0.16, blue: 0.16)
+    static let askFill = Color(red: 0.70, green: 0.37, blue: 0.02)
 
-    /// Upload and download in the menu bar item, brighter than `sent` and `received` for the menu bar's translucent background.
-    static let menuBarSent = Color(red: 0.86, green: 0.55, blue: 1.0)
-    static let menuBarReceived = Color(red: 0.45, green: 0.72, blue: 1.0)
+    /// Upload / download, as in the monitor's traffic capsules and charts.
+    static let sent = Color(red: 0.55, green: 0.31, blue: 0.80)
+    static let received = Color(red: 0.16, green: 0.40, blue: 0.85)
 
     /// The colours of the map, which is always dark.
     enum Map {
@@ -106,20 +112,18 @@ extension Theme {
         static let pill = Color(red: 0.20, green: 0.30, blue: 0.44)
         /// The thin arcs and the lines to the hanging pills.
         static let arc = Color(red: 0.78, green: 0.88, blue: 1)
+        /// The lines to places where connections were allowed and blocked. Fixed, because the map stays dark when the app is light.
+        static let allowed = Color(red: 0.36, green: 0.84, blue: 0.54)
+        static let blocked = Color(red: 1, green: 0.56, blue: 0.52)
         /// My Location's disc.
         static let me = Color(red: 0.16, green: 0.25, blue: 0.40)
         /// A pin's ring when nothing there was denied.
-        static let ring = Color(red: 0.42, green: 0.53, blue: 0.66)
+        static let ring = Color(red: 0.36, green: 0.47, blue: 0.60)
         /// A pin's light disc.
         static let disc = Color(white: 0.86)
     }
 
-    /// The green behind the alert's Allow button. White on it reads at 5:1, on the plain green only at 2:1.
-    static let allowButton = Color(red: 0.08, green: 0.50, blue: 0.24)
-    /// The red behind the alert's Deny button, for the same reason.
-    static let denyButton = Color(red: 0.78, green: 0.16, blue: 0.15)
-
     /// The two blues of the app's own icon tile in the welcome tour, top and bottom.
-    static let appIconTop = Color(red: 0.28, green: 0.62, blue: 0.98)
+    static let appIconTop = Color(red: 0.20, green: 0.53, blue: 0.94)
     static let appIconBottom = Color(red: 0.16, green: 0.36, blue: 0.86)
 }

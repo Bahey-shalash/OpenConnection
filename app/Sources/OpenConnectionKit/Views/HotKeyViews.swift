@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// Records a shortcut: press Record, then the keys. Escape cancels, Delete clears. One settings row ("Show Control Center: [⌃⌥⌘N] Record Clear").
-/// Lives inside the settings grid (Control Center and Monitor panes).
+/// Lives inside a settings grid.
 struct HotKeyRecorder: View {
     let action: HotKeyAction
     @Binding var combo: HotKeyCombo?
@@ -71,29 +71,19 @@ struct HotKeyRecorder: View {
     }
 }
 
-/// The shortcut note shared by both panes that hold a recorder.
-let hotKeyNote = "A shortcut works from any app. It needs Control, Option or Command, and cannot be one of the system's own shortcuts."
-
-/// Control Center's shortcut row: bound to the stored combo, re-registers the shortcut on every change.
-struct ControlCenterHotKeyRow: View {
+/// The shortcuts that work from any app: one for the menu bar panel, one for the map.
+struct ShortcutRows: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(HotKeyCoordinator.self) private var hotKeys
     var body: some View {
         @Bindable var store = settingsStore
-        HotKeyRecorder(action: .controlCenter, combo: $store.settings.hotKeys.controlCenter, detail: hotKeyNote, problem: hotKeys.errors[.controlCenter]) {
-            hotKeys.apply(settingsStore.settings.hotKeys)
+        grid {
+            HotKeyRecorder(action: .controlCenter, combo: $store.settings.hotKeys.controlCenter, problem: hotKeys.errors[.controlCenter], onChange: apply)
+            HotKeyRecorder(
+                action: .monitor, combo: $store.settings.hotKeys.monitor,
+                detail: "A shortcut works from any app. It needs Control, Option or Command, and cannot be one of the system's own shortcuts.",
+                problem: hotKeys.errors[.monitor], onChange: apply)
         }
     }
-}
-
-/// Network Monitor's shortcut row.
-struct MonitorHotKeyRow: View {
-    @Environment(SettingsStore.self) private var settingsStore
-    @Environment(HotKeyCoordinator.self) private var hotKeys
-    var body: some View {
-        @Bindable var store = settingsStore
-        HotKeyRecorder(action: .monitor, combo: $store.settings.hotKeys.monitor, detail: hotKeyNote, problem: hotKeys.errors[.monitor]) {
-            hotKeys.apply(settingsStore.settings.hotKeys)
-        }
-    }
+    private func apply() { hotKeys.apply(settingsStore.settings.hotKeys) }
 }

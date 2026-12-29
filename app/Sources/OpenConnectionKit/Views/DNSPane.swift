@@ -36,7 +36,7 @@ struct DNSPane: View {
                     SettingsRow(
                         label: "DNS Blocking",
                         detail:
-                            "Like Pi-hole, on this Mac: names on active blocklists and domain deny rules get 0.0.0.0 instead of an address, for "
+                            "Like Pi-hole, on this Mac: names on active blocklists and domain block rules get 0.0.0.0 instead of an address, for "
                             + "every program. A domain allow rule keeps a name resolving. Needs the DNS proxy."
                     ) {
                         OnOffSwitch(title: "DNS Blocking", isOn: $store.settings.dns.dnsBlocking)

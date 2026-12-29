@@ -3,15 +3,11 @@ import Darwin
 import PolicyCore
 import PolicyWire
 
-public enum RatesDisplay: String, Codable, CaseIterable, Identifiable, Sendable {
-    case always, automatic, never
-    public var id: String { rawValue }
-}
 public enum RateUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case bytes, bits
     public var id: String { rawValue }
 }
-/// What the menu bar item shows: the two-line rates with level meters (as in the reference), or the shield symbol.
+/// What the menu bar item shows: the shield, which changes only when something happened, or the two-line rates with level meters.
 public enum MenuBarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     case rates, symbol
     public var id: String { rawValue }
@@ -57,17 +53,18 @@ extension LifetimeOption: @retroactive Identifiable {
         ][name]
     }
 }
+/// What an answer counts for, in the words the question window uses.
 public enum AlertScopeKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case host, domain, subnet, anyServer, port, localNetwork
     public var id: String { rawValue }
     var title: String {
         switch self {
-        case .host: tr("Host")
-        case .domain: tr("Domain")
-        case .subnet: tr("Subnet")
-        case .anyServer: tr("Any server")
-        case .port: tr("Port only")
-        case .localNetwork: tr("Local network")
+        case .host: tr("This site only")
+        case .domain: tr("The whole domain")
+        case .subnet: tr("The whole subnet")
+        case .anyServer: tr("Any connection")
+        case .port: tr("This port only")
+        case .localNetwork: tr("The local network only")
         }
     }
 }
@@ -140,7 +137,7 @@ public enum MonitorSort: String, Codable, CaseIterable, Identifiable, Sendable {
         case .name: tr("Name")
         case .lastActivity: tr("Last activity")
         case .connections: tr("Number of connections")
-        case .denied: tr("Denied connections")
+        case .denied: tr("Blocked connections")
         }
     }
 }
@@ -193,12 +190,6 @@ extension KeyedDecodingContainer {
     }
 }
 
-/// A dashboard tile as saved; nil when this build does not know its kind or size, so the other tiles stay.
-private struct KnownWidget: Decodable {
-    let widget: DashboardWidget?
-    init(from decoder: any Decoder) { widget = try? DashboardWidget(from: decoder) }
-}
-
 /// All panes' state. Each pane is its own value so views bind to one slice.
 public struct AppSettings: Codable, Equatable, Sendable {
     public struct General: Codable, Equatable, Sendable {
@@ -242,11 +233,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var flashOnBlocked = true
         public var inactivityWarning = true
         public var silentModeSymbol = true
-        public var ratesAboveChart: RatesDisplay = .automatic
         public var rateUnit: RateUnit = .bytes
-        public var recentlyDeniedExpanded = true
-        public var widgets: [DashboardWidget] = DashboardWidget.defaultArrangement
-        public var menuBarStyle: MenuBarStyle = .rates
+        public var menuBarStyle: MenuBarStyle = .symbol
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
@@ -254,15 +242,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
             flashOnBlocked = try c.decodeIfPresent(Bool.self, forKey: .flashOnBlocked) ?? true
             inactivityWarning = try c.decodeIfPresent(Bool.self, forKey: .inactivityWarning) ?? true
             silentModeSymbol = try c.decodeIfPresent(Bool.self, forKey: .silentModeSymbol) ?? true
-            ratesAboveChart = try c.decodeKnown(RatesDisplay.self, forKey: .ratesAboveChart) ?? .automatic
             rateUnit = try c.decodeKnown(RateUnit.self, forKey: .rateUnit) ?? .bytes
-            recentlyDeniedExpanded = try c.decodeIfPresent(Bool.self, forKey: .recentlyDeniedExpanded) ?? true
-            widgets = try c.decodeIfPresent([KnownWidget].self, forKey: .widgets)?.compactMap(\.widget) ?? DashboardWidget.defaultArrangement
-            menuBarStyle = try c.decodeKnown(MenuBarStyle.self, forKey: .menuBarStyle) ?? .rates
+            menuBarStyle = try c.decodeKnown(MenuBarStyle.self, forKey: .menuBarStyle) ?? .symbol
         }
         enum Keys: String, CodingKey {
-            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, ratesAboveChart, rateUnit, recentlyDeniedExpanded, widgets,
-                menuBarStyle
+            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, rateUnit, menuBarStyle
         }
     }
     public struct Alert: Codable, Equatable, Sendable {
@@ -409,8 +393,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public struct Notifications: Codable, Equatable, Sendable {
         public var profileSwitching = true
         public var alertTimeout = true
-        public var silentModeConnections = true
-        public var subscriptionUpdates = false
+        /// A blocklist keeps failing to update, see `ListFailureNotices`.
+        public var listFailures = true
         public var enableShowNotificationRules = true
         public var enablePlaySoundRules = true
         public var soundName = "Default"
@@ -419,15 +403,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             let c = try d.container(keyedBy: Keys.self)
             profileSwitching = try c.decodeIfPresent(Bool.self, forKey: .profileSwitching) ?? true
             alertTimeout = try c.decodeIfPresent(Bool.self, forKey: .alertTimeout) ?? true
-            silentModeConnections = try c.decodeIfPresent(Bool.self, forKey: .silentModeConnections) ?? true
-            subscriptionUpdates = try c.decodeIfPresent(Bool.self, forKey: .subscriptionUpdates) ?? false
+            listFailures = try c.decodeIfPresent(Bool.self, forKey: .listFailures) ?? true
             enableShowNotificationRules = try c.decodeIfPresent(Bool.self, forKey: .enableShowNotificationRules) ?? true
             enablePlaySoundRules = try c.decodeIfPresent(Bool.self, forKey: .enablePlaySoundRules) ?? true
             soundName = try c.decodeIfPresent(String.self, forKey: .soundName) ?? "Default"
         }
         enum Keys: String, CodingKey {
-            case profileSwitching, alertTimeout, silentModeConnections, subscriptionUpdates,
-                enableShowNotificationRules, enablePlaySoundRules, soundName
+            case profileSwitching, alertTimeout, listFailures, enableShowNotificationRules, enablePlaySoundRules, soundName
         }
     }
     public struct Update: Codable, Equatable, Sendable {

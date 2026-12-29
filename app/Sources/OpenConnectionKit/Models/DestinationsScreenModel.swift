@@ -201,7 +201,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         if !r.addresses.isEmpty { f.append((tr("Addresses"), r.addresses.joined(separator: ", "))) }
         if !r.ports.isEmpty { f.append((tr("Ports"), r.ports.map(String.init).joined(separator: ", "))) }
         f.append((tr("Place"), Self.place(r)))
-        f.append((tr("Connections"), r.connections.formatted() + (r.denied > 0 ? " (" + String(format: tr("%d denied"), r.denied) + ")" : "")))
+        f.append((tr("Connections"), r.connections.formatted() + (r.denied > 0 ? " (" + String(format: tr("%d blocked"), r.denied) + ")" : "")))
         f.append((tr("Sent"), ByteFormat.file(r.bytesSent)))
         f.append((tr("Received"), ByteFormat.file(r.bytesReceived)))
         f.append((tr("First seen"), r.firstSeen.formatted(date: .abbreviated, time: .standard)))
@@ -213,7 +213,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     private static func verdictText(_ outcome: MonitorOutcome) -> String {
         switch outcome {
         case .allowed: tr("Allowed")
-        case .denied: tr("Denied")
+        case .denied: tr("Blocked")
         case .unknown: tr("Unknown")
         }
     }
@@ -229,9 +229,11 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     public func blockEverywhere(_ records: [DestinationRecord]) -> DestinationActionOutcome {
         let servers = Array(Set(records.map { $0.destination.lowercased() })).sorted()
+        // The rule covers the server's whole domain, so the message names that and not the server.
+        let name = RuleRepository.everywhereDestination(servers.first ?? "").value ?? ""
         return run(
             servers.count == 1
-                ? String(format: tr("Blocked %@ for every program (in My Blocklist)."), servers[0])
+                ? String(format: tr("Blocked %@ for every program (in My Blocklist)."), name)
                 : String(format: tr("Blocked %d servers for every program (in My Blocklist)."), servers.count)
         ) {
             for s in servers { try repository.blockEverywhere(destination: s) }
@@ -258,7 +260,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     public func clear() -> DestinationActionOutcome {
         log.clearAndSave()
-        return .done(tr("The destination list was cleared."))
+        return .done(tr("The list of places was cleared."))
     }
     public func export(_ records: [DestinationRecord], to url: URL) -> DestinationActionOutcome {
         do {

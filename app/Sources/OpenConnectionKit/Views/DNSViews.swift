@@ -101,9 +101,10 @@ struct DNSDashboardView: View {
         let top = dns.topBlocked
         card("Blocked Names") {
             if !settingsStore.settings.dns.dnsBlocking {
-                Text("DNS blocking is off. Names on blocklists still resolve and only their connections are denied.").font(.callout).foregroundStyle(.secondary)
+                Text("DNS blocking is off. Names on blocklists still resolve and only their connections are blocked.").font(.callout).foregroundStyle(
+                    .secondary)
             } else if top.isEmpty {
-                Text("Nothing blocked in the log read so far. Names on active blocklists and domain deny rules are answered with 0.0.0.0 here.").font(.callout)
+                Text("Nothing blocked in the log read so far. Names on active blocklists and domain block rules are answered with 0.0.0.0 here.").font(.callout)
                     .foregroundStyle(.secondary)
             }
             ForEach(top.prefix(10), id: \.name) { item in
@@ -370,7 +371,7 @@ struct DNSLogView: View {
         guard e.outcome == .blocked else { return nil }
         let group = e.groupID.flatMap { id in repository.groups.first { $0.id == id }?.name }
         let rule = e.ruleID.flatMap { repository.rule($0) }.map(RuleSummary.describe)
-        return tr("Blocked by %@", [group, rule].compactMap { $0 }.joined(separator: ": ").nonEmptyOr(tr("a deny rule")))
+        return tr("Blocked by %@", [group, rule].compactMap { $0 }.joined(separator: ": ").nonEmptyOr(tr("a block rule")))
     }
     private func delta(_ e: DNSLogEntry, in entries: [DNSLogEntry]) -> String {
         guard let i = entries.firstIndex(where: { $0.sequence == e.sequence }), i > 0 else { return "" }

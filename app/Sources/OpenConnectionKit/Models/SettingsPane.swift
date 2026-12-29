@@ -16,20 +16,19 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
 
     /// The tabs, in the order the window lists them.
     public static let tabs: [Tab] = [
-        Tab(pane: .general, title: "General", symbol: "gearshape", height: 680),
-        Tab(pane: .controlCenter, title: "Control Center", symbol: "menubar.rectangle", height: 560),
-        Tab(pane: .alert, title: "Alert", symbol: "bell.badge", height: 700),
-        Tab(pane: .monitor, title: "Monitor", symbol: "chart.xyaxis.line", height: 760),
-        Tab(pane: .profiles, title: "Profiles", symbol: "person.crop.square", height: 700),
+        Tab(pane: .general, title: "General", symbol: "gearshape", height: 700),
+        Tab(pane: .alert, title: "Questions", symbol: "questionmark.bubble", height: 700),
+        Tab(pane: .monitor, title: "History", symbol: "clock.arrow.circlepath", height: 760),
+        Tab(pane: .profiles, title: "Profiles", symbol: "person.crop.square", height: 560),
+        Tab(pane: .dns, title: "DNS", symbol: "character.book.closed", height: 720),
         Tab(pane: .security, title: "Security", symbol: "lock", height: 760),
-        Tab(pane: .dns, title: "DNS", symbol: "lock.shield", height: 720),
-        Tab(pane: .notifications, title: "Notifications", symbol: "bell", height: 780),
-        Tab(pane: .update, title: "Update", symbol: "arrow.down.circle", height: 600),
         Tab(pane: .advanced, title: "Advanced", symbol: "gearshape.2", height: 760)
     ]
 
-    /// Panes that have no tab of their own: where their settings live. The hot keys are set in the Control Center and Monitor panes.
-    public static let hostedIn: [SettingsPane: SettingsPane] = [.hotKeys: .controlCenter]
+    /// Panes that have no tab of their own: where their settings live. Links and shortcuts may still name them.
+    public static let hostedIn: [SettingsPane: SettingsPane] = [
+        .controlCenter: .general, .hotKeys: .general, .update: .general, .notifications: .alert
+    ]
 
     /// The words a link may use for each pane (`openconnection://configuration/open-settings?id=...`), in lower case. The vendor-style
     /// names map onto our panes.

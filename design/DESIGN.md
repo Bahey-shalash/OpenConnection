@@ -1,123 +1,67 @@
-# OpenConnection design review and direction
+# OpenConnection design
 
-28 October 2026. Reviewed against Apple's Human Interface Guidelines (pages pulled June to September 2026) with the
-apple-design skill. Platform: macOS 26/27, SwiftUI. The Figma frames in `figma/` are the target for the next build.
+29 December 2026. This is the design the app is built to. It replaces the review and direction of 28 October 2026, which is in the git
+history together with the Figma frames in `figma/` that belonged to it.
 
-## Design review
+## What the app is for
 
-### Summary
+**See what your Mac talks to. Decide once.** OpenConnection works in the background. A person opens it to answer three questions, and Home
+answers them in this order:
 
-Needs work. Every feature is there, but it is spread over six windows (main, Network Monitor, DNS Dashboard, DNS Log,
-Control Center, Settings), and the main sidebar is three levels deep. The product's thesis, "see what your Mac talks to
-and decide", is not the first thing the app shows. The map is the one thing people remember, and it lives in a second
-window.
+1. Am I protected?
+2. Does anything need me?
+3. What is my Mac talking to?
 
-### Critical
+## Principles
 
-- **What**: the map's docked pills are cut off at the window edge when My Location is near it (the "Local Network"
-  pill loses its leading half), and the line no longer meets the pill.
-  **Why**: `layout.md › Best practices`: "Align elements to make them easier to scan". A clipped control is also a
-  smaller hit target (`accessibility.md › Offer sufficiently sized controls`).
-  **Fix**: clamp each pill by its own width (leading edge at least 12 pt inside the open map area), and draw the line
-  to the pill's top centre.
-- **What**: verdicts are told by colour alone in several places (green or red arcs, ring colours on pins, the red
-  count in Recently Denied).
-  **Why**: `color.md › Inclusive color`: "Avoid relying solely on color to differentiate between objects, indicate
-  interactivity, or communicate essential information."
-  **Fix**: denied arcs are dashed, denied pins carry an ✕ glyph, and counts read "3 denied", not a bare red 3.
+| Principle | What it means here | Source |
+| --- | --- | --- |
+| Match the real world | Apps, sites, places and lists. No "flow", "destination", "operation mode" or "policy service" on a page people use every day. | Nielsen's heuristics 2; `writing.md` |
+| Recognise, do not recall | An app has its name and icon, not its path. A state says what it means: "New apps have to ask you before they connect." | Nielsen's heuristics 6 |
+| Show the everyday, keep the rest near | Six everyday pages. Rules, History, DNS and System sit under Advanced in the sidebar. | Nielsen's heuristics 8; `sidebars.md` |
+| Stay out of the way | The calm answer to a new app is preselected on the first run. Nothing asks twice, and a warning shows only when something is wrong, because people stop reading warnings they see often. | Bravo-Lillo 2014; Vance 2019 |
+| Never claim more than is true | Home says "protected" only while the filter, the DNS proxy and the service all work. Every broken state has a Fix It button beside it. | Nielsen's heuristics 1 and 9 |
+| Easy to undo | "Forget This Decision", "Unblock", "End". Everything the app installs is listed under System and can be removed there. | Nielsen's heuristics 3 |
 
-### Improvements
+`*.md` names are pages of Apple's Human Interface Guidelines.
 
-- **High: one window, not six.** `designing-for-macos.md › Best practices`: "present more content in fewer nested levels
-  and with less need for modality". The Network Monitor becomes the main window's **Activity** section. The DNS
-  dashboard and log become the **DNS** section. Destinations becomes a section. Separate windows stay available from
-  View › Open in New Window for people who want them.
-- **High: two sidebar levels at most.** `sidebars.md › Best practices`: "In general, show no more than two levels of
-  hierarchy in a sidebar." Rule categories (Active, Denied, Recently Used, Unapproved…) move into a scope bar above the
-  Rules table. Individual blocklists and rule groups stop being sidebar rows: they are rows in their own sections.
-- **High: global state lives in the toolbar.** The filter switch, the mode and the profile are app-wide and change
-  often, so they belong in the toolbar of every section, not in the sidebar's header or the Overview page.
-  `toolbars.md`: frequently used commands belong in the toolbar. The mode gets plain names:
-  "Ask", "Allow", "Block" for connections no rule covers.
-- **High: the menu bar item uses colour.** `the-menu-bar.md › Menu bar extras`: icons "use black and clear colors to
-  define their shapes; the system can apply other colors". Keep the rate meters (that is the point of the item) but
-  offer a template symbol style and use it automatically when the menu bar is in a tinted or high-contrast state.
-- **Medium: alerts teach.** The connection alert shows what LuLu shows: the program's signer, its parent processes,
-  and a VirusTotal lookup that opens the browser (nothing is uploaded). Buttons say what happens: "Allow" and "Deny",
-  with the scope (host, domain, any) and the duration (once, until quit, always) as pop-up buttons, not radio lists.
-  `alerts.md › Create succinct, logical button titles`.
-- **Medium: settings shrink.** `settings.md › Minimize the number of settings you offer`. Nine panes become six
-  (General, Monitor, Alerts, DNS, Security, Advanced). Task-specific options (map style, columns, time range) stay in
-  their view, as `settings.md` asks.
-- **Medium: nothing critical at the bottom.** `windows.md`: "Avoid putting critical information or actions in a bottom
-  bar". The monitor's status line and the map attribution stay at the bottom; the traffic chart moves into the
-  inspector's Summary.
+## Pages
 
-### Craft notes
+| Page | The question it answers |
+| --- | --- |
+| **Home** | The three questions above, with the map, what was blocked and which apps are active. |
+| **Questions** | Shown only while an app waits for an answer. |
+| **Map** | Where do apps connect right now? |
+| **Apps** | What may this app do, and where does it go? One choice per app: Ask, Allow, Block. |
+| **Blocking** | What is blocked for every app: lists, own sites, and what they stopped. |
+| **Profiles** | Different rules for home, work and travel. |
+| Advanced: **Rules, History, DNS, System** | Every rule, every place, name lookups, and what is installed. |
 
-- **Point of view.** The design is remembered by one thing: the map with its arcs from this Mac, joined to the pills
-  for places that have no coordinates. Everything else is quiet system chrome so the map can carry the identity.
-- **Colour has one meaning each.** Purple is always "sent", blue always "received", green "allowed", red "denied",
-  orange "waiting for you". The accent colour is the system's.
-- **Typography.** SF Pro text styles only; SF Mono for addresses, ports and rates so columns line up.
+The menu bar panel is Home in small. Settings has seven tabs. The welcome has three steps: what it does, turn it on, what happens with new
+apps.
 
-### What works
+## Words
 
-- The ✕/✓ verdict chip on every row: one click to decide, readable at a glance. Keep it.
-- The floating glass inspector over the map, with the camera framing places in the uncovered part.
-- Rows that read "Safari via com.apple.WebKit.Networking", and the activity strip per row.
+One word for one thing, the same on every page, in the menus and in notifications. The full list is in section 3 of
+`docs/standards/glossary.md`.
 
-## Direction
+- **Allow, Ask, Block** are the only verbs for a decision.
+- A **question** is what an app's connection waits for.
+- **Blocking a site** blocks exactly the site that is named and everything under it, never its neighbours.
 
-**Thesis**: a quiet window onto what your Mac talks to, where every row is a decision you can make in one click.
+## Look
 
-**Tokens** (dark values; light values are the system's semantic colours):
+- System components, SF Pro text styles, the system accent colour. The map is the one thing with a look of its own, and it is Apple's map.
+- A colour has one meaning and never stands alone: green with ✓ is allowed, red with ✕ is blocked, amber with ? waits for the person. Purple
+  is sent, blue is received.
+- Verdict colours come in two kinds: `allow`, `deny`, `ask` for words and symbols, which follow the light and dark appearance, and `allowFill`,
+  `denyFill`, `askFill` for shapes with white on them, which do not. What lies on the map has fixed colours, because the map is always dark.
+- Every pair of colours meets WCAG AA (4.5:1 for text, 3:1 for symbols) in both appearances. `ThemeTests+Contrast.swift` checks it, with no
+  exceptions.
+- The menu bar item is a template image, so macOS draws it in the menu bar's own colour.
+- Motion: the camera flies to a chosen row's places. Nothing else moves by itself.
 
-| Role | Light | Dark | On surface |
-| --- | --- | --- | --- |
-| Sent | #8E4FE0 | #B98AFF | 4.83:1 on #FFFFFF, 6.45:1 on #1E1E20 (computed) |
-| Received | #1F6FE0 | #66A8FF | 4.76:1 on #FFFFFF, 6.82:1 on #1E1E20 (computed) |
-| Allowed | system green | system green | always with ✓ |
-| Denied | system red | system red | always with ✕ or a dashed line |
-| Waiting | system orange | system orange | always with a bell |
+## Adding something
 
-**Layout** (main window, regular width):
-
-```
-┌ toolbar: [sidebar] Activity   [● Filter on] [Ask|Allow|Block] [Profile ▾]   [Block All]  [Search] ┐
-├────────────┬──────────────────────┬──────────────────────────────────────────────┬─────────────┤
-│ Monitor    │ All Allowed Denied ⇄  │                                              │  Inspector  │
-│  Activity  │ ▾ VSCodium      ▂▅ ✕✓ │            map with arcs and pins            │  (glass,    │
-│  Destin.   │   ▾ via ssh     ▂  ✕✓ │                     ◉ My Location            │  floating)  │
-│ Protection │      example.edu    ▂  ✕✓ │                     │                        │             │
-│  Rules     │ ▸ Safari        ▅▇ ✕✓ │              [Local Network 253]             │             │
-│  Blocklists│ ▸ macOS         ▂▂ ✕✓ │              [Private Relay 1]               │             │
-│  DNS       │                       │                                              │             │
-│ Setup      │                       │                                              │             │
-│  Profiles  │                       │                                              │             │
-│  Status ●  │                       │                                              │             │
-└────────────┴──────────────────────┴──────────────────────────────────────────────┴─────────────┘
-```
-
-At compact widths the sidebar collapses (`sidebars.md › Desktop`) and the inspector becomes a column.
-
-**Signature**: the map. **Motion**: one moment only, the camera flying to a selected row's servers.
-
-## Feature coverage (LuLu and Little Snitch)
-
-| Feature | LuLu | Little Snitch | OpenConnection |
-| --- | --- | --- | --- |
-| Alert on new connections, per-program rules | yes | yes | yes |
-| Allow Apple programs automatically | yes | yes (system rules) | being added (service) |
-| Allow apps installed before setup | yes | no | being added (app) |
-| Block all traffic (kill switch) | yes (block mode) | no | being added (service) |
-| Passive / silent modes | yes | yes | yes |
-| Process tree and signer in the alert | yes | partly | being added |
-| VirusTotal lookup | yes | no | being added (opens the browser) |
-| Blocklists, online lists | yes | yes | yes, plus built-in telemetry lists |
-| DNS-level blocking (Pi-hole) | no | no | yes |
-| Network Monitor, map, traffic history | no | yes | yes |
-| Profiles, per-profile blocklists | no | yes | yes |
-| Encrypted DNS | no | yes | yes |
-| Command-line tool | no | yes | yes |
-| Destinations CSV | no | no | yes |
+Ask which of the three questions it answers. If it answers one, it belongs on that page. If it is set once, it belongs in Settings. If only
+an expert needs it, it belongs under Advanced. If it fits nowhere, leave it out.

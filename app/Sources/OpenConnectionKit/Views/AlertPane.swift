@@ -1,63 +1,69 @@
 import SwiftUI
 import PolicyCore
-import PolicyWire
 
+/// The questions about new connections: how an answer starts out, what happens without one, and which notifications come on top.
 struct AlertPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         @Bindable var store = settingsStore
-        let timeoutOn = store.settings.alert.timeoutEnabled
         PaneScaffold(.alert) {
-            grid {
-                SettingsRow(label: "Port and protocol", detail: "Press D in an alert to reveal port and protocol choices.") {
-                    Picker("Port and protocol", selection: $store.settings.alert.portDetail) { ForEach(PortDetail.allCases) { Text($0.title).tag($0) } }
-                        .labelsHidden().fixedSize()
+            VStack(alignment: .leading, spacing: 22) {
+                CardSection("Your Answer") {
+                    ValueRow("Lasts") {
+                        Picker("Lasts", selection: $store.settings.alert.defaultLifetime) {
+                            ForEach(Array(LifetimeOption.settingsGroups.enumerated()), id: \.offset) { index, group in
+                                if index > 0 { Divider() }
+                                ForEach(group) { Text($0.appTitle).tag($0) }
+                            }
+                        }.labelsHidden().fixedSize()
+                    }
+                    ValueRow("Counts for") {
+                        Picker("Counts for", selection: $store.settings.alert.defaultScope) { ForEach(AlertScopeKind.allCases) { Text($0.title).tag($0) } }
+                            .labelsHidden().fixedSize()
+                    }
+                    CheckBlock("Only while the active profile is on", isOn: $store.settings.alert.restrictToActiveProfile)
+                    CheckBlock(
+                        "Answer with Return and Escape",
+                        detail: SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: store.settings.alert.confirmWithReturnAndEscape),
+                        isOn: $store.settings.alert.confirmWithReturnAndEscape)
                 }
-                CheckRow(title: "Always show port and protocol choices", isOn: $store.settings.alert.alwaysShowPortDetails)
-                Divider()
-                GridRow {
-                    Color.clear
-                    Text("Defaults for new alerts").font(.headline)
+                withoutAnswer
+                CardSection("Ports and Protocols") {
+                    ValueRow("Rules made from a question") {
+                        Picker("Rules made from a question", selection: $store.settings.alert.portDetail) {
+                            ForEach(PortDetail.allCases) { Text($0.title).tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                    CheckBlock(
+                        "Always show the port choices", detail: "Otherwise press D in a question to see them.",
+                        isOn: $store.settings.alert.alwaysShowPortDetails)
                 }
-                SettingsRow(label: "Effective") {
-                    Picker("Effective", selection: $store.settings.alert.defaultLifetime) {
-                        ForEach(Array(LifetimeOption.settingsGroups.enumerated()), id: \.offset) { index, group in
-                            if index > 0 { Divider() }
-                            ForEach(group) { Text($0.appTitle).tag($0) }
-                        }
-                    }.labelsHidden().fixedSize()
-                }
-                SettingsRow(label: "Affects") {
-                    Picker("Affects", selection: $store.settings.alert.defaultScope) { ForEach(AlertScopeKind.allCases) { Text($0.title).tag($0) } }
-                        .labelsHidden().fixedSize()
-                }
-                CheckRow(title: "Limit new rules to the active profile", isOn: $store.settings.alert.restrictToActiveProfile)
-                Divider()
-                CheckRow(
-                    title: "Answer automatically after a delay", detail: "An automatic answer applies to the single connection and saves no rule.",
-                    isOn: $store.settings.alert.timeoutEnabled)
-                SettingsRow(label: "Then") {
+                NotificationSections()
+            }
+        }
+    }
+    private var withoutAnswer: some View {
+        @Bindable var store = settingsStore
+        return CardSection("Without an Answer") {
+            CheckBlock(
+                "Answer for me after a while", detail: "This counts for the one connection and saves no rule.", isOn: $store.settings.alert.timeoutEnabled)
+            if store.settings.alert.timeoutEnabled {
+                ValueRow("Then") {
                     Picker("Then", selection: $store.settings.alert.timeoutAction) {
                         Text("Allow").tag(TimeoutAction.allow)
-                        Text("Deny").tag(TimeoutAction.deny)
-                        Text("Cancel the alert").tag(TimeoutAction.cancel)
-                    }
-                    .labelsHidden().fixedSize().disabled(!timeoutOn)
+                        Text("Block").tag(TimeoutAction.deny)
+                        Text("Close the question").tag(TimeoutAction.cancel)
+                    }.labelsHidden().fixedSize()
                 }
-                SettingsRow(label: "Delay") {
+                ValueRow("After") {
                     HStack(spacing: 10) {
                         Slider(
                             value: Binding(get: { Double(store.settings.alert.timeoutSeconds) }, set: { store.settings.alert.timeoutSeconds = Int($0) }),
                             in: 5...300, step: 5
-                        ).frame(width: 240).accessibilityLabel(Text("Delay"))
+                        ).frame(width: 240).accessibilityLabel(Text("After"))
                         Text("\(store.settings.alert.timeoutSeconds) seconds").monospacedDigit().foregroundStyle(.secondary)
-                    }.disabled(!timeoutOn)
+                    }
                 }
-                Divider()
-                CheckRow(
-                    title: "Confirm with Return and Escape",
-                    detail: SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: store.settings.alert.confirmWithReturnAndEscape),
-                    isOn: $store.settings.alert.confirmWithReturnAndEscape)
             }
         }
     }

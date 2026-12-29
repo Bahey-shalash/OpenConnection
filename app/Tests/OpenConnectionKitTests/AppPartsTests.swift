@@ -31,7 +31,7 @@ struct AppPartsTests {
         let types = [
             "store.settingsStore": "SettingsStore", "store.repository": "RuleRepository", "store.mirror": "ConfigurationMirror", "alerts": "AlertCoordinator",
             "monitor": "MonitorScreenModel", "monitorActions": "MonitorActions", "rulesScreen": "RulesScreenModel",
-            "destinationsScreen": "DestinationsScreenModel",
+            "home": "HomeModel", "appsScreen": "AppsScreenModel", "destinationsScreen": "DestinationsScreenModel",
             "profiles": "ProfileController", "activation": "ActivationModel", "simulation": "Simulation", "service": "ServiceConnection",
             "verdicts": "TemporaryVerdicts", "updates": "UpdateModel", "backup": "BackupController", "dns": "DNSDashboardModel",
             "destinations": "DestinationLog",
