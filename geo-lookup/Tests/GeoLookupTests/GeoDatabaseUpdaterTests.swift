@@ -88,13 +88,15 @@ struct GeoDatabaseUpdaterTests {
     /// BUG-GEO-02: the swap is the commit. A state file that cannot be written afterwards does not turn the update into a failure.
     @Test("a state write failure after the swap still reports installed")
     func stateWriteFailureAfterTheSwapStillReportsInstalled() async throws {
-        let (store, downloader, clock, updater) = try setup()
+        let files = StateWriteRefusingFileSystem()
+        let clock = ManualClock(now: date("2026-10-15T12:00:00Z"))
+        let store = try GeoDatabaseStore(directory: try scratch.directory().appendingPathComponent("geo"), clock: clock, fileSystem: files)
+        let downloader = FakeDownloader(clock: clock)
+        let updater = GeoDatabaseUpdater(store: store, downloader: downloader, clock: clock, policy: policy())
         downloader.set("2026-10", .serve(try Fixture.gzip(Fixture.csv(city: "Alpha"))))
         _ = await updater.check()
-        // Fault injection: the state file can no longer be replaced (a non-empty directory sits in its place).
-        try FileManager.default.removeItem(at: store.stateURL)
-        try FileManager.default.createDirectory(at: store.stateURL, withIntermediateDirectories: false)
-        try Data("x".utf8).write(to: store.stateURL.appendingPathComponent("blocker"))
+        // Fault injection: the state file can no longer be replaced.
+        files.refuses = true
         clock.setWallClock(to: date("2026-11-02T08:00:00Z"))
         downloader.set("2026-11", .serve(try Fixture.gzip(Fixture.csv(city: "Beta"))))
         guard case .installed(let month, _, _) = await updater.check() else {
@@ -111,7 +113,7 @@ struct GeoDatabaseUpdaterTests {
         #expect(again == .upToDate(month: "2026-11"))
         #expect(downloader.requested.count == requests)
         // Once the state file can be written again, the record reaches the disk with the next update.
-        try FileManager.default.removeItem(at: store.stateURL)
+        files.refuses = false
         try store.updateState { $0.lastAttemptAt = clock.now() }
         #expect(store.state().installed?.datasetMonth == "2026-11")
         let onDisk = try Data(contentsOf: store.stateURL)

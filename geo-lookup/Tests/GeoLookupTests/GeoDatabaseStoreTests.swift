@@ -173,12 +173,13 @@ struct GeoDatabaseStoreTests {
         #expect(empty.openCurrent() == nil)
     }
 
-    @Test("an install swaps the database atomically for readers, and a corrupt state file is ignored")
-    func swapIsAtomicForReadersAndCorruptStateIsIgnored() throws {
+    @Test("an install swaps the database atomically for readers, and a corrupt state file is set aside")
+    func swapIsAtomicForReadersAndCorruptStateIsSetAside() throws {
         let dir = try scratch.directory()
         let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"))
         try Data("{ not json".utf8).write(to: store.stateURL)
-        #expect(store.state() == GeoState())
+        #expect(store.state().installed == nil)
+        #expect(FileManager.default.fileExists(atPath: store.stateURL.path + ".damaged"))
         func record(_ month: String) -> GeoInstallRecord {
             GeoInstallRecord(datasetMonth: month, sourceURL: "u", sourceSHA256: "s", fileSHA256: "f", installedAt: Date(), ipv4Ranges: 1, ipv6Ranges: 1)
         }

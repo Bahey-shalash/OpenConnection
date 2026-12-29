@@ -37,10 +37,17 @@ public actor GeoDatabaseUpdater {
     private let downloader: any GeoDownloading
     private let clock: any WallClock
     private let policy: GeoUpdatePolicy
+    private let log: @Sendable (String) -> Void
     private var running = false
+    /// The attempt and failure fields of the state when the store could not write them (CC-GEO-02), so the retry delay still holds.
+    private var unwritten: GeoState?
 
     /// `clock` defaults to the live one so the daemon's root can pass its own.
-    public init(store: any GeoStoring, downloader: any GeoDownloading, clock: any WallClock = SystemClock(), policy: GeoUpdatePolicy = GeoUpdatePolicy()) {
+    public init(
+        store: any GeoStoring, downloader: any GeoDownloading, clock: any WallClock = SystemClock(), policy: GeoUpdatePolicy = GeoUpdatePolicy(),
+        log: @escaping @Sendable (String) -> Void = GeoLog.standard
+    ) {
+        self.log = log
         self.store = store
         self.downloader = downloader
         self.clock = clock
@@ -59,7 +66,7 @@ public actor GeoDatabaseUpdater {
     /// Whether `check()` would try anything now.
     public func isDue() -> Bool {
         let now = clock.now()
-        let state = store.state()
+        let state = currentState()
         if state.installed?.datasetMonth == Self.month(of: now) { return false }
         return retryAt(state: state, now: now) == nil
     }
@@ -72,19 +79,41 @@ public actor GeoDatabaseUpdater {
     }
     static let notPublishedMessage = "dataset not published yet"
 
+    private func currentState() -> GeoState {
+        var state = store.state()
+        if let unwritten {
+            state.lastAttemptAt = unwritten.lastAttemptAt
+            state.lastFailureAt = unwritten.lastFailureAt
+            state.lastFailure = unwritten.lastFailure
+        }
+        return state
+    }
+
+    private func note(_ change: (inout GeoState) -> Void) {
+        do {
+            try store.updateState(change)
+            unwritten = nil
+        } catch {
+            log("The geolocation update state could not be saved; the retry delay is kept in memory")
+            var kept = currentState()
+            change(&kept)
+            unwritten = kept
+        }
+    }
+
     /// - Parameter force: ignore the monthly schedule and the retry delay (a person asked).
     public func check(force: Bool = false) async -> GeoUpdateOutcome {
         guard !running else { return .failed("an update is already running") }
         running = true
         defer { running = false }
         let now = clock.now()
-        let state = store.state()
+        let state = currentState()
         let month = Self.month(of: now)
         if !force {
             if state.installed?.datasetMonth == month { return .upToDate(month: month) }
             if let at = retryAt(state: state, now: now) { return .notDue(retryAt: at) }
         }
-        try? store.updateState { $0.lastAttemptAt = now }
+        note { $0.lastAttemptAt = now }
         var months = [month]
         let previousMonth = Self.month(of: now, offset: -1)
         if (state.installed?.datasetMonth ?? "") < previousMonth { months.append(previousMonth) }
@@ -92,7 +121,11 @@ public actor GeoDatabaseUpdater {
         for candidate in months {
             if !force, let installed = state.installed?.datasetMonth, installed >= candidate { continue }
             switch await attempt(month: candidate, installed: state.installed, now: now) {
-            case .success(let outcome): return outcome
+            case .success(let outcome):
+                unwritten?.lastFailure = nil
+                unwritten?.lastFailureAt = nil
+                return outcome
+            case _ where Task.isCancelled: return cancelled(previousAttempt: state.lastAttemptAt)
             case .notFound: anyNotFound = true
             case .failure(let message):
                 record(failure: message, at: now)
@@ -108,8 +141,15 @@ public actor GeoDatabaseUpdater {
 
     private enum Attempt { case success(GeoUpdateOutcome), notFound, failure(String) }
 
+    /// A cancelled check is not a failed one: nothing is recorded and the next one is not delayed.
+    private func cancelled(previousAttempt: Date?) -> GeoUpdateOutcome {
+        note { $0.lastAttemptAt = previousAttempt }
+        return .failed("cancelled")
+    }
+
     private func record(failure: String, at date: Date) {
-        try? store.updateState {
+        note {
+            $0.lastAttemptAt = date
             $0.lastFailure = failure
             $0.lastFailureAt = date
         }
@@ -129,9 +169,27 @@ public actor GeoDatabaseUpdater {
         let limits = policy
         let sourceURL = url.absoluteString
         do {
-            // Building is CPU and memory heavy (about 12 s, a few hundred MB for the real dataset): off the actor's executor.
-            let (metadata, content) = try await Task.detached(priority: .utility) { () throws -> (GeoMetadata, String) in
-                let metadata = try GeoArchive.buildDatabase(fromGzipCSV: archive, sourceURL: sourceURL, datasetMonth: month, builtAt: now, to: built)
+            let (metadata, content) = try await Self.build(
+                archive: archive, sourceURL: sourceURL, month: month, builtAt: now, to: built, installed: installed, limits: limits)
+            try Task.checkCancellation()
+            let record = GeoInstallRecord(
+                datasetMonth: month, sourceURL: sourceURL, sourceSHA256: metadata.sourceSHA256, fileSHA256: content, installedAt: now,
+                ipv4Ranges: metadata.ipv4Ranges, ipv6Ranges: metadata.ipv6Ranges)
+            try store.install(staged: built, record: record)
+            return .success(.installed(month: month, fileSHA256: content, sourceSHA256: metadata.sourceSHA256))
+        } catch { return .failure("update refused: \(Self.describe(error))") }
+    }
+
+    /// Builds and validates the database. It is CPU and memory heavy (about 12 s and a few hundred MB for the real dataset), so it runs
+    /// off the actor, as a child task: a cancelled check stops it (DIP-GEO-03).
+    private static func build(
+        archive: URL, sourceURL: String, month: String, builtAt: Date, to built: URL, installed: GeoInstallRecord?, limits: GeoUpdatePolicy
+    ) async throws -> (GeoMetadata, String) {
+        try await withThrowingTaskGroup(of: (GeoMetadata, String).self) { group in
+            group.addTask(priority: .utility) {
+                let metadata = try GeoArchive.buildDatabase(
+                    fromGzipCSV: archive, sourceURL: sourceURL, datasetMonth: month, builtAt: builtAt, to: built)
+                try Task.checkCancellation()
                 let database = try GeoDatabase(contentsOf: built)
                 try database.validateDeeply()
                 guard database.ipv4Ranges >= limits.minimumIPv4Ranges, database.ipv6Ranges >= limits.minimumIPv6Ranges else {
@@ -144,13 +202,10 @@ public actor GeoDatabaseUpdater {
                     else { throw GeoError.notPlausible("much smaller than the installed dataset") }
                 }
                 return (metadata, database.contentSHA256)
-            }.value
-            let record = GeoInstallRecord(
-                datasetMonth: month, sourceURL: sourceURL, sourceSHA256: metadata.sourceSHA256, fileSHA256: content, installedAt: now,
-                ipv4Ranges: metadata.ipv4Ranges, ipv6Ranges: metadata.ipv6Ranges)
-            try store.install(staged: built, record: record)
-            return .success(.installed(month: month, fileSHA256: content, sourceSHA256: metadata.sourceSHA256))
-        } catch { return .failure("update refused: \(Self.describe(error))") }
+            }
+            guard let result = try await group.next() else { throw CancellationError() }
+            return result
+        }
     }
 
     private static func describe(_ error: Error) -> String { (error as? GeoError).map { "\($0)" } ?? String(describing: type(of: error)) }

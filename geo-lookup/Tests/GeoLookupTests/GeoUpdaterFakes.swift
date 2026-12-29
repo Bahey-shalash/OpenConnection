@@ -1,4 +1,5 @@
 import Clocks
+import FileSystemPort
 import Foundation
 import PortsTestSupport
 
@@ -60,6 +61,33 @@ final class FaultyStore: GeoStoring, @unchecked Sendable {
         lock.withLock { discarded.append(staged) }
         base.discard(staged)
     }
+}
+
+/// The real file system, except that while `refuses` is set the state file cannot be replaced.
+final class StateWriteRefusingFileSystem: FileSystem, @unchecked Sendable {
+    private let live = LiveFileSystem()
+    private let lock = NSLock()
+    private var refusing = false
+    var refuses: Bool {
+        get { lock.withLock { refusing } }
+        set { lock.withLock { refusing = newValue } }
+    }
+
+    func replace(_ url: URL, with data: Data, mode: UInt16, durable: Bool) throws(FileSystemError) {
+        if refuses, url.lastPathComponent == "geo-state.json" { throw .io("refused", code: 28) }
+        try live.replace(url, with: data, mode: mode, durable: durable)
+    }
+    func read(_ url: URL) throws(FileSystemError) -> Data { try live.read(url) }
+    func exists(_ url: URL) -> Bool { live.exists(url) }
+    func attributes(_ url: URL) throws(FileSystemError) -> FileAttributes { try live.attributes(url) }
+    func list(_ directory: URL) throws(FileSystemError) -> [URL] { try live.list(directory) }
+    func createDirectory(_ url: URL, mode: UInt16) throws(FileSystemError) { try live.createDirectory(url, mode: mode) }
+    func copy(_ source: URL, to destination: URL) throws(FileSystemError) { try live.copy(source, to: destination) }
+    func move(_ source: URL, to destination: URL) throws(FileSystemError) { try live.move(source, to: destination) }
+    func swap(_ first: URL, _ second: URL) throws(FileSystemError) { try live.swap(first, second) }
+    func moveAside(_ url: URL, suffix: String) throws(FileSystemError) -> URL? { try live.moveAside(url, suffix: suffix) }
+    func remove(_ url: URL) throws(FileSystemError) { try live.remove(url) }
+    func setMode(_ url: URL, mode: UInt16) throws(FileSystemError) { try live.setMode(url, mode: mode) }
 }
 
 extension GeoDatabaseBuilder {

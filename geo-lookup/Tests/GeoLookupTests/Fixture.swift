@@ -49,7 +49,9 @@ enum Fixture {
         process.standardOutput = output
         try process.run()
         let writer = input.fileHandleForWriting
-        DispatchQueue.global().async {
+        // A thread of its own: the tests calling this block the cooperative pool, and with as many callers as cores a block on a
+        // global queue never starts.
+        Thread.detachNewThread {
             writer.write(Data(text.utf8))
             try? writer.close()
         }

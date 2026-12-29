@@ -2,6 +2,14 @@ import Clocks
 import FileSystemPort
 import Foundation
 import Synchronization
+import os
+
+/// Where the package says what went wrong with its own files. The text is fixed words and file names, never anything a person did.
+public enum GeoLog {
+    public static let standard: @Sendable (String) -> Void = { text in
+        Logger(subsystem: "local.openconnection", category: "config").error("\(text, privacy: .public)")
+    }
+}
 
 /// What was installed and where it came from. The hashes are the record the update procedure promises.
 public struct GeoInstallRecord: Codable, Equatable, Sendable {
@@ -51,10 +59,19 @@ public final class GeoDatabaseStore: GeoStoring {
     public let seed: URL?
     private let clock: any WallClock
     private let fileSystem: any FileSystem
-    /// The state of an install whose record could not be written (BUG-GEO-02): the new database is already in place, so this is what
-    /// `state()` reports until a write succeeds. Not persisted; after a restart `openCurrent` vouches for the file by its own hash.
+    private let log: @Sendable (String) -> Void
+
+    private struct Memory {
+        /// A state that could not be written: the record of an install whose new database is already in place (BUG-GEO-02), or the
+        /// fresh state that replaces a damaged file. `state()` reports it until a write succeeds. Not persisted; after a restart
+        /// `openCurrent` vouches for the database by its own hash.
+        var unsaved: GeoState?
+        /// The state file cannot be used and has not been moved aside yet, so it must not be written over.
+        var damagedFileInPlace = false
+    }
+
     /// The lock also serializes every read and write of the directory, so each public method runs entirely inside `withLock`.
-    private let unsavedState = Mutex<GeoState?>(nil)
+    private let memory = Mutex(Memory())
     public var currentURL: URL { directory.appendingPathComponent("geoip.ocgeo") }
     public var previousURL: URL { directory.appendingPathComponent("geoip.ocgeo.previous") }
     public var stateURL: URL { directory.appendingPathComponent("geo-state.json") }
@@ -62,12 +79,17 @@ public final class GeoDatabaseStore: GeoStoring {
     /// - Parameters:
     ///   - seed: a database shipped with the product, copied in (after validation) when the directory has none.
     ///   - clock: stamps the install record of a seed copy.
-    public init(directory: URL, seed: URL? = nil, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()) throws {
+    ///   - log: told when the state file cannot be used or written.
+    public init(
+        directory: URL, seed: URL? = nil, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem(),
+        log: @escaping @Sendable (String) -> Void = GeoLog.standard
+    ) throws {
         try fileSystem.createDirectory(directory, mode: 0o700)
         self.directory = directory
         self.seed = seed
         self.clock = clock
         self.fileSystem = fileSystem
+        self.log = log
         removeLeftovers()
     }
 
@@ -82,21 +104,47 @@ public final class GeoDatabaseStore: GeoStoring {
     }
 
     public func state() -> GeoState {
-        unsavedState.withLock { readState(unsaved: $0) }
+        memory.withLock { readState(&$0) }
     }
-    private func readState(unsaved: GeoState?) -> GeoState {
-        if let unsaved { return unsaved }
-        guard let data = try? fileSystem.readIfPresent(stateURL), data.count <= 65_536 else { return GeoState() }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(GeoState.self, from: data)) ?? GeoState()
+    private func readState(_ memory: inout Memory) -> GeoState {
+        if let unsaved = memory.unsaved { return unsaved }
+        do {
+            guard let data = try fileSystem.readIfPresent(stateURL) else { return GeoState() }
+            guard data.count <= 65_536 else { return replaceUnusableState("is too large", &memory) }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode(GeoState.self, from: data)
+        } catch {
+            return replaceUnusableState("cannot be read or is damaged", &memory)
+        }
     }
+
+    /// CC-GEO-03: a state file that cannot be used is renamed, never written over. When the last attempt was is then unknown, so the
+    /// new state counts one as failed just now, and the retry delay applies as after any failure.
+    private func replaceUnusableState(_ problem: String, _ memory: inout Memory) -> GeoState {
+        let now = clock.now()
+        var state = GeoState()
+        state.lastAttemptAt = now
+        state.lastFailureAt = now
+        state.lastFailure = "the state file was unusable"
+        memory.unsaved = state
+        memory.damagedFileInPlace = true
+        log("geo-state.json \(problem)")
+        do {
+            try writeState(state, &memory)
+            memory.unsaved = nil
+        } catch {
+            log("A new geo-state.json could not be written; the retry delay is kept in memory")
+        }
+        return state
+    }
+
     public func updateState(_ change: (inout GeoState) -> Void) throws {
-        try unsavedState.withLock { unsaved in
-            var value = readState(unsaved: unsaved)
+        try memory.withLock { memory in
+            var value = readState(&memory)
             change(&value)
-            try writeState(value)
-            unsaved = nil
+            try writeState(value, &memory)
+            memory.unsaved = nil
         }
     }
     private static func encode(_ value: GeoState) throws -> Data {
@@ -105,9 +153,13 @@ public final class GeoDatabaseStore: GeoStoring {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(value)
     }
-    private func writeState(_ value: GeoState) throws {
+    private func writeState(_ value: GeoState, _ memory: inout Memory) throws {
         let data = try Self.encode(value)
         do {
+            if memory.damagedFileInPlace {
+                if let kept = try fileSystem.moveAside(stateURL, suffix: "damaged") { log("The unusable state file is kept as \(kept.lastPathComponent)") }
+                memory.damagedFileInPlace = false
+            }
             try fileSystem.replace(stateURL, with: data, mode: 0o600, durable: true)
         } catch {
             throw GeoError.downloadFailed("state file could not be replaced")
@@ -116,8 +168,8 @@ public final class GeoDatabaseStore: GeoStoring {
 
     /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). nil when none is usable.
     public func openCurrent() -> GeoDatabase? {
-        unsavedState.withLock { unsaved in
-            let recorded = readState(unsaved: unsaved)
+        memory.withLock { memory in
+            let recorded = readState(&memory)
             if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
             if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
             guard let seed, let database = try? GeoDatabase(contentsOf: seed) else { return nil }
@@ -135,7 +187,7 @@ public final class GeoDatabaseStore: GeoStoring {
             state.installed = GeoInstallRecord(
                 datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
                 fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-            try? writeState(state)
+            do { try writeState(state, &memory) } catch { log("The record of the shipped database could not be written") }
             return database
         }
     }
@@ -159,25 +211,25 @@ public final class GeoDatabaseStore: GeoStoring {
     /// and renamed over the previous one (the current file is never touched, so it is never missing), and then `staged` is renamed over
     /// the current one. A failure at any step leaves the current database in place and usable: at worst the previous one is a copy of it.
     public func install(staged: URL, record: GeoInstallRecord) throws {
-        try unsavedState.withLock { unsaved in
+        try memory.withLock { memory in
             do { try fileSystem.setMode(staged, mode: 0o600) } catch { throw GeoError.downloadFailed("database could not be prepared") }
             var previousRecord: GeoInstallRecord?
             if fileSystem.exists(currentURL) {
                 do {
                     // The two trade places in one step; the old database then sits at the staging path.
                     try fileSystem.swap(staged, currentURL)
-                    previousRecord = readState(unsaved: unsaved).installed
+                    previousRecord = readState(&memory).installed
                     do { try fileSystem.move(staged, to: previousURL) } catch { try? fileSystem.remove(staged) }
                 } catch FileSystemError.unsupported {
                     try installWithoutSwap(staged: staged)
-                    previousRecord = readState(unsaved: unsaved).installed
+                    previousRecord = readState(&memory).installed
                 } catch {
                     throw GeoError.downloadFailed("database could not be swapped in")
                 }
             } else {
                 do { try fileSystem.move(staged, to: currentURL) } catch { throw GeoError.downloadFailed("database could not be installed") }
             }
-            var state = readState(unsaved: unsaved)
+            var state = readState(&memory)
             state.previous = previousRecord ?? state.previous
             state.installed = record
             state.lastSuccessAt = record.installedAt
@@ -187,10 +239,11 @@ public final class GeoDatabaseStore: GeoStoring {
             // an install failure (the caller would report no update and never reload); the record is kept in memory and written with the
             // next successful state update.
             do {
-                try writeState(state)
-                unsaved = nil
+                try writeState(state, &memory)
+                memory.unsaved = nil
             } catch {
-                unsaved = state
+                memory.unsaved = state
+                log("The record of the installed database could not be written; it is kept in memory")
             }
         }
     }
