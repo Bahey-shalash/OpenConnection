@@ -43,6 +43,7 @@ import PolicyWire
     private let filterConfiguration: any FilterConfigurationStore
     private let dnsProxyConfiguration: any DNSProxyConfigurationStore
     private let daemon: any DaemonRegistration
+    private let loginItem: any LoginItemRegistration
     private let signingMetadata: any SigningMetadata
     private let extensionIdentifier = ServiceNames.filterBundleIdentifier
     private let endpointSecurityIdentifier = ServiceNames.endpointSecurityBundleIdentifier
@@ -50,13 +51,15 @@ import PolicyWire
     /// `clock` is the process's, from the app's composition root: uninstall's bounded wait for the extensions runs on it.
     init(
         clock: any WallClock, systemExtensions: any SystemExtensionService, filterConfiguration: any FilterConfigurationStore,
-        dnsProxyConfiguration: any DNSProxyConfigurationStore, daemon: any DaemonRegistration, signingMetadata: any SigningMetadata
+        dnsProxyConfiguration: any DNSProxyConfigurationStore, daemon: any DaemonRegistration,
+        loginItem: any LoginItemRegistration, signingMetadata: any SigningMetadata
     ) {
         pendingDeactivations = PendingRequests(clock: clock)
         self.systemExtensions = systemExtensions
         self.filterConfiguration = filterConfiguration
         self.dnsProxyConfiguration = dnsProxyConfiguration
         self.daemon = daemon
+        self.loginItem = loginItem
         self.signingMetadata = signingMetadata
         systemExtensions.delegate = self
     }
@@ -101,14 +104,19 @@ import PolicyWire
         return store.isConfigured && store.isEnabled
     }
 
+    /// Registers the daemon. Installing it for the first time also lets macOS open the app at login, so its questions and its menu bar item are
+    /// there after a restart. A repair of an installed daemon leaves that as the person chose it.
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
+        let isNew = daemon.step == nil
         var refusal: (any Error)?
         do { try daemon.register() } catch { refusal = error }
         // While the user's approval is pending, register() returns or throws "Operation not permitted" (seen on macOS 27.3 at the first
         // registration): the step follows what macOS reports now, and an error counts only when approval is not what is missing.
         let reported = daemon.step
         if let refusal, reported != .awaitingApproval { throw refusal }
+        // Protection does not depend on it, so a refusal is no failure of the installation: the setting shows what macOS reports.
+        if isNew, reported != nil { try? loginItem.register() }
         switch reported {
         case .completed?:
             daemonStep = .completed
@@ -120,6 +128,17 @@ import PolicyWire
             daemonStep = .failed(tr("macOS did not start the background service."))
             status = "Daemon registration was requested but macOS reports it as not registered."
         }
+    }
+    /// Whether macOS opens the app at login, as it reports it now.
+    var loginItemStep: DeploymentStep? { loginItem.step }
+    /// Registers or removes the app as a login item. An approval that is still missing is no error: `loginItemStep` says so.
+    func setOpensAtLogin(_ opens: Bool) async throws {
+        try requireSigningMetadata()
+        guard opens else {
+            if loginItem.step != nil { try await loginItem.unregister() }
+            return
+        }
+        do { try loginItem.register() } catch { if loginItem.step == nil { throw error } }
     }
     func activateFilter() throws {
         try requireSigningMetadata()
@@ -324,19 +343,28 @@ import PolicyWire
                 markRemoved(identifier)
             }
         }
-        var daemonError: String?
+        var registrationErrors: [String] = []
         if !extensionsAnswered {
-            daemonError = tr("The background service stays until macOS has removed the other parts. Allow that, then uninstall again.")
+            registrationErrors = [tr("The background service stays until macOS has removed the other parts. Allow that, then uninstall again.")]
         } else if !removalErrors.isEmpty {
-            daemonError = tr("The background service stays, so that the network filter is never left without it. Uninstall again.")
+            registrationErrors = [tr("The background service stays, so that the network filter is never left without it. Uninstall again.")]
         } else {
-            do { try await daemon.unregister() } catch {
-                daemonError = tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error))
-            }
-            daemonStep = .idle
+            registrationErrors = await removeRegistrations()
         }
-        let problems = UninstallText.settingsLeft(filter: filterError, dnsProxy: dnsError) + removalErrors + [daemonError].compactMap { $0 }
+        let problems = UninstallText.settingsLeft(filter: filterError, dnsProxy: dnsError) + removalErrors + registrationErrors
         uninstallStatus = UninstallText.summary(problems: problems)
+    }
+    /// Takes the daemon and the login item out of macOS's lists. Returns what stayed and why.
+    private func removeRegistrations() async -> [String] {
+        var problems: [String] = []
+        do { try await daemon.unregister() } catch {
+            problems.append(tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error)))
+        }
+        daemonStep = .idle
+        if loginItem.step != nil {
+            do { try await loginItem.unregister() } catch { problems.append(tr("OpenConnection still opens at login. %@", errorText(error))) }
+        }
+        return problems
     }
     /// Whether an extension whose removal failed is still there. Removing one that was never activated (Endpoint Security is optional) fails too, and
     /// gone is what uninstall wants. A lookup that fails counts as still there: the daemon then stays, which can be repaired by running Uninstall again.

@@ -47,6 +47,12 @@ public enum ActivationState: Equatable, Sendable {
     public var isActive: Bool { self == .active }
     var isUnavailable: Bool { if case .unavailable = self { true } else { false } }
 }
+/// Whether macOS opens the app when the person logs in. Protection runs without the app, but a question about a connection needs it.
+public enum LoginStart: Equatable, Sendable {
+    case off, on, awaitingUserApproval
+    /// This build cannot be registered (unsigned, or nothing was read yet).
+    case unavailable
+}
 /// Implemented in deployment/ with NEFilterManager, NEDNSProxyManager, OSSystemExtensionManager and SMAppService.
 /// This app only calls it on explicit user action.
 @MainActor public protocol SystemExtensionActivating: AnyObject {
@@ -63,12 +69,18 @@ public enum ActivationState: Equatable, Sendable {
     func refreshState() async
     /// Opens Login Items & Extensions in System Settings, where macOS asks for the approval of the extensions and of the background service.
     func openApprovalSettings()
+    /// What macOS reports now about opening the app at login.
+    var loginStart: LoginStart { get }
+    /// Asks macOS to open the app at login, or to stop doing so.
+    func setOpensAtLogin(_ opens: Bool) async throws
     /// Called when `state(of:)` may answer differently: macOS can finish a request long after `activate` returned, once the user approved it.
     var onStateChange: (@MainActor () -> Void)? { get set }
 }
 extension SystemExtensionActivating {
     public func refreshState() async {}
     public func openApprovalSettings() {}
+    public var loginStart: LoginStart { .unavailable }
+    public func setOpensAtLogin(_ opens: Bool) async throws {}
     public var onStateChange: (@MainActor () -> Void)? {
         get { nil }
         set {}

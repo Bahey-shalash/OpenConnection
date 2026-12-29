@@ -13,6 +13,6 @@ struct DeploymentStepTests {
             (.notRegistered, nil), (.notFound, nil)
         ])
     func daemonStepFollowsTheRegistrationStatus(status: SMAppService.Status, expected: DeploymentStep?) {
-        #expect(DeploymentStep.daemon(status) == expected)
+        #expect(DeploymentStep.registration(status) == expected)
     }
 }

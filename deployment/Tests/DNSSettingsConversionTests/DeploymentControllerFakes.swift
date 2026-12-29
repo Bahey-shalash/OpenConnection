@@ -148,6 +148,8 @@ struct FakeFailure: LocalizedError, Equatable {
     private let log: DeploymentCallLog
     /// What the system reports about the registration (`nil`: not registered).
     var reportedStep: DeploymentStep?
+    /// What the system reports after `register()`, when that changes it.
+    var registering: DeploymentStep?
     var registerFailure: FakeFailure?
     var unregisterFailure: FakeFailure?
 
@@ -160,12 +162,32 @@ struct FakeFailure: LocalizedError, Equatable {
 
     func register() throws {
         log.record("daemon.register")
+        if let registering { reportedStep = registering }
         if let registerFailure { throw registerFailure }
     }
 
     func unregister() async throws {
         log.record("daemon.unregister")
         if let unregisterFailure { throw unregisterFailure }
+    }
+}
+
+/// The app's login item, registered or not. `registers` is what the system reports once `register()` worked.
+@MainActor final class FakeLoginItem: LoginItemRegistration {
+    var step: DeploymentStep?
+    var registers: DeploymentStep? = .completed
+    var failure: FakeFailure?
+    private(set) var calls: [String] = []
+
+    func register() throws {
+        calls.append("register")
+        step = registers
+        if let failure { throw failure }
+    }
+    func unregister() async throws {
+        calls.append("unregister")
+        if let failure { throw failure }
+        step = nil
     }
 }
 

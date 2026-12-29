@@ -116,8 +116,9 @@ public struct AppPorts {
     }
 
     /// The app has launched: runs the lifecycle, with the demonstration content when the launch environment asks for it (OPENCONNECTION_DEMO=1).
-    public func launch(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        lifecycle.launch(environment: environment) { Task { await Demo.populate(self) } }
+    /// `atLogin`: macOS opened the app when the person logged in, so no window is shown.
+    public func launch(environment: [String: String] = ProcessInfo.processInfo.environment, atLogin: Bool = false) {
+        lifecycle.launch(environment: environment, atLogin: atLogin) { Task { await Demo.populate(self) } }
     }
 
     private func wireConfiguration() {

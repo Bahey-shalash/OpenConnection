@@ -21,6 +21,7 @@ struct GeneralPane: View {
                         Button("Allow Apps I Already Have…") { reviewingApps = true }.disabled(store.editingLocked)
                     }
                 }
+                LoginSection()
                 MenuBarSection()
                 CardSection("Shortcuts") { ShortcutRows() }
                 UpdateSections()
@@ -30,6 +31,30 @@ struct GeneralPane: View {
             }
         }
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
+    }
+}
+
+/// Whether macOS opens the app at login. The switch shows what macOS reports, which the person can also change in System Settings.
+private struct LoginSection: View {
+    @Environment(ActivationModel.self) private var activation
+    var body: some View {
+        CardSection("At Login") {
+            CheckBlock(
+                "Open OpenConnection when you log in",
+                detail: "It starts without a window, so it can ask you about new connections. Your rules apply even while it is closed.",
+                isOn: Binding(
+                    get: { activation.loginStart == .on || activation.loginStart == .awaitingUserApproval },
+                    set: { opens in Task { await activation.setOpensAtLogin(opens) } })
+            )
+            .disabled(activation.loginStart == .unavailable)
+            if activation.loginStart == .awaitingUserApproval {
+                ValueRow("It is turned off in System Settings, so macOS does not open it.") {
+                    Button("Open System Settings") { activation.openApprovalSettings() }
+                }
+            }
+            if let problem = activation.loginStartProblem { Banner(text: problem, tint: .red) }
+        }
+        .task { await activation.refreshFromSystem() }
     }
 }
 

@@ -132,6 +132,14 @@ import ServiceManagement
         default: return .failed(tr("Use Uninstall OpenConnection below. It removes the parts in a safe order."))
         }
     }
+    var loginStart: LoginStart {
+        switch controller.loginItemStep {
+        case .completed?: .on
+        case .awaitingApproval?: .awaitingUserApproval
+        default: .off
+        }
+    }
+    func setOpensAtLogin(_ opens: Bool) async throws { try await controller.setOpensAtLogin(opens) }
     func refreshState() async {
         await controller.refreshInstalledState()
         await controller.replaceOutdatedFilter()

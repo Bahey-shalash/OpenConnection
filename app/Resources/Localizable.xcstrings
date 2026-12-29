@@ -22026,6 +22026,61 @@
         }
       }
     },
+    "At Login": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei der Anmeldung"
+          }
+        }
+      }
+    },
+    "Open OpenConnection when you log in": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenConnection bei der Anmeldung öffnen"
+          }
+        }
+      }
+    },
+    "It starts without a window, so it can ask you about new connections. Your rules apply even while it is closed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es startet ohne Fenster und kann Sie so nach neuen Verbindungen fragen. Ihre Regeln gelten auch, wenn es geschlossen ist."
+          }
+        }
+      }
+    },
+    "It is turned off in System Settings, so macOS does not open it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist in den Systemeinstellungen ausgeschaltet, deshalb öffnet macOS es nicht."
+          }
+        }
+      }
+    },
+    "OpenConnection still opens at login. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenConnection wird weiterhin bei der Anmeldung geöffnet. %@"
+          }
+        }
+      }
+    },
     "%@ was removed.": {
       "extractionState": "manual",
       "localizations": {

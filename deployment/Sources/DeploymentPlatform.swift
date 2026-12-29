@@ -16,7 +16,8 @@ extension DeploymentController {
     static func live(clock: any WallClock) -> DeploymentController {
         DeploymentController(
             clock: clock, systemExtensions: SystemExtensionManagerService(), filterConfiguration: NetworkExtensionFilterStore(),
-            dnsProxyConfiguration: NetworkExtensionDNSProxyStore(), daemon: ServiceManagementDaemon(), signingMetadata: BundleSigningMetadata())
+            dnsProxyConfiguration: NetworkExtensionDNSProxyStore(), daemon: ServiceManagementDaemon(),
+            loginItem: ServiceManagementLoginItem(), signingMetadata: BundleSigningMetadata())
     }
 }
 
@@ -170,10 +171,18 @@ extension DeploymentController {
 @MainActor final class ServiceManagementDaemon: DaemonRegistration {
     private var service: SMAppService { SMAppService.daemon(plistName: ServiceNames.launchdPlistName) }
 
-    var step: DeploymentStep? { DeploymentStep.daemon(service.status) }
+    var step: DeploymentStep? { DeploymentStep.registration(service.status) }
 
     func register() throws { try service.register() }
     func unregister() async throws { try await service.unregister() }
+}
+
+/// `SMAppService.mainApp`.
+@MainActor final class ServiceManagementLoginItem: LoginItemRegistration {
+    var step: DeploymentStep? { DeploymentStep.registration(SMAppService.mainApp.status) }
+
+    func register() throws { try SMAppService.mainApp.register() }
+    func unregister() async throws { try await SMAppService.mainApp.unregister() }
 }
 
 /// The main bundle's Info.plist.

@@ -127,6 +127,10 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public private(set) var states: [ActivationComponent: ActivationState] = [:]
     public private(set) var busy: Set<ActivationComponent> = []
     public private(set) var log: [String] = []
+    /// Whether macOS opens the app at login. The menu bar item and the alerts then come back after a restart.
+    public private(set) var loginStart = LoginStart.unavailable
+    /// Why the last change of `loginStart` did not work, or nil.
+    public private(set) var loginStartProblem: String?
     private var activator: any SystemExtensionActivating
     private var factory: (@MainActor () -> any SystemExtensionActivating)?
     /// `factory` builds the real controller. It runs once, on the first activate or remove request, never at launch.
@@ -141,7 +145,17 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         activator = NotYetRequestedActivator()
         refresh()
     }
-    public func refresh() { for c in ActivationComponent.allCases { states[c] = activator.state(of: c) } }
+    public func refresh() {
+        for c in ActivationComponent.allCases { states[c] = activator.state(of: c) }
+        loginStart = activator.loginStart
+    }
+    /// Opens the app at login from now on, or no longer. What is shown afterwards is what macOS reports.
+    public func setOpensAtLogin(_ opens: Bool) async {
+        loginStartProblem = nil
+        let real = realActivator()
+        do { try await real.setOpensAtLogin(opens) } catch { loginStartProblem = errorText(error) }
+        loginStart = real.loginStart
+    }
     public private(set) var refreshing = false
     /// Asks the system what is installed (after a relaunch nothing is remembered) and shows it. Reading installs nothing, so the
     /// deployment controller is created for this when it does not exist yet. Components with a request in flight keep their state.
@@ -209,5 +223,6 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     /// What the activator says now. A component a request is running for keeps its own state until the request returns.
     private func readStates() {
         for c in ActivationComponent.allCases where !busy.contains(c) { states[c] = activator.state(of: c) }
+        loginStart = activator.loginStart
     }
 }

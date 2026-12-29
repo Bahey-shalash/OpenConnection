@@ -16,7 +16,11 @@ public struct OpenConnectionScenes: Scene {
     }
 
     public var body: some Scene {
+        // No window opens by itself: the lifecycle opens the main one, except after a login (`AppLifecycle.launch`). macOS does not bring
+        // windows back either, or a restart would open them again.
         Group { windows }
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
             // The scene, not a window or the menu bar label, hands the window actions to the navigator when the app starts.
             .onChange(of: ObjectIdentifier(graph), initial: true) { [open = openWindow, dismiss = dismissWindow, navigator = graph.navigator] _, _ in
                 navigator.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })

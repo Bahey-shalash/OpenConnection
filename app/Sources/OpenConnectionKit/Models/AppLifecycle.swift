@@ -45,12 +45,13 @@ import PolicyCore
     }
 
     /// The app has launched. Reads the launch environment, then starts. `demo` fills the app with synthetic content when the environment
-    /// asks for it. Idempotent.
-    func launch(environment: [String: String], demo: () -> Void) {
+    /// asks for it. The main window opens unless macOS opened the app at login: then the app stays in the menu bar. Idempotent.
+    func launch(environment: [String: String], atLogin: Bool = false, demo: () -> Void) {
         // Checks in a test machine: the same requests as the Install and Activate buttons, e.g. "filterExtension,dnsProxy".
         let activate = (environment["OPENCONNECTION_ACTIVATE"] ?? "").split(separator: ",").compactMap { ActivationComponent(rawValue: String($0)) }
         guard start(activating: activate) else { return }
         if environment["OPENCONNECTION_DEMO"] == "1" { demo() }
+        if !atLogin { navigator.open(.main) }
     }
 
     /// Starts the background work: the housekeeping, the installed service's connection, the built-in lists of an unsigned build, the

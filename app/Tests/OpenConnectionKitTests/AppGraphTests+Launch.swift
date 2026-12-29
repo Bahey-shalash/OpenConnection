@@ -37,6 +37,18 @@ extension AppGraphTests {
         #expect(activator.activated == [.filterExtension, .dnsProxy], "a second launch call starts nothing")
     }
 
+    @Test("the person opening the app gets the main window, a start at login gets none", arguments: [(false, ["main"]), (true, [])])
+    func openingTheAppShowsTheMainWindowAndALoginDoesNot(atLogin: Bool, expected: [String]) {
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        var opened: [String] = []
+        model.launch(environment: [:], atLogin: atLogin)
+        #expect(opened.isEmpty, "the scenes are not there yet")
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        #expect(opened == expected)
+        model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        #expect(opened == expected, "a window that attaches again opens nothing")
+    }
+
     @Test("the launch fills in the demonstration only when asked")
     func launchFillsInTheDemonstrationOnlyWhenAsked() async {
         let model = AppGraph.testing(notifier: RecordingNotifier())

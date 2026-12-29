@@ -22,6 +22,7 @@ struct DeploymentControllerTests {
     let filter: FakeFilterConfigurationStore
     let dnsProxy: FakeDNSProxyConfigurationStore
     let daemon: FakeDaemonRegistration
+    let loginItem = FakeLoginItem()
     let signing = FakeSigningMetadata()
     let controller: DeploymentController
 
@@ -31,7 +32,8 @@ struct DeploymentControllerTests {
         dnsProxy = FakeDNSProxyConfigurationStore(name: "dnsProxy", log: log)
         daemon = FakeDaemonRegistration(log: log)
         controller = DeploymentController(
-            clock: clock, systemExtensions: service, filterConfiguration: filter, dnsProxyConfiguration: dnsProxy, daemon: daemon, signingMetadata: signing)
+            clock: clock, systemExtensions: service, filterConfiguration: filter, dnsProxyConfiguration: dnsProxy, daemon: daemon,
+            loginItem: loginItem, signingMetadata: signing)
     }
 
     var filterID: String { ourFilter }

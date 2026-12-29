@@ -109,6 +109,15 @@ struct DNSProxyConfiguration {
     func unregister() async throws
 }
 
+/// The registration of the app itself as something macOS opens at login (`SMAppService.mainApp`).
+@MainActor protocol LoginItemRegistration: AnyObject {
+    /// What the system reports now: completed when macOS opens the app at login, awaiting approval when the person switched it off in System
+    /// Settings, nil when it is not registered.
+    var step: DeploymentStep? { get }
+    func register() throws
+    func unregister() async throws
+}
+
 /// What the build wrote about its signing.
 @MainActor protocol SigningMetadata {
     /// The signing team of this build (`OpenConnectionSigningTeam` in the app's Info.plist), or nil when the build has none.

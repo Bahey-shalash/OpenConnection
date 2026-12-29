@@ -63,11 +63,11 @@ extension DeploymentControllerTests {
         var testDescription: String { title }
     }
 
-    @Test("registering the daemon registers it first and only then reads the status")
+    @Test("registering the daemon reads the status again after the registration")
     func registeringTheDaemonRegistersBeforeItReadsTheStatus() throws {
         daemon.reportedStep = .completed
         try controller.registerPolicyDaemon()
-        #expect(log.entries == ["daemon.register", "daemon.step"])
+        #expect(log.entries == ["daemon.step", "daemon.register", "daemon.step"])
     }
 
     @Test(
@@ -93,7 +93,7 @@ extension DeploymentControllerTests {
         daemon.registerFailure = FakeFailure(message: "not allowed")
         daemon.reportedStep = reported
         #expect(throws: FakeFailure(message: "not allowed")) { try controller.registerPolicyDaemon() }
-        #expect(log.entries == ["daemon.register", "daemon.step"])
+        #expect(log.entries == ["daemon.step", "daemon.register", "daemon.step"])
         #expect(controller.daemonStep == .idle)
         #expect(controller.status == "Deployment has not been requested.")
     }

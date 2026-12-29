@@ -33,6 +33,18 @@ import OpenConnectionKit
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     // The composition root: one clock and one file system for the whole process.
     let graph = AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
-    func applicationDidFinishLaunching(_ notification: Notification) { graph.launch() }
+    func applicationDidFinishLaunching(_ notification: Notification) { graph.launch(atLogin: openedAtLogin) }
+    /// Opening the app while it runs without a window (a click in the Dock, Finder or Spotlight) shows the main window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !hasVisibleWindows else { return true }
+        graph.navigator.open(.main)
+        return false
+    }
+    /// Whether macOS opened the app as a login item, which the event that opened it says.
+    private var openedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
     func applicationWillTerminate(_ notification: Notification) { graph.lifecycle.willTerminate() }
 }

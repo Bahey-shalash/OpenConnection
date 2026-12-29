@@ -10,6 +10,8 @@ import Observation
     /// Asks the host to open a window by id. Set when the scenes hand over their window actions.
     public var windowOpener: ((String) -> Void)?
     public var settingsOpener: (() -> Void)?
+    /// Windows asked for before the scenes handed over their window actions, at launch.
+    private var waitingWindows: [AppWindow] = []
     /// Told when the scenes hand over their window actions.
     @ObservationIgnored var onWindowsAttached: ((_ open: @escaping (String) -> Void, _ dismiss: @escaping (String) -> Void) -> Void)?
     /// Why the last link was not followed, or not all the way. The main window shows it until it is dismissed or the next link comes.
@@ -29,9 +31,19 @@ import Observation
     public func attachWindows(open: @escaping (String) -> Void, dismiss: @escaping (String) -> Void) {
         windowOpener = open
         onWindowsAttached?(open, dismiss)
+        let waiting = waitingWindows
+        waitingWindows = []
+        for window in waiting { open(window.id) }
     }
 
-    public func open(_ window: AppWindow) { windowOpener?(window.id) }
+    /// Opens a window, or remembers it until the scenes are there to open it.
+    public func open(_ window: AppWindow) {
+        guard let windowOpener else {
+            if !waitingWindows.contains(window) { waitingWindows.append(window) }
+            return
+        }
+        windowOpener(window.id)
+    }
 
     public func dismissLinkMessage() { linkMessage = nil }
     private func refuseLink(_ message: String) {
