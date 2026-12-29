@@ -37,6 +37,16 @@ struct SettingsEnvelope: Codable {
     /// The service has never stored settings (an empty object, or nothing).
     static func isEmpty(_ data: Data) -> Bool { data.isEmpty || data == Data("{}".utf8) }
 }
+extension SettingsEnvelope {
+    /// The command line tool writes single preferences, so a service set up without the app holds an object with only those.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decodeIfPresent(Int.self, forKey: .schema) ?? Self.schemaVersion
+        settings = try c.decode(AppSettings.self, forKey: .settings)
+        groups = try c.decodeIfPresent([String: GroupMetadata].self, forKey: .groups) ?? [:]
+        rules = try c.decodeIfPresent([String: CompactRule].self, forKey: .rules) ?? [:]
+    }
+}
 
 /// Keeps the settings object in step with the service: reads it into the settings store and the repository, and pushes local changes
 /// after a short delay. Owned by the mirror, whose backend it uses.

@@ -61,6 +61,8 @@ import PolicyWire
     // MARK: what the repository asks
 
     var isApplyingRemote: Bool { applyingRemote }
+    /// False while the service holds settings this build cannot read: what is set here is then gone at the next start.
+    var savesSettings: Bool { !settingsSync.envelopeUnreadable }
     var effectiveMode: OperationMode? { remoteEffectiveMode }
     var holdsPartialBlocklists: Bool { isRemote && !partialBlocklists.isEmpty }
     func isPartial(blocklist groupID: String) -> Bool { partialBlocklists[groupID] != nil }

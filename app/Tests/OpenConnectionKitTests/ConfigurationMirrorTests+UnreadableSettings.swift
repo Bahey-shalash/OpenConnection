@@ -76,4 +76,31 @@ extension ConfigurationMirrorTests {
         let revision = await empty.settingsRevision
         #expect(revision > 0)
     }
+
+    /// The command line tool wrote one preference before the app was ever opened. The app took that for settings of another version, so it
+    /// never saved its own, and it added the built-in lists again at every start.
+    @Test("a single preference written by the command line tool is read, and the app's settings are saved over it")
+    func aSinglePreferenceOfTheCommandLineToolIsRead() async throws {
+        let backend = FakeBackend()
+        await backend.holdSettings(Data(#"{"settings":{"general":{"blockAllTraffic":true}}}"#.utf8))
+        await backend.setPush(false)
+        let store = makeStore(ManualClock())
+        await store.attach(backend)
+        #expect(store.syncMessage == nil && store.settings.general.blockAllTraffic)
+        store.settings.general.builtInBlocklistsInstalled = true
+        await store.pushSettingsNow()
+        let saved = try await SettingsEnvelope.decode(backend.settingsData).settings.general
+        #expect(saved.builtInBlocklistsInstalled && saved.blockAllTraffic)
+    }
+
+    @Test("any single preference can be read")
+    func anySinglePreferenceCanBeRead() throws {
+        let all = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSettings())) as? [String: [String: Any]])
+        for (section, values) in all {
+            for (key, value) in values {
+                let data = try JSONSerialization.data(withJSONObject: ["settings": [section: [key: value]]])
+                #expect(throws: Never.self, "\(section).\(key)") { try SettingsEnvelope.decode(data) }
+            }
+        }
+    }
 }

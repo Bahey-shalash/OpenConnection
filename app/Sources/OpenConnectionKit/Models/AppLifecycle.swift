@@ -87,9 +87,10 @@ import PolicyCore
     }
 
     /// Installs the shipped telemetry blocklists the first time (into the service's configuration when connected). Skipped
-    /// when this build has no list files, and never repeated, so a list the person deleted stays deleted.
+    /// when this build has no list files, and never repeated, so a list the person deleted stays deleted. Skipped too while that could not be
+    /// remembered, or every start would add the lists again.
     public func installBuiltInBlocklistsOnce(from directory: URL? = BuiltInBlocklists.bundledDirectory) {
-        guard !store.settings.general.builtInBlocklistsInstalled, !store.editingLocked, let directory,
+        guard !store.settings.general.builtInBlocklistsInstalled, store.mirror.savesSettings, !store.editingLocked, let directory,
             FileManager.default.fileExists(atPath: directory.appendingPathComponent(BuiltInBlocklists.catalogue[0].id + ".txt").path)
         else { return }
         do {

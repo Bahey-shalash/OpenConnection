@@ -84,6 +84,17 @@ extension AppGraphTests {
         #expect(!model.store.settings.general.builtInBlocklistsInstalled)
     }
 
+    @Test("the built-in lists wait while the service holds settings the app cannot read")
+    func builtInListsWaitWhileTheSettingsCannotBeSaved() async throws {
+        let backend = FakeBackend()
+        await backend.holdSettings(Data(#"{"schema":2}"#.utf8))
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        await model.store.attach(backend)
+        model.lifecycle.installBuiltInBlocklistsOnce(from: shipped)
+        #expect(model.store.blocklists.isEmpty)
+        model.store.detach()
+    }
+
     @Test("the live graph takes its pane from the environment and builds the controller only on request")
     func liveGraphTakesItsPaneFromTheEnvironmentAndBuildsTheControllerOnlyOnRequest() async throws {
         let folder = try scratch.directory()
