@@ -33,6 +33,7 @@ public struct ConnectionReason: Equatable, Sendable {
         }
         title = Self.sentence(access, source, names)
         var details: [String] = []
+        if let alias = reply.lookup?.blockedAlias { details.append(tr("This site points to %@.", alias)) }
         if let source, source.isBlocklist, let entry = source.destination { details.append(tr("Entry in the list: %@", entry)) }
         if source != nil, let other { details.append(tr("Without that: %@", other)) }
         for item in reply.exceptions {

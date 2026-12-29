@@ -44,10 +44,22 @@ public struct ExplainedLookup: Codable, Equatable, Sendable {
     public var blockedBy: ExplainedRule?
     /// What would block the name if `blockedBy`, or the list it belongs to, did not.
     public var otherwiseBlockedBy: ExplainedRule?
-    public init(blockingEnabled: Bool, blockedBy: ExplainedRule? = nil, otherwiseBlockedBy: ExplainedRule? = nil) {
+    /// The names the last lookup of the caller's user was seen to lead through (CNAME). Nil when none was seen, and from an older service: a
+    /// name behind this one may still be blocked, which shows only when it is looked up.
+    public var aliases: [String]?
+    /// Which of `aliases` `blockedBy` and `otherwiseBlockedBy` name; nil when they name the asked name itself.
+    public var blockedAlias: String?
+    public var otherwiseBlockedAlias: String?
+    public init(
+        blockingEnabled: Bool, blockedBy: ExplainedRule? = nil, otherwiseBlockedBy: ExplainedRule? = nil, aliases: [String]? = nil,
+        blockedAlias: String? = nil, otherwiseBlockedAlias: String? = nil
+    ) {
         self.blockingEnabled = blockingEnabled
         self.blockedBy = blockedBy
         self.otherwiseBlockedBy = otherwiseBlockedBy
+        self.aliases = aliases
+        self.blockedAlias = blockedAlias
+        self.otherwiseBlockedAlias = otherwiseBlockedAlias
     }
 }
 

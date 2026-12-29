@@ -8,7 +8,8 @@ import Testing
 
 @testable import PolicyService
 
-private final class FakeIdentities: DNSQueryIdentityResolving, @unchecked Sendable {
+/// Says which program and user stand behind an audit token, from a table a test fills.
+final class FakeIdentities: DNSQueryIdentityResolving, @unchecked Sendable {
     private let lock = NSLock()
     private var table: [Data: DNSQueryIdentity] = [:]
     func set(_ token: Data, _ identity: DNSQueryIdentity) {

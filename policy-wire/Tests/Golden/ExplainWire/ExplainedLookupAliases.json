@@ -1,0 +1,1 @@
+{"aliases":["edge.cdn.example"],"blockedAlias":"edge.cdn.example","blockedBy":{"action":"deny","destination":"cdn.example","isBlocklist":false,"ruleID":"e1"},"blockingEnabled":true}

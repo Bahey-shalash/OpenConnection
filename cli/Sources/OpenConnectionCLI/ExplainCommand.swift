@@ -14,6 +14,7 @@ enum ExplainCommand {
         ], positionals: [PositionalSpec("host-or-address", required: true)],
         notes: [
             "It asks the rules in force now. It opens no connection, looks nothing up, records nothing and uses no rule up.",
+            "What a name points to (an alias) is known only from lookups your programs made while the service ran.",
             "Example: 'explain ads.example.com --app /Applications/Safari.app'."
         ])
 
@@ -95,10 +96,15 @@ enum ExplainCommand {
         if !lookup.blockingEnabled {
             ctx.out("Name lookup: not checked, because blocking by name is off.")
         } else if let rule = lookup.blockedBy {
-            ctx.out("Name lookup: blocked by \(describe(rule)). A program that asks the system for \(target) gets no address.")
-            ctx.out("  Without that: " + (lookup.otherwiseBlockedBy.map { "blocked by \(describe($0))." } ?? "answered."))
+            func cause(_ rule: ExplainedRule, _ alias: String?) -> String {
+                "blocked by \(describe(rule))" + (alias.map { ", because \(target) points to \($0)" } ?? "") + "."
+            }
+            ctx.out("Name lookup: \(cause(rule, lookup.blockedAlias)) A program that asks the system for \(target) gets no address.")
+            ctx.out("  Without that: " + (lookup.otherwiseBlockedBy.map { cause($0, lookup.otherwiseBlockedAlias) } ?? "answered."))
+        } else if let aliases = lookup.aliases {
+            ctx.out("Name lookup: answered, also with what it pointed to in the last lookup seen: \(aliases.joined(separator: ", ")).")
         } else {
-            ctx.out("Name lookup: answered.")
+            ctx.out("Name lookup: \(target) itself is not blocked. If it points to a name that is, the lookup is blocked; no such name was seen yet.")
         }
     }
 

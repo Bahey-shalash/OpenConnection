@@ -19,6 +19,8 @@ public actor PolicyCoordinator {
     /// Rebuilt with the engine at every policy change (profile switch, rule edit, subscription update), so it always matches `engine`.
     private(set) var dnsBlocker: DNSBlockMatcher { didSet { dnsBlockingRevision = UUID() } }
     private(set) var dnsBlockingRevision = UUID()
+    /// What the DNS proxy told about names that point to others, for `explain`.
+    private(set) var observedAliases = ObservedAliases()
     private var ledger = FlowLedger()
     private var endings = FlowEndings()
     private var stopped = false
@@ -137,12 +139,14 @@ public actor PolicyCoordinator {
     }
 
     /// Whether the DNS proxy may answer `name` itself for this process (see `DNSBlockMatcher`), or with `aliases`, whether one of the names
-    /// it points to is on a blocklist. Uses the policy in force now.
+    /// it points to is blocked. Uses the policy in force now, and remembers the aliases for `explain`.
     public func dnsBlockDecision(
         name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?
     ) -> DNSBlockDecision? {
-        dnsBlocker.decision(
-            name: name, aliases: aliases, process: process, userID: userID, now: clock.now(), bootID: bootID, loginSessionID: loginSessionID)
+        let now = clock.now()
+        if let aliases, let userID { observedAliases.record(aliases, of: name, userID: userID, at: now) }
+        return dnsBlocker.decision(
+            name: name, aliases: aliases, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
     }
 
     // MARK: provider leases

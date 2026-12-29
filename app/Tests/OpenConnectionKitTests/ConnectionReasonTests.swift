@@ -51,6 +51,14 @@ import Testing
         #expect(reason.details == ["Without that: Allowed, because no rule blocks it."])
     }
 
+    @Test("a site blocked for what it points to says which name that is")
+    func theNameBehindASiteIsTold() {
+        let lookup = ExplainedLookup(blockingEnabled: true, blockedBy: entry, aliases: ["x.ads.example.com"], blockedAlias: "x.ads.example.com")
+        let reason = ConnectionReason(reply(ExplainedVerdict(action: .allow, reason: ""), lookup: lookup), names: names())
+        #expect(reason.title == "Blocked by the list “Ads”.")
+        #expect(reason.details.prefix(2) == ["This site points to x.ads.example.com.", "Entry in the list: ads.example.com"])
+    }
+
     @Test("Block Everything is named only while it is on")
     func blockEverythingIsNamed() {
         let blocked = reply(ExplainedVerdict(action: .deny, reason: ""))

@@ -94,6 +94,26 @@ struct ExplainCommandTests {
         #expect(name.out.contains("Exception in effect: blk leaves out a.example (ID x)."), "\(name.out)")
     }
 
+    @Test("a name blocked for what it points to says so, and one never seen is not called free")
+    func namesBehindAnAliasAreWorded() async {
+        let own = ExplainedRule(ruleID: "r9", action: .deny, destination: "cdn.example")
+        let blocked = service {
+            $0.lookup = ExplainedLookup(
+                blockingEnabled: true, blockedBy: self.entry, otherwiseBlockedBy: own, aliases: ["x.ads.example", "y.cdn.example"],
+                blockedAlias: "x.ads.example",
+                otherwiseBlockedAlias: "y.cdn.example")
+        }
+        let run = await invoke(["explain", "www.shop.example"], service: blocked)
+        #expect(run.out.contains("because www.shop.example points to x.ads.example. A program"), "\(run.out)")
+        #expect(run.out.contains("  Without that: blocked by rule r9 for cdn.example, because www.shop.example points to y.cdn.example.\n"), "\(run.out)")
+        #expect(run.out.contains("list-exception --add www.shop.example"), "an exception for the asked name lets its alias through")
+        let seen = await invoke(
+            ["explain", "a.example"], service: service { $0.lookup = ExplainedLookup(blockingEnabled: true, aliases: ["b.example", "c.example"]) })
+        #expect(seen.out.contains("Name lookup: answered, also with what it pointed to in the last lookup seen: b.example, c.example.\n"), "\(seen.out)")
+        let unseen = await invoke(["explain", "a.example"], service: service { $0.lookup = ExplainedLookup(blockingEnabled: true) })
+        #expect(unseen.out.contains("a.example itself is not blocked. If it points to a name that is, the lookup is blocked"), "\(unseen.out)")
+    }
+
     @Test("the profile in force, the end of an exception and the profiles it is limited to are said")
     func theProfileAndTheEndOfAnExceptionAreSaid() async {
         let s = service {

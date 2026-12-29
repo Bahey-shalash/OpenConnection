@@ -274,12 +274,15 @@ public struct DNSBlockMatcher: Sendable {
 
     /// The decision about `name` before it is looked up, or, with the `aliases` its answer holds, about those.
     public func decision(
-        name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, now: Date, bootID: String?, loginSessionID: String?
+        name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, now: Date, bootID: String?, loginSessionID: String?,
+        leavingOut omission: RuleOmission? = nil
     ) -> DNSBlockDecision? {
         guard let aliases else {
-            return decision(name: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
+            return decision(
+                name: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID, leavingOut: omission)
         }
-        return aliasDecision(aliases: aliases, of: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
+        return aliasDecision(
+            aliases: aliases, of: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID, leavingOut: omission)
     }
 
     /// The rule or blocklist entry that blocks `name` because of a name its answer points to (CNAME), or nil when the answer may be passed on.
@@ -288,7 +291,8 @@ public struct DNSBlockMatcher: Sendable {
     /// What the person allowed for the name they asked for holds for its aliases too: an allow rule for `name` ends the check, and a list
     /// with an exception for `name` is not consulted. Otherwise allowing a site would have no effect while its alias is on a list.
     func aliasDecision(
-        aliases: [String], of name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date, bootID: String? = nil, loginSessionID: String? = nil
+        aliases: [String], of name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date, bootID: String? = nil, loginSessionID: String? = nil,
+        leavingOut omission: RuleOmission? = nil
     ) -> DNSBlockDecision? {
         guard !isEmpty, !aliases.isEmpty else { return nil }
         let query = Query(process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
@@ -300,7 +304,9 @@ public struct DNSBlockMatcher: Sendable {
             let suffixes = Self.suffixes(of: normalized)
             if isAllowed(normalized, suffixes: suffixes, query) { continue }
             let listed = blocklistEntries(for: normalized, suffixes: suffixes, at: now).filter { hit in !(hit.entry.groupID.map(excepted.contains) ?? false) }
-            let candidates = ordinaryDenies(for: normalized, suffixes: suffixes) + listed
+            let candidates = (ordinaryDenies(for: normalized, suffixes: suffixes) + listed).filter { hit in
+                omission?.covers(ruleID: hit.entry.id, groupID: hit.entry.groupID) != true
+            }
             if let decision = strongest(candidates, naming: normalized, suffixes: suffixes, query) {
                 return DNSBlockDecision(ruleID: decision.ruleID, groupID: decision.groupID, alias: normalized)
             }

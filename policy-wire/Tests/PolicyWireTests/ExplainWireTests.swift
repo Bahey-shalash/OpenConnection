@@ -26,6 +26,14 @@ struct ExplainWireTests {
         try GoldenFile.expectCodable(reply, topic, "ExplainReply.json", encoder: WireCoding.encoder, decoder: WireCoding.decoder)
     }
 
+    @Test("the names behind a name are optional, so an older service's lookup still reads")
+    func theNamesBehindANameAreOptional() throws {
+        let entry = ExplainedRule(ruleID: "e1", action: .deny, destination: "cdn.example")
+        let lookup = ExplainedLookup(blockingEnabled: true, blockedBy: entry, aliases: ["edge.cdn.example"], blockedAlias: "edge.cdn.example")
+        try GoldenFile.expectCodable(lookup, topic, "ExplainedLookupAliases.json", encoder: WireCoding.encoder, decoder: WireCoding.decoder)
+        #expect(try WireCoding.decoder.decode(ExplainedLookup.self, from: Data(#"{"blockingEnabled":true}"#.utf8)) == ExplainedLookup(blockingEnabled: true))
+    }
+
     @Test("a request asks about TCP port 443 of the caller's own connections")
     func theDefaultsAndTheAuthority() throws {
         let request = ExplainRequest(host: "a.example")

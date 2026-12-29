@@ -36,16 +36,23 @@ extension PolicyCoordinator {
         }
     }
 
+    /// The name itself is judged as before a lookup, then the names it was last seen to point to, as when the answer arrives.
     private func lookup(_ name: String, _ flow: Flow, enabled: Bool) -> ExplainedLookup {
         guard enabled else { return ExplainedLookup(blockingEnabled: false) }
-        func blocker(leavingOut omission: RuleOmission?) -> ExplainedRule? {
-            dnsBlocker.decision(
-                name: name, process: flow.process.path.isEmpty ? nil : flow.process, userID: flow.userID, now: flow.timestamp, bootID: flow.bootID,
-                loginSessionID: flow.loginSessionID, leavingOut: omission
-            ).flatMap { engine.explain(ruleID: $0.ruleID) }
+        let observed = observedAliases.aliases(of: name, userID: flow.userID, now: flow.timestamp)
+        func blocker(leavingOut omission: RuleOmission?) -> (rule: ExplainedRule, alias: String?)? {
+            for aliases in [nil, observed] {
+                let decision = dnsBlocker.decision(
+                    name: name, aliases: aliases, process: flow.process.path.isEmpty ? nil : flow.process, userID: flow.userID, now: flow.timestamp,
+                    bootID: flow.bootID, loginSessionID: flow.loginSessionID, leavingOut: omission)
+                if let decision, let rule = engine.explain(ruleID: decision.ruleID) { return (rule, decision.alias) }
+            }
+            return nil
         }
         let blocked = blocker(leavingOut: nil)
+        let otherwise = blocked.flatMap { blocker(leavingOut: RuleOmission(of: $0.rule)) }
         return ExplainedLookup(
-            blockingEnabled: true, blockedBy: blocked, otherwiseBlockedBy: blocked.flatMap { blocker(leavingOut: RuleOmission(of: $0)) })
+            blockingEnabled: true, blockedBy: blocked?.rule, otherwiseBlockedBy: otherwise?.rule, aliases: observed, blockedAlias: blocked?.alias,
+            otherwiseBlockedAlias: otherwise?.alias)
     }
 }

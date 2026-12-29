@@ -17,7 +17,7 @@ struct ExplainIntegrationTests {
         return try await ServiceHarness.make(
             rules: [entry] + extra, groups: [list], profiles: [Profile(id: "p", name: "P", mode: mode)], writers: [], activeProfileID: "p")
     }
-    private func explain(_ request: ExplainRequest, _ h: ServiceHarness, _ connection: NSXPCConnection) async throws -> ExplainReply {
+    func explain(_ request: ExplainRequest, _ h: ServiceHarness, _ connection: NSXPCConnection) async throws -> ExplainReply {
         let payload = try WireCoding.encoder.encode(request)
         return try await h.agentDecode(ExplainReply.self, connection) { $0.explain?(payload: payload, withReply: $1) }
     }
