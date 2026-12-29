@@ -12,7 +12,7 @@ import Testing
 extension PolicyCoordinatorTests {
     func flow(_ id: String, instance: String, own: Bool = false, address: String = "203.0.113.9") -> Flow {
         var result = Flow(
-            id: id, process: ProcessIdentity(path: "/usr/bin/curl", instanceID: instance), userID: 501, direction: .outgoing, transport: .tcp,
+            id: id, process: ProcessIdentity(path: "/usr/libexec/sharingd", instanceID: instance), userID: 501, direction: .outgoing, transport: .tcp,
             remoteAddress: address, remotePort: 443, timestamp: now)
         result.loginSessionID = "session-A"
         if own {
@@ -253,7 +253,7 @@ extension PolicyCoordinatorTests {
             #expect(outcome(result, atAdmission: true) == .admitted(.allow, reason), "\(mode.rawValue)")
         }
         var rule = Rule(id: "deny-own", action: .deny)
-        rule.process = IdentityPattern(path: "/usr/bin/curl")
+        rule.process = IdentityPattern(path: "/usr/libexec/sharingd")
         let ruled = try await coordinator(Policy(rules: [rule], mode: .silentAllow), neutral)
         let denied = try await ruled.evaluate(flow("own-ruled", instance: ownID, own: true), principal: principal)
         guard case .decided(let decision) = denied else {

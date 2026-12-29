@@ -100,7 +100,7 @@ extension AppStanding {
             let own = named.filter { subject.isNamed(by: $0.process) }
             let decided = decision.ruleID.flatMap { id in own.first { $0.id == id } }
             var access = AppAccess(decision.action)
-            if decision.noRuleMatched == true, allowApplePrograms, subject.isApple, access != .allow { access = .allow }
+            if decision.noRuleMatched == true, allowApplePrograms, subject.isApple, !subject.process.isScriptingTool, access != .allow { access = .allow }
             result[subject.path] = AppStanding(
                 access: access, ruleID: decided?.id, exceptions: own.filter { !coversWholeApp($0) && $0.direction != .incoming }.count)
         }

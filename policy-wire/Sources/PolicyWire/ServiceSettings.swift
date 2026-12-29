@@ -24,7 +24,8 @@ import PolicyCore
 ///   host blocks (blocklists included) itself, so they never resolve. Off: such names resolve and only the filter blocks the connection.
 /// - `allowApplePrograms` (LuLu's "Allow Apple programs", `settings.general.allowApplePrograms`, default on): a flow that no rule matched, and
 ///   that the operation mode would alert for or deny, is allowed when the process (and the helper) is Apple's, judged from the running code's
-///   signature (`anchor apple` or a platform binary), never from a path. Deny rules and blocklists still win. Recorded as "Apple program allowed by setting".
+///   signature (`anchor apple` or a platform binary), never from a path. Tools that run somebody else's script (`ScriptingTools`:
+///   Perl, curl, shells) are left out. Deny rules and blocklists still win. Recorded as "Apple program allowed by setting".
 /// - `filterEnabled` (the switch "Network Filter", `settings.general.filterEnabled`, default on). Off: every flow is allowed, no rule is
 ///   looked at and no name is blocked, except that `blockAllTraffic` still blocks. A backup can also switch off the policy itself.
 /// - `blockAllTraffic` (LuLu's block mode / a kill switch, `settings.general.blockAllTraffic`, default off): every flow is denied without a prompt,

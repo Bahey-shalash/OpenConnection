@@ -14,9 +14,9 @@ struct TrafficControlsTests {
     var principal: AgentPrincipal { AgentPrincipal(userID: 501, sessionID: "session-A") }
     let appleID = "audit-token:apple", otherID = "audit-token:other", helperID = "audit-token:helper"
 
-    func flow(_ id: String = "f1", instance: String? = nil, path: String = "/usr/bin/curl", address: String = "203.0.113.9", direction: Direction = .outgoing)
-        -> Flow
-    {
+    func flow(
+        _ id: String = "f1", instance: String? = nil, path: String = "/usr/libexec/tool", address: String = "203.0.113.9", direction: Direction = .outgoing
+    ) -> Flow {
         var result = Flow(
             id: id, process: ProcessIdentity(path: path, instanceID: instance ?? appleID), userID: 501, direction: direction, transport: .tcp,
             remoteAddress: address, remotePort: 443, timestamp: now)

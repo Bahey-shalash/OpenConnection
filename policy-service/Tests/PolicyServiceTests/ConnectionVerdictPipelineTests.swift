@@ -13,7 +13,7 @@ struct ConnectionVerdictPipelineTests {
 
     func flow(instance: String = "audit-token:other", own: Bool = false) -> Flow {
         var result = Flow(
-            id: "f", process: ProcessIdentity(path: "/usr/bin/curl", instanceID: instance), userID: 501, direction: .outgoing, transport: .tcp,
+            id: "f", process: ProcessIdentity(path: "/usr/libexec/sharingd", instanceID: instance), userID: 501, direction: .outgoing, transport: .tcp,
             remoteAddress: "203.0.113.9", remotePort: 443, timestamp: Date(timeIntervalSince1970: 1_000))
         if own {
             result.process.teamIdentifier = "TEAM123456"
@@ -73,6 +73,25 @@ struct ConnectionVerdictPipelineTests {
         #expect(describe(off) == "ask")
     }
 
+    /// Found in the test VM: a listener written in Perl was let in without a question, because Apple signed Perl.
+    @Test("a scripting tool from Apple gets no free pass, for itself or for the app it works for")
+    func scriptingToolsAreNotCoveredByApplePrograms() throws {
+        func verdict(_ flow: Flow) throws -> String {
+            let decision = try engine(for: flow)
+            return describe(pipeline().verdict(for: flow, identityChange: nil, occasion: .admission(pendingFull: false)) { decision })
+        }
+        var listener = flow(instance: "audit-token:apple")
+        listener.process.path = "/usr/bin/perl"
+        listener.direction = .incoming
+        #expect(try verdict(listener) == "ask")
+        var renamed = flow(instance: "audit-token:apple")
+        renamed.process.codeIdentifier = "com.apple.curl"
+        #expect(try verdict(renamed) == "ask", "a copy under another name keeps the signature's name")
+        var terminal = flow(instance: "audit-token:apple")
+        terminal.helper = ProcessIdentity(path: "/usr/bin/curl", instanceID: "audit-token:apple")
+        #expect(try verdict(terminal) == "ask")
+    }
+
     /// A lookup as the filter reports it: the program it is for, macOS's resolver as the helper, and the looked-up name.
     private func lookup(owner: String = "/usr/sbin/mDNSResponder", instance: String = "audit-token:apple", port: UInt16 = 53) -> Flow {
         var result = flow()
@@ -97,8 +116,8 @@ struct ConnectionVerdictPipelineTests {
         #expect(try verdict(lookup(owner: "/usr/bin/curl")) == "ask", "another program asking a DNS server is an ordinary connection")
         #expect(try verdict(lookup(port: 443)) == "ask")
         #expect(try verdict(lookup(), change: IdentityChange(severity: .modified, subjects: [])) == "ask")
-        var program = Rule(id: "deny-curl", action: .deny)
-        program.process = IdentityPattern(path: "/usr/bin/curl")
+        var program = Rule(id: "deny-program", action: .deny)
+        program.process = IdentityPattern(path: "/usr/libexec/sharingd")
         #expect(try verdict(lookup(), [program]).hasPrefix("policy deny"))
         #expect(try verdict(lookup(), controls: TrafficControls(blockAllTraffic: true)).hasPrefix("blockAll deny"))
     }

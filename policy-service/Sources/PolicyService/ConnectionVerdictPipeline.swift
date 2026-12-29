@@ -172,11 +172,14 @@ struct ConnectionVerdictPipeline: Sendable {
     }
     /// The allow for a flow that no rule matched when "allow Apple programs" is on and the process (and helper) is Apple's. Rules, blocklists, an
     /// identity change and an unsatisfied stored requirement all keep their outcome: the engine says no rule matched only when none did.
+    /// A tool that runs somebody else's script (`ScriptingTools`) gets no free pass, neither for itself nor for the app it works for.
     private func appleAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
         guard controls.allowApplePrograms, decision.noRuleMatched == true, decision.action != .allow,
             Self.identityUnchanged(decision, flow: flow, identityChange: identityChange)
         else { return nil }
-        guard ([flow.process] + (flow.helper.map { [$0] } ?? [])).allSatisfy({ $0.instanceID.map(appleVerifier.isAppleProgram) ?? false }) else { return nil }
+        let programs = [flow.process] + (flow.helper.map { [$0] } ?? [])
+        guard !programs.contains(where: \.isScriptingTool) else { return nil }
+        guard programs.allSatisfy({ $0.instanceID.map(appleVerifier.isAppleProgram) ?? false }) else { return nil }
         return ServiceDecision(
             flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.appleAllowedReason, hideFromMonitor: decision.hideFromMonitor,
             policyEvidence: decision)

@@ -50,6 +50,12 @@ struct AppAccessTests {
         #expect(standing(tool, in: repository, apple: true)?.access == .ask)
     }
 
+    @Test("a tool from Apple that runs other people's scripts still asks")
+    func scriptingToolFromAppleStillAsks() {
+        let perl = AppSubject(path: "/usr/bin/perl", codeIdentifier: "com.apple.perl", isApple: true)
+        #expect(standing(perl, in: repository(), apple: true)?.access == .ask)
+    }
+
     @Test("a decision is shown and holds for the app's connections", arguments: AppAccess.allCases)
     func decisionIsShownAndHolds(access: AppAccess) throws {
         let repository = repository()
