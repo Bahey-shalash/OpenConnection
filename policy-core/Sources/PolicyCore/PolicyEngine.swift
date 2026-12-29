@@ -90,9 +90,9 @@ public struct PolicyEngine {
     /// One evaluation per name (row 12). An asserted name that the DNS cache also knows is adopted only if it yields a deny (Medium).
     private func nameEvaluations(_ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts) throws -> [NameEvaluation] {
         let ranking = CandidateRanking(compiled: compiled)
-        let rules = compiled.policy.rules.filter(matcher.isFilterRule)
         func evaluate(_ name: String?) throws -> NameEvaluation {
-            try NameEvaluation(flow, name: name, rules: rules, matcher: matcher, ranking: ranking, lifetime: lifetime)
+            let rules = compiled.index.filterCandidates(for: name).map { compiled.policy.rules[$0] }
+            return try NameEvaluation(flow, name: name, rules: rules, matcher: matcher, ranking: ranking, lifetime: lifetime)
         }
         let evaluations = try names.map(evaluate)
         if flow.connectName == nil, flow.direction == .outgoing, compiled.options.adoptAssertedNameOnlyToDeny,

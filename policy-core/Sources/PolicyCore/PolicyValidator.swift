@@ -33,9 +33,14 @@ public struct CompiledPolicy: Sendable {
     /// The built-in local-network set and the policy's additional ranges.
     let localNetwork: LocalNetwork
     let additionalBroadcast: IPAddressSet?
+    /// The rules to look at for a flow. Its positions are indexes into `policy.rules`.
+    private(set) var index: RuleIndex
 
-    /// Drops the rules lifetime events delete (row 19). The indexes of the dropped rules are no longer read.
-    mutating func removeRules(where doomed: (Rule) -> Bool) { policy.rules.removeAll(where: doomed) }
+    /// Drops the rules lifetime events delete (row 19). The per-rule values of the dropped rules are no longer read.
+    mutating func removeRules(where doomed: (Rule) -> Bool) {
+        policy.rules.removeAll(where: doomed)
+        index = RuleIndex(policy.rules, aceValues: aceValues)
+    }
 }
 
 /// The rules a policy must keep before any flow is judged against it. Importers, subscriptions and the configuration call it
@@ -66,7 +71,8 @@ public enum PolicyValidator {
             addressSets: indexes.addressSets, aceValues: indexes.aceValues, disabledEntries: disabled,
             enabledAddressValues: enabledAddressValues(policy.rules, disabled: disabled),
             localNetwork: LocalNetwork(additional: try addressSet(policy.localNetworkAddresses, "local-network")),
-            additionalBroadcast: try addressSet(policy.broadcastAddresses, "broadcast"))
+            additionalBroadcast: try addressSet(policy.broadcastAddresses, "broadcast"),
+            index: RuleIndex(policy.rules, aceValues: indexes.aceValues))
     }
 
     /// Whether `destination` is one a rule may have: the check `validate` makes of a rule's destination, for an editor that asks before a

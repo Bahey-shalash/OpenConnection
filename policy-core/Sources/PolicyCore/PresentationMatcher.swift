@@ -17,9 +17,10 @@ struct PresentationMatcher {
         var hide = Set<String>()
         var notify = Set<String>()
         var sound = Set<String>()
-        for rule in matcher.compiled.policy.rules {
+        for position in matcher.compiled.index.presenting {
+            let rule = matcher.compiled.policy.rules[position]
             let entries = Self.entries(rule)
-            guard !entries.isEmpty, rule.bpfTarget != true, matcher.isEnabled(rule, for: flow, lifetime: lifetime),
+            guard matcher.isEnabled(rule, for: flow, lifetime: lifetime),
                 matcher.identityMatches(rule, flow, ignoringTrust: false), names.contains(where: { matcher.destinationMatches(rule, flow, name: $0) })
             else { continue }
             for (kind, condition) in entries {
@@ -38,6 +39,9 @@ struct PresentationMatcher {
         }
         return Matches(hide: hide.sorted(), notify: notify.sorted(), sound: sound.sorted())
     }
+
+    /// Whether a rule presents anything, for `RuleIndex.presenting`.
+    static func presents(_ rule: Rule) -> Bool { !entries(rule).isEmpty }
 
     /// What a rule presents: its own presentation kind, or one entry per legacy flag.
     private static func entries(_ rule: Rule) -> [(PresentationKind, NotificationCondition)] {
