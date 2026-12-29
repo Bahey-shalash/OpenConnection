@@ -172,12 +172,15 @@ import PolicyWire
             do { snap = try await backend.snapshot(includeBlocklistRules: partialBlocklists.isEmpty) } catch AgentClientError.oversizedReply {
                 snap = try await backend.snapshot(includeBlocklistRules: false)
             }
+            // Two reloads can overlap and their answers change places. The service only counts up, so the older answer is dropped.
+            guard snap.revision >= knownRevision else { return }
             applyConfiguration(snap)
         } catch { syncMessage = tr("The rules in the background service could not be read again. (%@)", errorText(error)) }
     }
-    /// A settings push moved the service's revisions: with nothing of ours in flight, the configuration revision it reports is the one we hold.
-    func settingsWereWritten(serviceRevision: UInt64) {
-        if serviceRevision != knownRevision && pendingOps.isEmpty && !flushing.busy { knownRevision = serviceRevision }
+    /// The service saved our settings and reported its revisions. Settings do not move the rules' revision, so another one means that the rules
+    /// were changed elsewhere: read them. Our own change in flight sorts itself out when the service answers it.
+    func settingsWereWritten(serviceRevision: UInt64) async {
+        if serviceRevision != knownRevision && pendingOps.isEmpty && !flushing.busy { await reloadConfiguration() }
     }
 
     // MARK: active profile

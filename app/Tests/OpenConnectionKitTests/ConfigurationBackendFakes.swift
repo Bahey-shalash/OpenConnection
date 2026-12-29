@@ -163,6 +163,11 @@ actor FakeBackend: ConfigurationBackend {
         configuration = Configuration(policy: Policy(rules: rules, groups: groups), profiles: profiles)
     }
     func bump() { revision += 1 }
+    /// Answers from now on as it would have at an earlier revision: a late answer.
+    func goBack(to earlier: UInt64, rules: [Rule]) {
+        revision = earlier
+        configuration.policy.rules = rules
+    }
     func setRule(_ r: Rule) {
         configuration.policy.rules.append(r)
         revision += 1

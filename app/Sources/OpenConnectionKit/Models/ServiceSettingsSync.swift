@@ -138,7 +138,7 @@ extension SettingsEnvelope {
             let data = try envelope().encoded()
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
             knownRevision = revs.settingsRevision
-            mirror.settingsWereWritten(serviceRevision: revs.revision)
+            await mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
             if case AgentClientError.service(.revisionConflict(_)) = error {
                 mirror.syncMessage = tr("Settings changed elsewhere; the service's copy was loaded.")
