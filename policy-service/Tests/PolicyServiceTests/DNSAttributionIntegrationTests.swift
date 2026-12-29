@@ -54,11 +54,11 @@ struct DNSAttributionIntegrationTests {
         let me = try identity()
         let dns = try service()
         let outcome = try await dns.record(envelope(me.token))
-        guard case .positive(let name, let addresses) = outcome else {
+        guard case .positive(let chain, let addresses) = outcome else {
             Issue.record("expected positive outcome")
             return
         }
-        #expect(name == "app.example")
+        #expect(chain == ["app.example"])
         #expect(addresses == ["192.0.2.9"])
         let names = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: me.instance, userID: me.user)
         #expect(names == ["app.example"])

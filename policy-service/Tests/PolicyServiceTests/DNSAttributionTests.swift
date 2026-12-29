@@ -47,7 +47,7 @@ struct DNSAttributionTests {
 
     /// Found in the test VM: macOS answers from a cache all programs share, so the program that connects is rarely the one whose lookup
     /// was seen, and an allow rule for a site never applied to it.
-    @Test("a lookup by any program confirms the name macOS reports for a connection, for that address and for an hour")
+    @Test("a lookup by any program confirms the name macOS reports for a connection, for that address and for a day")
     func aLookupByAnyProgramConfirmsTheReportedName() async throws {
         let signing = FakeCodeSigning()
         let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
@@ -67,7 +67,28 @@ struct DNSAttributionTests {
         let own = "audit-token:" + observer.base64EncodedString()
         let mine = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: own, userID: 0, assertedName: "b.example")
         #expect(mine == ["b.example"], "on a shared address the reported name says which one was meant")
-        clock.advance(by: DNSAttributionService.confirmationLifetime)
+        clock.advance(by: NameConfirmations.lifetime)
         #expect(await names("a.example") == nil)
+    }
+
+    /// Found in the test VM with www.iana.org: the resolver answered with the alias alone, macOS asked for the name behind it, and the
+    /// allowed site stayed blocked in Block mode.
+    @Test("a name is confirmed when its alias and the address behind it were looked up separately, also with a zero lifetime")
+    func aliasLookedUpSeparatelyConfirmsTheName() async throws {
+        let signing = FakeCodeSigning()
+        let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: observer)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        let alias = try await dns.record(envelope(observer, host: "www.example", answers: [DNSPacketFixture.cname("www.example", "edge.cdn.example")]))
+        guard case .alias(let chain) = alias else {
+            Issue.record("expected the alias outcome, got \(alias)")
+            return
+        }
+        #expect(chain == ["www.example", "edge.cdn.example"])
+        let answer = [DNSPacketFixture.a("edge.cdn.example", [192, 0, 2, 9], ttl: 0)]
+        _ = try await dns.record(envelope(observer, host: "edge.cdn.example", answers: answer))
+        let names = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: nil, userID: 501, assertedName: "www.example")
+        #expect(names == ["www.example"], "the rule is written for the name the program used, not for the alias")
     }
 }

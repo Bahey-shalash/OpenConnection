@@ -96,8 +96,12 @@ public enum DNSCacheError: Error, Equatable {
         expiredQuery, invalidResponse, ambiguousCNAME, cnameLoop
 }
 public enum DNSObservationOutcome: Sendable {
-    /// `name` is the queried name in its canonical form, `addresses` the canonical addresses kept for it (none when the TTL was zero).
-    case positive(name: String, addresses: Set<String>), negative(DNSNegativeKind), uncacheable
+    /// `chain` is the queried name and the aliases it led through, in canonical form; `addresses` are the canonical addresses of the last
+    /// one, including those with a zero TTL, which the cache itself does not keep.
+    case positive(chain: [String], addresses: Set<String>)
+    /// The resolver answered with aliases only and leaves their addresses to another query. The cache keeps nothing.
+    case alias(chain: [String])
+    case negative(DNSNegativeKind), uncacheable
 }
 
 private struct DNSOrigin: Hashable {
@@ -211,9 +215,11 @@ public actor DNSHostnameCache {
         let chainNames = chain.compactMap(\.canonicalHostname)
         if response.responseCode == 0, !addresses.isEmpty {
             var uniqueEntries: [String: DNSHostnameAttribution] = [:]
+            var answered: Set<String> = []
             let answerTTL = addresses.map(\.ttl).min() ?? 0
             for record in addresses {
                 guard case .address(let address) = record.value else { continue }
+                answered.insert(address)
                 let ttl = min(chainTTL, answerTTL)
                 guard ttl > 0 else { continue }
                 for name in chainNames {
@@ -230,7 +236,7 @@ public actor DNSHostnameCache {
             negative.removeValue(forKey: origin)
             negative.removeValue(forKey: DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: 0)))
             pending.removeValue(forKey: token)
-            return .positive(name: chainNames[0], addresses: Set(entries.map(\.address)))
+            return .positive(chain: chainNames, addresses: answered)
         }
         let negativeTTLs = response.authorities.compactMap { record -> UInt32? in
             guard record.recordClass == 1, question.name.isWithin(record.name), case .soa(let soa) = record.value else { return nil }
@@ -238,7 +244,7 @@ public actor DNSHostnameCache {
         }
         guard let ttl = negativeTTLs.min() else {
             pending.removeValue(forKey: token)
-            return .uncacheable
+            return response.responseCode == 0 && chainNames.count > 1 ? .alias(chain: chainNames) : .uncacheable
         }
         let kind: DNSNegativeKind = response.responseCode == 3 ? .nameError : .noData
         expire(at: now)
