@@ -73,6 +73,27 @@ struct ManagementCommandsTests {
         #expect(clash.status == 2)
     }
 
+    @Test("a list goes by the name the app gave it")
+    func aListGoesByTheNameTheAppGaveIt() async {
+        let s = service()
+        // As the app writes it: the group carries no name, the settings do.
+        s.configuration.policy.groups = [RuleGroup(id: "9A6D", isBlocklist: true), RuleGroup(id: "file", name: "Old Name"), RuleGroup(id: "bare")]
+        s.settingsData = Data(#"{"groups":{"9A6D":{"name":"Telemetry · Analytics SDKs"},"file":{"name":"Renamed"}}}"#.utf8)
+        let list = await invoke(["rulegroup"], service: s)
+        #expect(list.out.contains("Telemetry · Analytics SDKs") && list.out.contains("Renamed") && !list.out.contains("Old Name"), "\(list.out)")
+        let json = await invoke(["rulegroup", "-j"], service: s)
+        #expect(json.out.contains("Telemetry · Analytics SDKs"), "\(json.out)")
+        let off = await invoke(["rulegroup", "-d", "telemetry · analytics sdks", "-d", "bare"], service: s)
+        #expect(off.status == 0, "\(off.err)")
+        #expect(off.out.contains("Disabled Telemetry · Analytics SDKs") && off.out.contains("Disabled bare"), "\(off.out)")
+        #expect(s.configuration.policy.groups?.first { $0.id == "9A6D" }?.enabled == false)
+        s.subs = [
+            SubscriptionInfo(descriptor: SubscriptionDescriptor(id: "sub", url: "https://example.com/l", kind: .blocklist, groupID: "9A6D"), phase: .upToDate)
+        ]
+        let schedule = await invoke(["update-rule-groups", "--schedule", "monthly", "Telemetry · Analytics SDKs"], service: s)
+        #expect(schedule.status == 0 && schedule.out.contains("sub: monthly"), "\(schedule.out)\(schedule.err)")
+    }
+
     @Test("rule group can be switched off in one profile only")
     func ruleGroupCanBeSwitchedOffInOneProfileOnly() async {
         let s = service()

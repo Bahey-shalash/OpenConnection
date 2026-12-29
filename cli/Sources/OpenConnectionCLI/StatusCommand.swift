@@ -29,27 +29,29 @@ enum StatusCommand {
     }
 
     static func run(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
-        let report = try await report(from: ctx.service())
-        ctx.out(args.flag("json") ? try Format.json(report) : lines(report).joined(separator: "\n"))
+        let service = try ctx.service()
+        let (report, names) = try await report(from: service)
+        ctx.out(args.flag("json") ? try Format.json(report) : lines(report, names: names).joined(separator: "\n"))
         guard report.filtering else { throw CLIError.failure("connections are not checked") }
     }
 
-    private static func report(from service: any ServiceAPI) async throws -> Report {
+    private static func report(from service: any ServiceAPI) async throws -> (Report, GroupNames) {
         let snapshot = try await service.configuration(includeBlocklistRules: false)
         let stored = try await service.settings().data
         let settings = stored.isEmpty ? ServiceSettings() : ServiceSettings(json: stored)
         let verification = try await service.filterVerification()
         let enabled = settings.filterEnabled && snapshot.configuration.policy.filterEnabled != false
-        return Report(
+        let report = Report(
             filtering: enabled && verification.filterConnected == true, filterEnabled: enabled, filterConnected: verification.filterConnected,
             dnsProxyConnected: verification.dnsProxyConnected,
             blockAllTraffic: settings.blockAllTraffic, mode: snapshot.effectiveMode,
             activeProfile: snapshot.configuration.profiles.first { $0.id == snapshot.activeProfileID }?.name,
             withoutDecision: verification.availability?.withoutDecision ?? 0, rulesRevision: snapshot.revision,
             repairs: try await service.revisions().repairs)
+        return (report, try GroupNames(settings: stored, groups: snapshot.configuration.policy.groups ?? []))
     }
 
-    private static func lines(_ report: Report) -> [String] {
+    private static func lines(_ report: Report, names: GroupNames) -> [String] {
         func connected(_ value: Bool?) -> String { value.map { $0 ? "connected" : "not connected" } ?? "unknown" }
         var lines = [
             "Filter:            \(report.filterEnabled ? "on" : "off"), \(connected(report.filterConnected))",
@@ -63,7 +65,7 @@ enum StatusCommand {
         if let repairs = report.repairs {
             if repairs.rules { lines.append("Damaged at start:  rules (the version before the last change is in force)") }
             if repairs.settings { lines.append("Damaged at start:  settings (the version before the last change is in force)") }
-            for list in repairs.emptiedLists { lines.append("Damaged at start:  blocklist \(list) (empty until its next update)") }
+            for list in repairs.emptiedLists { lines.append("Damaged at start:  blocklist \(names.title(list)) (empty until its next update)") }
         }
         return lines
     }

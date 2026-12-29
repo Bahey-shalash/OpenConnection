@@ -98,6 +98,7 @@ enum ManagementCommands {
         let service = try ctx.service()
         let snapshot = try await service.configuration(includeBlocklistRules: false)
         let groups = snapshot.configuration.policy.groups ?? []
+        let names = try await GroupNames.load(from: service, for: groups)
         let enable = args.all("enable")
         let disable = args.all("disable")
         if enable.isEmpty && disable.isEmpty {
@@ -117,7 +118,7 @@ enum ManagementCommands {
                     try Format.json(
                         groups.map {
                             Row(
-                                id: $0.id, name: $0.name, kind: $0.isBlocklist ? "blocklist" : "rule group", enabled: $0.enabled, rules: count($0),
+                                id: $0.id, name: names[$0.id], kind: $0.isBlocklist ? "blocklist" : "rule group", enabled: $0.enabled, rules: count($0),
                                 disabledInProfiles: $0.disabledInProfiles)
                         }))
             } else if groups.isEmpty {
@@ -129,7 +130,7 @@ enum ManagementCommands {
                         ["STATE", "KIND", "ID", "NAME", "RULES", "OFF IN"],
                         groups.map {
                             [
-                                $0.enabled ? "enabled" : "disabled", $0.isBlocklist ? "blocklist" : "group", $0.id, $0.name ?? "", String(count($0)),
+                                $0.enabled ? "enabled" : "disabled", $0.isBlocklist ? "blocklist" : "group", $0.id, names[$0.id] ?? "", String(count($0)),
                                 ($0.disabledInProfiles ?? []).map { profileNames[$0] ?? $0 }.joined(separator: ", ")
                             ]
                         }))
@@ -137,9 +138,9 @@ enum ManagementCommands {
             return
         }
         var wanted: [String: Bool] = [:]
-        for (names, state) in [(enable, true), (disable, false)] {
-            for name in names {
-                let id = try match(name, in: groups.map { ($0.id, $0.name) }, what: "rule group")
+        for (queries, state) in [(enable, true), (disable, false)] {
+            for name in queries {
+                let id = try match(name, in: groups.map { ($0.id, names[$0.id]) }, what: "rule group")
                 if let previous = wanted[id], previous != state { throw CLIError.usage("'\(name)' is both enabled and disabled") }
                 wanted[id] = state
             }
@@ -150,7 +151,7 @@ enum ManagementCommands {
             let profileID = try match(profileName, in: snapshot.configuration.profiles.map { ($0.id, Optional($0.name)) }, what: "profile")
             for id in wanted.keys.sorted() {
                 guard var group = groups.first(where: { $0.id == id }) else { continue }
-                let title = group.name ?? group.id
+                let title = names.title(id)
                 var off = Set(group.disabledInProfiles ?? [])
                 let applies = wanted[id]!
                 if applies == !off.contains(profileID) {
@@ -170,7 +171,7 @@ enum ManagementCommands {
         }
         for id in wanted.keys.sorted() {
             guard var group = groups.first(where: { $0.id == id }) else { continue }
-            let title = group.name ?? group.id
+            let title = names.title(id)
             if group.enabled == wanted[id]! {
                 lines.append("\(title) is already \(group.enabled ? "enabled" : "disabled")")
                 continue
@@ -221,8 +222,8 @@ enum ManagementCommands {
         }
         if !args.positionals.isEmpty {
             let groups = try await service.configuration(includeBlocklistRules: false).configuration.policy.groups ?? []
-            let names = Dictionary(groups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-            let byGroup = all.map { (id: $0.descriptor.groupID, name: names[$0.descriptor.groupID] ?? nil) }
+            let names = try await GroupNames.load(from: service, for: groups)
+            let byGroup = all.map { (id: $0.descriptor.groupID, name: names[$0.descriptor.groupID]) }
             let wanted = try Set(
                 args.positionals.map { query in
                     if let list = all.first(where: { $0.descriptor.id == query }) { return list.descriptor.id }
