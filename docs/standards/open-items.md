@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 134 items in four groups: 32 need an owner decision, 53 are real defects or gaps, 19 wait for the UI rebuild and
+The list has 135 items in four groups: 32 need an owner decision, 53 are real defects or gaps, 20 wait for the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 314
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -186,6 +186,9 @@ in rule-status.md.
 The owner decided on 1 November 2026 that the UI is rethought and rebuilt once the features are done, so these wait. They
 stay in the register as the rebuild's input.
 
+- The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
+  the window closes: Apple's map redraws on its own and its engine is never unloaded. The rebuild should draw its own map from country outlines.
+  Measured in the VM on 29 December 2026.
 - Ten view files call platform APIs directly (`NSSavePanel`/`NSOpenPanel`, `NSWorkspace`, `FileManager`, `MKLocalSearch`, `clock.sleep`): ports for
   icon source, pasteboard, place search, file export and Finder reveal. Recorded in app-views-activity.md DIP-ACT-02; app-views-configuration.md
   DIP-CFG-01; rule-status.md FR-08.

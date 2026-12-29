@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 import PortsTestSupport
+import Synchronization
 import Testing
 @testable import OpenConnectionKit
 
@@ -32,4 +34,36 @@ extension MonitorScreenModelTests {
         await m.refresh()
         #expect(traffic.lastQuery != nil, "an explicit refresh is always full")
     }
+
+    @Test("a poll that brings nothing new changes nothing a view reads")
+    func aPollThatBringsNothingNewChangesNothingAViewReads() async throws {
+        let traffic = FakeTraffic()
+        traffic.geo = try GeoMapFakes.standard()
+        let m = MonitorScreenModel(clock: ManualClock(now: Date(timeIntervalSince1970: 1_000_000)))
+        m.feed.trafficSource = traffic
+        m.geo.source = traffic
+        m.geo.visible = true
+        m.feed.watch()
+        await m.refresh(background: true)
+        let changes = ChangeCounter()
+        withObservationTracking {
+            _ = (m.feed.busy, m.feed.connections, m.feed.daily, m.feed.hasData, m.feed.status, m.feed.statisticsProblem, m.feed.hiddenTraffic)
+            _ = (m.feed.chart, m.feed.recent, m.geo.markers, m.geo.status, m.geo.busy, m.geo.selection)
+        } onChange: {
+            changes.add()
+        }
+        traffic.lastQuery = nil
+        await m.refresh(background: true)
+        #expect(traffic.lastQuery != nil, "the poll did fetch")
+        #expect(changes.count == 0, "equal numbers must not lay the monitor and its map out again")
+        await m.refresh()
+        #expect(changes.count == 1, "a refresh the user asked for shows as busy")
+    }
+}
+
+/// Counts observation callbacks, which arrive off the main actor's isolation.
+private final class ChangeCounter: Sendable {
+    private let value = Mutex(0)
+    var count: Int { value.withLock { $0 } }
+    func add() { value.withLock { $0 += 1 } }
 }

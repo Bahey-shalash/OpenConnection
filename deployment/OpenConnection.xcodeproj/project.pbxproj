@@ -473,6 +473,7 @@
 		DC1044C8EA8A94BB35AA4849 /* PolicyWire.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6382CF81441CBC9A4144F1EB /* PolicyWire.framework */; };
 		DD12F5AAB82AAD242A923CF1 /* ProviderPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97AD3AE1D281266AC9D79E7C /* ProviderPresence.swift */; };
 		DDC956BDF8FDCE2E458CD760 /* MyLocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 696872B1401DB5ABE273C6B5 /* MyLocationProvider.swift */; };
+		DE670B46F956E4DBB2B6AC39 /* WindowOpenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250C034A10B3C51A7D29E2DB /* WindowOpenReader.swift */; };
 		DED4DA60F46127BA5D8D789C /* PolicyWire.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6382CF81441CBC9A4144F1EB /* PolicyWire.framework */; };
 		DF994D703A2F7D4AB52DB86A /* ServiceNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8115F91A6B7FFAD30C2AC11 /* ServiceNames.swift */; };
 		E0595558BF4DB494D027E3CC /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF72B0F2E009678A19CD16F9 /* Localization.swift */; };
@@ -1384,6 +1385,7 @@
 		249A84E8FABA9A309C9FBAAD /* MonitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorView.swift; sourceTree = "<group>"; };
 		24D8F12BDB5A56CBFF12B8EC /* DeploymentPlatform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeploymentPlatform.swift; sourceTree = "<group>"; };
 		24FEE4BDBFD12C69AF2D6B23 /* AlertViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertViews.swift; sourceTree = "<group>"; };
+		250C034A10B3C51A7D29E2DB /* WindowOpenReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowOpenReader.swift; sourceTree = "<group>"; };
 		25A70341004DDEED8E3F8BB6 /* RuleIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleIdentity.swift; sourceTree = "<group>"; };
 		26303EAEE56FDB71AA0E6979 /* MonitorLogPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorLogPane.swift; sourceTree = "<group>"; };
 		264B4CADBA69B2FB3AD1AF1A /* ControlCenterPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlCenterPane.swift; sourceTree = "<group>"; };
@@ -2548,6 +2550,7 @@
 				56C212A29FC5C86E3166953A /* WelcomeTourView.swift */,
 				3ADA86D4A92A2635589A0434 /* WindowLayout.swift */,
 				E0785A2C71457B0133B46385 /* WindowLevelSetter.swift */,
+				250C034A10B3C51A7D29E2DB /* WindowOpenReader.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -4156,6 +4159,7 @@
 				27157EAF57C2AE242F5799BD /* WelcomeTourView.swift in Sources */,
 				ACA2E4EF3BF56230CC6C3654 /* WindowLayout.swift in Sources */,
 				C87E0D13EEF613F15C36665E /* WindowLevelSetter.swift in Sources */,
+				DE670B46F956E4DBB2B6AC39 /* WindowOpenReader.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -151,7 +151,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     // MARK: actions
     /// `background` is the regular poll: it runs light while no view watches, and then leaves the map alone. Explicit refreshes are full.
     public func refresh(background: Bool = false) async {
-        guard !feed.busy else { return }
+        guard !feed.refreshing else { return }
         await feed.refresh(background: background)
         if geo.visible, !feed.isLight(background: background) { await geo.refresh(range: range, userScope: userScope) }
     }

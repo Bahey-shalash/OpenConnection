@@ -101,6 +101,9 @@ struct GeoMapView: View {
         }
     }
     @State private var searchingPlace = false
+    /// The map view exists only while its window is open. SwiftUI keeps the content of a closed window, and giving up the map frees about
+    /// 70 MB, which counts for an app that sits in the menu bar all day.
+    @State private var onScreen = true
     static let world = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 25, longitude: 10), span: MKCoordinateSpan(latitudeDelta: 130, longitudeDelta: 300))
 
@@ -144,7 +147,7 @@ struct GeoMapView: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                if look == .plot { plot } else { map }
+                if look == .plot { plot } else if onScreen { map } else { Color.black }
                 lookMenu.padding(Theme.Spacing.pt10)
             }
             .overlay(alignment: .bottomTrailing) {
@@ -166,6 +169,7 @@ struct GeoMapView: View {
         .onChange(of: trailingInset) { _, _ in fit() }
         .onChange(of: me) { _, _ in fit() }
         .onChange(of: monitor.myLocation) { _, _ in monitor.here.refresh() }
+        .background { WindowOpenReader(isOpen: $onScreen) }
         .onAppear { monitor.here.refresh() }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
     }

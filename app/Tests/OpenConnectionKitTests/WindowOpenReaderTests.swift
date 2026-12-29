@@ -1,0 +1,69 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import OpenConnectionKit
+
+/// Whether a view learns in time that its window closes, so that it can let go of what it holds.
+@MainActor struct WindowOpenReaderTests {
+    private func window() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    @Test("closing the window says closed, before the window is gone")
+    func closingTheWindowSaysClosedBeforeTheWindowIsGone() {
+        let window = window()
+        let view = WindowOpenView()
+        var seen: [Bool] = []
+        view.onChange = { seen.append($0) }
+        window.contentView?.addSubview(view)
+        window.close()
+        #expect(seen == [false])
+    }
+
+    @Test("another window's closing says nothing, nor does the old window's after a move")
+    func anotherWindowsClosingSaysNothing() {
+        let (first, second, other) = (window(), window(), window())
+        let view = WindowOpenView()
+        var seen: [Bool] = []
+        view.onChange = { seen.append($0) }
+        first.contentView?.addSubview(view)
+        other.close()
+        second.contentView?.addSubview(view)
+        first.close()
+        #expect(seen.isEmpty)
+        second.close()
+        #expect(seen == [false])
+    }
+
+    @Test("content shown only while open is taken down as the window closes")
+    func contentShownOnlyWhileOpenIsTakenDownAsTheWindowCloses() {
+        let window = window()
+        window.contentView = NSHostingView(rootView: HeldWhileOpen())
+        window.layoutIfNeeded()
+        #expect(HeavyView.alive == 1)
+        window.close()
+        #expect(HeavyView.alive == 0)
+    }
+}
+
+private struct HeldWhileOpen: View {
+    @State private var isOpen = true
+    var body: some View {
+        ZStack { if isOpen { Heavy() } }.frame(width: 200, height: 100).background { WindowOpenReader(isOpen: $isOpen) }
+    }
+}
+private struct Heavy: NSViewRepresentable {
+    func makeNSView(context: Context) -> HeavyView { HeavyView() }
+    func updateNSView(_ view: HeavyView, context: Context) {}
+    static func dismantleNSView(_ view: HeavyView, coordinator: ()) { HeavyView.alive -= 1 }
+}
+@MainActor private final class HeavyView: NSView {
+    static var alive = 0
+    init() {
+        super.init(frame: .zero)
+        Self.alive += 1
+    }
+    required init?(coder: NSCoder) { nil }
+}

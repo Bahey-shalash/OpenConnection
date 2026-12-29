@@ -22,7 +22,12 @@ import PolicyWire
     public private(set) var status = tr("Not connected to the policy service.") { didSet { statusIsRoutine = false } }
     /// The status says only that the numbers arrived, so the window leaves the line out.
     public private(set) var statusIsRoutine = false
+    /// A refresh or a change the user asked for is under way.
     public private(set) var busy = false
+    /// The regular poll is under way. Not observed: it starts and ends every few seconds, and each time every view that reads `busy` (the
+    /// monitor with its map) would be laid out again for nothing.
+    @ObservationIgnored private var polling = false
+    var refreshing: Bool { busy || polling }
     /// The last five minutes for the Control Center chart: sent above the axis, received below, denied marked.
     public private(set) var recent: [ChartPoint] = []
     /// Totals for the last 24 hours, for the Control Center widgets.
@@ -72,7 +77,9 @@ import PolicyWire
 
     /// `background` is the regular poll: it runs light while no view watches. Explicit refreshes are full.
     func refresh(background: Bool) async {
-        guard !busy else { return }
+        guard !refreshing else { return }
+        if background { polling = true } else { busy = true }
+        defer { if background { polling = false } else { busy = false } }
         if let trafficSource {
             await refresh(traffic: trafficSource, light: isLight(background: background))
         } else if let source {
@@ -81,8 +88,6 @@ import PolicyWire
     }
 
     private func refresh(traffic: any TrafficSource, light: Bool) async {
-        busy = true
-        defer { busy = false }
         let now = clock.now()
         if light, now.timeIntervalSince(lastFull) < idleFullRefresh, hasData {
             if let rs = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) { recent = MonitorAggregator.chart(rs) }
@@ -118,10 +123,11 @@ import PolicyWire
             day.received += p.totals.bytesIn
             day.denied += Int(p.totals.denied)
         }
-        daily = day
         connections = rows.map(MonitorConnection.init(traffic:))
         onConnections?(connections)
-        daily.blocked = await blockedCount(from: traffic, now: now)
+        // Written once: a day without its blocked count first would be two changes for the views, even with the same numbers as before.
+        day.blocked = await blockedCount(from: traffic, now: now)
+        daily = day
         chart = MonitorAggregator.chart(series)
         hiddenTraffic = TrafficCounter(sent: overview.hidden.bytesOut, received: overview.hidden.bytesIn)
         hiddenConnections = overview.hidden.connections
@@ -134,8 +140,6 @@ import PolicyWire
         statusIsRoutine = true
     }
     private func refresh(history source: any HistorySource) async {
-        busy = true
-        defer { busy = false }
         do {
             let s = try await source.fetchHistory()
             apply(s)
@@ -203,9 +207,7 @@ import PolicyWire
         do {
             if let trafficSource {
                 let r = try await trafficSource.hide(flowIDs: flowIDs)
-                busy = false
                 await refresh(traffic: trafficSource, light: false)
-                busy = true
                 status = tr("Identifying details for %lld connections were removed from the service's statistics.", count: r.hiddenInTraffic)
             } else if let source {
                 for id in flowIDs { try await source.hide(flowID: id) }
