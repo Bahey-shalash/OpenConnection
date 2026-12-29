@@ -415,8 +415,7 @@
       "title": "One owner per persisted key, file name and identifier",
       "coverage": "partial",
       "steps": [
-        "identities"
-      ],
+        "identities", "project"],
       "review": [
         "Setting keys, file names, Info.plist keys and the team ID spelled in several places. The step covers the",
         "local.openconnection names only."

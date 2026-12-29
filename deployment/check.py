@@ -3,7 +3,7 @@
 # --------------
 # Layer: Tests
 # Description: The one review gate every change must pass (TST-ARCH-03) and the review checklist of the rule register: line length,
-#              formatter, identities, size report, dead code, XCTest ban, integration tags, wall clock, layering, string catalogue,
+#              formatter, identities, Xcode project, size report, dead code, XCTest ban, integration tags, wall clock, layering, string catalogue,
 #              glossary, the checklist itself and the tests of every Swift package.
 #
 # Authors: Bahey Shalash
@@ -24,32 +24,35 @@ Checks, run in this order (standard library only):
                 service, extension bundle name, module identifier or one of its listed queue labels. A mistyped or
                 stale copy is listed as file:line:name. The installer scripts' `identity <key>` calls must name keys
                 that exist in the file.
-4. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
+4. project      The committed Xcode project lists every Swift file the products are built from. build.py generates the project again before
+                it builds, so a file missing here only shows when someone opens the project in Xcode. Test support and the endpoint
+                security extension, which the committed project leaves out, are not expected.
+5. size-report  `python3 deployment/size-report.py`. It fails when a file, type or function over a threshold
                 has no review row in docs/standards/size-review.md (FR-11).
-5. dead-code   `python3 deployment/dead-code.py` (FR-47). It reads the tracked sources, takes a few seconds and builds nothing. It
+6. dead-code   `python3 deployment/dead-code.py` (FR-47). It reads the tracked sources, takes a few seconds and builds nothing. It
                 fails on any production declaration that nothing uses, or that only tests use, which is not listed with a
                 reason in deployment/dead-code-allow.txt, and on any allowlist line that matches nothing.
-6. xctest       No git-tracked Swift file imports XCTest. Every package is on Swift Testing (docs/standards/testing.md), so
+7. xctest       No git-tracked Swift file imports XCTest. Every package is on Swift Testing (docs/standards/testing.md), so
                 a new `import XCTest` is a regression. Offenders are listed as file:line.
-7. integration-tags
+8. integration-tags
                 Every Swift Testing file under a Tests folder that uses the `.integration` tag is named
                 `...IntegrationTests.swift`, and every file named so uses the tag. That name is what
                 `swift test --skip IntegrationTests` (unit suites alone) and `--filter IntegrationTests` select on, so
                 a tag without the name, or the name without the tag, would put a test in the wrong run. See
                 docs/standards/testing.md.
-8. wall-clock   Production Swift has no `Date()`, `Date.now`, `Thread.sleep`, `Task.sleep` or `usleep` outside ports/Sources/Clocks
+9. wall-clock   Production Swift has no `Date()`, `Date.now`, `Thread.sleep`, `Task.sleep` or `usleep` outside ports/Sources/Clocks
                 (FR-33, FR-39). Offenders are listed as file:line. See deployment/source_rules.py for what it does not see.
-9. layering     Platform frameworks and process-level modules are imported only where the layering allows: the pure packages import no
+10. layering     Platform frameworks and process-level modules are imported only where the layering allows: the pure packages import no
                 platform framework, UI frameworks only the app, extension frameworks only the packages that host or install them,
                 `PolicyService` only the daemon, `OpenConnectionKit` only the app target, `DNSProxyCore` no NetworkExtension
                 (FR-10, FR-32, FR-34).
-10. catalogue   Every entry of app/Resources/Localizable.xcstrings is translated into every declared language, plural variants
+11. catalogue   Every entry of app/Resources/Localizable.xcstrings is translated into every declared language, plural variants
                 included, and none is new, stale or in need of review (FR-46).
-11. glossary    Every package folder and every product of a Package.swift has a row in docs/standards/glossary.md (FR-42).
-12. checklist   deployment/review-checklist.json has an entry for every rule FR-01 to FR-49 of docs/standards/rule-status.md, every
+12. glossary    Every package folder and every product of a Package.swift has a row in docs/standards/glossary.md (FR-42).
+13. checklist   deployment/review-checklist.json has an entry for every rule FR-01 to FR-49 of docs/standards/rule-status.md, every
                 step it names exists, every step backs a rule, and the register agrees with itself: its counts line matches Table 2 and
                 no rule is Supported or N/A against its Table 1 row. `--checklist` prints the table.
-13. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
+14. tests        `swift test --package-path <pkg> --scratch-path <scratch>/<pkg>` for every package with a
                 Package.swift, in a fixed order. `swift test` prints XCTest and Swift Testing totals separately (one
                 XCTest "All tests" line and one Swift Testing "Test run" line per test bundle), and both are read:
                 the count is the XCTest total plus the Swift Testing total, and a package fails when its exit code is
@@ -93,6 +96,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_LINE = 160
 MAX_LISTED = 20
 IDENTITIES_FILE = "deployment/identities.json"
+PROJECT_FILE = "deployment/OpenConnection.xcodeproj/project.pbxproj"
+PROJECT_COMMAND = "python3 deployment/generate.py --team <team> --signing development --no-endpoint-security"
+PROJECT_EXCEPTIONS = re.compile(r"(^|/)Package\.swift$|(^|/)Tests/|TestSupport/|^endpoint-security/|EndpointSecurityMain\.swift$")
 XCTEST_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+XCTest\b", re.M)
 # A name in the `local.openconnection` namespace; a trailing dot (a sentence end or the module prefix) is kept in the match.
 IDENTITY_NAME = re.compile(r"local\.openconnection(?:\.[A-Za-z0-9_-]+)*\.?")
@@ -103,7 +109,7 @@ TEAM_PREFIX = "$(TeamIdentifierPrefix)"
 PACKAGES = ["ports", "policy-core", "policy-wire", "policy-service", "daemon-host", "filter-platform", "endpoint-security", "dns-resolver",
             "process-identity", "traffic-stats", "geo-lookup", "subscription-updater", "app-updater", "cli", "app", "deployment"]
 # The steps in the order they run. deployment/review-checklist.json names them, and the checklist step fails on a name that is not here.
-STEP_NAMES = ["line-length", "formatter", "identities", "size-report", "dead-code", "xctest", "integration-tags", "wall-clock", "layering",
+STEP_NAMES = ["line-length", "formatter", "identities", "project", "size-report", "dead-code", "xctest", "integration-tags", "wall-clock", "layering",
               "catalogue", "glossary", "checklist", "tests"]
 FORMAT_BATCH = 100
 
@@ -276,6 +282,19 @@ def check_dead_code():
     return status == 0, detail
 
 
+def check_project(files):
+    """Every Swift file of the products is in the committed Xcode project."""
+    with open(os.path.join(ROOT, PROJECT_FILE), encoding="utf-8") as handle:
+        listed = set(re.findall(r"/\* (\S+\.swift) \*/", handle.read()))
+    built = [path for path in files if not PROJECT_EXCEPTIONS.search(path)]
+    missing = [path for path in built if os.path.basename(path) not in listed]
+    for path in missing[:MAX_LISTED]:
+        say("    " + path)
+    if missing:
+        return False, f"{len(missing)} files are not in the Xcode project; run {PROJECT_COMMAND}"
+    return True, f"all {len(built)} product files are in the Xcode project"
+
+
 def check_xctest(files):
     """No tracked Swift file imports XCTest: every package is on Swift Testing."""
     offenders = []
@@ -423,7 +442,7 @@ def check_tests(selected, scratch, mode="all"):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="The review gate: line length, formatter, identities, size report, dead code, XCTest ban, integration tags, wall clock, "
+        description="The review gate: line length, formatter, identities, Xcode project, size report, dead code, XCTest ban, integration tags, wall clock, "
                     "layering, catalogue, glossary, checklist, tests.")
     parser.add_argument("--checklist", action="store_true",
                         help="print every rule FR-01 to FR-49 with how it is covered, and fail if one has no entry; runs nothing else")
@@ -470,6 +489,7 @@ def main():
     steps = [("line-length", lambda: check_line_length(files)),
              ("formatter", lambda: check_formatter(files)),
              ("identities", check_identities),
+             ("project", lambda: check_project(files)),
              ("size-report", check_size_report),
              ("dead-code", check_dead_code),
              ("xctest", lambda: check_xctest(files)),
