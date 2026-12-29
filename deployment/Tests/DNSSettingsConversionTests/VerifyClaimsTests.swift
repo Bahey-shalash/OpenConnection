@@ -1,7 +1,8 @@
 import Foundation
 import Testing
 
-/// BUG-DEP-01: what `verify.py` records about itself must be true. It runs the built daemon once (`--validate-settings`), so it may not
+/// BUG-DEP-01: what `verify.py` records about itself must be true. It runs the built daemon (`--default-settings`, then
+/// `--validate-settings`), so it may not
 /// claim that no executable was launched.
 struct VerifyClaimsTests {
     private func verifier() throws -> String {
@@ -10,17 +11,8 @@ struct VerifyClaimsTests {
 
     /// The recorded limitations, read from the module itself.
     private func limitations() throws -> [String] {
-        let script = "import sys, json; sys.path.insert(0, sys.argv[1]); import verify; print(json.dumps(verify.LIMITATIONS))"
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["python3", "-c", script, DeploymentFiles.deploymentRoot.path]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0)
-        return try #require(JSONSerialization.jsonObject(with: data) as? [String])
+        let printed = try DeploymentFiles.python("import verify; print(json.dumps(verify.LIMITATIONS))")
+        return try #require(JSONSerialization.jsonObject(with: Data(printed.utf8)) as? [String])
     }
 
     /// Pins BUG-DEP-01: the verifier runs the built daemon, so the recorded limitations name that run and none says nothing was launched.

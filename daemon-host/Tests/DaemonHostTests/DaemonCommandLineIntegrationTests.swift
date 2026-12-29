@@ -14,6 +14,7 @@ struct DaemonCommandLineIntegrationTests {
         openconnection-daemon --settings /absolute/owned/settings.json
         openconnection-daemon --validate-settings /absolute/owned/settings.json
         openconnection-daemon --initialize-configuration /absolute/owned/settings.json
+        openconnection-daemon --default-settings TEAMID
         openconnection-daemon --help
         """
     private let refusal = "Expected --settings, --validate-settings or --initialize-configuration and an absolute settings path. Use --help."
@@ -64,7 +65,7 @@ struct DaemonCommandLineIntegrationTests {
         let result = try run([flag])
         #expect(result.status == 0, "\(flag)")
         #expect(result.stdout.hasPrefix(usage + "\n"), "\(flag)")
-        #expect(result.stdout.contains("Never creates keys, prompts for Keychain access, installs launchd jobs, or enables filters."))
+        #expect(result.stdout.contains("Never prompts for Keychain access, installs launchd jobs, or enables filters."))
     }
 
     /// Pins invariants.md X44: no arguments, an unknown option, or a relative settings path is refused with exit status 1 and the message.
@@ -98,5 +99,17 @@ struct DaemonCommandLineIntegrationTests {
         let missing = try run(["--validate-settings", "/private/tmp/daemon-cli-missing-\(UUID().uuidString)/settings.json"])
         #expect(missing.status == 1)
         #expect(missing.stderr.hasPrefix("Startup rejected: "), "\(missing.stderr)")
+    }
+
+    /// deployment/verify.py compares these with the built bundles, so they must be what the daemon itself accepts.
+    @Test("default-settings prints settings that validate, for a well-formed team only")
+    func defaultSettingsPrintsSettingsThatValidate() throws {
+        let printed = try run(["--default-settings", "A1B2C3D4E5"])
+        #expect(printed.status == 0)
+        let file = try scratch.privateDirectory().appendingPathComponent("settings.json")
+        try Data(printed.stdout.utf8).write(to: file)
+        #expect(try run(["--validate-settings", file.path]).status == 0)
+        #expect(printed.stdout.contains(#""configurationPath" : "/Library/Application Support/OpenConnection/configuration.enc""#))
+        #expect(try run(["--default-settings", "*"]).status == 1)
     }
 }

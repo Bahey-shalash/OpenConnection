@@ -222,7 +222,7 @@ public enum DNSLogOutcome: String, Codable, CaseIterable, Sendable {
     case noResolver
     case formatError, notImplemented, refused, dropped, cancelled
     /// Clone only (added 28 October 2026): the proxy answered the name itself (0.0.0.0, ::, or no data) because a deny rule blocks it; nothing
-    /// was sent to a resolver. `DNSLogRecord.ruleID` and `groupID` say which rule. Older readers cannot decode this raw value.
+    /// was sent to a resolver. `DNSLogRecord.ruleID` and `groupID` say which rule. Older readers show it as `dropped`.
     case blocked
     public var isError: Bool {
         switch self {
@@ -230,7 +230,8 @@ public enum DNSLogOutcome: String, Codable, CaseIterable, Sendable {
         default: true
         }
     }
-    /// A raw value from a newer writer decodes as `dropped` instead of failing the whole batch or push.
+    /// A raw value from a newer writer decodes as `dropped`, which counts as an error, instead of failing the whole batch or push. Better one
+    /// query shown as failed while two builds overlap during an update than none shown at all.
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = DNSLogOutcome(rawValue: raw) ?? .dropped

@@ -354,8 +354,8 @@ public actor TrafficStatsHub: DecisionObserver {
         return try await requireStore().importLegacy(archive)
     }
 
-    /// Test and diagnostic access: the whole history, all users.
-    public func history(userID: UInt32) async throws -> TrafficHistory? {
+    /// The whole history, every user's. Not public: a caller outside the service gets rows through the calls that filter by user.
+    func wholeHistory() async throws -> TrafficHistory? {
         await recorder.settle()
         guard let store else { return nil }
         return await store.history

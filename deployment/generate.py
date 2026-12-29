@@ -3,8 +3,8 @@
 
 The script writes, relative to this folder:
 
-- Config/: the five Info.plists, the three entitlements files, the launchd job
-  (named by identities.json) and the daemon settings template;
+- Config/: the five Info.plists, the three entitlements files and the launchd job
+  (named by identities.json);
 - project.json: the XcodeGen spec, which `xcodegen` turns into OpenConnection.xcodeproj;
 - the native copy phases that embed the extensions, the daemon and the command line tool, patched into
   OpenConnection.xcodeproj/project.pbxproj after XcodeGen has written it;
@@ -15,7 +15,7 @@ into that folder, and runs nothing else.
 
 These files decide what the shipped firewall trusts: bundle identifiers, Mach service names, the team the
 daemon pins, and the entitlements. A one-character change here changes who the daemon accepts, so every name
-comes from identities.json, the one file that verify.py, the installer scripts and check.py read as well.
+comes from identities.json, the one file that verify.py, uninstall-local.sh and check.py read as well.
 
 The script never signs, installs, registers the daemon or activates an extension. build.py runs it before
 xcodebuild. It uses the Python standard library only, because the build machine has a stock python3.
@@ -39,7 +39,7 @@ WORKSPACE_DIRECTORY = ROOT / 'OpenConnection.xcworkspace'
 GEO_SEED_PATH = ROOT.parent / 'geo-lookup/Data/geoip.ocgeo'
 
 # Every bundle identifier, Mach service, launchd label, App Group and Keychain name comes from identities.json, the one source
-# that verify.py, the installer scripts and check.py read too.
+# that verify.py, uninstall-local.sh and check.py read too.
 IDENTITIES_PATH = ROOT / 'identities.json'
 IDENTITIES = json.loads(IDENTITIES_PATH.read_text())
 APP_BUNDLE_IDENTIFIER = IDENTITIES['bundleIdentifiers']['app']
@@ -55,12 +55,9 @@ LAUNCHD_LABEL = IDENTITIES['launchd']['label']
 LAUNCHD_PLIST_NAME = IDENTITIES['launchd']['plist']
 APP_GROUP = IDENTITIES['appGroup']
 FILTER_NETWORK_EXTENSION_MACH_SERVICE = IDENTITIES['filterMachService']
-KEYCHAIN_ACCOUNT = IDENTITIES['keychain']['account']
 
 MINIMUM_MACOS_VERSION = '15.4'
 MARKETING_VERSION = '0.1.0'
-# Written into the settings template when no --team is given; an installer replaces it with the real team.
-PLACEHOLDER_TEAM = IDENTITIES['team']['placeholder']
 TEAM_PATTERN = IDENTITIES['team']['pattern']
 DATA_DIRECTORY = IDENTITIES['paths']['dataDirectory']
 SYSTEM_EXTENSIONS_INSTALL_PATH = '$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions'
@@ -307,51 +304,6 @@ def launchd_job():
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Daemon settings template
-# ---------------------------------------------------------------------------------------------------------------------
-
-def daemon_settings_template(team):
-    """Settings that tie the launchd job, the three pinned roles and the geolocation seed together.
-
-    The daemon reads its real settings from the path in the launchd job's arguments; an installer copies this file
-    there with the actual team ID. verify.py checks it against the plists. `team` is the --team value, or the
-    placeholder when none was given.
-    """
-    return {
-        '_note': 'Template. Replace the team ID with the actual signing team, then install as '
-                 + DATA_DIRECTORY + '/settings.json (owner root, mode 0600). '
-                 'The Keychain items it names must be provisioned first; the daemon never creates keys. '
-                 'With no configurationWriterUserIDs (the default here) the members of the macOS admin group may change the '
-                 'configuration and every other user may read it and answer their own alerts; add the key with user IDs to '
-                 'name the writers instead.',
-        # Role 1: the filter extension (provider).
-        'providerTeam': team,
-        'providerBundleIdentifier': FILTER_BUNDLE_IDENTIFIER,
-        'providerMachService': PROVIDER_MACH_SERVICE,
-        # Role 2: the app, plus the command line tool as a second accepted identity (agent).
-        'agentTeam': team,
-        'agentBundleIdentifier': APP_BUNDLE_IDENTIFIER,
-        'agentMachService': AGENT_MACH_SERVICE,
-        'cliBundleIdentifier': COMMAND_LINE_BUNDLE_IDENTIFIER,
-        # Role 3: the Endpoint Security extension (lifecycle).
-        'lifecycleTeam': team,
-        'lifecycleBundleIdentifier': ENDPOINT_SECURITY_BUNDLE_IDENTIFIER,
-        'lifecycleMachService': LIFECYCLE_MACH_SERVICE,
-        # Encrypted state and its Keychain key.
-        'configurationPath': DATA_DIRECTORY + '/configuration.enc',
-        'historyPath': DATA_DIRECTORY + '/history.enc',
-        'keychainAccount': KEYCHAIN_ACCOUNT,
-        'keyIdentifier': 'configuration-v1',
-        'historySaveIntervalSeconds': 60,
-        # Geolocation database and its first-run seed inside the installed app.
-        'geoPath': DATA_DIRECTORY + '/geo',
-        'geoSeedPath': '/Applications/OpenConnection.app/Contents/Library/LaunchServices/geoip.ocgeo',
-        'geoEnabled': True,
-        'geoUpdatesEnabled': False,
-    }
-
-
-# ---------------------------------------------------------------------------------------------------------------------
 # Writing Config/
 # ---------------------------------------------------------------------------------------------------------------------
 
@@ -360,7 +312,7 @@ def write_plist(config_directory, file_name, value):
     (config_directory / file_name).write_bytes(plistlib.dumps(value, sort_keys=True))
 
 
-def write_config_files(config_directory, build_number, signing, team):
+def write_config_files(config_directory, build_number, signing):
     """Write every file in Config/, creating the folder (it is git-ignored, so a fresh clone has none). The Endpoint
     Security files are written even when that extension is left out."""
     config_directory.mkdir(parents=True, exist_ok=True)
@@ -369,10 +321,6 @@ def write_config_files(config_directory, build_number, signing, team):
     write_plist(config_directory, 'EndpointSecurityInfo.plist', endpoint_security_info(build_number))
     write_plist(config_directory, 'DaemonInfo.plist', daemon_info(build_number))
     write_plist(config_directory, 'CLIInfo.plist', command_line_tool_info(build_number))
-
-    template_team = team or PLACEHOLDER_TEAM
-    template_text = json.dumps(daemon_settings_template(template_team), indent=2, sort_keys=True) + '\n'
-    (config_directory / 'DaemonSettings.template.json').write_text(template_text)
 
     write_plist(config_directory, 'App.entitlements', app_entitlements(signing))
     write_plist(config_directory, 'Filter.entitlements', filter_entitlements(signing))
@@ -522,6 +470,10 @@ def shared_build_settings(arguments, team):
         'CLANG_MODULE_CACHE_PATH': '$(PROJECT_DIR)/build/ModuleCache',
         'SWIFT_MODULE_CACHE_PATH': '$(PROJECT_DIR)/build/ModuleCache',
     }
+    if arguments.signing == 'developer-id':
+        # Apple's notary service refuses a program without a secure timestamp, and one that lets a debugger attach.
+        settings['OTHER_CODE_SIGN_FLAGS'] = '--timestamp'
+        settings['CODE_SIGN_INJECT_BASE_ENTITLEMENTS'] = 'NO'
     # An explicit --identity wins over the development default.
     if arguments.identity:
         settings['CODE_SIGN_IDENTITY'] = arguments.identity
@@ -547,7 +499,6 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
         {'path': '../traffic-stats/Sources/TrafficStats/Resources/public_suffix_list.dat', 'buildPhase': 'resources'},
         {'path': '../traffic-stats/Sources/TrafficStats/Resources/public_suffix_list.source.json', 'buildPhase': 'resources'},
         {'path': '../app/Resources/Localizable.xcstrings', 'buildPhase': 'resources'},
-        {'path': 'Config/DaemonSettings.template.json', 'buildPhase': 'resources'},
         {'path': '../geo-lookup/Data/ATTRIBUTION.txt', 'buildPhase': 'resources'},
         {'path': '../blocklists', 'type': 'folder', 'buildPhase': 'resources'},
     ]
@@ -894,12 +845,12 @@ def main():
 
     if arguments.output_directory:
         arguments.output_directory.mkdir(parents=True, exist_ok=True)
-        write_config_files(arguments.output_directory / 'Config', arguments.build_number, arguments.signing, team)
+        write_config_files(arguments.output_directory / 'Config', arguments.build_number, arguments.signing)
         write_project_spec(arguments.output_directory / 'project.json', xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed))
         return 0
 
     try:
-        write_config_files(CONFIG_DIRECTORY, arguments.build_number, arguments.signing, team)
+        write_config_files(CONFIG_DIRECTORY, arguments.build_number, arguments.signing)
         write_project_spec_and_generate(xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed))
         patch_project_file(copy_phase_specs(include_endpoint_security, include_geo_seed))
         write_workspace()

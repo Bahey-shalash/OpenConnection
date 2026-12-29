@@ -245,7 +245,10 @@ public actor ConfigurationService: ActiveProfileProviding {
             && (!previous.automaticProfileSwitching || parsed.unknownNetwork != previous.unknownNetwork
                 || parsed.unknownNetworkProfileID != previous.unknownNetworkProfileID)
         if switchingChanged, let last = profiles.state.network?.snapshot {
-            _ = try? await evaluateNetwork(last)
+            // The settings are saved and in force, so this is not their failure. The next network change tries again.
+            do { _ = try await evaluateNetwork(last) } catch {
+                Log.error(.config, "The profile for this network could not be applied after a settings change", detail: "\(error)")
+            }
         }
         return enforced.revision
     }

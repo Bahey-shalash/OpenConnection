@@ -96,6 +96,7 @@ policy-service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.p
 policy-service/Sources/PolicyService/ServiceTicker.swift:ServiceTicker.tickCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.geoProvider | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.recordTraffic | no production caller; tests pin it and no test may be dropped
+policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.wholeHistory | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/TrustedFlowResolver.swift:ResolvedFlow.helperEvidence | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-wire/Sources/AgentClient/AgentClient.swift:AgentClient.onDNSUpdate | The app does subscribe (`DNSDashboardModel.start` sets it through `AgentClient.setUpdateHandler`, DNS.swift:20,108); listed because the scan does not see that use, which goes through `setUpdateHandler`
 policy-wire/Sources/AgentClient/ChangeReceiver.swift:ChangeReceiver.setDNSHandler | Reached only from `AgentClient.onDNSUpdate`'s `didSet`, which the app sets when a DNS window opens; listed because the scan does not see the app's use of `onDNSUpdate`

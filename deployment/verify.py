@@ -8,8 +8,8 @@ build.py runs this after xcodebuild and saves stdout as Verification/layout-<sta
 It checks the bundle layout, the Info.plists and the launchd job, the identities and Mach services the daemon pins,
 the static linkage and symbols of every binary, the bundled resources, the entitlements source files in Config/ and,
 with --signed-team, the code signatures. It never activates a system extension or registers the daemon. It does run
-the built daemon once, with --validate-settings on a temporary copy of the settings template (parse and validate
-only: no Keychain access, no listeners, nothing registered).
+the built daemon once, with --validate-settings on a temporary copy of the settings it would give a new Mac, and once
+before that, with --default-settings, to have it print them (no Keychain access, no listeners, nothing registered).
 
 Every check is an explicit test that stops with a message on stderr and exit status 1, so `python3 -O` cannot turn
 the checks off. Standard library only, because the build machine has a stock python3.
@@ -54,6 +54,12 @@ DAEMON_MACH_SERVICES = {PROVIDER_MACH_SERVICE, AGENT_MACH_SERVICE, LIFECYCLE_MAC
 DAEMON_SETTINGS_PATH = IDENTITIES['paths']['dataDirectory'] + '/settings.json'
 DAEMON_SETTINGS_ARGUMENTS = ['--settings', DAEMON_SETTINGS_PATH]
 
+# What the signing tools add to every signature on their own. Everything else in a signature must come from Config/.
+IDENTITY_ENTITLEMENTS = {'com.apple.application-identifier', 'com.apple.developer.team-identifier'}
+DEBUGGER_ENTITLEMENTS = {'get-task-allow', 'com.apple.security.get-task-allow'}
+# The entitlements file each binary is signed with. The daemon and the command line tool ask for nothing.
+ENTITLEMENT_FILES = {'app': 'App.entitlements', 'filter': 'Filter.entitlements', 'endpointsecurity': 'EndpointSecurity.entitlements'}
+
 # Static module frameworks must be linked in, never referenced at run time from the build directory.
 BUILD_DIRECTORY_FRAMEWORK_REFERENCE = re.compile(
     r'@rpath/(?:PolicyCore|PolicyWire|PolicyService|AgentClient|DaemonHost|ProcessIdentityBoundary|AuditTokenSupport'
@@ -90,11 +96,11 @@ GEO_DOWNLOAD_HOST = 'download.db-ip.com'
 GEO_SEED_MAGIC = b'OCGEOIP1'
 MINIMUM_GERMAN_ENTRIES = 600
 
-# Recorded in the JSON. The verifier does run one executable, the built daemon with --validate-settings
-# (check_daemon_validates_template), and says so here (audit finding BUG-DEP-01).
+# Recorded in the JSON. The verifier does run one executable, the built daemon with --default-settings and --validate-settings
+# (daemon_default_settings), and says so here (audit finding BUG-DEP-01).
 LIMITATIONS = [
-    'One executable was launched: the built daemon, with --validate-settings on a temporary copy of the settings template '
-    '(parse and validate only: no Keychain access, no listener, nothing registered). No other executable was launched.',
+    'One executable was launched: the built daemon, with --default-settings and then with --validate-settings on a temporary copy of '
+    'what it printed (no Keychain access, no listener, nothing registered). No other executable was launched.',
     'No system extension or launchd service was activated.',
     'Layout and static linkage do not prove provisioning, runtime IPC, enforcement, or OS callbacks.',
 ]
@@ -216,7 +222,8 @@ def check_bundle_identities(app):
 def check_filter_mach_service_group(app):
     """NEMachServiceName must start with an App Group the extension's entitlements declare (source file in Config/)."""
     filter_groups = read_config_entitlements('Filter.entitlements').get('com.apple.security.application-groups', [])
-    mach_service_without_team = app.filter_info['NetworkExtension']['NEMachServiceName'].split('.', 1)[1]
+    # A build without a team has no prefix to take off.
+    mach_service_without_team = re.sub('^' + TEAM_PATTERN + r'\.', '', app.filter_info['NetworkExtension']['NEMachServiceName'])
     group_prefixes = [group.replace('$(TeamIdentifierPrefix)', '') for group in filter_groups]
     require(any(mach_service_without_team.startswith(prefix) for prefix in group_prefixes), 'NEMachServiceName is not under an App Group')
 
@@ -279,6 +286,28 @@ def check_signature(binary_name, signature_details, signed_team, binary):
     require('Identifier=' + expected_identifier + '\n' in signature_details,
             binary_name + ' is not signed with identifier ' + expected_identifier)
     subprocess.run(['codesign', '--verify', '--strict', str(binary)], check=True)
+    check_embedded_entitlements(binary_name, embedded_entitlements(binary), signed_team, for_distribution='Authority=Developer ID' in signature_details)
+    if 'Authority=Developer ID' in signature_details:
+        require(re.search(r'^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime', signature_details, re.M), binary_name + ' is signed without the hardened runtime')
+        require(re.search(r'^Timestamp=', signature_details, re.M), binary_name + ' is signed without a secure timestamp')
+
+
+def embedded_entitlements(binary):
+    """The entitlements inside the signature of `binary`: the ones macOS goes by. A program that asks for none has an empty set."""
+    output = subprocess.run(['codesign', '-d', '--entitlements', '-', '--xml', str(binary)], check=True, capture_output=True).stdout
+    return plistlib.loads(output) if output.strip() else {}
+
+
+def check_embedded_entitlements(binary_name, embedded, signed_team, for_distribution):
+    """The signature carries what Config/ asks for, value for value, and nothing more than the signing tools add. A profile without the
+    network extension leaves an app that signs, starts and then cannot turn its filter on."""
+    file_name = ENTITLEMENT_FILES.get(binary_name)
+    source = json.dumps(read_config_entitlements(file_name)) if file_name else '{}'
+    expected = json.loads(source.replace('$(TeamIdentifierPrefix)', signed_team + '.'))
+    for key, value in expected.items():
+        require(embedded.get(key, False) == value, f'{binary_name} is signed with {key} = {embedded.get(key)!r}, not {value!r}')
+    extra = set(embedded) - set(expected) - IDENTITY_ENTITLEMENTS - (set() if for_distribution else DEBUGGER_ENTITLEMENTS)
+    require(not extra, f'{binary_name} is signed with entitlements nobody asked for: ' + ', '.join(sorted(extra)))
 
 
 def inspect_binaries(app, signed_team):
@@ -482,48 +511,50 @@ def check_geo_seed(app):
         require(seed.read_bytes()[:8] == GEO_SEED_MAGIC, 'the geolocation seed does not start with ' + GEO_SEED_MAGIC.decode())
 
 
-def daemon_settings_template_path(app):
-    return app.path / 'Contents/Resources/DaemonSettings.template.json'
-
-
-def check_daemon_settings_template(app, signed_team):
-    """The daemon settings template agrees with the launchd job, the three pinned roles and the Info.plists."""
-    template = json.loads(daemon_settings_template_path(app).read_text())
-    es_info = app.endpoint_security_info
-    has_es = app.has_endpoint_security
-
-    require(template['providerBundleIdentifier'] == app.filter_info['CFBundleIdentifier']
-            and template['agentBundleIdentifier'] == app.app_info['CFBundleIdentifier']
-            and (not has_es or template['lifecycleBundleIdentifier'] == es_info['CFBundleIdentifier']),
-            'daemon settings and Info.plists disagree on the provider, agent or lifecycle bundle identifier')
-    require({template['providerMachService'], template['agentMachService'], template['lifecycleMachService']} == set(app.launchd_job['MachServices']),
-            'daemon settings and launchd job disagree on Mach services')
-    require(template['providerMachService'] == app.filter_info['OpenConnectionPolicyServiceName']
-            and (not has_es or template['lifecycleMachService'] == es_info['OpenConnectionLifecycleServiceName']),
-            'daemon settings and extension Info.plists disagree on the provider or lifecycle Mach service')
-    require(app.launchd_job['ProgramArguments'][1:] == DAEMON_SETTINGS_ARGUMENTS,
-            'the launchd job does not pass --settings ' + DAEMON_SETTINGS_PATH)
-    require(template['providerTeam'] == template['agentTeam'] == template['lifecycleTeam'],
-            'daemon settings name different teams for the provider, agent and lifecycle roles')
-    # The command line tool in Contents/Helpers is the agent listener's second accepted identity.
-    require(template['cliBundleIdentifier'] == COMMAND_LINE_BUNDLE_IDENTIFIER and template['agentBundleIdentifier'] != COMMAND_LINE_BUNDLE_IDENTIFIER,
-            'daemon settings must name ' + COMMAND_LINE_BUNDLE_IDENTIFIER + ' as a second agent identity, distinct from the app')
-    if signed_team:
-        require(template['providerTeam'] == signed_team, 'daemon settings do not name the signing team ' + signed_team)
-
-
-def check_daemon_validates_template(app):
-    """The built daemon parses and validates a copy of the template itself (no Keychain access, no listeners,
-    nothing registered). This is the one run of a built binary."""
+def daemon_default_settings(app, signed_team):
+    """The settings the built daemon would write on a new Mac, printed by itself and then validated by itself (no Keychain access, no
+    listeners, nothing registered). These are the only runs of a built binary."""
+    daemon = str(app.binaries['daemon'])
+    team = signed_team or IDENTITIES['team']['placeholder']
+    printed = subprocess.run([daemon, '--default-settings', team], capture_output=True, text=True, timeout=60)
+    require(printed.returncode == 0, 'the daemon does not print its default settings: ' + printed.stderr)
     scratch = pathlib.Path(tempfile.mkdtemp(prefix='oc-verify-'))
     try:
         settings_copy = scratch / 'settings.json'
-        settings_copy.write_text(daemon_settings_template_path(app).read_text())
+        settings_copy.write_text(printed.stdout)
         settings_copy.chmod(0o600)
-        checked = subprocess.run([str(app.binaries['daemon']), '--validate-settings', str(settings_copy)], capture_output=True, text=True, timeout=60)
-        require(checked.returncode == 0 and 'Settings valid' in checked.stdout, 'daemon rejected the settings template: ' + checked.stderr)
+        checked = subprocess.run([daemon, '--validate-settings', str(settings_copy)], capture_output=True, text=True, timeout=60)
+        require(checked.returncode == 0 and 'Settings valid' in checked.stdout, 'the daemon rejects its own default settings: ' + checked.stderr)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+    settings = json.loads(printed.stdout)
+    require(settings['providerTeam'] == settings['agentTeam'] == settings['lifecycleTeam'] == team,
+            'the default settings do not name the team ' + team + ' for the provider, agent and lifecycle roles')
+    return settings
+
+
+def check_daemon_default_settings(app, settings):
+    """The daemon's default settings agree with the launchd job, the three pinned roles, the Info.plists and identities.json."""
+    es_info = app.endpoint_security_info
+    has_es = app.has_endpoint_security
+
+    require(settings['providerBundleIdentifier'] == app.filter_info['CFBundleIdentifier']
+            and settings['agentBundleIdentifier'] == app.app_info['CFBundleIdentifier']
+            and (not has_es or settings['lifecycleBundleIdentifier'] == es_info['CFBundleIdentifier']),
+            'daemon settings and Info.plists disagree on the provider, agent or lifecycle bundle identifier')
+    require({settings['providerMachService'], settings['agentMachService'], settings['lifecycleMachService']} == set(app.launchd_job['MachServices']),
+            'daemon settings and launchd job disagree on Mach services')
+    require(settings['providerMachService'] == app.filter_info['OpenConnectionPolicyServiceName']
+            and (not has_es or settings['lifecycleMachService'] == es_info['OpenConnectionLifecycleServiceName']),
+            'daemon settings and extension Info.plists disagree on the provider or lifecycle Mach service')
+    require(app.launchd_job['ProgramArguments'][1:] == DAEMON_SETTINGS_ARGUMENTS,
+            'the launchd job does not pass --settings ' + DAEMON_SETTINGS_PATH)
+    # The command line tool in Contents/Helpers is the agent listener's second accepted identity.
+    require(settings['cliBundleIdentifier'] == COMMAND_LINE_BUNDLE_IDENTIFIER and settings['agentBundleIdentifier'] != COMMAND_LINE_BUNDLE_IDENTIFIER,
+            'daemon settings must name ' + COMMAND_LINE_BUNDLE_IDENTIFIER + ' as a second agent identity, distinct from the app')
+    require(settings['configurationPath'].startswith(IDENTITIES['paths']['dataDirectory'] + '/')
+            and settings['keychainAccount'] == IDENTITIES['keychain']['account'],
+            'daemon settings and identities.json disagree on the data folder or the Keychain account')
 
 
 def geolocation_report(app):
@@ -534,8 +565,6 @@ def geolocation_report(app):
         'seed_bytes': seed.stat().st_size if seed.is_file() else None,
         'attribution': GEO_ATTRIBUTION,
         'download_host': GEO_DOWNLOAD_HOST,
-        'daemon_settings_template': str(daemon_settings_template_path(app)),
-        'daemon_validated_template': True,
     }
 
 
@@ -625,8 +654,8 @@ def verify(app_path, signed_team):
     check_telemetry_and_geo_symbols(app, artifacts)
     check_attribution_resource(app)
     check_geo_seed(app)
-    check_daemon_settings_template(app, signed_team)
-    check_daemon_validates_template(app)
+    report['daemon_default_settings'] = daemon_default_settings(app, signed_team)
+    check_daemon_default_settings(app, report['daemon_default_settings'])
     report['geolocation'] = geolocation_report(app)
     report['localization'] = check_german_localization(app)
     check_daemon_embedded_info_plist(app)

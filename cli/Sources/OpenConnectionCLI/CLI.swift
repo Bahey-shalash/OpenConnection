@@ -78,7 +78,11 @@ public enum CLI {
 
     /// Runs one invocation (arguments without the program name) and returns the exit status.
     public static func run(_ arguments: [String], env: CLIEnvironment) async -> Int32 {
-        do { return try await execute(arguments, env: env) } catch let error as CLIError {
+        do {
+            let status = try await execute(arguments, env: env)
+            guard status == 0, let failure = env.stdout.failure else { return status }
+            throw CLIError.failure("the output is not complete: \(failure)")
+        } catch let error as CLIError {
             env.stderr.write("openconnection: \(error.message)\n")
             return error.kind.rawValue
         } catch let error as ParseError {

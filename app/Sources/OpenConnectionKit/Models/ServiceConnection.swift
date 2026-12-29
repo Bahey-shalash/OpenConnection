@@ -39,7 +39,7 @@ import PolicyWire
     public init(clock: any WallClock = SystemClock()) { self.clock = clock }
     public var configured: Bool { (try? configuration()) != nil }
 
-    /// The policy service an installer registers next to this app (`deployment/Config/DaemonSettings.template.json`), pinned to
+    /// The policy service an installer registers next to this app (`FirstRunSetup` in daemon-host), pinned to
     /// `team`, the team that signed this app. Returns false and changes nothing for a missing or malformed team.
     @discardableResult public func useInstalledService(team: String) -> Bool {
         guard team.utf8.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) else { return false }

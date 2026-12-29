@@ -103,7 +103,7 @@ XCTEST_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+XCTest\b", re.M)
 # A name in the `local.openconnection` namespace; a trailing dot (a sentence end or the module prefix) is kept in the match.
 IDENTITY_NAME = re.compile(r"local\.openconnection(?:\.[A-Za-z0-9_-]+)*\.?")
 IDENTITY_KEY_CALL = re.compile(r"^[^#\n]*\bidentity ([A-Za-z.]+)", re.M)
-IDENTITY_SCRIPTS = ["deployment/install-local.sh", "deployment/uninstall-local.sh"]
+IDENTITY_SCRIPTS = ["deployment/uninstall-local.sh"]
 TEAM_PREFIX = "$(TeamIdentifierPrefix)"
 # Fixed test order: foundations first, then the packages that build on them.
 PACKAGES = ["ports", "policy-core", "policy-wire", "policy-service", "daemon-host", "filter-platform", "endpoint-security", "dns-resolver",

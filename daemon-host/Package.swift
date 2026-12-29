@@ -35,7 +35,8 @@ let package = Package(
                 .product(name: "PolicyWireTestSupport", package: "policy-wire"), .product(name: "TrafficStatsTestSupport", package: "traffic-stats"),
                 .product(name: "PolicyService", package: "policy-service"), .product(name: "TrafficStats", package: "traffic-stats"),
                 .product(name: "SubscriptionUpdater", package: "subscription-updater"), .product(name: "GeoLookup", package: "geo-lookup"),
-                .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "Clocks", package: "ports"),
+                .product(name: "ProcessIdentityBoundary", package: "process-identity"),
+                .product(name: "ProcessIdentityTestSupport", package: "process-identity"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),
                 .product(name: "GroupMembershipPort", package: "ports"), .product(name: "PortsTestSupport", package: "ports"),
                 .product(name: "SharedTestSupport", package: "ports")

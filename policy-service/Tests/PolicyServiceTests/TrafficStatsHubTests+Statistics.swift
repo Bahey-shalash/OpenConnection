@@ -176,7 +176,7 @@ extension TrafficStatsHubTests {
         #expect(usage.first?.matchCount == 2)
         let dropped = await hub.droppedJobs
         #expect(dropped == 0)
-        let maybeHistory = try await hub.history(userID: 501)
+        let maybeHistory = try await hub.wholeHistory()
         let history = try #require(maybeHistory)
         #expect(history.ruleUsage("r1")?.matchCount == 2)
         #expect(history.connectionCount == 1)

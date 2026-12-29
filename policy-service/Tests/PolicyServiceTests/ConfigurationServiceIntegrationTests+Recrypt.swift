@@ -102,4 +102,35 @@ extension ConfigurationServiceIntegrationTests {
         _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: settings.revision, data: Data(#"{"schema":1,"settings":{"a":1}}"#.utf8)))
         #expect(try envelopeKey(h.directory, "settings.enc") == "k2")
     }
+
+    /// The files stay under the new key when the disk refuses the rollback too. The service then has to know their revisions: with the
+    /// old number of the configuration, every later change of a rule was refused as a conflict until the next start.
+    @Test("a rollback the disk refuses leaves the service able to save")
+    func aRollbackTheDiskRefusesLeavesTheServiceAbleToSave() async throws {
+        let h = try await ServiceHarness.make(profiles: [recryptWork], keys: TwoKeys())
+        defer { Task { await h.shutdown() } }
+        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: 0, data: Data(#"{"schema":1,"settings":{}}"#.utf8)))
+        _ = try await h.configuration.setActiveProfile("work")
+        let folder = h.directory.path
+        struct Refused: Error {}
+        await h.configuration.setKeyRotationHandler { _ in
+            chmod(folder, 0o500)
+            throw Refused()
+        }
+        let before = await h.configuration.snapshot().revision
+        await #expect(throws: ServiceError.storageFailure, "must fail") {
+            _ = try await h.configuration.recrypt(RecryptRequest(expectedRevision: before, newKeyIdentifier: "k2"))
+        }
+        chmod(folder, 0o700)
+        for name in ["configuration.enc", "settings.enc", "state.enc"] { #expect(try envelopeKey(h.directory, name) == "k2", "\(name)") }
+        let revision = await h.configuration.snapshot().revision
+        #expect(revision == before + 1, "the revision of the file on disk")
+        _ = try await h.configuration.apply(
+            ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(Rule(id: "later", action: .deny))]))
+        #expect(await h.configuration.snapshot().configuration.policy.rules.map(\.id) == ["later"])
+        #expect(try envelopeKey(h.directory, "configuration.enc") == "k1", "the next save uses the key in use")
+        let settings = await h.configuration.settings()
+        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: settings.revision, data: Data(#"{"schema":1,"settings":{"a":1}}"#.utf8)))
+        #expect(try await h.configuration.setActiveProfile(nil).persisted)
+    }
 }

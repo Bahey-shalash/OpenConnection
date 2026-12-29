@@ -105,7 +105,4 @@ public actor CodeRequirementStore {
         return next > 0
     }
     func adopt(_ identifier: String) async { await file?.adoptKeyIdentifier(identifier) }
-    func rekeyBack(to identifier: String) async {
-        if let file, let next = try? await file.rekey(to: identifier, expectedRevision: revision == 0 ? nil : revision) { revision = next }
-    }
 }

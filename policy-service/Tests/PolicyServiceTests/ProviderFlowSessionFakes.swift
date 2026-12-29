@@ -51,6 +51,6 @@ struct FeedRig {
     }
 
     func rows() async throws -> [ConnectionSummary] {
-        try await #require(hub).history(userID: user)?.connections(limit: 100, scope: .user(user)) ?? []
+        try await #require(hub).wholeHistory()?.connections(limit: 100, scope: .user(user)) ?? []
     }
 }

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build and inspect the original product. Never installs, registers a daemon or activates filters."""
 from pathlib import Path
-from zoneinfo import ZoneInfo
 import argparse,datetime,json,subprocess,sys
 root=Path(__file__).resolve().parent
 sys.path.insert(0,str(root))
@@ -16,7 +15,7 @@ if a.development and any([a.identity,a.app_profile,a.filter_profile,a.endpoint_s
 if a.signed and not all([a.team,a.identity,a.app_profile,a.filter_profile]):p.error('--signed requires actual --team --identity --app-profile --filter-profile')
 if a.unsigned and any([a.team,a.identity,a.app_profile,a.filter_profile]):p.error('unsigned builds do not accept signing metadata')
 if a.signed and not a.identity.startswith('Developer ID Application:'):p.error('this signing path requires an actual Developer ID Application identity')
-now=datetime.datetime.now(ZoneInfo('Europe/Zurich'));stamp=now.strftime('%Y%m%dT%H%M%S')
+now=datetime.datetime.now().astimezone();stamp=now.strftime('%Y%m%dT%H%M%S')
 # One integer that increases every minute (see generate.py): macOS replaces an installed extension only for a higher CFBundleVersion.
 build_number=build_number_from(now)
 log=root/'Verification'/('build-'+stamp+'.log');verify=root/'Verification'/('layout-'+stamp+'.json')
@@ -42,6 +41,8 @@ try:
  record.update(status='complete',verification=str(verify),app=str(app))
 except subprocess.CalledProcessError as error:
  record.update(status='failed',exit_code=error.returncode);raise
+except BaseException as error:  # a missing tool, a full disk, Ctrl-C: the record must not say "running" for ever
+ record.update(status='failed',error=repr(error));raise
 finally:
  recordfile.write_text(json.dumps(record,indent=2))
  with (root/'Verification'/'builds.md').open('a') as out:out.write('\n- '+stamp+' · '+record['status']+' · ['+log.name+'](Verification/'+log.name+') · ['+recordfile.name+'](Verification/'+recordfile.name+')\n')

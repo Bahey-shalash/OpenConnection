@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// Pins the installed layout of `OpenConnection.app` (invariants.md D62): where the copy phases place the daemon, the tool, the extensions,
-/// the launchd job, the geolocation seed and the resources, and the paths the installer and the command line tool read.
+/// the launchd job, the geolocation seed and the resources, and the paths the command line tool reads.
 struct InstalledLayoutTests {
     private func project() throws -> String {
         try DeploymentFiles.deploymentText("OpenConnection.xcodeproj/project.pbxproj")
@@ -29,27 +29,33 @@ struct InstalledLayoutTests {
             "the daemon, its two suffix lists and the geolocation seed")
     }
 
-    /// Pins invariants.md D62: the resources the app bundles are the settings template, the attribution, the blocklists and the suffix list.
+    /// Pins invariants.md D62: the resources the app bundles are the attribution, the blocklists and the suffix list.
     @Test(
-        "the app bundles the settings template, attribution, blocklists and suffix list",
+        "the app bundles the attribution, blocklists and suffix list",
         arguments: [
-            "DaemonSettings.template.json in Resources", "ATTRIBUTION.txt in Resources", "blocklists in Resources",
-            "public_suffix_list.dat in Resources"
+            "ATTRIBUTION.txt in Resources", "blocklists in Resources", "public_suffix_list.dat in Resources"
         ])
     func appBundlesTheResource(resource: String) throws {
         #expect(try project().contains(resource), "\(resource)")
     }
 
-    /// Pins invariants.md D62: the installer reads the daemon and the template from the app, and the command line tool detects its
-    /// signing team only from a path inside `.app/Contents/Helpers/`.
-    @Test("the installer reads the daemon and the template from the app and the tool detects its team from Helpers")
-    func installerAndToolPaths() throws {
-        let installer = try DeploymentFiles.deploymentText("install-local.sh")
-        #expect(installer.contains("DAEMON=$APP/Contents/Library/LaunchServices/openconnection-daemon"))
-        #expect(installer.contains(#"install -o root -g wheel -m 0600 "$APP/Contents/Resources/DaemonSettings.template.json" "$DIR/settings.json""#))
-        #expect(installer.contains("DIR=$(identity paths.dataDirectory)"))
+    /// Pins invariants.md D17: the service's settings come from its own code. A settings file in the app would be one that whoever may write
+    /// to the Applications folder can change.
+    @Test("the app bundles no settings for the service")
+    func appBundlesNoServiceSettings() throws {
+        #expect(!(try DeploymentFiles.deploymentText("project.json").contains("DaemonSettings.template")))
+        #expect(!(try project().contains("DaemonSettings.template")))
+    }
+
+    /// Pins invariants.md D62: the data folder is the one name every script reads, and the command line tool detects its signing team only
+    /// from a path inside `.app/Contents/Helpers/`.
+    @Test("the scripts share one data folder and the tool detects its team from Helpers")
+    func dataFolderAndToolPath() throws {
+        #expect(try DeploymentFiles.deploymentText("uninstall-local.sh").contains("DIR=$(identity paths.dataDirectory)"))
         let identities = try DeploymentFiles.json("identities.json")
-        #expect((identities["paths"] as? [String: String])?["dataDirectory"] == "/Library/Application Support/OpenConnection")
+        let folder = try #require((identities["paths"] as? [String: String])?["dataDirectory"])
+        #expect(folder == "/Library/Application Support/OpenConnection")
+        #expect(try DeploymentFiles.repository("daemon-host/Sources/DaemonHost/FirstRunSetup.swift").contains("\"\(folder)\""))
         #expect(try DeploymentFiles.repository("cli/Sources/OpenConnectionCLI/LiveEnvironment.swift").contains(".app/Contents/Helpers/"))
     }
 

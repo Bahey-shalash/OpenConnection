@@ -74,6 +74,10 @@ struct AgentTrafficCalls: Sendable {
     /// Hides one connection; true when the store knew it.
     func hide(flowID: String) async -> Bool {
         guard let traffic else { return false }
-        return ((try? await traffic.hide(userID: viewer, flowIDs: [flowID])) ?? 0) > 0
+        // This old reply has no room for a reason, so the log keeps it.
+        do { return try await traffic.hide(userID: viewer, flowIDs: [flowID]) > 0 } catch {
+            Log.error(.statistics, "A connection could not be hidden", detail: "\(error)")
+            return false
+        }
     }
 }

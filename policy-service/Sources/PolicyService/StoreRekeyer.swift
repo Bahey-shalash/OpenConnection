@@ -53,29 +53,46 @@ struct StoreRekeyer: Sendable {
             if let codeRequirements { if try await codeRequirements.rekey(to: new) { rewritten.append("codeRequirements") } }
             if let handler { try await handler(new) }
         } catch {
+            Log.error(.config, "Re-encryption failed; going back to the key in use", detail: "\(error)")
             await rollBack(rewritten, configuration, to: old, revisions: &revisions, saved: saved)
-            Log.error(.config, "Re-encryption failed and was rolled back", detail: "\(error)")
             throw Self.serviceError(error)
         }
         return rewritten
     }
 
-    /// Best effort: a store that cannot be rewritten back still opens with the new key.
+    /// Best effort: a store that cannot be rewritten back stays under the new key, and the log names it, because the host goes on
+    /// recording the old one. Its revision then stays the one of the file on disk, so the service can still save to it.
     private func rollBack(_ rewritten: [String], _ configuration: Configuration, to old: String, revisions: inout Revisions, saved: Revisions) async {
-        if rewritten.contains("codeRequirements"), let codeRequirements { await codeRequirements.rekeyBack(to: old) }
-        if rewritten.contains("state"), let stateStore,
-            let value = try? await stateStore.rekey(to: old, expectedRevision: revisions.state == 0 ? nil : revisions.state)
-        {
-            revisions.state = value > 0 ? value : saved.state
+        if rewritten.contains("codeRequirements"), let codeRequirements {
+            await Self.undoing("code requirements", key: old) { try await codeRequirements.rekey(to: old) }
         }
-        if rewritten.contains("settings"), let settingsStore,
-            let value = try? await settingsStore.rekey(to: old, expectedRevision: revisions.settings == 0 ? nil : revisions.settings)
-        {
-            revisions.settings = value > 0 ? value : saved.settings
+        if rewritten.contains("state"), let stateStore {
+            let current = revisions.state
+            let value = await Self.undoing("service state", key: old) { try await stateStore.rekey(to: old, expectedRevision: current == 0 ? nil : current) }
+            if let value { revisions.state = value > 0 ? value : saved.state }
+        }
+        if rewritten.contains("settings"), let settingsStore {
+            let current = revisions.settings
+            let value = await Self.undoing("settings", key: old) { try await settingsStore.rekey(to: old, expectedRevision: current == 0 ? nil : current) }
+            if let value { revisions.settings = value > 0 ? value : saved.settings }
         }
         if rewritten.contains("configuration") {
-            let value = try? await configurationStore.save(configuration, keyIdentifier: old, expectedRevision: revisions.configuration)
-            revisions.configuration = value ?? saved.configuration
+            let current = revisions.configuration
+            let value = await Self.undoing("configuration", key: old) {
+                try await configurationStore.save(configuration, keyIdentifier: old, expectedRevision: current)
+            }
+            if let value { revisions.configuration = value }
+        }
+    }
+
+    /// Runs one step of the rollback. nil when it failed, with the store and the reason in the log.
+    @discardableResult
+    private static func undoing<Value: Sendable>(
+        _ store: String, key old: String, _ step: @Sendable () async throws -> Value
+    ) async -> Value? {
+        do { return try await step() } catch {
+            Log.error(.config, "The \(store) could not be put back under the key in use and stays under the new one", detail: "\(old): \(error)")
+            return nil
         }
     }
 

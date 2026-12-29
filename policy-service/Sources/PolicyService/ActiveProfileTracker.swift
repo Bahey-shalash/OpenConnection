@@ -70,6 +70,8 @@ final class ActiveProfileTracker {
             dirty = false
             return true
         } catch {
+            // Said once: the state is written at every network change, and a full disk would repeat it for hours.
+            if !dirty { Log.error(.config, "The active profile and network could not be saved", detail: "\(error)") }
             dirty = true
             return false
         }

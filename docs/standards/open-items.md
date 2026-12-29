@@ -142,17 +142,9 @@ in rule-status.md.
   service answers. Owner's choice of 2 November 2026: accepted, against blocking DNS. Recorded in DNSProxyProvider.swift.
 - After a failed uninstall the filter and DNS rows read "Not installed" while the extension is still there, because the configurations were removed first.
   The log gives the real reason, in macOS's raw words ("OSSystemExtensionErrorDomain error 13"). Waits for the UI rebuild's wording. Seen in the VM.
-- An install writes no `generationCounterPath` or `generationCounterKeychainAccount`, so the statistics rollback counter sits inside the statistics
-  directory and restoring the whole directory is not detected; only a partial restore is. `TrafficStatsHub`'s comment says production keeps it outside.
-  Seen in the test VM's settings.json. Recorded in DaemonSettingsLocations.swift:17-19.
-
 - The shared DoH pool: `HTTPSDNSTransport.sharedPool` and `sharedSessions` are process-wide statics reached by `public init()`,
   `NetworkDNSTransport.init()` and the `FailoverResolver.init` default; test-only `closeConnections()` closes them for every transport. Production
   composition builds private pools. Recorded in resolver.md DIP-RES-02; fix-waves.md wave 7; HTTPSTransport.swift:16-18.
-- `DNSLogOutcome` decodes any newer value as `.dropped`, which counts as an error; its comment says the opposite. Recorded in service.md;
-  DNSTelemetryWire.swift:225-239.
-- `TrafficStatsHub.history(userID:)` is public, ignores the user and returns every user's history; only tests call it, so nothing leaks today. Recorded in service.md;
-  TrafficStatsHub.swift:346-351.
 - The production daemon leaves `bootID` to its default `BootIdentity.current()` (a sysctl). Recorded in service.md; HostListeners.swift:44-52.
 - `AgentClient` times out on real `DispatchQueue` time with no clock port. Recorded in service.md; AgentClient.swift.
 - The first monitor open of every run overwrites the saved log/map layout. Recorded in app-views-activity.md CC-ACT-14;
@@ -164,11 +156,11 @@ in rule-status.md.
 - The DNS proxy reads `SCDynamicStore` on every DNS flow and long UDP flows keep stale resolvers. Recorded in platform.md CC-PLAT-11.
 - `DeploymentActivator` polls every 0.25 s for up to 20 s, and it is not compiled by the package, so `check.py` never builds it (the Xcode build does).
   Recorded in deployment.md; DeploymentActivator.swift.
-- `build.py` leaves the status "running" for any failure but `CalledProcessError` and hard-codes Europe/Zurich; `verify.py` never reads the
-  entitlements embedded in the signed binaries. Recorded in deployment.md CC-DEP-05; build.py:15,33; verify.py:371-373.
-- `install-local.sh` checks only the daemon's signature and hard-codes the team; `uninstall-local.sh` runs `rm -rf` without a confirmation. Recorded
-  in deployment.md CC-DEP-06; install-local.sh:19.
-- CLI: `HandleSink` ignores write errors, and six `ServiceAPI` default bodies answer "not supported". Recorded in cli.md CC-CLI-05, LSP-CLI-01.
+- CLI: six `ServiceAPI` default bodies answer "not supported". Recorded in cli.md LSP-CLI-01.
+- An installation from before December 2026 keeps its settings file, so its rollback counter stays inside the statistics directory. Accepted: moving a
+  counter is how a rollback would look.
+- The `version` in a request is written and not checked. Kept on purpose: during an update the app and the service differ for a moment, the formats
+  only grow, and refusing a newer peer would cut the filter off from its service.
 - `geo-build` exits 2 for every failure, validates the month only without `--source-url`, builds a 1970 header for a bad month, and has no test.
   Recorded in geo.md CC-GEO-08.
 - `ProfilesPane` swallows a failed "remember profile for this network" and a group created inactive can end up active. Recorded in

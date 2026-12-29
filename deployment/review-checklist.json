@@ -420,7 +420,7 @@
         "Setting keys, file names, Info.plist keys and the team ID spelled in several places. The step covers the",
         "local.openconnection names only."
       ],
-      "open": "Team ID retyped in install-local.sh and the tracked project; Info.plist keys and settings keys have no registry."
+      "open": "Team ID in the tracked project; Info.plist keys and settings keys have no registry."
     },
     "FR-41": {
       "title": "Small functions: 40 lines, 6 parameters, 5 levels, 160 columns",

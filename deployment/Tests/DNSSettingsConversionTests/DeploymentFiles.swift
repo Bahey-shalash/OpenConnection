@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 /// Reads the files this package pins. `Config/` and `project.json` come from `generate.py --output-directory`, run once per test run
-/// into a temporary folder, so the tests never depend on the git-ignored copies in this checkout and never write into it. The installer
-/// is not run. Sources of the other packages are read as text for names they must agree with.
+/// into a temporary folder, so the tests never depend on the git-ignored copies in this checkout and never write into it. No
+/// script but the generator is run. Sources of the other packages are read as text for names they must agree with.
 enum DeploymentFiles {
     /// `deployment/`, found from this file (Tests/DNSSettingsConversionTests/DeploymentFiles.swift).
     static let deploymentRoot = URL(fileURLWithPath: #filePath)
@@ -26,8 +26,7 @@ enum DeploymentFiles {
     /// The team the development generation is given.
     static let developmentTeam = "ABCDE12345"
 
-    /// How a generation was run: `development` as `build.py --development` does, `developerID` with no team, so the template carries
-    /// the placeholder.
+    /// How a generation was run: `development` as `build.py --development` does, `developerID` with no team.
     enum Signing: String, Sendable, CustomTestStringConvertible {
         case development
         case developerID = "developer-id"
@@ -68,7 +67,7 @@ enum DeploymentFiles {
         return output
     }
 
-    /// A file under `deployment/`, relative to it (for example `install-local.sh`). `Config/` and `project.json` are read from the
+    /// A file under `deployment/`, relative to it (for example `uninstall-local.sh`). `Config/` and `project.json` are read from the
     /// development generation.
     static func deployment(_ relativePath: String, sourceLocation: SourceLocation = #_sourceLocation) throws -> Data {
         try deployment(relativePath, signing: .development, sourceLocation: sourceLocation)
@@ -98,6 +97,21 @@ enum DeploymentFiles {
     static func json(_ relativePath: String, signing: Signing = .development, sourceLocation: SourceLocation = #_sourceLocation) throws -> [String: Any] {
         let object = try JSONSerialization.jsonObject(with: try deployment(relativePath, signing: signing, sourceLocation: sourceLocation))
         return try #require(object as? [String: Any], "\(relativePath)", sourceLocation: sourceLocation)
+    }
+
+    /// What `body` prints, run by python3 with this package's scripts importable. A failure of the script fails the test.
+    static func python(_ body: String, sourceLocation: SourceLocation = #_sourceLocation) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        // -B: no __pycache__ next to the scripts.
+        process.arguments = ["python3", "-B", "-c", "import sys, json; sys.path.insert(0, sys.argv[1])\n" + body, deploymentRoot.path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0, sourceLocation: sourceLocation)
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Every match of the first capture group of `pattern` in `text`.

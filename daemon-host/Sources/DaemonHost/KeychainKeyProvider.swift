@@ -15,7 +15,7 @@ public protocol KeychainReadBackend: Sendable {
     func read(_ request: KeychainReadRequest) throws -> Data
 }
 
-/// Read-only, exact-match lookup for an operator-provisioned key belonging to this product.
+/// Read-only, exact-match lookup for this product's key, which `FirstRunSetup` made.
 /// No SecItemAdd/Update/Delete, credential enumeration, or UI/authentication fallback exists.
 public struct KeychainKeyProvider: ConfigurationKeyProvider {
     public static let service = "local.openconnection.daemon.configuration"
@@ -91,6 +91,32 @@ public struct SecurityKeychainReadBackend: KeychainReadBackend {
         case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: throw KeyProviderError.accessDenied
         default: throw KeyProviderError.unexpectedStatus(status)
         }
+    }
+}
+
+/// Stores a new key. Apart from the read-only providers, and used by `FirstRunSetup` alone, so nothing that runs later can create one.
+public protocol KeychainKeyCreating: Sendable {
+    /// Adds the item. An item of that name is an error and stays as it is.
+    func add(_ key: Data, account: String) throws
+}
+
+/// Adds the key to the daemon's default keychain, which for a launchd daemon is the System keychain. The item trusts the program that adds
+/// it, by team, so an updated daemon still reads it and other programs are refused.
+public struct SecurityKeychainKeyCreator: KeychainKeyCreating {
+    public init() {}
+    public func add(_ key: Data, account: String) throws {
+        guard key.count == 32 else { throw KeyProviderError.invalidKeyLength }
+        guard KeychainKeyProvider.validToken(account) else { throw KeyProviderError.invalidIdentifier }
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: KeychainKeyProvider.service,
+            kSecAttrAccount as String: account,
+            kSecAttrLabel as String: "OpenConnection",
+            kSecAttrSynchronizable as String: false,
+            kSecValueData as String: key
+        ]
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeyProviderError.unexpectedStatus(status) }
     }
 }
 

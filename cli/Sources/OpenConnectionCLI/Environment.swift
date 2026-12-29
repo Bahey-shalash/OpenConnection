@@ -2,6 +2,7 @@ import Foundation
 import AgentClient
 import PolicyCore
 import PolicyWire
+import Synchronization
 
 /// Everything the commands need from the service. The real implementation wraps `AgentClient`; tests use a fake.
 public protocol ServiceAPI: Sendable {
@@ -25,8 +26,7 @@ public protocol ServiceAPI: Sendable {
     func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult
     func logCategories() async throws -> [LogCategoryInfo]
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo]
-    /// DNS dashboard and log, and the world-map summary. `ClientService` forwards them to `AgentClient`; the defaults below answer
-    /// "not supported" for other conformers.
+    /// DNS dashboard and log, and the world-map summary.
     func dnsMetrics() async throws -> DNSMetricsSnapshot
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
@@ -67,11 +67,26 @@ public extension ServiceAPI {
     func explain(_ request: ExplainRequest) async throws -> ExplainReply { throw CLIError.unsupported("this service cannot explain decisions") }
 }
 
-public protocol TextSink: Sendable { func write(_ text: String) }
-public struct HandleSink: TextSink {
-    let handle: FileHandle
+public protocol TextSink: Sendable {
+    func write(_ text: String)
+    /// Why a write failed, or nil when everything written arrived.
+    var failure: String? { get }
+}
+public extension TextSink { var failure: String? { nil } }
+
+/// A standard stream. The first failure is kept and stops the writing: `CLI.run` then exits with a failure, so a list saved to a full disk is
+/// not taken for the whole list.
+public final class HandleSink: TextSink {
+    private let handle: FileHandle
+    private let firstFailure = Mutex<String?>(nil)
     public init(_ handle: FileHandle) { self.handle = handle }
-    public func write(_ text: String) { try? handle.write(contentsOf: Data(text.utf8)) }
+    public var failure: String? { firstFailure.withLock { $0 } }
+    public func write(_ text: String) {
+        firstFailure.withLock { failure in
+            guard failure == nil else { return }
+            do { try handle.write(contentsOf: Data(text.utf8)) } catch { failure = error.localizedDescription }
+        }
+    }
 }
 
 /// Where and how to reach the service. Taken from global options and `OPENCONNECTION_*` environment variables.
@@ -83,7 +98,7 @@ public struct ConnectionOptions: Equatable, Sendable {
     public var timeoutSeconds: Double = 10
     public var privileged = true
     public init() {}
-    /// Mach service and daemon identity of an installed OpenConnection (see `deployment/Config/DaemonSettings.template.json`).
+    /// Mach service and daemon identity of an installed OpenConnection (see `FirstRunSetup` in daemon-host).
     public static func installed(team: String) -> ConnectionOptions {
         var options = ConnectionOptions()
         options.serviceName = ServiceNames.agentMachService
