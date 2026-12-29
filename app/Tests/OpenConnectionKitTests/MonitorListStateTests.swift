@@ -138,4 +138,35 @@ import Testing
         state.selectPending(in: rows)
         #expect(state.selection == nil, "it applies once")
     }
+
+    @Test("showing a name opens its parents and selects it, also past the first few")
+    func showingANameOpensItsParents() {
+        var state = MonitorListState()
+        let rows = [row("a"), row("b", children: (1...6).map { row("k\($0)") })]
+        let isFound = state.show("title-k6", in: rows)
+        #expect(isFound)
+        #expect(state.selection == "k6")
+        #expect(ids(state.items(rows, hasHidden: false)).contains("k6"))
+        let isMissingFound = state.show("title-nowhere", in: rows)
+        #expect(!isMissingFound)
+        #expect(state.selection == "k6", "nothing found changes nothing")
+    }
+
+    @Test("the arrow keys open, go in, go out and close")
+    func arrowKeysOpenAndClose() {
+        var state = MonitorListState()
+        let rows = [row("a", children: [row("a1", children: [row("a11")]), row("a2")])]
+        state.selection = "a"
+        state.stepIn(rows)
+        #expect(state.expanded == ["a"])
+        #expect(state.selection == "a")
+        state.stepIn(rows)
+        #expect(state.selection == "a1")
+        state.stepOut(rows)
+        #expect(state.selection == "a", "a closed row goes out to its parent")
+        state.stepOut(rows)
+        #expect(state.expanded.isEmpty)
+        state.stepOut(rows)
+        #expect(state.selection == "a", "the top level has no parent")
+    }
 }

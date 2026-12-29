@@ -51,7 +51,7 @@ struct DestinationsScreenModelTests {
         #expect(screen.subtitle(servers: 1, programs: 1).hasPrefix(tr("1 place, 1 app")))
         #expect(screen.subtitle(servers: 1, programs: 3).hasPrefix(String(format: tr("1 place, %d apps"), 3)))
         #expect(screen.subtitle(servers: 3, programs: 1).hasPrefix(String(format: tr("%d places, 1 app"), 3)))
-        #expect(screen.subtitle(servers: 2, programs: 2).hasPrefix(String(format: tr("%d places, %d apps"), 2, 2)))
+        #expect(screen.subtitle(servers: 2, programs: 2) == String(format: tr("%d places, %d apps"), 2, 2), "no file name while recording")
         graph.store.settings.monitor.recordDestinations = false
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
     }

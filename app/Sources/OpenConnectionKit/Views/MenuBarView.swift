@@ -16,7 +16,8 @@ public struct MenuBarLabel: View {
         let status = MenuBarStatus(
             protection: controls.protection, inactivityWarning: cc.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
             operationMode: controls.operationMode, silentModeSymbol: cc.silentModeSymbol, flashOnBlocked: cc.flashOnBlocked,
-            lastDeniedAt: monitor.recentlyDenied(now: repository.now).first?.lastSeen, now: repository.now)
+            lastDeniedAt: monitor.recentlyDenied(now: repository.now).first?.lastSeen, now: repository.now,
+            everythingBlocked: controls.everythingBlocked)
         HStack(spacing: 3) {
             if cc.menuBarStyle == .rates {
                 // The symbol only when something needs attention (filter off, an alert, a denial just now).

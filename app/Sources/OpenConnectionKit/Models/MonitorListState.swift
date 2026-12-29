@@ -29,6 +29,8 @@ public struct MonitorListState: Equatable, Sendable {
     private var pendingSelect: String?
 
     public init(pendingSelect: String? = nil) { self.pendingSelect = pendingSelect }
+    /// Asks for a row by name before the rows are there.
+    public mutating func selectWhenThere(_ title: String) { pendingSelect = title }
 
     /// The lines for `rows`: open parents show their first children, long lists a "more" line, and hidden traffic one line at the end.
     public func items(_ rows: [MonitorRow], hasHidden: Bool) -> [Item] {
@@ -95,6 +97,32 @@ public struct MonitorListState: Equatable, Sendable {
         }
         if rows.count <= Self.openOnPlaceRowLimit { openAll(rows, depth: 0) }
         expanded = open
+    }
+    /// Selects the first row titled `title` with its parents open. False when the list has none.
+    @discardableResult public mutating func show(_ title: String, in rows: [MonitorRow]) -> Bool {
+        guard let path = Self.path(to: title, in: rows) else { return false }
+        expanded.formUnion(path.dropLast())
+        // A row past the first few of its parent, or of the list, is only there once all of them show.
+        showAll.formUnion([""] + path.dropLast())
+        selection = path.last
+        return true
+    }
+    /// The right arrow key: opens the selected row, and goes on to its first child when it is open already.
+    public mutating func stepIn(_ rows: [MonitorRow]) {
+        guard let row = selectedRow(in: rows), let first = row.children?.first else { return }
+        if expanded.contains(row.id) { selection = first.id } else { expanded.insert(row.id) }
+    }
+    /// The left arrow key: closes the selected row, and goes out to its parent when it is closed already.
+    public mutating func stepOut(_ rows: [MonitorRow]) {
+        guard let id = selection, let path = Self.path(toID: id, in: rows) else { return }
+        if expanded.contains(id) { expanded.remove(id) } else if path.count > 1 { selection = path[path.count - 2] }
+    }
+    private static func path(toID id: String, in rows: [MonitorRow]) -> [String]? {
+        for r in rows {
+            if r.id == id { return [id] }
+            if let c = r.children, let rest = path(toID: id, in: c) { return [r.id] + rest }
+        }
+        return nil
     }
     /// Screenshots and checks: selects the asked-for row with its parents open, once it has arrived.
     public mutating func selectPending(in rows: [MonitorRow]) {

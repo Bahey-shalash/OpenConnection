@@ -12,14 +12,10 @@ public struct MonitorWindowView: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(TemporaryVerdicts.self) private var verdicts
     @Environment(Navigator.self) private var navigator
-    @State private var list = MonitorListState(pendingSelect: ProcessInfo.processInfo.environment["OPENCONNECTION_MONITOR_SELECT"])
-    /// Inspector sections closed by title, kept while the inspector switches between row, place and summary.
-    @State private var collapsed: Set<String> = []
-    /// What the person chose for the inspector. Without a choice it shows by itself where it leaves room for the map, or when a row is selected.
-    @State private var inspectorChoice: Bool?
-    @State private var mapIsWide = true
-    @State private var showChart = true
-    @State private var chartWindow = ChartWindow()
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var focus: MonitorKeyboardFocus?
+    /// Unknown until the map was measured once. Until then the inspector waits, or it would slide in and out again as the page opens.
+    @State private var mapIsWide: Bool?
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
     /// Shown as the main window's Activity section rather than in its own window.
@@ -27,8 +23,11 @@ public struct MonitorWindowView: View {
     public init(embedded: Bool = false) { self.embedded = embedded }
 
     private var centre: MonitorCentre { monitor.centre }
+    /// What is open and selected here. The model keeps it, so leaving the page and coming back changes nothing.
+    private var state: Binding<MonitorPageState> { embedded ? Bindable(monitor).page : Bindable(monitor).window }
+    private var list: MonitorListState { state.wrappedValue.list }
     private var showInspector: Bool {
-        inspectorChoice ?? (centre != .map || mapIsWide || list.selection != nil || !monitor.geo.selection.isEmpty)
+        state.wrappedValue.inspectorChoice ?? (centre != .map || mapIsWide == true || list.selection != nil || !monitor.geo.selection.isEmpty)
     }
 
     public var body: some View {
@@ -55,6 +54,8 @@ public struct MonitorWindowView: View {
             if !embedded { WindowLevelSetter(floating: settingsStore.settings.monitor.floatOnTop) }
         }
         .toolbar { toolbarContent }
+        // The map is dark in both appearances. Without this the toolbar over it took its colours from the map: dark pills in a light window.
+        .toolbarColorScheme(colorScheme, for: .windowToolbar).toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         .errorAlert(Binding(get: { verdicts.lastError }, set: { if $0 == nil { verdicts.lastError = nil } }))
         .confirmationDialog(
             "Remove identifying details?", isPresented: Binding(get: { monitor.pendingHide != nil }, set: { if !$0 { monitor.pendingHide = nil } }),
@@ -71,18 +72,21 @@ public struct MonitorWindowView: View {
                 """
             )
         }
-        .onChange(of: rows.first?.id, initial: true) { _, first in list.seedFirstRow(first) }
+        .onChange(of: rows.first?.id, initial: true) { _, first in state.wrappedValue.list.seedFirstRow(first) }
         .onChange(of: monitor.range) { _, _ in
-            chartWindow.reset()
+            state.wrappedValue.chart.reset()
             Task { await monitor.refresh() }
         }
-        .onChange(of: monitor.geo.selection) { _, places in list.placesPicked(places, rows: rows) }
+        .onChange(of: monitor.geo.selection) { _, places in state.wrappedValue.list.placesPicked(places, rows: rows) }
         .task {
+            if let name = ProcessInfo.processInfo.environment["OPENCONNECTION_MONITOR_SELECT"], list.selection == nil {
+                state.wrappedValue.list.selectWhenThere(name)
+            }
             monitor.prepareForOpen(environment: ProcessInfo.processInfo.environment)
             await monitor.refresh()
         }
         // Screenshots and checks: start with the row of this name selected, its parents open, once the rows have arrived.
-        .onChange(of: rows.count, initial: true) { _, _ in list.selectPending(in: rows) }
+        .onChange(of: rows.count, initial: true) { _, _ in state.wrappedValue.list.selectPending(in: rows) }
         .frame(minWidth: WindowLayout.monitor, idealWidth: 1300, minHeight: 560, idealHeight: 800)
         .onAppear { monitor.feed.watch() }.onDisappear { monitor.feed.unwatch() }
     }
@@ -127,7 +131,7 @@ public struct MonitorWindowView: View {
                 Label("Filter options", systemImage: "slider.horizontal.3")
             }
             .help("Group, sort and filter the connection list").accessibilityLabel("Filter options")
-            Toggle(isOn: $showChart.moving(.standard)) { Label("Traffic chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut(
+            Toggle(isOn: state.showsChart.moving(.standard)) { Label("Traffic chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut(
                 "t", modifiers: .command
             )
             .help("Show or hide the traffic chart under the list").accessibilityLabel("Traffic chart")
@@ -137,9 +141,11 @@ public struct MonitorWindowView: View {
             Toggle(isOn: Binding(get: { centre == .map }, set: { monitor.setMapShown($0) })) { Label("Map", systemImage: "map") }
                 .toggleStyle(.button).keyboardShortcut("l", modifiers: .command).help("Show where connections went instead of the log").accessibilityLabel(
                     "World map")
-            Toggle(isOn: Binding(get: { showInspector }, set: { inspectorChoice = $0 }).moving(.standard)) { Label("Inspector", systemImage: "info.circle") }
-                .toggleStyle(.button).keyboardShortcut("i", modifiers: .command)
-                .help("Show or hide the inspector").accessibilityLabel("Inspector")
+            Toggle(isOn: Binding(get: { showInspector }, set: { state.wrappedValue.inspectorChoice = $0 }).moving(.standard)) {
+                Label("Inspector", systemImage: "info.circle")
+            }
+            .toggleStyle(.button).keyboardShortcut("i", modifiers: .command)
+            .help("Show or hide the inspector").accessibilityLabel("Inspector")
         }
     }
 
@@ -147,7 +153,7 @@ public struct MonitorWindowView: View {
 
     private func listPane(_ rows: [MonitorRow], selected: MonitorRow?) -> some View {
         VStack(spacing: 0) {
-            FilterBar()
+            FilterBar(focus: $focus)
             VStack(spacing: 0) {
                 if monitor.geo.hasSelection { placeFilterChip.transition(.card) }
                 if monitor.onlyPrivateRelay { relayFilterChip.transition(.card) }
@@ -176,9 +182,9 @@ public struct MonitorWindowView: View {
                     .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt5).lineLimit(3).help(monitor.feed.status)
                     .textSelection(.enabled)
             }
-            if showChart {
+            if state.wrappedValue.showsChart {
                 Divider()
-                MonitorChartPanel(window: $chartWindow).transition(.panel(from: .bottom))
+                MonitorChartPanel(window: state.chart).transition(.panel(from: .bottom))
             }
         }
         .clipped()
@@ -218,33 +224,19 @@ public struct MonitorWindowView: View {
         let peak = rows.flatMap { $0.activitySent + $0.activityReceived }.max() ?? 0
         let hidden = monitor.feed.hiddenTraffic
         let items = list.items(rows, hasHidden: monitor.feed.hiddenConnections > 0 || hidden.sent + hidden.received > 0)
-        return List(items, selection: $list.selection) { item in
-            switch item {
-            case .row(let r, let depth):
-                ConnectionListRow(
-                    row: r, depth: depth, expanded: list.expanded.contains(r.id), peak: peak, bits: bits,
-                    onMap: centre == .map && selected?.id == r.id,
-                    toggle: { list.toggle(r.id) },
-                    verdict: { actions.apply($0 ? .allow : .deny, to: r, for: .permanent) }
-                )
-                .contextMenu { rowMenu(r) }
-            case .more(let parent, let count, let depth):
-                Button {
-                    list.showAllChildren(of: parent)
-                } label: {
-                    Text("\(count) more…").font(.callout).foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain).padding(.leading, CGFloat(depth) * ConnectionListRow.indent + Theme.Spacing.pt36).padding(.vertical, Theme.Spacing.pt2)
-                .frame(
-                    maxWidth: .infinity, alignment: .leading
-                )
-                .selectionDisabled()
-            case .hidden:
-                HiddenRow(connections: monitor.feed.hiddenConnections, sent: hidden.sent, received: hidden.received, bits: bits)
-                    .selectionDisabled()
-            }
+        return List(items, selection: state.list.selection) { item in
+            listItem(item, selected: selected, peak: peak)
         }
-        .listStyle(.plain)
+        .listStyle(.plain).focused($focus, equals: .list)
+        .onKeyPress(.rightArrow) {
+            state.wrappedValue.list.stepIn(rows)
+            return .handled
+        }
+        .onKeyPress(.leftArrow) {
+            state.wrappedValue.list.stepOut(rows)
+            return .handled
+        }
+        .onExitCommand { state.wrappedValue.list.selection = nil }
         // Rows keep their identity and height, and nothing animates while the list changes: animated rows were drawn on top of each other.
         .transaction { $0.animation = nil }
         .overlay {
@@ -255,17 +247,35 @@ public struct MonitorWindowView: View {
         }
     }
 
-    @ViewBuilder private func rowMenu(_ row: MonitorRow) -> some View {
-        Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
-        Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
-        Divider()
-        Button("Show Rules") { navigator.showRules(for: row.title) }
-        Button("Copy Name") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(row.title, forType: .string)
+    @ViewBuilder private func listItem(_ item: MonitorListState.Item, selected: MonitorRow?, peak: UInt64) -> some View {
+        switch item {
+        case .row(let r, let depth):
+            ConnectionListRow(
+                row: r, depth: depth, expanded: list.expanded.contains(r.id), peak: peak, bits: bits,
+                onMap: centre == .map && selected?.id == r.id,
+                given: actions.verdict(for: r),
+                toggle: { state.wrappedValue.list.toggle(r.id) },
+                verdict: { actions.apply($0 ? .allow : .deny, to: r, for: .permanent) }
+            )
+            .rowCarries(r.carried)
+            .contextMenu { MonitorRowMenu(row: r) }
+        case .more(let parent, let count, let depth):
+            Button {
+                state.wrappedValue.list.showAllChildren(of: parent)
+            } label: {
+                Text("\(count) more…").font(.callout).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain).padding(.leading, CGFloat(depth) * ConnectionListRow.indent + Theme.Spacing.pt36).padding(.vertical, Theme.Spacing.pt2)
+            .frame(
+                maxWidth: .infinity, alignment: .leading
+            )
+            .selectionDisabled()
+        case .hidden:
+            HiddenRow(
+                connections: monitor.feed.hiddenConnections, sent: monitor.feed.hiddenTraffic.sent, received: monitor.feed.hiddenTraffic.received, bits: bits
+            )
+            .selectionDisabled()
         }
-        Divider()
-        Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }
     }
 
     // MARK: centre and inspector
@@ -293,8 +303,8 @@ public struct MonitorWindowView: View {
             .motion(.standard, value: showInspector)
             .onGeometryChange(for: Bool.self) { [least = Self.panelWidth + Self.freeMap] in
                 $0.size.width >= least
-            } action: {
-                mapIsWide = $0
+            } action: { wide in
+                if mapIsWide == nil { Motion.still { mapIsWide = wide } } else { mapIsWide = wide }
             }
         } else {
             MonitorLogPane(row: selected)
@@ -302,8 +312,48 @@ public struct MonitorWindowView: View {
     }
 
     private func inspector(_ row: MonitorRow?) -> some View {
-        MonitorInspector(row: row, collapsed: $collapsed, showSummary: { list.selection = nil })
+        MonitorInspector(
+            row: row, collapsed: state.collapsed, showSummary: { state.wrappedValue.list.selection = nil },
+            open: { title in
+                // A place that was clicked narrows the list. The row may be outside of it.
+                if !state.wrappedValue.list.show(title, in: monitor.rows) {
+                    monitor.geo.clearSelection()
+                    state.wrappedValue.list.show(title, in: monitor.rows)
+                }
+            })
     }
+}
+
+/// What the keyboard goes to on the Map page.
+enum MonitorKeyboardFocus { case search, list }
+
+/// Everything one can do with a row of the list, also offered by the inspector's rows.
+struct MonitorRowMenu: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(MonitorActions.self) private var actions
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(Navigator.self) private var navigator
+    let row: MonitorRow
+    var body: some View {
+        Group {
+            Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
+            Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
+            if let site = row.carried.site { Button("Block for Every App") { actions.blockForEveryApp([site]) } }
+        }.disabled(settingsStore.editingLocked)
+        Divider()
+        Button("Show Rules") { navigator.showRules(for: row.title) }
+        Button("Copy Name") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(row.title, forType: .string)
+        }
+        Divider()
+        Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }
+    }
+}
+
+extension MonitorRow {
+    /// What the row is while it is dragged: the app, or the site.
+    var carried: Carried { level == .process ? .app(subtitle ?? title) : .site(title) }
 }
 
 /// The traffic chart under the list, with its zoom and paging controls.
@@ -311,24 +361,27 @@ private struct MonitorChartPanel: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(SettingsStore.self) private var settingsStore
     @Binding var window: ChartWindow
+    /// The moment under the pointer. While there is one, the figures above are those of its bar.
+    @State private var hovered: Date?
 
     var body: some View {
         let all = monitor.feed.chart
         let pts = window.visible(of: all)
-        let sent = pts.reduce(UInt64(0)) { $0 + $1.sent }
-        let received = pts.reduce(UInt64(0)) { $0 + $1.received }
+        let point = hovered.flatMap { ChartWindow.point(at: $0, in: pts) }
+        let sent = point?.sent ?? pts.reduce(UInt64(0)) { $0 + $1.sent }
+        let received = point?.received ?? pts.reduce(UInt64(0)) { $0 + $1.received }
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 TrafficCapsule(direction: .sent, bytes: sent, label: "sent")
                 TrafficCapsule(direction: .received, bytes: received, label: "received")
             }
-            TrafficChart(points: pts, bits: settingsStore.settings.controlCenter.rateUnit == .bits).frame(height: 96)
-            controls(count: all.count, pts)
+            TrafficChart(points: pts, bits: settingsStore.settings.controlCenter.rateUnit == .bits, hovered: $hovered).frame(height: 96)
+            controls(count: all.count, pts, at: point?.date)
         }
         .padding(.horizontal, Theme.Spacing.pt10).padding(.top, Theme.Spacing.pt8).padding(.bottom, Theme.Spacing.pt10).background(.bar)
     }
 
-    private func controls(count: Int, _ pts: [ChartPoint]) -> some View {
+    private func controls(count: Int, _ pts: [ChartPoint], at moment: Date?) -> some View {
         let longer = monitor.range.longer
         return HStack(spacing: 6) {
             HStack(spacing: 2) {
@@ -339,7 +392,8 @@ private struct MonitorChartPanel: View {
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("chevron.left", "Earlier", disabled: !window.canPageEarlier(count: count)) { window.pageEarlier(count: count) }
-                Text(verbatim: ChartWindow.spanText(pts, range: monitor.range)).font(.callout).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+                Text(verbatim: moment.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? ChartWindow.spanText(pts, range: monitor.range))
+                    .font(.callout).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                 chartButton("chevron.right", "Later", disabled: window.isAtNewest) { window.pageLater(count: count) }
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
@@ -376,11 +430,20 @@ private extension MonitorRange {
 /// Search field with the incoming and denied filters and the time-range button, as one rounded bar.
 private struct FilterBar: View {
     @Environment(MonitorScreenModel.self) private var monitor
+    var focus: FocusState<MonitorKeyboardFocus?>.Binding
     var body: some View {
         @Bindable var monitor = monitor
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search", text: $monitor.search).textFieldStyle(.plain).accessibilityLabel("Search connections")
+            TextField("Search", text: $monitor.search).textFieldStyle(.plain).focused(focus, equals: .search).accessibilityLabel("Search connections")
+                .onExitCommand {
+                    if monitor.search.isEmpty { focus.wrappedValue = .list } else { monitor.search = "" }
+                }
+                .onSubmit { focus.wrappedValue = .list }
+                .background {
+                    // Command-F goes to the search field, as everywhere on the Mac.
+                    Button("Search") { focus.wrappedValue = .search }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true)
+                }
             if !monitor.search.isEmpty {
                 Button {
                     monitor.search = ""
@@ -500,12 +563,14 @@ private struct ConnectionListRow: View {
     let bits: Bool
     /// The map is following this row: a binoculars mark after the name, as in the reference.
     var onMap = false
+    /// The verdict a person gave here a moment ago.
+    var given: Action?
     let toggle: () -> Void
     let verdict: (Bool) -> Void
     static let indent: CGFloat = 16
     private var expandable: Bool { row.children?.isEmpty == false }
-    /// What happened at the time: all allowed, all denied, or mixed (neither half lit).
-    private var allowed: Bool? { row.uniformOutcome }
+    /// The verdict given here, else what happened at the time: all allowed, all denied, or mixed (neither half lit).
+    private var allowed: Bool? { given.map { $0 == .allow } ?? row.uniformOutcome }
     var body: some View {
         HStack(spacing: 6) {
             Color.clear.frame(width: CGFloat(depth) * Self.indent, height: 1)
@@ -531,7 +596,7 @@ private struct ConnectionListRow: View {
                 .accessibilityLabel(allowed == true ? "Allowed" : allowed == false ? "Blocked" : "Mixed outcomes")
                 .accessibilityAction(named: "Allow Permanently") { verdict(true) }
                 .accessibilityAction(named: "Block Permanently") { verdict(false) }
-                .help("Allow or block permanently")
+                .motion(.lively, value: allowed).help("Allow or block permanently")
         }
         .frame(height: 24)
     }
@@ -578,10 +643,19 @@ struct PaneHeader: View {
 private struct TrafficChart: View {
     let points: [ChartPoint]
     let bits: Bool
+    @Binding var hovered: Date?
+    private var nothing: some View {
+        Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+    }
+    private var summary: Text {
+        let sent = points.reduce(0) { $0 + $1.sent }
+        let received = points.reduce(0) { $0 + $1.received }
+        return Text("Sent \(ByteFormat.string(sent, bits: bits)), received \(ByteFormat.string(received, bits: bits))")
+    }
     var body: some View {
         if points.isEmpty {
-            Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+            nothing
         } else {
             let step = ChartWindow.step(points)
             let top = max(1, Double(points.map { max($0.sent, $0.received) }.max() ?? 1)) * 1.1
@@ -591,6 +665,15 @@ private struct TrafficChart: View {
                     .foregroundStyle(Theme.sent)
                 BarMark(xStart: .value("Time", p.date), xEnd: .value("Time", p.date.addingTimeInterval(step * 0.8)), y: .value("Received", -Double(p.received)))
                     .foregroundStyle(Theme.received)
+                if let hovered, ChartWindow.point(at: hovered, in: points) == p {
+                    RectangleMark(xStart: .value("Time", p.date), xEnd: .value("Time", p.date.addingTimeInterval(step * 0.8))).foregroundStyle(
+                        Color.primary.opacity(0.12))
+                }
+            }
+            .chartOverlay { chart in
+                Rectangle().fill(.clear).contentShape(Rectangle()).onContinuousHover { phase in
+                    if case .active(let place) = phase { hovered = chart.value(atX: place.x, as: Date.self) } else { hovered = nil }
+                }
             }
             .chartYScale(domain: -top...top)
             .chartYAxis {
@@ -607,13 +690,7 @@ private struct TrafficChart: View {
                 }
             }
             .accessibilityLabel("Traffic chart")
-            .accessibilityValue(
-                Text(
-                    """
-                    Sent \(ByteFormat.string(points.reduce(0) { $0 + $1.sent }, bits: bits)), received \
-                    \(ByteFormat.string(points.reduce(0) { $0 + $1.received }, bits: bits))
-                    """
-                ))
+            .accessibilityValue(summary)
         }
     }
 }

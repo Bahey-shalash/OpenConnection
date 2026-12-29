@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The one place that says how things move. Three speeds, each for one purpose, so that the same kind of change looks the same on every
+/// The one place that says how things move. Five ways, each for one purpose, so that the same kind of change looks the same on every
 /// page. With Reduce Motion switched on in macOS, nothing moves: every change simply shows.
 ///
 /// No other file calls `withAnimation` or `.animation` (`MotionTests` checks it).
@@ -12,12 +12,18 @@ enum Motion {
     case standard
     /// The map's camera flies to other places.
     case camera
+    /// A word turns into another, letter by letter.
+    case word
+    /// Something the person put somewhere lands there, and a page pulled past its end springs back. It swings a little.
+    case lively
 
     var curve: Animation {
         switch self {
         case .quick: .easeOut(duration: 0.15)
         case .standard: .smooth(duration: 0.25)
         case .camera: .easeInOut(duration: 0.8)
+        case .word: .spring(duration: 0.38, bounce: 0.22)
+        case .lively: .spring(duration: 0.35, bounce: 0.3)
         }
     }
     /// The curve, or none for a person who asked macOS for less movement.
@@ -26,6 +32,16 @@ enum Motion {
     /// Makes a change that is seen moving.
     @MainActor static func run(_ motion: Motion, _ change: () -> Void) {
         withAnimation(motion.curve(reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), change)
+    }
+    /// Makes a change that is seen moving, and another when the movement has come to rest.
+    @MainActor static func run(_ motion: Motion, _ change: () -> Void, then: @escaping () -> Void) {
+        withAnimation(motion.curve(reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), completionCriteria: .removed, change, completion: then)
+    }
+    /// Makes a change that is not seen moving, whatever happens around it: the first measurement of a page, for example.
+    @MainActor static func still(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
     }
 }
 
@@ -39,6 +55,8 @@ private struct MotionModifier<Value: Equatable>: ViewModifier {
 extension View {
     /// Moves what changes in this view together with `value`.
     func motion<Value: Equatable>(_ motion: Motion, value: Value) -> some View { modifier(MotionModifier(motion: motion, value: value)) }
+    /// A page that answers the hand even where there is nothing more to scroll: it gives way and springs back.
+    func alive() -> some View { scrollBounceBehavior(.always, axes: .vertical) }
 }
 
 extension Binding {

@@ -27,4 +27,35 @@ import Testing
         #expect(graph.verdicts.active.count == 1)
         #expect(refreshes() == 1)
     }
+
+    @Test("a row shows the verdict given to it until the rule goes, and Undo takes the rule back")
+    func rowShowsTheVerdictGivenToIt() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var preferences = AppSettings.Monitor()
+        preferences.range = .all
+        graph.monitor.feed.readPreferences = { [preferences] in preferences }
+        await graph.monitor.loadDemoHistory()
+        let row = try #require(graph.monitor.rows.first { $0.level == .process })
+        let before = graph.store.rules.map(\.id)
+        #expect(graph.monitorActions.verdict(for: row) == nil)
+        graph.monitorActions.apply(.deny, to: row, for: .permanent)
+        #expect(graph.monitorActions.verdict(for: row) == .deny)
+        #expect(graph.store.rules.count == before.count + 1)
+        #expect(graph.history.said?.offersUndo == true)
+        graph.history.undo()
+        #expect(graph.monitorActions.verdict(for: row) == nil)
+        #expect(graph.store.rules.map(\.id) == before)
+    }
+
+    @Test("sites dropped together are blocked for every app in one step")
+    func sitesDroppedTogetherAreOneStep() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitorActions.blockForEveryApp([])
+        #expect(graph.history.undoName == nil)
+        graph.monitorActions.blockForEveryApp(["ads.example.com", "track.example.net"])
+        #expect(graph.store.rules.compactMap { $0.destination?.value } == ["ads.example.com", "track.example.net"])
+        graph.history.undo()
+        #expect(graph.store.rules.isEmpty)
+        #expect(graph.store.blocklists.isEmpty)
+    }
 }

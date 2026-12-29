@@ -118,7 +118,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     }
     public var explanation: String {
         if controls.everythingBlocked {
-            return tr("Open connections were ended too. Turn “Block Everything” off to let apps connect again.")
+            return tr("Open connections were ended too. Click “Unblock Everything” to let apps connect again.")
         }
         return controls.protection == .protected ? controls.operationMode.promise : controls.protection.detail
     }

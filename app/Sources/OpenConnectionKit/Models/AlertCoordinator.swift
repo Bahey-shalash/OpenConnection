@@ -19,6 +19,12 @@ import PolicyWire
     public private(set) var busy = false
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
+    /// How long Block and Allow take no click after another question came to the front.
+    static let settle: TimeInterval = 0.5
+    /// True just after another question came to the front: it took the place of the one before, with its buttons under the pointer, so a click
+    /// (or the second half of a double-click) meant for that one must not answer this one. The answer buttons are dimmed meanwhile.
+    public private(set) var isSettling = false
+    @ObservationIgnored private var settling: Task<Void, Never>?
 
     public init(clock: any WallClock = SystemClock()) {
         let context = AlertContext(clock: clock)
@@ -50,8 +56,21 @@ import PolicyWire
     private func syncFront() {
         switch queue.syncFront() {
         case .unchanged: break
-        case .emptied: countdown.stop()
-        case .shown(let request): countdown.restart(for: request, settings: context.settings())
+        case .emptied:
+            countdown.stop()
+            settling?.cancel()
+            isSettling = false
+        case .shown(let request):
+            countdown.restart(for: request, settings: context.settings())
+            settle()
+        }
+    }
+    private func settle() {
+        isSettling = true
+        settling?.cancel()
+        settling = Task { [weak self, clock = context.clock] in
+            guard (try? await clock.sleep(for: Self.settle)) != nil, !Task.isCancelled else { return }
+            self?.isSettling = false
         }
     }
     /// The alert in front left, or changed: what is in front now starts afresh.
@@ -66,6 +85,12 @@ import PolicyWire
     /// Keyboard confirmation is ignored for the first second so a key pressed for something else cannot answer an alert.
     public func keyboardConfirm(_ action: Action) async {
         guard let shownAt = queue.shownAt, context.clock.now().timeIntervalSince(shownAt) >= 1 else { return }
+        await submit(action)
+    }
+    /// A click on Block or Allow of `request`. It does nothing while the question is settling, or when another one is in front by now (the card
+    /// of the one before is still fading out).
+    public func click(_ action: Action, on request: AlertRequest) async {
+        guard !isSettling, request.id == queue.current?.id else { return }
         await submit(action)
     }
     public func submit(_ action: Action) async { await submit(AlertAnswer(action: action)) }

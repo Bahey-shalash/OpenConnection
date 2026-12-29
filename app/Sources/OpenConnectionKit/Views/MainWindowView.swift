@@ -7,6 +7,7 @@ public struct MainWindowView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
     @Environment(AlertCoordinator.self) private var alerts
+    @Environment(MonitorActions.self) private var actions
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
@@ -30,7 +31,7 @@ public struct MainWindowView: View {
                     ProtectionBanner { location.go(.status(.components)) }
                     BlockAllBanner()
                 }
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity).changeStrip()
             }
         }
         .toolbar { GlobalControls() }
@@ -91,23 +92,41 @@ public struct MainWindowView: View {
         List(selection: sidebarSelection) {
             Section {
                 Label("Home", systemImage: "house").tag(MainSection.home)
-                if !alerts.queue.pending.isEmpty {
+                // The row stays while its page is open, also after the last answer.
+                if !alerts.queue.pending.isEmpty || location.section == .alerts {
                     Label("Questions", systemImage: "questionmark.bubble").badge(alerts.queue.pending.count).tag(MainSection.alerts)
                         .help("Apps that wait for your answer")
                 }
                 Label("Map", systemImage: "globe.europe.africa").tag(MainSection.activity).help("Where apps connect right now")
                 Label("Apps", systemImage: "square.grid.2x2").tag(MainSection.apps).help("What each app may do, and where it goes")
+                    .opensUnderDrag {
+                        location.go(.page(.apps))
+                    } take: { items in
+                        guard let app = items.compactMap(\.app).first else { return false }
+                        location.go(.apps(app))
+                        return true
+                    }
                 Label("Blocking", systemImage: "hand.raised").tag(MainSection.blocklists).help("Lists and sites that are blocked for every app")
+                    .opensUnderDrag {
+                        location.go(.blocklists)
+                    } take: { items in
+                        let sites = items.compactMap(\.site)
+                        actions.blockForEveryApp(sites)
+                        return !sites.isEmpty
+                    }
                 Label("Profiles", systemImage: "person.crop.square").tag(MainSection.profiles).help("Different rules for home, work and travel")
+                    .opensUnderDrag { location.go(.profiles) }
             }
             Section("Advanced") {
                 Label("Rules", systemImage: "checklist").tag(MainSection.rules).help("Every rule, one by one")
+                    .opensUnderDrag { location.go(.page(.rules)) }
                 Label("History", systemImage: "clock.arrow.circlepath").tag(MainSection.destinations).help("Every place each app has connected to")
                 Label("DNS", systemImage: "character.book.closed").tag(MainSection.dns).help("How names are looked up, and through whom")
                 Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").tag(MainSection.status)
                     .help("What OpenConnection installed on this Mac, and whether it runs")
             }
         }
-        .listStyle(.sidebar).motion(.standard, value: alerts.queue.pending.isEmpty)
+        // A sidebar draws its sections as folds. Our own fold would give them arrows and another inset.
+        .listStyle(.sidebar).disclosureGroupStyle(.automatic).motion(.standard, value: alerts.queue.pending.isEmpty)
     }
 }

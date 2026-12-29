@@ -104,4 +104,11 @@ struct InfoPlistKeysTests {
         let types = try #require(DeploymentFiles.plist("Config/AppInfo.plist")["CFBundleURLTypes"] as? [[String: Any]])
         #expect(types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] } == [DeepLink.scheme])
     }
+
+    @Test("the app's plist declares the type its windows drag to each other")
+    func appPlistDeclaresTheDraggedType() throws {
+        let types = try #require(DeploymentFiles.plist("Config/AppInfo.plist")["UTExportedTypeDeclarations"] as? [[String: Any]])
+        #expect(types.map { $0["UTTypeIdentifier"] as? String } == ["local.openconnection.item"])
+        #expect(try DeploymentFiles.repository("app/Sources/OpenConnectionKit/Models/Carried.swift").contains(#"exportedAs: "local.openconnection.item""#))
+    }
 }

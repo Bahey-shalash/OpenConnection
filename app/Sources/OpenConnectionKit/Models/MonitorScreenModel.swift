@@ -16,6 +16,12 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
     public let geo: GeoMapModel
+    /// The Map page of the main window and the Map in its own window, each as it was left.
+    public var page = MonitorPageState()
+    public var window = MonitorPageState()
+    public var mapLook = MapLook.map
+    /// Not observed: only a map that comes back on screen reads it.
+    @ObservationIgnored public var camera: MapCameraMemory?
     /// Home shows its small map, which needs the places also while the Map page shows no map.
     public var mapOnHome = false
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
@@ -78,6 +84,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
             firstOpenDone = true
             geo.visible = !showLog
         }
+        if let look = environment["OPENCONNECTION_MAP_STYLE"].flatMap(MapLook.init) { mapLook = look }
         if environment["OPENCONNECTION_SHOW_MAP"] == "1" {
             showLog = false
             geo.visible = true

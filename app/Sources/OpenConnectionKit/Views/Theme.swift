@@ -87,7 +87,8 @@ struct TrafficCapsule: View {
             Image(systemName: direction == .sent ? "arrow.up" : "arrow.down").font(.body.weight(.bold))
             if let label { Text(verbatim: tr(label)) }
             Spacer(minLength: 4)
-            Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold))
+            Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold)).contentTransition(.numericText())
+                .motion(.quick, value: bytes)
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
         .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))

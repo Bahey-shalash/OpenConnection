@@ -23,7 +23,7 @@ import Testing
         #expect(found == [])
     }
 
-    @Test("with Reduce Motion nothing moves", arguments: [Motion.quick, .standard, .camera])
+    @Test("with Reduce Motion nothing moves", arguments: [Motion.quick, .standard, .camera, .word, .lively])
     func withReduceMotionNothingMoves(motion: Motion) {
         #expect(motion.curve(reduced: true) == nil)
         #expect(motion.curve(reduced: false) == motion.curve)

@@ -164,6 +164,13 @@ def app_info(build_number):
             'CFBundleURLSchemes': ['openconnection'],
             'CFBundleTypeRole': 'Viewer',
         }],
+        # `UTType.openConnectionItem`: what is dragged from one window of the app to another.
+        'UTExportedTypeDeclarations': [{
+            'UTTypeIdentifier': IDENTITIES['dragItemType'],
+            'UTTypeDescription': 'OpenConnection item',
+            'UTTypeConformsTo': ['public.data'],
+            'UTTypeTagSpecification': {},
+        }],
         'NSSystemExtensionUsageDescription': 'OpenConnection needs its network filter to apply your application connection rules.',
         'OpenConnectionSigningTeam': '$(OPENCONNECTION_TEAM_ID)',
     })

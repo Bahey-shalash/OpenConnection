@@ -2,7 +2,7 @@ import Foundation
 
 /// One rule. A blocklist makes one of these per name, so only what such an entry needs is stored inline (`Rule` was 344 bytes with every
 /// property, for 150,000 names 50 MB); the rest is in `RuleDetails`, which a list entry does without.
-public struct Rule: Codable, Sendable {
+public struct Rule: Codable, Equatable, Sendable {
     public var id: String
     public var action: Action
     public var enabled: Bool?
@@ -142,7 +142,7 @@ public struct Rule: Codable, Sendable {
 }
 
 /// The properties of a `Rule` that a blocklist entry does not have. `Rule` documents them and is the only way to them.
-private struct RuleDetails: Codable, Sendable {
+private struct RuleDetails: Codable, Equatable, Sendable {
     var process: IdentityPattern?
     var helper: IdentityPattern?
     var profileID: String?

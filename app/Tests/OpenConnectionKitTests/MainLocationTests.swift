@@ -78,4 +78,14 @@ struct MainLocationTests {
         location.selectRow(.status)
         #expect(location.statusTab == .simulation, "the tab stays")
     }
+
+    @Test("the Go menu brings a page back as it was left")
+    func goMenuBringsAPageBackAsItWasLeft() {
+        var location = MainLocation(start: .rules(.denied))
+        location.go(.page(.home))
+        #expect(location.section == .home)
+        location.go(.page(.rules))
+        #expect(location.section == .rules)
+        #expect(location.ruleScope == .denied)
+    }
 }

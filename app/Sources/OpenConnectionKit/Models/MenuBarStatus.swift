@@ -2,7 +2,8 @@ import Foundation
 import PolicyCore
 
 /// What the menu bar item shows: which symbol, whether a denial just happened, and what a screen reader says.
-/// The symbol says the most urgent thing: the filter is off or not working, an alert waits, a silent mode is on, or all is well.
+/// The symbol says the most urgent thing: the filter is off or not working, everything is blocked, an alert waits, a silent mode is on, or all
+/// is well.
 public struct MenuBarStatus: Equatable, Sendable {
     /// A denial flashes the symbol red for this many seconds.
     static let flashSeconds: TimeInterval = 10
@@ -16,12 +17,14 @@ public struct MenuBarStatus: Equatable, Sendable {
 
     public init(
         protection: ProtectionState, inactivityWarning: Bool, hasPendingAlert: Bool, operationMode: OperationMode, silentModeSymbol: Bool, flashOnBlocked: Bool,
-        lastDeniedAt: Date?, now: Date
+        lastDeniedAt: Date?, now: Date, everythingBlocked: Bool = false
     ) {
         if protection.isBroken {
             symbol = "exclamationmark.shield"
         } else if protection == .off {
             symbol = inactivityWarning ? "exclamationmark.shield" : "shield.slash"
+        } else if everythingBlocked {
+            symbol = "hand.raised.fill"
         } else if hasPendingAlert {
             symbol = "bell.badge"
         } else if operationMode != .interactive && silentModeSymbol {
@@ -34,6 +37,8 @@ public struct MenuBarStatus: Equatable, Sendable {
             accessibilityDescription = tr("OpenConnection, %@", protection.title)
         } else if protection == .off {
             accessibilityDescription = tr("OpenConnection, network filter off")
+        } else if everythingBlocked {
+            accessibilityDescription = tr("OpenConnection, %@", tr("Everything Blocked"))
         } else if hasPendingAlert {
             accessibilityDescription = tr("OpenConnection, a question is waiting")
         } else {

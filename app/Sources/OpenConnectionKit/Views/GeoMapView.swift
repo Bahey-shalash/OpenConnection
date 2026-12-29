@@ -6,6 +6,23 @@ extension MyLocation {
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 }
 
+extension MapLook {
+    var title: LocalizedStringKey {
+        switch self {
+        case .map: "Map"
+        case .satellite: "Satellite"
+        case .plot: "Plot"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .map: "map.fill"
+        case .satellite: "globe.europe.africa.fill"
+        case .plot: "square.grid.3x3"
+        }
+    }
+}
+
 /// Great-circle arcs for the map.
 enum GeoArc {
     /// Points along the great circle from `a` to `b`, raised a little towards the north so that short links read as arcs too.
@@ -57,25 +74,8 @@ struct GeoMapView: View {
     private var geo: GeoMapModel { monitor.geo }
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
-    private enum Look: String, CaseIterable, Identifiable {
-        case map, satellite, plot
-        var id: String { rawValue }
-        var title: LocalizedStringKey {
-            switch self {
-            case .map: "Map"
-            case .satellite: "Satellite"
-            case .plot: "Plot"
-            }
-        }
-        var symbol: String {
-            switch self {
-            case .map: "map.fill"
-            case .satellite: "globe.europe.africa.fill"
-            case .plot: "square.grid.3x3"
-            }
-        }
-    }
-    @State private var look: Look = Look(rawValue: ProcessInfo.processInfo.environment["OPENCONNECTION_MAP_STYLE"] ?? "") ?? .map
+    /// Home's small map is always the plain one.
+    private var look: MapLook { preview ? .map : monitor.mapLook }
     @State private var position: MapCameraPosition = .region(GeoMapView.world)
     @State private var visibleRegion = GeoMapView.world
     /// What the camera shows once it rests. The names of the places are laid out for it, so they move aside after a zoom and not during it.
@@ -118,8 +118,23 @@ struct GeoMapView: View {
     private var highlightedMarkers: [GeoMarker] { mapFocus.highlightedMarkers }
     private var focus: [GeoMarker] { mapFocus.focus }
     private var hasFocus: Bool { mapFocus.hasFocus }
-    private var focusKey: String { mapFocus.focusKey }
-    private var placesKey: String { mapFocus.placesKey }
+    /// Everything the camera follows, as one value. A click on a row changes several of them at once, and one flight per change stopped the
+    /// first flight halfway, with the place cut off at the edge.
+    private struct CameraKey: Equatable {
+        let focus: String
+        var places: String
+        let inset: CGFloat
+        let me: MyLocation
+        var withoutPlaces: CameraKey {
+            var key = self
+            key.places = ""
+            return key
+        }
+    }
+    private var cameraKey: CameraKey {
+        let focus = mapFocus
+        return CameraKey(focus: focus.focusKey, places: focus.placesKey, inset: trailingInset, me: me)
+    }
     private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
     /// Places that cannot be drawn (local network, unknown), docked at the left edge of the map.
     private var docked: [GeoMarker] { geo.unplaced }
@@ -165,7 +180,13 @@ struct GeoMapView: View {
                 size = $0
                 if !sized {
                     sized = true
-                    fit()
+                    // The page opens with the places already in view, or as a person left it. Only later changes are flights.
+                    if !preview, let last = monitor.camera {
+                        zoomedByHand = true
+                        position = .rect(MKMapRect(x: last.x, y: last.y, width: last.width, height: last.height))
+                    } else {
+                        fit(flying: false)
+                    }
                 }
             }
             .environment(\.colorScheme, .dark)
@@ -173,8 +194,10 @@ struct GeoMapView: View {
             .allowsHitTesting(!preview)
             if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
-        .onChange(of: trailingInset) { _, _ in fit() }
-        .onChange(of: me) { _, _ in fit() }
+        .onChange(of: cameraKey) { old, new in
+            // Places that come and go with the traffic do not take the camera from a person who moved it by hand.
+            if old.withoutPlaces != new.withoutPlaces || !movedByHand { fit() }
+        }
         .onChange(of: monitor.myLocation) { _, _ in monitor.here.refresh() }
         .background { WindowOpenReader(isOpen: $onScreen) }
         .background { if !preview { RelayCountReader(count: $relayCount) } }
@@ -283,7 +306,14 @@ struct GeoMapView: View {
     }
     /// For the plot, and for the map while My Location is off screen: the pills stacked on the left edge.
     private var dockedPills: some View {
-        VStack(alignment: .leading, spacing: 6) { ForEach(dockItems) { dockPill($0, rounded: false) } }
+        let items = dockItems
+        return VStack(alignment: .leading, spacing: 6) {
+            if !items.isEmpty {
+                Text("Not on the map").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.8)).shadow(color: .black, radius: 2)
+                    .padding(.leading, Theme.Spacing.pt8)
+            }
+            ForEach(items) { dockPill($0, rounded: false) }
+        }
     }
     private var footer: some View {
         HStack(spacing: 8) {
@@ -306,7 +336,8 @@ struct GeoMapView: View {
 
     private var lookMenu: some View {
         Menu {
-            Picker("Map style", selection: $look) { ForEach(Look.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }.pickerStyle(.inline)
+            Picker("Map style", selection: Bindable(monitor).mapLook) { ForEach(MapLook.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+                .pickerStyle(.inline)
             Divider()
             locationItems
         } label: {
@@ -371,7 +402,7 @@ struct GeoMapView: View {
         }
         return kept
     }
-    private func fit() {
+    private func fit(flying: Bool = true) {
         zoomedByHand = false
         let coordinate = { (m: GeoMarker) in m.latitude.flatMap { lat in m.longitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } } }
         let rect: MKMapRect
@@ -388,7 +419,7 @@ struct GeoMapView: View {
             let coordinates = Self.together(hasFocus ? places + [me.coordinate] : [me.coordinate] + places, in: size, trailingInset: trailingInset)
             guard places.count > 0 else {
                 placeDock(in: .world)
-                Motion.run(.camera) { position = .region(Self.world) }
+                move(to: .region(Self.world), flying: flying)
                 return
             }
             rect = Self.rect(fitting: coordinates)
@@ -396,7 +427,12 @@ struct GeoMapView: View {
         // A map rect, unlike a region, is always shown whole whatever the pane's aspect ratio (a region was clipped at the sides).
         let framed = Self.rect(rect, in: size, trailingInset: trailingInset)
         placeDock(in: framed)
-        Motion.run(.camera) { position = .rect(framed) }
+        move(to: .rect(framed), flying: flying)
+    }
+    private func move(to next: MapCameraPosition, flying: Bool) {
+        // Setting the place it already flies to would end the flight where the camera is.
+        guard next != position else { return }
+        if flying { Motion.run(.camera) { position = next } } else { Motion.still { position = next } }
     }
 
     /// The map rect around every coordinate, with a margin of a fifth on each side and a minimum size, so pins and their pills
@@ -516,14 +552,13 @@ struct GeoMapView: View {
             visibleRegion = context.region
             visibleRect = context.rect
             meOnScreen = shows(context.region)
+            if !preview {
+                let r = context.rect
+                monitor.camera = movedByHand ? MapCameraMemory(x: r.minX, y: r.minY, width: r.width, height: r.height) : nil
+            }
         }
-        .onAppear {
-            fit()
-            if !preview { MapScrollZoom.shared.start() }
-        }
+        .onAppear { if !preview { MapScrollZoom.shared.start() } }
         .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
-        .onChange(of: focusKey) { _, _ in fit() }
-        .onChange(of: placesKey) { _, _ in if !movedByHand { fit() } }
         .overlay { if geo.placed.isEmpty { emptyNote } }
         .accessibilityLabel("World map of connections")
     }

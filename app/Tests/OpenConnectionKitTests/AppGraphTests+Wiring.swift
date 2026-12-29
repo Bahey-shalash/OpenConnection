@@ -174,6 +174,9 @@ extension AppGraphTests {
         model.store.settings.alert.timeoutEnabled = true
         model.store.settings.alert.timeoutSeconds = 100
         model.alerts.enqueue(sampleRequest())
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        await until("the question takes clicks") { !model.alerts.isSettling }
         var timed = domainRule(.deny, "timed.example.com", id: "timed")
         timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(1))
         try model.store.add(timed)
@@ -213,8 +216,10 @@ extension AppGraphTests {
         await clock.waitForSleepers()
         #expect(clock.sleeperCount == 1, "only the housekeeping waits")
         model.alerts.enqueue(sampleRequest())
-        await until("the countdown waits for its second") { clock.sleeperCount == 2 }
-        clock.advance(by: 1)
+        await until("the countdown waits for its second, and the question to take clicks") { clock.sleeperCount == 3 }
+        clock.advance(by: 0.5)
+        await until("the question takes clicks") { !model.alerts.isSettling && clock.sleeperCount == 2 }
+        clock.advance(by: 0.5)
         await until("one second is counted") { model.alerts.countdown.remainingSeconds == 1 }
         model.alerts.cancelCurrent(all: true)
         await until("the countdown waits once more") { clock.sleeperCount == 2 }

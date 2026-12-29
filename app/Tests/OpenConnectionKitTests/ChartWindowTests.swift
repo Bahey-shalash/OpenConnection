@@ -124,4 +124,14 @@ struct ChartWindowTests {
         #expect(text.hasPrefix(tr("Last") + " "))
         #expect(text.contains("1"), "\(text): 59 gaps and one bucket are one hour")
     }
+
+    @Test("the bar at a moment is the last one that began by then, and there is none outside of the series")
+    func barAtAMoment() {
+        let series = points(3)
+        #expect(ChartWindow.point(at: series[1].date.addingTimeInterval(1), in: series) == series[1])
+        #expect(ChartWindow.point(at: series[2].date, in: series) == series[2])
+        #expect(ChartWindow.point(at: series[0].date.addingTimeInterval(-1), in: series) == nil)
+        #expect(ChartWindow.point(at: series[2].date.addingTimeInterval(ChartWindow.step(series) + 1), in: series) == nil)
+        #expect(ChartWindow.point(at: start, in: []) == nil)
+    }
 }

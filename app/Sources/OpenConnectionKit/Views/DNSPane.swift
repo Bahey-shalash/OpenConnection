@@ -94,7 +94,8 @@ struct DNSPane: View {
                 if dnsTest.canRun {
                     CardSection("Test") {
                         HStack {
-                            Button("Run Test") { Task { await dnsTest.run() } }
+                            Button("Run Test") { Task { await dnsTest.run() } }.disabled(dnsTest.isRunning)
+                            if dnsTest.isRunning { ProgressView().controlSize(.small).transition(.opacity) }
                             Picker("Domain", selection: $store.settings.dns.testDomainIsCustom.moving(.standard)) {
                                 Text("Random domain").tag(false)
                                 Text("Custom domain").tag(true)
@@ -103,8 +104,10 @@ struct DNSPane: View {
                         if store.settings.dns.testDomainIsCustom {
                             TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
                         }
-                        if let r = dnsTest.result {
-                            Note("\(r.domain): \(r.message)")
+                        if dnsTest.isRunning {
+                            Note("Looking the name up…")
+                        } else if let r = dnsTest.result {
+                            Text(verbatim: "\(r.domain): \(r.message)").font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         } else {
                             Note("Looks up a domain with the servers above and shows the result.")
                         }
@@ -112,6 +115,7 @@ struct DNSPane: View {
                 }
             }
         }
+        .motion(.quick, value: dnsTest.isRunning)
         .sheet(isPresented: $showExceptionSheet) { DNSExceptionSheet() }
     }
     @ViewBuilder private func profileRow(_ p: Profile, store: SettingsStore) -> some View {

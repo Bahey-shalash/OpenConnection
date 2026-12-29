@@ -105,7 +105,7 @@ public struct IdentityPattern: Codable, Equatable, Sendable {
         self.requireTrustedSignature = requireTrustedSignature
     }
 }
-public struct Destination: Codable, Sendable {
+public struct Destination: Codable, Equatable, Sendable {
     public var kind: DestinationKind
     public var value: String?
     /// One logical OR endpoint; never split into separate rules to implement a list.
@@ -115,7 +115,7 @@ public struct Destination: Codable, Sendable {
         self.value = value
     }
 }
-public struct PortRange: Codable, Sendable {
+public struct PortRange: Codable, Equatable, Sendable {
     public var lower: UInt16
     public var upper: UInt16
     public init(_ lower: UInt16, _ upper: UInt16? = nil) {
@@ -123,7 +123,7 @@ public struct PortRange: Codable, Sendable {
         self.upper = upper ?? lower
     }
 }
-public struct Lifetime: Codable, Sendable {
+public struct Lifetime: Codable, Equatable, Sendable {
     public var kind: LifetimeKind
     public var deadline: Date?
     public var token: String?
@@ -133,7 +133,7 @@ public struct Lifetime: Codable, Sendable {
         self.token = token
     }
 }
-public struct RuleGroup: Codable, Sendable {
+public struct RuleGroup: Codable, Equatable, Sendable {
     public var id: String
     public var enabled: Bool
     public var isBlocklist: Bool

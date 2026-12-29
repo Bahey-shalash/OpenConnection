@@ -14,6 +14,7 @@ struct AdvancedPane: View {
     @State private var message: String?
     @State private var confirmingDefaults = false
     @State private var restoring = ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_RESTORE"] == "1"
+    private var cannotWatch: Bool { activation.state(.endpointSecurity).isUnavailable }
     var body: some View {
         @Bindable var store = settingsStore
         PaneScaffold(.advanced) {
@@ -48,8 +49,15 @@ struct AdvancedPane: View {
                                 Task {
                                     if on { await activation.activate(.endpointSecurity) } else { await activation.deactivate(.endpointSecurity) }
                                 }
-                            }))
-                    LabeledContent("Status", value: activation.state(.endpointSecurity).title).labeledContentStyle(.valueAtTheEnd)
+                            })
+                    )
+                    // A tick left from elsewhere can still be taken away.
+                    .disabled(cannotWatch && !store.settings.advanced.packetFilterMonitoring)
+                    if cannotWatch {
+                        Note("This copy of OpenConnection cannot do this.")
+                    } else {
+                        LabeledContent("Status", value: activation.state(.endpointSecurity).title).labeledContentStyle(.valueAtTheEnd)
+                    }
                 }
                 if mirror.isRemote {
                     StatisticsSection()
@@ -85,6 +93,7 @@ struct AdvancedPane: View {
                 }
             }
         }
+        .task { await activation.refreshFromSystem() }
         .sheet(isPresented: $restoring) { BackupWizardView() }
         .confirmationDialog("Restore the default settings?", isPresented: $confirmingDefaults, titleVisibility: .visible) {
             Button("Restore Defaults", role: .destructive) {
@@ -167,23 +176,13 @@ private struct StatisticsSection: View {
 struct EncryptionAndLoggingSection: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @State private var keyIdentifier = ""
+    @State private var showsKey = false
     @State private var confirming = false
     @State private var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            CardSection("New Encryption Key") {
-                HStack {
-                    TextField("New key identifier", text: $keyIdentifier).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                    Button(busy ? "Re-encrypting…" : "Re-encrypt…") { confirming = true }.disabled(
-                        busy || keyIdentifier.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                if let r = mirror.status.lastRecrypt {
-                    Note(tr("Rewritten under “%@”: %@. Revision %lld.", r.keyIdentifier, r.rewritten.joined(separator: ", "), Int(r.revision)))
-                }
-                Note(
-                    "The service rewrites its configuration, settings, state and remembered signatures. It needs the new key to exist, and "
-                        + "only an administrator may ask."
-                )
+            CardSection("Encryption") {
+                DisclosureGroup("Change the Encryption Key", isExpanded: $showsKey.moving(.standard)) { keyChange }
             }
             CardSection("Logging") {
                 if mirror.status.logCategories.isEmpty { Button("Load Categories") { Task { await mirror.refreshLogCategories() } } }
@@ -210,17 +209,36 @@ struct EncryptionAndLoggingSection: View {
                 )
             }
         }
-        .confirmationDialog("Re-encrypt the configuration?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Re-encrypt") {
-                busy = true
-                Task {
-                    _ = await mirror.recryptConfiguration(newKeyIdentifier: keyIdentifier.trimmingCharacters(in: .whitespaces))
-                    busy = false
-                }
-            }
+        .confirmationDialog("Use the new key?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Use New Key") { change() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("If the service cannot read the new key afterwards, the configuration cannot be opened. Make a backup first.")
+            Text("If the new key cannot be read later, your rules cannot be opened. Make a backup first.")
+        }
+    }
+
+    private var key: String { keyIdentifier.trimmingCharacters(in: .whitespaces) }
+    private var keyChange: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Note("Your rules and settings are saved encrypted. Here they are saved again with another key that is already on this Mac.")
+            HStack {
+                TextField("Name of the new key", text: $keyIdentifier).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
+                    .onSubmit { if !key.isEmpty, !busy { confirming = true } }
+                if busy { ProgressView().controlSize(.small) }
+                Button("Use New Key…") { confirming = true }.disabled(busy || key.isEmpty)
+            }
+            if let r = mirror.status.lastRecrypt {
+                Note(tr("Rewritten under “%@”: %@. Revision %lld.", r.keyIdentifier, r.rewritten.joined(separator: ", "), Int(r.revision)))
+            }
+            Note("Only an administrator can do this.")
+        }
+        .padding(.top, Theme.Spacing.pt8)
+    }
+    private func change() {
+        busy = true
+        Task {
+            _ = await mirror.recryptConfiguration(newKeyIdentifier: key)
+            busy = false
         }
     }
 }

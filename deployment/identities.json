@@ -30,6 +30,7 @@
     "dnsSavedSettingsService": "local.openconnection.filter.dns-saved-settings",
     "account": "master-v1"
   },
+  "dragItemType": "local.openconnection.item",
   "paths": {
     "dataDirectory": "/Library/Application Support/OpenConnection"
   },

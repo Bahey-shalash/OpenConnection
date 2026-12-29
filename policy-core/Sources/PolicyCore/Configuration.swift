@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Profile: Codable, Sendable {
+public struct Profile: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var mode: OperationMode
@@ -29,7 +29,7 @@ public struct NetworkContext: Codable, Sendable {
     }
 }
 
-public struct NetworkMatch: Codable, Sendable {
+public struct NetworkMatch: Codable, Equatable, Sendable {
     public var interfaceName: String?
     public var networkFingerprint: String?
     public var wifiSSID: String?

@@ -71,6 +71,8 @@ public struct AppPorts {
     public let hotKeys: HotKeyCoordinator
     public let navigator: Navigator
     public let controls: QuickControls
+    /// Takes back what the person did to rules, lists and profiles.
+    public let history: ChangeHistory
     public let dnsTest: DNSTestRunner
     public let lifecycle: AppLifecycle
     public let monitorActions: MonitorActions
@@ -103,7 +105,9 @@ public struct AppPorts {
         navigator = Navigator(monitor: monitor, repository: store.repository)
         controls = QuickControls(store: store, simulation: simulation, profiles: profiles)
         dnsTest = DNSTestRunner(store: store, lookup: ports.nameLookup, clock: clock)
-        monitorActions = MonitorActions(verdicts: verdicts, simulation: simulation, monitor: monitor)
+        history = ChangeHistory(repository: store.repository, clock: clock)
+        monitorActions = MonitorActions(
+            verdicts: verdicts, simulation: simulation, monitor: monitor, repository: store.repository, history: history)
         rulesScreen = RulesScreenModel(
             repository: store.repository, settings: store.settingsStore, simulation: simulation, controls: controls, currentUserID: getuid())
         destinationsScreen = DestinationsScreenModel(
@@ -137,6 +141,7 @@ public struct AppPorts {
             guard store.settings.notifications.profileSwitching else { return }
             notifier.post(kind: .profileSwitch, title: tr("Profile changed"), body: note)
         }
+        history.onChange = { [simulation] in simulation.refresh() }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
         simulation.onDecision = { [ruleActions] flow, decision in
             guard let id = decision.ruleID else { return }

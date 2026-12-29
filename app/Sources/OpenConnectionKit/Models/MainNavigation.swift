@@ -20,6 +20,8 @@ public enum MainSection: Hashable, Sendable {
 /// Everywhere the main window can be asked to go. Links, shortcuts, menus and views all ask with this one type, through `Navigator`.
 public enum MainDestination: Hashable, Sendable {
     case home, activity, destinations, alerts, blocklists, dns, profiles
+    /// A page as it was left, like a click on its row in the sidebar.
+    case page(MainSection)
     /// The Apps page, showing one app when its program path is given.
     case apps(String? = nil)
     /// A rule category, with the text the list should search for when one is asked for ("Show Rules" of a program).
@@ -77,6 +79,7 @@ public struct MainLocation: Equatable, Sendable {
     /// Moves to a destination. A group by name goes through `Navigator`, which looks it up.
     public mutating func go(_ destination: MainDestination) {
         switch destination {
+        case .page(let page): selectRow(page)
         case .home: section = .home
         case .activity: section = .activity
         case .apps(let path):

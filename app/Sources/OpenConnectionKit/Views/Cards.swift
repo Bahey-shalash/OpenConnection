@@ -20,9 +20,10 @@ struct PageCard<Content: View, Accessory: View>: View {
             }.frame(minHeight: 24)  // a card with a button and one without start at the same height
             VStack(alignment: .leading, spacing: 0) {
                 Group(subviews: content()) { rows in
-                    ForEach(rows.indices, id: \.self) { i in
-                        if i > 0 { Divider() }
-                        rows[i].padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
+                    // By the row's own identity: by its place, the row below one that leaves took that row's name and stood there twice while it left.
+                    ForEach(rows) { row in
+                        if row.id != rows.first?.id { Divider() }
+                        row.padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

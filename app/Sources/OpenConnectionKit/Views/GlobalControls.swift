@@ -94,7 +94,9 @@ struct BlockEverythingButton: View {
         Button {
             controls.blockAllTraffic.toggle()
         } label: {
-            Label(controls.blockAllTraffic ? tr("Unblock") : tr("Block Everything"), systemImage: controls.blockAllTraffic ? "play.fill" : "hand.raised.fill")
+            Label(
+                controls.blockAllTraffic ? tr("Unblock Everything") : tr("Block Everything"),
+                systemImage: controls.blockAllTraffic ? "play.fill" : "hand.raised.fill")
         }
         .help(
             controls.blockAllTraffic
@@ -156,7 +158,7 @@ struct BlockAllBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             if controls.everythingBlocked {
-                WindowStrip(symbol: "hand.raised.fill", text: tr("Every new connection is blocked"), button: "Unblock", isAlarm: true) {
+                WindowStrip(symbol: "hand.raised.fill", text: tr("Every new connection is blocked"), button: "Unblock Everything", isAlarm: true) {
                     controls.blockAllTraffic = false
                 }
             }

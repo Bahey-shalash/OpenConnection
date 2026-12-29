@@ -8,14 +8,16 @@ struct MonitorInspector: View {
     @Binding var collapsed: Set<String>
     /// Clears the row selection.
     let showSummary: () -> Void
+    /// Selects the row of this name in the list.
+    let open: (String) -> Void
 
     var body: some View {
         if let row {
             MonitorRowInspector(row: row, collapsed: $collapsed, showSummary: showSummary)
         } else if monitor.geo.hasSelection {
-            MonitorPlaceInspector(collapsed: $collapsed)
+            MonitorPlaceInspector(collapsed: $collapsed, open: open)
         } else {
-            MonitorSummaryInspector(collapsed: $collapsed)
+            MonitorSummaryInspector(collapsed: $collapsed, open: open)
         }
     }
 }
@@ -41,13 +43,33 @@ private struct InspectorSection<Content: View>: View {
     }
 }
 
-/// One process or domain in a "top" list.
+/// One process or domain in a "top" list. A click shows it in the connection list; the button beside it allows and blocks.
 private struct MonitorTopRow: View {
     @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow
+    let open: (String) -> Void
+    @State private var isHovered = false
     var body: some View {
+        HStack(spacing: 6) {
+            Button {
+                open(row.title)
+            } label: {
+                figures.contentShape(Rectangle())
+            }
+            .buttonStyle(PressableRow()).carries(row.carried).accessibilityHint(Text("Shows it in the list"))
+            Menu {
+                MonitorRowMenu(row: row)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().shownOnHover(isHovered)
+            .accessibilityLabel(Text(verbatim: tr("More for %@", row.title)))
+        }
+        .contextMenu { MonitorRowMenu(row: row) }.onHover { isHovered = $0 }
+    }
+    private var figures: some View {
         let bits = settingsStore.settings.controlCenter.rateUnit == .bits
-        HStack(spacing: 10) {
+        return HStack(spacing: 10) {
             EntityIcon(level: row.level, path: row.subtitle, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.body).lineLimit(1).truncationMode(.middle)
@@ -64,6 +86,7 @@ private struct MonitorTopRow: View {
 private struct MonitorSummaryInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Binding var collapsed: Set<String>
+    let open: (String) -> Void
 
     var body: some View {
         let t = monitor.totals
@@ -96,14 +119,14 @@ private struct MonitorSummaryInspector: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Busiest Apps").font(.callout).foregroundStyle(.secondary)
                         if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
-                        ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
+                        ForEach(facts.topProcesses) { MonitorTopRow(row: $0, open: open) }
                         Text("Busiest Sites").font(.callout).foregroundStyle(.secondary).padding(.top, Theme.Spacing.pt6)
                         if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
-                        ForEach(facts.topDomains) { MonitorTopRow(row: $0) }
+                        ForEach(facts.topDomains) { MonitorTopRow(row: $0, open: open) }
                     }
                 }
             }.padding(Theme.Spacing.pt14)
-        }
+        }.alive()
     }
 
     @ViewBuilder private func statLine(_ symbol: String, _ text: String, active: Bool, action: (() -> Void)?) -> some View {
@@ -114,7 +137,7 @@ private struct MonitorSummaryInspector: View {
             if active { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor) }
         }.contentShape(Rectangle())
         if let action {
-            Button(action: action) { content }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: text)).accessibilityHint(
+            Button(action: action) { content }.buttonStyle(PressableRow()).accessibilityLabel(Text(verbatim: text)).accessibilityHint(
                 tr("Shows only these connections")
             ).accessibilityAddTraits(active ? .isSelected : [])
         } else {
@@ -127,6 +150,7 @@ private struct MonitorSummaryInspector: View {
 private struct MonitorPlaceInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Binding var collapsed: Set<String>
+    let open: (String) -> Void
 
     var body: some View {
         let geo = monitor.geo
@@ -156,12 +180,12 @@ private struct MonitorPlaceInspector: View {
                 }
                 InspectorSection("Busiest Apps", collapsed: $collapsed) {
                     if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
-                    ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
+                    ForEach(facts.topProcesses) { MonitorTopRow(row: $0, open: open) }
                 }
                 InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
                 Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link)
             }.padding(Theme.Spacing.pt14)
-        }
+        }.alive()
     }
 }
 
@@ -169,6 +193,7 @@ private struct MonitorPlaceInspector: View {
 private struct MonitorRowInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(MonitorActions.self) private var actions
+    @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     @Environment(Navigator.self) private var navigator
     let row: MonitorRow
@@ -238,7 +263,7 @@ private struct MonitorRowInspector: View {
                 Text("Forgets the app and the places. Only the amount of data stays.").font(.caption).foregroundStyle(.secondary)
                 Button("Show Summary", action: showSummary).buttonStyle(.link)
             }.padding(Theme.Spacing.pt14)
-        }
+        }.alive()
     }
 
     /// The rules that decided these connections and the rules written for this program, each with a verdict dot, then the
@@ -252,12 +277,14 @@ private struct MonitorRowInspector: View {
                 Text(verbatim: RuleSummary.describe(r)).font(.callout).lineLimit(2).opacity(r.enabled == false ? 0.5 : 1)
             }
         }
-        ForEach(found.missing, id: \.self) { id in Text("Rule \(id.prefix(8)) (no longer present)").font(.caption).foregroundStyle(.secondary) }
+        if !found.missing.isEmpty {
+            Text(verbatim: tr("%lld rules that no longer exist", count: found.missing.count)).font(.caption).foregroundStyle(.secondary)
+        }
         HStack {
             Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
             Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
             Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link)
-        }.fixedSize()
+        }.fixedSize().disabled(settingsStore.editingLocked)
     }
 }
 

@@ -149,11 +149,11 @@ struct AlertCardView: View {
         HStack(spacing: 10) {
             answerButton(.deny, title: "Block", symbol: "xmark", tint: Theme.denyFill)
             answerButton(.allow, title: "Allow", symbol: "checkmark", tint: Theme.allowFill)
-        }
+        }.disabled(alerts.isSettling)
     }
     private func answerButton(_ action: Action, title: LocalizedStringKey, symbol: String, tint: Color) -> some View {
         Button {
-            Task { await alerts.submit(action) }
+            Task { await alerts.click(action, on: request) }
         } label: {
             Label(title, systemImage: symbol).font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(
                 .vertical, Theme.Spacing.pt9
@@ -174,7 +174,7 @@ struct AlertCardView: View {
             } label: {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
             }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
-        }.buttonStyle(.borderless).font(.callout)
+        }.buttonStyle(.borderless).font(.callout).disabled(alerts.isSettling)
     }
     /// Keys without a modifier are typing while the notes field has focus.
     private var plainKeysBlocked: Bool { !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused) }
@@ -262,7 +262,7 @@ struct AlertCardView: View {
                 Button("Block This App", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
                     .tint(Theme.deny)
                     .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
-            }.disabled(alerts.busy)
+            }.disabled(alerts.busy || alerts.isSettling)
         }
     }
 
@@ -281,7 +281,7 @@ struct AlertCardView: View {
                     Theme.deny
                 )
                 .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
-            }
+            }.disabled(alerts.isSettling)
         }
     }
 }

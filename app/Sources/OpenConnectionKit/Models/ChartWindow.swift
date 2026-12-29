@@ -20,6 +20,12 @@ public struct ChartWindow: Equatable, Sendable {
         return Array(all[(all.count - size - back)..<(all.count - back)])
     }
 
+    /// The bar at a moment: the last one that began by then.
+    public static func point(at moment: Date, in points: [ChartPoint]) -> ChartPoint? {
+        guard let first = points.first, let last = points.last, moment >= first.date, moment <= last.date.addingTimeInterval(step(points)) else { return nil }
+        return points.last { $0.date <= moment }
+    }
+
     public func canZoomIn(count: Int) -> Bool { count > Self.minimumPoints && size(of: count) / 2 >= Self.minimumPoints }
     public var isWholeRange: Bool { zoom == 0 && pageBack == 0 }
     public var isAtNewest: Bool { pageBack == 0 }

@@ -169,10 +169,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         case (_, 1): counts = String(format: tr("%d places, 1 app"), servers)
         default: counts = String(format: tr("%d places, %d apps"), servers, programs)
         }
-        let file =
-            settings.settings.monitor.recordsDestinations
-            ? String(format: tr("recorded to %@"), log.fileURL?.lastPathComponent ?? "destinations.csv") : tr("recording is off")
-        return counts + " · " + file
+        return settings.settings.monitor.recordsDestinations ? counts : counts + " · " + tr("recording is off")
     }
     nonisolated public static func place(_ r: DestinationRecord) -> String {
         guard let country = r.country, !country.isEmpty else { return "–" }

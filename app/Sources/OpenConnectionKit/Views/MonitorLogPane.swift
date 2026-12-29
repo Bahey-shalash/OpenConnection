@@ -5,6 +5,7 @@ import PolicyCore
 struct MonitorLogPane: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(MonitorActions.self) private var actions
+    @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow?
 
     var body: some View {
@@ -20,14 +21,16 @@ struct MonitorLogPane: View {
                         Section {
                             ForEach(group.items) { c in
                                 LogRow(connection: c, showUser: monitor.userScope == .all).id(c.id)
+                                    .rowCarries(.site(c.displayHost))
                                     .contextMenu {
                                         Button("Copy Place") {
                                             NSPasteboard.general.clearContents()
                                             NSPasteboard.general.setString("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")", forType: .string)
                                         }
                                         if c.outcome == .denied {
-                                            Button("Allow for 5 Minutes") { actions.allowTemporarily(c) }
+                                            Button("Allow for 5 Minutes") { actions.allowTemporarily(c) }.disabled(settingsStore.editingLocked)
                                         }
+                                        Button("Block for Every App") { actions.blockForEveryApp([c.displayHost]) }.disabled(settingsStore.editingLocked)
                                     }
                             }
                         } header: {

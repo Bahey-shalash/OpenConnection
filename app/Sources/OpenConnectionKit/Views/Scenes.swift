@@ -34,10 +34,12 @@ public struct OpenConnectionScenes: Scene {
         .defaultSize(width: 1180, height: 720)
         .commands {
             AboutCommand()
+            UndoCommands(history: graph.history)
+            GoCommands(navigator: graph.navigator)
             ProtectionCommands(controls: graph.controls, settings: graph.store.settingsStore)
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
-        Window("Map", id: AppWindow.monitor.id) { MonitorWindowView().appParts(graph) }.defaultSize(width: 1300, height: 800)
+        Window("Map", id: AppWindow.monitor.id) { MonitorWindowView().changeStrip().appParts(graph) }.defaultSize(width: 1300, height: 800)
         // The next four are not in the Window menu. The DNS pages have their place in the main window and in Settings, and the last two open by
         // themselves or by a shortcut.
         Window("DNS Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().appParts(graph) }.defaultSize(width: 900, height: 700)
@@ -94,7 +96,9 @@ extension View {
             .environment(graph.hotKeys)
             .environment(graph.navigator)
             .environment(graph.controls)
+            .environment(graph.history)
             .environment(graph.dnsTest)
+            .disclosureGroupStyle(.wholeRow)
     }
 }
 

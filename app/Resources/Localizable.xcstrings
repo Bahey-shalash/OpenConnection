@@ -1035,6 +1035,17 @@
         }
       }
     },
+    "Looking the name up…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Name wird nachgeschlagen …"
+          }
+        }
+      }
+    },
     "Approve selected rules": {
       "extractionState": "manual",
       "localizations": {
@@ -1239,7 +1250,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ist für jede App blockiert und steht in „My Blocklist“."
+            "value": "%@ ist für alle Apps blockiert und steht in „My Blocklist“."
           }
         }
       }
@@ -1261,7 +1272,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Orte sind für jede App blockiert und stehen in „My Blocklist“."
+            "value": "%d Orte sind für alle Apps blockiert und stehen in „My Blocklist“."
           }
         }
       }
@@ -1625,6 +1636,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leeren …"
+          }
+        }
+      }
+    },
+    "Close": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
           }
         }
       }
@@ -2476,6 +2498,17 @@
         }
       }
     },
+    "Done again: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholt: %@"
+          }
+        }
+      }
+    },
     "Downloading and checking version": {
       "extractionState": "manual",
       "localizations": {
@@ -2538,6 +2571,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verschlüsseltes DNS aus"
+          }
+        }
+      }
+    },
+    "Encryption": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselung"
           }
         }
       }
@@ -3231,17 +3275,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kennung"
-          }
-        }
-      }
-    },
-    "If the service cannot read the new key afterwards, the configuration cannot be opened. Make a backup first.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kann der Dienst den neuen Schlüssel danach nicht lesen, lässt sich die Konfiguration nicht öffnen. Erstellen Sie zuerst ein Backup."
           }
         }
       }
@@ -4379,6 +4412,17 @@
         }
       }
     },
+    "Name of the new key": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des neuen Schlüssels"
+          }
+        }
+      }
+    },
     "Names or addresses": {
       "extractionState": "manual",
       "localizations": {
@@ -4507,17 +4551,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Erlauben-Regeln kommen deaktiviert an."
-          }
-        }
-      }
-    },
-    "New key identifier": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Schlüsselkennung"
           }
         }
       }
@@ -5732,28 +5765,6 @@
         }
       }
     },
-    "Re-encrypt": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neu verschlüsseln"
-          }
-        }
-      }
-    },
-    "New Encryption Key": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neuer Schlüssel"
-          }
-        }
-      }
-    },
     "Ready": {
       "extractionState": "manual",
       "localizations": {
@@ -5838,6 +5849,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Aufzeichnung ist gerade aus."
+          }
+        }
+      }
+    },
+    "Redo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholen"
+          }
+        }
+      }
+    },
+    "Redo %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wiederholen"
           }
         }
       }
@@ -7536,17 +7569,6 @@
         }
       }
     },
-    "The service rewrites its configuration, settings, state and remembered signatures. It needs the new key to exist, and only an administrator may ask.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst schreibt Konfiguration, Einstellungen, Status und gemerkte Signaturen neu. Der neue Schlüssel muss existieren, und nur ein Administrator darf dies anfordern."
-          }
-        }
-      }
-    },
     "The service sent only part of its blocklists, so a complete backup cannot be made from here.": {
       "extractionState": "manual",
       "localizations": {
@@ -7620,6 +7642,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Einstellungen werden vom Hintergrunddienst durchgesetzt. Solange er nicht verbunden ist, gelten nur die Sperren für Regeln, Profile und Einstellungen in dieser App."
+          }
+        }
+      }
+    },
+    "They connect without a question. Tools that run scripts, such as curl and Python, still ask. What you blocked and what is on a blocklist stays blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verbinden sich ohne Rückfrage. Werkzeuge, die Skripte ausführen, etwa curl und Python, fragen weiterhin. Was Sie blockiert haben und was auf einer Sperrliste steht, bleibt blockiert."
           }
         }
       }
@@ -8677,6 +8710,17 @@
         }
       }
     },
+    "Not on the map": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht auf der Karte"
+          }
+        }
+      }
+    },
     "places": {
       "extractionState": "manual",
       "localizations": {
@@ -8684,17 +8728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orte"
-          }
-        }
-      }
-    },
-    "recorded to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "aufgezeichnet in %@"
           }
         }
       }
@@ -8739,6 +8772,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "unbestätigt"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rückgängig"
+          }
+        }
+      }
+    },
+    "Undo %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ rückgängig machen"
+          }
+        }
+      }
+    },
+    "Undone: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rückgängig gemacht: %@"
           }
         }
       }
@@ -8970,6 +9036,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf der Karte gezeigt"
+          }
+        }
+      }
+    },
+    "Shows it in the list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt den Eintrag in der Liste"
           }
         }
       }
@@ -9942,6 +10019,39 @@
         }
       }
     },
+    "%@ is allowed for 5 minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist 5 Minuten lang erlaubt"
+          }
+        }
+      }
+    },
+    "%@ is allowed from now on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist ab jetzt erlaubt"
+          }
+        }
+      }
+    },
+    "%@ is allowed until you log out": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist erlaubt, bis Sie sich abmelden"
+          }
+        }
+      }
+    },
     "%@ is an internationalized name. Check the spelling carefully.": {
       "extractionState": "manual",
       "localizations": {
@@ -9949,6 +10059,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ist ein internationalisierter Name. Schreibweise sorgfältig prüfen."
+          }
+        }
+      }
+    },
+    "%@ is blocked for 5 minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist 5 Minuten lang blockiert"
+          }
+        }
+      }
+    },
+    "%@ is blocked for every app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist für alle Apps blockiert"
+          }
+        }
+      }
+    },
+    "%@ is blocked from now on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist ab jetzt blockiert"
+          }
+        }
+      }
+    },
+    "%@ is blocked until you log out": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist blockiert, bis Sie sich abmelden"
           }
         }
       }
@@ -11889,6 +12043,17 @@
         }
       }
     },
+    "Change the Encryption Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselungsschlüssel wechseln"
+          }
+        }
+      }
+    },
     "Choose All above to see every entry of this blocklist.": {
       "extractionState": "manual",
       "localizations": {
@@ -12888,6 +13053,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Global"
+          }
+        }
+      }
+    },
+    "Go": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gehe zu"
           }
         }
       }
@@ -14153,6 +14329,17 @@
         }
       }
     },
+    "Only an administrator can do this.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ein Administrator kann das tun."
+          }
+        }
+      }
+    },
     "Only from %@": {
       "extractionState": "manual",
       "localizations": {
@@ -14248,6 +14435,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur ⌘-Return erlaubt und ⌥-Return blockiert."
+          }
+        }
+      }
+    },
+    "Open": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnet"
           }
         }
       }
@@ -14637,39 +14835,6 @@
         }
       }
     },
-    "Re-encrypt the configuration?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konfiguration neu verschlüsseln?"
-          }
-        }
-      }
-    },
-    "Re-encrypting…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird neu verschlüsselt …"
-          }
-        }
-      }
-    },
-    "Re-encrypt…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neu verschlüsseln …"
-          }
-        }
-      }
-    },
     "Read your history": {
       "extractionState": "manual",
       "localizations": {
@@ -14957,17 +15122,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weg"
-          }
-        }
-      }
-    },
-    "Rule %@ (no longer present)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regel %@ (nicht mehr vorhanden)"
           }
         }
       }
@@ -15863,6 +16017,17 @@
         }
       }
     },
+    "If the new key cannot be read later, your rules cannot be opened. Make a backup first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der neue Schlüssel später nicht gelesen werden kann, lassen sich Ihre Regeln nicht mehr öffnen. Machen Sie zuerst ein Backup."
+          }
+        }
+      }
+    },
     "These entries do not work together in one rule.": {
       "extractionState": "manual",
       "localizations": {
@@ -16399,6 +16564,17 @@
         }
       }
     },
+    "This copy of OpenConnection cannot do this.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection kann das nicht."
+          }
+        }
+      }
+    },
     "This app has changed. Decide about that in the question window first.": {
       "extractionState": "manual",
       "localizations": {
@@ -16851,6 +17027,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anzahl der Verwendungen"
+          }
+        }
+      }
+    },
+    "Use New Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Schlüssel verwenden"
+          }
+        }
+      }
+    },
+    "Use New Key…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Schlüssel verwenden …"
+          }
+        }
+      }
+    },
+    "Use the new key?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den neuen Schlüssel verwenden?"
           }
         }
       }
@@ -17625,6 +17834,17 @@
         }
       }
     },
+    "Command-Z does the same": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl-Z macht dasselbe"
+          }
+        }
+      }
+    },
     "“%@” could not be updated": {
       "extractionState": "manual",
       "localizations": {
@@ -17962,6 +18182,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frage schließen"
+          }
+        }
+      }
+    },
+    "Closed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlossen"
           }
         }
       }
@@ -18494,6 +18725,17 @@
         }
       }
     },
+    "Unblock Everything": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles freigeben"
+          }
+        }
+      }
+    },
     "Blocked Lately": {
       "extractionState": "manual",
       "localizations": {
@@ -18578,17 +18820,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apps von Apple erlauben"
-          }
-        }
-      }
-    },
-    "They connect without a question. What you blocked and what is on a blocklist stays blocked.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie verbinden sich ohne Frage. Was Sie blockiert haben und was auf einer Blockliste steht, bleibt blockiert."
           }
         }
       }
@@ -19183,6 +19414,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "App öffnen"
+          }
+        }
+      }
+    },
+    "Open connections were ended too. Click “Unblock Everything” to let apps connect again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offene Verbindungen wurden ebenfalls beendet. Klicken Sie auf „Alles freigeben“, damit sich Apps wieder verbinden können."
           }
         }
       }
@@ -20066,6 +20308,47 @@
         }
       }
     },
+    "%lld sites are blocked for every app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld site is blocked for every app"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sites are blocked for every app"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Seite ist für alle Apps blockiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Seiten sind für alle Apps blockiert"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld places have their own rule.": {
       "extractionState": "manual",
       "localizations": {
@@ -20567,17 +20850,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jede neue Verbindung wird blockiert"
-          }
-        }
-      }
-    },
-    "Open connections were ended too. Turn “Block Everything” off to let apps connect again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offene Verbindungen wurden ebenfalls beendet. Schalten Sie „Alles blockieren“ aus, damit sich Apps wieder verbinden können."
           }
         }
       }
@@ -21968,6 +22240,17 @@
         }
       }
     },
+    "Your rules and settings are saved encrypted. Here they are saved again with another key that is already on this Mac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Regeln und Einstellungen sind verschlüsselt gespeichert. Hier werden sie mit einem anderen Schlüssel, der schon auf diesem Mac liegt, neu gespeichert."
+          }
+        }
+      }
+    },
     "Location": {
       "extractionState": "manual",
       "localizations": {
@@ -23212,6 +23495,47 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld rules suggested by programs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules that no longer exist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule that no longer exists"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules that no longer exist"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel, die es nicht mehr gibt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln, die es nicht mehr gibt"
                 }
               }
             }

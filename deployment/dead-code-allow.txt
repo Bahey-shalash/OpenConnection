@@ -131,3 +131,6 @@ traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.evictedDe
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.hiddenCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Views/Dragging.swift:View.takes | part of the shared pieces; the pages take it up in ui-rebuild-6b, which removes this line
+app/Sources/OpenConnectionKit/Views/Dragging.swift:DropPlace | part of the shared pieces; the pages take it up in ui-rebuild-6b, which removes this line
+app/Sources/OpenConnectionKit/Views/MorphingText.swift:MorphingText | part of the shared pieces; the pages take it up in ui-rebuild-6b, which removes this line

@@ -15,7 +15,10 @@ struct GeneralPane: View {
                 CardSection("Apps You Trust") {
                     CheckBlock(
                         "Allow apps from Apple",
-                        detail: "They connect without a question. What you blocked and what is on a blocklist stays blocked.",
+                        detail: """
+                            They connect without a question. Tools that run scripts, such as curl and Python, still ask. What you blocked and what is on a \
+                            blocklist stays blocked.
+                            """,
                         isOn: $store.settings.general.allowApplePrograms)
                     ValueRow("Apps you had before OpenConnection") {
                         Button("Allow Apps I Already Have…") { reviewingApps = true }.disabled(store.editingLocked)
