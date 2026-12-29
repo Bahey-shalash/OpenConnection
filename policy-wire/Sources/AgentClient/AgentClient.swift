@@ -130,12 +130,13 @@ public final class AgentClient: @unchecked Sendable {
         else { throw AgentClientError.unauthorizedReply }
         return prompts
     }
-    public func respond(token: UUID, forFlowID expectedFlowID: String, action: Action) async throws -> ServiceDecision {
-        guard !expectedFlowID.isEmpty else { throw AgentClientError.invalidConfiguration }
+    /// Answers a prompt. The token says which question was answered; the decision may be about another connection than the one the prompt
+    /// showed, because equal attempts share a prompt and the one shown may have closed since.
+    public func respond(token: UUID, action: Action) async throws -> ServiceDecision {
         guard action == .allow || action == .deny else { throw AgentClientError.invalidAction }
         let data = try await request { proxy, reply in proxy.respond(token: token.uuidString, action: action.rawValue, withReply: reply) }
         let result = try WireCoding.decoder.decode(ServiceDecision.self, from: data)
-        guard result.action == action, result.flowID == expectedFlowID else { throw AgentClientError.malformedReply }
+        guard result.action == action else { throw AgentClientError.malformedReply }
         return result
     }
 
@@ -158,15 +159,13 @@ public final class AgentClient: @unchecked Sendable {
     // MARK: Configuration, rule replies and monitor statistics (service AgentRPC, added 27 October 2026)
 
     /// Answers a prompt, optionally with the rule the user chose. The service validates and stores the rule and fills
-    /// lifetime tokens; `once` lifetimes must be sent as no rule. A rejected rule leaves the prompt pending.
-    public func respondWithRule(token: UUID, forFlowID expectedFlowID: String, action: Action, rule: Rule?, rememberIdentity: Bool? = nil) async throws
-        -> PromptReplyResult
-    {
-        guard !expectedFlowID.isEmpty else { throw AgentClientError.invalidConfiguration }
+    /// lifetime tokens; `once` lifetimes must be sent as no rule. A rejected rule leaves the prompt pending. As in `respond`, the decision
+    /// may be about another connection than the one the prompt showed.
+    public func respondWithRule(token: UUID, action: Action, rule: Rule?, rememberIdentity: Bool? = nil) async throws -> PromptReplyResult {
         guard action == .allow || action == .deny else { throw AgentClientError.invalidAction }
         let payload = try WireCoding.encoder.encode(PromptReply(token: token, action: action, rule: rule, rememberIdentity: rememberIdentity))
         let result: PromptReplyResult = try await call { proxy, reply in proxy.respondWithRule(payload: payload, withReply: reply) }
-        guard result.decision.action == action, result.decision.flowID == expectedFlowID else { throw AgentClientError.malformedReply }
+        guard result.decision.action == action else { throw AgentClientError.malformedReply }
         return result
     }
     public func configurationRevisions() async throws -> ConfigurationRevisions {

@@ -33,6 +33,23 @@ extension AlertCoordinatorTests {
         #expect(c.queue.current?.id == second.id)
     }
 
+    @Test("a refresh brings news about the connection shown, and never another connection")
+    func refreshUpdatesTheAlertShown() async {
+        func request(_ id: UUID, flow: String, address: String, ended: Bool?) -> AlertRequest {
+            AlertRequest(id: id, flowID: flow, processPath: "/bin/a", remoteAddress: address, remotePort: 443, processEnded: ended)
+        }
+        let id = UUID()
+        let (c, source) = await make([request(id, flow: "a", address: "192.0.2.7", ended: false)])
+        c.queue.choice.notes = "typed"
+        await source.setRequests([request(id, flow: "a", address: "192.0.2.7", ended: true)])
+        await c.refresh()
+        #expect(c.queue.current?.processEnded == true)
+        await source.setRequests([request(id, flow: "b", address: "192.0.2.8", ended: false)])
+        await c.refresh()
+        #expect(c.queue.current?.remoteAddress == "192.0.2.7", "the connection shown closed and an equal one waits")
+        #expect(c.queue.choice.notes == "typed")
+    }
+
     @Test("a new front alert gets new defaults and its own countdown")
     func newFrontGetsNewDefaultsAndItsOwnCountdown() async {
         let (c, _) = await make([sampleRequest(), sampleRequest()], timeout: 10)

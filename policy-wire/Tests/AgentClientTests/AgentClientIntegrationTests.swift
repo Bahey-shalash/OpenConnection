@@ -63,15 +63,15 @@ struct AgentClientIntegrationTests {
             "principal": ["userID": UInt32.max, "sessionID": "unowned-session"], "hideFromMonitor": false
         ]
         let promptData = try JSONSerialization.data(withJSONObject: [foreignPrompt])
-        let responseData = Data("{\"flowID\":\"different-flow\",\"action\":\"allow\",\"reason\":\"fixture\",\"hideFromMonitor\":false}".utf8)
+        let responseData = Data("{\"flowID\":\"a-flow\",\"action\":\"deny\",\"reason\":\"fixture\",\"hideFromMonitor\":false}".utf8)
         let endpoint = HoldingEndpoint(promptData: promptData, responseData: responseData)
         let server = HoldingListener(endpoint: endpoint, pin: pin)
         defer { server.listener.invalidate() }
         let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)
         defer { client.disconnect() }
         await #expect(throws: AgentClientError.unauthorizedReply, "Foreign owner/session accepted") { try await client.fetchPrompts() }
-        await #expect(throws: AgentClientError.malformedReply, "Unbound response accepted") {
-            try await client.respond(token: UUID(), forFlowID: "expected-flow", action: .allow)
+        await #expect(throws: AgentClientError.malformedReply, "A reply with another action accepted") {
+            try await client.respond(token: UUID(), action: .allow)
         }
         let oversizedEndpoint = HoldingEndpoint(promptData: Data(repeating: 0, count: 8 * 1024 * 1024 + 1))
         let oversizedServer = HoldingListener(endpoint: oversizedEndpoint, pin: pin)
@@ -145,7 +145,7 @@ struct AgentClientIntegrationTests {
             return Data("{\"decision\":\(decision),\"ruleStored\":true,\"ruleID\":\"prompt-1\",\"revision\":9}".utf8)
         }
         endpoint.configReply = result(flow: "f1", action: .allow)
-        let ok = try await client.respondWithRule(token: token, forFlowID: "f1", action: .allow, rule: Rule(id: "", action: .allow))
+        let ok = try await client.respondWithRule(token: token, action: .allow, rule: Rule(id: "", action: .allow))
         #expect(ok.ruleStored)
         #expect(ok.ruleID == "prompt-1")
         #expect(ok.revision == 9)
@@ -154,15 +154,14 @@ struct AgentClientIntegrationTests {
         #expect(sent.action == .allow)
         #expect(sent.rule?.lifetime?.token == nil)
         endpoint.configReply = result(flow: "other", action: .allow)
-        await #expect(throws: AgentClientError.malformedReply, "wrong flow accepted") {
-            try await client.respondWithRule(token: token, forFlowID: "f1", action: .allow, rule: nil)
-        }
+        let equal = try await client.respondWithRule(token: token, action: .allow, rule: nil)
+        #expect(equal.decision.flowID == "other", "the connection shown closed, and an equal one got the answer")
         endpoint.configReply = result(flow: "f1", action: .deny)
         await #expect(throws: AgentClientError.malformedReply, "wrong action accepted") {
-            try await client.respondWithRule(token: token, forFlowID: "f1", action: .allow, rule: nil)
+            try await client.respondWithRule(token: token, action: .allow, rule: nil)
         }
         await #expect(throws: AgentClientError.invalidAction, "ask accepted") {
-            try await client.respondWithRule(token: token, forFlowID: "f1", action: .ask, rule: nil)
+            try await client.respondWithRule(token: token, action: .ask, rule: nil)
         }
     }
 

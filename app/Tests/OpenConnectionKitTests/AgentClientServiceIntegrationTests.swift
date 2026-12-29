@@ -56,7 +56,7 @@ struct AgentClientServiceIntegrationTests {
         #expect(prompts.first?.token == expectedPrompt.token)
         #expect(prompts.first?.flow.verifiedHostnames == nil)
         #expect(prompts.first?.flow.assertedHostname == "unverified.example")
-        let decision = try await client.respond(token: expectedPrompt.token, forFlowID: resolved.flow.id, action: .deny)
+        let decision = try await client.respond(token: expectedPrompt.token, action: .deny)
         #expect(decision.action == .deny)
         let afterResponse = try await client.fetchPrompts()
         #expect(afterResponse.isEmpty)
@@ -68,7 +68,7 @@ struct AgentClientServiceIntegrationTests {
         #expect(hidden.connections.isEmpty)
         #expect(hidden.hiddenConnections == 1)
         await #expect(throws: AgentClientError.invalidAction, "an Ask response is refused") {
-            try await client.respond(token: expectedPrompt.token, forFlowID: resolved.flow.id, action: .ask)
+            try await client.respond(token: expectedPrompt.token, action: .ask)
         }
     }
 

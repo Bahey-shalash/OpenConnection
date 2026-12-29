@@ -192,6 +192,8 @@ public struct Prompt: Codable, Sendable {
     /// The socket owner's parent processes, nearest first (pid and kernel path, at most 8, ending at launchd when reached), gathered by the
     /// service from the kernel when the prompt was raised. nil when unavailable and in prompts from older services.
     public var ancestry: [ProcessAncestor]? = nil
+    /// How many equal connection attempts of the process wait for this one answer. nil for a single one and from older services.
+    public var attempts: Int? = nil
     public init(
         token: UUID, flow: Flow, principal: AgentPrincipal, ruleID: String?, hideFromMonitor: Bool, policyEvidence: Decision? = nil, processEnded: Bool? = nil,
         identityChange: IdentityChange? = nil, ancestry: [ProcessAncestor]? = nil

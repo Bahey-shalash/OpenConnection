@@ -189,6 +189,25 @@ private struct FixedKeys: ConfigurationKeyProvider {
         await store.poll()
     }
 
+    @Test("an answer counts when the connection the alert showed has closed and an equal one waits")
+    func anAnswerOutlivesTheConnectionShown() async throws {
+        let h = try await makeHarness()
+        defer { teardown(h) }
+        let owner = UUID()
+        var retry = h.flow
+        retry.id = UUID().uuidString
+        for flow in [h.flow, retry] { _ = try await h.coordinator.evaluateProvider(flow, principal: h.principal, owner: owner) }
+        let alerts = AlertCoordinator()
+        alerts.context.source = h.client
+        alerts.context.settings = { AppSettings.Alert() }
+        await alerts.refresh()
+        #expect(alerts.queue.pending.map(\.flowID) == [h.flow.id])
+        #expect(await h.coordinator.retireProvider(flowID: h.flow.id, owner: owner))
+        await alerts.submit(.allow)
+        #expect(alerts.queue.pending.isEmpty, "\(alerts.status)")
+        #expect(await h.coordinator.decision(for: retry.id)?.action == .allow)
+    }
+
     @Test("the service refuses an invalid rule and the prompt stays pending")
     func serviceRefusesAnInvalidRuleAndThePromptStaysPending() async throws {
         let h = try await makeHarness()
@@ -206,7 +225,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         var bad = Rule(id: "bad", action: .deny)
         bad.destination = Destination(.domain, "example.com")
         let error = await #expect(throws: AgentClientError.self, "accepted") {
-            _ = try await h.client.respondWithRule(token: request.id, forFlowID: request.flowID, action: .allow, rule: bad)
+            _ = try await h.client.respondWithRule(token: request.id, action: .allow, rule: bad)
         }
         guard case .service(.invalid)? = error else {
             Issue.record("\(String(describing: error))")

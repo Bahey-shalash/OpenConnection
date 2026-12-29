@@ -3,17 +3,40 @@ import PolicyCore
 import PolicyWire
 
 /// The coordinator's one aggregate of flows (SRP-SVC-01): the immutable record of every admitted flow, the prompts still waiting
-/// with their deadlines, the waiting prompts whose process the service has seen end, and which provider connection owns which
+/// with their deadlines and the flows each one stands for, the waiting prompts whose process the service has seen end, and which provider connection owns which
 /// flow. A value the actor owns, so every change is one step of the actor; it decides nothing and announces nothing.
 struct FlowLedger {
     struct Record {
         var fingerprint: Data
         var evaluation: Evaluation
     }
+    /// What makes two waiting connections one question: everything the policy looks at, and what it answered. Connections with a verified
+    /// name are told apart by the name, so the addresses of one server make one prompt.
+    struct Question: Hashable {
+        private let attempt: Data
+        private let ruleID: String?
+        private let hideFromMonitor: Bool
+
+        init(flow: Flow, evidence: Decision) throws {
+            var flow = flow
+            flow.id = ""
+            flow.timestamp = Date(timeIntervalSince1970: 0)
+            flow.localPort = nil
+            if flow.connectName != nil || flow.verifiedHostnames?.isEmpty == false { flow.remoteAddress = "" }
+            attempt = try FlowLedger.fingerprint(of: flow)
+            ruleID = evidence.ruleID
+            hideFromMonitor = evidence.hideFromMonitor
+        }
+    }
+    /// A prompt and the flows that wait for its answer, the one it shows first. Never empty.
+    private struct Waiting {
+        var flows: [String]
+        let question: Question?
+        let deadline: Date
+    }
     private(set) var records: [String: Record] = [:]
-    /// Waiting prompts: token to flow ID.
-    private(set) var waiting: [UUID: String] = [:]
-    private var deadlines: [UUID: Date] = [:]
+    private var waiting: [UUID: Waiting] = [:]
+    private var questions: [Question: UUID] = [:]
     /// Prompts whose process the service has seen end. A process instance never comes back, so this only grows until the prompt
     /// is finished.
     private var ended = Set<UUID>()
@@ -30,13 +53,20 @@ struct FlowLedger {
 
     // MARK: flows
 
-    /// Records a newly admitted flow. A pending evaluation also waits until `deadline`.
-    mutating func admit(_ flowID: String, fingerprint: Data, evaluation: Evaluation, deadline: Date) {
-        if case .pending(let prompt) = evaluation {
-            waiting[prompt.token] = flowID
-            deadlines[prompt.token] = deadline
+    /// Records a newly admitted flow that needs no answer.
+    mutating func admit(_ flowID: String, fingerprint: Data, decision: ServiceDecision) {
+        records[flowID] = Record(fingerprint: fingerprint, evaluation: .decided(decision))
+    }
+    /// Records a newly admitted flow that waits for `prompt`: behind the flows already waiting for that prompt, or as the first until
+    /// `deadline`. Without a `question` no later flow joins it.
+    mutating func admit(_ flowID: String, fingerprint: Data, asking prompt: Prompt, question: Question?, deadline: Date) {
+        if waiting[prompt.token] != nil {
+            waiting[prompt.token]?.flows.append(flowID)
+        } else {
+            waiting[prompt.token] = Waiting(flows: [flowID], question: question, deadline: deadline)
+            if let question { questions[question] = prompt.token }
         }
-        records[flowID] = Record(fingerprint: fingerprint, evaluation: evaluation)
+        records[flowID] = Record(fingerprint: fingerprint, evaluation: .pending(prompt))
     }
     mutating func replace(_ flowID: String, with record: Record) { records[flowID] = record }
     mutating func setFingerprint(_ fingerprint: Data, of flowID: String) { records[flowID]?.fingerprint = fingerprint }
@@ -44,39 +74,65 @@ struct FlowLedger {
         guard case .decided(let result) = records[flowID]?.evaluation else { return nil }
         return result
     }
-    /// Forgets a flow and its lease. Returns true when it still had a waiting prompt.
+    /// Forgets a flow and its lease. Returns true when it was still waiting for an answer.
     mutating func retire(_ flowID: String) -> Bool {
         owners.removeValue(forKey: flowID)
-        var hadPrompt = false
-        if case .pending(let prompt) = records[flowID]?.evaluation {
-            waiting.removeValue(forKey: prompt.token)
-            deadlines.removeValue(forKey: prompt.token)
-            ended.remove(prompt.token)
-            hadPrompt = true
-        }
-        records.removeValue(forKey: flowID)
-        return hadPrompt
+        guard let record = records.removeValue(forKey: flowID), case .pending(let prompt) = record.evaluation else { return false }
+        stopWaiting(flowID, for: prompt.token)
+        return true
+    }
+    /// Takes one flow from its prompt. The next flow takes its place; the last one takes the prompt with it.
+    private mutating func stopWaiting(_ flowID: String, for token: UUID) {
+        waiting[token]?.flows.removeAll { $0 == flowID }
+        guard let left = waiting[token], left.flows.isEmpty else { return }
+        waiting.removeValue(forKey: token)
+        ended.remove(token)
+        if let question = left.question { questions.removeValue(forKey: question) }
     }
 
     // MARK: waiting prompts
 
-    /// The waiting prompt behind `token` and its flow.
-    func waitingPrompt(_ token: UUID) -> (flowID: String, prompt: Prompt)? {
-        guard let id = waiting[token], case .pending(let prompt) = records[id]?.evaluation else { return nil }
-        return (id, prompt)
+    var promptCount: Int { waiting.count }
+    /// Every waiting prompt, in an order that does not depend on the dictionary's.
+    var tokens: [UUID] { waiting.keys.sorted { $0.uuidString < $1.uuidString } }
+    /// The prompt that already asks `question`.
+    func token(asking question: Question) -> UUID? { questions[question] }
+    /// How many flows wait for an answer, and how many of them belong to `flow`'s program and user.
+    func waitingFlows(like flow: Flow) -> (all: Int, ofProgram: Int) {
+        var all = 0
+        var ofProgram = 0
+        for item in waiting.values {
+            all += item.flows.count
+            // The flows of one prompt are of one program and one user.
+            let first = item.flows.first.flatMap(prompt(ofFlow:))?.flow
+            if first?.process.path == flow.process.path, first?.userID == flow.userID { ofProgram += item.flows.count }
+        }
+        return (all, ofProgram)
     }
+    private func prompt(ofFlow flowID: String) -> Prompt? {
+        guard case .pending(let prompt) = records[flowID]?.evaluation else { return nil }
+        return prompt
+    }
+    /// The waiting prompt behind `token`, for the flow it shows.
+    func waitingPrompt(_ token: UUID) -> Prompt? {
+        guard let item = waiting[token], var prompt = item.flows.first.flatMap(prompt(ofFlow:)) else { return nil }
+        if item.flows.count > 1 { prompt.attempts = item.flows.count }
+        return prompt
+    }
+    /// The prompt of every flow that waits for `token`, each for its own flow.
+    func waitingFlows(for token: UUID) -> [Prompt] { waiting[token]?.flows.compactMap(prompt(ofFlow:)) ?? [] }
     /// Every waiting prompt of `principal` (of everyone when nil), with `processEnded` filled in, in no particular order.
     func prompts(of principal: AgentPrincipal?) -> [Prompt] {
-        waiting.compactMap { token, id in
-            guard case .pending(var prompt) = records[id]?.evaluation, principal == nil || prompt.principal == principal else { return nil }
+        waiting.keys.compactMap { token in
+            guard var prompt = waitingPrompt(token), principal == nil || prompt.principal == principal else { return nil }
             prompt.processEnded = ended.contains(token)
             return prompt
         }
     }
     /// The waiting prompts of `principal` whose process has ended.
     func endedPrompts(of principal: AgentPrincipal) -> [Prompt] {
-        waiting.compactMap { token, id in
-            guard ended.contains(token), case .pending(let prompt) = records[id]?.evaluation, prompt.principal == principal else { return nil }
+        ended.compactMap { token in
+            guard let prompt = waitingPrompt(token), prompt.principal == principal else { return nil }
             return prompt
         }
     }
@@ -85,8 +141,8 @@ struct FlowLedger {
     /// the ones whose process is gone. Returns how many were newly found.
     mutating func noteEndedProcesses(of principal: AgentPrincipal?, isAlive: (String) -> Bool?) -> Int {
         var found = 0
-        for (token, id) in waiting where !ended.contains(token) {
-            guard case .pending(let prompt) = records[id]?.evaluation, principal == nil || prompt.principal == principal,
+        for token in waiting.keys where !ended.contains(token) {
+            guard let prompt = waitingPrompt(token), principal == nil || prompt.principal == principal,
                 let instance = prompt.flow.process.instanceID, isAlive(instance) == false
             else { continue }
             ended.insert(token)
@@ -95,19 +151,17 @@ struct FlowLedger {
         return found
     }
     /// Tokens whose deadline is at or before `now`.
-    func expired(at now: Date) -> [UUID] { deadlines.filter { $0.value <= now }.map(\.key) }
-    var nextDeadline: Date? { deadlines.values.min() }
-    /// Ends a waiting prompt with the decision `decide` builds from it. A decision without evidence keeps the prompt's own, so
-    /// the original ask stays on record. Returns the prompt and the final decision, or nil when the token is not waiting.
-    mutating func finish(_ token: UUID, _ decide: (Prompt) -> ServiceDecision) -> (prompt: Prompt, decision: ServiceDecision)? {
-        guard let id = waiting.removeValue(forKey: token), var record = records[id], case .pending(let prompt) = record.evaluation else { return nil }
-        deadlines.removeValue(forKey: token)
-        ended.remove(token)
+    func expired(at now: Date) -> [UUID] { waiting.filter { $0.value.deadline <= now }.map(\.key) }
+    var nextDeadline: Date? { waiting.values.map(\.deadline).min() }
+    /// Ends the wait of one flow with the decision `decide` builds from its prompt. A decision without evidence keeps the prompt's own, so
+    /// the original ask stays on record. Returns the final decision, or nil when the flow is not waiting.
+    mutating func finish(flow flowID: String, _ decide: (Prompt) -> ServiceDecision) -> ServiceDecision? {
+        guard let prompt = prompt(ofFlow: flowID) else { return nil }
         var result = decide(prompt)
         if result.policyEvidence == nil { result.policyEvidence = prompt.policyEvidence }
-        record.evaluation = .decided(result)
-        records[id] = record
-        return (prompt, result)
+        records[flowID]?.evaluation = .decided(result)
+        stopWaiting(flowID, for: prompt.token)
+        return result
     }
 
     // MARK: provider leases

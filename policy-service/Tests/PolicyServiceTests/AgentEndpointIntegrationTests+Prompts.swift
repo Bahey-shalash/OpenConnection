@@ -25,12 +25,10 @@ extension AgentEndpointIntegrationTests {
         let h = try await ServiceHarness.make(liveness: live)
         defer { Task { await h.shutdown() } }
         let agent = h.connectAgent()
-        // Four prompts of three executables. /bin/a: instances pA and pA2 ended; /bin/b: pB still runs; /bin/c: pC ended.
+        // Five prompts of three executables (a2 goes to another server than a1). /bin/a: instances pA and pA2 ended; /bin/b: pB still runs; /bin/c: pC ended.
         for (id, path, instance) in [("a1", "/bin/a", "pA"), ("a2", "/bin/a", "pA"), ("a3", "/bin/a", "pA2"), ("b1", "/bin/b", "pB"), ("c1", "/bin/c", "pC")] {
-            guard case .pending = try await h.coordinator.evaluate(h.manualFlow(id, path: path, instance: instance), principal: h.principal) else {
-                Issue.record("Expected prompt")
-                return
-            }
+            let flow = h.manualFlow(id, path: path, instance: instance, address: id == "a2" ? "192.0.2.8" : "192.0.2.7")
+            if case .decided = try await h.coordinator.evaluate(flow, principal: h.principal) { Issue.record("Expected prompt") }
         }
         let prompts = try await h.prompts(agent)
         func token(_ id: String) throws -> UUID { try #require(prompts.first { $0.flow.id == id }).token }

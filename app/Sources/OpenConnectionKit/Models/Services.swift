@@ -302,7 +302,7 @@ extension PromptSource {
 extension AgentClient: PromptSource {
     public func fetchRequests() async throws -> [AlertRequest] { try await fetchPrompts().map(AlertRequest.init(prompt:)) }
     public func respond(to request: AlertRequest, action: Action) async throws {
-        _ = try await respond(token: request.id, forFlowID: request.flowID, action: action)
+        _ = try await respond(token: request.id, action: action)
     }
     public func storesRules(for request: AlertRequest) async -> Bool { true }
     public func cancelsViaService(_ request: AlertRequest) async -> Bool { true }
@@ -314,7 +314,7 @@ extension AgentClient: PromptSource {
         try await respond(to: request, action: action, rule: rule, rememberIdentity: nil)
     }
     public func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
-        let result = try await respondWithRule(token: request.id, forFlowID: request.flowID, action: action, rule: rule, rememberIdentity: rememberIdentity)
+        let result = try await respondWithRule(token: request.id, action: action, rule: rule, rememberIdentity: rememberIdentity)
         return PromptOutcome(
             ruleStored: result.ruleStored, ruleID: result.ruleID, revision: result.revision, ruleError: result.ruleError,
             codeRequirementsStored: result.codeRequirementsStored)
