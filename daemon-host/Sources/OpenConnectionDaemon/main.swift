@@ -86,22 +86,26 @@ private final class EndingWaiter: Sendable {
             let runtime = try await DataProtectionRetry.run(clock: clock) {
                 try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
             }
-            let endings = EndingWaiter()
-            // Taken before the start, so a replacement during it is seen too.
-            let watch = Bundle.main.executableURL.map { ExecutableWatch(executable: $0, fileSystem: fileSystem, clock: clock) }
-            watch?.start { endings.end(.replaced) }
-            try await runtime.start()
-            print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
-            var ending = Ending.signal
-            for await first in endings.stream {
-                ending = first
-                break
-            }
-            await watch?.stop()
-            do { try await runtime.stop() } catch { fail("Shutdown failed: \(error)") }
-            // launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program.
-            if ending == .replaced { fail("The program was updated: starting the new one.") }
+            try await serve(runtime, clock: clock, fileSystem: fileSystem)
         } catch { fail("Startup rejected: \(error)") }
+    }
+    /// Runs the host until a signal ends it or an update replaces its program.
+    private static func serve(_ runtime: DaemonRuntime, clock: any WallClock, fileSystem: any FileSystem) async throws {
+        let endings = EndingWaiter()
+        // Taken before the start, so a replacement during it is seen too.
+        let watch = Bundle.main.executableURL.map { ExecutableWatch(executable: $0, fileSystem: fileSystem, clock: clock) }
+        watch?.start { endings.end(.replaced) }
+        try await runtime.start()
+        print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
+        var ending = Ending.signal
+        for await first in endings.stream {
+            ending = first
+            break
+        }
+        await watch?.stop()
+        do { try await runtime.stop() } catch { fail("Shutdown failed: \(error)") }
+        // launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program.
+        if ending == .replaced { fail("The program was updated: starting the new one.") }
     }
     /// Records the rotated configuration key in the daemon's settings file (atomic replace, same permissions), so a restart opens the stores.
     /// The new Keychain account has the same name as the new identifier. The new content is validated before it replaces the file.
