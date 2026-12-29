@@ -5,8 +5,8 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 141 items in four groups: 33 need an owner decision, 59 are real defects or gaps, 19 wait for the UI rebuild and
-30 are remaining refactors (updated after branch `fix-worst-defects`, which fixed five items and settled one decision). Each item is one line and names where it is recorded. Behind the refactors are the 315 findings of
+The list has 135 items in four groups: 33 need an owner decision, 53 are real defects or gaps, 19 wait for the UI rebuild and
+30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each item is one line and names where it is recorded. Behind the refactors are the 315 findings of
 the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 
@@ -29,8 +29,8 @@ in rule-status.md.
   stored IDs, usage counters and history rows. Recorded in policy-core.md CC-CORE-05.
 - Whether `PolicyCore` returns typed reason and limitation codes with the app owning all words, or keeps English plus the app's text-keyed table.
   Recorded in policy-core.md CC-CORE-04; rule-status.md FR-10, FR-46.
-- Who removes token-bound (lifetime) rules: `PolicyEngine.apply` models a sweep nothing runs; decide an owner or delete it. Recorded in policy-core.md
-  CC-CORE-09; dead-code-allow.txt.
+- `PolicyEngine.apply` and `LifetimeEvent` model a sweep nothing runs. The service now removes rules bound to an ended login, process or start
+  itself (`ConfigurationService.removeEndedRules`): delete the model. Recorded in policy-core.md CC-CORE-09; dead-code-allow.txt.
 - Demo and sample code in release builds (`Simulation`, `DemoData`, "Load Example Rules", the service-pin editor, 15 `OPENCONNECTION_*` reads): decide
   before the first release. Recorded in fix-waves.md decision 4; app-models.md DIP-MDL-06.
 - Retire the app's `destinations.csv` / `DestinationLog` in favour of the destination table, and its second registrable-domain policy. Recorded in
@@ -102,8 +102,6 @@ in rule-status.md.
   records so the back-off silently stops. Recorded in geo.md CC-GEO-02, CC-GEO-03.
 - `destinations.state.json` is read with `try?` and dropped when unreadable, then overwritten. Recorded in app-models.md BUG-MDL-08 remainder;
   DestinationLog.swift:286.
-- `EncryptedSettingsStore.load` reads a failed stat as "no file yet", so a save with a nil revision can start revision 1 over it. Recorded in
-  service.md CC-SVC-09.
 - Re-encryption rollback failures are never logged, so the files and the key record can disagree silently. Recorded in service.md;
   StoreRekeyer.swift:67-77.
 - Silent failures: `ActiveProfileTracker.persist`, the network re-evaluation after a settings change, the legacy `hide` reply, an undecodable push in
@@ -112,7 +110,6 @@ in rule-status.md.
   CC-IDN-02.
 - `PersistentTrafficHistory.compact()` can fail after the snapshot or log rename succeeded; later appends are then acknowledged but lost (plausible,
   needs a fault test). Recorded in monitor.md BUG-MON-01 residue; PersistentTrafficHistory.swift:313-317.
-- The unpacked-size cap fails open: a listing failure counts as size 0. Recorded in updater.md; Unarchive.swift:87-88.
 - A cancelled update check is recorded as a failed check and shortens the retry interval. Recorded in updater.md; UpdateController.swift:113-118.
 - The app's update-preference writes swallow failures; a skipped version or channel change may not be saved and the user is not told. Recorded in
   updater.md; app Updates.swift:128,147.
@@ -121,8 +118,6 @@ in rule-status.md.
   platform.md CC-PLAT-12.
 - `persistConfigurationKey` rewrites the daemon's trust settings after a key rotation and has no test. Recorded in daemon.md SRP-DMN-06, TST-DMN-02;
   main.swift:91-101.
-- The persisted settings enums throw on an unknown raw value, so a file from a newer build makes the local configuration unreadable and the app starts
-  with no rules (data is kept aside). Recorded in app-models.md FR-15; AppSettings.swift.
 - A cancelled `check()` still builds and installs the geo database (the build runs in `Task.detached`). Recorded in geo.md DIP-GEO-03 (needs a run).
 - Rule origin is stored in free text (`alertTimeoutMarker` in `rule.notes`, an id prefix, a translated update-result sentence, a locale-formatted
   date). Recorded in app-models.md CC-MDL-09, CC-MDL-11.
@@ -136,7 +131,6 @@ in rule-status.md.
   service answers. Owner's choice of 2 November 2026: accepted, against blocking DNS. Recorded in DNSProxyProvider.swift.
 - After a failed uninstall the filter and DNS rows read "Not installed" while the extension is still there, because the configurations were removed first.
   The log gives the real reason, in macOS's raw words ("OSSystemExtensionErrorDomain error 13"). Waits for the UI rebuild's wording. Seen in the VM.
-- `write-preference settings.dnsProxy '{...}'` stores an object where the service reads only text, so the proxy gets no settings. `--string` is needed.
 - An install writes no `generationCounterPath` or `generationCounterKeychainAccount`, so the statistics rollback counter sits inside the statistics
   directory and restoring the whole directory is not detected; only a partial restore is. `TrafficStatsHub`'s comment says production keeps it outside.
   Seen in the test VM's settings.json. Recorded in DaemonSettingsLocations.swift:17-19.
@@ -161,22 +155,15 @@ in rule-status.md.
   MonitorScreenModel.swift:73-77.
 - A filter flow ID is reused across DNS connections (12 of 1,415 flows in the VM had different programs or byte counts in the two old stores).
   Recorded in fix-waves.md wave 5 "Still open".
-- `openconnection://` links do not open from outside the app (no `CFBundleURLTypes` declares the scheme). Recorded in fix-waves.md wave 6 "Found".
-- The unapplied-retry loop retries every 5 s with no back-off, and a cancelled geo download counts as a failed update. Recorded in daemon.md CC-DMN-06
-  b, c.
+- A cancelled geo download counts as a failed update. Recorded in daemon.md CC-DMN-06 c.
 - The DNS proxy reads `SCDynamicStore` on every DNS flow and long UDP flows keep stale resolvers. Recorded in platform.md CC-PLAT-11.
-- The subscription fetcher accepts 64 MiB while the parser refuses above 16 MiB, so a 20 MiB list downloads and then fails. Recorded in
-  subscriptions.md CC-SUB-05.
-- `DNSSettingsConversion` silently drops an invalid non-empty pin and `UInt16(..)` can trap on a port above 65535. Recorded in deployment.md;
-  DNSSettingsConversion.swift:62-74.
-- `DeploymentActivator` publishes the proxy JSON twice through two unordered `Task {}` blocks and polls every 0.25 s for up to 20 s; it is not
-  compiled by the package, so `check.py` never builds it. Recorded in deployment.md; DeploymentActivator.swift:38-92.
+- `DeploymentActivator` polls every 0.25 s for up to 20 s, and it is not compiled by the package, so `check.py` never builds it (the Xcode build does).
+  Recorded in deployment.md; DeploymentActivator.swift.
 - `build.py` leaves the status "running" for any failure but `CalledProcessError` and hard-codes Europe/Zurich; `verify.py` never reads the
   entitlements embedded in the signed binaries. Recorded in deployment.md CC-DEP-05; build.py:15,33; verify.py:371-373.
 - `install-local.sh` checks only the daemon's signature and hard-codes the team; `uninstall-local.sh` runs `rm -rf` without a confirmation. Recorded
   in deployment.md CC-DEP-06; install-local.sh:19.
-- CLI: `--force` writes with `O_TRUNC` so a failed write truncates the old backup, `openconnection help <command>` prints the overview, `HandleSink`
-  ignores write errors, and six `ServiceAPI` default bodies answer "not supported". Recorded in cli.md CC-CLI-05, LSP-CLI-01; Environment.swift:38-59.
+- CLI: `HandleSink` ignores write errors, and six `ServiceAPI` default bodies answer "not supported". Recorded in cli.md CC-CLI-05, LSP-CLI-01.
 - `geo-build` exits 2 for every failure, validates the month only without `--source-url`, builds a 1970 header for a bad month, and has no test.
   Recorded in geo.md CC-GEO-08.
 - `MapScrollZoom` keeps a process-wide scroll-wheel `NSEvent` monitor that is never removed. Recorded in app-views-activity.md;
@@ -185,8 +172,9 @@ in rule-status.md.
   app-views-configuration.md CC-CFG-06.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
-- `PolicyEngine` and `PresentationMatcher` scan every rule per flow and per name with no index and no 300,000-rule benchmark (needs a run to size).
-  Recorded in policy-core.md CC-CORE-03.
+- An online list lives inside the configuration, so each save, an answered alert included, encodes and encrypts the whole list again. Measured on
+  29 December 2026 with 150,000 domains in a release build: 0.7 s to build the engine and 0.7 s to encode per save, and 4.7 s for `RuleImporter.merge`
+  per list update. Decisions are not affected (0.01 ms each since `RuleIndex`). The fix is to store lists apart from the configuration.
 - Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`,
   `GeoMapView.region(fitting:)`, a never-read `notes` state in `AlertCardView`, a permanently disabled "Accept Modification" button. Recorded in
   rule-status.md FR-47; policy-core.md CC-CORE-09; app-views-activity.md.
