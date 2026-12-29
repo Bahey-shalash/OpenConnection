@@ -90,8 +90,11 @@ struct ManagementCommandsTests {
         s.subs = [
             SubscriptionInfo(descriptor: SubscriptionDescriptor(id: "sub", url: "https://example.com/l", kind: .blocklist, groupID: "9A6D"), phase: .upToDate)
         ]
+        s.updateOutcomes["sub"] = .failed
+        let update = await invoke(["update-rule-groups", "-b"], service: s)
+        #expect(update.out.contains("Telemetry · Analytics SDKs: failed"), "\(update.out)")
         let schedule = await invoke(["update-rule-groups", "--schedule", "monthly", "Telemetry · Analytics SDKs"], service: s)
-        #expect(schedule.status == 0 && schedule.out.contains("sub: monthly"), "\(schedule.out)\(schedule.err)")
+        #expect(schedule.status == 0 && schedule.out.contains("Telemetry · Analytics SDKs: monthly"), "\(schedule.out)\(schedule.err)")
     }
 
     @Test("rule group can be switched off in one profile only")
@@ -129,12 +132,12 @@ struct ManagementCommandsTests {
         let all = v48
         #expect(all.status == 0, "\(all.err)")
         #expect(s.calls == ["updateSubscription(apple-apps,false)", "updateSubscription(thirdparty,false)"])
-        #expect(all.out.contains("apple-apps: updated"))
+        #expect(all.out.contains("Apple Apps: updated"))
         let v49 = await invoke(["update-rule-groups", "-a"], service: s)
         let a = v49
         #expect(a.out.components(separatedBy: "\n").filter { $0.contains(":") }.count == 1)
         let t = await invoke(["update-rule-groups", "-t", "-b", "--force"], service: s)
-        #expect(t.out.contains("thirdparty") && t.out.contains("ads") && !t.out.contains("apple-apps"), "\(t.out)")
+        #expect(t.out.contains("thirdparty") && t.out.contains("Ad Blocklist") && !t.out.contains("Apple Apps"), "\(t.out)")
         #expect(s.calls.contains("updateSubscription(ads,true)"))
         s.updateOutcomes["thirdparty"] = .failed
         let v50 = await invoke(["update-rule-groups", "-t"], service: s)
@@ -156,7 +159,7 @@ struct ManagementCommandsTests {
         ]
         let monthly = await invoke(["update-rule-groups", "--schedule", "monthly", "ads"], service: s)
         #expect(monthly.status == 0, "\(monthly.err)")
-        #expect(monthly.out.contains("ads: monthly"), "\(monthly.out)")
+        #expect(monthly.out.contains("Ad Blocklist: monthly"), "\(monthly.out)")
         #expect(s.calls == ["setSubscriptionSchedule(ads,2592000)"])
         #expect(s.subs[0].descriptor.updateIntervalSeconds == 2_592_000)
         let bad = await invoke(["update-rule-groups", "--schedule", "daily", "ads"], service: s)

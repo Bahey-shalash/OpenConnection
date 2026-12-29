@@ -18,6 +18,14 @@ import Testing
         #expect(!parsed.domains.isEmpty, "\(item.id)")
     }
 
+    @Test("no suggested list points to HaGeZi's old folder, which now answers 404")
+    func noSuggestedListPointsToHaGeZisOldFolder() throws {
+        for list in BuiltInBlocklists.suggestedSubscriptions {
+            let url = try #require(URL(string: list.url), "\(list.id)")
+            #expect(url.scheme == "https" && !url.path.contains("/dns-blocklists/main/domains/"), "\(list.id)")
+        }
+    }
+
     @Test("installing adds each list once with its default and a refresh keeps the choice")
     func installingAddsEachListOnceWithItsDefaultAndRefreshKeepsTheChoice() throws {
         let store = makeStore()

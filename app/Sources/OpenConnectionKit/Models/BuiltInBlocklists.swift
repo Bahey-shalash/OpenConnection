@@ -36,13 +36,13 @@ public enum BuiltInBlocklists {
     public static let suggestedSubscriptions: [SuggestedSubscription] = [
         SuggestedSubscription(
             id: "hagezi-apple", name: "HaGeZi Apple Native Tracker", summary: "Apple device telemetry, maintained by HaGeZi.",
-            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.apple.txt"),
+            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.apple-onlydomains.txt"),
         SuggestedSubscription(
             id: "hagezi-microsoft", name: "HaGeZi Windows/Office Native Tracker", summary: "Microsoft telemetry, maintained by HaGeZi.",
-            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.winoffice.txt"),
+            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.winoffice-onlydomains.txt"),
         SuggestedSubscription(
             id: "hagezi-amazon", name: "HaGeZi Amazon Native Tracker", summary: "Amazon device and app telemetry, maintained by HaGeZi.",
-            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/native.amazon.txt"),
+            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.amazon-onlydomains.txt"),
         SuggestedSubscription(
             id: "peter-lowe", name: "Peter Lowe's Ad and Tracking List", summary: "A long-running list of ad and tracking servers.",
             url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext")

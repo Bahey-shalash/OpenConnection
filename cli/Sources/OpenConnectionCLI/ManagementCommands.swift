@@ -220,9 +220,10 @@ enum ManagementCommands {
             if apple == third { return true }
             return apple ? isApple(info) : !isApple(info)
         }
+        let groups = try await service.configuration(includeBlocklistRules: false).configuration.policy.groups ?? []
+        let names = try await GroupNames.load(from: service, for: groups)
+        func title(_ info: SubscriptionInfo) -> String { names[info.descriptor.groupID] ?? info.descriptor.id }
         if !args.positionals.isEmpty {
-            let groups = try await service.configuration(includeBlocklistRules: false).configuration.policy.groups ?? []
-            let names = try await GroupNames.load(from: service, for: groups)
             let byGroup = all.map { (id: $0.descriptor.groupID, name: names[$0.descriptor.groupID]) }
             let wanted = try Set(
                 args.positionals.map { query in
@@ -239,7 +240,7 @@ enum ManagementCommands {
         if let schedule {
             for info in selected {
                 _ = try await service.setSubscriptionSchedule(id: info.descriptor.id, seconds: schedule)
-                ctx.out("\(info.descriptor.id): \(Self.scheduleName(schedule))")
+                ctx.out("\(title(info)): \(Self.scheduleName(schedule))")
             }
             return
         }
@@ -249,13 +250,13 @@ enum ManagementCommands {
                 let r = try await service.updateSubscription(id: info.descriptor.id, force: args.flag("force"))
                 if r.outcome == .failed || r.applyError != nil { failed += 1 }
                 ctx.out(
-                    "\(info.descriptor.id): " + "\(r.outcome.rawValue)\(r.detail.map { " - \($0)" } ?? "")"
+                    "\(title(info)): " + "\(r.outcome.rawValue)\(r.detail.map { " - \($0)" } ?? "")"
                         + "\(r.applied ? ", applied (revision \(r.revision.map(String.init) ?? "?"))" : "")"
                         + "\(r.applyError.map { ", not applied: \($0)" } ?? "")"
                 )
             } catch {
                 failed += 1
-                ctx.out("\(info.descriptor.id): failed - \(Format.describe(error))")
+                ctx.out("\(title(info)): failed - \(Format.describe(error))")
             }
         }
         if failed > 0 { throw CLIError.failure("\(failed) of \(selected.count) updates failed") }
