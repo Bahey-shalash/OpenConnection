@@ -37,6 +37,10 @@ answers them in this order:
 | **Profiles** | Different rules for home, work and travel. |
 | Advanced: **Rules, History, DNS, System** | Every rule, every place, name lookups, and what is installed. |
 
+**Other programs.** Settings > Security says what programs other than the app may do, until when, and what they did. A rule that a program
+suggested waits under Rules > Suggested, shown only when there is one, and Home counts it. It never notifies, because it changes nothing until
+the person uses it. The row shows the program's full path, since the name and the maker are only claimed.
+
 The menu bar panel is Home in small. Settings has seven tabs. The welcome has three steps: what it does, turn it on, what happens with new
 apps.
 

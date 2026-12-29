@@ -52,7 +52,11 @@ struct InstalledAppsSheet: View {
         .task { await load() }
     }
     private func load() async {
-        let covered = Set(repository.rules.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil }.compactMap { $0.process?.path })
+        let covered = Set(
+            repository.rules.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal }.compactMap {
+                $0.process?.path
+            }
+        )
         let found = await Task.detached(priority: .userInitiated) { () -> [(String, String, String)] in
             var out: [(String, String, String)] = []
             for dir in ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {

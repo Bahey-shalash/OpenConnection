@@ -36,7 +36,8 @@ struct AppPartsTests {
             "verdicts": "TemporaryVerdicts", "updates": "UpdateModel", "backup": "BackupController", "policyFile": "PolicyFileModel",
             "dns": "DNSDashboardModel",
             "destinations": "DestinationLog",
-            "lists": "ListDownloader", "hotKeys": "HotKeyCoordinator", "navigator": "Navigator", "controls": "QuickControls", "dnsTest": "DNSTestRunner"
+            "lists": "ListDownloader", "hotKeys": "HotKeyCoordinator", "navigator": "Navigator", "controls": "QuickControls", "dnsTest": "DNSTestRunner",
+            "programAccess": "ProgramAccessModel"
         ]
         #expect(handedOver == Set(types.keys))
         let available = Set(types.values)

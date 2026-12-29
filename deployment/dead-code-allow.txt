@@ -25,23 +25,7 @@ app/Sources/OpenConnectionKit/Models/Backup.swift:DirectoryBackupVault.copies | 
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ActivationModel.hasDeferredController | test observation accessor over private state; a test-side extension could not reach it without widening access
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.lastSwitchNote | CC-MDL-10: written only by `networkChanged`, which nothing in production calls. Goes with it
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.networkChanged | CC-MDL-10: dead in production, the service switches profiles on a network change. Its tests pin it, and removing it removes them. For the lead to decide
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.Period | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.isPermitted | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.permit | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.refreshEntries | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.scriptingIsOn | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.setPeriod | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.setScripting | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.setTerminal | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.switchAccess | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.terminalIsOn | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.until | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:Security.endProgramAccess | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
 app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift:RegistrableDomain.usesPublicSuffixList | test observation accessor over private state; a test-side extension could not reach it without widening access
-app/Sources/OpenConnectionKit/Models/RuleRepositoryProposals.swift:RuleRepository.approveProposal | Not wired: the suggested rules are still to be drawn on the Rules screen; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/RuleRepositoryProposals.swift:RuleRepository.proposals | Not wired: the suggested rules are still to be drawn on the Rules screen; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/RuleRepositoryProposals.swift:RuleRepository.rejectProposal | Not wired: the suggested rules are still to be drawn on the Rules screen; the line goes when a view uses it
-app/Sources/OpenConnectionKit/Models/Services.swift:ConfigurationBackend.programAccessLog | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
 app/Sources/OpenConnectionKit/Models/SubscriptionPresentation.swift:SubscriptionCommands.clearMessage | no production caller; tests pin it and no test may be dropped
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.discovery | test observation accessor over private state; a test-side extension could not reach it without widening access
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.flushHistory | no production caller; tests pin it and no test may be dropped

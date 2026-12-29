@@ -42,6 +42,16 @@ import Testing
         #expect(needs.map(\.destination) == [.alerts, .rules(.unapproved)])
     }
 
+    @Test("suggested rules are counted apart from rules in force", .shippedCatalogue())
+    func suggestedRulesAreCountedApart() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        try graph.store.repository.add(suggestedRule(), approved: false)
+        let needs = graph.home.needs
+        #expect(needs.map(\.title) == ["1 rule suggested by a program"])
+        #expect(needs.map(\.destination) == [.rules(.proposed)])
+        #expect(needs.map(\.isUrgent) == [false])
+    }
+
     @Test("one question names the app and the place, several are counted", .shippedCatalogue())
     func oneQuestionNamesTheAppAndThePlace() {
         #expect(HomeNeed.questions(count: 1, app: "Mail", place: "imap.example.com").title == "Mail wants to connect to imap.example.com")

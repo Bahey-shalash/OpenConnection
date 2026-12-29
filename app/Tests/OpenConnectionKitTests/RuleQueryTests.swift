@@ -6,6 +6,20 @@ import Testing
 
 /// What the sidebar lists of the Rules page hold: the views by state, then the group, blocklist, profile and the search.
 @MainActor struct RuleQueryTests {
+    @Test("a suggested rule is in its own list and in no other")
+    func aSuggestedRuleHasItsOwnList() throws {
+        let store = makeStore(ManualClock())
+        try store.add(domainRule(.allow, id: "mine"))
+        try store.repository.add(suggestedRule(), approved: false)
+        func ids(_ item: RuleSidebarItem) -> [String] {
+            RuleQuery.rules(in: store.repository, item: item, search: "", changeKind: .all).map(\.id)
+        }
+        #expect(ids(.proposed) == [suggestedRule().id])
+        for item in [RuleSidebarItem.all, .active, .recentChanges, .unapproved, .temporary, .denied] {
+            #expect(!ids(item).contains(suggestedRule().id), "\(item.id)")
+        }
+    }
+
     @Test("each sidebar view lists the rules it names")
     func eachSidebarViewListsTheRulesItNames() throws {
         let clock = ManualClock()

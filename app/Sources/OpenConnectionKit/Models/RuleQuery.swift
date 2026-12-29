@@ -3,6 +3,8 @@ import PolicyCore
 
 public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
     case all, active, recentlyUsed, recentChanges, unapproved, temporary, denied
+    /// Suggested by programs. They are off, and no other list shows them.
+    case proposed
     case group(String), blocklist(String), profile(String?)
     case maintenance(MaintenanceKind), suggestion(SuggestionKind)
     public var id: String {
@@ -14,6 +16,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .unapproved: "unapproved"
         case .temporary: "temporary"
         case .denied: "denied"
+        case .proposed: "proposed"
         case .group(let g): "group:\(g)"
         case .blocklist(let b): "blocklist:\(b)"
         case .profile(let p): "profile:\(p ?? "none")"
@@ -30,6 +33,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .unapproved: tr("New")
         case .temporary: tr("Temporary")
         case .denied: tr("Blocked")
+        case .proposed: tr("Suggested")
         case .group: tr("Rule Group")
         case .blocklist: tr("Blocklist")
         case .profile: tr("Profile")
@@ -46,6 +50,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .unapproved: "circle.dotted"
         case .temporary: "hourglass"
         case .denied: "xmark.square"
+        case .proposed: "lightbulb"
         case .group: "folder"
         case .blocklist: "hand.raised"
         case .profile: "person.crop.square"
@@ -62,6 +67,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .unapproved: tr("New rules waiting for your review. Approve them once you have checked them.")
         case .temporary: tr("Rules that end after a time, a quit, a logout or a restart.")
         case .denied: tr("Rules that block connections.")
+        case .proposed: tr("Rules that programs suggested. They are off until you use them.")
         case .group: tr("Rules in this group.")
         case .blocklist: tr("Entries of this blocklist. All entries block.")
         case .profile: tr("Rules that apply only while this profile is active.")
@@ -140,7 +146,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> [Rule] {
         let blockGroups = Set(store.blocklists.map(\.id))
-        let ordinary = store.rules.filter { !($0.groupID.map(blockGroups.contains) ?? false) }
+        let ordinary = store.rules.filter { !($0.groupID.map(blockGroups.contains) ?? false) && !$0.isWaitingProposal }
         let now = store.now
         var result: [Rule]
         switch item {
@@ -163,6 +169,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         case .unapproved: result = ordinary.filter { !store.metadata(for: $0.id).approved }
         case .temporary: result = ordinary.filter { $0.lifetime?.isTemporary == true }
         case .denied: result = ordinary.filter { $0.action == .deny }
+        case .proposed: result = store.proposals
         case .group(let id), .blocklist(let id): result = store.rules.filter { $0.groupID == id }
         case .profile(let id): result = ordinary.filter { $0.profileID == id }
         case .maintenance(let kind): result = maintenance(kind, ordinary: ordinary, store: store, unusedPeriod: unusedPeriod, fileExists: fileExists)

@@ -51,6 +51,7 @@ public enum MainDestination: Hashable, Sendable {
         case "suggestions": self = .rules(.suggestion(.alertTimeout))
         case "denied": self = .rules(.denied)
         case "unapproved": self = .rules(.unapproved)
+        case "proposed": self = .rules(.proposed)
         case "temporary": self = .rules(.temporary)
         case "all", "rules": self = .rules(.all)
         case "active": self = .rules(.active)

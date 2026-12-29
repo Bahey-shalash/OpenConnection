@@ -33,16 +33,7 @@ struct SecurityPane: View {
                             + "this is on. Without it, a standard user may change only their own rules that belong to no group.",
                         isOn: $store.settings.security.allowGlobalRuleEditing)
                 }
-                CardSection("Automation") {
-                    CheckBlock(
-                        "Allow access via Terminal",
-                        detail: "Unless this is on, the openconnection command cannot change your rules, whichever program starts it.",
-                        isOn: $store.settings.security.allowTerminalAccess)
-                    CheckBlock(
-                        "Allow GUI scripting access",
-                        detail: "Unless this is on, scripts cannot change your rules. A script program is recognised by its location, not its signature.",
-                        isOn: $store.settings.security.allowGUIScripting)
-                }
+                ProgramAccessSection()
                 CardSection("If OpenConnection Cannot Decide") {
                     VStack(alignment: .leading, spacing: 4) {
                         ValueRow("Then") {

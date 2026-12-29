@@ -12,17 +12,19 @@ public struct TouchIDOrAdminAuthorizer: AdminAuthorizing {
     public init(password: any AdminAuthorizing = SystemAdminAuthorizer()) { self.password = password }
     public func authorize(reason: String) async -> Bool {
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return await password.authorize(reason: reason) }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return await withPassword(reason) }
         do { return try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) } catch let error as LAError {
             switch error.code {
-            case .userFallback, .biometryLockout, .biometryNotAvailable, .biometryNotEnrolled: return await password.authorize(reason: reason)
+            case .userFallback, .biometryLockout, .biometryNotAvailable, .biometryNotEnrolled: return await withPassword(reason)
             default: return false
             }
         } catch { return false }
     }
+    /// The fingerprint sheet puts the reason into a sentence of its own, the password sheet shows the text as it is.
+    private func withPassword(_ reason: String) async -> Bool { await password.authorize(reason: tr("OpenConnection is trying to %@.", reason)) }
 }
 
-/// What the person lets programs other than the app do (Settings > Security > Automation), and what those programs did. The service
+/// What the person lets programs other than the app do (Settings > Security > Other Programs), and what those programs did. The service
 /// enforces it; this only edits the settings it reads. More access needs the person's fingerprint or an administrator's password, and always
 /// ends by itself. Less access needs nothing.
 @MainActor @Observable public final class ProgramAccessModel {

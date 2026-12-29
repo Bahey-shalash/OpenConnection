@@ -82,6 +82,7 @@ extension View {
             .environment(graph.profiles)
             .environment(graph.activation)
             .environment(graph.simulation)
+            .environment(graph.programAccess)
             .environment(graph.service)
             .environment(graph.verdicts)
             .environment(graph.updates)

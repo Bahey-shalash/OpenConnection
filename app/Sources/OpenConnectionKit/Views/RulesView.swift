@@ -13,6 +13,7 @@ extension RuleSidebarItem {
         case .recentlyUsed: .yellow
         case .temporary: .teal
         case .unapproved: .indigo
+        case .proposed: Theme.askFill
         case .group: Theme.Kind.group.tint
         case .blocklist: Theme.Kind.blocklist.tint
         case .profile: Theme.Kind.profile.tint

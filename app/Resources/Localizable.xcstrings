@@ -650,28 +650,6 @@
         }
       }
     },
-    "Allow GUI scripting access": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zugriff per GUI-Skripting erlauben"
-          }
-        }
-      }
-    },
-    "Allow access via Terminal": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zugriff über das Terminal erlauben"
-          }
-        }
-      }
-    },
     "Allow for 5 Minutes": {
       "extractionState": "manual",
       "localizations": {
@@ -1108,17 +1086,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das automatische Umschalten braucht die Ortungsdienste für WLAN-Namen und wird in den Einstellungen unter „Profile“ gesteuert."
-          }
-        }
-      }
-    },
-    "Automation": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisierung"
           }
         }
       }
@@ -4430,6 +4397,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geräte in der Nähe"
+          }
+        }
+      }
+    },
+    "On top of changing rules or settings: turn protection off, go to a mode or profile that lets more through, allow every app more than one server, or add online lists of rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusätzlich zum Ändern von Regeln oder Einstellungen: den Schutz ausschalten, zu einem Modus oder Profil wechseln, das mehr durchlässt, jeder App mehr als einen Server erlauben oder Online-Listen mit Regeln hinzufügen."
           }
         }
       }
@@ -8875,6 +8853,28 @@
         }
       }
     },
+    "give other programs access for longer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anderen Programmen länger Zugriff geben"
+          }
+        }
+      }
+    },
+    "give other programs access to your firewall": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anderen Programmen Zugriff auf Ihre Firewall geben"
+          }
+        }
+      }
+    },
     "Given up": {
       "extractionState": "manual",
       "localizations": {
@@ -11867,6 +11867,28 @@
         }
       }
     },
+    "Change rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln ändern"
+          }
+        }
+      }
+    },
+    "Change settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen ändern"
+          }
+        }
+      }
+    },
     "Choose All above to see every entry of this blocklist.": {
       "extractionState": "manual",
       "localizations": {
@@ -14545,6 +14567,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu verschlüsseln …"
+          }
+        }
+      }
+    },
+    "Read your history": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihren Verlauf lesen"
           }
         }
       }
@@ -19044,6 +19077,17 @@
         }
       }
     },
+    "Terminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
+          }
+        }
+      }
+    },
     "a question was answered for me": {
       "extractionState": "manual",
       "localizations": {
@@ -19139,6 +19183,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie wechseln das Profil selbst."
+          }
+        }
+      }
+    },
+    "You ended the access": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben den Zugriff beendet"
+          }
+        }
+      }
+    },
+    "You gave access until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben Zugriff gegeben bis %@"
           }
         }
       }
@@ -19572,6 +19638,72 @@
         }
       }
     },
+    "let other programs change your rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anderen Programmen erlauben, Ihre Regeln zu ändern"
+          }
+        }
+      }
+    },
+    "let other programs change your settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anderen Programmen erlauben, Ihre Einstellungen zu ändern"
+          }
+        }
+      }
+    },
+    "let other programs read your history": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anderen Programmen erlauben, Ihren Verlauf zu lesen"
+          }
+        }
+      }
+    },
+    "let other programs reduce your protection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anderen Programmen erlauben, Ihren Schutz zu verringern"
+          }
+        }
+      }
+    },
+    "Lets scripts do more. A script program is recognised by its location, not by its signature.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skripte dürfen dann mehr. Ein Skriptprogramm wird an seinem Speicherort erkannt, nicht an seiner Signatur."
+          }
+        }
+      }
+    },
+    "Lets the openconnection command do more, whichever program starts it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Befehl openconnection darf dann mehr, egal welches Programm ihn startet."
+          }
+        }
+      }
+    },
     "Recommended. You are not interrupted, and you can look at every app later.": {
       "extractionState": "manual",
       "localizations": {
@@ -19579,6 +19711,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Empfohlen. Sie werden nicht unterbrochen und können jede App später ansehen."
+          }
+        }
+      }
+    },
+    "Reduce your protection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihren Schutz verringern"
+          }
+        }
+      }
+    },
+    "refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verweigert"
           }
         }
       }
@@ -20813,6 +20967,17 @@
         }
       }
     },
+    "Use This Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel übernehmen"
+          }
+        }
+      }
+    },
     "while %@ is in use": {
       "extractionState": "manual",
       "localizations": {
@@ -20961,6 +21126,28 @@
         }
       }
     },
+    "Script": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skript"
+          }
+        }
+      }
+    },
+    "Scripts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skripte"
+          }
+        }
+      }
+    },
     "Keep blocklists as text files you can edit and copy to another Mac. Editing them changes nothing until you approve the change here.": {
       "extractionState": "manual",
       "localizations": {
@@ -21034,6 +21221,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurückgehen …"
+          }
+        }
+      }
+    },
+    "Go by the location of the program. Its name and its maker are only what the suggestion says.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richten Sie sich nach dem Speicherort des Programms. Name und Hersteller sind nur Angaben aus dem Vorschlag."
           }
         }
       }
@@ -21192,6 +21390,50 @@
         }
       }
     },
+    "In 1 day": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Tag"
+          }
+        }
+      }
+    },
+    "In 1 hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Stunde"
+          }
+        }
+      }
+    },
+    "In 1 week": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Woche"
+          }
+        }
+      }
+    },
+    "In 30 days": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 30 Tagen"
+          }
+        }
+      }
+    },
     "No change": {
       "extractionState": "manual",
       "localizations": {
@@ -21276,6 +21518,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ordner wählen …"
+          }
+        }
+      }
+    },
+    "Commands in Terminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehle im Terminal"
           }
         }
       }
@@ -21539,6 +21792,28 @@
         }
       }
     },
+    "did not work": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hat nicht geklappt"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerfen"
+          }
+        }
+      }
+    },
     "Your Rules": {
       "extractionState": "manual",
       "localizations": {
@@ -21627,6 +21902,17 @@
         }
       }
     },
+    "Erase the history": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Verlauf löschen"
+          }
+        }
+      }
+    },
     "What your apps look up": {
       "extractionState": "manual",
       "localizations": {
@@ -21678,6 +21964,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listen, die andere pflegen. Jede wird nach einem Zeitplan neu geladen und bleibt so ohne Ihr Zutun aktuell."
+          }
+        }
+      }
+    },
+    "Look at the status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Status ansehen"
           }
         }
       }
@@ -21737,6 +22034,17 @@
         }
       }
     },
+    "Settings, the mode and profiles, and erase the history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen, Modus und Profile, und den Verlauf löschen."
+          }
+        }
+      }
+    },
     "By app": {
       "extractionState": "manual",
       "localizations": {
@@ -21770,28 +22078,6 @@
         }
       }
     },
-    "Unless this is on, the openconnection command cannot change your rules, whichever program starts it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ist dies aus, kann der Befehl openconnection Ihre Regeln nicht ändern, egal welches Programm ihn startet."
-          }
-        }
-      }
-    },
-    "Unless this is on, scripts cannot change your rules. A script program is recognised by its location, not its signature.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ist dies aus, können Skripte Ihre Regeln nicht ändern. Ein Skriptprogramm wird an seinem Speicherort erkannt, nicht an seiner Signatur."
-          }
-        }
-      }
-    },
     "Privacy and Verification": {
       "extractionState": "manual",
       "localizations": {
@@ -21799,6 +22085,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datenschutz und Überprüfung"
+          }
+        }
+      }
+    },
+    "Programs suggested these rules. They do nothing until you use them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Regeln haben Programme vorgeschlagen. Sie bewirken nichts, bis Sie sie übernehmen."
           }
         }
       }
@@ -21821,6 +22118,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erinnerungen"
+          }
+        }
+      }
+    },
+    "Rules that programs suggested. They are off until you use them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln, die Programme vorgeschlagen haben. Sie sind aus, bis Sie sie übernehmen."
           }
         }
       }
@@ -22045,6 +22353,17 @@
         }
       }
     },
+    "No suggestions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Vorschläge"
+          }
+        }
+      }
+    },
     "The update settings could not be read or saved, so nothing was updated. (%@)": {
       "extractionState": "manual",
       "localizations": {
@@ -22107,6 +22426,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Vorgabe des Administrators dieses Mac lässt das nicht zu."
+          }
+        }
+      }
+    },
+    "Add, change and delete rules, groups and lists, and switch the profile. A new rule can also settle a question that is waiting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln, Gruppen und Listen hinzufügen, ändern und löschen und das Profil wechseln. Eine neue Regel kann auch eine offene Frage entscheiden."
+          }
+        }
+      }
+    },
+    "Answer your questions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Fragen beantworten"
           }
         }
       }
@@ -22518,6 +22859,39 @@
         }
       }
     },
+    "What Programs Did": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Programme getan haben"
+          }
+        }
+      }
+    },
+    "When a program suggests a rule, it waits here for you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn ein Programm eine Regel vorschlägt, wartet sie hier auf Sie."
+          }
+        }
+      }
+    },
+    "Which apps connected where, and what they looked up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Apps sich wohin verbunden haben und welche Namen sie nachgeschlagen haben."
+          }
+        }
+      }
+    },
     "%@ could not be removed. %@": {
       "extractionState": "manual",
       "localizations": {
@@ -22547,6 +22921,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenConnection bei der Anmeldung öffnen"
+          }
+        }
+      }
+    },
+    "OpenConnection is trying to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenConnection möchte %@."
           }
         }
       }
@@ -22628,6 +23013,88 @@
         }
       }
     },
+    "%lld rules suggested by programs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel von einem Programm vorgeschlagen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln von Programmen vorgeschlagen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule suggested by a program"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules suggested by programs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld times": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Mal"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Mal"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld time"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld times"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "The background service stays until macOS has removed the other parts. Allow that, then uninstall again.": {
       "extractionState": "manual",
       "localizations": {
@@ -22661,6 +23128,28 @@
         }
       }
     },
+    "Other Programs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Programme"
+          }
+        }
+      }
+    },
+    "Other programs can see the status, your rules and your settings, and they can suggest a rule. Anything more is up to you, and it ends by itself. None of them can ever answer a question for you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Programme können den Status, Ihre Regeln und Ihre Einstellungen sehen und eine Regel vorschlagen. Alles Weitere entscheiden Sie, und es endet von selbst. Kein Programm kann je eine Frage für Sie beantworten."
+          }
+        }
+      }
+    },
     "Not everything was removed.": {
       "extractionState": "manual",
       "localizations": {
@@ -22668,6 +23157,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es wurde nicht alles entfernt."
+          }
+        }
+      }
+    },
+    "Nothing changes until you use them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ändert sich nichts, bis Sie sie übernehmen."
+          }
+        }
+      }
+    },
+    "Nothing yet. What programs do, or were refused, is written down here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts. Hier steht, was Programme getan haben und was ihnen verweigert wurde."
           }
         }
       }
@@ -22756,6 +23267,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manche blockierten Websites kommen dann durch, und Abfragen werden nicht mehr verschlüsselt. Sie können ihn hier wieder einschalten."
+          }
+        }
+      }
+    },
+    "Something only this app may do": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas, das nur diese App darf"
+          }
+        }
+      }
+    },
+    "Something this app does not know": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas, das diese App nicht kennt"
+          }
+        }
+      }
+    },
+    "Suggest a rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Regel vorschlagen"
+          }
+        }
+      }
+    },
+    "Suggested": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgeschlagen"
+          }
+        }
+      }
+    },
+    "Switch the profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Profil wechseln"
           }
         }
       }

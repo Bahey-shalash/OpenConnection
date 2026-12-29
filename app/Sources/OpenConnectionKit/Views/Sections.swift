@@ -20,6 +20,7 @@ struct RulesSection: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 ForEach(Self.primary) { item in scopeButton(item) }
+                if scope == .proposed || !repository.proposals.isEmpty { scopeButton(.proposed).transition(.card) }
                 Menu {
                     Button(RuleSidebarItem.recentChanges.title) { scope = .recentChanges }
                     Section("Rule Groups") {
@@ -33,15 +34,20 @@ struct RulesSection: View {
                         ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
                     }
                 } label: {
-                    Text(Self.primary.contains(scope) ? tr("More") : scope.title)
+                    Text(Self.primary.contains(scope) || scope == .proposed ? tr("More") : scope.title)
                 }
                 .menuStyle(.button).fixedSize().help("Rule groups, recent changes and rules to review")
                 Spacer()
             }
             .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt8)
             Divider()
-            RulesContentView(item: scope, embedded: true, searchRequest: $searchRequest).id(scope)
+            if scope == .proposed {
+                SuggestedRulesView()
+            } else {
+                RulesContentView(item: scope, embedded: true, searchRequest: $searchRequest).id(scope)
+            }
         }
+        .motion(.standard, value: repository.proposals.isEmpty)
     }
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
         let on = scope == item

@@ -65,6 +65,7 @@ struct HomeView: View {
         case .questions: "questionmark.bubble.fill"
         case .listFailed: "arrow.triangle.2.circlepath"
         case .rulesToReview: "checklist"
+        case .rulesSuggested: RuleSidebarItem.proposed.symbol
         }
     }
 

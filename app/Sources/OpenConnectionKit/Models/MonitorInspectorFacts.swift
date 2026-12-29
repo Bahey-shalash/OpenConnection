@@ -88,7 +88,8 @@ public struct MonitorRowFacts {
     public func rules(from all: [Rule]) -> (rules: [Rule], missing: [String]) {
         let deciding = Set(records.compactMap(\.ruleID))
         let rules = all.filter { r in
-            deciding.contains(r.id)
+            guard !r.isWaitingProposal else { return false }
+            return deciding.contains(r.id)
                 || (processPath != nil && r.process?.path == processPath && (row.via == nil || r.helper == nil || r.helper?.path == row.via))
         }
         return (rules, Array(deciding.subtracting(rules.map(\.id))).sorted())

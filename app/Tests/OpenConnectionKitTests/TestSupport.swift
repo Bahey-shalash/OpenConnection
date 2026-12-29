@@ -37,6 +37,12 @@ func domainRule(_ action: Action = .allow, _ domain: String = "example.com", pro
     if let process { r.process = IdentityPattern(path: process) }
     return r
 }
+/// A rule a program suggested and nobody has decided about.
+func suggestedRule() -> Rule {
+    var rule = domainRule(.allow, "api.example.com", process: "/usr/bin/curl", id: Rule.proposalIDPrefix + "1")
+    rule.enabled = false
+    return rule
+}
 func sampleRequest(
     host: String? = "files.example.org", port: UInt16? = 443, instance: String? = "inst-1", session: String? = "sess-1", boot: String? = "boot-1",
     local: Bool = false

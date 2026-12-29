@@ -8,12 +8,15 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     case questions(count: Int, app: String, place: String)
     case listFailed(name: String, reason: String)
     case rulesToReview(Int)
+    /// Programs suggested them; they are off.
+    case rulesSuggested(Int)
 
     public var id: String {
         switch self {
         case .questions: "questions"
         case .listFailed(let name, _): "list:" + name
         case .rulesToReview: "rules"
+        case .rulesSuggested: "suggestions"
         }
     }
     public var title: String {
@@ -22,6 +25,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
             count == 1 ? tr("%@ wants to connect to %@", app, place) : tr("%lld connections are waiting for your answer", count: count)
         case .listFailed(let name, _): tr("“%@” could not be updated", name)
         case .rulesToReview(let count): tr("%lld new rules to look over", count: count)
+        case .rulesSuggested(let count): tr("%lld rules suggested by programs", count: count)
         }
     }
     public var detail: String {
@@ -29,6 +33,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .questions: tr("Nothing gets through until you answer.")
         case .listFailed(_, let reason): reason
         case .rulesToReview: tr("Already in force. Check that you agree.")
+        case .rulesSuggested: tr("Nothing changes until you use them.")
         }
     }
     /// The words on its button, a key of the catalogue.
@@ -36,7 +41,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: "Answer Now"
         case .listFailed: "Show List"
-        case .rulesToReview: "Show Rules"
+        case .rulesToReview, .rulesSuggested: "Show Rules"
         }
     }
     var destination: MainDestination {
@@ -44,10 +49,16 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .questions: .alerts
         case .listFailed: .blocklists
         case .rulesToReview: .rules(.unapproved)
+        case .rulesSuggested: .rules(.proposed)
         }
     }
     /// Whether something stands still or fails until the person acts.
-    var isUrgent: Bool { if case .rulesToReview = self { false } else { true } }
+    var isUrgent: Bool {
+        switch self {
+        case .questions, .listFailed: true
+        case .rulesToReview, .rulesSuggested: false
+        }
+    }
 }
 
 /// What Home says: one sentence about protection, what needs an answer, and the day in numbers.
@@ -90,6 +101,8 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         }
         let review = RuleQuery.count(in: repository, item: .unapproved)
         if review > 0 { needs.append(.rulesToReview(review)) }
+        let suggested = repository.proposals.count
+        if suggested > 0 { needs.append(.rulesSuggested(suggested)) }
         return needs
     }
 
