@@ -36,11 +36,12 @@ struct SecurityPane: View {
                 }
                 CardSection("Automation") {
                     CheckBlock(
-                        "Allow access via Terminal", detail: "Changes sent from a program started by a terminal are refused unless this is on.",
+                        "Allow access via Terminal",
+                        detail: "Changes sent by the openconnection command are refused unless this is on, whichever program starts it.",
                         isOn: $store.settings.security.allowTerminalAccess)
                     CheckBlock(
                         "Allow GUI scripting access",
-                        detail: "Changes sent from a script host are refused unless this is on. Both checks go by the program's path, not its signature.",
+                        detail: "Changes sent from a script host are refused unless this is on. The host is recognised by its path, not its signature.",
                         isOn: $store.settings.security.allowGUIScripting)
                 }
                 CardSection("If OpenConnection Cannot Decide") {

@@ -22,7 +22,7 @@ extension CLIEnvironment {
             timeZone: .current, environment: ProcessInfo.processInfo.environment,
             currentUserID: getuid(),
             userIDForName: { name in name.withCString { getpwnam($0) }.map { $0.pointee.pw_uid } },
-            clientOrigin: { ProcessAncestryClassifier().origin(ofProcess: getpid()) }, programIdentity: { try ProgramIdentity.read(path: $0) },
+            clientOrigin: { ServiceConnector.ownOrigin() }, programIdentity: { try ProgramIdentity.read(path: $0) },
             readListFile: { path, folder in try inWords { try FolderFiles.read(path, below: folder) } },
             writeListFile: { data, path, folder, replacing in try inWords { try FolderFiles.write(data, as: path, in: folder, replacing: replacing) } },
             listFileExists: { name, folder in try inWords { try FolderFiles.exists(name, in: folder) } },

@@ -1662,24 +1662,24 @@
         }
       }
     },
-    "Changes sent from a program started by a terminal are refused unless this is on.": {
+    "Changes sent by the openconnection command are refused unless this is on, whichever program starts it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Änderungen von einem im Terminal gestarteten Programm werden blockiert, sofern dies nicht eingeschaltet ist."
+            "value": "Änderungen über den Befehl openconnection werden abgelehnt, sofern dies nicht eingeschaltet ist, egal welches Programm ihn startet."
           }
         }
       }
     },
-    "Changes sent from a script host are refused unless this is on. Both checks go by the program's path, not its signature.": {
+    "Changes sent from a script host are refused unless this is on. The host is recognised by its path, not its signature.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Änderungen von einem Skript-Host werden blockiert, sofern dies nicht eingeschaltet ist. Beide Prüfungen gehen nach dem Pfad des Programms, nicht nach seiner Signatur."
+            "value": "Änderungen von einem Skript-Host werden blockiert, sofern dies nicht eingeschaltet ist. Der Host wird an seinem Pfad erkannt, nicht an seiner Signatur."
           }
         }
       }

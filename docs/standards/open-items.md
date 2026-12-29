@@ -116,8 +116,6 @@ in rule-status.md.
     already keeps. Their count is on the wire (`parseCounts["publicSuffixes"]`).
   - A download cut off by a server that announces no length (chunked) is reported as complete by macOS (measured over plain HTTP on this Mac). Only
     the half-size rule catches it, so a smaller cut, a list under 100 entries and a first download are not caught.
-  - A list that legitimately shrinks by more than half stays failing until a forced update (`--force` in the command line). The app's update
-    button sends no force.
   - When the list store itself cannot be written, the list cannot show its failure; only the log does.
 - Site rules, seen in the VM on 29 December 2026:
   - An allow rule for a site needs our DNS proxy: with DNS protection off, or for a program that looks names up over its own encrypted DNS, Block mode

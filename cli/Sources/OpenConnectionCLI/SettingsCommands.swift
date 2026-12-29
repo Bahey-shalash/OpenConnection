@@ -181,7 +181,7 @@ enum SettingsCommands {
             """
             User:                          \(report.userID) (\(report.session))
             Client started from:           \(origin == .direct
-                ? "direct (no terminal or scripting parent found)" : origin == .terminal ? "a terminal" : "a scripting host")
+                ? "the app" : origin == .terminal ? "the command line" : "a scripting host")
             Reading:                       allowed
             Configuration writer:          \(report.isWriter.map { $0 ? "yes" : "no" } ?? "not reported by the service")
             Writing from this client:      \(writing)

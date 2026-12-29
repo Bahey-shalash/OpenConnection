@@ -47,6 +47,11 @@ public struct ClientService: ServiceAPI {
 }
 
 public enum ServiceConnector {
+    /// How the service classifies this tool: never as a direct client, which only the app is (`SignedAppOriginClassifier`).
+    static func ownOrigin(_ classifier: any ClientOriginClassifying = ProcessAncestryClassifier()) -> ClientOrigin {
+        let origin = classifier.origin(ofProcess: getpid())
+        return origin == .direct ? .terminal : origin
+    }
     /// Builds the pinned client from explicit options. A pin is required: either developer team plus bundle identifier,
     /// or an exact code-directory hash. There is no default that would accept an arbitrary peer.
     public static func makeConfiguration(_ options: ConnectionOptions) throws -> AgentServiceConfiguration {

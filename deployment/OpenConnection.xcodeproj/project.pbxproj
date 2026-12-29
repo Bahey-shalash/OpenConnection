@@ -246,6 +246,7 @@
 		67FDF50FAAED4FE7054625F2 /* AgentEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507AECAF74E52A4430E67066 /* AgentEndpoint.swift */; };
 		686D4385456014A7610338DE /* libbsm.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 0ED148D42F811443A45CE9DF /* libbsm.tbd */; };
 		6963413AD111A8E2FDF32366 /* TrafficStats.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8981D29F147108DAE25E8FC6 /* TrafficStats.framework */; };
+		69E801D63B46D4D92AE5D9CD /* SignedAppOrigin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3F05D973D80C794AFFDED2 /* SignedAppOrigin.swift */; };
 		6A0069570A78E838D869C319 /* libcompression.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 40CB27163D4CEC161E110456 /* libcompression.tbd */; };
 		6BA9CFFDB730FEE731EF4FA8 /* UpgradePlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80FFDA238EBF85AD3BCF98AC /* UpgradePlan.swift */; };
 		6C31BDEA166104A48B06AA20 /* HostPreflight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A93CA96F67D8F41B6295F96 /* HostPreflight.swift */; };
@@ -1759,6 +1760,7 @@
 		BA5CFC6D1F18B68BEE7B4246 /* ServiceStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceStatus.swift; sourceTree = "<group>"; };
 		BAA1AB2A701CE1850E063B5A /* MainNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainNavigation.swift; sourceTree = "<group>"; };
 		BB2E6E4A612A9FC12A9D89B9 /* ExecutableWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExecutableWatch.swift; sourceTree = "<group>"; };
+		BB3F05D973D80C794AFFDED2 /* SignedAppOrigin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignedAppOrigin.swift; sourceTree = "<group>"; };
 		BC581934D7278BB6162EDC3D /* GeneralPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralPane.swift; sourceTree = "<group>"; };
 		BCEACE0ABADE3606FB754DD0 /* ManagementSeams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementSeams.swift; sourceTree = "<group>"; };
 		BD2E7E6704D2C9CB56F0C8AF /* ProgramIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgramIdentity.swift; sourceTree = "<group>"; };
@@ -2867,6 +2869,7 @@
 				5A0A25D8A40CE4530BCF92FA /* ServiceReplyMapping.swift */,
 				2CEA5F77092B3823ABDB8D9C /* ServiceSettings.swift */,
 				15408481BFC0A89B20F8178C /* ServiceTicker.swift */,
+				BB3F05D973D80C794AFFDED2 /* SignedAppOrigin.swift */,
 				2191B7B713CC7089FA3AE321 /* StoreRekeyer.swift */,
 				B46066DDB75B4E4AE4890774 /* TrafficControls.swift */,
 				42B55069FC6BD6DD7136A902 /* TrafficGeo.swift */,
@@ -4079,6 +4082,7 @@
 				EF3FC7EA3547FC5ACB4A311E /* ServiceReplyMapping.swift in Sources */,
 				3E87862EAFD05F335D7967C4 /* ServiceSettings.swift in Sources */,
 				936D747772AE693D242A1DA2 /* ServiceTicker.swift in Sources */,
+				69E801D63B46D4D92AE5D9CD /* SignedAppOrigin.swift in Sources */,
 				E9076961B09AB85D52BBA377 /* StoreRekeyer.swift in Sources */,
 				4E7E0261C424E6906C4E6FBE /* TrafficControls.swift in Sources */,
 				72F2F608C08D25A0FA40CEEF /* TrafficGeo.swift in Sources */,

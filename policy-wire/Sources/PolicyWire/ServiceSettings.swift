@@ -149,9 +149,9 @@ public enum UnknownNetworkSetting: WireVocabulary {
 
 /// Who runs the client process that is talking to the service. Decided once per connection.
 public enum ClientOrigin: String, Codable, Sendable {
-    /// Not started by a terminal emulator or scripting host.
+    /// The app, not started by a terminal emulator or scripting host.
     case direct
-    /// The client or one of its ancestors is a terminal emulator (the "access via Terminal" path).
+    /// The client is the command line tool, or it or one of its ancestors is a terminal emulator (the "access via Terminal" path).
     case terminal
     /// The client or one of its ancestors is a scripting host (osascript, Script Editor, Automator, System Events).
     case guiScripting
@@ -164,7 +164,8 @@ public protocol ClientOriginClassifying: Sendable {
 /// Classifies a client by its own executable and the chain of parent processes, up to eight levels. Process paths come
 /// from the kernel. The client is already code-pinned, so the realistic case is a command line tool of ours started from
 /// a shell inside a terminal window. Limits: a parent that exited before the connection was made is replaced by launchd
-/// and hides the origin; the check is by well-known application location, not by code signature.
+/// and hides the origin; the check is by well-known application location, not by code signature. The service therefore takes only the signed
+/// app for a direct client (`SignedAppOriginClassifier`).
 public struct ProcessAncestryClassifier: ClientOriginClassifying {
     public struct Entry: Sendable {
         public var path: String?

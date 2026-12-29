@@ -19,7 +19,7 @@ struct HostListeners {
         let provider = makeProvider(
             listener: override?.provider ?? NSXPCListener(machServiceName: settings.providerMachService), pin: providerPin, core: core,
             environment: environment)
-        let agent = makeAgent(
+        let agent = try makeAgent(
             listener: override?.agent ?? NSXPCListener(machServiceName: settings.agentMachService), pin: agentPin, settings: settings, core: core,
             subscriptions: subscriptions, environment: environment)
         provider.activate()
@@ -55,11 +55,12 @@ struct HostListeners {
     private static func makeAgent(
         listener: NSXPCListener, pin: PeerCodePin, settings: DaemonSettings, core: HostCore, subscriptions: SubscriptionManager?,
         environment: HostEnvironment
-    ) -> AuthenticatedAgentListener {
-        AuthenticatedAgentListener(
+    ) throws -> AuthenticatedAgentListener {
+        let app = try PeerCodePin.developer(team: settings.agentTeam, bundleIdentifier: settings.agentBundleIdentifier)
+        return AuthenticatedAgentListener(
             listener: listener, pin: pin, coordinator: core.coordinator, configuration: core.configuration,
             traffic: core.traffic, writers: ConfigurationWriters(listed: settings.configurationWriterUserIDs, membership: environment.groupMembership),
-            subscriptions: subscriptions, changes: core.changes, originClassifier: environment.originClassifier ?? ProcessAncestryClassifier(),
+            subscriptions: subscriptions, changes: core.changes, originClassifier: environment.originClassifier ?? SignedAppOriginClassifier(app: app),
             dnsTelemetry: core.dnsTelemetry)
     }
 

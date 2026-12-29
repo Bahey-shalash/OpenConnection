@@ -149,7 +149,7 @@ public enum FetchError: Error, Equatable, LocalizedError, Sendable {
         case .unexpectedNotModified: return "The server said the list had not changed, although no earlier version was named"
         case .incompleteBody(let received, let announced): return "The download was cut off: \(received) of \(announced) bytes arrived"
         case .muchSmaller(let entries, let previous):
-            return "The new version has only \(entries) entries, down from \(previous), so the old one was kept. A forced update accepts it"
+            return "The new version has only \(entries) entries, down from \(previous), so the old one was kept. Update Without Cache (--force) accepts it"
         case .cancelled: return "Cancelled"
         }
     }

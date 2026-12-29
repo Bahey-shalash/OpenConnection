@@ -114,7 +114,7 @@ extension SubscriptionUpdaterTests {
         let updater = try makeUpdater()
         let good = try await goodList(200, updater)
         let message = try await refusal(of: listReply(names(99)), keeping: good, updater: updater)
-        #expect(message == "The new version has only 99 entries, down from 200, so the old one was kept. A forced update accepts it")
+        #expect(message == "The new version has only 99 entries, down from 200, so the old one was kept. Update Without Cache (--force) accepts it")
         let forced = try await updater.update(id: "s1", policy: good, force: true)
         #expect(forced.outcome == .updated(ruleCount: 99))
         #expect(try lastGoodCount() == 99)

@@ -103,6 +103,16 @@ struct SettingsCommandsTests {
         #expect(Format.describe(r) == "the configuration changed meanwhile (now revision 9); run the command again")
     }
 
+    /// Any program can start the tool, so the service never takes it for the app (`SignedAppOriginClassifier`), and the report says so.
+    @Test("the tool never calls itself a direct client", arguments: [(ClientOrigin.direct, ClientOrigin.terminal), (.guiScripting, .guiScripting)])
+    func theToolIsNeverADirectClient(ancestry: ClientOrigin, expected: ClientOrigin) {
+        struct Ancestry: ClientOriginClassifying {
+            let origin: ClientOrigin
+            func origin(ofProcess pid: Int32) -> ClientOrigin { origin }
+        }
+        #expect(ServiceConnector.ownOrigin(Ancestry(origin: ancestry)) == expected)
+    }
+
     @Test("restrictions reports settings and origin")
     func restrictionsReportsSettingsAndOrigin() async throws {
         let s = service()
