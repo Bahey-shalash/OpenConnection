@@ -49,6 +49,9 @@ struct ConfigurationWireGoldenTests {
     @Test("the configuration payloads and every operation match their goldens")
     func configurationPayloadsAndEveryOperation() throws {
         try expectGolden(ConfigurationRevisions(revision: 3, settingsRevision: 2), "ConfigurationRevisions")
+        try expectGolden(
+            ConfigurationRevisions(revision: 3, settingsRevision: 2, repairs: StorageRepairs(rules: true, settings: false, emptiedLists: ["ads"])),
+            "ConfigurationRevisions-repairs")
         let snapshot = ConfigurationSnapshot(
             revision: 3, settingsRevision: 2, configuration: F.configuration, activeProfileID: "work", effectiveMode: .interactive,
             omittedRuleCounts: ["group-1": 1])

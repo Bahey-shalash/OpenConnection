@@ -35,6 +35,18 @@ extension ConfigurationMirrorTests {
         #expect(!without.mirror.pushActive, "an unavailable push falls back to polling")
     }
 
+    @Test("files the service restored after damage are told once attached, and forgotten when the service is gone")
+    func restoredFilesAreTold() async throws {
+        let backend = FakeBackend()
+        await backend.setRepairs(StorageRepairs(rules: true, settings: false, emptiedLists: ["ads"]))
+        let store = await attached(backend)
+        let notice = try #require(store.mirror.status.repairNotice)
+        #expect(notice.contains("rules were damaged") && notice.contains("blocklist was damaged") && !notice.contains("settings were"))
+        store.mirror.status.clearLive()
+        #expect(store.mirror.status.repairNotice == nil)
+        #expect(await attached(FakeBackend()).mirror.status.repairNotice == nil)
+    }
+
     @Test("a pushed hint refreshes only what changed")
     func pushedHintRefreshesOnlyWhatChanged() async throws {
         let backend = FakeBackend()

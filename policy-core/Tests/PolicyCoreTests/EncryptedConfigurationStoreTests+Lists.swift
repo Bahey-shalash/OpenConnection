@@ -57,6 +57,8 @@ struct EncryptedConfigurationStoreListTests {
         let after = try written()
         #expect(before.0 as? Int == after.0 as? Int && before.1 as? Date == after.1 as? Date, "the same file, not a new copy")
         try await store.save(configuration(domains: 2_001), keyIdentifier: "one", expectedRevision: 2)
+        #expect(try files(url).count == 2, "the previous version still has its list")
+        try await store.save(configuration(domains: 2_001), keyIdentifier: "one", expectedRevision: 3)
         let changed = try files(url)
         #expect(changed.count == 1 && changed != first)
         #expect(try await store.load()?.configuration.policy.rules.count == 2_001)
@@ -69,6 +71,7 @@ struct EncryptedConfigurationStoreListTests {
         try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
         try await store.save(configuration(domains: 999), keyIdentifier: "one", expectedRevision: 1)
         #expect(try version(url) == 1)
+        try await store.save(configuration(domains: 999), keyIdentifier: "one", expectedRevision: 2)
         #expect(!FileManager.default.fileExists(atPath: url.appendingPathExtension("lists").path))
         #expect(try await store.load()?.configuration.policy.rules.count == 999)
     }
@@ -114,5 +117,76 @@ struct EncryptedConfigurationStoreListTests {
         #expect(try await store.load()?.configuration.policy.rules.count == 1_000)
         try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: 1)
         #expect(try files(url).count == 1)
+    }
+
+    // MARK: damage
+
+    /// Truncated at every length a cut-short write could leave, and with one bit changed.
+    @Test("a damaged configuration file gives way to the version before the last change")
+    func aDamagedConfigurationGivesWay() async throws {
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
+        try await store.save(configuration(domains: 1_000, extra: [Rule(id: "mine", action: .allow)]), keyIdentifier: "one", expectedRevision: 1)
+        let good = try Data(contentsOf: url)
+        let previous = try Data(contentsOf: PreviousVersion.previous(url))
+        var flipped = good
+        flipped[good.count / 2] ^= 1
+        for bad in [Data(), Data(good.prefix(1)), Data(good.prefix(good.count / 2)), Data(good.dropLast()), flipped] {
+            try bad.write(to: url, options: .atomic)
+            try previous.write(to: PreviousVersion.previous(url), options: .atomic)
+            await #expect(throws: (any Error).self, "a strict load reports it") { _ = try await store.load() }
+            let stored = try #require(try await store.loadOrRestore())
+            #expect(stored.repairs == StoredConfiguration.Repairs(previousVersion: true))
+            #expect(stored.revision == 1 && stored.configuration.policy.rules.count == 1_000)
+            #expect(try Data(contentsOf: PreviousVersion.damaged(url)) == bad)
+        }
+        #expect(try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: 1) == 2, "the next save goes on from it")
+    }
+
+    @Test("a damaged list is left out, everything else stays, and the same list can be saved again")
+    func aDamagedListIsLeftOut() async throws {
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        let whole = configuration(domains: 1_000, extra: [Rule(id: "mine", action: .allow)])
+        try await store.save(whole, keyIdentifier: "one", expectedRevision: nil)
+        let list = url.appendingPathExtension("lists").appendingPathComponent(try #require(try files(url).first))
+        try Data("bad".utf8).write(to: list)
+        let stored = try #require(try await store.loadOrRestore())
+        #expect(stored.repairs == StoredConfiguration.Repairs(emptiedLists: ["ads"]))
+        #expect(stored.configuration.policy.rules.map(\.id) == ["mine"])
+        #expect(stored.configuration.policy.groups?.map(\.id) == ["ads"], "the group stays, so its updater fills it again")
+        try await store.save(whole, keyIdentifier: "one", expectedRevision: 1)
+        #expect(try await store.load()?.configuration.policy.rules.count == 1_001)
+    }
+
+    @Test("a wrong key restores nothing, and a new key leaves no copy under the old one")
+    func keysAndThePreviousVersion() async throws {
+        struct Other: ConfigurationKeyProvider {
+            func key(for identifier: String) throws -> SymmetricKey { SymmetricKey(size: .bits256) }
+        }
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        for revision in [nil, 1] as [UInt64?] { try await store.save(configuration(domains: 1), keyIdentifier: "one", expectedRevision: revision) }
+        let before = try Data(contentsOf: url)
+        await #expect(throws: (any Error).self) { _ = try await EncryptedConfigurationStore(url: url, keys: Other()).loadOrRestore() }
+        #expect(try Data(contentsOf: url) == before)
+        #expect(!FileManager.default.fileExists(atPath: PreviousVersion.damaged(url).path))
+        try await store.save(configuration(domains: 1), keyIdentifier: "two", expectedRevision: 2)
+        #expect(!FileManager.default.fileExists(atPath: PreviousVersion.previous(url).path))
+    }
+
+    @Test("the previous version comes back with its own list, and a list neither version names is deleted")
+    func thePreviousVersionKeepsItsList() async throws {
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
+        try await store.save(configuration(domains: 1_001), keyIdentifier: "one", expectedRevision: 1)
+        try await store.save(configuration(domains: 1_002), keyIdentifier: "one", expectedRevision: 2)
+        #expect(try files(url).count == 2)
+        try Data("bad".utf8).write(to: url)
+        let stored = try #require(try await store.loadOrRestore())
+        #expect(stored.repairs == StoredConfiguration.Repairs(previousVersion: true))
+        #expect(stored.configuration.policy.rules.count == 1_001)
     }
 }

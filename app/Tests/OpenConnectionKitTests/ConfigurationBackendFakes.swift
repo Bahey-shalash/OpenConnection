@@ -13,6 +13,7 @@ actor FakeBackend: ConfigurationBackend {
     var settingsData = Data("{}".utf8)
     var settingsRevision: UInt64 = 0
     var activeProfileID: String?
+    var repairs: StorageRepairs?
     var usage: [RuleUsageEntry] = []
     private(set) var applied: [ConfigurationChange] = []
     var failNextSnapshotWithOversize = false
@@ -167,7 +168,10 @@ actor FakeBackend: ConfigurationBackend {
         revision += 1
     }
     func setUsage(_ u: [RuleUsageEntry]) { usage = u }
-    func revisions() async throws -> ConfigurationRevisions { try Self.decode(["revision": Int(revision), "settingsRevision": Int(settingsRevision)]) }
+    func revisions() async throws -> ConfigurationRevisions {
+        ConfigurationRevisions(revision: revision, settingsRevision: settingsRevision, repairs: repairs)
+    }
+    func setRepairs(_ found: StorageRepairs?) { repairs = found }
     func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
         snapshotCalls.append(includeBlocklistRules)
         if failNextSnapshotWithOversize && includeBlocklistRules {

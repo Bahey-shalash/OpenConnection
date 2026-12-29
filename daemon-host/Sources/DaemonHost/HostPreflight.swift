@@ -3,6 +3,7 @@ import FileSystemPort
 import Foundation
 import PolicyCore
 import PolicyService
+import PolicyWire
 
 /// What preflight read and checked: the stored configuration and the policy it projects, the keys derived for the
 /// statistics and for the import of the old connection history and, with application change protection, the stored code requirements.
@@ -58,7 +59,13 @@ struct HostPreflight {
     /// The stored configuration, which must be under the key identifier the settings name and must itself be valid.
     private func loadConfiguration() async throws -> (EncryptedConfigurationStore, StoredConfiguration) {
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: settings.configurationPath), keys: keys)
-        guard let stored = try await store.load() else { throw DaemonHostError.configurationMissing }
+        guard let stored = try await store.loadOrRestore() else { throw DaemonHostError.configurationMissing }
+        if stored.repairs.previousVersion {
+            Log.error(.config, "The configuration was damaged, so the version before it is in force (revision \(stored.revision))")
+        }
+        if !stored.repairs.emptiedLists.isEmpty {
+            Log.error(.config, "Damaged blocklists are empty until their next update", detail: stored.repairs.emptiedLists.joined(separator: ", "))
+        }
         guard stored.keyIdentifier == settings.resolvedConfigurationKeyIdentifier else {
             throw DaemonHostError.invalidSettings("Configuration key identifier differs from explicit daemon settings")
         }

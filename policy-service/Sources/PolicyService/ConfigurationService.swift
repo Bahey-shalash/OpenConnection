@@ -23,6 +23,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     private let profiles: ActiveProfileTracker
     private var configuration: Configuration
     private var revision: UInt64
+    private let repairs: StorageRepairs?
     private var keyRotationHandler: (@Sendable (String) async throws -> Void)?
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -48,6 +49,8 @@ public actor ConfigurationService: ActiveProfileProviding {
         try await enforced.load()
         self.enforced = enforced
         self.profiles = profiles
+        let found = StorageRepairs(rules: loaded.repairs.previousVersion, settings: enforced.restored, emptiedLists: loaded.repairs.emptiedLists)
+        repairs = found == StorageRepairs(rules: false, settings: false, emptiedLists: []) ? nil : found
         self.filterVerifier.setEnabled(enforced.settings.filterVerification)
         traffic?.setRecording(enforced.settings.recordHistory)
         await coordinator.setControls(TrafficControls(enforced.settings))
@@ -70,7 +73,7 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     // MARK: reads
 
-    public func revisions() -> ConfigurationRevisions { ConfigurationRevisions(revision: revision, settingsRevision: enforced.revision) }
+    public func revisions() -> ConfigurationRevisions { ConfigurationRevisions(revision: revision, settingsRevision: enforced.revision, repairs: repairs) }
     /// The raw saved policy including every profile's rules. For schedulers; not what the engine evaluates.
     public func currentPolicy() -> Policy { configuration.policy }
     public func currentConfiguration() -> (configuration: Configuration, revision: UInt64) { (configuration, revision) }

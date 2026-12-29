@@ -19718,6 +19718,39 @@
         }
       }
     },
+    "The saved rules were damaged, so the version before the last change is in force. Check your latest rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherten Regeln waren beschädigt, daher gilt die Fassung vor der letzten Änderung. Bitte prüfen Sie Ihre neuesten Regeln."
+          }
+        }
+      }
+    },
+    "The saved settings were damaged, so the ones before the last change are in force. Check your settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherten Einstellungen waren beschädigt, daher gelten die vor der letzten Änderung. Bitte prüfen Sie Ihre Einstellungen."
+          }
+        }
+      }
+    },
+    "A saved blocklist was damaged and blocks nothing until it is updated. Update your online lists, or import the list again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gespeicherte Blockliste war beschädigt und blockiert nichts, bis sie aktualisiert wird. Aktualisieren Sie Ihre Online-Listen oder importieren Sie die Liste erneut."
+          }
+        }
+      }
+    },
     "The saved configuration could not be read (%@). Changes are not saved, so the file is not overwritten.": {
       "extractionState": "manual",
       "localizations": {

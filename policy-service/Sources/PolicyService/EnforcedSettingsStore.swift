@@ -13,6 +13,9 @@ final class EnforcedSettingsStore {
     /// The enforced part, as parsed from `data`.
     private(set) var settings = ServiceSettings()
 
+    /// The saved object was damaged and the one before it is in force.
+    private(set) var restored = false
+
     init(store: EncryptedSettingsStore?) { self.store = store }
 
     var snapshot: SettingsSnapshot { SettingsSnapshot(revision: revision, data: data) }
@@ -20,7 +23,8 @@ final class EnforcedSettingsStore {
     /// Reads the saved object. One invalid additional local range costs only itself (BUG-SVC-01); an object that is not JSON
     /// stops the start.
     nonisolated(nonsending) func load() async throws {
-        guard let store, let stored = try await store.load() else { return }
+        guard let store, let stored = try await store.loadOrRestore() else { return }
+        restored = stored.restored
         guard (try? JSONSerialization.jsonObject(with: stored.data)) is [String: Any] else {
             throw ServiceError.invalidConfiguration("Stored settings are not a JSON object")
         }

@@ -129,9 +129,12 @@ public struct PromptReplyResult: Codable, Sendable {
 public struct ConfigurationRevisions: Codable, Equatable, Sendable {
     public var revision: UInt64
     public var settingsRevision: UInt64
-    public init(revision: UInt64, settingsRevision: UInt64) {
+    /// What the service had to make good when it started, until it starts again; nil when nothing was damaged.
+    public var repairs: StorageRepairs?
+    public init(revision: UInt64, settingsRevision: UInt64, repairs: StorageRepairs? = nil) {
         self.revision = revision
         self.settingsRevision = settingsRevision
+        self.repairs = repairs
     }
 }
 

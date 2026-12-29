@@ -103,6 +103,7 @@ import PolicyWire
             settingsSync.apply(settings)
             syncMessage = nil
             await refreshStatus()
+            status.repairs = (try? await backend.revisions())?.repairs
             await startPush()
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
             // Seed the service only when it holds no settings at all. Settings it holds but this build cannot read stay untouched.

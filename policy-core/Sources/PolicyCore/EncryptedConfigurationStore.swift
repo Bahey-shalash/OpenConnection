@@ -17,6 +17,15 @@ public struct StoredConfiguration: Sendable {
     public let configuration: Configuration
     public let revision: UInt64
     public let keyIdentifier: String
+    /// What `loadOrRestore` had to make good.
+    public var repairs: Repairs = Repairs()
+
+    public struct Repairs: Equatable, Sendable {
+        /// The file was damaged and this is the version before it.
+        public var previousVersion = false
+        /// The blocklist groups whose file was damaged or missing. They are empty until the list is updated or imported again.
+        public var emptiedLists: [String] = []
+    }
 }
 
 private struct ConfigurationEnvelope: Codable {
@@ -46,13 +55,49 @@ public actor EncryptedConfigurationStore {
         self.keys = keys
     }
 
-    public func load() throws -> StoredConfiguration? {
-        guard let (envelope, parts) = try readFile() else { return nil }
+    /// The stored configuration, exactly; anything wrong with it is an error.
+    public func load() throws -> StoredConfiguration? { try load(url) { _, error in throw error } }
+
+    /// The stored configuration for a service that has to start: a damaged file gives way to the version before it (`PreviousVersion`),
+    /// and a damaged list is left out, since its updater puts it back. `StoredConfiguration.repairs` says what happened.
+    public func loadOrRestore() throws -> StoredConfiguration? {
+        var emptied: [String] = []
+        let found = try PreviousVersion.read(url) { file in
+            emptied = []
+            return try load(file) { list, _ in
+                emptied.append(list.groupID)
+                // The same list saved again would have the same name, and must not find the damaged file there.
+                try? FileManager.default.removeItem(at: listFolder.appendingPathComponent(list.file))
+            }
+        }
+        guard let found else { return nil }
+        var stored = found.value
+        stored.repairs = StoredConfiguration.Repairs(previousVersion: found.restored, emptiedLists: emptied)
+        return stored
+    }
+
+    /// `damagedList` throws, or returns to go on without that list.
+    private func load(_ url: URL, damagedList: (SplitConfiguration.ListReference, any Error) throws -> Void) throws -> StoredConfiguration? {
+        guard let file = try readFile(url) else { return nil }
+        let envelope = file.envelope
+        var parts = file.parts
         let key = try key(envelope.keyIdentifier)
-        let lists = try parts.lists.map { list in
-            let file = listFolder.appendingPathComponent(try Self.checkedName(list.file))
-            let sealed = try Self.contents(of: file, atMost: maximumListBytes)
-            return try BlocklistFile.decode(BlocklistFile.open(sealed, keyIdentifier: envelope.keyIdentifier, key: key), groupID: list.groupID)
+        var lists: [[Rule]] = []
+        var emptied = false
+        for (slot, list) in parts.lists.enumerated() {
+            do { lists.append(try readList(list, keyIdentifier: envelope.keyIdentifier, key: key)) } catch {
+                guard PreviousVersion.isDamage(error) else { throw error }
+                try damagedList(list, error)
+                lists.append([])
+                emptied = true
+                parts.lists[slot].runs = []
+            }
+        }
+        // The places count from the whole list, so without one of the lists the others follow the remaining rules.
+        if emptied {
+            parts.configuration.policy.rules += lists.joined()
+            parts.lists = []
+            lists = []
         }
         let configuration = try parts.joined(with: lists)
         try configuration.validate()
@@ -60,7 +105,7 @@ public actor EncryptedConfigurationStore {
     }
 
     /// The file itself, opened and authenticated, without the lists it names.
-    private func readFile() throws -> (envelope: ConfigurationEnvelope, parts: SplitConfiguration)? {
+    private func readFile(_ url: URL) throws -> (envelope: ConfigurationEnvelope, parts: SplitConfiguration)? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let envelope = try JSONDecoder().decode(ConfigurationEnvelope.self, from: Self.contents(of: url, atMost: maximumBytes))
         guard envelope.format == Self.format, !envelope.keyIdentifier.isEmpty, !envelope.keyIdentifier.contains("\0"), envelope.revision > 0
@@ -84,14 +129,30 @@ public actor EncryptedConfigurationStore {
     @discardableResult
     public func save(_ validated: ValidatedConfiguration, keyIdentifier: String, expectedRevision: UInt64?) throws -> UInt64 {
         guard !keyIdentifier.isEmpty, !keyIdentifier.contains("\0") else { throw ConfigurationStoreError.malformedEnvelope }
-        let current = try readFile()?.envelope.revision
+        let replaced = try readFile(url)
+        let current = replaced?.envelope.revision
         guard current == expectedRevision else { throw ConfigurationStoreError.revisionConflict(expected: expectedRevision, actual: current) }
         guard current != UInt64.max else { throw ConfigurationStoreError.malformedEnvelope }
         let revision = (current ?? 0) + 1
         let key = try key(keyIdentifier)
         var (parts, lists) = SplitConfiguration.split(validated.configuration)
         for (slot, rules) in lists.enumerated() { parts.lists[slot].file = try writeList(rules, keyIdentifier: keyIdentifier, key: key) }
+        let output = try seal(parts, keyIdentifier: keyIdentifier, key: key, revision: revision)
+        // Only ciphertext is written to a temporary file. The caller owns/creates the directory.
+        var named = parts.lists
+        if let replaced, replaced.envelope.keyIdentifier == keyIdentifier {
+            try PreviousVersion.keep(url)
+            named += replaced.parts.lists
+        } else {
+            PreviousVersion.drop(url)
+        }
+        try Self.writePrivately(output, to: url)
+        removeLists(except: Set(named.map(\.file)))
+        return revision
+    }
 
+    /// The bytes of the configuration file: the envelope around the encrypted parts.
+    private func seal(_ parts: SplitConfiguration, keyIdentifier: String, key: SymmetricKey, revision: UInt64) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -103,10 +164,7 @@ public actor EncryptedConfigurationStore {
         envelope.sealedData = combined
         let output = try encoder.encode(envelope)
         guard output.count <= maximumBytes else { throw ConfigurationStoreError.malformedEnvelope }
-        // Only ciphertext is written to a temporary file. The caller owns/creates the directory.
-        try Self.writePrivately(output, to: url)
-        removeLists(except: Set(parts.lists.map(\.file)))
-        return revision
+        return output
     }
 
     // MARK: lists
@@ -124,8 +182,17 @@ public actor EncryptedConfigurationStore {
         return name
     }
 
-    /// Deletes what the file no longer names: replaced lists, and what a save that was cut short left behind. A file that stays by accident
-    /// only takes space, and the next save tries again.
+    private func readList(_ list: SplitConfiguration.ListReference, keyIdentifier: String, key: SymmetricKey) throws -> [Rule] {
+        let file = listFolder.appendingPathComponent(try Self.checkedName(list.file))
+        guard FileManager.default.fileExists(atPath: file.path) else { throw ConfigurationStoreError.malformedEnvelope }
+        let sealed = try Self.contents(of: file, atMost: maximumListBytes)
+        let rules = try BlocklistFile.decode(BlocklistFile.open(sealed, keyIdentifier: keyIdentifier, key: key), groupID: list.groupID)
+        guard rules.count == list.count else { throw ConfigurationStoreError.malformedEnvelope }
+        return rules
+    }
+
+    /// Deletes what neither the file nor its previous version names: lists replaced earlier, and what a save that was cut short left
+    /// behind. A file that stays by accident only takes space, and the next save tries again.
     private func removeLists(except kept: Set<String>) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: listFolder.path) else { return }
         for name in names where !kept.contains(name) { try? FileManager.default.removeItem(at: listFolder.appendingPathComponent(name)) }

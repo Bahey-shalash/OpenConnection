@@ -32,7 +32,7 @@ final class ActiveProfileTracker {
     /// Restores the saved state. A profile deleted since the state was written cannot be restored, and the start-up profile is
     /// dropped too, as the saved state is the newer word.
     nonisolated(nonsending) func load(knownProfiles profiles: [Profile]) async throws {
-        guard let store, let stored = try await store.load() else { return }
+        guard let store, let stored = try await store.loadOrRestore() else { return }
         guard let saved = try? WireCoding.decoder.decode(ServiceState.self, from: stored.data), saved.schema == ServiceState.schemaVersion else {
             throw ServiceError.invalidConfiguration("Stored service state is not readable")
         }

@@ -17,6 +17,20 @@ import PolicyWire
     public internal(set) var logCategories: [LogCategoryInfo] = []
     public internal(set) var lastRecrypt: RecryptResult?
 
+    /// Damaged files the service made good when it started; nil when there were none.
+    public internal(set) var repairs: StorageRepairs?
+    /// What the user has to know about `repairs`: which change may be missing and what does not block yet.
+    public var repairNotice: String? {
+        guard let repairs else { return nil }
+        var parts: [String] = []
+        if repairs.rules { parts.append(tr("The saved rules were damaged, so the version before the last change is in force. Check your latest rules.")) }
+        if repairs.settings { parts.append(tr("The saved settings were damaged, so the ones before the last change are in force. Check your settings.")) }
+        if !repairs.emptiedLists.isEmpty {
+            parts.append(tr("A saved blocklist was damaged and blocks nothing until it is updated. Update your online lists, or import the list again."))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
     /// Leaving service mode. The lists Settings read on demand stay until they are read again.
     func clearLive() {
         activeProfileState = nil
@@ -25,6 +39,7 @@ import PolicyWire
         trafficStatus = nil
         subscriptions = []
         unreadableSubscriptionStore = nil
+        repairs = nil
     }
 }
 

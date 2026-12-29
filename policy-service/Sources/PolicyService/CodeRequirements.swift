@@ -45,7 +45,7 @@ public actor CodeRequirementStore {
     ///   created with `format: CodeRequirementStore.format`.
     public init(file: EncryptedSettingsStore? = nil) async throws {
         self.file = file
-        if let file, let stored = try await file.load() {
+        if let file, let stored = try await file.loadOrRestore() {
             let document = try WireCoding.decoder.decode(Document.self, from: stored.data)
             guard document.schema == Document.schemaVersion else { throw ServiceError.invalidConfiguration("Stored code requirements are not readable") }
             // A record whose text no longer parses cannot protect anything; dropping it would silently disable the check,

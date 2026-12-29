@@ -39,7 +39,16 @@ public actor EncryptedSettingsStore {
     public var currentKeyIdentifier: String { keyIdentifier }
 
     /// nil when no file exists yet.
-    public func load() throws -> (data: Data, revision: UInt64)? {
+    public func load() throws -> (data: Data, revision: UInt64)? { try load(url) }
+
+    /// The same for a service that has to start: a damaged file gives way to the version before it (`PreviousVersion`), with a log line.
+    public func loadOrRestore() throws -> (data: Data, revision: UInt64, restored: Bool)? {
+        guard let (stored, restored) = try PreviousVersion.read(url, load(_:)) else { return nil }
+        if restored { Log.error(.config, "\(format): the file was damaged, so the version before it is in force", detail: url.path) }
+        return (stored.data, stored.revision, restored)
+    }
+
+    private func load(_ url: URL) throws -> (data: Data, revision: UInt64)? {
         // Only "no such file" means nothing is stored yet. `fileExists` is false for every failure (a folder that cannot be searched, an
         // I/O error), and a save would then start over at revision 1 on top of the settings that are there.
         var status = stat()
@@ -78,7 +87,9 @@ public actor EncryptedSettingsStore {
         envelope.sealedData = combined
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try Self.writePrivately(encoder.encode(envelope), to: url)
+        let output = try encoder.encode(envelope)
+        if current != nil { try PreviousVersion.keep(url) }
+        try Self.writePrivately(output, to: url)
         return revision
     }
 
@@ -129,6 +140,7 @@ public actor EncryptedSettingsStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try Self.writePrivately(encoder.encode(envelope), to: url)
+        PreviousVersion.drop(url)
         keyIdentifier = newIdentifier
         return revision
     }
