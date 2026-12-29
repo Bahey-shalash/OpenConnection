@@ -165,8 +165,24 @@ class BuiltApp:
         """Output of `nm <flags>` for one binary: -a all symbols, -u undefined (referenced), -U -g defined globals."""
         key = (binary_name, tuple(nm_flags))
         if key not in self._symbol_tables:
-            self._symbol_tables[key] = tool_output(['nm'] + list(nm_flags) + [str(self.binaries[binary_name])])
+            table = tool_output(['nm'] + list(nm_flags) + [str(self.binaries[binary_name])])
+            if '-u' not in nm_flags:  # what a binary refers to stays in it; what it defines is only in the .dSYM of a stripped one
+                table += self.debug_symbols(binary_name, nm_flags)
+            self._symbol_tables[key] = table
         return self._symbol_tables[key]
+
+    def debug_symbols(self, binary_name, nm_flags):
+        """The same from the .dSYM next to the app, which must belong to this very binary. An unstripped binary needs none."""
+        binary = self.binaries[binary_name]
+        bundle = binary.parents[2].name if binary.parent.name == 'MacOS' else binary.name
+        debug_file = self.path.parent / (bundle + '.dSYM') / 'Contents/Resources/DWARF' / binary.name
+        if not debug_file.is_file():
+            # Without this, every "does not contain" check would pass on a binary that shows nothing.
+            require(' t _$s' in tool_output(['nm', '-a', str(binary)]), f'{binary.name} is stripped and has no .dSYM next to the app')
+            return ''
+        identifiers = [tool_output(['dwarfdump', '--uuid', str(file)]).split()[1] for file in (binary, debug_file)]
+        require(identifiers[0] == identifiers[1], f'the .dSYM of {binary.name} belongs to another build')
+        return tool_output(['nm'] + list(nm_flags) + [str(debug_file)])
 
     def all_symbols(self, binary_name):
         return self.symbols(binary_name, ['-a'])

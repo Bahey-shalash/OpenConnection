@@ -502,6 +502,11 @@ def module_target(module_name, source_directory, module_dependencies):
 # XcodeGen spec: the app, the extensions and the tools
 # ---------------------------------------------------------------------------------------------------------------------
 
+# A release carries no symbols of its own: they are half of every executable. The .dSYM next to the app keeps them, for crash reports and
+# for verify.py.
+RELEASE_BUILD_SETTINGS = {'DEPLOYMENT_POSTPROCESSING': 'YES', 'STRIP_INSTALLED_PRODUCT': 'YES', 'STRIP_STYLE': 'all', 'STRIP_SWIFT_SYMBOLS': 'YES'}
+
+
 def shared_build_settings(arguments, team):
     """Project-wide build settings. Development signing switches to Xcode-managed (automatic) signing."""
     settings = {
@@ -738,7 +743,7 @@ def xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed):
     return {
         'name': 'OpenConnection',
         'options': {'deploymentTarget': {'macOS': MINIMUM_MACOS_VERSION}, 'createIntermediateGroups': True},
-        'settings': {'base': shared_build_settings(arguments, team)},
+        'settings': {'base': shared_build_settings(arguments, team), 'configs': {'Release': RELEASE_BUILD_SETTINGS}},
         'targets': targets,
         'schemes': {
             'OpenConnection': {
