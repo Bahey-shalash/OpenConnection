@@ -7,9 +7,12 @@ import PolicyWire
 public struct DNSBlockVerdict: Equatable, Sendable {
     public let ruleID: String
     public let groupID: String?
-    public init(ruleID: String, groupID: String?) {
+    /// The name behind the asked one that is blocked; nil when it is the asked name itself.
+    public let alias: String?
+    public init(ruleID: String, groupID: String?, alias: String? = nil) {
         self.ruleID = ruleID
         self.groupID = groupID
+        self.alias = alias
     }
 }
 public enum DNSBlockCheckResult: Equatable, Sendable {

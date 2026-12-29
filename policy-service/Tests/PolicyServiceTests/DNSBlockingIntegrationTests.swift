@@ -73,8 +73,8 @@ struct DNSBlockingIntegrationTests {
             ])
     }
 
-    @Test("a query with aliases is about the blocklists that name them")
-    func aQueryWithAliasesIsAboutTheBlocklists() async throws {
+    @Test("a query with aliases is about the rules and lists that name them")
+    func aQueryWithAliasesIsAboutTheRulesThatNameThem() async throws {
         let h = try await ServiceHarness.make(
             rules: [deny("t", .domain, "tracker.example", group: "list"), deny("own", .domain, "cdn.example")], groups: [list], queryIdentity: identities())
         defer { Task { await h.shutdown() } }
@@ -87,7 +87,8 @@ struct DNSBlockingIntegrationTests {
         let payload = try WireCoding.encoder.encode(request)
         let reply = try WireCoding.decoder.decode(
             DNSBlockReply.self, from: try await h.providerCall(h.connectProvider()) { $0.dnsBlockDecisions(payload: payload, withReply: $1) })
-        #expect(reply.answers.map(\.ruleID) == ["t", nil, nil, nil, "t", nil], "names after the sixteenth and names too long to be one are not looked at")
+        #expect(reply.answers.map(\.ruleID) == ["own", "own", nil, nil, "t", nil], "names after the sixteenth and names too long to be one are not looked at")
+        #expect(reply.answers.map(\.alias) == ["x.cdn.example", "x.cdn.example", nil, nil, listed, nil], "the answer says which one it was")
     }
 
     @Test("process is resolved by the service from the audit token")

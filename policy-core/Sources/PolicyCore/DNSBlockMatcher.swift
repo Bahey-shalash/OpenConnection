@@ -5,9 +5,12 @@ public struct DNSBlockDecision: Equatable, Sendable {
     public let ruleID: String
     /// The blocklist (or rule group) the rule belongs to; nil for an ungrouped rule.
     public let groupID: String?
-    public init(ruleID: String, groupID: String?) {
+    /// The name behind the asked one (CNAME) the rule matched; nil when it matched the asked name itself.
+    public let alias: String?
+    public init(ruleID: String, groupID: String?, alias: String? = nil) {
         self.ruleID = ruleID
         self.groupID = groupID
+        self.alias = alias
     }
 }
 
@@ -259,11 +262,14 @@ public struct DNSBlockMatcher: Sendable {
         let normalized = RuleMatcher.normalize(name, trailingDot: trailingDot)
         let suffixes = Self.suffixes(of: normalized)
         if isAllowed(normalized, suffixes: suffixes, query) { return nil }
-        var candidates: [(entry: Entry, length: Int)] = (denyHosts[normalized] ?? []).map { ($0, normalized.count) }
-        for suffix in suffixes { candidates += (denyDomains[suffix] ?? []).map { ($0, suffix.count) } }
-        candidates += blocklistEntries(for: normalized, suffixes: suffixes, at: now)
+        var candidates = ordinaryDenies(for: normalized, suffixes: suffixes) + blocklistEntries(for: normalized, suffixes: suffixes, at: now)
         if let omission { candidates.removeAll { omission.covers(ruleID: $0.entry.id, groupID: $0.entry.groupID) } }
         return strongest(candidates, naming: normalized, suffixes: suffixes, query)
+    }
+
+    /// The deny rules outside blocklists that name `name` or a domain above it, with the length each matched.
+    private func ordinaryDenies(for name: String, suffixes: [String]) -> [(entry: Entry, length: Int)] {
+        (denyHosts[name] ?? []).map { ($0, name.count) } + suffixes.flatMap { suffix in (denyDomains[suffix] ?? []).map { ($0, suffix.count) } }
     }
 
     /// The decision about `name` before it is looked up, or, with the `aliases` its answer holds, about those.
@@ -276,15 +282,15 @@ public struct DNSBlockMatcher: Sendable {
         return aliasDecision(aliases: aliases, of: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
     }
 
-    /// The blocklist entry that blocks `name` because of a name its answer points to (CNAME), or nil when the answer may be passed on.
+    /// The rule or blocklist entry that blocks `name` because of a name its answer points to (CNAME), or nil when the answer may be passed on.
+    /// Each alias is judged as if it had been asked for itself, by deny rules and blocklists alike, and the first blocked one decides.
     ///
-    /// Only blocklists look behind an alias: a tracker hides there, while a deny rule somebody wrote names the site they meant.
     /// What the person allowed for the name they asked for holds for its aliases too: an allow rule for `name` ends the check, and a list
     /// with an exception for `name` is not consulted. Otherwise allowing a site would have no effect while its alias is on a list.
     func aliasDecision(
         aliases: [String], of name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date, bootID: String? = nil, loginSessionID: String? = nil
     ) -> DNSBlockDecision? {
-        guard hasBlocklistNames, !aliases.isEmpty else { return nil }
+        guard !isEmpty, !aliases.isEmpty else { return nil }
         let query = Query(process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
         let asked = RuleMatcher.normalize(name, trailingDot: trailingDot)
         if isAllowed(asked, suffixes: Self.suffixes(of: asked), query) { return nil }
@@ -293,8 +299,11 @@ public struct DNSBlockMatcher: Sendable {
             let normalized = RuleMatcher.normalize(alias, trailingDot: trailingDot)
             let suffixes = Self.suffixes(of: normalized)
             if isAllowed(normalized, suffixes: suffixes, query) { continue }
-            let entries = blocklistEntries(for: normalized, suffixes: suffixes, at: now).filter { hit in !(hit.entry.groupID.map(excepted.contains) ?? false) }
-            if let decision = strongest(entries, naming: normalized, suffixes: suffixes, query) { return decision }
+            let listed = blocklistEntries(for: normalized, suffixes: suffixes, at: now).filter { hit in !(hit.entry.groupID.map(excepted.contains) ?? false) }
+            let candidates = ordinaryDenies(for: normalized, suffixes: suffixes) + listed
+            if let decision = strongest(candidates, naming: normalized, suffixes: suffixes, query) {
+                return DNSBlockDecision(ruleID: decision.ruleID, groupID: decision.groupID, alias: normalized)
+            }
         }
         return nil
     }

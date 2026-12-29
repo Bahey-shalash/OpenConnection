@@ -188,7 +188,7 @@ struct DNSQueryHandler: Sendable {
         trace.ruleID = verdict.ruleID
         trace.groupID = verdict.groupID
         trace.answerSummary = question.type == 1 ? "A 0.0.0.0" : question.type == 28 ? "AAAA ::" : nil
-        trace.message = "blocked by rule \(verdict.ruleID)" + (aliases.isEmpty ? "" : ", which names what it points to")
+        trace.message = "blocked by rule \(verdict.ruleID)" + (verdict.alias.map { ", because it points to \($0)" } ?? "")
         return answer
     }
     private func cancelled(_ trace: inout DNSQueryTrace) -> Data? {

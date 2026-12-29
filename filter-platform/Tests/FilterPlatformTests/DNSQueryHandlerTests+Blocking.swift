@@ -132,7 +132,9 @@ extension DNSQueryHandlerTests {
 
     @Test("a name that points to a blocked one gets the proxy's answer instead of the address")
     func aNameThatPointsToABlockedOneIsBlocked() async throws {
-        let r = aliasRig { $0.set("shop.tracker.example", self.blocked) }
+        let r = aliasRig {
+            $0.set("shop.tracker.example", .blocked(DNSBlockVerdict(ruleID: "rule-1", groupID: "list-1", alias: "shop.tracker.example")))
+        }
         let query = DNS.query("metrics.shop.example")
         let message = try DNSWireParser.parse(try #require(await r.handler.handle(query, channel: .datagram, appAuditToken: token)))
         #expect(message.answers.count == 1)
@@ -144,7 +146,7 @@ extension DNSQueryHandlerTests {
         #expect(r.handler.statistics.snapshot.blocked == 1 && r.handler.statistics.snapshot.answered == 0)
         #expect(r.log.events.map(\.outcome) == [.blocked])
         #expect(r.log.events.first?.ruleID == "rule-1")
-        #expect(r.log.events.first?.message == "blocked by rule rule-1, which names what it points to")
+        #expect(r.log.events.first?.message == "blocked by rule rule-1, because it points to shop.tracker.example")
         #expect(r.checker.queries.map(\.aliases) == [nil, ["shop.tracker.example", "edge.example"]])
         _ = await r.handler.handle(query, channel: .datagram, appAuditToken: token)
         #expect(r.checker.queries.count == 2, "both answers are remembered")

@@ -93,7 +93,7 @@ extension XPCDNSObservationSink {
         return reply.answers.map { answer in
             guard answer.blocked else { return .allowed }
             guard let rule = answer.ruleID else { return .allowed }
-            return .blocked(DNSBlockVerdict(ruleID: rule, groupID: answer.groupID))
+            return .blocked(DNSBlockVerdict(ruleID: rule, groupID: answer.groupID, alias: answer.alias))
         }
     }
 }

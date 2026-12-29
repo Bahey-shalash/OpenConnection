@@ -188,8 +188,8 @@ public struct DNSBlockQuery: Codable, Equatable, Sendable {
     public var queryType: UInt16
     /// Audit token of the asking application. The service resolves it to path, signature and user; the proxy sends no path or UID.
     public var appAuditToken: Data
-    /// The names the answer for `name` points to (CNAME), at most `maximumAliases`. With them the question is whether a blocklist names one of
-    /// them; `name` itself was decided before it was looked up.
+    /// The names the answer for `name` points to (CNAME), at most `maximumAliases`. With them the question is whether one of them is
+    /// blocked; `name` itself was decided before it was looked up.
     public var aliases: [String]?
     public static let maximumAliases = 16
     public init(name: String, queryType: UInt16, appAuditToken: Data, aliases: [String]? = nil) {
@@ -210,10 +210,13 @@ public struct DNSBlockAnswer: Codable, Equatable, Sendable {
     public var blocked: Bool
     public var ruleID: String?
     public var groupID: String?
-    public init(blocked: Bool, ruleID: String? = nil, groupID: String? = nil) {
+    /// Which of the query's `aliases` is blocked; nil when the query had none, and from an older service.
+    public var alias: String?
+    public init(blocked: Bool, ruleID: String? = nil, groupID: String? = nil, alias: String? = nil) {
         self.blocked = blocked
         self.ruleID = ruleID
         self.groupID = groupID
+        self.alias = alias
     }
     public static let allowed = DNSBlockAnswer(blocked: false)
 }

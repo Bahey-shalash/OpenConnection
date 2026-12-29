@@ -94,6 +94,11 @@ struct ProviderRPCGoldenTests {
         try expectWire(
             DNSBlockReply(answers: [DNSBlockAnswer(blocked: true, ruleID: "rule-1", groupID: "group-1"), .allowed], blockingEnabled: true),
             "DNSBlockReply")
+        // The alias pair came later: both keys are left out without one, so the goldens above stay as they were.
+        let behind = DNSBlockQuery(name: "shop.example", queryType: 1, appAuditToken: F.auditToken, aliases: ["shop.tracker.example"])
+        try expectWire(DNSBlockRequest(queries: [behind]), "DNSBlockRequestAliases")
+        let named = DNSBlockAnswer(blocked: true, ruleID: "rule-1", groupID: "group-1", alias: "shop.tracker.example")
+        try expectWire(DNSBlockReply(answers: [named], blockingEnabled: true), "DNSBlockReplyAlias")
         #expect(DNSBlockRequest.maximumQueries == 64)
         #expect(DNSLogBatch.maximumEntries == 256)
         // An outcome this build does not know decodes as `dropped` instead of failing the whole batch.

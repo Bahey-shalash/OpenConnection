@@ -53,12 +53,36 @@ struct DNSAliasBlockingTests {
         let exception = ListException(id: "e", name: "metrics.shop.example")
         let matcher = try DNSBlockMatcher(policy: Policy(rules: [entry, second], groups: [list([exception]), RuleGroup(id: "other", isBlocklist: true)]))
         let decision = matcher.aliasDecision(aliases: ["shop.tracker.example"], of: "metrics.shop.example", process: nil, now: now)
-        #expect(decision == DNSBlockDecision(ruleID: "second", groupID: "other"))
+        #expect(decision == DNSBlockDecision(ruleID: "second", groupID: "other", alias: "shop.tracker.example"))
     }
-    @Test("a deny rule somebody wrote does not look behind an alias")
-    func aDenyRuleSomebodyWroteDoesNotLookBehindAnAlias() throws {
+    @Test("a deny rule blocks an alias like a list does, without any list in use")
+    func aDenyRuleBlocksAnAlias() throws {
+        let domain = Rule(id: "own", action: .deny, destination: Destination(.domain, "cdn.example"))
+        let matcher = try DNSBlockMatcher(policy: Policy(rules: [domain], groups: []))
+        let decision = matcher.aliasDecision(aliases: ["www.shop.other.example", "Edge.CDN.example"], of: "www.shop.example", process: nil, now: now)
+        #expect(decision == DNSBlockDecision(ruleID: "own", groupID: nil, alias: "edge.cdn.example"))
+        let host = Rule(id: "host", action: .deny, destination: Destination(.host, "edge.cdn.example"))
+        #expect(try blocked([host], list(), aliases: ["edge.cdn.example"]) == "host")
+        #expect(try blocked([host], list(), aliases: ["other.cdn.example"]) == nil)
+    }
+    @Test("a deny rule for one program blocks the alias for that program only")
+    func aDenyRuleForOneProgramBlocksTheAliasForItOnly() throws {
+        var deny = Rule(id: "own", action: .deny, destination: Destination(.domain, "cdn.example"))
+        deny.process = IdentityPattern(path: "/usr/bin/curl")
+        let matcher = try DNSBlockMatcher(policy: Policy(rules: [deny], groups: []))
+        func ruleID(_ path: String?) -> String? {
+            matcher.aliasDecision(aliases: ["edge.cdn.example"], of: "www.shop.example", process: path.map { ProcessIdentity(path: $0) }, now: now)?.ruleID
+        }
+        #expect(ruleID("/usr/bin/curl") == "own")
+        #expect(ruleID("/usr/bin/nc") == nil)
+        #expect(ruleID(nil) == nil)
+    }
+    @Test("allowing the site repairs it when its alias is denied by a rule")
+    func allowingTheSiteRepairsItWhenItsAliasIsDenied() throws {
         let deny = Rule(id: "own", action: .deny, destination: Destination(.domain, "cdn.example"))
-        #expect(try blocked([entry, deny], list(), aliases: ["edge.cdn.example"]) == nil)
+        let allow = Rule(id: "allow", action: .allow, destination: Destination(.domain, "shop.example"))
+        #expect(try blocked([deny], list(), aliases: ["edge.cdn.example"]) == "own")
+        #expect(try blocked([deny, allow], list(), aliases: ["edge.cdn.example"]) == nil)
     }
     @Test("a list that is switched off blocks no alias")
     func aListThatIsSwitchedOffBlocksNoAlias() throws {

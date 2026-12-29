@@ -46,7 +46,7 @@ struct ProviderDNSHandler: Sendable {
                 process: identity?.process, userID: identity?.userID, loginSessionID: identity?.loginSessionID, bootID: services.bootID)
         else { return .allowed }
         services.traffic?.recordRuleMatch(ruleID: hit.ruleID, userID: identity?.userID ?? 0)
-        return DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID)
+        return DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID, alias: hit.alias)
     }
     func dnsProxySettings() async throws -> Data {
         try await gated {
