@@ -34,9 +34,10 @@ public final class FilterVerifier: Sendable {
     }
     private let state: Mutex<State>
     public let presence: ProviderPresence
-    public init(changes: ServiceChangeHub? = nil) {
+    /// `dnsProxyConnected` runs each time the DNS proxy comes on: after the service or the proxy started.
+    public init(changes: ServiceChangeHub? = nil, dnsProxyConnected: (@Sendable () -> Void)? = nil) {
         state = Mutex(State(changes: changes))
-        presence = ProviderPresence(changes: changes)
+        presence = ProviderPresence(changes: changes, dnsProxyConnected: dnsProxyConnected)
     }
     public func setEnabled(_ value: Bool) { state.withLock { $0.enabled = value } }
     public var isEnabled: Bool { state.withLock { $0.enabled } }

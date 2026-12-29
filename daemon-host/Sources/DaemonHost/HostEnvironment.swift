@@ -78,6 +78,8 @@ public struct HostEnvironment: Sendable {
     /// Called after a successful key rotation with the new configuration key identifier, to record it in the daemon's own settings file
     /// (the production entry point does). If it throws, the service rolls the rotation back.
     public var persistConfigurationKey: (@Sendable (String) async throws -> Void)?
+    /// Makes macOS forget the names it has looked up, called when the DNS proxy comes on (`SystemNameCache`). nil leaves the system alone.
+    public var forgetSystemNames: (@Sendable () -> Void)?
     /// Downloader for the geolocation database. Default: `HTTPGeoDownloader` over `transport`, from the DB-IP download host only.
     public var geoDownloader: (any GeoDownloading)?
     /// Delay before the first geolocation check after start, and the gap between checks (seconds).
@@ -92,7 +94,7 @@ public struct HostEnvironment: Sendable {
         networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, liveness: (any ProcessLivenessChecking)? = nil,
         generationCounter: (any GenerationCounterStore)? = nil, originClassifier: (any ClientOriginClassifying)? = nil,
         persistConfigurationKey: (@Sendable (String) async throws -> Void)? = nil,
-        geoDownloader: (any GeoDownloading)? = nil, geoStartDelay: TimeInterval? = nil,
+        forgetSystemNames: (@Sendable () -> Void)? = nil, geoDownloader: (any GeoDownloading)? = nil, geoStartDelay: TimeInterval? = nil,
         geoCheckInterval: TimeInterval? = nil, geoPolicy: GeoUpdatePolicy? = nil
     ) {
         self.fileSystem = fileSystem
@@ -104,6 +106,7 @@ public struct HostEnvironment: Sendable {
         self.geoCheckInterval = geoCheckInterval
         self.geoPolicy = geoPolicy
         self.persistConfigurationKey = persistConfigurationKey
+        self.forgetSystemNames = forgetSystemNames
         self.clock = clock
         self.fetcher = fetcher
         self.networkSource = networkSource

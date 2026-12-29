@@ -12,7 +12,11 @@ public final class ProviderPresence: Sendable {
     }
     private let state = Mutex(State())
     private let changes: ServiceChangeHub?
-    init(changes: ServiceChangeHub?) { self.changes = changes }
+    private let dnsProxyConnected: (@Sendable () -> Void)?
+    init(changes: ServiceChangeHub?, dnsProxyConnected: (@Sendable () -> Void)? = nil) {
+        self.changes = changes
+        self.dnsProxyConnected = dnsProxyConnected
+    }
 
     public func isConnected(_ provider: Provider) -> Bool {
         state.withLock { provider == .filter ? !$0.filters.isEmpty : !$0.proxies.isEmpty }
@@ -31,13 +35,14 @@ public final class ProviderPresence: Sendable {
     }
     /// Announces only that a provider came or went, not each connection of one that is there already.
     private func change(_ edit: (inout State) -> Void) {
-        let changed = state.withLock { state in
+        let (changed, proxyCame) = state.withLock { state in
             let before = (state.filters.isEmpty, state.proxies.isEmpty)
             edit(&state)
-            return before != (state.filters.isEmpty, state.proxies.isEmpty)
+            return (before != (state.filters.isEmpty, state.proxies.isEmpty), before.1 && !state.proxies.isEmpty)
         }
         guard changed else { return }
         Log.info(.filter, "Providers connected: filter \(isConnected(.filter)), DNS proxy \(isConnected(.dnsProxy))")
+        if proxyCame { dnsProxyConnected?() }
         changes?.publish(.filterVerification)
     }
 }
