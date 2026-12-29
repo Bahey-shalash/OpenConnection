@@ -165,6 +165,11 @@ public enum ClientOrigin: String, Codable, Sendable {
 
 public protocol ClientOriginClassifying: Sendable {
     func origin(ofProcess pid: Int32) -> ClientOrigin
+    /// What a client classified as direct must be signed as, for each of its messages; nil leaves the listener's own pin.
+    var directPin: PeerCodePin? { get }
+}
+extension ClientOriginClassifying {
+    public var directPin: PeerCodePin? { nil }
 }
 
 /// Classifies a client by its own executable and the chain of parent processes, up to eight levels. Process paths come

@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import PolicyWireTestSupport
 import PortsTestSupport
 import ProcessIdentityBoundary
 import SharedTestSupport
@@ -90,5 +91,24 @@ struct PinnedListenerIntegrationTests {
         defer { connection.invalidate() }
         let reached = await replyDelivered(connection) { proxy, done in (proxy as? AgentRPC)?.prompts { _, _ in done() } }
         #expect(!reached, "Wrong-code peer reached exported object")
+    }
+
+    /// Pins invariants.md X02 and X25: a connection taken for the app's by its process number still has to send as the app, so a number that
+    /// passed from one process to another gives nothing.
+    @Test("a connection taken for the app's is pinned to the app")
+    func aConnectionTakenForTheAppsIsPinnedToTheApp() async throws {
+        let token = try AuditProcessIdentity.currentProcessAuditToken()
+        let role = try PeerCodePin.codeDirectoryHash(#require(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
+        let app = try PeerCodePin.codeDirectoryHash(Data(repeating: 0, count: 20))
+        for (origin, expected) in [(ClientOrigin.direct, false), (.terminal, true)] {
+            let server = AuthenticatedAgentListener(
+                listener: .anonymous(), pin: role, coordinator: try PolicyCoordinator(policy: Policy(rules: [])), writers: .listed([]),
+                originClassifier: FixedClientOrigin(origin, directPin: app))
+            server.activate()
+            let reached = await ready(server.listener.endpoint, AgentRPC.self) { proxy, done in (proxy as? AgentRPC)?.prompts { _, _ in done() } }
+            #expect(reached == expected, "\(origin)")
+            await server.stop()
+        }
+        #expect(SignedAppOriginClassifier(app: app).directPin?.requirement == app.requirement)
     }
 }

@@ -54,17 +54,18 @@ final class PinnedConnections<Entry: Sendable>: Sendable {
         for entry in entries { entry.0.connection.invalidate() }
         return entries.map(\.1)
     }
-    /// Pins and resumes `connection` with `exported` as its object. Refused (false) once shutdown began. When the connection is
-    /// invalidated, `invalidated` runs at once and `ended` runs before the entry is forgotten; an interruption invalidates it.
+    /// Pins and resumes `connection` with `exported` as its object; `narrower` replaces the role's pin for this one. Refused (false) once
+    /// shutdown began. When the connection is invalidated, `invalidated` runs at once and `ended` runs before the entry is forgotten; an
+    /// interruption invalidates it.
     func accept(
-        _ connection: NSXPCConnection, exported: AnyObject, entry: Entry, invalidated: (@Sendable () -> Void)? = nil,
+        _ connection: NSXPCConnection, exported: AnyObject, entry: Entry, narrower: PeerCodePin? = nil, invalidated: (@Sendable () -> Void)? = nil,
         ended: (@Sendable () async -> Void)? = nil
     ) -> Bool {
         let id = ObjectIdentifier(connection)
         return state.withLock { state in
             guard !state.stopping else { return false }
             state.connections[id] = (XPCConnectionReference(connection: connection), entry)
-            connection.setCodeSigningRequirement(pin.requirement)
+            connection.setCodeSigningRequirement((narrower ?? pin).requirement)
             switch role {
             case .agent:
                 connection.exportedInterface = NSXPCInterface(with: AgentRPC.self)

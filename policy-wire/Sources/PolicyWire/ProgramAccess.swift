@@ -7,12 +7,14 @@ import PolicyCore
 public enum ProgramAccess: String, Codable, CaseIterable, Sendable {
     /// Read what the caller's programs connected to: the history, the traffic, the DNS log and the rule usage.
     case readHistory
-    /// Add, change and delete rules, groups and lists, and switch the profile. A rule can settle a waiting prompt.
+    /// Add, change and delete rules, groups and lists, and switch the profile, as long as the change opens nothing as a whole
+    /// (`reduceProtection`). A rule can settle a waiting prompt.
     case changeRules
     /// Change the settings, the operation mode and the profiles; erase the history; change the log levels.
     case changeSettings
     /// Make the firewall let more through as a whole: switch the filter or the blocking of names off, leave "Block All", let connections
-    /// pass when the service does not answer, or allow whatever no rule covers. Needed on top of `changeRules` or `changeSettings`.
+    /// pass when the service does not answer, go to a more open mode, by itself or with a profile, allow every program more than a single
+    /// server, or subscribe to rules from elsewhere. Needed on top of `changeRules` or `changeSettings`.
     case reduceProtection
 }
 

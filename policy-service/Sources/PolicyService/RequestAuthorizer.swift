@@ -101,6 +101,23 @@ public struct RequestAuthorizer: Sendable {
         }
     }
 
+    /// What a change makes of the configuration as a whole. A program that may change rules needs a permission of its own for a change that
+    /// lets more through (`ProtectionState`).
+    func authorizeEffect(
+        from current: (configuration: Configuration, active: String?), to next: (configuration: Configuration, active: String?), as actor: ConfigurationActor
+    ) throws {
+        guard actor.origin != .direct else { return }
+        let before = try ProtectionState(current.configuration, activeProfileID: current.active, at: now)
+        let after = try ProtectionState(next.configuration, activeProfileID: next.active, at: now)
+        if after.opensMore(than: before) { try requireAccess([.reduceProtection], actor) }
+    }
+
+    /// A new online list. A blocklist can only deny; a list of rules can allow anything, now or in a later version.
+    func authorizeSubscription(_ kind: SubscriptionKindWire, as actor: ConfigurationActor) throws {
+        try authorize(.addSubscription, as: actor)
+        if kind != .blocklist { try requireAccess([.reduceProtection], actor) }
+    }
+
     /// New settings. A program that may change settings still cannot give programs more than they have, and needs a permission of its own
     /// for a change that lets more through (`ServiceSettings.opensProgramAccess`, `reducesProtection`).
     func authorizeSettings(_ proposed: ServiceSettings, as actor: ConfigurationActor) throws {

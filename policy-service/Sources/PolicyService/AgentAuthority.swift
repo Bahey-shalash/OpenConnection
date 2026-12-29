@@ -25,6 +25,14 @@ struct AgentAuthority: Sendable {
             try RequestAuthorizer(settings: ServiceSettings(), now: .distantPast).authorize(operation, as: actor)
         }
     }
+    /// The same for a new online list, whose kind decides what it needs.
+    func authorizeSubscription(_ kind: SubscriptionKindWire) async throws {
+        if let configuration {
+            try await configuration.authorizeSubscription(kind, as: actor)
+        } else {
+            try RequestAuthorizer(settings: ServiceSettings(), now: .distantPast).authorizeSubscription(kind, as: actor)
+        }
+    }
     /// Runs one call behind the origin gate: `body` begins only when a client of this origin may make the call. Whatever the gate looks at
     /// is written down for a program other than the app, with its end.
     func admitted(_ operation: AgentOperation, payload: Data? = nil, _ body: @Sendable () async throws -> Data) async throws -> Data {

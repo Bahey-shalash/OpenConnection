@@ -13,7 +13,7 @@ struct AgentSubscriptionCalls: Sendable {
     func add(_ payload: Data) async throws -> Data {
         let descriptor = try AgentPayload.decode(SubscriptionDescriptor.self, payload)
         let manager = try available(manager)
-        try await authority.authorize(.addSubscription)
+        try await authority.authorizeSubscription(descriptor.kind)
         return try AgentPayload.encode(try await manager.add(descriptor))
     }
     /// Answers the configuration revisions after the optional rule deletion.

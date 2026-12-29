@@ -56,14 +56,16 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     }
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let binding = ConnectionBinding(connection)
-        let actor = ConfigurationActor(
-            userID: binding.userID, isAdministrator: writers.includes(binding.userID), origin: classifier.origin(ofProcess: connection.processIdentifier))
+        let origin = classifier.origin(ofProcess: connection.processIdentifier)
+        let actor = ConfigurationActor(userID: binding.userID, isAdministrator: writers.includes(binding.userID), origin: origin)
         let pushes = AgentPushSubscriptions(connection: connection, changes: changes, dns: dns)
         let endpoint = AgentEndpoint(
             binding: binding, authority: AgentAuthority(principal: binding.principal, actor: actor, configuration: configuration, accessLog: accessLog),
             coordinator: coordinator,
             traffic: traffic, subscriptions: subscriptions, pushes: pushes)
         let gate = endpoint.operations
-        return connections.accept(connection, exported: endpoint, entry: gate, invalidated: { pushes.unsubscribeAll() }, ended: { await gate.closeAndWait() })
+        return connections.accept(
+            connection, exported: endpoint, entry: gate, narrower: origin == .direct ? classifier.directPin : nil, invalidated: { pushes.unsubscribeAll() },
+            ended: { await gate.closeAndWait() })
     }
 }

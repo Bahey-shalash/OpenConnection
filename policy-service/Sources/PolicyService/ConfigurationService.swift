@@ -121,6 +121,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func mayShowOtherUsers(as actor: ConfigurationActor) -> Bool { authorizer.mayShowOtherUsers(actor) }
     /// Subscriptions are global rule groups: a writer or "Allow Global Rule Editing", and the origin gate.
     public func authorizeSubscriptionWrite(as actor: ConfigurationActor) throws { try authorize(.addSubscription, as: actor) }
+    func authorizeSubscription(_ kind: SubscriptionKindWire, as actor: ConfigurationActor) throws { try authorizer.authorizeSubscription(kind, as: actor) }
     /// Log-level calls: a writer and the origin gate.
     public func authorizeSubscriptionWriteOrigin(as actor: ConfigurationActor) throws { try authorize(.setLogCategory, as: actor) }
 
@@ -137,6 +138,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.first { $0.id == id } }, as: actor)
         let edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
+        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (edit.configuration, edit.active), as: actor)
         let projected = try project(edit.configuration, edit.active)
         let removed = ConfigurationEdits.removedRuleIDs(from: configuration, to: edit.configuration)
         var newRevision = revision
@@ -286,6 +288,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         defer { release() }
         try authorizer.authorize(.setActiveProfile, as: actor)
         if let id, !configuration.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
+        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (configuration, id), as: actor)
         if id != profiles.activeProfileID {
             let projected = try project(configuration, id)
             await profiles.record(id, source: .manual, at: coordinator.currentTime)
