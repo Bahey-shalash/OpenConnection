@@ -6,7 +6,8 @@ import Testing
 struct PolicyFileTests {
     static let valid = """
         {"schemaVersion": 1, "mode": "enforce", "profiles": {"everyday": ["privacy"], "off": []},
-         "denyLists": [{"id": "privacy", "path": "lists/privacy.txt", "format": "domain-subset-v1"}, {"id": "hosts", "path": "hosts.txt", "format": "hosts-v1"}],
+         "denyLists": [{"id": "privacy", "path": "lists/privacy.txt", "format": "domain-subset-v1"},
+            {"id": "hosts", "path": "hosts.txt", "format": "hosts-v1"}],
          "exceptions": [{"id": "keep", "domain": "Login.Example.test", "lists": ["privacy"], "profiles": ["everyday"], "expiresAt": "2030-01-31T10:00:00Z"},
                         {"id": "wide", "domain": "cdn.example.test", "lists": ["privacy", "hosts"], "includesSubdomains": true}]}
         """
