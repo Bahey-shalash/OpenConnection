@@ -1,11 +1,11 @@
 import Foundation
 
 /// The provider's link to the policy service (SRP-PLAT-01): whether the provider runs, the bridge it hands flows to, and the back-off
-/// between attempts to reach the service, which doubles from 2 to 30 seconds and starts over once a bridge connects. A value
+/// between attempts to reach the service, which doubles from 2 to 5 seconds and starts over once a bridge connects. A value
 /// confined to the provider's queue; the provider makes the bridges and the timers.
 struct BridgeConnection {
     static let firstRetryDelay: TimeInterval = 2
-    static let maximumRetryDelay: TimeInterval = 30
+    static let maximumRetryDelay: TimeInterval = 5
 
     /// The connected bridge, until it fails or the provider stops.
     private(set) var bridge: (any DecisionBridge)?

@@ -66,12 +66,12 @@ struct FilterDataProviderTests {
     }
 
     /// The pause between attempts to reach an unreachable service doubles from 2 s and stays at 30 s.
-    @Test("the reconnect delay doubles from two seconds up to thirty")
-    func theReconnectDelayDoublesFromTwoSecondsUpToThirty() async throws {
+    @Test("the reconnect delay doubles from two seconds up to five")
+    func theReconnectDelayDoublesFromTwoSecondsUpToFive() async throws {
         let clock = ManualClock()
         let provider = RecordingFilterProvider(bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], clock: clock)
         try await provider.startAndWaitForBridge()
-        for delay in [2.0, 4, 8, 16, 30, 30] { await expectAttempt(after: delay, provider, clock) }
+        for delay in [2.0, 4, 5, 5] { await expectAttempt(after: delay, provider, clock) }
         await provider.stopAndWait()
     }
 

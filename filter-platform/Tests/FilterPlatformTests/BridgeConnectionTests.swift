@@ -5,7 +5,8 @@ import Testing
 
 /// The provider's link to the service on its own (SRP-PLAT-01): running, connected, backing off.
 struct BridgeConnectionTests {
-    /// F09: the pause doubles from 2 s and stays at 30 s; one retry is scheduled at a time; a connected bridge starts it over.
+    /// F09: the pause doubles from 2 s and stays at 5 s, because a filter set to block lets nothing through meanwhile;
+    /// one retry is scheduled at a time; a connected bridge starts it over.
     @Test("the retry delay doubles and a connection resets it")
     func theRetryDelayDoublesAndAConnectionResetsIt() {
         var connection = BridgeConnection()
@@ -17,7 +18,7 @@ struct BridgeConnectionTests {
             #expect(connection.scheduleRetry() == nil, "one retry at a time")
             connection.retryFired()
         }
-        #expect(delays == [2, 4, 8, 16, 30, 30])
+        #expect(delays == [2, 4, 5, 5, 5, 5])
         #expect(connection.accept(FakeDecisionBridge()) == true)
         #expect(connection.scheduleRetry() == 2)
     }
