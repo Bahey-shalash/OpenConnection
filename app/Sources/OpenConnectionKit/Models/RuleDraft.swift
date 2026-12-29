@@ -204,7 +204,7 @@ public struct RuleDraft: Equatable, Sendable {
             issues.append(.init(field: "Via", message: tr("“Via” only makes sense together with one app."), severity: .warning))
         }
         if !ports.trimmingCharacters(in: .whitespaces).isEmpty {
-            do { _ = try Self.parsePorts(ports) } catch { issues.append(.init(field: "Ports", message: String(describing: error), severity: .error)) }
+            do { _ = try Self.parsePorts(ports) } catch { issues.append(.init(field: "Ports", message: errorText(error), severity: .error)) }
         }
         if needsDestinationText {
             let values = destinationValues

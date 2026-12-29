@@ -65,14 +65,17 @@ struct ActivationView: View {
                     if activation.uninstalling { ProgressView().controlSize(.small) }
                     Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }.disabled(activation.uninstalling)
                 }
+                if let result = activation.uninstallResult { Banner(text: result, tint: activation.hasLeftovers ? .orange : .blue) }
                 if !activation.log.isEmpty {
-                    ToolCard(title: "Log") {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(activation.log.suffix(8).enumerated()), id: \.offset) {
-                                Text(verbatim: $0.element).font(.caption.monospaced()).textSelection(.enabled)
+                    ToolCard {
+                        DisclosureGroup("Log") {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(activation.log.suffix(8).enumerated()), id: \.offset) {
+                                    Text(verbatim: $0.element).font(.caption.monospaced()).textSelection(.enabled)
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
@@ -95,28 +98,34 @@ struct ActivationView: View {
             )
         }
         .confirmationDialog(
-            confirming.map { activation.state($0).isActive ? "Remove \($0.title)?" : "Turn on \($0.title)?" } ?? "",
+            confirming.map { activation.state($0).isActive ? tr("Turn off “%@”?", $0.title) : tr("Turn on “%@”?", $0.title) } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible
         ) {
             if let c = confirming {
                 if activation.state(c).isActive {
-                    Button("Remove", role: .destructive) { Task { await activation.deactivate(c) } }
+                    Button("Turn Off", role: .destructive) { Task { await activation.deactivate(c) } }
                 } else {
                     Button("Turn On") { Task { await activation.activate(c) } }
                 }
                 Button("Cancel", role: .cancel) {}
             }
         } message: {
-            Text("macOS may ask for your permission in System Settings.")
+            if let c = confirming, activation.state(c).isActive {
+                Text("Some blocked sites can then get through, and lookups are no longer encrypted. You can turn it on again here.")
+            } else {
+                Text("macOS may ask for your permission in System Settings.")
+            }
         }
     }
 
     private func componentRow(_ c: ActivationComponent) -> some View {
         let state = activation.state(c)
+        // An optional part that macOS never lets this app add is a fact, not something to act on.
+        let calm = !c.required && state.isUnavailable
         return ToolCard {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: Self.symbol(c)).font(.system(size: Theme.FontSize.pt17, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 36, height: 36).background(color(state).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+                    .frame(width: 36, height: 36).background((calm ? Color.gray : color(state)).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(verbatim: c.title).font(.headline)
@@ -126,13 +135,18 @@ struct ActivationView: View {
                     Label {
                         Text(verbatim: state.title).fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: symbol(state))
+                        Image(systemName: calm ? "minus.circle" : symbol(state))
                     }
-                    .font(.callout).foregroundStyle(textColor(state))
+                    .font(.callout).foregroundStyle(calm ? .secondary : textColor(state))
                 }
                 Spacer(minLength: 8)
                 if activation.busy.contains(c) { ProgressView().controlSize(.small) }
-                Button(state.isActive ? "Remove…" : "Turn On…") { confirming = c }.disabled(activation.busy.contains(c))
+                // No button that could only refuse: a part this copy can never add, and one that only goes with Uninstall.
+                if state == .awaitingUserApproval {
+                    Button("Open System Settings") { activation.openApprovalSettings() }
+                } else if state.isActive ? c.canTurnOff : (c.required || !state.isUnavailable) {
+                    Button(state.isActive ? "Turn Off…" : "Turn On…") { confirming = c }.disabled(activation.busy.contains(c))
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -151,6 +165,7 @@ struct ActivationView: View {
         case .failed, .unavailable: "exclamationmark.triangle"
         case .awaitingUserApproval, .requested: "hourglass"
         case .notInstalled: "circle"
+        case .turnedOff: "pause.circle"
         }
     }
     private func textColor(_ s: ActivationState) -> Color {
@@ -158,7 +173,7 @@ struct ActivationView: View {
         case .active: Theme.allow
         case .failed: Theme.deny
         case .unavailable: Theme.ask
-        case .awaitingUserApproval, .requested, .notInstalled: .secondary
+        case .awaitingUserApproval, .requested, .notInstalled, .turnedOff: .secondary
         }
     }
     /// The fill of the part's tile.
@@ -168,7 +183,7 @@ struct ActivationView: View {
         case .failed: Theme.denyFill
         case .unavailable: Theme.askFill
         case .awaitingUserApproval, .requested: .blue
-        case .notInstalled: .gray
+        case .notInstalled, .turnedOff: .gray
         }
     }
 }
@@ -215,10 +230,7 @@ struct ServicePanel: View {
                         Text(verbatim: agent.status).font(.callout).lineLimit(2).textSelection(.enabled).multilineTextAlignment(.trailing)
                     }
                 }
-                ToolNote(
-                    "Prompts from this service appear in Questions. Statistics appear on the map. No daemon or network "
-                        + "extension is installed by this app."
-                )
+                ToolNote("Most people never need this page: OpenConnection finds its own service. It is for connecting to another one.")
                 ToolCard(title: "What connecting changes") {
                     Label {
                         Text(
@@ -295,7 +307,7 @@ struct SimulationView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
             switch r {
             case .success(let url): sim.importPolicy(url)
-            case .failure(let e): sim.notice = e.localizedDescription
+            case .failure(let e): sim.notice = errorText(e)
             }
         }
     }

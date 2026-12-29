@@ -135,7 +135,7 @@ struct DNSDashboardView: View {
         do {
             _ = try repository.add(r, approved: true)
             simulation.refresh()
-        } catch { controls.notice = String(describing: error) }
+        } catch { controls.notice = errorText(error) }
     }
     private var protocolChart: some View {
         card("How Lookups Were Sent") {

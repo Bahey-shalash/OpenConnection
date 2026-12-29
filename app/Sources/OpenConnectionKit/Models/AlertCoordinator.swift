@@ -38,7 +38,7 @@ import PolicyWire
             status = tr("%lld waiting", queue.pending.count)
             for r in added { queue.announce(r) }
             syncFront()
-        } catch { status = tr("Could not read prompts: %@", String(describing: error)) }
+        } catch { status = tr("The questions could not be read. %@", errorText(error)) }
     }
     public func enqueue(_ request: AlertRequest) {
         guard queue.add(request) else { return }

@@ -52,7 +52,7 @@ struct GroupInspector: View {
                             do {
                                 try repository.setGroupEnabled(on, groupID: groupID)
                                 simulation.refresh()
-                            } catch { self.error = String(describing: error) }
+                            } catch { self.error = errorText(error) }
                         }))
                 if name != repository.groupName(groupID) || details != (repository.groupMetadata[groupID]?.details ?? "") {
                     Button("Save Changes", action: commit).buttonStyle(.borderedProminent).disabled(settingsStore.editingLocked)
@@ -84,7 +84,7 @@ struct GroupInspector: View {
                 let rules = try decoder.decode([Rule].self, from: Data(contentsOf: url))
                 try repository.importRules(rules, intoGroup: groupID, strategy: strategy)
                 simulation.refresh()
-            } catch { self.error = tr("Import failed: %@", String(describing: error)) }
+            } catch { self.error = tr("Import failed: %@", errorText(error)) }
         }
         .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
@@ -100,7 +100,7 @@ struct GroupInspector: View {
     }
     private func commit() {
         do { try repository.renameGroup(groupID, name: name, details: details) } catch {
-            self.error = String(describing: error)
+            self.error = errorText(error)
             load()
         }
     }
@@ -108,7 +108,7 @@ struct GroupInspector: View {
         do {
             try repository.deleteGroup(groupID, deleteRules: deleteRules)
             simulation.refresh()
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
     private func export() {
         do {
@@ -117,7 +117,7 @@ struct GroupInspector: View {
             panel.nameFieldStringValue = "\(name).json"
             panel.allowedContentTypes = [.json]
             if panel.runModal() == .OK, let url = panel.url { try data.write(to: url, options: .atomic) }
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
 }
 
@@ -145,7 +145,7 @@ private struct ProfileApplicability: View {
                                 do {
                                     try repository.setGroup(groupID, disabled: !on, inProfile: p.id)
                                     simulation.refresh()
-                                } catch { self.error = String(describing: error) }
+                                } catch { self.error = errorText(error) }
                             })
                     ) {
                         HStack(spacing: 6) {
@@ -210,7 +210,7 @@ struct BlocklistInspector: View {
                             do {
                                 try repository.setGroupEnabled(on, groupID: groupID)
                                 simulation.refresh()
-                            } catch { self.error = String(describing: error) }
+                            } catch { self.error = errorText(error) }
                         })
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -251,7 +251,7 @@ struct BlocklistInspector: View {
                 do {
                     try repository.deleteGroup(groupID, deleteRules: true)
                     simulation.refresh()
-                } catch { self.error = String(describing: error) }
+                } catch { self.error = errorText(error) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -263,7 +263,7 @@ struct BlocklistInspector: View {
         do {
             try repository.installBuiltIn(item)
             simulation.refresh()
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
 
     private func facts(_ entries: [Rule]) -> [(String, String)] {
@@ -281,7 +281,7 @@ struct BlocklistInspector: View {
                     $0.lastChecked = repository.now
                     $0.lastError = r.outcome == .failed ? SubscriptionText.outcome(r) : nil
                 }
-            } catch { self.error = String(describing: error) }
+            } catch { self.error = errorText(error) }
             return
         }
         guard let text = meta?.subscriptionURL else { return }
@@ -295,7 +295,7 @@ struct BlocklistInspector: View {
         } catch {
             repository.updateGroupMetadata(groupID) {
                 $0.lastChecked = repository.now
-                $0.lastError = String(describing: error)
+                $0.lastError = errorText(error)
             }
         }
     }
@@ -387,7 +387,7 @@ struct ProfileInspector: View {
             }
         }
     }
-    private func run(_ work: () throws -> Void) { do { try work() } catch { self.error = String(describing: error) } }
+    private func run(_ work: () throws -> Void) { do { try work() } catch { self.error = errorText(error) } }
 }
 
 // MARK: creation sheets
@@ -436,7 +436,7 @@ struct NewGroupSheet: View {
             let group = try repository.addGroup(name: name, details: details, enabled: active)
             onCreated(group)
             dismiss()
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
 }
 
@@ -496,7 +496,7 @@ struct NewBlocklistSheet: View {
                     onCreated(g)
                 }
                 dismiss()
-            } catch { self.error = String(describing: error) }
+            } catch { self.error = errorText(error) }
             return
         }
         do {
@@ -511,12 +511,12 @@ struct NewBlocklistSheet: View {
             } catch {
                 repository.updateGroupMetadata(group.id) {
                     $0.lastChecked = repository.now
-                    $0.lastError = String(describing: error)
+                    $0.lastError = errorText(error)
                 }
             }
             onCreated(group)
             dismiss()
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
 }
 
@@ -595,6 +595,6 @@ struct NewProfileSheet: View {
             if active { controls.activateProfile(profile.id) }
             onCreated(profile)
             dismiss()
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
 }

@@ -63,32 +63,32 @@ extension ConfigurationMirror {
     }
     public func refreshSubscriptions() async {
         guard let backend else { return }
-        do { status.subscriptions = try await backend.subscriptions() } catch { syncMessage = Self.describeSync(error) }
+        do { status.subscriptions = try await backend.subscriptions() } catch { syncMessage = errorText(error) }
     }
     public func refreshCodeRequirements() async {
         guard let backend else { return }
-        do { status.codeRequirements = try await backend.codeRequirements() } catch { syncMessage = Self.describeSync(error) }
+        do { status.codeRequirements = try await backend.codeRequirements() } catch { syncMessage = errorText(error) }
     }
     public func removeCodeRequirement(key: String) async {
         guard let backend else { return }
         do {
             status.codeRequirements = try await backend.removeCodeRequirement(key: key)
             syncMessage = nil
-        } catch { syncMessage = Self.describeSync(error) }
+        } catch { syncMessage = errorText(error) }
     }
     public func refreshLogCategories() async {
         guard let backend else { return }
         do {
             status.logCategories = try await backend.logCategories()
             syncMessage = nil
-        } catch { syncMessage = Self.describeSync(error) }
+        } catch { syncMessage = errorText(error) }
     }
     public func setLogCategory(_ name: String, level: LogLevel) async {
         guard let backend else { return }
         do {
             status.logCategories = try await backend.setLogCategory(name: name, level: level)
             syncMessage = nil
-        } catch { syncMessage = Self.describeSync(error) }
+        } catch { syncMessage = errorText(error) }
     }
     /// Rewrites the service's encrypted files under a new key identifier. Administrator only. Queued edits go first.
     @discardableResult public func recryptConfiguration(newKeyIdentifier: String) async -> RecryptResult? {
@@ -105,7 +105,7 @@ extension ConfigurationMirror {
             syncMessage = nil
             return r
         } catch {
-            syncMessage = Self.describeSync(error)
+            syncMessage = errorText(error)
             await reloadConfiguration()
             return nil
         }
@@ -121,7 +121,7 @@ extension ConfigurationMirror {
             status.trafficStatus = try await backend.acceptStatisticsRollback()
             syncMessage = nil
         } catch {
-            syncMessage = Self.describeSync(error)
+            syncMessage = errorText(error)
         }
     }
 
@@ -137,7 +137,7 @@ extension ConfigurationMirror {
             syncMessage = nil
             return result
         } catch {
-            syncMessage = Self.describeSync(error)
+            syncMessage = errorText(error)
             return nil
         }
     }

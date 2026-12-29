@@ -262,7 +262,7 @@ struct RuleEditorView: View {
             original = draft
             error = nil
             onDone?()
-        } catch { self.error = String(describing: error) }
+        } catch { self.error = errorText(error) }
     }
 }
 

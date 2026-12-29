@@ -58,7 +58,7 @@ extension AlertCoordinatorTests {
         c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         #expect(c.queue.pending.count == 1)
-        #expect(c.status.contains("rejected the rule"))
+        #expect(c.status.contains("did not accept the rule"))
         #expect(c.status.contains("Invalid hostname for r1"))
         #expect(c.status.contains("still waiting"))
     }

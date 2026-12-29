@@ -162,7 +162,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             dirty = false
             lastSaved = clock.now()
             lastError = loadProblem
-        } catch { lastError = tr("Could not write %@: %@", fileURL.lastPathComponent, fileFailureText(error)) }
+        } catch { lastError = tr("%@ could not be saved. %@", fileURL.lastPathComponent, errorText(error)) }
     }
     /// Forgets every row and deletes nothing else. The next save writes an empty file.
     public func clear() {
@@ -307,14 +307,14 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             let kept = try UnreadableFile.setAside(url, at: clock.now(), fileSystem: fileSystem)
             loadProblem =
                 tr(
-                    "%@ could not be read (%@). It was kept as %@, and the list of places starts empty.", name, fileFailureText(error),
-                    kept.lastPathComponent)
+                    "%@ could not be read, so the list of places starts empty. The old file was kept as %@. (%@)", name, kept.lastPathComponent,
+                    errorText(error))
         } catch {
             savingBlocked = true
             loadProblem =
                 tr(
-                    "%@ could not be read and could not be moved aside (%@). Places are not saved, so the file is not overwritten.", name,
-                    fileFailureText(error))
+                    "%@ could not be read or moved aside. Places are not saved, so that the file is not overwritten. (%@)", name,
+                    errorText(error))
         }
         lastError = loadProblem
     }

@@ -27,12 +27,16 @@ public enum ActivationComponent: String, CaseIterable, Identifiable, Sendable {
         }
     }
     public var required: Bool { self != .endpointSecurity }
+    /// Whether it can be turned off on its own. The others go together, with Uninstall, so the filter is never left without its service.
+    var canTurnOff: Bool { self == .dnsProxy }
 }
 public enum ActivationState: Equatable, Sendable {
-    case notInstalled, requested, awaitingUserApproval, active, failed(String), unavailable(String)
+    /// `turnedOff`: the part is on this Mac, but nothing goes through it.
+    case notInstalled, turnedOff, requested, awaitingUserApproval, active, failed(String), unavailable(String)
     public var title: String {
         switch self {
         case .notInstalled: tr("Not installed")
+        case .turnedOff: tr("Installed, but turned off")
         case .requested: tr("Request sent")
         case .awaitingUserApproval: tr("Waiting for approval in System Settings")
         case .active: tr("Active")
@@ -41,6 +45,7 @@ public enum ActivationState: Equatable, Sendable {
         }
     }
     public var isActive: Bool { self == .active }
+    var isUnavailable: Bool { if case .unavailable = self { true } else { false } }
 }
 /// Implemented in deployment/ with NEFilterManager, NEDNSProxyManager, OSSystemExtensionManager and SMAppService.
 /// This app only calls it on explicit user action.
@@ -56,11 +61,14 @@ public enum ActivationState: Equatable, Sendable {
     func uninstallAll() async -> String
     /// Reads what is already installed from the system (after a relaunch nothing is known), so `state(of:)` reflects it.
     func refreshState() async
+    /// Opens Login Items & Extensions in System Settings, where macOS asks for the approval of the extensions and of the background service.
+    func openApprovalSettings()
     /// Called when `state(of:)` may answer differently: macOS can finish a request long after `activate` returned, once the user approved it.
     var onStateChange: (@MainActor () -> Void)? { get set }
 }
 extension SystemExtensionActivating {
     public func refreshState() async {}
+    public func openApprovalSettings() {}
     public var onStateChange: (@MainActor () -> Void)? {
         get { nil }
         set {}
@@ -72,7 +80,7 @@ extension SystemExtensionActivating {
     public private(set) var profileChanges: [String?] = []
     public func activeProfileDidChange(_ id: String?) { profileChanges.append(id) }
     private let reason: String
-    public init(reason: String = tr("this build is unsigned. Activation needs a signed build with the NetworkExtension entitlement.")) { self.reason = reason }
+    public init(reason: String = tr("this copy of OpenConnection is not signed, so macOS does not let it add its parts.")) { self.reason = reason }
     public func state(of component: ActivationComponent) -> ActivationState { .unavailable(reason) }
     public func activate(_ component: ActivationComponent) async -> ActivationState {
         requests.append((component, true))

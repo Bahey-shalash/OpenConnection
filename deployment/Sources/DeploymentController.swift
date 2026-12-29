@@ -2,6 +2,7 @@ import Clocks
 import Combine
 import DNSProxyCore
 import Foundation
+import OpenConnectionKit
 import PolicyWire
 
 /// Explicit user-action entry points. At application startup only `refreshInstalledState()`, which reads, and `replaceOutdatedFilter()`, which
@@ -116,7 +117,7 @@ import PolicyWire
             daemonStep = .awaitingApproval
             status = "Approve the daemon in System Settings (Login Items) to continue."
         default:
-            daemonStep = .failed("macOS did not register the daemon.")
+            daemonStep = .failed(tr("macOS did not start the background service."))
             status = "Daemon registration was requested but macOS reports it as not registered."
         }
     }
@@ -143,7 +144,7 @@ import PolicyWire
         guard let team = signingMetadata.team, team.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) else {
             throw NSError(
                 domain: "OpenConnection.Deployment", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "A real signing team and eligible provisioning are required."])
+                userInfo: [NSLocalizedDescriptionKey: tr("This copy of OpenConnection is not signed, so macOS does not let it add its parts.")])
         }
     }
     private func isEndpointSecurity(_ request: SystemExtensionRequest) -> Bool { request.identifier == endpointSecurityIdentifier }
@@ -159,7 +160,7 @@ import PolicyWire
     func systemExtension(_ request: SystemExtensionRequest, didFailWithMessage message: String) {
         if let index = deactivations.firstIndex(of: request) {
             deactivations.remove(at: index)
-            uninstallStatus = "Removing \(request.identifier) failed: \(message)"
+            uninstallStatus = UninstallText.failed(request.identifier, message)
             failedRemovals[request.identifier] = message
             pendingDeactivations.end(request.id)
             return
@@ -190,7 +191,7 @@ import PolicyWire
             deactivations.remove(at: index)
             markRemoved(request.identifier)
             failedRemovals[request.identifier] = nil
-            uninstallStatus = outcome == .completed ? "Removed \(request.identifier)." : "Removal of \(request.identifier) completes after a restart."
+            uninstallStatus = UninstallText.removed(request.identifier, outcome)
             pendingDeactivations.end(request.id)
             return
         }
@@ -235,8 +236,8 @@ import PolicyWire
     }
     private func saveFilterConfiguration() async {
         do { try await filterConfiguration.load() } catch {
-            filterConfigurationStep = .failed(error.localizedDescription)
-            status = "Filter configuration could not load: \(error.localizedDescription)"
+            filterConfigurationStep = .failed(errorText(error))
+            status = "Filter configuration could not load: \(errorText(error))"
             return
         }
         let configuration = FilterConfiguration(
@@ -247,8 +248,8 @@ import PolicyWire
             filterConfigurationStep = .completed
             status = "Filter configuration saved. Runtime verification is still required."
         } catch {
-            filterConfigurationStep = .failed(error.localizedDescription)
-            status = "Filter configuration failed: \(error.localizedDescription)"
+            filterConfigurationStep = .failed(errorText(error))
+            status = "Filter configuration failed: \(errorText(error))"
         }
     }
 
@@ -267,8 +268,8 @@ import PolicyWire
     }
     private func saveDNSProxyConfiguration(_ settings: DNSProxySettings) async {
         do { try await dnsProxyConfiguration.load() } catch {
-            dnsProxyConfigurationStep = .failed(error.localizedDescription)
-            dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
+            dnsProxyConfigurationStep = .failed(errorText(error))
+            dnsProxyStatus = "DNS proxy configuration could not load: \(errorText(error))"
             return
         }
         let configuration = DNSProxyConfiguration(
@@ -279,8 +280,8 @@ import PolicyWire
             dnsProxyConfigurationStep = .completed
             dnsProxyStatus = "DNS proxy configuration saved. Runtime verification is still required."
         } catch {
-            dnsProxyConfigurationStep = .failed(error.localizedDescription)
-            dnsProxyStatus = "DNS proxy configuration failed: \(error.localizedDescription)"
+            dnsProxyConfigurationStep = .failed(errorText(error))
+            dnsProxyStatus = "DNS proxy configuration failed: \(errorText(error))"
         }
     }
 
@@ -300,7 +301,7 @@ import PolicyWire
     /// last, so no running filter is ever left without its service: an extension that could not be removed keeps the daemon registered.
     /// macOS asks the user to approve removing an extension.
     func uninstallAll() async {
-        uninstallStatus = "Removing the network filter and DNS proxy configurations…"
+        uninstallStatus = tr("Turning off the network filter and the DNS proxy…")
         failedRemovals = [:]
         let filterError = await removeConfiguration(filterConfiguration)
         let dnsError = await removeConfiguration(dnsProxyConfiguration)
@@ -313,27 +314,29 @@ import PolicyWire
             systemExtensions.submit(request)
         }
         // The daemon goes away only after every extension has answered (completed or failed). Approval can take as long as the user needs.
-        uninstallStatus = "Waiting for macOS to remove the extensions (approve it if asked)…"
+        uninstallStatus = tr("Waiting for macOS to remove the parts. Allow it if macOS asks…")
         let extensionsAnswered = await pendingDeactivations.waitUntilEmpty(limit: Self.deactivationWaitLimit)
         var removalErrors: [String] = []
         for (identifier, message) in failedRemovals.sorted(by: { $0.key < $1.key }) {
-            if await stillInstalled(identifier) { removalErrors.append("\(identifier): \(message)") } else { markRemoved(identifier) }
+            if await stillInstalled(identifier) {
+                removalErrors.append(UninstallText.failed(identifier, message))
+            } else {
+                markRemoved(identifier)
+            }
         }
         var daemonError: String?
         if !extensionsAnswered {
-            daemonError = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"
+            daemonError = tr("The background service stays until macOS has removed the other parts. Allow that, then uninstall again.")
         } else if !removalErrors.isEmpty {
-            daemonError = "left registered because an extension could not be removed; run Uninstall again"
+            daemonError = tr("The background service stays, so that the network filter is never left without it. Uninstall again.")
         } else {
-            do { try await daemon.unregister() } catch { daemonError = error.localizedDescription }
+            do { try await daemon.unregister() } catch {
+                daemonError = tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error))
+            }
             daemonStep = .idle
         }
-        let configurationErrors = [filterError.map { "filter: \($0)" }, dnsError.map { "DNS proxy: \($0)" }].compactMap { $0 }
-        let problems = configurationErrors + removalErrors + [daemonError.map { "daemon: \($0)" }].compactMap { $0 }
-        uninstallStatus =
-            problems.isEmpty
-            ? "Configurations removed, extensions removed or scheduled for removal, daemon unregistered."
-            : "Uninstall finished with problems — " + problems.joined(separator: "; ")
+        let problems = UninstallText.settingsLeft(filter: filterError, dnsProxy: dnsError) + removalErrors + [daemonError].compactMap { $0 }
+        uninstallStatus = UninstallText.summary(problems: problems)
     }
     /// Whether an extension whose removal failed is still there. Removing one that was never activated (Endpoint Security is optional) fails too, and
     /// gone is what uninstall wants. A lookup that fails counts as still there: the daemon then stays, which can be repaired by running Uninstall again.
@@ -346,7 +349,7 @@ import PolicyWire
     }
     /// The reason the saved configuration could not be removed, or nil when it is gone (or was never saved).
     private func removeConfiguration(_ store: any ProviderConfigurationStore) async -> String? {
-        do { try await store.load() } catch { return error.localizedDescription }
+        do { try await store.load() } catch { return errorText(error) }
         guard store.isConfigured else { return nil }
         do {
             try await store.remove()
@@ -354,7 +357,7 @@ import PolicyWire
         } catch {
             // A configuration that was never saved reports "does not exist" here; gone is what uninstall wants.
             try? await store.load()
-            return store.isConfigured ? error.localizedDescription : nil
+            return store.isConfigured ? errorText(error) : nil
         }
     }
 
@@ -365,7 +368,7 @@ import PolicyWire
     }
     private func saveDisabledDNSProxy() async {
         do { try await dnsProxyConfiguration.load() } catch {
-            dnsProxyStatus = "DNS proxy configuration could not load: \(error.localizedDescription)"
+            dnsProxyStatus = "DNS proxy configuration could not load: \(errorText(error))"
             return
         }
         do {
@@ -373,8 +376,8 @@ import PolicyWire
             dnsProxyConfigurationStep = .idle
             dnsProxyStatus = "DNS proxy disabled."
         } catch {
-            dnsProxyConfigurationStep = .failed(error.localizedDescription)
-            dnsProxyStatus = "DNS proxy could not be disabled: \(error.localizedDescription)"
+            dnsProxyConfigurationStep = .failed(errorText(error))
+            dnsProxyStatus = "DNS proxy could not be disabled: \(errorText(error))"
         }
     }
 }

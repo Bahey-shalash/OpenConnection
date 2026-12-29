@@ -80,7 +80,7 @@ extension DestinationLogTests {
         stuck.seed(url, Data("not a destination file\n".utf8))
         stuck.failNext(.move)
         let blocked = DestinationLog(fileURL: url, clock: ManualClock(), fileSystem: stuck)
-        #expect(blocked.lastError?.contains("could not be moved aside") == true, "\(blocked.lastError ?? "")")
+        #expect(blocked.lastError?.contains("could not be read or moved aside") == true, "\(blocked.lastError ?? "")")
         blocked.merge([unreadableConnection("a")])
         blocked.saveIfNeeded()
         #expect(try stuck.read(url) == Data("not a destination file\n".utf8), "the file that could not be read is not overwritten")

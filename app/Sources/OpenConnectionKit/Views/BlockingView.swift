@@ -131,7 +131,7 @@ struct BlockingView: View {
             if let sub = subscription {
                 Button("Update Now") {
                     Task {
-                        do { _ = try await mirror.updateSubscription(sub, force: false) } catch { problem = ServiceText.describe(error: error) }
+                        do { _ = try await mirror.updateSubscription(sub, force: false) } catch { problem = errorText(error) }
                     }
                 }.disabled(settingsStore.editingLocked)
             }
@@ -270,6 +270,6 @@ struct BlockingView: View {
         do {
             try change()
             simulation.refresh()
-        } catch { problem = ServiceText.describe(error: error) }
+        } catch { problem = errorText(error) }
     }
 }

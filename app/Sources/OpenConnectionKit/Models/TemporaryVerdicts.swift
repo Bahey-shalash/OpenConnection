@@ -103,7 +103,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
             lastError = nil
             return true
         } catch {
-            lastError = ServiceText.describe(error: error)
+            lastError = errorText(error)
             return false
         }
     }
@@ -121,7 +121,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
             lastError = nil
             return true
         } catch {
-            lastError = String(describing: error)
+            lastError = errorText(error)
             return false
         }
     }
@@ -129,6 +129,6 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         do {
             try store.delete(ruleIDs: [id])
             lastError = nil
-        } catch { lastError = String(describing: error) }
+        } catch { lastError = errorText(error) }
     }
 }

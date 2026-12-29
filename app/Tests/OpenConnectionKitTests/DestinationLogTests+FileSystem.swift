@@ -29,7 +29,7 @@ extension DestinationLogTests {
         log.merge([logConnection("b")])
         fs.tearNextReplace()
         log.saveIfNeeded()
-        #expect(log.lastError?.hasPrefix("Could not write destinations.csv: ") == true, "\(log.lastError ?? "")")
+        #expect(log.lastError?.hasPrefix("destinations.csv could not be saved. ") == true, "\(log.lastError ?? "")")
         #expect(try fs.read(url) == before, "the old file is intact")
         log.saveIfNeeded()
         #expect(log.lastError == nil, "the next save writes it")

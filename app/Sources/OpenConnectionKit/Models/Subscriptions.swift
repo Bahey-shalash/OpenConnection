@@ -89,7 +89,7 @@ extension ConfigurationMirror {
             return info
         } catch {
             repository.groupMetadata.removeValue(forKey: groupID)
-            throw StoreError.invalid(Self.describeSync(error))
+            throw StoreError.invalid(errorText(error))
         }
     }
     public func subscription(forGroup id: String) -> SubscriptionInfo? { status.subscriptions.first { $0.descriptor.groupID == id } }
@@ -98,7 +98,7 @@ extension ConfigurationMirror {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
-            throw StoreError.invalid(Self.describeSync(error))
+            throw StoreError.invalid(errorText(error))
         }
         if deleteRules {
             repository.groupMetadata.removeValue(forKey: info.descriptor.groupID)
@@ -115,7 +115,7 @@ extension ConfigurationMirror {
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
-        do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(Self.describeSync(error)) }
+        do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(errorText(error)) }
         await reloadConfiguration()
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
     }
@@ -124,7 +124,7 @@ extension ConfigurationMirror {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
         do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch {
-            throw StoreError.invalid(Self.describeSync(error))
+            throw StoreError.invalid(errorText(error))
         }
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
     }
@@ -132,7 +132,7 @@ extension ConfigurationMirror {
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         let result: SubscriptionUpdateResult
-        do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(Self.describeSync(error)) }
+        do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(errorText(error)) }
         if result.applied { await reloadConfiguration() }
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
         return result
@@ -141,11 +141,6 @@ extension ConfigurationMirror {
 
 /// The service's refusal reasons in plain language. The typed refusals (`ServiceFailure`) have their own words.
 public enum ServiceText {
-    /// Any failed service call as one line of text.
-    static func describe(error: any Error) -> String {
-        if case AgentClientError.service(let reply) = error { return describe(reply) }
-        return String(describing: error)
-    }
     public static func describe(_ reply: ServiceReplyError) -> String {
         switch reply {
         case .revisionConflict: return tr("The rules changed elsewhere, so your last change was not applied. The list was reloaded.")

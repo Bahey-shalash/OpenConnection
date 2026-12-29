@@ -43,8 +43,8 @@ extension DeploymentControllerTests {
         #expect(controller.daemonStep == .completed)
         #expect(
             controller.uninstallStatus
-                == "Uninstall finished with problems — \(filterID): refused; daemon: left registered because an extension could not be removed; "
-                + "run Uninstall again")
+                == "Not everything was removed. Network filter could not be removed. refused "
+                + "The background service stays, so that the network filter is never left without it. Uninstall again.")
     }
 
     @Test(
@@ -61,7 +61,9 @@ extension DeploymentControllerTests {
         #expect(run.isFinished)
         #expect(log.entries.suffix(1) == ["daemon.unregister"])
         #expect(controller.endpointSecurityStep == .idle)
-        #expect(controller.uninstallStatus == "Configurations removed, extensions removed or scheduled for removal, daemon unregistered.")
+        #expect(
+            controller.uninstallStatus
+                == "OpenConnection's parts are removed. If macOS asks for a restart, that finishes it. You can now move the app to the Trash.")
     }
 
     @Test("running uninstall again after a failed removal finishes the job")
@@ -82,6 +84,8 @@ extension DeploymentControllerTests {
         await settle()
         #expect(second.isFinished)
         #expect(log.count(of: "daemon.unregister") == 1)
-        #expect(controller.uninstallStatus == "Configurations removed, extensions removed or scheduled for removal, daemon unregistered.")
+        #expect(
+            controller.uninstallStatus
+                == "OpenConnection's parts are removed. If macOS asks for a restart, that finishes it. You can now move the app to the Trash.")
     }
 }

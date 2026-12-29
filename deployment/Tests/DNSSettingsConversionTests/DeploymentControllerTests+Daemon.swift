@@ -78,7 +78,7 @@ extension DeploymentControllerTests {
                 title: "approval pending", reported: .awaitingApproval, step: .awaitingApproval,
                 status: "Approve the daemon in System Settings (Login Items) to continue."),
             Registration(
-                title: "not registered", reported: nil, step: .failed("macOS did not register the daemon."),
+                title: "not registered", reported: nil, step: .failed("macOS did not start the background service."),
                 status: "Daemon registration was requested but macOS reports it as not registered.")
         ])
     func registeringTheDaemonSetsTheStepFromTheStatus(row: Registration) throws {
@@ -121,8 +121,8 @@ extension DeploymentControllerTests {
             DaemonRefresh(title: "completed stays", initial: .completed, reported: nil, expected: .completed),
             DaemonRefresh(title: "completed is not set back to waiting", initial: .completed, reported: .awaitingApproval, expected: .completed),
             DaemonRefresh(
-                title: "failed stays", initial: .failed("macOS did not register the daemon."), reported: .completed,
-                expected: .failed("macOS did not register the daemon."))
+                title: "failed stays", initial: .failed("macOS did not start the background service."), reported: .completed,
+                expected: .failed("macOS did not start the background service."))
         ])
     func daemonStepIsLookedAtAgainOnlyWhileUnsettled(row: DaemonRefresh) async throws {
         switch row.initial {

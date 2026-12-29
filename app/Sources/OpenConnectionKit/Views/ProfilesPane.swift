@@ -59,7 +59,7 @@ struct ProfilesPane: View {
     /// A refused answer keeps the question open and says why.
     private func answer(profileID: String?, remember: Bool) {
         answerProblem = nil
-        do { try profiles.answerNetworkQuestion(profileID: profileID, remember: remember) } catch { answerProblem = String(describing: error) }
+        do { try profiles.answerNetworkQuestion(profileID: profileID, remember: remember) } catch { answerProblem = errorText(error) }
     }
 }
 

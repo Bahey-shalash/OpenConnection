@@ -48,7 +48,7 @@ struct AlertAnswer: Equatable {
                     everyHelper: answer.everyHelper)
             }
         } catch {
-            return .kept(tr("%@. Choose a different scope or lifetime.", String(describing: error)))
+            return .kept(tr("%@ Choose another duration, or change what your answer counts for.", errorText(error)))
         }
         let source = context.source
         let serviceStores = await source?.storesRules(for: request) ?? false
@@ -80,7 +80,7 @@ struct AlertAnswer: Equatable {
             do {
                 _ = try context.authoring?.add(rule, approved: approved)
                 return approved ? tr("Rule saved.") : tr("Rule saved. It waits under New until you have looked at it.")
-            } catch { return tr("Your answer was applied once, but the rule was not saved: %@", String(describing: error)) }
+            } catch { return tr("Your answer was applied once, but the rule was not saved: %@", errorText(error)) }
         }
         var message =
             outcome.ruleStored
@@ -95,14 +95,24 @@ struct AlertAnswer: Equatable {
             switch reply {
             case .invalid(let why):
                 return serviceStores
-                    ? tr("The service rejected the rule: %@. The connection is still waiting. Change the scope or lifetime, or answer with Once.", why)
-                    : tr("The service rejected the answer: %@. The connection is still waiting. Change the scope or lifetime, or answer with Once.", why)
+                    ? tr(
+                        """
+                        The service did not accept the rule: %@. The connection is still waiting. Choose another duration, change what your \
+                        answer counts for, or answer with Once.
+                        """,
+                        why)
+                    : tr(
+                        """
+                        The service did not accept the answer: %@. The connection is still waiting. Choose another duration, change what your \
+                        answer counts for, or answer with Once.
+                        """,
+                        why)
             case .unauthorized: return tr("The service refused this change: this user may not write rules. The connection is still waiting.")
             case .storageFailure: return tr("The service could not save the answer. The connection is still waiting.")
             case .stopped, .unavailable: return tr("The service is not available. The connection is still waiting.")
-            default: return tr("The service did not confirm the answer (%@). Refresh before answering again.", String(describing: reply.wire))
+            default: return tr("The service did not confirm your answer. Refresh before you answer again. (%@)", ServiceText.describe(reply))
             }
         }
-        return tr("The service did not confirm the answer. Refresh before answering again: %@", String(describing: error))
+        return tr("The service did not confirm your answer. Refresh before you answer again. (%@)", errorText(error))
     }
 }

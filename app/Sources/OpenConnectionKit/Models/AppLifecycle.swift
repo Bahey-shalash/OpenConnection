@@ -102,7 +102,7 @@ import PolicyCore
         do {
             try store.installMissingBuiltInBlocklists(from: directory)
             store.settings.general.builtInBlocklistsInstalled = true
-        } catch { controls.notice = tr("The built-in telemetry blocklists could not be added: %@", String(describing: error)) }
+        } catch { controls.notice = tr("The built-in telemetry blocklists could not be added: %@", errorText(error)) }
     }
 
     /// The app is quitting: writes what the next round would have written.

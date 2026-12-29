@@ -32,10 +32,11 @@ extension DeploymentControllerTests {
 
         /// What uninstall shows for this answer about `identifier`.
         func status(for identifier: String) -> String {
-            switch self {
-            case .completed: "Removed \(identifier)."
-            case .needsRestart: "Removal of \(identifier) completes after a restart."
-            case .failed: "Removing \(identifier) failed: refused"
+            let part = identifier == ServiceNames.filterBundleIdentifier ? "Network filter" : "Packet filter monitoring"
+            return switch self {
+            case .completed: "\(part) was removed."
+            case .needsRestart: "\(part) is removed when you restart this Mac."
+            case .failed: "\(part) could not be removed. refused"
             }
         }
     }
@@ -46,7 +47,7 @@ extension DeploymentControllerTests {
 
         var testDescription: String { self == .filter ? "the filter configuration" : "the DNS proxy configuration" }
         /// How uninstall names this configuration in a problem.
-        var label: String { self == .filter ? "filter" : "DNS proxy" }
+        var label: String { self == .filter ? "Network filter" : "DNS proxy" }
     }
 
     /// What can happen to one saved configuration while uninstall removes it.
@@ -104,14 +105,16 @@ extension DeploymentControllerTests {
             log.entries == [
                 "filter.load", "filter.remove", "dnsProxy.load", "dnsProxy.remove", "submit deactivation filter", "submit deactivation endpointSecurity"
             ])
-        #expect(controller.uninstallStatus == "Waiting for macOS to remove the extensions (approve it if asked)…")
+        #expect(controller.uninstallStatus == "Waiting for macOS to remove the parts. Allow it if macOS asks…")
         service.finish(requests.filter)
         service.finish(requests.endpointSecurity)
         await settle()
         #expect(run.isFinished)
         #expect(log.entries.suffix(1) == ["daemon.unregister"], "the daemon goes last: \(log.entries)")
         #expect(log.count(of: "daemon.unregister") == 1)
-        #expect(controller.uninstallStatus == "Configurations removed, extensions removed or scheduled for removal, daemon unregistered.")
+        #expect(
+            controller.uninstallStatus
+                == "OpenConnection's parts are removed. If macOS asks for a restart, that finishes it. You can now move the app to the Trash.")
     }
 
     @Test("the deactivation requests are submitted for the filter and Endpoint Security extensions, and no other")
@@ -192,8 +195,8 @@ extension DeploymentControllerTests {
         #expect(run.isFinished)
         #expect(!log.contains("daemon.unregister"))
         #expect(controller.daemonStep == .completed, "the daemon is still registered")
-        let reason = "left registered because macOS has not finished removing the extensions; run Uninstall again after approving"
-        #expect(controller.uninstallStatus == "Uninstall finished with problems — daemon: \(reason)")
+        let reason = "The background service stays until macOS has removed the other parts. Allow that, then uninstall again."
+        #expect(controller.uninstallStatus == "Not everything was removed. \(reason)")
     }
 
     @Test("a late answer is still taken, and a second uninstall waits only for its own requests")
@@ -205,7 +208,7 @@ extension DeploymentControllerTests {
         #expect(first.isFinished)
         service.finish(old.filter)
         service.finish(old.endpointSecurity)
-        #expect(controller.uninstallStatus == "Removed \(endpointSecurityID).")
+        #expect(controller.uninstallStatus == "Packet filter monitoring was removed.")
 
         let second = UninstallRun(controller)
         let new = try await deactivations(1)
@@ -306,8 +309,8 @@ extension DeploymentControllerTests {
         #expect(service.submitted.count == 2, "both extensions are still deactivated")
         #expect(log.entries.suffix(1) == ["daemon.unregister"], "and the daemon is still unregistered")
         let expected =
-            problem.map { "Uninstall finished with problems — \(side.label): \($0)" }
-            ?? "Configurations removed, extensions removed or scheduled for removal, daemon unregistered."
+            problem.map { "Not everything was removed. \(side.label): the settings could not be removed. \($0)" }
+            ?? "OpenConnection's parts are removed. If macOS asks for a restart, that finishes it. You can now move the app to the Trash."
         #expect(controller.uninstallStatus == expected)
     }
 
@@ -325,7 +328,11 @@ extension DeploymentControllerTests {
         service.finish(requests.endpointSecurity)
         await settle()
         #expect(run.isFinished)
-        #expect(controller.uninstallStatus == "Uninstall finished with problems — filter: no access; DNS proxy: denied; daemon: busy")
+        #expect(
+            controller.uninstallStatus == """
+                Not everything was removed. Network filter: the settings could not be removed. no access \
+                DNS proxy: the settings could not be removed. denied Background service could not be removed. busy
+                """)
         #expect(controller.daemonStep == .idle)
     }
 

@@ -81,7 +81,7 @@ struct InstalledAppsSheet: View {
         // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
         apps = outcome.remaining
         simulation.refresh()
-        if let error = outcome.error { problem = String(describing: error) } else { dismiss() }
+        if let error = outcome.error { problem = errorText(error) } else { dismiss() }
     }
 }
 

@@ -21,7 +21,7 @@ struct WhyButton: View {
         do {
             reason = try await mirror.reason(for: connection)
             problem = nil
-        } catch { problem = ServiceText.describe(error: error) }
+        } catch { problem = errorText(error) }
     }
 }
 

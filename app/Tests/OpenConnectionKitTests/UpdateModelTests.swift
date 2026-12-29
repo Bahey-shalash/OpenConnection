@@ -59,7 +59,7 @@ import Testing
         model.updates.clearSkipped()
         #expect(model.updates.skipped.isEmpty)
         await model.updates.check(force: true)
-        #expect(model.updates.statusText?.contains("The update failed") == true)
+        #expect(model.updates.statusText?.contains("Something went wrong") == true)
         fake.outcomes = [.success(.available(offer))]
         await model.updates.check(force: true)
         await model.updates.installOffered()

@@ -101,7 +101,7 @@ extension MonitorScreenModelTests {
         await m.refresh()
         #expect(!m.feed.statusIsRoutine)
         #expect(m.feed.connections.map(\.id) == ["a"])
-        #expect(m.feed.status.hasPrefix("Statistics request failed"), "\(m.feed.status)")
+        #expect(m.feed.status.hasPrefix("The statistics could not be read"), "\(m.feed.status)")
         #expect(!m.feed.busy)
     }
 

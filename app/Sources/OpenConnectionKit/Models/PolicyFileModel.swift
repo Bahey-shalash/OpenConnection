@@ -117,7 +117,7 @@ public struct PolicyFileReview: Sendable {
         defer { busy = false }
         do { try await body(backend) } catch let error as FolderFileError { problem = error.description } catch let error as PolicyFileError {
             problem = tr("The policy file cannot be used:") + "\n" + error.description
-        } catch { problem = ServiceText.describe(error: error) }
+        } catch { problem = errorText(error) }
     }
 
     private func look(at url: URL, _ backend: any ConfigurationBackend) async throws {

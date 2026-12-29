@@ -120,7 +120,7 @@ public final class PackageUpdater: SoftwareUpdating {
                 stagingRoot: support.appendingPathComponent("Updates/staging"), backupDirectory: support.appendingPathComponent("Updates/previous"))
             let store = FilePreferencesStore(url: support.appendingPathComponent("Updates/updates.json"), fileSystem: fileSystem)
             return PackageUpdater(controller: UpdateController(configuration: configuration, store: store, fileSystem: fileSystem, clock: clock), store: store)
-        } catch { return UnconfiguredUpdater(reason: tr("This copy of the app cannot be updated: %@", String(describing: error))) }
+        } catch { return UnconfiguredUpdater(reason: tr("This copy of the app cannot be updated: %@", errorText(error))) }
     }
 
     public var configurationProblem: String? { nil }
@@ -271,6 +271,6 @@ public final class PackageUpdater: SoftwareUpdating {
     }
     static func describe(_ error: Error) -> String {
         if let e = error as? StoreError, case .invalid(let m) = e { return m }
-        return tr("The update failed: %@", String(describing: error))
+        return errorText(error)
     }
 }

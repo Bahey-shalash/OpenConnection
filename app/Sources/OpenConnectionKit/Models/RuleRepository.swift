@@ -101,7 +101,7 @@ import PolicyWire
     }
     static var serviceAwayMessage: String { tr("The background service is not reachable, so rules cannot be changed until it reconnects.") }
     func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
-        do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(String(describing: error)) }
+        do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(errorText(error)) }
         policy = candidate
         if let newProfiles { profiles = newProfiles }
         persist()

@@ -95,7 +95,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
                 try activate(s.unknownNetworkProfileID)
                 lastSwitchNote = tr("Unknown network. Applied the chosen default profile.")
             }
-        } catch { lastSwitchNote = String(describing: error) }
+        } catch { lastSwitchNote = errorText(error) }
     }
     /// Closes the new-network question without choosing. It is asked again at the next join.
     public func decideLater() { networkQuestion = nil }
@@ -189,16 +189,23 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         log.append(tr("%@: %@", c.title, s.title))
     }
     public private(set) var uninstalling = false
+    /// What the last uninstall did, for the page: the log below it is easy to miss.
+    public private(set) var uninstallResult: String?
     /// Removes every component, including ones this app session did not install (state is not remembered across launches).
     public func uninstallAll() async {
         guard !uninstalling else { return }
         uninstalling = true
+        uninstallResult = nil
         defer { uninstalling = false }
         log.append(tr("Requested uninstall of OpenConnection"))
         let result = await realActivator().uninstallAll()
         log.append(result)
+        uninstallResult = result
         readStates()
     }
+    /// Whether a needed part is still on this Mac, so an uninstall did not finish.
+    var hasLeftovers: Bool { ActivationComponent.allCases.contains { $0.required && state($0) != .notInstalled } }
+    func openApprovalSettings() { activator.openApprovalSettings() }
     /// What the activator says now. A component a request is running for keeps its own state until the request returns.
     private func readStates() {
         for c in ActivationComponent.allCases where !busy.contains(c) { states[c] = activator.state(of: c) }

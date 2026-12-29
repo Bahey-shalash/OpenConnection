@@ -70,9 +70,9 @@ import PolicyWire
             case _ where reply.failure == .processRunning:
                 return tr("This app is still running, so its question cannot be cancelled.")
             case .unauthorized: return tr("The service refused to cancel this attempt.")
-            default: return tr("The service did not cancel the attempt (%@).", reply.wire)
+            default: return tr("The question could not be cancelled. %@", ServiceText.describe(reply))
             }
         }
-        return tr("Could not cancel: %@", String(describing: error))
+        return tr("The question could not be cancelled. %@", errorText(error))
     }
 }

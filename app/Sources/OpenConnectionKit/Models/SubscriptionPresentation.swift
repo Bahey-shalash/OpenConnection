@@ -46,12 +46,12 @@ enum SubscriptionPresentation {
         do {
             try await work()
             message = nil
-        } catch { message = String(describing: error) }
+        } catch { message = errorText(error) }
     }
     /// Runs Update Now for one list, which stays busy meanwhile, and shows the service's answer.
     func update(_ info: SubscriptionInfo, _ work: () async throws -> SubscriptionUpdateResult) async {
         busy.insert(info.descriptor.id)
         defer { busy.remove(info.descriptor.id) }
-        do { message = SubscriptionText.outcome(try await work()) } catch { message = String(describing: error) }
+        do { message = SubscriptionText.outcome(try await work()) } catch { message = errorText(error) }
     }
 }

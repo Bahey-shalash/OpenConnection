@@ -33,7 +33,7 @@ import Testing
         let s = ServiceConnection()
         s.connect()
         #expect(!s.authenticated)
-        #expect(s.status.contains("Configuration rejected"))
+        #expect(s.status.contains("connection details of the background service are not valid"))
         #expect(!s.busy)
         s.disconnect()
         #expect(s.status.contains("Disconnected"))

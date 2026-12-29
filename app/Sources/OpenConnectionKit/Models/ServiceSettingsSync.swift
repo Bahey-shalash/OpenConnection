@@ -146,7 +146,7 @@ extension SettingsEnvelope {
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
-                mirror.syncMessage = tr("Settings were not saved: %@", ConfigurationMirror.describeSync(error))
+                mirror.syncMessage = tr("Settings were not saved: %@", errorText(error))
             }
         }
     }

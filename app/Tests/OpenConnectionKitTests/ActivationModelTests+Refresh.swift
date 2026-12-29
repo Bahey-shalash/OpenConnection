@@ -8,6 +8,8 @@ extension ActivationModelTests {
         var known: [ActivationComponent: ActivationState] = [:]
         var systemState: [ActivationComponent: ActivationState] = [.filterExtension: .active, .policyDaemon: .active]
         var refreshes = 0
+        var settingsOpened = 0
+        func openApprovalSettings() { settingsOpened += 1 }
         var onStateChange: (@MainActor () -> Void)?
         func state(of c: ActivationComponent) -> ActivationState { known[c] ?? .notInstalled }
         func refreshState() async {
@@ -28,6 +30,10 @@ extension ActivationModelTests {
         await m.uninstallAll()
         #expect(m.state(.filterExtension) == .active)
         #expect(m.state(.policyDaemon) == .notInstalled)
+        #expect(m.hasLeftovers, "the result is shown as a problem")
+        reader.known = [:]
+        await m.uninstallAll()
+        #expect(!m.hasLeftovers)
     }
 
     @Test("a state that changes after the request returned reaches the screen")
@@ -39,6 +45,17 @@ extension ActivationModelTests {
         reader.known = [.filterExtension: .active]
         reader.onStateChange?()
         #expect(m.state(.filterExtension) == .active, "macOS finished after the user approved it")
+    }
+
+    @Test("the button on a part that waits for approval opens the place where macOS asks for it")
+    func waitingForApprovalLeadsToSystemSettings() async {
+        let reader = Reader()
+        reader.systemState = [.dnsProxy: .awaitingUserApproval]
+        let m = ActivationModel(activator: StubSystemExtensionActivator(), factory: { reader })
+        await m.refreshFromSystem()
+        #expect(m.state(.dnsProxy) == .awaitingUserApproval)
+        m.openApprovalSettings()
+        #expect(reader.settingsOpened == 1)
     }
 
     @Test("a refresh from the system shows the components that are already active")

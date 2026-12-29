@@ -59,6 +59,6 @@ struct AllowedSiteSheet: View {
             try repository.allowSite(name, includesSubdomains: includesSubdomains, lists: chosen, profiles: profile.map { [$0] }, until: ends ? end : nil)
             simulation.refresh()
             dismiss()
-        } catch { problem = ServiceText.describe(error: error) }
+        } catch { problem = errorText(error) }
     }
 }

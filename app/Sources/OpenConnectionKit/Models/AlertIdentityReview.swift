@@ -65,7 +65,7 @@ import PolicyWire
             }
             return ServiceText.describe(reply)
         }
-        return tr("The service did not answer: %@", String(describing: error))
+        return errorText(error)
     }
 
     /// Stops validating this process: rules made in this alert match by path only. Returns the status text.

@@ -522,7 +522,7 @@ struct RulesContentView: View {
             }
         }
     }
-    private func apply(_ work: () throws -> Void) { do { try work() } catch { self.error = String(describing: error) } }
+    private func apply(_ work: () throws -> Void) { do { try work() } catch { self.error = errorText(error) } }
 }
 
 /// One rule in the list: process (first row of a cluster), owner, status, enabled box, verdict, sentence and badges.

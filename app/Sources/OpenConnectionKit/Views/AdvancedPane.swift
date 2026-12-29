@@ -99,7 +99,7 @@ struct AdvancedPane: View {
                 try data.write(to: url, options: .atomic)
                 message = tr("Exported to %@.", url.lastPathComponent)
             }
-        } catch { message = tr("Export failed: %@", String(describing: error)) }
+        } catch { message = tr("Export failed: %@", errorText(error)) }
     }
     private func importBackup() {
         let panel = NSOpenPanel()
@@ -109,7 +109,7 @@ struct AdvancedPane: View {
             try repository.importBackup(Data(contentsOf: url))
             simulation.refresh()
             message = tr("Imported %@.", url.lastPathComponent)
-        } catch { message = tr("Import failed: %@", String(describing: error)) }
+        } catch { message = tr("Import failed: %@", errorText(error)) }
     }
 }
 

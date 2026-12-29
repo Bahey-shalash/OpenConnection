@@ -113,7 +113,7 @@ extension RuleRepository {
         try guardEditing()
         let before = Set(policy.rules.map(\.id))
         do { policy = try RuleImporter.merge(rules, into: policy, groupID: id, strategy: strategy) } catch {
-            throw StoreError.invalid(String(describing: error))
+            throw StoreError.invalid(errorText(error))
         }
         for r in policy.rules where !before.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved) }
         let after = Set(policy.rules.map(\.id))

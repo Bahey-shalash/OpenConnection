@@ -219,7 +219,7 @@ private struct ExceptionSheet: View {
                     do {
                         try settingsStore.settings.dns.addException(domain: domain, plainServer: server, profileID: profileID)
                         dismiss()
-                    } catch { self.error = String(describing: error) }
+                    } catch { self.error = errorText(error) }
                 }
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }

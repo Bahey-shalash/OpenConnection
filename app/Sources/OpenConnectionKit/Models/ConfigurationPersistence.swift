@@ -89,27 +89,30 @@ final class LocalConfigurationFile {
         do {
             try persistence.save(state)
             return nil
-        } catch { return tr("Could not save configuration: %@", error.localizedDescription) }
+        } catch { return tr("Your rules and settings could not be saved. %@", errorText(error)) }
     }
 
     /// What to tell the user when the saved configuration could not be read, and whether saving must stay off.
     private static func unreadableNotice(_ error: any Error, persistence: any ConfigurationPersisting, at date: Date) -> (message: String, blocksSaving: Bool) {
-        let reason = error.localizedDescription
+        let reason = errorText(error)
         do {
             if let kept = try persistence.setAsideUnreadable(at: date) {
                 return (
                     tr(
-                        "The saved configuration could not be read (%@). It was kept as %@, and OpenConnection started with an empty one.", reason,
-                        kept.lastPathComponent), false
+                        "Your saved rules and settings could not be read, so OpenConnection started without them. The old file was kept as %@. (%@)",
+                        kept.lastPathComponent, reason), false
                 )
             }
         } catch {
             return (
                 tr(
-                    "The saved configuration could not be read (%@) and could not be moved aside (%@). Changes are not saved, so the file is not overwritten.",
-                    reason, error.localizedDescription), true
+                    """
+                    Your saved rules and settings could not be read, and the file could not be moved aside. Changes are not saved, so that the file \
+                    is not overwritten. (%@ %@)
+                    """,
+                    reason, errorText(error)), true
             )
         }
-        return (tr("The saved configuration could not be read (%@). Changes are not saved, so the file is not overwritten.", reason), true)
+        return (tr("Your saved rules and settings could not be read. Changes are not saved, so that the file is not overwritten. (%@)", reason), true)
     }
 }

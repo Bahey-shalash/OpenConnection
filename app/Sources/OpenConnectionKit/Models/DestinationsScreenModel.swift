@@ -225,7 +225,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             try work()
             simulation.refresh()
             return .done(success)
-        } catch { return .failed(String(describing: error)) }
+        } catch { return .failed(errorText(error)) }
     }
     public func blockEverywhere(_ records: [DestinationRecord]) -> DestinationActionOutcome {
         let servers = Array(Set(records.map { $0.destination.lowercased() })).sorted()
@@ -266,7 +266,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         do {
             try log.export(records, to: url)
             return .done(String(format: tr("Saved %d rows to %@."), records.count, url.lastPathComponent))
-        } catch { return .failed(String(describing: error)) }
+        } catch { return .failed(errorText(error)) }
     }
     /// nil when Finder showed the file.
     public func showInFinder() -> DestinationActionOutcome? {

@@ -1,6 +1,7 @@
 import Clocks
 import Foundation
 import NetworkExtension
+import OpenConnectionKit
 import PolicyWire
 import ServiceManagement
 import SystemExtensions
@@ -74,7 +75,7 @@ extension DeploymentController {
             return
         }
         guard let known = submitted.removeValue(forKey: ObjectIdentifier(request))?.request else { return }
-        delegate?.systemExtension(known, didFailWithMessage: error.localizedDescription)
+        delegate?.systemExtension(known, didFailWithMessage: errorText(error))
     }
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
         if let lookup = takeLookup(request) {

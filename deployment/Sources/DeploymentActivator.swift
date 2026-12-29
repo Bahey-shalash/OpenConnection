@@ -4,6 +4,7 @@ import DNSProxyCore
 import Foundation
 import DNSResolver
 import OpenConnectionKit
+import ServiceManagement
 
 /// Adapter that lets the app's `ActivationModel` drive `DeploymentController`. It is not constructed or wired
 /// by this folder: the application must create it (inside an explicit user action path) and pass it as
@@ -69,15 +70,23 @@ import OpenConnectionKit
     /// again with the new `activeProfile`, so the OS restarts the DNS proxy with the profile's exceptions and resolver.
     /// A no-op until the proxy has been configured, and when the profile did not change.
     func activeProfileDidChange(_ id: String?) { controller.applyDNSActiveProfile(id) }
+    func openApprovalSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     func state(of component: ActivationComponent) -> ActivationState {
         switch component {
-        case .filterExtension: return Self.map(controller.extensionStep == .completed ? controller.filterConfigurationStep : controller.extensionStep)
-        case .dnsProxy: return Self.map(controller.extensionStep == .completed ? controller.dnsProxyConfigurationStep : controller.extensionStep)
+        case .filterExtension: return extensionPart(controller.filterConfigurationStep)
+        case .dnsProxy: return extensionPart(controller.dnsProxyConfigurationStep)
         case .policyDaemon: return Self.map(controller.daemonStep)
         // No activation path exists: the extension needs Apple's Endpoint Security entitlement, which this project does not hold.
         case .endpointSecurity: return .unavailable(EndpointSecurityAvailability.reason(appBundle: Bundle.main.bundleURL))
         }
+    }
+
+    /// The network filter and the DNS proxy live in one extension. While that is on this Mac, one without its configuration is turned off, not gone:
+    /// after an uninstall macOS did not finish, "Not installed" would be untrue.
+    private func extensionPart(_ configuration: DeploymentStep) -> ActivationState {
+        guard controller.extensionStep == .completed else { return Self.map(controller.extensionStep) }
+        return configuration == .idle ? .turnedOff : Self.map(configuration)
     }
 
     func activate(_ component: ActivationComponent) async -> ActivationState {
@@ -89,7 +98,7 @@ import OpenConnectionKit
                 if component == .dnsProxy {
                     // Never fall back to a built-in resolver: the user's enabled DNS settings must name a valid one.
                     do { controller.dnsProxySettings = try DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile()) } catch {
-                        return .unavailable("DNS settings are not usable by the proxy: \(error).")
+                        return .failed(Self.text(error))
                     }
                     // The proxy fetches its settings from the service when it starts, which saving the configuration triggers: store them first.
                     if let settings = controller.dnsProxySettings {
@@ -104,7 +113,7 @@ import OpenConnectionKit
                     try controller.activateFilter()
                 }
             }
-        } catch { return .failed(error.localizedDescription) }
+        } catch { return .failed(errorText(error)) }
         // Poll the controller's published progress; approval can take arbitrarily long, so stop waiting there.
         let deadline = clock.uptime() + waitLimit
         while clock.uptime() < deadline {
@@ -119,8 +128,8 @@ import OpenConnectionKit
         switch component {
         case .dnsProxy:
             controller.disableDNSProxy()
-            return .notInstalled
-        default: return .unavailable("remove components with Uninstall OpenConnection, which removes them in a safe order.")
+            return controller.extensionStep == .completed ? .turnedOff : .notInstalled
+        default: return .failed(tr("Use Uninstall OpenConnection below. It removes the parts in a safe order."))
         }
     }
     func refreshState() async {
@@ -130,6 +139,14 @@ import OpenConnectionKit
     func uninstallAll() async -> String {
         await controller.uninstallAll()
         return controller.uninstallStatus
+    }
+
+    private static func text(_ error: any Error) -> String {
+        switch error as? DNSSettingsConversionError {
+        case .invalidResolver(let name)?: tr("The DNS server %@ cannot be used as it is set up. Check it in Settings, under DNS.", name)
+        case .invalidException(let name)?: tr("The DNS exception %@ is not valid. Remove it in Settings, under DNS.", name)
+        case nil: errorText(error)
+        }
     }
 
     private static func map(_ step: DeploymentStep) -> ActivationState {

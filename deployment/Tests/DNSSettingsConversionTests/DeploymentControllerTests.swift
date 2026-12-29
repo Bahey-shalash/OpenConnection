@@ -126,7 +126,7 @@ extension DeploymentControllerTests {
         let error = #expect(throws: NSError.self) { try perform(entry) }
         #expect(error?.domain == "OpenConnection.Deployment")
         #expect(error?.code == 1)
-        #expect(error?.localizedDescription == "A real signing team and eligible provisioning are required.")
+        #expect(error?.localizedDescription == "This copy of OpenConnection is not signed, so macOS does not let it add its parts.")
         #expect(log.entries.isEmpty, "nothing reached the system: \(log.entries)")
         #expect(controller.extensionStep == .idle)
         #expect(controller.endpointSecurityStep == .idle)

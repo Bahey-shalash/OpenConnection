@@ -112,8 +112,8 @@ import PolicyWire
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now)
         } catch {
-            status = tr("Statistics request failed: %@", ServiceText.describe(error: error))
-            if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = ServiceText.describe(error: error) }
+            status = tr("The statistics could not be read. %@", errorText(error))
+            if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = errorText(error) }
         }
     }
     /// A full fetch came back: fills everything the views read from it.
@@ -152,7 +152,7 @@ import PolicyWire
             var used: [String: Date] = [:]
             for c in connections { if let id = c.ruleID { used[id] = max(used[id] ?? .distantPast, c.lastSeen) } }
             if !used.isEmpty { onRuleUse?(used) }
-        } catch { status = tr("History request failed: %@", String(describing: error)) }
+        } catch { status = tr("The history could not be read. %@", errorText(error)) }
     }
     private func apply(_ s: UserHistorySnapshot) {
         connections = s.connections.map(MonitorConnection.init(history:)).map {
@@ -222,7 +222,7 @@ import PolicyWire
                 status = tr("Not connected.")
             }
         } catch {
-            status = tr("Hide was not confirmed: %@. Refresh before retrying.", ServiceText.describe(error: error))
+            status = tr("This may not have been hidden. Refresh before you try again. (%@)", errorText(error))
             if let source, trafficSource == nil, let s = try? await source.fetchHistory() { apply(s) }
         }
     }

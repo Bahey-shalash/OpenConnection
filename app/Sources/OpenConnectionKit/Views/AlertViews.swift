@@ -377,7 +377,7 @@ struct NewNetworkAlertCard: View {
                         choice = p.id
                         newName = ""
                         error = nil
-                    } catch { self.error = String(describing: error) }
+                    } catch { self.error = errorText(error) }
                 }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if let error {
@@ -397,7 +397,7 @@ struct NewNetworkAlertCard: View {
                         case "deactivate": try profiles.answerNetworkQuestion(profileID: nil, remember: false)
                         default: try profiles.answerNetworkQuestion(profileID: choice, remember: true)
                         }
-                    } catch { self.error = String(describing: error) }
+                    } catch { self.error = errorText(error) }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }.padding(Theme.Spacing.pt18)

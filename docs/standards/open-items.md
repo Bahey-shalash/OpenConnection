@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 120 items in four groups: 31 need an owner decision, 40 are real defects or gaps, 19 are left from the UI rebuild and
+The list has 116 items in four groups: 30 need an owner decision, 39 are real defects or gaps, 17 are left from the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 311
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -129,8 +129,6 @@ in rule-status.md.
   not confirmed. The proxy cannot act until it is restarted.
 - On the very first start ever, or if the saved DNS settings cannot be read, a proxy with the service down still uses cleartext system DNS until the
   service answers. Owner's choice of 2 November 2026: accepted, against blocking DNS. Recorded in DNSProxyProvider.swift.
-- After a failed uninstall the filter and DNS rows read "Not installed" while the extension is still there, because the configurations were removed first.
-  The log gives the real reason, in macOS's raw words ("OSSystemExtensionErrorDomain error 13"). Waits for the UI rebuild's wording. Seen in the VM.
 - The shared DoH pool: `HTTPSDNSTransport.sharedPool` and `sharedSessions` are process-wide statics reached by `public init()`,
   `NetworkDNSTransport.init()` and the `FailoverResolver.init` default; test-only `closeConnections()` closes them for every transport. Production
   composition builds private pools. Recorded in resolver.md DIP-RES-02; fix-waves.md wave 7; HTTPSTransport.swift:16-18.
@@ -181,8 +179,6 @@ The map and the alert window kept their structure. What follows is still open.
   DIP-CFG-01; rule-status.md FR-08.
 - Blocklist add and update orchestration, the installed-apps disk scan and the rules-file decode sit inside views. Recorded in
   app-views-configuration.md SRP-CFG-02, SRP-CFG-03, SRP-CFG-04.
-- An error presenter: 22 `String(describing: error)` in configuration views, 13 in activity views (one a raw enum) and 40 in the app models reach
-  users. Recorded in app-views-configuration.md CC-CFG-05; app-views-activity.md CC-ACT-06.
 - Design tokens for `.frame` sizes, stack spacing, opacities and named colours, and a `ThemeTests` that sees multi-line calls.
   Recorded in app-views-activity.md CC-ACT-02; app-views-configuration.md CC-CFG-03.
 - Split `MonitorView.swift` (10 types), `GeoMapView.swift` and the 109-line `DNSPane.body` and 88-line `AdvancedPane.body` into
@@ -205,8 +201,8 @@ The map and the alert window kept their structure. What follows is still open.
   Recorded in fix-waves.md wave 6 part C; app-views-activity.md TST-ACT-01.
 - Demo and development switches in views (Demonstration button, `OPENCONNECTION_*` hooks, `SimulationView`, "Load Example Rules", the service-pin
   editor). Recorded in fix-waves.md decision 4; app-views-configuration.md DIP-CFG-02.
-- A `DeploymentError` type with one presenter in place of about 25 English status strings in the controller and activator. Recorded in deployment.md
-  CC-DEP-08.
+- The controller still writes about 20 English status strings (`status`, `dnsProxyStatus`) that no page shows, only tests read: a typed
+  `DeploymentError` in their place. What people see goes through `errorText` and `UninstallText`. Recorded in deployment.md CC-DEP-08.
 - Two owner classifications (`RuleOwnerInfo`, `RuleOwnerKind`), identity from `hashValue` and a float string in the rules view, and eight `default:`
   per list kind in `RulesScreenModel`. Recorded in app-views-configuration.md CC-CFG-08, LSP-CFG-01, OCP-CFG-02.
 - The monitor centre pane derived from two stored Bools, `default:` over `MainDestination`, and a hand list `DestinationKind.editable`. Recorded in

@@ -188,7 +188,7 @@ import Testing
         await store.attach(Failing())
         #expect(!store.isRemote)
         #expect(store.rules.map(\.id) == ["local"])
-        #expect(store.syncMessage?.hasPrefix("Could not read the service configuration") == true, "\(store.syncMessage ?? "no message")")
+        #expect(store.syncMessage?.hasPrefix("The rules in the background service could not be read") == true, "\(store.syncMessage ?? "no message")")
     }
 }
 

@@ -122,13 +122,13 @@ import PolicyWire
                         self.onClient?(nil)
                         guard self.reconnectAutomatically else {
                             self.status = tr(
-                                "Service request failed: %@. Reconnect after resolving deployment or identity configuration.", String(describing: error))
+                                "%@ Connect again once that is solved.", errorText(error))
                             return
                         }
                         self.status =
                             was
                             ? tr("Lost the background service; reconnecting…")
-                            : tr("Background service not reachable (%@); retrying…", String(describing: error))
+                            : tr("%@ Trying again…", errorText(error))
                         do { try await clock.sleep(for: self.retryDelay) } catch { return }
                         guard self.generation == activeGeneration else { return }
                         self.tearDown()
@@ -141,7 +141,7 @@ import PolicyWire
                 _ = first
             }
         } catch {
-            status = tr("Configuration rejected: %@", String(describing: error))
+            status = errorText(error)
             busy = false
             if reconnecting {
                 reconnecting = false

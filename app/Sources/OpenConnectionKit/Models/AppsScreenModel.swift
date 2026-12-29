@@ -164,6 +164,6 @@ public enum AppsFilter: String, CaseIterable, Identifiable, Sendable {
             changes += 1
             simulation.refresh()
             problem = nil
-        } catch { problem = ServiceText.describe(error: error) }
+        } catch { problem = errorText(error) }
     }
 }

@@ -22,16 +22,15 @@ struct EndpointSecurityAvailabilityTests {
     @Test("a build that carries the extension is told it is not entitled")
     func bundleWithTheExtensionIsToldItIsNotEntitled() throws {
         let with = EndpointSecurityAvailability.reason(appBundle: try appBundle(withEndpointSecurity: true))
-        #expect(with.contains("not entitled"), "\(with)")
-        #expect(with.contains("com.apple.developer.endpoint-security.client"), "\(with)")
-        #expect(!with.contains("has no Endpoint Security extension"), "\(with)")
+        #expect(with.contains("Apple allows this only to developers it has approved"), "\(with)")
+        #expect(!with.contains("does not contain it"), "\(with)")
     }
 
     /// Pins BUG-DEP-03: a build without the extension still says so. Both texts are true for their build.
     @Test("a build without the extension says it has none")
     func bundleWithoutTheExtensionSaysItHasNone() throws {
         let without = EndpointSecurityAvailability.reason(appBundle: try appBundle(withEndpointSecurity: false))
-        #expect(without == "This build has no Endpoint Security extension.")
+        #expect(without == "this copy of OpenConnection does not contain it.")
     }
 
     /// The extension path the check looks for is the one `verify.py` checks, and the activator uses the check.

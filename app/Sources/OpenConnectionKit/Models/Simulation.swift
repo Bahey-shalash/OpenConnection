@@ -94,7 +94,7 @@ public final class RoutingPromptSource: PromptSource {
         do {
             _ = try store.add(rule)
             refresh()
-        } catch { notice = String(describing: error) }
+        } catch { notice = errorText(error) }
     }
     public func simulate() {
         guard let remotePort = UInt16(port) else {
@@ -131,7 +131,7 @@ public final class RoutingPromptSource: PromptSource {
             let pending = list.filter { $0.decision.action == .ask && $0.answeredAs == nil && $0.flow.id == flows.first?.id && store.mode == .interactive }
             for p in pending { enqueueAlert(for: p.flow, evidence: p.decision) }
             notice = tr("Tried %lld made-up connections against %lld rules. No real connection was touched.", flows.count, store.rules.count)
-        } catch { notice = String(describing: error) }
+        } catch { notice = errorText(error) }
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {
         let request = AlertRequest(
@@ -156,7 +156,7 @@ public final class RoutingPromptSource: PromptSource {
             try store.replace(with: policy)
             store.mode = policy.mode ?? .interactive
             refresh()
-        } catch { notice = tr("Import failed: %@", String(describing: error)) }
+        } catch { notice = tr("Import failed: %@", errorText(error)) }
     }
 }
 

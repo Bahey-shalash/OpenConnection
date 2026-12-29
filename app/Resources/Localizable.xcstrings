@@ -4368,6 +4368,17 @@
         }
       }
     },
+    "Most people never need this page: OpenConnection finds its own service. It is for connecting to another one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite brauchen die wenigsten: OpenConnection findet seinen eigenen Dienst selbst. Sie ist dafür da, sich mit einem anderen zu verbinden."
+          }
+        }
+      }
+    },
     "Mozilla, Unity and Slack telemetry endpoints.": {
       "extractionState": "manual",
       "localizations": {
@@ -5640,17 +5651,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil …"
-          }
-        }
-      }
-    },
-    "Prompts from this service appear in Questions. Statistics appear on the map. No daemon or network extension is installed by this app.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anfragen dieses Dienstes erscheinen unter „Fragen“, die Statistik auf der Karte. Dieses Programm installiert weder einen Daemon noch eine Netzwerkerweiterung."
           }
         }
       }
@@ -9802,28 +9802,6 @@
         }
       }
     },
-    "%@ could not be read (%@). It was kept as %@, and the list of places starts empty.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ konnte nicht gelesen werden (%@). Die Datei wurde als %@ aufbewahrt, und die Liste der Orte beginnt leer."
-          }
-        }
-      }
-    },
-    "%@ could not be read and could not be moved aside (%@). Places are not saved, so the file is not overwritten.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ konnte nicht gelesen und nicht beiseitegelegt werden (%@). Orte werden nicht gespeichert, damit die Datei nicht überschrieben wird."
-          }
-        }
-      }
-    },
     "%@ does not offer %@ in this list.": {
       "extractionState": "manual",
       "localizations": {
@@ -9974,17 +9952,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, kein Entwicklerteam"
-          }
-        }
-      }
-    },
-    "%@. Choose a different scope or lifetime.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@. Anderen Geltungsbereich oder andere Lebensdauer wählen."
           }
         }
       }
@@ -11870,17 +11837,6 @@
         }
       }
     },
-    "Configuration rejected: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konfiguration blockiert: %@"
-          }
-        }
-      }
-    },
     "Connect the background service first.": {
       "extractionState": "manual",
       "localizations": {
@@ -11991,28 +11947,6 @@
         }
       }
     },
-    "Could not cancel: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abbrechen nicht möglich: %@"
-          }
-        }
-      }
-    },
-    "Could not read prompts: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anfragen konnten nicht gelesen werden: %@"
-          }
-        }
-      }
-    },
     "Could not read the built-in list %@.txt.": {
       "extractionState": "manual",
       "localizations": {
@@ -12024,39 +11958,6 @@
         }
       }
     },
-    "Could not read the service configuration: %@. Using the local configuration.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Konfiguration des Dienstes konnte nicht gelesen werden: %@. Die lokale Konfiguration wird verwendet."
-          }
-        }
-      }
-    },
-    "Could not reload the service configuration: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Konfiguration des Dienstes konnte nicht neu geladen werden: %@"
-          }
-        }
-      }
-    },
-    "Could not save configuration: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Konfiguration konnte nicht gespeichert werden: %@"
-          }
-        }
-      }
-    },
     "Could not update: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -12064,17 +11965,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisierung nicht möglich: %@"
-          }
-        }
-      }
-    },
-    "Could not write %@: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ konnte nicht geschrieben werden: %@"
           }
         }
       }
@@ -12969,17 +12859,6 @@
         }
       }
     },
-    "Hide was not confirmed: %@. Refresh before retrying.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Ausblenden wurde nicht bestätigt: %@. Vor einem neuen Versuch aktualisieren."
-          }
-        }
-      }
-    },
     "Shows what happened at the time. Rules you changed since then are not applied to it.": {
       "extractionState": "manual",
       "localizations": {
@@ -12987,17 +12866,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeigt, was damals geschah. Regeln, die Sie seitdem geändert haben, werden darauf nicht angewendet."
-          }
-        }
-      }
-    },
-    "History request failed: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Verlaufsanfrage ist fehlgeschlagen: %@"
           }
         }
       }
@@ -13470,17 +13338,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abfragen nutzen die DNS-Server unten, sobald der DNS-Proxy läuft."
-          }
-        }
-      }
-    },
-    "Lost contact with the service: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindung zum Dienst verloren: %@"
           }
         }
       }
@@ -14200,6 +14057,17 @@
         }
       }
     },
+    "Open System Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemeinstellungen öffnen"
+          }
+        }
+      }
+    },
     "Open in Default App": {
       "extractionState": "manual",
       "localizations": {
@@ -14295,17 +14163,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ping"
-          }
-        }
-      }
-    },
-    "Background service not reachable (%@); retrying…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hintergrunddienst nicht erreichbar (%@); neuer Versuch …"
           }
         }
       }
@@ -15129,17 +14986,6 @@
         }
       }
     },
-    "Service request failed: %@. Reconnect after resolving deployment or identity configuration.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dienstanfrage fehlgeschlagen: %@. Nach Behebung der Bereitstellungs- oder Identitätskonfiguration erneut verbinden."
-          }
-        }
-      }
-    },
     "Settings changed elsewhere; the service's copy was loaded.": {
       "extractionState": "manual",
       "localizations": {
@@ -15411,17 +15257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihre Verbindungen, wie sie geschahen. Regeln, die Sie seitdem geändert haben, werden darauf nicht angewendet."
-          }
-        }
-      }
-    },
-    "Statistics request failed: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Statistikanfrage ist fehlgeschlagen: %@"
           }
         }
       }
@@ -15910,17 +15745,6 @@
         }
       }
     },
-    "The saved configuration could not be read (%@) and could not be moved aside (%@). Changes are not saved, so the file is not overwritten.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die gespeicherte Konfiguration konnte nicht gelesen (%@) und nicht beiseitegelegt werden (%@). Änderungen werden nicht gespeichert, damit die Datei nicht überschrieben wird."
-          }
-        }
-      }
-    },
     "The saved rules were damaged, so the version before the last change is in force. Check your latest rules.": {
       "extractionState": "manual",
       "localizations": {
@@ -15954,28 +15778,6 @@
         }
       }
     },
-    "The saved configuration could not be read (%@). Changes are not saved, so the file is not overwritten.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die gespeicherte Konfiguration konnte nicht gelesen werden (%@). Änderungen werden nicht gespeichert, damit die Datei nicht überschrieben wird."
-          }
-        }
-      }
-    },
-    "The saved configuration could not be read (%@). It was kept as %@, and OpenConnection started with an empty one.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die gespeicherte Konfiguration konnte nicht gelesen werden (%@). Sie wurde als %@ aufbewahrt, und OpenConnection wurde mit einer leeren Konfiguration gestartet."
-          }
-        }
-      }
-    },
     "The service answered but did not store the rule: %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -15998,17 +15800,6 @@
         }
       }
     },
-    "The service could not be reached: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst ist nicht erreichbar: %@"
-          }
-        }
-      }
-    },
     "The service could not save the answer. The connection is still waiting.": {
       "extractionState": "manual",
       "localizations": {
@@ -16027,50 +15818,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Dienst konnte die Änderung nicht speichern."
-          }
-        }
-      }
-    },
-    "The service did not answer: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat nicht geantwortet: %@"
-          }
-        }
-      }
-    },
-    "The service did not cancel the attempt (%@).": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat den Versuch nicht abgebrochen (%@)."
-          }
-        }
-      }
-    },
-    "The service did not confirm the answer (%@). Refresh before answering again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat die Antwort nicht bestätigt (%@). Vor erneuter Antwort aktualisieren."
-          }
-        }
-      }
-    },
-    "The service did not confirm the answer. Refresh before answering again: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat die Antwort nicht bestätigt. Vor erneuter Antwort aktualisieren: %@"
           }
         }
       }
@@ -16196,35 +15943,13 @@
         }
       }
     },
-    "The service rejected the answer: %@. The connection is still waiting. Change the scope or lifetime, or answer with Once.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat die Antwort zurückgewiesen: %@. Die Verbindung wartet weiter. Geltungsbereich oder Lebensdauer ändern oder mit „Einmal“ antworten."
-          }
-        }
-      }
-    },
     "The service rejected the change: %@.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat die Änderung blockiert: %@."
-          }
-        }
-      }
-    },
-    "The service rejected the rule: %@. The connection is still waiting. Change the scope or lifetime, or answer with Once.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat die Regel zurückgewiesen: %@. Die Verbindung wartet weiter. Geltungsbereich oder Lebensdauer ändern oder mit „Einmal“ antworten."
+            "value": "Der Dienst hat die Änderung nicht angenommen: %@."
           }
         }
       }
@@ -16291,17 +16016,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der unverschlüsselte Server muss eine IP-Adresse sein oder leer bleiben."
-          }
-        }
-      }
-    },
-    "The update failed: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Update ist fehlgeschlagen: %@"
           }
         }
       }
@@ -17393,17 +17107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "der Feed bietet Version %@ nicht mehr an"
-          }
-        }
-      }
-    },
-    "this build is unsigned. Activation needs a signed build with the NetworkExtension entitlement.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "dieser Build ist nicht signiert. Die Aktivierung braucht einen signierten Build mit der NetworkExtension-Berechtigung."
           }
         }
       }
@@ -19274,17 +18977,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle nötigen Bestandteile einschalten"
-          }
-        }
-      }
-    },
-    "Turn on %@?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ einschalten?"
           }
         }
       }
@@ -21670,6 +21362,831 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gemerkte App-Signaturen"
+          }
+        }
+      }
+    },
+    "This was not accepted, because part of it is not valid. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde nicht angenommen, weil ein Teil davon ungültig ist. (%@)"
+          }
+        }
+      }
+    },
+    "The data is damaged, or it is not the kind OpenConnection expects here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Daten sind beschädigt oder nicht von der Art, die OpenConnection hier erwartet."
+          }
+        }
+      }
+    },
+    "This was cancelled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde abgebrochen."
+          }
+        }
+      }
+    },
+    "The background service is not answering.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst antwortet nicht."
+          }
+        }
+      }
+    },
+    "The background service took too long to answer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst hat zu lange für eine Antwort gebraucht."
+          }
+        }
+      }
+    },
+    "The connection details of the background service are not valid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindungsangaben des Hintergrunddienstes sind ungültig."
+          }
+        }
+      }
+    },
+    "The program that answered is not OpenConnection's background service, so its answer was ignored.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das antwortende Programm ist nicht der Hintergrunddienst von OpenConnection. Seine Antwort wurde deshalb ignoriert."
+          }
+        }
+      }
+    },
+    "The app and the background service do not understand each other. This can happen during an update. Quit and reopen OpenConnection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App und der Hintergrunddienst verstehen sich nicht. Das kann während eines Updates vorkommen. Beenden Sie OpenConnection und öffnen Sie es erneut."
+          }
+        }
+      }
+    },
+    "The file is not there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist nicht vorhanden."
+          }
+        }
+      }
+    },
+    "macOS does not let OpenConnection use this file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS lässt OpenConnection diese Datei nicht verwenden."
+          }
+        }
+      }
+    },
+    "This disk cannot do what is needed. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Volume unterstützt das nicht. (%@)"
+          }
+        }
+      }
+    },
+    "The disk is full.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume ist voll."
+          }
+        }
+      }
+    },
+    "The disk can only be read, not written.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume kann nur gelesen, nicht beschrieben werden."
+          }
+        }
+      }
+    },
+    "The file could not be read or written. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht gelesen oder geschrieben werden. (%@)"
+          }
+        }
+      }
+    },
+    "The update server could not be reached. Try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Update-Server ist nicht erreichbar. Versuchen Sie es später erneut."
+          }
+        }
+      }
+    },
+    "The version on offer is older than this one, so it was not installed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die angebotene Version ist älter als diese und wurde deshalb nicht installiert."
+          }
+        }
+      }
+    },
+    "The update could not be installed. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Update konnte nicht installiert werden. (%@)"
+          }
+        }
+      }
+    },
+    "The update could not be installed, so the version you had was put back. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Update konnte nicht installiert werden. Ihre bisherige Version wurde wiederhergestellt. (%@)"
+          }
+        }
+      }
+    },
+    "No earlier version is kept on this Mac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac ist keine frühere Version vorhanden."
+          }
+        }
+      }
+    },
+    "The update settings could not be read or saved, so nothing was updated. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Update-Einstellungen konnten nicht gelesen oder gesichert werden. Es wurde nichts aktualisiert. (%@)"
+          }
+        }
+      }
+    },
+    "The update could not be confirmed as a genuine one, so nothing was installed. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Echtheit des Updates konnte nicht bestätigt werden. Es wurde nichts installiert. (%@)"
+          }
+        }
+      }
+    },
+    "Something went wrong inside OpenConnection. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In OpenConnection ist ein Fehler aufgetreten. (%@)"
+          }
+        }
+      }
+    },
+    "macOS needs an administrator's permission for this, and it was not given.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS braucht dafür die Erlaubnis eines Administrators, und sie wurde nicht erteilt."
+          }
+        }
+      }
+    },
+    "This was cancelled before macOS finished it. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde abgebrochen, bevor macOS fertig war. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "A rule of this Mac's administrator does not allow it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Vorgabe des Administrators dieses Mac lässt das nicht zu."
+          }
+        }
+      }
+    },
+    "OpenConnection has to be in the Applications folder for this. Move it there and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dafür muss OpenConnection im Ordner „Programme“ liegen. Bewegen Sie es dorthin und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "macOS did not find this part.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat diesen Teil nicht gefunden."
+          }
+        }
+      }
+    },
+    "macOS does not accept this copy of OpenConnection. Install it again from a fresh download. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS akzeptiert diese Kopie von OpenConnection nicht. Laden Sie OpenConnection neu und installieren Sie es noch einmal. (%@)"
+          }
+        }
+      }
+    },
+    "macOS needs your permission for this, and it was not given. Choose Allow when macOS asks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS braucht dafür Ihre Erlaubnis, und sie wurde nicht erteilt. Wählen Sie „Erlauben“, wenn macOS fragt."
+          }
+        }
+      }
+    },
+    "The network settings of this Mac changed at the same moment. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Netzwerkeinstellungen dieses Mac haben sich im selben Moment geändert. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "macOS did not let OpenConnection remove its network settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat OpenConnection seine Netzwerkeinstellungen nicht entfernen lassen."
+          }
+        }
+      }
+    },
+    "%@ Connect again once that is solved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Verbinden Sie erneut, sobald das gelöst ist."
+          }
+        }
+      }
+    },
+    "%@ Trying again…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Neuer Versuch…"
+          }
+        }
+      }
+    },
+    "The questions could not be read. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Fragen konnten nicht gelesen werden. %@"
+          }
+        }
+      }
+    },
+    "The question could not be cancelled. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Frage konnte nicht abgebrochen werden. %@"
+          }
+        }
+      }
+    },
+    "%@ Choose another duration, or change what your answer counts for.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Wählen Sie eine andere Dauer oder ändern Sie, wofür Ihre Antwort gilt."
+          }
+        }
+      }
+    },
+    "The service did not confirm your answer. Refresh before you answer again. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat Ihre Antwort nicht bestätigt. Aktualisieren Sie, bevor Sie erneut antworten. (%@)"
+          }
+        }
+      }
+    },
+    "The service did not accept the rule: %@. The connection is still waiting. Choose another duration, change what your answer counts for, or answer with Once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat die Regel nicht angenommen: %@. Die Verbindung wartet weiter. Wählen Sie eine andere Dauer, ändern Sie, wofür Ihre Antwort gilt, oder antworten Sie mit „Einmal“."
+          }
+        }
+      }
+    },
+    "The service did not accept the answer: %@. The connection is still waiting. Choose another duration, change what your answer counts for, or answer with Once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat die Antwort nicht angenommen: %@. Die Verbindung wartet weiter. Wählen Sie eine andere Dauer, ändern Sie, wofür Ihre Antwort gilt, oder antworten Sie mit „Einmal“."
+          }
+        }
+      }
+    },
+    "The rules in the background service could not be read, so you see the copy kept by this app. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regeln im Hintergrunddienst konnten nicht gelesen werden. Sie sehen die Kopie dieser App. (%@)"
+          }
+        }
+      }
+    },
+    "The rules in the background service could not be read again. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regeln im Hintergrunddienst konnten nicht erneut gelesen werden. (%@)"
+          }
+        }
+      }
+    },
+    "The statistics could not be read. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Statistik konnte nicht gelesen werden. %@"
+          }
+        }
+      }
+    },
+    "The history could not be read. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verlauf konnte nicht gelesen werden. %@"
+          }
+        }
+      }
+    },
+    "This may not have been hidden. Refresh before you try again. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde vielleicht nicht ausgeblendet. Aktualisieren Sie, bevor Sie es erneut versuchen. (%@)"
+          }
+        }
+      }
+    },
+    "%@ could not be saved. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht gesichert werden. %@"
+          }
+        }
+      }
+    },
+    "Your rules and settings could not be saved. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Regeln und Einstellungen konnten nicht gesichert werden. %@"
+          }
+        }
+      }
+    },
+    "%@ could not be read, so the list of places starts empty. The old file was kept as %@. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht gelesen werden, deshalb beginnt die Liste der Orte leer. Die alte Datei wurde als %@ behalten. (%@)"
+          }
+        }
+      }
+    },
+    "%@ could not be read or moved aside. Places are not saved, so that the file is not overwritten. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte weder gelesen noch beiseitegelegt werden. Orte werden nicht gesichert, damit die Datei nicht überschrieben wird. (%@)"
+          }
+        }
+      }
+    },
+    "Your saved rules and settings could not be read, so OpenConnection started without them. The old file was kept as %@. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre gesicherten Regeln und Einstellungen konnten nicht gelesen werden. OpenConnection ist deshalb ohne sie gestartet. Die alte Datei wurde als %@ behalten. (%@)"
+          }
+        }
+      }
+    },
+    "Your saved rules and settings could not be read, and the file could not be moved aside. Changes are not saved, so that the file is not overwritten. (%@ %@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre gesicherten Regeln und Einstellungen konnten nicht gelesen und die Datei konnte nicht beiseitegelegt werden. Änderungen werden nicht gesichert, damit die Datei nicht überschrieben wird. (%@ %@)"
+          }
+        }
+      }
+    },
+    "Your saved rules and settings could not be read. Changes are not saved, so that the file is not overwritten. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre gesicherten Regeln und Einstellungen konnten nicht gelesen werden. Änderungen werden nicht gesichert, damit die Datei nicht überschrieben wird. (%@)"
+          }
+        }
+      }
+    },
+    "Installed, but turned off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiert, aber ausgeschaltet"
+          }
+        }
+      }
+    },
+    "this copy of OpenConnection is not signed, so macOS does not let it add its parts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection ist nicht signiert, deshalb lässt macOS sie ihre Teile nicht hinzufügen."
+          }
+        }
+      }
+    },
+    "This copy of OpenConnection is not signed, so macOS does not let it add its parts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection ist nicht signiert, deshalb lässt macOS sie ihre Teile nicht hinzufügen."
+          }
+        }
+      }
+    },
+    "this copy of OpenConnection does not contain it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection enthält den Teil nicht."
+          }
+        }
+      }
+    },
+    "Apple allows this only to developers it has approved for it, and OpenConnection is not one of them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple erlaubt das nur Entwicklern, die es dafür zugelassen hat, und OpenConnection gehört nicht dazu."
+          }
+        }
+      }
+    },
+    "macOS did not start the background service.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat den Hintergrunddienst nicht gestartet."
+          }
+        }
+      }
+    },
+    "Turning off the network filter and the DNS proxy…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerkfilter und DNS-Proxy werden ausgeschaltet…"
+          }
+        }
+      }
+    },
+    "Waiting for macOS to remove the parts. Allow it if macOS asks…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten, bis macOS die Teile entfernt hat. Erlauben Sie es, falls macOS fragt…"
+          }
+        }
+      }
+    },
+    "%@ could not be removed. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht entfernt werden. %@"
+          }
+        }
+      }
+    },
+    "%@ was removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wurde entfernt."
+          }
+        }
+      }
+    },
+    "%@ is removed when you restart this Mac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird entfernt, wenn Sie diesen Mac neu starten."
+          }
+        }
+      }
+    },
+    "%@: the settings could not be removed. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Die Einstellungen konnten nicht entfernt werden. %@"
+          }
+        }
+      }
+    },
+    "The background service stays until macOS has removed the other parts. Allow that, then uninstall again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst bleibt, bis macOS die anderen Teile entfernt hat. Erlauben Sie das und deinstallieren Sie dann erneut."
+          }
+        }
+      }
+    },
+    "The background service stays, so that the network filter is never left without it. Uninstall again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst bleibt, damit der Netzwerkfilter nie ohne ihn läuft. Deinstallieren Sie erneut."
+          }
+        }
+      }
+    },
+    "OpenConnection's parts are removed. If macOS asks for a restart, that finishes it. You can now move the app to the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Teile von OpenConnection sind entfernt. Falls macOS einen Neustart verlangt, schließt er das ab. Sie können die App jetzt in den Papierkorb legen."
+          }
+        }
+      }
+    },
+    "Not everything was removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde nicht alles entfernt."
+          }
+        }
+      }
+    },
+    "Use Uninstall OpenConnection below. It removes the parts in a safe order.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwenden Sie unten „OpenConnection deinstallieren“. Das entfernt die Teile in einer sicheren Reihenfolge."
+          }
+        }
+      }
+    },
+    "The DNS server %@ cannot be used as it is set up. Check it in Settings, under DNS.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Server %@ kann so nicht verwendet werden. Prüfen Sie ihn in den Einstellungen unter „DNS“."
+          }
+        }
+      }
+    },
+    "The DNS exception %@ is not valid. Remove it in Settings, under DNS.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die DNS-Ausnahme %@ ist ungültig. Entfernen Sie sie in den Einstellungen unter „DNS“."
+          }
+        }
+      }
+    },
+    "Turn off “%@”?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ausschalten?"
+          }
+        }
+      }
+    },
+    "Turn on “%@”?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ einschalten?"
+          }
+        }
+      }
+    },
+    "Turn Off…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausschalten…"
+          }
+        }
+      }
+    },
+    "Turn Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausschalten"
+          }
+        }
+      }
+    },
+    "Some blocked sites can then get through, and lookups are no longer encrypted. You can turn it on again here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manche blockierten Websites kommen dann durch, und Abfragen werden nicht mehr verschlüsselt. Sie können ihn hier wieder einschalten."
           }
         }
       }

@@ -280,7 +280,7 @@ public struct BackupOutcome: Equatable, Sendable {
             fileName = name
             reviewedRevision = store.knownRevision
             page = .review
-        } catch { self.error = BackupError.unreadable(String(describing: error)).description }
+        } catch { self.error = BackupError.unreadable(errorText(error)).description }
     }
     public func choose(url: URL) {
         let accessed = url.startAccessingSecurityScopedResource()
@@ -326,7 +326,7 @@ public struct BackupOutcome: Equatable, Sendable {
             let state = try store.exportBackup()
             copyPath = try vault.saveCopy(lsbackup: current.data, appState: state, now: clock.now()).path
         } catch {
-            self.error = tr("A copy of the current configuration could not be made, so nothing was restored. (%@)", String(describing: error))
+            self.error = tr("A copy of the current configuration could not be made, so nothing was restored. (%@)", errorText(error))
             return
         }
         do {
@@ -335,7 +335,7 @@ public struct BackupOutcome: Equatable, Sendable {
             if store.lastChangeFailed { throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration.")) }
             outcome = BackupOutcome(success: true, message: tr("The configuration was imported successfully."), copyPath: copyPath)
         } catch {
-            outcome = BackupOutcome(success: false, message: String(describing: error), copyPath: copyPath)
+            outcome = BackupOutcome(success: false, message: errorText(error), copyPath: copyPath)
         }
         page = .finished
     }

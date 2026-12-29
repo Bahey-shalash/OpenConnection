@@ -52,6 +52,6 @@ import PolicyCore
             try profiles.activate(id)
             simulation.refresh()
             notice = nil
-        } catch { notice = String(describing: error) }
+        } catch { notice = errorText(error) }
     }
 }

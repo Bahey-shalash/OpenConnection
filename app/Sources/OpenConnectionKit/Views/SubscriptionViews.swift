@@ -243,7 +243,7 @@ struct AddSubscriptionSheet: View {
                         do {
                             _ = try await mirror.addSubscription(url: url, name: name, kind: kind, interval: interval, disableNewAllowRules: disableAllow)
                             dismiss()
-                        } catch { self.error = String(describing: error) }
+                        } catch { self.error = errorText(error) }
                     }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                     busy || url.isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)

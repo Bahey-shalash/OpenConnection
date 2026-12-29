@@ -19,7 +19,7 @@ import Testing
         s.connect()
         // The failed attempt is a real XPC error; the wait before the next one is the retry delay, on the manual clock.
         await clock.waitForSleepers()
-        #expect(s.status.contains("retrying"), "\(s.status)")
+        #expect(s.status.contains("Trying again"), "\(s.status)")
         #expect(!s.authenticated)
         clock.advance(by: 49)
         #expect(clock.sleeperCount == 1, "the retry waits for its whole delay")
@@ -44,7 +44,7 @@ import Testing
         // A new attempt fails the same way and waits again, so a sleeper is back on the clock.
         await clock.waitForSleepers()
         #expect(clock.uptime() == 50)
-        #expect(s.status.contains("retrying"), "\(s.status)")
+        #expect(s.status.contains("Trying again"), "\(s.status)")
         s.disconnect()
     }
 }

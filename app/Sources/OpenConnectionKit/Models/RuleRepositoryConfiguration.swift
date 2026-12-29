@@ -58,7 +58,7 @@ extension RuleRepository {
         try guardEditing()
         try requireCompleteForReplacement()
         let state = try decoder.decode(PersistedState.self, from: data)
-        do { try state.configuration.validate() } catch { throw StoreError.invalid(String(describing: error)) }
+        do { try state.configuration.validate() } catch { throw StoreError.invalid(errorText(error)) }
         policy = state.configuration.policy
         profiles = state.configuration.profiles
         ruleMetadata = state.ruleMetadata
