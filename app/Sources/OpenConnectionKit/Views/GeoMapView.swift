@@ -52,6 +52,8 @@ struct GeoMapView: View {
     var closeUp = false
     /// Width covered on the right by the floating inspector. The camera frames places in the part left uncovered.
     var trailingInset: CGFloat = 0
+    /// A small picture of the map for another screen: no controls, no hands on it, and only the attribution the location data's licence asks for.
+    var preview = false
     private var geo: GeoMapModel { monitor.geo }
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
@@ -120,6 +122,8 @@ struct GeoMapView: View {
     private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
     /// Places that cannot be drawn (local network, unknown), docked at the left edge of the map.
     private var docked: [GeoMarker] { geo.unplaced }
+    /// Kept here by `RelayCountReader`, see there.
+    @State private var relayCount = 0
 
     private struct Arc: Identifiable {
         let id: String
@@ -148,10 +152,10 @@ struct GeoMapView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if look == .plot { plot } else if onScreen { map } else { Color.black }
-                lookMenu.padding(Theme.Spacing.pt10)
+                if !preview { lookMenu.padding(Theme.Spacing.pt10) }
             }
             .overlay(alignment: .bottomTrailing) {
-                if look != .plot { zoomButtons.padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34) }
+                if look != .plot && !preview { zoomButtons.padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34) }
             }
             .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, Theme.Spacing.pt10) } }
             .onGeometryChange(for: CGSize.self) {
@@ -164,12 +168,14 @@ struct GeoMapView: View {
                 }
             }
             .environment(\.colorScheme, .dark)
-            footer
+            .allowsHitTesting(!preview)
+            if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
         .onChange(of: trailingInset) { _, _ in fit() }
         .onChange(of: me) { _, _ in fit() }
         .onChange(of: monitor.myLocation) { _, _ in monitor.here.refresh() }
         .background { WindowOpenReader(isOpen: $onScreen) }
+        .background { if !preview { RelayCountReader(count: $relayCount) } }
         .onAppear { monitor.here.refresh() }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
     }
@@ -200,8 +206,9 @@ struct GeoMapView: View {
         let action: () -> Void
     }
     private var dockItems: [DockItem] {
+        guard !preview else { return [] }
         var items: [DockItem] = []
-        let relay = monitor.privateRelayCount
+        let relay = relayCount
         if relay > 0 || monitor.onlyPrivateRelay {
             items.append(
                 DockItem(
@@ -281,10 +288,16 @@ struct GeoMapView: View {
             Text(geo.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.status)
             Spacer(minLength: 4)
             if geo.hasSelection { Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link).font(.caption).fixedSize() }
-            // Required by the licence of the location data.
-            Link(geo.attribution, destination: geo.attributionURL).font(.caption).lineLimit(1).fixedSize().layoutPriority(2)
-            Link("CC BY 4.0", destination: GeoAttribution.licenseURL).font(.caption).lineLimit(1).fixedSize().layoutPriority(2)
+            attribution.fixedSize().layoutPriority(2)
         }.padding(.leading, Theme.Spacing.pt12).padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.vertical, Theme.Spacing.pt5).background(.bar)
+    }
+
+    /// Required by the licence of the location data.
+    private var attribution: some View {
+        HStack(spacing: 8) {
+            Link(geo.attribution, destination: geo.attributionURL)
+            Link("CC BY 4.0", destination: GeoAttribution.licenseURL)
+        }.font(.caption).lineLimit(1)
     }
 
     // MARK: controls
@@ -433,7 +446,7 @@ struct GeoMapView: View {
         mapContent.overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, Theme.Spacing.pt34) } }
     }
     private var mapContent: some View {
-        Map(position: $position, interactionModes: [.pan, .zoom]) {
+        Map(position: $position, interactionModes: preview ? [] : [.pan, .zoom]) {
             // Arctic circle, tropics, equator and Antarctic circle as thin dashed lines.
             ForEach(Self.tropics, id: \.self) { lat in
                 MapPolyline(coordinates: stride(from: -180.0, through: 180.0, by: 60.0).map { CLLocationCoordinate2D(latitude: lat, longitude: $0) })
@@ -489,8 +502,9 @@ struct GeoMapView: View {
         }
         .onAppear {
             fit()
-            MapScrollZoom.install()
+            if !preview { MapScrollZoom.shared.start() }
         }
+        .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
         .onChange(of: focusKey) { _, _ in fit() }
         .onChange(of: placesKey) { _, _ in if !movedByHand { fit() } }
         .overlay { if geo.placed.isEmpty { emptyNote } }
@@ -575,6 +589,14 @@ struct GeoMapView: View {
             }
         }.background(Color.black.opacity(0.35)).accessibilityLabel("Plot of connections by longitude and latitude")
     }
+}
+
+/// Reads how many connections go through Private Relay. The count is worked out from every connection, which changes with every poll of the
+/// service; read by the map itself, it had the whole map built again each time. Here only a changed count reaches it.
+private struct RelayCountReader: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Binding var count: Int
+    var body: some View { Color.clear.onChange(of: monitor.privateRelayCount, initial: true) { _, now in if now != count { count = now } } }
 }
 
 /// The places of the monitor as a list: the part of the inspector that replaces the list under the old map. Clicking a place selects it.
@@ -682,15 +704,26 @@ private struct PlaceSearchSheet: View {
 /// Scrolling zooms the map around the pointer, as in most map apps, when the scroll comes from a mouse wheel (no gesture phase)
 /// or with Option or Command held. Two-finger scrolling on a trackpad still pans and a pinch still zooms (MapKit's own). In a
 /// virtual machine pinches never reach the guest's apps and scrolling arrives as wheel events, so this is how one zooms there.
-@MainActor enum MapScrollZoom {
-    private static var monitor: Any?
+@MainActor final class MapScrollZoom {
+    static let shared = MapScrollZoom()
+    private(set) var monitor: Any?
+    /// The maps on screen now. The app hears of every scroll only while there is one: the monitor used to stay for good after the first map.
+    private var maps = 0
     /// The map width is multiplied by 2^(-delta × factor): precise (pixel) deltas are much smaller than wheel lines.
     private static let preciseFactor = 0.006, lineFactor = 0.12
     private static let narrowest = MKMapRect.world.width / 200_000
 
-    static func install() {
+    func start() {
+        maps += 1
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in zoom(event) ? nil : event }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in Self.zoom(event) ? nil : event }
+    }
+
+    func stop() {
+        maps = max(0, maps - 1)
+        guard maps == 0, let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
     }
 
     /// Zooms the map under the pointer and says whether it did (the event is then not passed on).

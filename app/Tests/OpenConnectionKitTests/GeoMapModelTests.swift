@@ -1,5 +1,6 @@
 import AgentClient
 import Foundation
+import Observation
 import PolicyCore
 import PolicyService
 import PolicyWire
@@ -27,6 +28,35 @@ import Testing
         #expect(geo.markers[1].onlyDenied)
         #expect(!geo.markers[0].onlyDenied)
         #expect(geo.markers[0].title.hasPrefix("Berlin"))
+    }
+
+    /// MapKit drew everything again for each poll, every few seconds, with nothing new to show.
+    @Test("a poll that brings nothing new changes nothing the map observes")
+    func pollThatBringsNothingNewChangesNothingTheMapObserves() async throws {
+        let source = FakeTraffic()
+        source.geo = try GeoMapFakes.standard()
+        let geo = GeoMapModel()
+        geo.source = source
+        await geo.refresh(range: .hour, userScope: .own)
+        geo.toggle("DE||Berlin")
+        let changed = Changed()
+        withObservationTracking {
+            _ = (geo.markers, geo.status, geo.selection)
+        } onChange: {
+            changed.set()
+        }
+        await geo.refresh(range: .hour, userScope: .own)
+        #expect(!changed.isSet)
+        source.geo = try summary([GeoMapFakes.group("local", kind: "localNetwork", connections: 5)])
+        await geo.refresh(range: .hour, userScope: .own)
+        #expect(changed.isSet, "new places do reach the map")
+        #expect(geo.selection.isEmpty)
+    }
+    private final class Changed: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() { lock.withLock { value = true } }
+        var isSet: Bool { lock.withLock { value } }
     }
 
     @Test("the window follows the range and other users are asked for only on request")

@@ -77,4 +77,21 @@ import Testing
         #expect(places.maxY <= camera.maxY + 1)
         #expect(MKMapRectEqualToRect(GeoMapView.rect(places, in: size, trailingInset: 0), places), "without the inspector nothing changes")
     }
+
+    /// The monitor for scrolls of the whole app was put in with the first map and never taken out.
+    @Test("scrolls are listened to only while a map is on screen")
+    func scrollsAreListenedToOnlyWhileAMapIsOnScreen() {
+        let zoom = MapScrollZoom()
+        #expect(zoom.monitor == nil)
+        zoom.start()
+        zoom.start()
+        zoom.stop()
+        #expect(zoom.monitor != nil, "one map is still there")
+        zoom.stop()
+        #expect(zoom.monitor == nil)
+        zoom.stop()
+        zoom.start()
+        #expect(zoom.monitor != nil, "one stop too many does not count against the next map")
+        zoom.stop()
+    }
 }

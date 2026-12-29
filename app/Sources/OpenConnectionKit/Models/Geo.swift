@@ -111,9 +111,12 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
         if userScope == .all { query.includeOtherUsers = true }
         do {
             let result = try await source.geoSummary(query)
-            summary = result
-            selection = selection.filter { key in result.groups.contains { $0.key == key } }
-            status = Self.statusText(result)
+            // Only what changed is set. The map polls every few seconds, and setting the same places again made MapKit draw them again.
+            if result != summary { summary = result }
+            let kept = selection.filter { key in result.groups.contains { $0.key == key } }
+            if kept != selection { selection = kept }
+            let text = Self.statusText(result)
+            if text != status { status = text }
         } catch {
             status = tr("The location summary could not be read: %@", ServiceText.describe(error: error))
         }
