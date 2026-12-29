@@ -94,6 +94,19 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         let hostLevel: MonitorLevel = c.host != nil ? .host : .address
         return apply(action: .allow, connections: [c], level: hostLevel, title: c.host ?? c.remoteAddress, duration: duration)
     }
+    /// "Allow" on a connection that was blocked. What a blocklist stopped gets an exception from the lists: the lists hold for every app, and
+    /// a rule for one app could not undo a name lookup they refuse. Anything else gets a rule for this app and place.
+    @discardableResult public func allowBlocked(_ c: MonitorConnection, duration: VerdictDuration) -> Bool {
+        guard let host = c.host, store.repository.isOnBlocklist(c) else { return allowTemporarily(connection: c, duration: duration) }
+        do {
+            try store.repository.allowSite(host, until: duration == .permanent ? nil : store.now.addingTimeInterval(Self.duration))
+            lastError = nil
+            return true
+        } catch {
+            lastError = ServiceText.describe(error: error)
+            return false
+        }
+    }
     /// "Deny for 5 Minutes" on an application: all of its connections.
     @discardableResult public func denyTemporarily(processPath: String, duration: VerdictDuration = .fiveMinutes) -> Bool {
         let c = MonitorConnection(id: "process", processPath: processPath, remoteAddress: "", firstSeen: store.now)

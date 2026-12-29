@@ -31,6 +31,15 @@ extension ConfigurationMirrorTests {
         #expect(revision == 0, "nothing was pushed")
     }
 
+    @Test("settings of a newer schema are not read even when they look like ours")
+    func settingsOfANewerSchemaAreNotRead() throws {
+        var newer = SettingsEnvelope(settings: AppSettings(), groups: [:], rules: [:])
+        _ = try SettingsEnvelope.decode(newer.encoded())
+        newer.schema = SettingsEnvelope.schemaVersion + 1
+        let data = try newer.encoded()
+        #expect(throws: (any Error).self) { try SettingsEnvelope.decode(data) }
+    }
+
     @Test("an empty service still gets the local settings")
     func emptyServiceStillGetsTheLocalSettings() async throws {
         let backend = FakeBackend()

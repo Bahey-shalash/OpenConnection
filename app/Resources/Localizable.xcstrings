@@ -14505,13 +14505,13 @@
         }
       }
     },
-    "Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, connections, data and the verdict. Review it in History, where you can block servers for every program. Nothing leaves this Mac.": {
+    "Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, connections, data and the verdict. Review it in History, where you can block servers for every program. The 20,000 places seen last are kept. Nothing leaves this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Führt in einer CSV-Datei, die jede Tabellenkalkulation öffnet, eine Zeile für jedes Programm und jeden Server, mit dem es sich verbunden hat: erstes und letztes Mal gesehen, Verbindungen, Daten und die Entscheidung. In der Liste der Orte lässt sich das prüfen und dort können Server für jedes Programm blockiert werden. Nichts verlässt diesen Mac."
+            "value": "Führt in einer CSV-Datei, die jede Tabellenkalkulation öffnet, eine Zeile für jedes Programm und jeden Server, mit dem es sich verbunden hat: erstes und letztes Mal gesehen, Verbindungen, Daten und die Entscheidung. In der Liste der Orte lässt sich das prüfen und dort können Server für jedes Programm blockiert werden. Die 20.000 zuletzt gesehenen Orte bleiben erhalten. Nichts verlässt diesen Mac."
           }
         }
       }
@@ -19946,28 +19946,6 @@
         }
       }
     },
-    "Lets every app reach this site again": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Apps können diese Website wieder erreichen"
-          }
-        }
-      }
-    },
-    "Allowed on the Blocking page.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf der Seite „Blockierung“ erlaubt."
-          }
-        }
-      }
-    },
     "Ask About New Apps": {
       "extractionState": "manual",
       "localizations": {
@@ -21810,6 +21788,550 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine neue Sperre gilt ab der nächsten Verbindung. Was bereits offen ist, läuft weiter, bis es endet."
+          }
+        }
+      }
+    },
+    "A list can block a site by mistake. Allow it here, and the lists leave it alone. Your own rules still count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste kann eine Website versehentlich blockieren. Erlauben Sie sie hier, dann lassen die Listen sie in Ruhe. Ihre eigenen Regeln gelten weiter."
+          }
+        }
+      }
+    },
+    "Add…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzufügen …"
+          }
+        }
+      }
+    },
+    "Allow a Site Anyway": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Website trotzdem erlauben"
+          }
+        }
+      }
+    },
+    "Allowed Anyway": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trotzdem erlaubt"
+          }
+        }
+      }
+    },
+    "Allowed by your rule: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durch Ihre Regel erlaubt: %@"
+          }
+        }
+      }
+    },
+    "Allowed, because no rule blocks it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt, weil keine Regel es blockiert."
+          }
+        }
+      }
+    },
+    "And everything under it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Und alles darunter"
+          }
+        }
+      }
+    },
+    "Asks because of your rule: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragt wegen Ihrer Regel: %@"
+          }
+        }
+      }
+    },
+    "Asks, because no rule decides about it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragt, weil keine Regel darüber entscheidet."
+          }
+        }
+      }
+    },
+    "Blocked by the list “%@”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert durch die Liste „%@“."
+          }
+        }
+      }
+    },
+    "Blocked by your rule: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durch Ihre Regel blockiert: %@"
+          }
+        }
+      }
+    },
+    "Blocked, because no rule allows it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert, weil keine Regel es erlaubt."
+          }
+        }
+      }
+    },
+    "Blocked, because “Block Everything” is on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert, weil „Alles blockieren“ eingeschaltet ist."
+          }
+        }
+      }
+    },
+    "Choose a time that is still to come.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie einen Zeitpunkt in der Zukunft."
+          }
+        }
+      }
+    },
+    "Ends by itself": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endet von selbst"
+          }
+        }
+      }
+    },
+    "Enter the name of a site, like example.com.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie den Namen einer Website ein, zum Beispiel example.com."
+          }
+        }
+      }
+    },
+    "Entry in the list: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eintrag in der Liste: %@"
+          }
+        }
+      }
+    },
+    "For Every App, Because a List Blocks It": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für alle Apps, weil eine Liste es blockiert"
+          }
+        }
+      }
+    },
+    "For This App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese App"
+          }
+        }
+      }
+    },
+    "For an Hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für eine Stunde"
+          }
+        }
+      }
+    },
+    "Holds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt"
+          }
+        }
+      }
+    },
+    "It talks to the same places as before.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verbindet sich mit denselben Orten wie vorher."
+          }
+        }
+      }
+    },
+    "Look": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansehen"
+          }
+        }
+      }
+    },
+    "New Since the Last Update": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu seit der letzten Aktualisierung"
+          }
+        }
+      }
+    },
+    "Places it did not talk to before. That is common after an update and does not mean that something is wrong.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orte, mit denen sie sich vorher nicht verbunden hat. Das ist nach einer Aktualisierung üblich und bedeutet nicht, dass etwas nicht stimmt."
+          }
+        }
+      }
+    },
+    "Profile in use: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwendetes Profil: %@"
+          }
+        }
+      }
+    },
+    "Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
+          }
+        }
+      }
+    },
+    "The list “%@” leaves out %@ because you allowed it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste „%@“ lässt %@ aus, weil Sie es erlaubt haben."
+          }
+        }
+      }
+    },
+    "The lists block this site again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Listen blockieren diese Website wieder"
+          }
+        }
+      }
+    },
+    "The lists no longer block this site. Your own rules still count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Listen blockieren diese Website nicht mehr. Ihre eigenen Regeln gelten weiter."
+          }
+        }
+      }
+    },
+    "The lists you choose no longer block this site, for any app. Your own rules and “Block Everything” still count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gewählten Listen blockieren diese Website für keine App mehr. Ihre eigenen Regeln und „Alles blockieren“ gelten weiter."
+          }
+        }
+      }
+    },
+    "This is what your rules say now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das sagen Ihre Regeln jetzt."
+          }
+        }
+      }
+    },
+    "Unusual Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute ungewöhnlich"
+          }
+        }
+      }
+    },
+    "Why?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum?"
+          }
+        }
+      }
+    },
+    "Why? %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum? %@"
+          }
+        }
+      }
+    },
+    "Without that: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne das: %@"
+          }
+        }
+      }
+    },
+    "and everything under it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "und alles darunter"
+          }
+        }
+      }
+    },
+    "only in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nur in %@"
+          }
+        }
+      }
+    },
+    "since %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seit %@"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis %@"
+          }
+        }
+      }
+    },
+    "until you remove it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis Sie es entfernen"
+          }
+        }
+      }
+    },
+    "while %@ is in use": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "solange %@ verwendet wird"
+          }
+        }
+      }
+    },
+    "%lld more places": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weiterer Ort"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Orte"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more place"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more places"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld places it never talked to before": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Ort, mit dem sie noch nie verbunden war"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Orte, mit denen sie noch nie verbunden war"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld place it never talked to before"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld places it never talked to before"
+                }
+              }
+            }
           }
         }
       }

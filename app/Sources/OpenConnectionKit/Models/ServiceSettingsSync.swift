@@ -13,15 +13,20 @@ struct SettingsEnvelope: Codable {
         var modified: Date
         var approved: Bool
     }
-    var schema = 1
+    /// The only schema this build reads and writes.
+    static let schemaVersion = 1
+    var schema = Self.schemaVersion
     var settings: AppSettings
     var groups: [String: GroupMetadata]
     var rules: [String: CompactRule]
 
+    /// Throws for another schema too: writing such settings back would drop what this build does not know.
     static func decode(_ data: Data) throws -> SettingsEnvelope {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
-        return try d.decode(SettingsEnvelope.self, from: data)
+        let envelope = try d.decode(SettingsEnvelope.self, from: data)
+        guard envelope.schema == schemaVersion else { throw CocoaError(.coderReadCorrupt) }
+        return envelope
     }
     func encoded() throws -> Data {
         let encoder = JSONEncoder()

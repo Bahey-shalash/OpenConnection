@@ -24,6 +24,7 @@ public struct MainWindowView: View {
             sidebar.navigationSplitViewColumnWidth(min: WindowLayout.sidebar.lowerBound, ideal: 220, max: WindowLayout.sidebar.upperBound)
         } detail: {
             VStack(spacing: 0) {
+                LinkBanner()
                 // Home says both in its first sentence.
                 if location.section != .home {
                     ProtectionBanner { location.go(.status(.components)) }

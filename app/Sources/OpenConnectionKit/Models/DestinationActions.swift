@@ -131,6 +131,8 @@ extension RuleRepository {
         try guardEditing()
         guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This destination has no name or address to block.")) }
         let group = try myBlocklist()
+        // A person who blocks a site again no longer means the exception made for it before.
+        try dropExceptions(for: value, inList: group.id)
         if let existing = rules(inGroup: group.id).first(where: { Self.same($0.destination, target) }) {
             if !group.enabled { try setGroupEnabled(true, groupID: group.id) }
             return existing

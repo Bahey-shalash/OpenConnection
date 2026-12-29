@@ -181,7 +181,7 @@ struct ProtectionSymbol: View {
     @Environment(QuickControls.self) private var controls
     let size: CGFloat
     var body: some View {
-        let blocking = controls.blockAllTraffic && !controls.protection.isBroken && controls.protection != .off
+        let blocking = controls.everythingBlocked
         Image(systemName: blocking ? "hand.raised.fill" : controls.protection.symbol).font(.system(size: size, weight: .semibold))
             .foregroundStyle(blocking ? Theme.deny : controls.protection.tint).accessibilityHidden(true)
     }

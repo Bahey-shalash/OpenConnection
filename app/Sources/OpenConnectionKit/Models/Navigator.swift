@@ -12,6 +12,7 @@ import Observation
     public var settingsOpener: (() -> Void)?
     /// Told when the scenes hand over their window actions.
     @ObservationIgnored var onWindowsAttached: ((_ open: @escaping (String) -> Void, _ dismiss: @escaping (String) -> Void) -> Void)?
+    /// Why the last link was not followed, or not all the way. The main window shows it until it is dismissed or the next link comes.
     public private(set) var linkMessage: String?
     /// An address from a subscribe link, offered to the Subscriptions page.
     public var pendingSubscriptionURL: URL?
@@ -31,6 +32,12 @@ import Observation
     }
 
     public func open(_ window: AppWindow) { windowOpener?(window.id) }
+
+    public func dismissLinkMessage() { linkMessage = nil }
+    private func refuseLink(_ message: String) {
+        linkMessage = message
+        open(.main)
+    }
 
     /// Asks the main window to go somewhere and opens it.
     public func open(_ destination: MainDestination) {
@@ -87,7 +94,7 @@ import Observation
             if let p = repository.profiles.first(where: { $0.name == name }) {
                 open(.rules(.profile(p.id)))
             } else {
-                linkMessage = tr("No profile named “%@”.", name)
+                refuseLink(tr("No profile named “%@”.", name))
             }
         case .group(let digest): open(.groupNamed(digest))
         case .settings(let pane):
@@ -96,8 +103,8 @@ import Observation
         case .welcome: open(.welcome)
         case .subscribe(let u): open(.subscriptions(offering: u))
         case .importRules(let u):
-            linkMessage = tr("Importing rules from %@ is not supported yet. Download the file and use Import Rules.", u.host ?? tr("a link"))
-        case .unsupported(let what): linkMessage = tr("This link is not supported: %@.", what)
+            refuseLink(tr("Importing rules from %@ is not supported yet. Download the file and use Import Rules.", u.host ?? tr("a link")))
+        case .unsupported(let what): refuseLink(tr("This link is not supported: %@.", what))
         }
         return action
     }

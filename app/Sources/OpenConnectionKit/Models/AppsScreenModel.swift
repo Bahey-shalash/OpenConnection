@@ -2,6 +2,7 @@ import Clocks
 import Foundation
 import Observation
 import PolicyCore
+import PolicyWire
 
 /// One app on the Apps page: everything it was seen doing, newest place first.
 public struct AppEntry: Identifiable, Equatable, Sendable {
@@ -52,6 +53,8 @@ public enum AppsFilter: String, CaseIterable, Identifiable, Sendable {
     public private(set) var standings: [String: AppStanding] = [:]
     public private(set) var placeStatuses: [String: DestinationStatus] = [:]
     public var problem: String?
+    /// What the app on the right does since its latest update; nil when no update of it was seen.
+    public private(set) var sinceUpdate: ProgramActivityRow?
     /// Reads a program's signature. Set by tests, which have no programs to read.
     @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
     private var subjects: [String: AppSubject] = [:]
@@ -137,6 +140,13 @@ public enum AppsFilter: String, CaseIterable, Identifiable, Sendable {
         guard !Task.isCancelled else { return }
         standings = result.0
         placeStatuses = result.1
+    }
+
+    /// Reads what is new since the app's latest update. The service answers from its history; without one, or without an update, nothing shows.
+    public func readChanges(sinceUpdateOf path: String) async {
+        let reply = try? await monitor.feed.trafficSource?.newActivity(TrafficNewActivityQuery(process: path, sinceUpdate: true))
+        guard !Task.isCancelled else { return }
+        sinceUpdate = reply?.programs.first { $0.process == path && !$0.updates.isEmpty }
     }
 
     // MARK: actions

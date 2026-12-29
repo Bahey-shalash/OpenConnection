@@ -26,6 +26,7 @@ import Testing
         #expect(state(reported(filter: true, proxy: false)) == .namesUnchecked)
         #expect(state(reported(filter: true, proxy: false), needsDNSProxy: false) == .protected)
         #expect(ProtectionState.allCases.filter(\.isBroken) == [.noService, .filterMissing])
+        #expect(ProtectionState.allCases.filter(\.isFiltering) == [.namesUnchecked, .protected], "off and broken let everything through")
     }
 
     @Test("the controls follow the service: attached, filter gone, service away")
@@ -37,9 +38,12 @@ import Testing
         #expect(graph.controls.protection == .noService)
         await store.attach(backend)
         #expect(graph.controls.protection == .protected, "no list needs names yet")
+        graph.controls.blockAllTraffic = true
+        #expect(graph.controls.everythingBlocked)
         await backend.setVerification(reported(filter: false, proxy: false))
         await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.filterVerification]))
         #expect(graph.controls.protection == .filterMissing)
+        #expect(!graph.controls.everythingBlocked, "nothing is blocked while no filter asks")
         store.mirror.suspendRemote()
         #expect(graph.controls.protection == .noService)
         graph.controls.filterEnabled = false

@@ -42,6 +42,9 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     private var counted: [String: Counted] = [:]
     private var countedOrder: [String] = []
     private let maximumTracked = 50_000
+    /// Rows kept, so the file and the memory have an end (about 5 MB). Past it the rows seen longest ago go, a tenth at a time.
+    public static let defaultMaximumRecords = 20_000
+    private let maximumRecords: Int
     private var dirty = false
     /// The CSV exists but could not be read and could not be moved aside: nothing is written over it.
     private var savingBlocked = false
@@ -67,8 +70,11 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     }
     private var stateURL: URL? { fileURL?.deletingPathExtension().appendingPathExtension("state.json") }
 
-    public init(fileURL: URL?, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem()) {
+    public init(
+        fileURL: URL?, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem(), maximumRecords: Int = defaultMaximumRecords
+    ) {
         self.fileURL = fileURL
+        self.maximumRecords = maximumRecords
         self.clock = clock
         self.fileSystem = fileSystem
         load()
@@ -128,6 +134,13 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                 dirty = true
             }
         }
+        dropOldest()
+    }
+    private func dropOldest() {
+        guard records.count > maximumRecords else { return }
+        records = Array(records.sorted { $0.lastSeen > $1.lastSeen }.prefix(maximumRecords - maximumRecords / 10))
+        byKey = Dictionary(records.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
+        dirty = true
     }
     private func track(_ id: String, _ value: Counted) {
         counted[id] = value

@@ -16,6 +16,7 @@ struct BlockingView: View {
     var addList: (_ name: String, _ url: String) -> Void
     @State private var problem: String?
     @State private var newSite = ""
+    @State private var addingException = false
 
     var body: some View {
         ScrollView {
@@ -25,6 +26,7 @@ struct BlockingView: View {
                     lists.frame(maxWidth: .infinity)
                     VStack(spacing: 22) {
                         mySites
+                        allowed
                         stopped
                     }
                     .frame(maxWidth: .infinity)
@@ -34,6 +36,7 @@ struct BlockingView: View {
         }
         .navigationTitle("Blocking")
         .errorAlert($problem)
+        .sheet(isPresented: $addingException) { AllowedSiteSheet() }
         .task {
             monitor.feed.watch()
             await dns.acquire()
@@ -195,6 +198,41 @@ struct BlockingView: View {
         }
     }
 
+    // MARK: allowed anyway
+
+    private var allowed: some View {
+        let sites = repository.allowedSites
+        return PageCard("Allowed Anyway") {
+            Button("Add…") { addingException = true }.disabled(settingsStore.editingLocked || repository.blocklists.isEmpty)
+        } content: {
+            if sites.isEmpty { EmptyRow("A list can block a site by mistake. Allow it here, and the lists leave it alone. Your own rules still count.") }
+            ForEach(sites) { site in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: site.name).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: detail(site)).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Remove") { act { try repository.removeAllowedSite(site) } }.controlSize(.small).disabled(settingsStore.editingLocked)
+                        .help("The lists block this site again")
+                }
+            }
+        }
+    }
+    private func detail(_ site: AllowedSite) -> String {
+        var parts: [String] = []
+        if site.includesSubdomains { parts.append(tr("and everything under it")) }
+        if site.lists.count < repository.blocklists.count {
+            parts.append(tr("only in %@", site.lists.map(repository.groupName).joined(separator: ", ")))
+        }
+        if let profiles = site.profiles {
+            let names = profiles.map { id in repository.profiles.first { $0.id == id }?.name ?? id }
+            parts.append(tr("while %@ is in use", names.joined(separator: ", ")))
+        }
+        parts.append(site.expiresAt.map { tr("until %@", $0.formatted(date: .abbreviated, time: .shortened)) } ?? tr("until you remove it"))
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: what was stopped
 
     private var stopped: some View {
@@ -206,6 +244,7 @@ struct BlockingView: View {
                 HStack(spacing: 8) {
                     AppAndPlace(path: c.processPath, place: c.displayHost)
                     Spacer(minLength: 8)
+                    WhyButton(connection: c)
                     AllowMenu(connection: c)
                 }
             }
@@ -216,16 +255,17 @@ struct BlockingView: View {
                         Text(verbatim: tr("looked up %lld times", count: item.count)).font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    Button("Allow") { allow(item.name) }.disabled(settingsStore.editingLocked).help("Lets every app reach this site again")
+                    Menu("Allow") {
+                        Button("For an Hour") { allow(item.name, until: repository.now.addingTimeInterval(3_600)) }
+                        Button("Always") { allow(item.name, until: nil) }
+                    }
+                    .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked)
+                    .help("The lists no longer block this site. Your own rules still count.")
                 }
             }
         }
     }
-    private func allow(_ name: String) {
-        var r = Rule(id: UUID().uuidString, action: .allow, priority: RulePriority.overridesBlocklist, destination: Destination(.host, name))
-        r.notes = tr("Allowed on the Blocking page.")
-        act { _ = try repository.add(r, approved: true) }
-    }
+    private func allow(_ name: String, until end: Date?) { act { try repository.allowSite(name, until: end) } }
     private func act(_ change: () throws -> Void) {
         do {
             try change()

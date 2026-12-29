@@ -18,7 +18,7 @@ import PolicyCore
         simulation.refresh()
     }
     public func allowTemporarily(_ connection: MonitorConnection) {
-        verdicts.allowTemporarily(connection: connection)
+        verdicts.allowBlocked(connection, duration: .fiveMinutes)
         simulation.refresh()
     }
 }

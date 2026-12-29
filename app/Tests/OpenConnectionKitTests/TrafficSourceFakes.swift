@@ -19,6 +19,15 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             "allowed": 0, "denied": 0
         ]
     }
+    var activity: TrafficNewActivity?
+    var lastActivityQuery: TrafficNewActivityQuery?
+    func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        try lock.withLock {
+            lastActivityQuery = query
+            guard let activity else { throw StoreError.invalid("No update of this program was seen") }
+            return activity
+        }
+    }
     var lastQuery: TrafficConnectionsQuery?
     var connectionCalls = 0
     var geo: TrafficGeoSummary?

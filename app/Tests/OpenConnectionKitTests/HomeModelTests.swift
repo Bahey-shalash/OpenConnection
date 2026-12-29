@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -45,5 +46,24 @@ import Testing
     func oneQuestionNamesTheAppAndThePlace() {
         #expect(HomeNeed.questions(count: 1, app: "Mail", place: "imap.example.com").title == "Mail wants to connect to imap.example.com")
         #expect(HomeNeed.questions(count: 3, app: "Mail", place: "imap.example.com").title == "3 connections are waiting for your answer")
+    }
+
+    @Test("only programs that seldom talk to new places count as unusual")
+    func onlyNotableProgramsAreUnusual() async {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        await graph.home.readUnusual()
+        #expect(graph.home.unusual.isEmpty, "without a history nothing can be compared")
+        let traffic = FakeTraffic()
+        traffic.activity = activity([("/bin/quiet", .notable), ("/bin/browser", .routine), ("/bin/new", .learning)])
+        graph.monitor.feed.trafficSource = traffic
+        await graph.home.readUnusual()
+        #expect(graph.home.unusual.map(\.process) == ["/bin/quiet"])
+    }
+    private func activity(_ programs: [(String, ProgramActivityRow.Kind)]) -> TrafficNewActivity {
+        TrafficNewActivity(
+            since: 0, until: 100, historyStart: 0, recording: true,
+            programs: programs.map {
+                ProgramActivityRow(process: $0.0, kind: $0.1, firstSeen: 1, usualPerDay: 0, newServerCount: 1, newServers: [], updates: [])
+            }, programCount: programs.count)
     }
 }

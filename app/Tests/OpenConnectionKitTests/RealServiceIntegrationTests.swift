@@ -82,6 +82,26 @@ private struct FixedKeys: ConfigurationKeyProvider {
         h.server.invalidate()
     }
 
+    @Test("the service explains a block by a list and the exception made in the app")
+    func serviceExplainsAListAndItsException() async throws {
+        let h = try await makeHarness()
+        defer { teardown(h) }
+        let store = makeStore(SystemClock())
+        await store.attach(h.client)
+        try store.repository.importBlocklist(Data("ads.example.com\n".utf8), name: "Ads")
+        await store.flushRemote()
+        let c = MonitorConnection(id: "c", processPath: "/usr/bin/true", host: "ads.example.com", remoteAddress: "192.0.2.1", firstSeen: Date())
+        let blocked = try await store.mirror.reason(for: c)
+        #expect(blocked.title == "Blocked by the list “Ads”.")
+        #expect(blocked.details.first == "Entry in the list: ads.example.com")
+        try store.repository.allowSite("ads.example.com")
+        await store.flushRemote()
+        #expect(store.syncMessage == nil)
+        let allowed = try await store.mirror.reason(for: c)
+        #expect(allowed.access != .block)
+        #expect(allowed.details.contains("The list “Ads” leaves out ads.example.com because you allowed it."))
+    }
+
     @Test("the store, the alert and the monitor work against the real service")
     func storeAlertAndMonitorWorkAgainstTheRealService() async throws {
         let h = try await makeHarness()

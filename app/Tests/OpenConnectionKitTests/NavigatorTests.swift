@@ -26,6 +26,9 @@ import Testing
         #expect(settingsOpened == 1)
         model.navigator.handle(URL(string: "openconnection://configuration/show-profile?name=Nope")!)
         #expect(model.navigator.linkMessage == "No profile named “Nope”.")
+        #expect(opened.last == "main", "the window that shows the message is opened")
+        model.navigator.dismissLinkMessage()
+        #expect(model.navigator.linkMessage == nil)
         _ = try? model.profiles.create(name: "Home")
         model.navigator.handle(URL(string: "openconnection://configuration/show-profile?name=Home")!)
         if case .rules(.profile(let id), _)? = model.navigator.pending {

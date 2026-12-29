@@ -61,7 +61,7 @@ enum ListExceptionCommand {
         for var group in chosen {
             var exceptions = group.exceptions ?? []
             let exception = ListException(
-                id: freeID(for: name, in: exceptions), name: name, includesSubdomains: args.flag("subdomains") ? true : nil,
+                id: ListException.freeID(for: name, in: exceptions), name: name, includesSubdomains: args.flag("subdomains") ? true : nil,
                 profiles: profiles.isEmpty ? nil : Array(Set(profiles)).sorted(), expiresAt: expiry)
             exceptions.append(exception)
             group.exceptions = exceptions
@@ -70,13 +70,6 @@ enum ListExceptionCommand {
         }
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
         lines.forEach { ctx.out($0) }
-    }
-
-    /// The name itself, or the name with the first free number behind it.
-    private static func freeID(for name: String, in exceptions: [ListException]) -> String {
-        let taken = Set(exceptions.map(\.id))
-        guard taken.contains(name) else { return name }
-        return (2...).lazy.map { "\(name)-\($0)" }.first { !taken.contains($0) } ?? name
     }
 
     private static func remove(_ ids: [String], _ args: ParsedArguments, _ ctx: CommandContext) async throws {

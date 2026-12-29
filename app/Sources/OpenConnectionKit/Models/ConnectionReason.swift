@@ -1,0 +1,78 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// Why a connection is allowed, blocked or asked about, in sentences. It speaks of the rules in force now, which may have changed since the
+/// connection was made.
+public struct ConnectionReason: Equatable, Sendable {
+    /// The names the app has for what the service calls by ID.
+    struct Names {
+        var list: (String) -> String?
+        var profile: (String) -> String?
+        var rule: (String) -> Rule?
+        /// "Block Everything" is on: then no rule is behind a block.
+        var blocksEverything = false
+    }
+    public let access: AppAccess
+    /// "Blocked by the list “Ads”."
+    public let title: String
+    public let details: [String]
+
+    init(_ reply: ExplainReply, names: Names) {
+        let source: ExplainedRule?
+        let other: String?
+        if let blocker = reply.lookup?.blockedBy {
+            access = .block
+            source = blocker
+            let next = reply.lookup?.otherwiseBlockedBy.map { Self.sentence(.block, $0, names) }
+            other = next ?? Self.sentence(AppAccess(reply.connection.action), reply.connection.rule, names)
+        } else {
+            access = AppAccess(reply.connection.action)
+            source = reply.connection.rule
+            other = reply.connectionOtherwise.map { Self.sentence(AppAccess($0.action), $0.rule, names) }
+        }
+        title = Self.sentence(access, source, names)
+        var details: [String] = []
+        if let source, source.isBlocklist, let entry = source.destination { details.append(tr("Entry in the list: %@", entry)) }
+        if source != nil, let other { details.append(tr("Without that: %@", other)) }
+        for item in reply.exceptions {
+            let list = names.list(item.groupID) ?? item.groupName ?? item.groupID
+            details.append(tr("The list “%@” leaves out %@ because you allowed it.", list, item.exception.name))
+        }
+        if let id = reply.activeProfileID { details.append(tr("Profile in use: %@", names.profile(id) ?? id)) }
+        self.details = details
+    }
+
+    private static func sentence(_ access: AppAccess, _ rule: ExplainedRule?, _ names: Names) -> String {
+        guard let rule else {
+            switch access {
+            case .allow: return tr("Allowed, because no rule blocks it.")
+            case .ask: return tr("Asks, because no rule decides about it.")
+            case .block: return names.blocksEverything ? tr("Blocked, because “Block Everything” is on.") : tr("Blocked, because no rule allows it.")
+            }
+        }
+        if rule.isBlocklist, let id = rule.groupID { return tr("Blocked by the list “%@”.", names.list(id) ?? rule.groupName ?? id) }
+        let text = names.rule(rule.ruleID).map(RuleSummary.describe) ?? rule.destination ?? rule.ruleID
+        switch access {
+        case .allow: return tr("Allowed by your rule: %@", text)
+        case .ask: return tr("Asks because of your rule: %@", text)
+        case .block: return tr("Blocked by your rule: %@", text)
+        }
+    }
+}
+
+extension ConfigurationMirror {
+    /// Asks the service why a connection like this one is decided the way it is. It opens no connection and records nothing.
+    public func reason(for c: MonitorConnection) async throws -> ConnectionReason {
+        guard let backend else { throw StoreError.invalid(tr("Connect the background service first.")) }
+        let program = AppSubject(path: c.processPath, signature: await CodeSignatureInfo.load(path: c.processPath)).process
+        let address = PolicyValidator.isValid(Destination(.ip, c.remoteAddress)) ? c.remoteAddress : nil
+        let request = ExplainRequest(
+            host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,
+            transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, process: program)
+        let names = ConnectionReason.Names(
+            list: { [repository] in repository.groupMetadata[$0]?.name }, profile: { [repository] id in repository.profiles.first { $0.id == id }?.name },
+            rule: { [repository] in repository.rule($0) }, blocksEverything: repository.settings.general.blockAllTraffic)
+        return ConnectionReason(try await backend.explain(request), names: names)
+    }
+}

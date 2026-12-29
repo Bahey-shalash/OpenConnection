@@ -38,6 +38,16 @@ import SharedTestSupport
         #expect(log.records.count == 3, "another program, and a server known only by address, get rows of their own")
     }
 
+    @Test("past its limit the log drops the rows seen longest ago and keeps counting the rest")
+    func pastItsLimitTheRowsSeenLongestAgoGo() {
+        let log = DestinationLog(fileURL: nil, maximumRecords: 10)
+        log.merge((0..<11).map { connection("c\($0)", host: "host\($0).example", at: TimeInterval(100 + $0)) })
+        #expect(Set(log.records.map(\.destination)) == Set((2..<11).map { "host\($0).example" }), "a tenth goes with the row too many")
+        log.merge([connection("again", host: "host5.example", at: 300)])
+        #expect(log.records.count == 9)
+        #expect(log.records.first { $0.destination == "host5.example" }?.connections == 2, "the row is found again after the others went")
+    }
+
     @Test("the CSV round-trips and quotes what spreadsheets would misread")
     func csvRoundTripsAndQuotesWhatSpreadsheetsWouldMisread() {
         let log = DestinationLog(fileURL: nil)

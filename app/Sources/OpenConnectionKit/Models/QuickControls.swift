@@ -37,6 +37,8 @@ import PolicyCore
             simulation.refresh()
         }
     }
+    /// "Block Everything" is on and something enforces it. With the filter off or missing nothing is blocked, whatever the switch says.
+    public var everythingBlocked: Bool { blockAllTraffic && protection.isFiltering }
     public var operationMode: OperationMode {
         get { store.mode }
         set {

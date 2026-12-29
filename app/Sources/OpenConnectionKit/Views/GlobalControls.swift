@@ -13,7 +13,7 @@ private struct ProtectionMenu: View {
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         @Bindable var controls = controls
-        let blockingAll = controls.blockAllTraffic && !controls.protection.isBroken && controls.protection != .off
+        let blockingAll = controls.everythingBlocked
         Menu {
             Toggle("Protection", isOn: $controls.filterEnabled)
             Toggle("Block Everything", isOn: $controls.blockAllTraffic)
@@ -119,11 +119,27 @@ struct ProtectionBanner: View {
     }
 }
 
+/// What became of a link that could not be followed. A link comes from a web page or another app, so silence would look like a broken app.
+struct LinkBanner: View {
+    @Environment(Navigator.self) private var navigator
+    var body: some View {
+        if let message = navigator.linkMessage {
+            HStack(spacing: 8) {
+                Image(systemName: "link").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(verbatim: message).font(.callout.weight(.medium)).lineLimit(2).truncationMode(.middle)
+                Spacer()
+                Button("Dismiss") { navigator.dismissLinkMessage() }.controlSize(.small)
+            }
+            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7).background(.quaternary)
+        }
+    }
+}
+
 /// Red strip under the toolbar while everything is blocked, so the state is never only a toggle's colour.
 struct BlockAllBanner: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
-        if controls.blockAllTraffic {
+        if controls.everythingBlocked {
             HStack(spacing: 8) {
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(Theme.deny)
                 Text("Every new connection is blocked").font(.callout.weight(.medium))

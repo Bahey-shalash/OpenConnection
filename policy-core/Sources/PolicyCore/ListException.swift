@@ -22,6 +22,13 @@ public struct ListException: Codable, Equatable, Sendable {
     /// Whether the exception holds while `profileID` is in force, whatever the time.
     public func holds(inProfile profileID: String?) -> Bool { profiles.map { list in profileID.map(list.contains) ?? false } ?? true }
     public func hasExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
+
+    /// An ID for an exception of `name`: the name itself, or the name with the first free number behind it.
+    public static func freeID(for name: String, in exceptions: [ListException]) -> String {
+        let taken = Set(exceptions.map(\.id))
+        guard taken.contains(name) else { return name }
+        return (2...).lazy.map { "\(name)-\($0)" }.first { !taken.contains($0) } ?? name
+    }
 }
 
 /// The exceptions of every blocklist by name, so a lookup costs one probe per label and nothing when there are none.

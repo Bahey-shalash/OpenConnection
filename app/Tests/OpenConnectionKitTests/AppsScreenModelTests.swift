@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -77,5 +78,22 @@ import Testing
         let new = record("b.example.com", "/bin/new", first: 3600, last: 60)
         #expect(graph([old, new]).appsScreen.newApps().map(\.name) == ["new"])
         #expect(graph([new]).appsScreen.newApps().isEmpty, "on the first day the word says nothing")
+    }
+
+    @Test("what is new since an update shows only for an app whose update was seen")
+    func changesShowOnlyAfterAnUpdate() async {
+        let graph = graph([])
+        let screen = graph.appsScreen
+        let traffic = FakeTraffic()
+        graph.monitor.feed.trafficSource = traffic
+        await screen.readChanges(sinceUpdateOf: "/bin/one")
+        #expect(screen.sinceUpdate == nil, "the service saw no update")
+        #expect(traffic.lastActivityQuery?.sinceUpdate == true)
+        let row = ProgramActivityRow(process: "/bin/one", kind: .updated, firstSeen: 1, usualPerDay: 0, newServerCount: 0, newServers: [], updates: [50])
+        traffic.activity = TrafficNewActivity(since: 50, until: 100, historyStart: 0, recording: true, programs: [row], programCount: 1)
+        await screen.readChanges(sinceUpdateOf: "/bin/one")
+        #expect(screen.sinceUpdate == row)
+        await screen.readChanges(sinceUpdateOf: "/bin/two")
+        #expect(screen.sinceUpdate == nil, "another app's update is not this one's")
     }
 }

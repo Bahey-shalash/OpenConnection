@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PolicyCore
+import PolicyWire
 
 /// Something that waits for the person, in the order Home lists it. Broken protection is not one of them: it has the top of the page.
 public enum HomeNeed: Identifiable, Equatable, Sendable {
@@ -51,6 +52,8 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
 /// What Home says: one sentence about protection, what needs an answer, and the day in numbers.
 @MainActor @Observable public final class HomeModel {
+    /// Apps that seldom talk to a new place and did today, from the service's history.
+    public private(set) var unusual: [ProgramActivityRow] = []
     private let controls: QuickControls
     private let log: DestinationLog
     private let repository: RuleRepository
@@ -70,6 +73,13 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         self.mirror = mirror
     }
 
+    /// Reads `unusual` again. Without a history there is nothing to compare with, so nothing is unusual.
+    public func readUnusual() async {
+        let reply = try? await monitor.feed.trafficSource?.newActivity(TrafficNewActivityQuery())
+        guard !Task.isCancelled else { return }
+        unusual = Array((reply?.programs ?? []).filter { $0.kind == .notable }.prefix(3))
+    }
+
     public var needs: [HomeNeed] {
         var needs: [HomeNeed] = []
         if let first = alerts.queue.current {
@@ -85,7 +95,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     /// The sentence at the top. It names the one thing in force that matters most.
     public var headline: String {
-        if controls.blockAllTraffic, !controls.protection.isBroken, controls.protection != .off { return tr("Every new connection is blocked") }
+        if controls.everythingBlocked { return tr("Every new connection is blocked") }
         switch controls.protection {
         case .off: return tr("Protection is off")
         case .noService, .filterMissing: return tr("Your Mac is not protected")
@@ -94,7 +104,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         }
     }
     public var explanation: String {
-        if controls.blockAllTraffic, !controls.protection.isBroken, controls.protection != .off {
+        if controls.everythingBlocked {
             return tr("Connections that were already open run until they end. Turn “Block Everything” off to let apps connect again.")
         }
         return controls.protection == .protected ? controls.operationMode.promise : controls.protection.detail

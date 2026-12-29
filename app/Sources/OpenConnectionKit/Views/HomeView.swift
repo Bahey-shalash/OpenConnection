@@ -14,6 +14,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 22) {
                 ProtectionCard(repair: { open(.status(.components)) })
                 needs
+                unusual
                 mapCard
                 HStack(alignment: .top, spacing: 22) {
                     blockedCard
@@ -31,7 +32,10 @@ struct HomeView: View {
                 monitor.mapOnHome = false
             }
             await monitor.refresh()
-            while !Task.isCancelled { try? await monitor.feed.clock.sleep(for: 60) }
+            while !Task.isCancelled {
+                await home.readUnusual()
+                try? await monitor.feed.clock.sleep(for: 600)
+            }
         }
     }
 
@@ -60,6 +64,23 @@ struct HomeView: View {
         case .questions: "questionmark.bubble.fill"
         case .listFailed: "arrow.triangle.2.circlepath"
         case .rulesToReview: "checklist"
+        }
+    }
+
+    // MARK: out of the ordinary
+
+    /// Shows only on a day with something in it. Nothing here asks for an answer.
+    @ViewBuilder private var unusual: some View {
+        if !home.unusual.isEmpty {
+            PageCard("Unusual Today") {
+                ForEach(home.unusual, id: \.process) { program in
+                    HStack(spacing: 8) {
+                        AppAndPlace(path: program.process, place: tr("%lld places it never talked to before", count: program.newServerCount))
+                        Spacer(minLength: 8)
+                        Button("Look") { open(.apps(program.process)) }
+                    }
+                }
+            }
         }
     }
 
@@ -99,6 +120,7 @@ struct HomeView: View {
                 HStack(spacing: 8) {
                     AppAndPlace(path: c.processPath, place: c.displayHost)
                     Spacer(minLength: 8)
+                    WhyButton(connection: c)
                     AllowMenu(connection: c)
                 }
             }
@@ -138,17 +160,23 @@ struct AllowMenu: View {
     @Environment(TemporaryVerdicts.self) private var verdicts
     @Environment(Simulation.self) private var simulation
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RuleRepository.self) private var repository
     let connection: MonitorConnection
+    @State private var isListed = false
     var body: some View {
         Menu("Allow") {
-            Button("For 5 Minutes") { allow(.fiveMinutes) }
-            Button("Always") { allow(.permanent) }
+            // The lists hold for every app, so an exception from them does too. The menu says so before the click.
+            Section(isListed ? tr("For Every App, Because a List Blocks It") : tr("For This App")) {
+                Button("For 5 Minutes") { allow(.fiveMinutes) }
+                Button("Always") { allow(.permanent) }
+            }
         }
+        .task(id: connection.ruleID) { isListed = connection.host != nil && repository.isOnBlocklist(connection) }
         .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked)
         .help(Text(verbatim: tr("Let %@ connect to %@", AppName.of(connection.processPath), connection.displayHost)))
     }
     private func allow(_ duration: VerdictDuration) {
-        verdicts.allowTemporarily(connection: connection, duration: duration)
+        verdicts.allowBlocked(connection, duration: duration)
         simulation.refresh()
     }
 }

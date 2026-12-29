@@ -93,6 +93,7 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 access
+                changes
                 PageCard("Places") {
                     Text(verbatim: tr("%@ in total", ByteFormat.file(entry.bytes))).font(.callout).foregroundStyle(.secondary)
                 } content: {
@@ -105,6 +106,35 @@ struct AppDetailView: View {
             .padding(Theme.Spacing.pt24).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .task { signature = await apps.readSignature(entry.path) }
+        .task { await apps.readChanges(sinceUpdateOf: entry.path) }
+    }
+    /// What the app does differently since its latest update. A new place is a fact, not a warning, and the card says so.
+    @ViewBuilder private var changes: some View {
+        if let news = apps.sinceUpdate, news.process == entry.path, let update = news.updates.last {
+            PageCard("New Since the Last Update") {
+                Text(verbatim: Self.day(update)).font(.callout).foregroundStyle(.secondary)
+            } content: {
+                if news.newServers.isEmpty {
+                    EmptyRow("It talks to the same places as before.")
+                } else {
+                    EmptyRow("Places it did not talk to before. That is common after an update and does not mean that something is wrong.")
+                }
+                ForEach(news.newServers.prefix(Self.newPlaceLimit), id: \.name) { server in
+                    HStack {
+                        Text(verbatim: server.name).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Spacer(minLength: 8)
+                        Text(verbatim: tr("since %@", Self.day(server.firstSeen))).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                if news.newServerCount > Self.newPlaceLimit {
+                    Text(verbatim: tr("%lld more places", count: news.newServerCount - Self.newPlaceLimit)).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+    private static let newPlaceLimit = 10
+    private static func day(_ seconds: Int64) -> String {
+        Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .abbreviated, time: .omitted)
     }
     /// More places than anyone reads in one go. The rest is in History, which has filters and sorting.
     private static let placeLimit = 200

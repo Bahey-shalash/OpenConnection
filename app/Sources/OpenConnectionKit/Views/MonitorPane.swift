@@ -114,8 +114,8 @@ struct MonitorPane: View {
                 Text(
                     """
                     Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, \
-                    connections, data and the verdict. Review it in History, where you can block servers for every program. Nothing leaves \
-                    this Mac.
+                    connections, data and the verdict. Review it in History, where you can block servers for every program. The \
+                    20,000 places seen last are kept. Nothing leaves this Mac.
                     """
                 )
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

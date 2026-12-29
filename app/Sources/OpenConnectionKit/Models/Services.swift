@@ -411,6 +411,8 @@ public protocol ConfigurationBackend: Sendable {
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
     func acceptStatisticsRollback() async throws -> TrafficStoreStatus
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
+    /// Why a connection is allowed, blocked or asked about, by the rules in force now.
+    func explain(_ request: ExplainRequest) async throws -> ExplainReply
     /// Where pushed change hints go.
     func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?)
 }
@@ -437,6 +439,7 @@ extension ConfigurationBackend {
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try unsupported() }
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try unsupported() }
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try unsupported() }
+    public func explain(_ request: ExplainRequest) async throws -> ExplainReply { try unsupported() }
     public func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?) {}
 }
 extension AgentClient: ConfigurationBackend {
@@ -460,8 +463,13 @@ public protocol TrafficSource: Sendable {
     func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
     /// Which program talked to which server, kept for good. Sources without the list use the default, which refuses.
     func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
+    /// What programs did for the first time. Sources without a history use the default, which refuses.
+    func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
 }
 extension TrafficSource {
+    public func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        throw StoreError.invalid(tr("The service does not offer this."))
+    }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
         throw StoreError.invalid(tr("The service does not offer a destination list."))
     }
@@ -473,4 +481,5 @@ extension AgentClient: TrafficSource {
     public func hide(flowIDs: [String]) async throws -> HideResult { try await hideConnections(flowIDs: flowIDs) }
     public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await trafficGeoSummary(query) }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] { try await trafficDestinations(query) }
+    public func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity { try await trafficNewActivity(query) }
 }
