@@ -23,7 +23,7 @@ public struct BlocklistParseResult: Sendable, Equatable {
     }
 }
 
-/// Reads lists of names. Each line is judged by itself, so a file may mix the forms: `name`, `0.0.0.0 name name` (hosts file) and the part
+/// Reads lists of names. Each line is judged by itself, so a file may mix the forms: `name`, `*.name`, `0.0.0.0 name name` (hosts file) and the part
 /// of the Adblock syntax that names a domain, `||name^` and `@@||name^`. `name` and `||name^` mean the same: the name and all below it.
 /// No network requests.
 public enum BlocklistParser {
@@ -41,6 +41,8 @@ public enum BlocklistParser {
     private enum Line {
         case nothing, cosmetic, unsupported, invalid
         case block([String], important: Bool)
+        /// A hosts-file line with names that are none. The others on it count.
+        case partly([String])
         case except(String)
     }
 
@@ -64,6 +66,9 @@ public enum BlocklistParser {
             case .block(let names, let isImportant):
                 blocked.formUnion(names)
                 if isImportant { important.formUnion(names) }
+            case .partly(let names):
+                blocked.formUnion(names)
+                result.rejectedLineNumbers.append(index + 1)
             case .except(let name): excepted.insert(name)
             }
         }
@@ -71,7 +76,7 @@ public enum BlocklistParser {
         // override that one (BUG-SUB-04).
         let kept = excepted.isEmpty ? blocked : blocked.filter { important.contains($0) || !covers(excepted, $0) }
         result.domainsRemovedByExceptions = blocked.count - kept.count
-        result.unrepresentableExceptions = excepted.count { covers(kept, $0) }
+        result.unrepresentableExceptions = excepted.count { !kept.contains($0) && covers(kept, $0) }
         result.domains = kept.sorted()
         result.exceptionDomains = excepted.sorted()
         return result
@@ -108,10 +113,12 @@ public enum BlocklistParser {
         let fields = line.split(whereSeparator: \.isWhitespace).map(String.init)
         guard let first = fields.first else { return .nothing }
         let isHostsLine = fields.count > 1 && sinkholes.contains(first)
-        let names = isHostsLine ? Array(fields.dropFirst()) : fields
+        // Lists in the wildcard form write `*.name` for what `name` means here already.
+        let names = isHostsLine ? Array(fields.dropFirst()) : fields.map { $0.hasPrefix("*.") ? String($0.dropFirst(2)) : $0 }
         let normalized = names.compactMap(domain)
-        guard isHostsLine || names.count == 1, normalized.count == names.count else { return .invalid }
+        guard isHostsLine || names.count == 1, !normalized.isEmpty else { return .invalid }
         let blockable = normalized.filter { $0.utf8.contains(UInt8(ascii: ".")) }
+        if normalized.count < names.count { return .partly(blockable) }
         return isHostsLine || normalized == ["localhost"] || !blockable.isEmpty ? .block(blockable, important: false) : .invalid
     }
 

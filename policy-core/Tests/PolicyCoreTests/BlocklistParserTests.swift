@@ -18,10 +18,10 @@ struct BlocklistParserTests {
                 good.example bad..example
                 ::1 ipv6.example
                 """.utf8))
-        #expect(result.domains == ["ads.example", "example.com", "ipv6.example", "tracker.example"])
-        #expect(result.rejectedLineNumbers == [6, 7, 8])
+        #expect(result.domains == ["ads.example", "example.com", "ipv6.example", "tracker.example", "wildcard.example"])
+        #expect(result.rejectedLineNumbers == [6, 8])
         let rules = BlocklistParser.rules(from: result, groupID: "privacy")
-        #expect(rules.count == 4)
+        #expect(rules.count == 5)
         #expect(rules.first?.id == BlocklistParser.rules(from: result, groupID: "privacy").first?.id)
         #expect(rules.first?.id != BlocklistParser.rules(from: result, groupID: "other").first?.id)
         #expect(throws: (any Error).self) { try BlocklistParser.parse(Data([0xff])) }
@@ -34,6 +34,14 @@ struct BlocklistParserTests {
         let result = try BlocklistParser.parse(Data(hosts.utf8))
         #expect(result.domains == ["ads.example"])
         #expect(result.rejectedLineNumbers == [5])
+    }
+
+    @Test("a wildcard line means its name, and one bad name on a hosts-file line does not take the others with it")
+    func wildcardLinesAndPartlyBadHostsLines() throws {
+        let list = "*.ads.example\n*.com\n*.*.example\n0.0.0.0 good.example bad_name.example\n0.0.0.0 0.0.0.0\n"
+        let result = try BlocklistParser.parse(Data(list.utf8))
+        #expect(result.domains == ["ads.example", "good.example"])
+        #expect(result.rejectedLineNumbers == [2, 3, 4, 5])
     }
 
     @Test("a subscription URL must be https")

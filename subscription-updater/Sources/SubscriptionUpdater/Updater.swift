@@ -111,7 +111,12 @@ public actor SubscriptionUpdater {
         do {
             let url = try BlocklistParser.validateSubscriptionURL(record.config.url)
             let validators = force ? SubscriptionState() : record.state
-            let response = try await fetcher.fetch(FetchRequest(url: url, etag: validators.etag, lastModified: validators.lastModified))
+            var response = try await fetcher.fetch(FetchRequest(url: url, etag: validators.etag, lastModified: validators.lastModified))
+            // "Nothing changed" is worth nothing without the version it speaks of: a list whose rules and copy are both damaged would stay
+            // empty until its publisher changes it. Asked again without validators, the server has to send the list.
+            if response == .notModified, ((try? store.loadLastGood(id: id)) ?? nil) == nil {
+                response = try await fetcher.fetch(FetchRequest(url: url))
+            }
             switch response {
             case .notModified: return try notModified(record, at: now, policy: policy)
             case .content(let data, let etag, let lastModified, let contentType):

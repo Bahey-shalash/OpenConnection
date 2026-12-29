@@ -65,4 +65,38 @@ extension HostIntegrationTests {
         #expect(f.network.requestCount == (lastVersionIsThere ? 0 : 1), "nothing is left to do")
         await restarted.subscriptions?.stop()
     }
+
+    /// The download at the start is not conditional, but the scheduled one after it is, and its 304 used to leave the list empty for good.
+    @Test("a list lost with its last version comes back with the next update after an offline start", arguments: [true, false])
+    func aListLostWithItsLastVersionComesBackAfterAnOfflineStart(lastVersionIsUnreadable: Bool) async throws {
+        let f = try await fixture()
+        let names = list((0..<2_000).map { "ads\($0).example.com" }.joined(separator: "\n"), etag: "\"v1\"")
+        f.network.reset { _ in names }
+        try await #require(f.runtime.subscriptionUpdater).add(subscription)
+        #expect(await f.runtime.subscriptions?.updateNow(id: "ads").applied == true)
+        let lists = URL(fileURLWithPath: f.settings.configurationPath).appendingPathExtension("lists")
+        let file = try #require(try FileManager.default.contentsOfDirectory(at: lists, includingPropertiesForKeys: nil).first)
+        try Data(contentsOf: file).dropLast(40).write(to: file)
+        let subscriptions = URL(fileURLWithPath: f.settings.resolvedSubscriptionsPath)
+        if lastVersionIsUnreadable {
+            let copies = try FileManager.default.contentsOfDirectory(at: subscriptions.appendingPathComponent("last-good"), includingPropertiesForKeys: nil)
+            try Data("damaged".utf8).write(to: #require(copies.first))
+        } else {
+            try SubscriptionStore(directory: subscriptions).removeLastGood(id: "ads")
+        }
+
+        f.network.reset { _ in .init(status: 503) }
+        let environment = HostEnvironment.quiet(clock: f.clock, network: f.network, admins: [geteuid()])
+        let restarted = try await DaemonRuntime.prepare(settings: f.settings, keys: f.keys, environment: environment)
+        await restarted.subscriptions?.refillEmptiedLists()
+        #expect(await restarted.configuration.currentPolicy().rules.isEmpty)
+        f.network.reset { $0.value(forHTTPHeaderField: "If-None-Match") == nil ? names : .init(status: 304) }
+        f.clock.advance(3_601)
+        await restarted.subscriptions?.runDue()
+        #expect(await restarted.configuration.currentPolicy().rules.count == 2_000)
+        #expect(f.network.requestCount == 2)
+        f.clock.advance(3_601)
+        await restarted.subscriptions?.runDue()
+        #expect(f.network.requestCount == 3, "with a copy again, a 304 is enough")
+    }
 }

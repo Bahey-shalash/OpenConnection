@@ -181,7 +181,7 @@ struct SubscriptionUpdaterTests {
         try await u.add(config())
         let good = try await u.update(id: "s1", policy: emptyPolicy())
         let goodState = try await u.statuses()[0]
-        for body in ["<!DOCTYPE html><html>captive portal</html>", "http://not-a-domain/path\n*.wild.example\n", ""] {
+        for body in ["<!DOCTYPE html><html>captive portal</html>", "http://not-a-domain/path\nads*.wild.example\n", ""] {
             clock.advance(by: 3601)
             net.reset { _ in self.text(body, etag: "\"v2\"") }
             let bad = try await u.update(id: "s1", policy: good.policy)

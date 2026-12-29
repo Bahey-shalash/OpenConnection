@@ -57,6 +57,7 @@ extension BlocklistParserTests {
         let list = "||locked.example.com^$important\n||plain.example.com^\n@@||locked.example.com^\n@@||plain.example.com^\n"
         let parsed = try BlocklistParser.parse(data(list))
         #expect(parsed.domains == ["locked.example.com"])
+        #expect(parsed.unrepresentableExceptions == 0, "that exception is overruled, not beyond what the list can say")
         #expect(parsed.domainsRemovedByExceptions == 1)
     }
 

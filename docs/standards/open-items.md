@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 133 items in four groups: 32 need an owner decision, 52 are real defects or gaps, 19 wait for the UI rebuild and
+The list has 134 items in four groups: 32 need an owner decision, 53 are real defects or gaps, 19 wait for the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 314
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -96,6 +96,8 @@ in rule-status.md.
 - Not a gap, a stale record: the app does subscribe to the DNS push (`DNSDashboardModel.start()`), so the "Not wired" reasons for
   `AgentClient.onDNSUpdate` and `ChangeReceiver.setDNSHandler` and the wave 7 sentence are wrong. Recorded in dead-code-allow.txt lines 105-106;
   fix-waves.md wave 7; app DNS.swift:108-111.
+- A blocklist line that is a public suffix with a dot (`co.uk`) is accepted and blocks every site under it; a suffix without one (`com`) is refused.
+  The Public Suffix List is in `TrafficStats` and in the app, not where lists are read. Recorded here, 29 December 2026.
 
 ### Failures that are hidden
 
