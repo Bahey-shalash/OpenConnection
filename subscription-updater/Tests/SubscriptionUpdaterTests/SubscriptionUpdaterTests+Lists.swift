@@ -47,11 +47,11 @@ extension SubscriptionUpdaterTests {
         net.reset { _ in self.plainReply("||a.example^\n") }
         var r = try await updater.update(id: "rg", policy: policy)
         let m1 = try #require(r.outcome.failureMessage, "rule group must refuse adblock")
-        #expect(m1.contains("Adblock"))
+        #expect(m1.contains("got a domain list"))
         net.reset { _ in self.plainReply("example.com##.x\n||x.com/p^\n") }
         r = try await updater.update(id: "bl", policy: policy)
         let m2 = try #require(r.outcome.failureMessage, "only cosmetic and unsupported rules must fail")
-        #expect(m2.contains("no blockable domains"))
+        #expect(m2.contains("no valid domains (1 rejected lines, 1 cosmetic)"))
         net.reset { _ in self.plainReply("0.0.0.0/0\n::/0\n") }
         r = try await updater.update(id: "bl", policy: policy, force: true)
         let m3 = try #require(r.outcome.failureMessage, "whole-space list must fail")

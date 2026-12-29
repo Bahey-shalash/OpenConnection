@@ -7,7 +7,7 @@
 
 The list has 133 items in four groups: 32 need an owner decision, 52 are real defects or gaps, 19 wait for the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
-item is one line and names where it is recorded. Behind the refactors are the 315
+item is one line and names where it is recorded. Behind the refactors are the 314
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 

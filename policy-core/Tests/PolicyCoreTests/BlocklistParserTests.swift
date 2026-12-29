@@ -27,6 +27,15 @@ struct BlocklistParserTests {
         #expect(throws: (any Error).self) { try BlocklistParser.parse(Data([0xff])) }
     }
 
+    /// Hosts files open with the machine's own names, `local` among them, which used to block every `.local` device on the network.
+    @Test("a name without a dot is not blocked: a hosts file's own names are skipped, one on a line of its own is rejected")
+    func aNameWithoutADotIsNotBlocked() throws {
+        let hosts = "127.0.0.1 localhost\n127.0.0.1 local\n::1 ip6-localhost ip6-loopback\n0.0.0.0 ads.example\ncom\nlocalhost\n"
+        let result = try BlocklistParser.parse(Data(hosts.utf8))
+        #expect(result.domains == ["ads.example"])
+        #expect(result.rejectedLineNumbers == [5])
+    }
+
     @Test("a subscription URL must be https")
     func subscriptionURLMustBeHTTPS() throws {
         #expect(try BlocklistParser.validateSubscriptionURL("https://example.com/list.txt").scheme == "https")
@@ -65,5 +74,6 @@ struct BlocklistParserTests {
     @Test("lines are split on LF, CRLF and CR alike")
     func linesAreSplitOnLFCRLFAndCRAlike() {
         #expect(BlocklistParser.splitLines("a\r\nb\r\n\r\nc") == ["a", "b", "", "c"])
+        #expect(BlocklistParser.splitLines("a\n\rb") == ["a", "", "b"])
     }
 }

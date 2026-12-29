@@ -18,11 +18,11 @@ struct ContentSnifferTests {
         #expect(throws: (any Error).self) { try ContentSniffer.detect(Data(), contentType: nil) }
     }
 
-    @Test("Adblock and address lists are sniffed and the other formats are kept")
+    @Test("address lists are sniffed, and every list of names is a domain list")
     func sniffsAdblockAddressListAndKeepsOtherFormats() throws {
-        #expect(try detect("[Adblock Plus 2.0]\n! x\n||a.example^\n") == .adblock)
-        #expect(try detect("! only\n||a.example^\n||b.example^\nexample.org##.x\n") == .adblock)
-        #expect(try detect("@@||a.example^\n||b.example^\n") == .adblock)
+        #expect(try detect("[Adblock Plus 2.0]\n! x\n||a.example^\n") == .domainList)
+        #expect(try detect("! only\n||a.example^\n||b.example^\nexample.org##.x\n") == .domainList)
+        #expect(try detect("@@||a.example^\n||b.example^\n") == .domainList)
         #expect(try detect("# ips\n1.2.3.4\n10.0.0.0/8\n2001:db8::/32\n") == .addressList)
         #expect(try detect("1.2.3.4\n1.2.3.5\nfoo\n1.2.3.6\n1.2.3.7\n1.2.3.8\n") == .addressList, "one stray line in six stays an address list")
         #expect(try detect("ads.example.com\ntrack.example.net\n") == .domainList)

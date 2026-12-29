@@ -9,7 +9,7 @@
 - **Open:** the problem remains. "Partly" means a part is fixed.
 - **Superseded:** the code it described is gone or replaced by a different design, so the finding does not apply as written.
 
-Totals: **538 findings, 219 closed, 315 open, 4 superseded.**
+Totals: **538 findings, 220 closed, 314 open, 4 superseded.**
 
 | Area | Document | Findings | Closed | Open | Superseded |
 |---|---|---:|---:|---:|---:|
@@ -21,7 +21,7 @@ Totals: **538 findings, 219 closed, 315 open, 4 superseded.**
 | [RES](#res) | [resolver.md](areas/resolver.md) | 32 | 10 | 22 | 0 |
 | [MON](#mon) | [monitor.md](areas/monitor.md) | 37 | 17 | 17 | 3 |
 | [GEO](#geo) | [geo.md](areas/geo.md) | 29 | 10 | 19 | 0 |
-| [SUB](#sub) | [subscriptions.md](areas/subscriptions.md) | 29 | 15 | 14 | 0 |
+| [SUB](#sub) | [subscriptions.md](areas/subscriptions.md) | 29 | 16 | 13 | 0 |
 | [UPD](#upd) | [updater.md](areas/updater.md) | 29 | 16 | 12 | 1 |
 | [MDL](#mdl) | [app-models.md](areas/app-models.md) | 53 | 22 | 31 | 0 |
 | [ACT](#act) | [app-views-activity.md](areas/app-views-activity.md) | 43 | 17 | 26 | 0 |
@@ -383,7 +383,7 @@ subscription-updater/: [subscriptions.md](areas/subscriptions.md).
 | CC-SUB-05 | Open | 64 MiB fetch cap vs 16 MiB parse cap, literals in 4 files (Fetcher.swift:30, Lists.swift:8) |
 | CC-SUB-06 | Open | Phase computed twice (SubscriptionTransitions.swift:60, SubscriptionManager.swift:115); `statuses`, `updateDue` test-only |
 | CC-SUB-07 | Open | Unnamed 3-tuple and repeated kind guard (Updater.swift:189-218) |
-| CC-SUB-08 | Open | `AdblockListParser.parse` still 62 lines with exception rule inline (Lists.swift:126-187) |
+| CC-SUB-08 | Closed | 29 December 2026: one parser for every list of names, `BlocklistParser`; a line is classified apart from the exception rule |
 | CC-SUB-09 | Open | (partly: IDs comment corrected, Lists.swift:189-191; computed `encoder` and redundant clause remain, Store.swift:80, Content.swift:16) |
 | TST-SUB-01 | Closed | Swift Testing, `ScriptedHTTPTransport` per test, no global stub (no `StubProtocol`) |
 | TST-SUB-02 | Open | (partly: rule IDs and store golden pinned; parsers still tested with inline snippets, no real-list fixtures) |

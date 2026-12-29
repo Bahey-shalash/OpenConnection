@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-public enum ContentFormat: Sendable, Equatable { case domainList, lsrules, adblock, addressList }
+public enum ContentFormat: Sendable, Equatable { case domainList, lsrules, addressList }
 
 public typealias LSRulesParser = @Sendable (Data, _ groupID: String) throws -> [Rule]
 
@@ -31,27 +31,10 @@ public enum ContentSniffer {
         let isAdblockHeader = lower.hasPrefix("[adblock") || lower.hasPrefix("[ublock")
         if !isAdblockHeader, trimmed.first == "{" || trimmed.first == "[" || declared == "application/json" { return .lsrules }
         // Look at whole lines only: the last line of a truncated head may be cut in the middle.
-        var sample = ListText.splitLines(text)
+        var sample = BlocklistParser.splitLines(text)
         if data.count > head.count, sample.count > 1 { sample.removeLast() }
-        if looksLikeAdblock(sample) { return .adblock }
         if AddressListParser.looksLikeAddressList(sample) { return .addressList }
         return .domainList
-    }
-
-    /// An Adblock header (`[Adblock Plus 2.0]`, `[uBlock Origin]`), or at least half of the non-comment lines in the
-    /// adblock rule shapes (`||domain`, `@@...`, cosmetic markers). Hosts and domain lists never contain these.
-    static func looksLikeAdblock(_ lines: [String]) -> Bool {
-        var rules = 0
-        var total = 0
-        for raw in lines {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("!") || line.hasPrefix("#") { continue }
-            let lower = line.lowercased()
-            if lower.hasPrefix("[adblock") || lower.hasPrefix("[ublock") { return true }
-            total += 1
-            if line.hasPrefix("||") || line.hasPrefix("@@") || AdblockListParser.cosmeticMarkers.contains(where: { line.contains($0) }) { rules += 1 }
-        }
-        return rules > 0 && rules * 2 >= total
     }
 }
 

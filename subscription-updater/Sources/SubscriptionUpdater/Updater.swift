@@ -199,29 +199,18 @@ public actor SubscriptionUpdater {
         switch format {
         case .domainList:
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got a domain list") }
-            var body = data
-            if body.starts(with: [0xEF, 0xBB, 0xBF]) { body.removeFirst(3) }
-            let parsed = try BlocklistParser.parse(body)
-            guard !parsed.domains.isEmpty else { throw FetchError.unexpectedContent("no valid domains (\(parsed.rejectedLineNumbers.count) rejected lines)") }
-            return (BlocklistParser.rules(from: parsed, groupID: config.groupID), parsed.rejectedLineNumbers.count, [:])
-        case .adblock:
-            guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got an Adblock list") }
-            let parsed = try AdblockListParser.parse(data)
+            let parsed = try BlocklistParser.parse(data)
             guard !parsed.domains.isEmpty else {
                 throw FetchError.unexpectedContent(
-                    "no blockable domains (\(parsed.unsupportedRuleCount) unsupported, \(parsed.cosmeticRuleCount) cosmetic, "
-                        + "\(parsed.invalidLineNumbers.count) invalid)"
-                )
+                    "no valid domains (\(parsed.rejectedLineNumbers.count) rejected lines, \(parsed.cosmeticRuleCount) cosmetic)")
             }
-            let rejected = parsed.invalidLineNumbers.count + parsed.unsupportedRuleCount
-            return (
-                AdblockListParser.rules(from: parsed, groupID: config.groupID), rejected,
-                [
-                    "cosmeticRulesIgnored": parsed.cosmeticRuleCount, "unsupportedRules": parsed.unsupportedRuleCount,
-                    "exceptions": parsed.exceptionDomains.count, "removedByExceptions": parsed.domainsRemovedByExceptions,
-                    "unrepresentableExceptions": parsed.unrepresentableExceptions
-                ]
-            )
+            // Only what the list has: a plain list reports none of these.
+            let counts = [
+                "cosmeticRulesIgnored": parsed.cosmeticRuleCount, "unsupportedRules": parsed.unsupportedRuleCount,
+                "exceptions": parsed.exceptionDomains.count, "removedByExceptions": parsed.domainsRemovedByExceptions,
+                "unrepresentableExceptions": parsed.unrepresentableExceptions
+            ]
+            return (BlocklistParser.rules(from: parsed, groupID: config.groupID), parsed.rejectedLineNumbers.count, counts.filter { $0.value > 0 })
         case .addressList:
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got an address list") }
             let parsed = try AddressListParser.parse(data)
