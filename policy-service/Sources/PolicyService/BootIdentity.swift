@@ -1,13 +1,13 @@
 import Darwin
 import Foundation
 
-/// Lifetime token source for `untilRestart` rules: the kernel boot time. Changes at every restart.
+/// Lifetime token source for `untilRestart` rules: the kernel's identifier of this boot. It changes at every restart and only then. (The
+/// kernel's boot time is no substitute: it moves when the clock is corrected, which would end every such rule early.)
 public enum BootIdentity {
     public static func current() -> String {
-        var value = timeval()
-        var size = MemoryLayout<timeval>.size
-        var name: [Int32] = [CTL_KERN, KERN_BOOTTIME]
-        guard sysctl(&name, 2, &value, &size, nil, 0) == 0 else { return "boot:unknown" }
-        return "boot:\(value.tv_sec).\(value.tv_usec)"
+        var text = [CChar](repeating: 0, count: 64)
+        var size = text.count
+        guard sysctlbyname("kern.bootsessionuuid", &text, &size, nil, 0) == 0, text[0] != 0 else { return "boot:unknown" }
+        return "boot:" + String(decoding: text.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
 }

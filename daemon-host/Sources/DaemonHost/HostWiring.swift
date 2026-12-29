@@ -24,11 +24,16 @@ struct HostWiring {
 
     func build() async throws -> HostParts {
         let core = try await makeCore()
+        let liveness = LifecycleBackedLiveness(
+            tracker: core.lifecycle, fallback: environment.liveness ?? AuditTokenLiveness(codeSigning: environment.codeSigning))
+        // Before any listener opens: a rule of an earlier login must not answer the first connection after a restart.
+        await core.configuration.removeEndedRules(bootID: BootIdentity.current(), liveness: liveness)
         // The retired history's archive goes into the statistics store once the store is open; whatever happens, the host runs on.
         _ = await LegacyHistoryImport(url: URL(fileURLWithPath: settings.historyPath), key: inputs.historyKey, fileSystem: environment.fileSystem)
             .run(into: core.traffic)
         var services = HostServices()
         services.register(makeTicker(core))
+        services.register(makeEndedRulesCleanup(core, liveness: liveness))
         let context = HostBuildContext(settings: settings, features: features, environment: environment, core: core)
         for feature in HostFeatureCatalog.enabled(features) { try await feature.register(into: &services, context: context) }
         return HostParts(core: core, services: services)
@@ -93,6 +98,14 @@ struct HostWiring {
                 filterMismatchCount: configuration.filterVerifier.mismatchCount)
         }
         return configuration
+    }
+
+    /// Deletes rules that ended while the daemon runs. Seldom, because each deletion writes the whole configuration.
+    private func makeEndedRulesCleanup(_ core: HostCore, liveness: any ProcessLivenessChecking) -> ServiceTicker {
+        let configuration = core.configuration
+        return ServiceTicker(interval: HostPolicy.endedRulesInterval, clock: environment.clock) { _ in
+            await configuration.removeEndedRules(bootID: BootIdentity.current(), liveness: liveness)
+        }
     }
 
     /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides are written too. The same tick looks for

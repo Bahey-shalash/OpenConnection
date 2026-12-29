@@ -50,6 +50,12 @@ final class ActiveProfileTracker {
         state.changedAt = time
         _ = await persist()
     }
+    /// The boot the last completed clean-up of ended rules ran in.
+    var bootID: String? { state.bootID }
+    nonisolated(nonsending) func record(bootID: String) async {
+        state.bootID = bootID
+        _ = await persist()
+    }
     func setNetwork(_ status: NetworkStatus) { state.network = status }
     /// Writes the state. A failure is remembered (`dirty`) and reported as not persisted; it is not an error of the change.
     @discardableResult

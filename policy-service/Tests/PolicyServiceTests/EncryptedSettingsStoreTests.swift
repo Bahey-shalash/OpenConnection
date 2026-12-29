@@ -62,4 +62,17 @@ struct EncryptedSettingsStoreTests {
         let next = try await store.save(Data(#"{"a":2}"#.utf8), expectedRevision: 1)
         #expect(next == 2)
     }
+
+    /// A folder that cannot be searched makes every check of the file fail. That is not "no file yet": a save would start over at revision 1.
+    @Test("a file that cannot be checked is an error, not an empty store")
+    func aFileThatCannotBeCheckedIsAnError() async throws {
+        let directory = try scratch.privateDirectory()
+        let store = EncryptedSettingsStore(url: directory.appendingPathComponent("settings.enc"), keys: keys, keyIdentifier: "k1")
+        #expect(try await store.load() == nil)
+        try await store.save(Data("{}".utf8), expectedRevision: nil)
+        #expect(chmod(directory.path, 0) == 0)
+        defer { chmod(directory.path, 0o700) }
+        await #expect(throws: POSIXError.self) { try await store.load() }
+        await #expect(throws: POSIXError.self) { try await store.save(Data("{}".utf8), expectedRevision: nil) }
+    }
 }

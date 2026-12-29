@@ -81,9 +81,9 @@ extension HostEnvironment {
 }
 
 extension DaemonRuntime {
-    /// How many loops of a started host sleep on its clock between their turns: the expiry ticker and, when switched on, the online-list
-    /// and the geolocation schedules. The history checkpoint's loop went with the retired history store.
-    nonisolated var sleepingLoops: Int { 1 + (subscriptions == nil ? 0 : 1) + (geoUpdates == nil ? 0 : 1) }
+    /// How many loops of a started host sleep on its clock between their turns: the expiry ticker, the clean-up of ended rules and, when
+    /// switched on, the online-list and the geolocation schedules. The history checkpoint's loop went with the retired history store.
+    nonisolated var sleepingLoops: Int { 2 + (subscriptions == nil ? 0 : 1) + (geoUpdates == nil ? 0 : 1) }
     /// Returns once every loop of the started host sleeps again, so whatever the last clock step woke has finished its turn.
     func settled(on clock: TestClock) async { await clock.manual.waitForSleepers(sleepingLoops) }
 }

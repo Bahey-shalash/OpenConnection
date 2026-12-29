@@ -48,4 +48,10 @@ struct SubscriptionSchedulerTests {
         #expect(try await manager.list().map(\.descriptor.id) == ["ads"])
         #expect(try await manager.storeStatus().unreadableCopy == nil)
     }
+
+    /// Before, a list that could not be written was downloaded, parsed and written again every five seconds for as long as it failed.
+    @Test("a write that keeps failing is retried less and less often", arguments: [(1, 5.0), (2, 10), (3, 20), (6, 160), (12, 3600), (5000, 3600)])
+    func aWriteThatKeepsFailingIsRetriedLessAndLessOften(failedPasses: Int, seconds: TimeInterval) {
+        #expect(SubscriptionScheduler.retryDelay(failedPasses: failedPasses, minimumGap: 5, maximum: 3600) == seconds)
+    }
 }

@@ -19,6 +19,7 @@ import PolicyWire
 ///   succeeded. If applying fails (for example a validation error), the fetched rules and their pending record are kept in
 ///   memory and retried on the next pass, so they are not downloaded again; the stored state still names the old version,
 ///   so a restart in between fetches the list afresh.
+/// - While a write keeps failing (a full disk), the wait doubles from `minimumGap` to `maximumIdle` and nothing is downloaded again.
 /// - The loop never spins: it sleeps until `min(nextWake, now + maximumIdle)` and waits at least `minimumGap` between passes.
 public actor SubscriptionScheduler {
     private struct Unapplied {
@@ -47,6 +48,8 @@ public actor SubscriptionScheduler {
     private let loop: ScheduledLoop
     /// Fetched versions whose rules could not be written yet, by subscription id, with the record to commit once they are.
     private var unapplied: [String: Unapplied] = [:]
+    /// Passes in a row that ended with something unapplied.
+    private var failedPasses = 0
     private var lastPass = Date.distantPast
     private var pokeRequested = false
     private var inFlight: [String: Task<Run, Never>] = [:]
@@ -83,7 +86,11 @@ public actor SubscriptionScheduler {
             let now = clock.now()
             var target = now.addingTimeInterval(maximumIdle)
             if let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
-            if !unapplied.isEmpty { target = min(target, now.addingTimeInterval(minimumGap > 0 ? minimumGap : 1)) }
+            // An unapplied list is still due, so `nextWake` is in the past. Writing the configuration failed, which the other lists would
+            // meet too: they wait with it.
+            if !unapplied.isEmpty {
+                target = lastPass.addingTimeInterval(Self.retryDelay(failedPasses: failedPasses, minimumGap: minimumGap, maximum: maximumIdle))
+            }
             target = max(target, lastPass.addingTimeInterval(minimumGap))
             if target > now, !pokeRequested { await loop.sleep(until: target) }
             pokeRequested = false
@@ -96,6 +103,7 @@ public actor SubscriptionScheduler {
     @discardableResult
     public func runDue() async -> [Run] {
         lastPass = clock.now()
+        defer { failedPasses = unapplied.isEmpty ? 0 : failedPasses + 1 }
         var runs: [Run] = []
         for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
             runs.append(await apply(id: id, held: pending, outcome: .updated(ruleCount: pending.rules.count)))
@@ -107,7 +115,8 @@ public actor SubscriptionScheduler {
             record(runs)
             return runs
         }
-        for id in due {
+        // A list that waits to be written was downloaded already; it stays due only until its record is committed.
+        for id in due where unapplied[id] == nil {
             let (run, started) = await runOne(id: id, force: false)
             if started { runs.append(run) }
         }
@@ -123,6 +132,11 @@ public actor SubscriptionScheduler {
         let (run, started) = await runOne(id: id, force: force)
         if started { record([run]) }
         return run
+    }
+
+    /// How long after a pass that left something unapplied the next one comes: the gap, doubled for every such pass before it.
+    static func retryDelay(failedPasses: Int, minimumGap: TimeInterval, maximum: TimeInterval) -> TimeInterval {
+        min(max(minimumGap, 1) * pow(2, Double(min(max(failedPasses, 1), 32) - 1)), maximum)
     }
 
     private func record(_ runs: [Run]) {

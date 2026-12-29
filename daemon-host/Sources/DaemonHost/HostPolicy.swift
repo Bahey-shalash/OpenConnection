@@ -15,6 +15,8 @@ public enum HostPolicy {
     public static let subscriptionMinimumGap: TimeInterval = 5
     /// How many online-list runs the scheduler remembers.
     public static let subscriptionRunHistoryLimit = 200
+    /// Between two looks for rules whose lifetime is over.
+    public static let endedRulesInterval: TimeInterval = 600
     /// Timeout for one geolocation download request, and for the whole download, in seconds.
     public static let geoRequestTimeout: TimeInterval = 60
     public static let geoTotalTimeout: TimeInterval = 1_800

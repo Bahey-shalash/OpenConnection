@@ -44,6 +44,30 @@ enum ConfigurationEdits {
         return candidate
     }
 
+    /// The IDs of the rules whose lifetime is over for good: the date has passed, the program has ended, or the Mac was restarted since.
+    /// - Parameter sameBoot: whether the service has already cleaned up in this boot. After a restart every login session is over, and the
+    ///   check cannot be left to the matcher: macOS counts session numbers from the start again, so a rule for the old session would
+    ///   apply to the new one.
+    static func endedRuleIDs(in policy: Policy, at now: Date, bootID: String, sameBoot: Bool, hasEnded: (String) -> Bool) -> Set<String> {
+        var answers: [String: Bool] = [:]
+        func processHasEnded(_ token: String) -> Bool {
+            if let known = answers[token] { return known }
+            let ended = hasEnded(token)
+            answers[token] = ended
+            return ended
+        }
+        return Set(
+            policy.rules.filter { rule in
+                guard let lifetime = rule.lifetime else { return false }
+                switch lifetime.kind.tokenBinding {
+                case nil: return lifetime.hasExpired(at: now)
+                case .boot: return lifetime.token != bootID
+                case .loginSession: return !sameBoot
+                case .processInstance: return !sameBoot || lifetime.token.map(processHasEnded) ?? true
+                }
+            }.map(\.id))
+    }
+
     static func removedRuleIDs(from old: Configuration, to new: Configuration) -> [String] {
         let remaining = Set(new.policy.rules.map(\.id))
         return old.policy.rules.map(\.id).filter { !remaining.contains($0) }

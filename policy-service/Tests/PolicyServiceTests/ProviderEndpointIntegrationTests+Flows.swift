@@ -132,7 +132,7 @@ extension ProviderEndpointIntegrationTests {
     @Test("lifetime tokens take the boot, process and session forms")
     func lifetimeTokenForms() async throws {
         let boot = BootIdentity.current()
-        #expect(boot.range(of: #"^boot:[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil, "\(boot)")
+        #expect(boot.range(of: #"^boot:[0-9A-F-]{36}$"#, options: .regularExpression) != nil, "\(boot)")
         let h = try await ServiceHarness.make(bootID: boot)
         defer { Task { await h.shutdown() } }
         let provider = h.connectProvider()

@@ -11,4 +11,6 @@ struct ServiceState: Codable, Equatable {
     var source: ActiveProfileSource = .startup
     var changedAt: Date?
     var network: NetworkStatus?
+    /// The boot the service last ran in. nil in a file written before this was kept.
+    var bootID: String?
 }

@@ -40,7 +40,14 @@ public actor EncryptedSettingsStore {
 
     /// nil when no file exists yet.
     public func load() throws -> (data: Data, revision: UInt64)? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        // Only "no such file" means nothing is stored yet. `fileExists` is false for every failure (a folder that cannot be searched, an
+        // I/O error), and a save would then start over at revision 1 on top of the settings that are there.
+        var status = stat()
+        if lstat(url.path, &status) != 0 {
+            let failure = errno
+            guard failure == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO) }
+            return nil
+        }
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard let length = attributes[.size] as? NSNumber, length.intValue <= maximumBytes + 4096 else { throw ConfigurationStoreError.malformedEnvelope }
         let envelope = try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url))

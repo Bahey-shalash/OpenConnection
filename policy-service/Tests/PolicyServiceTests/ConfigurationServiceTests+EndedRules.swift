@@ -1,0 +1,77 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import Testing
+
+@testable import PolicyService
+
+/// `removeEndedRules`: temporary rules leave the saved list when they are over, without the app. macOS numbers login sessions from the
+/// start again after a restart, so an "until logout" rule of the last boot matched the first login of this one until it was deleted.
+extension ConfigurationServiceTests {
+    private func rule(_ id: String, _ lifetime: Lifetime?) -> Rule {
+        var rule = Rule(id: id, action: .allow, destination: Destination(.any))
+        rule.lifetime = lifetime
+        return rule
+    }
+
+    /// `now` of the fixture is second 1000.
+    private var temporary: Configuration {
+        Configuration(
+            policy: Policy(rules: [
+                rule("forever", nil), rule("past", Lifetime(.untilDate, deadline: Date(timeIntervalSince1970: 999))),
+                rule("future", Lifetime(.untilDate, deadline: Date(timeIntervalSince1970: 1_001))),
+                rule("logout", Lifetime(.untilLogout, token: "audit-session:100001")),
+                rule("this-boot", Lifetime(.untilRestart, token: "boot:B")), rule("last-boot", Lifetime(.untilRestart, token: "boot:A")),
+                rule("running", Lifetime(.untilProcessExit, token: "alive")), rule("quit", Lifetime(.untilProcessExit, token: "dead"))
+            ]))
+    }
+    private var liveness: ScriptedLiveness { ScriptedLiveness(["alive": true, "dead": false]) }
+
+    private func savedIDs(_ fixture: Fixture) async throws -> [String] {
+        let stored = try await fixture.store.load()
+        return try #require(stored).configuration.policy.rules.map(\.id)
+    }
+
+    @Test("after a restart every rule of the last boot's sessions and programs is deleted, for good")
+    func afterARestartTheRulesOfTheLastBootAreDeleted() async throws {
+        let fixture = try await fixture(temporary)
+        let removed = await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness)
+        #expect(removed == ["last-boot", "logout", "past", "quit", "running"])
+        #expect(try await savedIDs(fixture) == ["forever", "future", "this-boot"])
+        #expect(await fixture.service.currentPolicy().rules.map(\.id) == ["forever", "future", "this-boot"])
+    }
+
+    @Test("later in the same boot a logout rule stays and a rule for a program that quit goes")
+    func laterInTheSameBootOnlyWhatReallyEndedGoes() async throws {
+        let fixture = try await fixture()
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        let revision = await fixture.service.revisions().revision
+        let operations = temporary.policy.rules.map { ConfigurationOperation.upsertRule($0) }
+        _ = try await fixture.service.apply(ConfigurationChange(expectedRevision: revision, operations: operations), as: administrator())
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == ["last-boot", "past", "quit"])
+        #expect(try await savedIDs(fixture) == ["global", "forever", "future", "logout", "this-boot", "running"])
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:C", liveness: liveness) == ["logout", "running", "this-boot"])
+    }
+
+    @Test("a program that cannot be checked keeps its rule")
+    func aProgramThatCannotBeCheckedKeepsItsRule() {
+        let policy = Policy(rules: [rule("unknown", Lifetime(.untilProcessExit, token: "?"))])
+        #expect(ConfigurationEdits.endedRuleIDs(in: policy, at: now, bootID: "boot:B", sameBoot: true) { _ in false }.isEmpty)
+    }
+
+    @Test("rules that cannot be deleted from the file are gone from memory and deleted at the next start")
+    func rulesThatCannotBeSavedAreGoneFromMemory() async throws {
+        let fixture = try await fixture(temporary)
+        #expect(chmod(fixture.directory.path, 0o500) == 0)
+        defer { chmod(fixture.directory.path, 0o700) }
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness).count == 5)
+        #expect(await fixture.service.currentPolicy().rules.map(\.id) == ["forever", "future", "this-boot"])
+        #expect(try await savedIDs(fixture).count == 8)
+    }
+
+    @Test("the boot token names this boot and stays the same")
+    func theBootTokenNamesThisBoot() {
+        #expect(UUID(uuidString: String(BootIdentity.current().dropFirst("boot:".count))) != nil)
+        #expect(BootIdentity.current() == BootIdentity.current())
+    }
+}

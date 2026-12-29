@@ -174,6 +174,10 @@ struct HostIntegrationTests {
         var snapshot = await f.runtime.configuration.snapshot()
         #expect(snapshot.revision == 1, "a failed save changes neither memory nor disk")
         #expect(snapshot.configuration.policy.rules.isEmpty)
+        // Still failing: the list is due as before, but its download is kept and not made again.
+        let again = await scheduler.runDue()
+        #expect(again.map(\.applied) == [false])
+        #expect(f.network.requestCount == 1)
         // Storage works again: the next pass applies the kept download without another request.
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.folder.path)
         let retried = await scheduler.runDue()

@@ -156,6 +156,42 @@ public actor ConfigurationService: ActiveProfileProviding {
         return newRevision
     }
 
+    /// Deletes the rules whose lifetime is over (`ConfigurationEdits.endedRuleIDs`). The host calls it before it accepts connections and
+    /// then now and again; nothing depends on the app being open. The engine already ignores an ended rule, so this keeps the list clean,
+    /// except after a restart, when it is what ends the "until logout" rules. If the file cannot be written the rules are gone from memory
+    /// all the same, and the next start deletes them again. Returns their IDs.
+    @discardableResult
+    public func removeEndedRules(bootID: String, liveness: any ProcessLivenessChecking) async -> [String] {
+        await acquire()
+        defer { release() }
+        let sameBoot = profiles.bootID == bootID
+        let ended = ConfigurationEdits.endedRuleIDs(in: configuration.policy, at: coordinator.currentTime, bootID: bootID, sameBoot: sameBoot) {
+            liveness.isAlive(instanceID: $0) == false
+        }
+        guard !ended.isEmpty else {
+            if !sameBoot { await profiles.record(bootID: bootID) }
+            return []
+        }
+        var candidate = configuration
+        candidate.policy.rules.removeAll { ended.contains($0.id) }
+        do {
+            try await coordinator.replacePolicy(try project(candidate, profiles.activeProfileID), pending: .reevaluate)
+        } catch {
+            Log.error(.config, "Ended rules could not be removed", detail: "\(error)")
+            return []
+        }
+        configuration = candidate
+        do {
+            revision = try await save(candidate)
+            if !sameBoot { await profiles.record(bootID: bootID) }
+        } catch { Log.error(.config, "Ended rules are removed but the configuration could not be saved", detail: "\(error)") }
+        let removed = ended.sorted()
+        traffic?.forgetRules(Array(removed.prefix(200)))
+        changes?.publish(.configuration)
+        Log.notice(.config, "Removed \(removed.count) rule(s) whose time was over (revision \(revision))")
+        return removed
+    }
+
     // MARK: settings
 
     @discardableResult
