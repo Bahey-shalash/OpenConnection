@@ -92,4 +92,28 @@ extension PolicyCoordinatorTests {
         let service = try await running(Policy(rules: [], mode: .silentAllow), clock: ManualClock(now: now))
         #expect(await service.flowsToEnd(owner: owner) { false }.isEmpty)
     }
+
+    /// A flow that opened before this service ran. Without a decision so far it gets the one a new flow would get, except that nobody is
+    /// asked; with one, only Block All or a deny rule ends it.
+    @Test(
+        "a flow that runs already is decided without asking",
+        arguments: [
+            (OperationMode.interactive, RunningFlow.undecided, Action.allow), (.silentDeny, .undecided, .deny), (.silentDeny, .allowed, .allow),
+            (.interactive, .allowed, .allow), (.silentAllow, .undecided, .allow)
+        ])
+    func aFlowThatRunsAlreadyIsDecidedWithoutAsking(mode: OperationMode, state: RunningFlow, expected: Action) async throws {
+        let deny = Rule(id: "deny", action: .deny, destination: Destination(.ip, "203.0.113.9"))
+        let service = try PolicyCoordinator(policy: Policy(rules: [deny], mode: mode), clock: ManualClock(now: now), appleVerifier: ScriptedApple([]))
+        func action(_ id: String, _ address: String) async throws -> Action? {
+            guard
+                case .decided(let decision) = try await service.evaluateProvider(flow(id, to: address), principal: principal, owner: owner, running: state)
+            else { return nil }
+            return decision.action
+        }
+        #expect(try await action("free", "203.0.113.1") == expected)
+        #expect(try await action("denied", "203.0.113.9") == .deny)
+        await service.setControls(TrafficControls(blockAllTraffic: true))
+        #expect(try await action("blocked", "203.0.113.2") == .deny)
+        #expect(await service.pendingCount == 0)
+    }
 }

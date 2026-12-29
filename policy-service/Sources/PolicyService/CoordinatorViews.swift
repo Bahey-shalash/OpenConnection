@@ -11,7 +11,9 @@ protocol FlowAdmission: Sendable {
     var currentTime: Date { get }
     /// Application change protection, nil when it is off.
     var identityGuard: ApplicationIdentityGuard? { get }
-    func evaluateProvider(_ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange?) async throws -> Evaluation
+    func evaluateProvider(
+        _ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange?, running: RunningFlow?
+    ) async throws -> Evaluation
     func providerDecision(for flowID: String, owner: UUID) async throws -> ServiceDecision?
     @discardableResult func retireProvider(flowID: String, owner: UUID) async -> Bool
     /// The allowed connections of `owner` that must end; returns once there are any, or empty when `forgetFlowsToEnd` or a later call ends it.

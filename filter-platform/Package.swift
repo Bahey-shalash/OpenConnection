@@ -29,8 +29,8 @@ let package = Package(
                 .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")
             ], path: ".", exclude: ["DNSProxyCore", "Tests", "Verification", "README.md", "WORKLOG.md"],
             sources: [
-                "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift", "BridgeConnection.swift",
-                "FilterDataProvider.swift", "XPCDecisionBridge.swift", "DNSStoredSettings.swift", "DNSSavedSettings.swift",
+                "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift", "FlowNames.swift",
+                "BridgeConnection.swift", "FilterDataProvider.swift", "XPCDecisionBridge.swift", "DNSStoredSettings.swift", "DNSSavedSettings.swift",
                 "DNSProxySystemResolvers.swift", "NEDNSFlowIO.swift",
                 "XPCDNSObservationSink.swift", "XPCDNSServiceRoles.swift", "DNSProxyProvider.swift", "ReviewedSendables.swift"
             ],

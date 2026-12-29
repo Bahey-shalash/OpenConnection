@@ -5,6 +5,15 @@ import PolicyWire
 /// The two verdicts the filter applies to a flow.
 enum BridgeVerdict: Equatable, Sendable { case allow, deny }
 
+/// What a flow gets, and whether the service decided it. A flow the fail mode let through is asked about again (`RunningFlow.undecided`).
+struct FlowAnswer: Equatable, Sendable {
+    let verdict: BridgeVerdict
+    var isDecided = true
+    static let allow = FlowAnswer(verdict: .allow)
+    static let deny = FlowAnswer(verdict: .deny)
+    static func undecided(_ verdict: BridgeVerdict) -> FlowAnswer { FlowAnswer(verdict: verdict, isDecided: false) }
+}
+
 /// Every way a flow can end in the filter without a policy decision from the service (DIP-PLAT-03). `FailMode` decides each one.
 enum NoDecision: String, CaseIterable, Sendable {
     /// F02: the flow is not an `NEFilterSocketFlow`, so it has no audit token or endpoints to decide on or to report.

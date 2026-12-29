@@ -45,8 +45,8 @@ struct CapturedFlow: Codable, Sendable {
     }
 
     @available(macOS 15.4, *)
-    init(_ flow: NEFilterSocketFlow, observedAt: Date) {
-        id = flow.identifier
+    init(_ flow: NEFilterSocketFlow, id: UUID, observedAt: Date) {
+        self.id = id
         sourceAppAuditToken = flow.sourceAppAuditToken
         sourceProcessAuditToken = flow.sourceProcessAuditToken
         switch flow.direction {

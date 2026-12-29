@@ -1,4 +1,5 @@
 import Foundation
+import PolicyWire
 
 /// Implement with authenticated IPC to a local policy service. The service resolves audit tokens
 /// to code identity and user ownership, then evaluates PolicyCore and presents asks in the user agent.
@@ -9,7 +10,9 @@ protocol DecisionBridge: AnyObject, Sendable {
     /// Nonblocking. Completion may arrive on any queue; the adapter serializes and deduplicates it. A case decided without the
     /// service should complete before `decide` returns, so `handleNewFlow` returns it instead of pausing the flow.
     /// An interactive ask completes only when resolved, canceled or denied by service policy.
-    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (BridgeVerdict) -> Void)
+    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (FlowAnswer) -> Void)
+    /// Asks about a flow that runs already, after the ones asked about before; it keeps running meanwhile. Completes unless the bridge fails.
+    func readmit(_ flow: CapturedFlow, as state: RunningFlow, completion: @escaping @Sendable (FlowAnswer) -> Void)
     func cancel(flowID: UUID)
     func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date)
     func stop()

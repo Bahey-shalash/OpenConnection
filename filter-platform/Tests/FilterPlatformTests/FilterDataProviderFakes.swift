@@ -4,6 +4,7 @@ import Darwin
 import Network
 import ObjectiveC
 import NetworkExtension
+import PolicyWire
 import SharedTestSupport
 import Testing
 @testable import FilterPlatform
@@ -93,6 +94,7 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
     private var _decided: [CapturedFlow] = []
     private var _completions: [UUID: (BridgeVerdict) -> Void] = [:]
     private var _cancelled: [UUID] = []
+    private var _readmitted: [Readmitted] = []
     private var _reports: [Report] = []
     private var _stopCount = 0
     private var _startCount = 0
@@ -125,17 +127,27 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
         completion(error)
     }
-    func decide(_ flow: CapturedFlow, completion: @escaping (BridgeVerdict) -> Void) {
+    func decide(_ flow: CapturedFlow, completion: @escaping (FlowAnswer) -> Void) {
         let answer = lock.withLock { () -> Answer in
             _decided.append(flow)
-            _completions[flow.id] = completion
+            _completions[flow.id] = { completion(FlowAnswer(verdict: $0)) }
             return _answer
         }
         switch answer {
         case .silent: break
-        case .immediately(let verdict): completion(verdict)
+        case .immediately(let verdict): completion(FlowAnswer(verdict: verdict))
         case .loseService(let error): fail(error)
         }
+    }
+    /// A flow the provider asked about again, with what it said about it; the test answers it.
+    struct Readmitted {
+        let id: UUID
+        let state: RunningFlow
+        let answer: (FlowAnswer) -> Void
+    }
+    var readmitted: [Readmitted] { lock.withLock { _readmitted } }
+    func readmit(_ flow: CapturedFlow, as state: RunningFlow, completion: @escaping (FlowAnswer) -> Void) {
+        lock.withLock { _readmitted.append(Readmitted(id: flow.id, state: state, answer: completion)) }
     }
     func cancel(flowID: UUID) { lock.withLock { _cancelled.append(flowID) } }
     func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date) {

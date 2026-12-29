@@ -244,7 +244,17 @@ struct UserTrafficHistory: Sendable {
     }
 
     private mutating func openConnection(_ e: TrafficEvent, at p: (tier: Int, index: Int64)) -> RejectReason? {
-        if connections[e.connectionID] != nil { return .duplicateOpen }
+        // A connection that outlives the service is closed when the service stops and opened again by the next one: one row, counted once. macOS
+        // now and then gives a new connection an identifier it used before; that one is told apart by its program and server.
+        if let ix = connections.index(forKey: e.connectionID) {
+            let known = connections.values[ix]
+            guard known.closedAt >= 0, known.codeIdentity == e.codeIdentity, known.address == e.remoteAddress, known.port == e.remotePort else {
+                return .duplicateOpen
+            }
+            connections.values[ix].closedAt = -1
+            connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, e.at)
+            return nil
+        }
         if connections.count >= configuration.maxConnections {
             evictClosedConnections()
             if connections.count >= configuration.maxConnections { return .capacity }

@@ -68,6 +68,14 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     var observations: [Data] { lock.withLock { _observations } }
     /// How many requests the service holds unanswered (a `.silent` answer).
     var heldCount: Int { lock.withLock { _held.count } }
+    /// Answers every request held so far.
+    func releaseHeld(_ data: Data?, _ error: String?) {
+        let held = lock.withLock { () -> [@Sendable (Data?, String?) -> Void] in
+            defer { _held = [] }
+            return _held
+        }
+        for reply in held { reply(data, error) }
+    }
     var retired: [String] { lock.withLock { _retired } }
     var reports: [Data] { lock.withLock { _reports } }
     func invalidate() { listener.invalidate() }

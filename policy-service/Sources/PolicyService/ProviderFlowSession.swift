@@ -31,6 +31,8 @@ actor ProviderFlowSession {
     /// Per reported flow, its last accepted report: the order and the byte deltas of the next one are checked against it.
     private var reported: [String: ReportedFlow] = [:]
     private var admitted = Set<String>()
+    /// Flows whose traffic an earlier connection of the filter counted, until their first report here, which only sets where counting goes on.
+    private var countedBefore = Set<String>()
     /// The one close in progress or done; later closers wait for it.
     private var closing: Task<Void, Never>?
 
@@ -74,9 +76,10 @@ actor ProviderFlowSession {
             throw error
         }
         let assessment = await addServiceFacts(to: &resolved, envelope: envelope)
-        let evaluation = try await decide(resolved, change: assessment?.change, firstAdmission: firstAdmission)
+        let evaluation = try await decide(resolved, change: assessment?.change, running: envelope.running, firstAdmission: firstAdmission)
         if case .pending = evaluation, let guardian = admission.identityGuard { await guardian.capture(flowID: id) }
         admitted.insert(id)
+        if firstAdmission, envelope.running == .allowed { countedBefore.insert(id) }
         resolvedFlows[id] = resolved
         switch evaluation {
         case .pending:
@@ -89,10 +92,13 @@ actor ProviderFlowSession {
     }
     /// The coordinator's verdict for a resolved flow. A refused admission of a flow this connection never admitted leaves nothing
     /// behind; when the connection closed in the meantime, the flow is retired again and the call fails with `stopped`.
-    private func decide(_ resolved: ResolvedFlow, change: IdentityChange?, firstAdmission: Bool) async throws -> Evaluation {
+    private func decide(_ resolved: ResolvedFlow, change: IdentityChange?, running: RunningFlow?, firstAdmission: Bool) async throws -> Evaluation {
         let id = resolved.flow.id
         let evaluation: Evaluation
-        do { evaluation = try await admission.evaluateProvider(resolved.flow, principal: resolved.principal, owner: owner, identityChange: change) } catch {
+        do {
+            evaluation = try await admission.evaluateProvider(
+                resolved.flow, principal: resolved.principal, owner: owner, identityChange: change, running: running)
+        } catch {
             if !admitted.contains(id) {
                 if firstAdmission { admissionTimes.removeValue(forKey: id) }
                 await admission.identityGuard?.forget(flowID: id)
@@ -176,7 +182,8 @@ actor ProviderFlowSession {
             Log.error(.filter, "Provider reported an allow without an allow decision")
             throw ServiceError.unauthorized
         }
-        guard let delta = try Self.accept(report, after: reported[id]) else { return }
+        guard var delta = try Self.accept(report, after: reported[id]) else { return }
+        if countedBefore.remove(id) != nil { delta = TrafficCounter(sent: 0, received: 0) }
         reported[id] = ReportedFlow(disposition: report.disposition, latest: report.observation)
         traffic?.recordReport(
             FlowReport(
@@ -245,6 +252,7 @@ actor ProviderFlowSession {
         resolvedFlows.removeAll()
         admissionTimes.removeAll()
         reported.removeAll()
+        countedBefore.removeAll()
         for (user, flows) in open.sorted(by: { $0.key < $1.key }) { traffic?.closeFlows(flows, userID: user) }
         for id in ids { await admission.retireProvider(flowID: id, owner: owner) }
     }
@@ -252,5 +260,6 @@ actor ProviderFlowSession {
         resolvedFlows.removeValue(forKey: id)
         admissionTimes.removeValue(forKey: id)
         reported.removeValue(forKey: id)
+        countedBefore.remove(id)
     }
 }

@@ -221,11 +221,11 @@ extension XPCDecisionBridgeIntegrationTests {
         let bridge = try bridge(service.endpoint)
         defer { bridge.stop() }
         let early = VerdictBox<BridgeVerdict>()
-        bridge.decide(flow()) { early.value = $0 }
+        bridge.decide(flow()) { early.value = $0.verdict }
         #expect(early.value == .allow, "a bridge that is not running answers within decide")
         try await start(bridge)
         let malformed = VerdictBox<BridgeVerdict>()
-        bridge.decide(flow(family: AF_INET6)) { malformed.value = $0 }
+        bridge.decide(flow(family: AF_INET6)) { malformed.value = $0.verdict }
         #expect(malformed.value == .allow, "a flow without an envelope is answered within decide")
     }
 
@@ -261,7 +261,7 @@ extension XPCDecisionBridgeIntegrationTests {
         defer { bridge.stop() }
         try await start(bridge)
         let held = HeldVerdictList()
-        for _ in 0..<256 { bridge.decide(flow()) { held.add($0) } }
+        for _ in 0..<256 { bridge.decide(flow()) { held.add($0.verdict) } }
         let extra = await decide(bridge, flow())
         #expect(extra == .allow)
         #expect(held.count == 0, "the first 256 are still waiting for the service")
@@ -285,7 +285,7 @@ extension XPCDecisionBridgeIntegrationTests {
         let tcpDone = CompletionFlag()
         let tcpResult = VerdictBox<BridgeVerdict>()
         bridge.decide(flow(app: token, process: token)) {
-            tcpResult.value = $0
+            tcpResult.value = $0.verdict
             tcpDone.set()
         }
         let udpDecision = Task { await self.decide(bridge, self.flow(transport: .udp, type: SOCK_DGRAM, proto: IPPROTO_UDP)) }

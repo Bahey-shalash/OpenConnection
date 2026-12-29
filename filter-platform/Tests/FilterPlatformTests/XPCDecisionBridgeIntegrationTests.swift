@@ -70,7 +70,7 @@ struct XPCDecisionBridgeIntegrationTests {
             observedAt: testObservedAt)
     }
     func decide(_ bridge: XPCDecisionBridge, _ flow: CapturedFlow) async -> BridgeVerdict {
-        await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0) } }
+        await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0.verdict) } }
     }
     /// The service's own coordinator is the event to wait for: yield until the in-process listener has admitted the flow.
     private func waitForPrompt(_ fixture: Fixture) async throws -> Prompt {

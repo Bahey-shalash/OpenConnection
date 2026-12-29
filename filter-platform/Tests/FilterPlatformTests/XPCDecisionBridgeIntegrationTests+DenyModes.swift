@@ -125,7 +125,7 @@ extension XPCDecisionBridgeIntegrationTests {
         let bridge = try modeBridge(service.endpoint, modeState, udp: 5, tcp: 5)
         try await start(bridge)
         let list = Verdicts()
-        for _ in 0..<256 { bridge.decide(modeFlow()) { list.add($0) } }
+        for _ in 0..<256 { bridge.decide(modeFlow()) { list.add($0.verdict) } }
         let extra = await decide(bridge, modeFlow())
         #expect(extra == .deny, "the 257th in \(mode.rawValue)")
         #expect(modeState.counts.overloaded == 1)
@@ -140,7 +140,7 @@ extension XPCDecisionBridgeIntegrationTests {
         let service = ScriptedProviderService()
         let notStarted = try modeBridge(service.endpoint, state(.denyAll))
         let early = Verdicts()
-        notStarted.decide(modeFlow()) { early.add($0) }
+        notStarted.decide(modeFlow()) { early.add($0.verdict) }
         #expect(early.all == [.deny], "answered within decide")
         notStarted.stop()
         let refusing = ScriptedProviderService(ready: false)

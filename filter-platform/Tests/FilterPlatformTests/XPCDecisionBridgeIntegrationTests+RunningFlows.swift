@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import PolicyCore
 import PolicyService
@@ -63,5 +64,50 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("the running flow is handed over") { ended.value == [running.id] }
         clock.advance(by: 2)
         await until("the flow is retired") { service.retired.contains(running.id.uuidString) }
+    }
+
+    private func readmit(_ bridge: XPCDecisionBridge, _ flow: CapturedFlow, as state: RunningFlow) async -> FlowAnswer {
+        await withCheckedContinuation { continuation in bridge.readmit(flow, as: state) { continuation.resume(returning: $0) } }
+    }
+
+    /// Flows that opened before this connection to the service, against the real coordinator in Ask mode: a rule decides them, nobody is
+    /// asked about the others, and one that the service allowed before ends later like any other.
+    @Test("flows that run already are decided without an alert and can be ended later")
+    func flowsThatRunAlreadyAreDecidedWithoutAnAlert() async throws {
+        let f = try fixture(policy: Policy(rules: [Rule(id: "deny", action: .deny, destination: Destination(.ip, "192.0.2.7"))]))
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
+        let ended = LockedBox<[UUID]>([])
+        f.bridge.setEndHandler { ids in ended.value += ids }
+        try await start(f.bridge)
+        #expect(await readmit(f.bridge, claimedFlow(f.token), as: .undecided) == .deny)
+        #expect(await readmit(f.bridge, claimedFlow(f.token), as: .allowed) == .deny)
+        let other = claimedFlow(f.token, host: "192.0.2.8")
+        #expect(await readmit(f.bridge, other, as: .undecided) == .allow)
+        #expect(await f.coordinator.pendingCount == 0)
+        #expect(await readmit(f.bridge, claimedFlow(f.token, family: AF_INET6), as: .undecided) == .undecided(.allow), "no envelope, no question")
+        await f.coordinator.setControls(TrafficControls(blockAllTraffic: true))
+        await until("Block Everything ends it") { ended.value == [other.id] }
+    }
+
+    /// One question at a time, and a refused one leaves the flow alone and does not hold up the next.
+    @Test("flows that run already are asked about one by one")
+    func flowsThatRunAlreadyAreAskedAboutOneByOne() async throws {
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin)
+        defer { bridge.stop() }
+        try await start(bridge)
+        let answers = LockedBox<[FlowAnswer]>([])
+        for _ in 0..<2 { bridge.readmit(claimedFlow(token), as: .undecided) { answers.value.append($0) } }
+        await until("the first question arrives") { service.heldCount == 1 }
+        _ = bridge.unbuildableEnvelopeCount  // a read on the bridge queue: both flows are queued
+        #expect(service.heldCount == 1)
+        service.evaluate = .reply(nil, "refused")
+        service.releaseHeld(nil, "refused")
+        await until("both flows are answered") { answers.value.count == 2 }
+        #expect(answers.value.allSatisfy { $0 == .undecided(.allow) })
     }
 }

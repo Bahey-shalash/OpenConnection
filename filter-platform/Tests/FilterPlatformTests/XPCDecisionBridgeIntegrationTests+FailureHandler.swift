@@ -48,7 +48,7 @@ extension XPCDecisionBridgeIntegrationTests {
             id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
             socketFamily: AF_INET, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
             remote: CapturedEndpoint(host: "192.0.2.7", port: 443), observedAt: testObservedAt)
-        let verdict = await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0) } }
+        let verdict = await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0.verdict) } }
         #expect(verdict == XPCDecisionBridge.serviceUnavailableVerdict)
         let reported = Occurrence()
         bridge.setFailureHandler { error in
@@ -85,7 +85,7 @@ extension XPCDecisionBridgeIntegrationTests {
         }
         for input in [peerFlow(token, NWEndpoint.Host("::ffff:192.0.2.7"), family: AF_INET6), peerFlow(token, NWEndpoint.Host("fe80::1%lo0"), family: AF_INET6)]
         {
-            let verdict = await withCheckedContinuation { continuation in bridge.decide(input) { continuation.resume(returning: $0) } }
+            let verdict = await withCheckedContinuation { continuation in bridge.decide(input) { continuation.resume(returning: $0.verdict) } }
             #expect(verdict == .deny, "\(input.remote?.host ?? "-") was not decided by the policy")
         }
     }

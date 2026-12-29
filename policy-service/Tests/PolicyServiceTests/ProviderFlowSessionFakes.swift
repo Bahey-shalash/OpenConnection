@@ -38,16 +38,19 @@ struct FeedRig {
         return FeedRig(directory: directory, clock: clock, coordinator: coordinator, hub: hub, verifier: verifier, session: session, user: user)
     }
 
-    func admit(_ id: UUID, asserted: String? = nil) async throws {
+    func admit(_ id: UUID, asserted: String? = nil, running: RunningFlow? = nil, over other: ProviderFlowSession? = nil) async throws {
         let envelope = ProviderFlowEnvelope(
             id: id, sourceAppAuditToken: try AuditProcessIdentity.currentProcessAuditToken(), direction: .outgoing, transport: .udp,
-            remoteAddress: "203.0.113.10", remotePort: 443, assertedHostname: asserted, observedAt: clock.now())
-        _ = try await session.evaluate(envelope)
+            remoteAddress: "203.0.113.10", remotePort: 443, assertedHostname: asserted, observedAt: clock.now(), running: running)
+        _ = try await (other ?? session).evaluate(envelope)
     }
 
-    func report(_ id: UUID, _ disposition: Action = .allow, sequence: UInt64, sent: UInt64, received: UInt64, closed: Bool = false) async throws {
+    func report(
+        _ id: UUID, _ disposition: Action = .allow, sequence: UInt64, sent: UInt64, received: UInt64, closed: Bool = false,
+        over other: ProviderFlowSession? = nil
+    ) async throws {
         let observation = TrafficObservation(sequence: sequence, observedAt: clock.now(), sent: sent, received: received, closed: closed)
-        try await session.report(ProviderReport(flowID: id, disposition: disposition, observation: observation))
+        try await (other ?? session).report(ProviderReport(flowID: id, disposition: disposition, observation: observation))
     }
 
     func rows() async throws -> [ConnectionSummary] {

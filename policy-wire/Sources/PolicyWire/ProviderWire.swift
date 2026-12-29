@@ -3,6 +3,14 @@ import PolicyCore
 
 // The provider role (the filter and the DNS proxy): its protocol, flows, reports, DNS observations and DNS blocking. Original design.
 
+/// A flow that runs already when the filter asks about it, because the service was not reachable or not free when it opened.
+public enum RunningFlow: String, Codable, Sendable {
+    /// The filter let it through without a decision (the fail mode).
+    case undecided
+    /// The service allowed it on an earlier connection of the filter, which counted its traffic until then.
+    case allowed
+}
+
 /// Wire format accepted exclusively by the separately code-pinned filter-provider endpoint.
 /// Receiving these bytes through the agent interface never grants provider authority.
 public struct ProviderFlowEnvelope: Codable, Sendable {
@@ -16,9 +24,11 @@ public struct ProviderFlowEnvelope: Codable, Sendable {
     public var remotePort: UInt16?
     public var assertedHostname: String?
     public var observedAt: Date
+    /// Set when the flow runs already; such a flow is decided at once and never asked about. nil for a new flow.
+    public var running: RunningFlow?
     public init(
         id: UUID, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
-        remotePort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date
+        remotePort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date, running: RunningFlow? = nil
     ) {
         self.id = id
         self.sourceAppAuditToken = sourceAppAuditToken
@@ -29,6 +39,7 @@ public struct ProviderFlowEnvelope: Codable, Sendable {
         self.remotePort = remotePort
         self.assertedHostname = assertedHostname
         self.observedAt = observedAt
+        self.running = running
     }
 }
 public struct ProviderEvaluation: Codable, Sendable {

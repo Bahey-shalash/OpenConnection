@@ -14,7 +14,7 @@ final class XPCDecisionBridge: DecisionBridge {
     private enum Phase { case idle, starting, running, stopped }
     private enum Destination { case service(String), endpoint(NSXPCListenerEndpoint) }
     private struct Pending {
-        let completion: @Sendable (BridgeVerdict) -> Void
+        let completion: @Sendable (FlowAnswer) -> Void
         let timeout: ClockTimer
         var poll: ClockTimer?
         /// The service accepted the flow and reported it pending (an alert is open). Only then may a timeout deny it.
@@ -42,6 +42,15 @@ final class XPCDecisionBridge: DecisionBridge {
         var retirement: ClockTimer?
     }
     private var active: [UUID: Active] = [:]
+    /// Flows that run already and that the service has to judge, oldest first. One is asked about at a time, so that new flows, which wait
+    /// for their answer, come first in the service. `readmitting` is the one asked about.
+    private var readmissions: [Readmission] = []
+    private var readmitting: UUID?
+    private struct Readmission {
+        let flow: CapturedFlow
+        let state: RunningFlow
+        let completion: @Sendable (FlowAnswer) -> Void
+    }
     private let maximumTrackedFlows = 10_000
     private let queue = DispatchQueue(label: "local.openconnection.provider-xpc-client")
     private let destination: Destination
@@ -157,11 +166,11 @@ final class XPCDecisionBridge: DecisionBridge {
     /// Runs synchronously on the bridge queue, so the cases decided at once (not running, table full, no envelope) complete
     /// before `decide` returns and the provider returns their verdict from `handleNewFlow` itself (BUG-PLAT-05). Never call it
     /// from a completion or failure handler, which run on that queue.
-    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (BridgeVerdict) -> Void) {
+    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (FlowAnswer) -> Void) {
         queue.sync { [self] in
             self.askForAvailability()
             if let situation = self.refusal(flow) {
-                completion(self.failMode.verdict(for: situation))
+                completion(.undecided(self.failMode.verdict(for: situation)))
                 return
             }
             guard let envelope = Self.envelope(flow) else {
@@ -169,7 +178,7 @@ final class XPCDecisionBridge: DecisionBridge {
                 return
             }
             guard let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 65_536 else {
-                completion(self.failMode.verdict(for: .encodeFailed))
+                completion(.undecided(self.failMode.verdict(for: .encodeFailed)))
                 return
             }
             let timeout = ClockTimer(after: flow.transport == .tcp ? self.tcpDuration : self.udpDuration, clock: self.clock, queue: self.queue) {
@@ -180,6 +189,43 @@ final class XPCDecisionBridge: DecisionBridge {
                 self?.queue.async { [weak self] in self?.receive(data, error: error, id: flow.id) }
             }
         }
+    }
+
+    func readmit(_ flow: CapturedFlow, as state: RunningFlow, completion: @escaping @Sendable (FlowAnswer) -> Void) {
+        queue.async {
+            self.readmissions.append(Readmission(flow: flow, state: state, completion: completion))
+            self.readmitNext()
+        }
+    }
+    /// Runs on the bridge queue. A flow that cannot be asked about stays as it is.
+    private func readmitNext() {
+        while phase == .running, readmitting == nil, !readmissions.isEmpty {
+            let next = readmissions.removeFirst()
+            let id = next.flow.id
+            guard pending[id] == nil, active[id] == nil, pending.count + active.count < maximumTrackedFlows,
+                let envelope = Self.envelope(next.flow, running: next.state), let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 65_536
+            else {
+                next.completion(.undecided(.allow))
+                continue
+            }
+            readmitting = id
+            proxy()?.evaluate(payload: payload) { [weak self] data, _ in
+                self?.queue.async { [weak self] in self?.receive(data, for: next) }
+            }
+        }
+    }
+    private func receive(_ data: Data?, for readmission: Readmission) {
+        let id = readmission.flow.id
+        guard phase == .running, readmitting == id else { return }
+        readmitting = nil
+        if let data, data.count <= 65_536, case .decided(let verdict) = try? Self.interpret(data, flowID: id) {
+            active[id] = Active(verdict: verdict)
+            readmission.completion(FlowAnswer(verdict: verdict))
+        } else {
+            retire(id)
+            readmission.completion(.undecided(.allow))
+        }
+        readmitNext()
     }
 
     /// Why this bridge cannot take the flow to the service, or nil when it can. Runs on the bridge queue.
@@ -197,7 +243,7 @@ final class XPCDecisionBridge: DecisionBridge {
 
     /// Flows ended without a decision because no envelope could be built for them (K09): counted, and logged at the 1st, 2nd, 4th,
     /// 8th, ... so a shape macOS reports that the envelope does not accept shows up in the log without flooding it.
-    private func countUnbuildableEnvelope(_ flow: CapturedFlow, verdict: BridgeVerdict, completion: @Sendable (BridgeVerdict) -> Void) {
+    private func countUnbuildableEnvelope(_ flow: CapturedFlow, verdict: BridgeVerdict, completion: @Sendable (FlowAnswer) -> Void) {
         unbuildableEnvelopes += 1
         if unbuildableEnvelopes & (unbuildableEnvelopes - 1) == 0 {
             Log.error(
@@ -207,7 +253,7 @@ final class XPCDecisionBridge: DecisionBridge {
                     + "\(flow.direction.rawValue))",
                 detail: flow.remote.map { "remote \($0.host)" })
         }
-        completion(verdict)
+        completion(.undecided(verdict))
     }
 
     /// `ProviderRPC.filterAvailability`: reports the flows without a decision and learns the fail mode. Sent when the bridge starts
@@ -254,7 +300,7 @@ final class XPCDecisionBridge: DecisionBridge {
             return
         }
         // The service allowed a flow and forbade it before its first answer arrived here.
-        for id in reply.flowIDs where pending[id] != nil { finish(id, verdict: .deny) }
+        for id in reply.flowIDs where pending[id] != nil { finish(id, .deny) }
         let running = reply.flowIDs.filter { active[$0]?.verdict == .allow }
         for id in running {
             active[id]?.isEnding = true
@@ -309,15 +355,15 @@ final class XPCDecisionBridge: DecisionBridge {
             return
         }
         guard error == nil else {
-            finish(id, verdict: failMode.verdict(for: .admissionRejected))
+            finish(id, .undecided(failMode.verdict(for: .admissionRejected)))
             return
         }
         guard let data, data.count <= 65_536, let reply = try? Self.interpret(data, flowID: id) else {
-            finish(id, verdict: failMode.verdict(for: .malformedReply))
+            finish(id, .undecided(failMode.verdict(for: .malformedReply)))
             return
         }
         switch reply {
-        case .decided(let verdict): finish(id, verdict: verdict, keepForReports: true)
+        case .decided(let verdict): finish(id, FlowAnswer(verdict: verdict), keepForReports: true)
         case .pending:
             pending[id]?.serviceAnswered = true
             pending[id]?.poll = ClockTimer(after: pollInterval, clock: clock, queue: queue) { [weak self] in
@@ -333,11 +379,11 @@ final class XPCDecisionBridge: DecisionBridge {
     private func timedOut(_ id: UUID) {
         guard let record = pending[id] else { return }
         guard record.serviceAnswered else {
-            finish(id, verdict: failMode.verdict(for: .silentService))
+            finish(id, .undecided(failMode.verdict(for: .silentService)))
             return
         }
         // Record the denial in the connection history as a closed, empty flow; the acknowledgement retires the alert at once.
-        finish(id, verdict: .deny, keepForReports: true)
+        finish(id, .deny, keepForReports: true)
         guard var denied = active[id] else { return }
         let now = clock.now()
         denied.sequence = 1
@@ -358,12 +404,12 @@ final class XPCDecisionBridge: DecisionBridge {
             }
         }
     }
-    private func finish(_ id: UUID, verdict: BridgeVerdict, keepForReports: Bool = false) {
+    private func finish(_ id: UUID, _ answer: FlowAnswer, keepForReports: Bool = false) {
         guard let record = pending.removeValue(forKey: id) else { return }
         record.timeout.cancel()
         record.poll?.cancel()
-        if keepForReports { active[id] = Active(verdict: verdict) } else { retire(id) }
-        record.completion(verdict)
+        if keepForReports { active[id] = Active(verdict: answer.verdict) } else { retire(id) }
+        record.completion(answer)
     }
     func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date) {
         queue.async { [self] in
@@ -430,6 +476,7 @@ final class XPCDecisionBridge: DecisionBridge {
         pending.removeAll()
         for record in active.values { record.retirement?.cancel() }
         active.removeAll()
+        readmissions.removeAll()
         for record in records.values {
             record.timeout.cancel()
             record.poll?.cancel()
@@ -449,7 +496,7 @@ final class XPCDecisionBridge: DecisionBridge {
         endHandler = nil
         initial?(error)
         let situation: NoDecision = (error as? XPCBridgeError) == .transportFailure ? .transportError : .bridgeFailed
-        for record in records.values { record.completion(failMode.verdict(for: situation)) }
+        for record in records.values { record.completion(.undecided(failMode.verdict(for: situation))) }
         // A running bridge that loses its service tells the provider, which drops it and reconnects later.
         // One that fails before the provider set its handler reports when the handler is set, or it is never reconnected.
         if initial == nil {
@@ -480,7 +527,7 @@ final class XPCDecisionBridge: DecisionBridge {
             }
         }
     }
-    static func envelope(_ flow: CapturedFlow) -> ProviderFlowEnvelope? {
+    static func envelope(_ flow: CapturedFlow, running: RunningFlow? = nil) -> ProviderFlowEnvelope? {
         guard let app = flow.sourceAppAuditToken, let process = flow.sourceProcessAuditToken,
             app.count == AuditProcessIdentity.auditTokenByteCount, process.count == AuditProcessIdentity.auditTokenByteCount,
             let remote = flow.remote, let address = canonicalAddress(remote.host), address.family == flow.socketFamily,
@@ -512,7 +559,7 @@ final class XPCDecisionBridge: DecisionBridge {
         return ProviderFlowEnvelope(
             id: flow.id, sourceAppAuditToken: app, sourceProcessAuditToken: process,
             direction: direction, transport: transport, remoteAddress: address.text, remotePort: transport == .tcp || transport == .udp ? remote.port : nil,
-            assertedHostname: flow.assertedHostname, observedAt: flow.observedAt)
+            assertedHostname: flow.assertedHostname, observedAt: flow.observedAt, running: running)
     }
     /// The family of a numeric remote host and the text the policy matches (BUG-PLAT-03). A link-local scope (`fe80::1%en0`) is
     /// dropped; an IPv4-mapped address (`::ffff:a.b.c.d`, an IPv4 peer of a dual-stack socket) keeps the IPv6 family of its socket

@@ -81,7 +81,10 @@ public actor PolicyCoordinator {
 
     // MARK: admission
 
-    public func evaluate(_ admitted: Flow, principal: AgentPrincipal, identityChange: IdentityChange? = nil) throws -> Evaluation {
+    /// - Parameter running: the flow is under way already, so it is decided without asking anyone. nil for a new flow.
+    public func evaluate(
+        _ admitted: Flow, principal: AgentPrincipal, identityChange: IdentityChange? = nil, running: RunningFlow? = nil
+    ) throws -> Evaluation {
         let flow = verdicts.withoutQueriedName(admitted)
         let now = clock.now()
         guard !stopped else { throw ServiceError.stopped }
@@ -93,17 +96,25 @@ public actor PolicyCoordinator {
             return existing.evaluation
         }
         guard ledger.records.count < limits.maximumFlows else { throw ServiceError.promptLimit }
+        if let running {
+            let decided = verdicts.verdict(forRunning: flow, running, identityChange: identityChange) { engine.evaluate(flow) }
+            return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now))
+        }
         let waiting = ledger.waitingFlows(like: flow)
         let isFull = waiting.all >= limits.maximumPending || waiting.ofProgram >= limits.maximumPendingPerProgram
         switch verdicts.verdict(for: flow, identityChange: identityChange, occasion: .admission(pendingFull: isFull), policy: { engine.evaluate(flow) }) {
         case .decided(let decided, let stage):
-            ledger.admit(flow, fingerprint: fingerprint, decision: decided)
-            observer?.decisionMade(DecisionEvent(flow: flow, decision: decided, source: .policy, at: now))
             stage.log(decided, flow: flow)
-            return .decided(decided)
+            return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now))
         case .ask(let decision):
             return .pending(try ask(flow, principal: principal, evidence: decision, identityChange: identityChange, fingerprint: fingerprint, at: now))
         }
+    }
+
+    private func record(_ decision: ServiceDecision, of flow: Flow, fingerprint: Data, at now: Date) -> ServiceDecision {
+        ledger.admit(flow, fingerprint: fingerprint, decision: decision)
+        observer?.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: now))
+        return decision
     }
 
     /// Lets `flow` wait for an answer: behind the prompt that already asks the same question, else with a prompt of its own. An application
@@ -132,9 +143,11 @@ public actor PolicyCoordinator {
     // MARK: provider leases
 
     /// Atomically binds a flow to one authenticated provider connection generation.
-    public func evaluateProvider(_ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange? = nil) throws -> Evaluation {
+    public func evaluateProvider(
+        _ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange? = nil, running: RunningFlow? = nil
+    ) throws -> Evaluation {
         guard ledger.mayLease(flow.id, to: owner) else { throw ServiceError.flowIdentityConflict }
-        let result = try evaluate(flow, principal: principal, identityChange: identityChange)
+        let result = try evaluate(flow, principal: principal, identityChange: identityChange, running: running)
         ledger.lease(flow.id, to: owner)
         return result
     }

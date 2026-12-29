@@ -134,6 +134,26 @@ struct TrafficHistoryTests {
         #expect(h.connectionCount <= 3 * 86_400 / 7 + 100)
     }
 
+    /// The filter opens a connection again that runs on after the service restarted. It stays one row and one connection.
+    @Test("a connection opened again after its close goes on in the same row")
+    func aConnectionOpenedAgainGoesOnInTheSameRow() throws {
+        var h = try make()
+        #expect(h.apply(.event(openEv(base, "c1"))) == nil)
+        #expect(h.apply(.event(.data(at: base, connectionID: "c1", bytesIn: 10, bytesOut: 1))) == nil)
+        #expect(h.apply(.event(.close(at: base + 1, connectionID: "c1"))) == nil)
+        #expect(h.apply(.event(.data(at: base + 2, connectionID: "c1", bytesIn: 5, bytesOut: 5))) == .closedConnection)
+        var other = openEv(base + 3, "c1")
+        other.remotePort = 1
+        #expect(h.apply(.event(other)) == .duplicateOpen, "another connection under a used identifier")
+        #expect(h.apply(.event(openEv(base + 3, "c1"))) == nil)
+        #expect(h.apply(.event(openEv(base + 3, "c1"))) == .duplicateOpen)
+        #expect(h.apply(.event(.data(at: base + 4, connectionID: "c1", bytesIn: 20, bytesOut: 2))) == nil)
+        let row = h.connections(limit: 10).first
+        #expect(h.connections(limit: 10).count == 1)
+        #expect(row?.bytesIn == 30 && row?.bytesOut == 3)
+        #expect(h.counters(.all).connections == 1)
+    }
+
     @Test("forward jump and invalid events rejected")
     func forwardJumpAndInvalidEventsRejected() throws {
         var h = try make()

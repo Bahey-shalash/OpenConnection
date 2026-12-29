@@ -146,8 +146,6 @@ in rule-status.md.
   MonitorScreenModel.swift:73-77.
 - With 50,000 connections open at once, each further one costs about 6 to 20 ms (29 December 2026, measured in a harness, not live).
 - History is written at the service's tick, so a crash can lose about the last second of it. Accepted for the 100 times lower cost.
-- A filter flow ID is reused across DNS connections (12 of 1,415 flows in the VM had different programs or byte counts in the two old stores).
-  Recorded in fix-waves.md wave 5 "Still open".
 - The DNS proxy reads `SCDynamicStore` on every DNS flow and long UDP flows keep stale resolvers. Recorded in platform.md CC-PLAT-11.
 - `DeploymentActivator` polls every 0.25 s for up to 20 s, and it is not compiled by the package, so `check.py` never builds it (the Xcode build does).
   Recorded in deployment.md; DeploymentActivator.swift.

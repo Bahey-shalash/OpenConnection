@@ -11,14 +11,14 @@ struct FlowDecisionTable<Flow> {
         /// `handleNewFlow` has returned `.pause()` for the flow. Before that a verdict is kept here for `handleNewFlow` to
         /// return itself, because a flow resumed before it was paused could stay paused with nothing to resume it (BUG-PLAT-05).
         var paused = false
-        var early: BridgeVerdict?
+        var early: FlowAnswer?
     }
     /// What `handleNewFlow` returns for a flow it handed to the bridge.
     enum Return: Equatable {
         /// Pause it: the answer comes later and resumes it.
         case pause
         /// The bridge answered before `handleNewFlow` returned; the flow is no longer held.
-        case verdict(BridgeVerdict)
+        case verdict(FlowAnswer)
         /// A stop removed it meanwhile: the framework owns the flow.
         case released
     }
@@ -58,7 +58,7 @@ struct FlowDecisionTable<Flow> {
 
     /// Takes the first answer for a held flow. Returns the flow to resume, or nil: when it is not held (late or duplicate answer,
     /// F11), or when `handleNewFlow` has not returned yet and will return the verdict itself.
-    mutating func answer(_ id: UUID, with verdict: BridgeVerdict) -> Flow? {
+    mutating func answer(_ id: UUID, with verdict: FlowAnswer) -> Flow? {
         guard var entry = entries[id] else { return nil }
         guard entry.paused else {
             if entry.early == nil { entry.early = verdict }
@@ -72,7 +72,7 @@ struct FlowDecisionTable<Flow> {
 
     /// Turns an allow that `handleNewFlow` has not returned yet into a deny, for a flow the policy forbids in between.
     mutating func revoke(_ id: UUID) {
-        if entries[id]?.early == .allow { entries[id]?.early = .deny }
+        if entries[id]?.early?.verdict == .allow { entries[id]?.early = .deny }
     }
 
     /// The held flows without an answer yet, in the table's order: those a failed bridge leaves to the fail mode (F09).

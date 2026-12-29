@@ -93,6 +93,21 @@ struct ConnectionVerdictPipeline: Sendable {
         return decision.action == .deny && decision.noRuleMatched != true
     }
 
+    /// The decision about a flow that runs already and is new to this service. Nobody is asked about it, and one that the service allowed
+    /// before ends only for what `forbidsRunning` ends a connection for. `policy` is as in `verdict`.
+    func verdict(forRunning flow: Flow, _ state: RunningFlow, identityChange: IdentityChange?, policy: () -> Decision) -> ServiceDecision {
+        let evidence: Decision?
+        switch verdict(for: flow, identityChange: identityChange, occasion: .admission(pendingFull: false), policy: policy) {
+        case .decided(let decision, _):
+            if decision.action == .allow || state == .undecided || decision.policyEvidence?.noRuleMatched != true { return decision }
+            evidence = decision.policyEvidence
+        case .ask(let decision): evidence = decision
+        }
+        return ServiceDecision(
+            flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.runningReason, hideFromMonitor: evidence?.hideFromMonitor ?? false,
+            policyEvidence: evidence)
+    }
+
     /// The final decision of a waiting prompt that ends without a new evaluation. The prompt's rule, monitor flag and evidence stay,
     /// except that an answer which stored a rule names that rule.
     func ending(_ prompt: Prompt, _ end: PromptEnd) -> ServiceDecision {

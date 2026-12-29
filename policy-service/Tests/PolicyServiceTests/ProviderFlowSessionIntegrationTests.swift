@@ -55,6 +55,30 @@ struct ProviderFlowSessionIntegrationTests {
         #expect(snapshot.connectionsOpened == 1)
     }
 
+    /// The OS counts a connection's bytes from its start, also across a new connection between the filter and the service. What the first
+    /// one counted is not counted again; what nobody counted yet is.
+    @Test("traffic is counted once across a reconnect of the filter")
+    func trafficIsCountedOnceAcrossAReconnect() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        let (known, unseen) = (UUID(), UUID())
+        try await rig.admit(known)
+        try await rig.report(known, sequence: 1, sent: 100, received: 1_000)
+        await rig.session.close()
+        let next = ProviderFlowSession(admission: rig.coordinator, flowResolver: .ownProcess, traffic: hub)
+        rig.clock.advance(by: 5)
+        try await rig.admit(known, running: .allowed, over: next)
+        try await rig.admit(unseen, running: .undecided, over: next)
+        try await rig.report(known, sequence: 1, sent: 120, received: 1_200, over: next)
+        try await rig.report(known, sequence: 2, sent: 150, received: 1_500, over: next)
+        try await rig.report(unseen, sequence: 1, sent: 7, received: 70, over: next)
+        let total = try await hub.historySnapshot(userID: rig.user).totalTraffic
+        #expect(total.sent == 100 + 30 + 7)
+        #expect(total.received == 1_000 + 300 + 70)
+        await next.close()
+    }
+
     @Test("an unusable store does not fail the report")
     func anUnusableStoreDoesNotFailTheReport() async throws {
         let rig = try FeedRig.make(scratch: scratch, damaged: true)

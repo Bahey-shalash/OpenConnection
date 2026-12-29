@@ -1,5 +1,6 @@
 import Foundation
 import NetworkExtension
+import PortsTestSupport
 import Testing
 
 @testable import FilterPlatform
@@ -38,6 +39,84 @@ extension FilterDataProviderTests {
         bridge.end([allowed.identifier, denied.identifier])
         provider.settle()
         #expect(provider.updated.map(\.flowID) == [allowed.identifier])
+        await provider.stopAndWait()
+    }
+
+    /// A flow opened before the service was reachable is asked about once a bridge connects. A flow the service allowed is asked about
+    /// again when the service comes back, as one that is counted already.
+    @Test("open flows are asked about when a bridge connects")
+    func openFlowsAreAskedAboutWhenABridgeConnects() async throws {
+        let clock = ManualClock()
+        let first = FakeDecisionBridge(answer: .immediately(.allow), startError: XPCBridgeError.notReady)
+        let second = FakeDecisionBridge(answer: .immediately(.allow))
+        let provider = RecordingFilterProvider(bridges: [first, second], clock: clock)
+        try await provider.startAndWaitForBridge()
+        let (early, closed) = (socketFlow(), socketFlow())
+        for flow in [early, closed] { #expect(kind(provider.handleNewFlow(flow)) == "allow") }
+        provider.handle(StubFilterReport(flow: closed, action: .allow, event: .flowClosed))
+        await clock.waitForSleepers(1)
+        clock.advance(by: 2)
+        await provider.waitUntil("the early flow is asked about") { !second.readmitted.isEmpty }
+        #expect(second.readmitted.map(\.id) == [early.identifier])
+        #expect(second.readmitted.first?.state == .undecided)
+        let later = socketFlow()
+        #expect(kind(provider.handleNewFlow(later)) == "allow")
+        second.readmitted.first?.answer(.deny)
+        provider.settle()
+        #expect(provider.updated.map(\.flowID) == [early.identifier])
+        #expect(second.reports.map(\.flowID) == [early.identifier], "the denial reaches the history as a closed flow")
+        second.fail(XPCBridgeError.transportFailure)
+        provider.settle()
+        await clock.waitForSleepers(1)
+        clock.advance(by: 2)
+        await provider.waitUntil("the allowed flow is asked about again") { second.readmitted.count == 2 }
+        #expect(second.readmitted.last?.id == later.identifier)
+        #expect(second.readmitted.last?.state == .allowed)
+        await provider.stopAndWait()
+    }
+
+    /// A full table lets a flow through only until the service is asked, and a flow that closes meanwhile is retired there.
+    @Test("a flow beyond the full table is asked about at once")
+    func aFlowBeyondTheFullTableIsAskedAboutAtOnce() async throws {
+        let bridge = FakeDecisionBridge()
+        let provider = RecordingFilterProvider(bridges: [bridge])
+        try await provider.startAndWaitForBridge()
+        for _ in 0..<256 { _ = provider.handleNewFlow(socketFlow()) }
+        let (over, closing) = (socketFlow(), socketFlow())
+        for flow in [over, closing] { #expect(kind(provider.handleNewFlow(flow)) == "allow") }
+        #expect(bridge.readmitted.map(\.id) == [over.identifier, closing.identifier])
+        provider.handle(StubFilterReport(flow: closing, action: .allow, event: .flowClosed))
+        provider.settle()
+        for asked in bridge.readmitted { asked.answer(asked.id == over.identifier ? .deny : .allow) }
+        provider.settle()
+        #expect(provider.updated.map(\.flowID) == [over.identifier])
+        #expect(bridge.cancelled == [closing.identifier])
+        await provider.stopAndWait()
+    }
+
+    /// macOS uses an identifier again now and then. The second flow was taken for a duplicate and got the fail mode's verdict, so a flow that
+    /// a rule denies went through. Now it is a flow of its own, with its own decision, reports and end.
+    @Test("a flow with the identifier of an earlier one is decided, reported and ended on its own")
+    func aReusedIdentifierIsAFlowOfItsOwn() async throws {
+        let bridge = FakeDecisionBridge(answer: .immediately(.allow))
+        let provider = RecordingFilterProvider(bridges: [bridge])
+        try await provider.startAndWaitForBridge()
+        let earlier = socketFlow()
+        let later = StubSocketFlow(id: earlier.identifier, token: earlier.sourceAppAuditToken, host: "192.0.2.8")
+        _ = provider.handleNewFlow(earlier)
+        _ = provider.handleNewFlow(later)
+        let ids = bridge.decided.map(\.id)
+        #expect(ids.count == 2 && ids.first == earlier.identifier && ids.last != earlier.identifier)
+        #expect(bridge.cancelled == [earlier.identifier], "the service hears that the earlier one is over")
+        provider.handle(StubFilterReport(flow: later, action: .allow, event: .statistics, inbound: 1))
+        provider.settle()
+        #expect(bridge.reports.map(\.flowID) == [ids.last])
+        bridge.end([earlier.identifier])
+        provider.settle()
+        #expect(provider.updated.isEmpty)
+        bridge.end(ids)
+        provider.settle()
+        #expect(provider.updated.count == 1)
         await provider.stopAndWait()
     }
 }
