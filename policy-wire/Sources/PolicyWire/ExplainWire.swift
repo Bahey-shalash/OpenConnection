@@ -12,14 +12,20 @@ public struct ExplainRequest: Codable, Sendable {
     public var address: String?
     public var port: UInt16?
     public var transport: Transport
+    /// nil asks about an outgoing connection.
+    public var direction: Direction?
     /// The program, as the filter identifies a running one: its executable and, when its signature is valid, its identifiers. Nil asks about
     /// a program no rule names.
     public var process: ProcessIdentity?
-    public init(host: String? = nil, address: String? = nil, port: UInt16? = 443, transport: Transport = .tcp, process: ProcessIdentity? = nil) {
+    public init(
+        host: String? = nil, address: String? = nil, port: UInt16? = 443, transport: Transport = .tcp, direction: Direction? = nil,
+        process: ProcessIdentity? = nil
+    ) {
         self.host = host
         self.address = address
         self.port = port
         self.transport = transport
+        self.direction = direction
         self.process = process
     }
 }

@@ -556,9 +556,11 @@ final class XPCDecisionBridge: DecisionBridge {
         case .other: transport = .other
         }
         guard flow.socketFamily == AF_INET || flow.socketFamily == AF_INET6 else { return nil }
+        let hasPorts = transport == .tcp || transport == .udp
         return ProviderFlowEnvelope(
             id: flow.id, sourceAppAuditToken: app, sourceProcessAuditToken: process,
-            direction: direction, transport: transport, remoteAddress: address.text, remotePort: transport == .tcp || transport == .udp ? remote.port : nil,
+            direction: direction, transport: transport, remoteAddress: address.text, remotePort: hasPorts ? remote.port : nil,
+            localPort: hasPorts && direction == .incoming ? flow.local?.port : nil,
             assertedHostname: flow.assertedHostname, observedAt: flow.observedAt, running: running)
     }
     /// The family of a numeric remote host and the text the policy matches (BUG-PLAT-03). A link-local scope (`fe80::1%en0`) is

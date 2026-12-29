@@ -236,7 +236,7 @@ private struct MonitorRowInspector: View {
                     if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
                     ForEach(Array(shown)) { r in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                             Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
                             WhyButton(connection: r).buttonStyle(.link).font(.caption)
                             if r.host == nil, let a = r.assertedHostname {

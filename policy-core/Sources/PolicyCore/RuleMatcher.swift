@@ -91,7 +91,7 @@ struct RuleMatcher: Sendable {
     func isEnabled(_ rule: Rule, for flow: Flow, lifetime facts: LifetimeFacts) -> Bool {
         isSwitchedOn(rule) && RuleActivity.isInProfile(rule, flow.profileID) && (rule.userID == nil || rule.userID == flow.userID)
             && (rule.direction == nil || rule.direction == flow.direction) && (rule.transport == nil || rule.transport == flow.transport)
-            && protocolMatches(rule, flow) && portsMatch(rule.ports, flow.remotePort) && Self.lifetimeInEffect(rule.lifetime, of: rule.id, facts)
+            && protocolMatches(rule, flow) && portsMatch(rule.ports, flow.servicePort) && Self.lifetimeInEffect(rule.lifetime, of: rule.id, facts)
     }
 
     /// The process and helper patterns; an unknown trust state matches. `ignoringTrust` leaves a required trusted signature to the

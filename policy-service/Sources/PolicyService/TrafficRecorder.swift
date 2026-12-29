@@ -247,7 +247,7 @@ actor TrafficRecorder {
             startedAt: Int64(flow.timestamp.timeIntervalSince1970))
         return .open(
             at: Int64(at.timeIntervalSince1970), connectionID: flow.id, codeIdentity: flow.process.path, host: host, remoteAddress: flow.remoteAddress,
-            remotePort: flow.remotePort ?? 0, ruleID: ruleID, outcome: outcome, userID: flow.userID, via: via, detail: detail)
+            remotePort: flow.servicePort ?? 0, ruleID: ruleID, outcome: outcome, userID: flow.userID, via: via, detail: detail)
     }
 
     private static func transport(_ transport: Transport) -> FlowTransport {

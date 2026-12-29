@@ -15,9 +15,10 @@ struct AgentExplainCalls: Sendable {
         }
         if let address = request.address, !PolicyValidator.isValid(Destination(.ip, address)) { throw ServiceReplyError.invalid("Not an IP address") }
         var flow = Flow(
-            id: "explain", process: request.process ?? ProcessIdentity(path: ""), userID: authority.principal.userID, direction: .outgoing,
+            id: "explain", process: request.process ?? ProcessIdentity(path: ""), userID: authority.principal.userID, direction: request.direction ?? .outgoing,
             transport: request.transport, remoteAddress: request.address ?? "", remotePort: request.port, verifiedHostnames: request.host.map { [$0] },
             timestamp: coordinator.currentTime)
+        if flow.direction == .incoming { flow.localPort = request.port }
         flow.loginSessionID = authority.principal.sessionID
         flow.bootID = BootIdentity.current()
         // The state before the answer names the revision; a change in between makes the answer newer than it says, never older.

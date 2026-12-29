@@ -18,12 +18,13 @@ public struct AuditFlowInput: Sendable {
     public let transport: Transport
     public let remoteAddress: String
     public let remotePort: UInt16?
+    public let localPort: UInt16?
     public let assertedHostname: String?
     public let timestamp: Date
     /// The provider session passes the service clock's time of the first admission (BUG-SVC-03).
     public init(
         id: String, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
-        remotePort: UInt16? = nil, assertedHostname: String? = nil, timestamp: Date
+        remotePort: UInt16? = nil, localPort: UInt16? = nil, assertedHostname: String? = nil, timestamp: Date
     ) {
         self.id = id
         self.sourceAppAuditToken = sourceAppAuditToken
@@ -32,6 +33,7 @@ public struct AuditFlowInput: Sendable {
         self.transport = transport
         self.remoteAddress = remoteAddress
         self.remotePort = remotePort
+        self.localPort = localPort
         self.assertedHostname = assertedHostname
         self.timestamp = timestamp
     }
@@ -85,6 +87,7 @@ public struct TrustedFlowResolver: Sendable {
             direction: input.direction, transport: input.transport, remoteAddress: remote,
             remotePort: input.remotePort, timestamp: input.timestamp)
         flow.helper = try helper.map(Self.policyIdentity)
+        flow.localPort = input.localPort
         flow.assertedHostname = input.assertedHostname
         flow.verifiedHostnames = nil
         flow.loginSessionID = session

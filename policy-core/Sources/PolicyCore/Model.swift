@@ -68,6 +68,7 @@ public struct Flow: Codable, Sendable {
     public var loginSessionID: String?
     public var bootID: String?
     public var timestamp: Date
+    /// The port on this Mac. Only an incoming connection has one that means something.
     public var localPort: UInt16? = nil
     public var protocolNumber: UInt32? = nil
     /// The name the application connected with (spec row 12). When set it is the only name evaluated.
@@ -90,6 +91,9 @@ public struct Flow: Codable, Sendable {
         self.profileID = profileID
         self.timestamp = timestamp
     }
+    /// The port that says what the connection is for, the one rules, questions and the history name: the server's. For an incoming connection
+    /// that is this Mac; the other side's port is a random one that changes with every attempt.
+    public var servicePort: UInt16? { direction == .incoming ? localPort : remotePort }
 }
 
 public struct IdentityPattern: Codable, Equatable, Sendable {

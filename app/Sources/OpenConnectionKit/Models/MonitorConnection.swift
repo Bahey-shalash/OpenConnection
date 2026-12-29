@@ -38,6 +38,12 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
     /// connection on every poll (it kept the main thread busy with a day of history).
     public var processName: String { AppName.ofProcess(processPath) }
     public var displayHost: String { host ?? remoteAddress }
+    /// The other side with the port: the server's port behind the address, or for an incoming connection the port of this Mac it came in on.
+    public var place: String {
+        let port = remotePort.map(String.init)
+        guard direction == .incoming else { return "\(displayHost):\(port ?? "?")" }
+        return port.map { tr("%@ on port %@", displayHost, $0) } ?? displayHost
+    }
     public var viaName: String? { via.map { ($0 as NSString).lastPathComponent } }
     /// A connection to an iCloud Private Relay ingress server: where it really goes is hidden from this Mac.
     public var throughPrivateRelay: Bool { (host ?? domain).map(PrivateRelay.isIngress) ?? false }

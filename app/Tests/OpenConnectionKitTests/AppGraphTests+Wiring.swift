@@ -186,10 +186,11 @@ extension AppGraphTests {
         model.monitor.feed.trafficSource = traffic
         await model.monitor.refresh()
         model.lifecycle.start()
+        // The housekeeping and the countdown both have to wait again, or the one that does not misses a second.
         func runTick() async {
-            await clock.waitForSleepers()
+            await clock.waitForSleepers(2)
             clock.advance(by: 1)
-            await clock.waitForSleepers()
+            await clock.waitForSleepers(2)
         }
         for _ in 1...4 { await runTick() }
         #expect(model.alerts.countdown.remainingSeconds == 96, "the alert counts down every second")

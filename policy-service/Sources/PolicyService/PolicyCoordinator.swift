@@ -431,7 +431,7 @@ public actor PolicyCoordinator {
 extension ConnectionVerdictPipeline.Stage {
     /// The log line of a decision made at admission. Block All decides without a rule and stores nothing as a rule.
     fileprivate func log(_ decided: ServiceDecision, flow: Flow) {
-        let route = "\(flow.process.path) -> \(flow.remoteAddress):\(flow.remotePort.map(String.init) ?? "-")"
+        let route = "\(flow.process.path) -> \(flow.remoteAddress):\(flow.servicePort.map(String.init) ?? "-")"
         switch self {
         case .blockAll: Log.debug(.policy, "Decision deny (Block All Traffic)", detail: route)
         case .filterOff: Log.debug(.policy, "Decision allow (filter off)", detail: route)

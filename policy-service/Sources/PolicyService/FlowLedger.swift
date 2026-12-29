@@ -26,7 +26,8 @@ struct FlowLedger {
             var flow = flow
             flow.id = ""
             flow.timestamp = Date(timeIntervalSince1970: 0)
-            flow.localPort = nil
+            // The client's port changes with every attempt.
+            if flow.direction == .incoming { flow.remotePort = nil } else { flow.localPort = nil }
             if flow.connectName != nil || flow.verifiedHostnames?.isEmpty == false { flow.remoteAddress = "" }
             if flow.remotePort == 443, flow.transport == .udp { flow.transport = .tcp }
             attempt = try FlowLedger.fingerprint(of: flow)

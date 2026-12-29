@@ -25,7 +25,7 @@ struct MonitorLogPane: View {
                                     .contextMenu {
                                         Button("Copy Place") {
                                             NSPasteboard.general.clearContents()
-                                            NSPasteboard.general.setString("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")", forType: .string)
+                                            NSPasteboard.general.setString(c.place, forType: .string)
                                         }
                                         if c.outcome == .denied {
                                             Button("Allow for 5 Minutes") { actions.allowTemporarily(c) }.disabled(settingsStore.editingLocked)
@@ -69,7 +69,7 @@ private struct LogRow: View {
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1).frame(minWidth: 50, idealWidth: 110, maxWidth: 140, alignment: .leading)
             if showUser, let u = c.userID { Text("User \(u)").font(.caption2).foregroundStyle(.secondary) }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Text("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")").lineLimit(1).truncationMode(.middle).layoutPriority(1)
+            Text(verbatim: c.place).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 4)
             if let place = GeoMapModel.caption(for: c.location) { Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
             if c.outcome == .denied { PillBadge(text: tr("blocked"), tint: Theme.deny) }

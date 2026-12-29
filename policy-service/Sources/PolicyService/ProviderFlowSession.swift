@@ -70,7 +70,7 @@ actor ProviderFlowSession {
                 AuditFlowInput(
                     id: id, sourceAppAuditToken: envelope.sourceAppAuditToken, sourceProcessAuditToken: envelope.sourceProcessAuditToken,
                     direction: envelope.direction, transport: envelope.transport, remoteAddress: envelope.remoteAddress,
-                    remotePort: envelope.remotePort, assertedHostname: envelope.assertedHostname, timestamp: times.trusted))
+                    remotePort: envelope.remotePort, localPort: envelope.localPort, assertedHostname: envelope.assertedHostname, timestamp: times.trusted))
         } catch {
             if firstAdmission { admissionTimes.removeValue(forKey: id) }
             throw error

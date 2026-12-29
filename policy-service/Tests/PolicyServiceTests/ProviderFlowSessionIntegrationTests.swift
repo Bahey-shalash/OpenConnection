@@ -16,7 +16,7 @@ import TrafficStats
 /// closing a connection closes its flows' rows, and the lifecycle of the session and its listener.
 @Suite(.tags(.integration))
 struct ProviderFlowSessionIntegrationTests {
-    private let scratch = ScratchFolder("service")
+    let scratch = ScratchFolder("service")
     @Test("a report is listed by the history reply with the decisions detail")
     func aReportIsListedByTheHistoryReplyWithTheDecisionsDetail() async throws {
         let rig = try FeedRig.make(scratch: scratch)

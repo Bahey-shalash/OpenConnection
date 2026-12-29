@@ -55,6 +55,18 @@ struct ExplainIntegrationTests {
         await h.shutdown()
     }
 
+    @Test("an incoming connection is explained by the rules for incoming connections and this Mac's port")
+    func anIncomingConnectionIsExplained() async throws {
+        var rule = Rule(id: "ssh", action: .deny)
+        rule.direction = .incoming
+        rule.ports = [PortRange(22)]
+        let h = try await harness([rule])
+        let agent = h.connectAgent()
+        #expect(try await explain(ExplainRequest(address: "198.51.100.7", port: 22, direction: .incoming), h, agent).connection.action == .deny)
+        #expect(try await explain(ExplainRequest(address: "198.51.100.7", port: 22), h, agent).connection.action == .allow)
+        await h.shutdown()
+    }
+
     @Test("a rule about a program counts only for that program, and an address rule only with an address")
     func programAndAddressRules() async throws {
         var program = Rule(id: "program", action: .deny, destination: Destination(.host, "a.example"))

@@ -38,6 +38,19 @@ extension XPCDecisionBridgeTests {
         #expect(valid.assertedHostname == "asserted-only.example")
     }
 
+    @Test("an incoming connection says which port of this Mac it arrived at, an outgoing one does not")
+    func anIncomingConnectionSaysWhichPortItArrivedAt() throws {
+        func port(_ direction: CapturedFlow.Direction) throws -> UInt16? {
+            let flow = CapturedFlow(
+                id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: direction, transport: .tcp, socketFamily: AF_INET,
+                socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, local: CapturedEndpoint(host: "192.0.2.1", port: 22),
+                remote: CapturedEndpoint(host: "192.0.2.7", port: 53_533), observedAt: testObservedAt)
+            return try #require(XPCDecisionBridge.envelope(flow)).localPort
+        }
+        #expect(try port(.incoming) == 22)
+        #expect(try port(.outgoing) == nil)
+    }
+
     // MARK: peers in other shapes (BUG-PLAT-03)
 
     private func peerFlow(_ token: Data, _ host: NWEndpoint.Host, family: Int32) -> CapturedFlow {

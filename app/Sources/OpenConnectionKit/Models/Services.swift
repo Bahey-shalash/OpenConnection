@@ -264,7 +264,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
         self.init(
             id: prompt.token, flowID: f.id, processPath: f.process.path, processCodeID: f.process.codeIdentifier, processTeam: f.process.teamIdentifier,
             helperPath: f.helper?.path, helperCodeID: f.helper?.codeIdentifier, helperTeam: f.helper?.teamIdentifier,
-            remoteAddress: f.remoteAddress, remotePort: f.remotePort, transport: f.transport, direction: f.direction,
+            remoteAddress: f.remoteAddress, remotePort: f.servicePort, transport: f.transport, direction: f.direction,
             verifiedHostnames: f.verifiedHostnames ?? [], assertedHostname: f.assertedHostname, isLocalNetwork: f.isLocalNetwork == true, userID: f.userID,
             processInstanceID: f.process.instanceID, loginSessionID: f.loginSessionID, bootID: f.bootID, createdAt: f.timestamp,
             evidenceReason: prompt.policyEvidence?.reason,

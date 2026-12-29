@@ -22,13 +22,15 @@ public struct ProviderFlowEnvelope: Codable, Sendable {
     public var transport: Transport
     public var remoteAddress: String
     public var remotePort: UInt16?
+    /// The port on this Mac that an incoming connection arrived at. nil for an outgoing one.
+    public var localPort: UInt16?
     public var assertedHostname: String?
     public var observedAt: Date
     /// Set when the flow runs already; such a flow is decided at once and never asked about. nil for a new flow.
     public var running: RunningFlow?
     public init(
         id: UUID, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
-        remotePort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date, running: RunningFlow? = nil
+        remotePort: UInt16? = nil, localPort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date, running: RunningFlow? = nil
     ) {
         self.id = id
         self.sourceAppAuditToken = sourceAppAuditToken
@@ -37,6 +39,7 @@ public struct ProviderFlowEnvelope: Codable, Sendable {
         self.transport = transport
         self.remoteAddress = remoteAddress
         self.remotePort = remotePort
+        self.localPort = localPort
         self.assertedHostname = assertedHostname
         self.observedAt = observedAt
         self.running = running

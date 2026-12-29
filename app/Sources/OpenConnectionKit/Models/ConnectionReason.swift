@@ -70,7 +70,8 @@ extension ConfigurationMirror {
         let address = PolicyValidator.isValid(Destination(.ip, c.remoteAddress)) ? c.remoteAddress : nil
         let request = ExplainRequest(
             host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,
-            transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, process: program)
+            transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, direction: c.direction == .incoming ? .incoming : nil,
+            process: program)
         let names = ConnectionReason.Names(
             list: { [repository] in repository.groupMetadata[$0]?.name }, profile: { [repository] id in repository.profiles.first { $0.id == id }?.name },
             rule: { [repository] in repository.rule($0) }, blocksEverything: repository.settings.general.blockAllTraffic)
