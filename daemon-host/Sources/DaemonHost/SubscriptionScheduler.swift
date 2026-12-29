@@ -82,6 +82,7 @@ public actor SubscriptionScheduler {
     }
 
     private func runLoop() async {
+        await refillEmptiedLists()
         while !Task.isCancelled {
             let now = clock.now()
             var target = now.addingTimeInterval(maximumIdle)
@@ -97,6 +98,27 @@ public actor SubscriptionScheduler {
             guard !Task.isCancelled else { return }
             _ = await runDue()
         }
+    }
+
+    /// Puts back the lists whose saved rules were damaged, from the version each one last downloaded. Only a list without a readable copy of
+    /// it is downloaded, and without validators: a 304 would leave it empty.
+    func refillEmptiedLists() async {
+        guard let emptied = await configuration.revisions().repairs?.emptiedLists, !emptied.isEmpty, let records = try? store.load() else { return }
+        var runs: [Run] = []
+        for config in records.map(\.config) where emptied.contains(config.groupID) {
+            do {
+                let current = await configuration.currentPolicy()
+                guard let policy = try await updater.restoringLastGood(id: config.id, in: current) else { throw CocoaError(.fileNoSuchFile) }
+                let rules = policy.rules.filter { $0.groupID == config.groupID }
+                let revision = try await configuration.replaceGroupRules(groupID: config.groupID, rules: rules, creating: nil)
+                Log.notice(.subscriptions, "Damaged online list restored: \(rules.count) rules in group (revision \(revision))", detail: config.id)
+                runs.append(Run(subscriptionID: config.id, outcome: .notModified, applied: true, revision: revision, applyError: nil))
+            } catch {
+                Log.error(.subscriptions, "Damaged online list could not be restored from its last version", detail: "\(config.id): \(error)")
+                if config.active { runs.append(await runOne(id: config.id, force: true).0) }
+            }
+        }
+        record(runs)
     }
 
     /// One pass: retries unapplied results, then updates every due subscription. Public for tests and "update now".

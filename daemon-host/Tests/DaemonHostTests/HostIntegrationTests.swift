@@ -32,7 +32,7 @@ struct HostIntegrationTests {
     private func keys(_ settings: DaemonSettings) throws -> KeychainKeyProvider {
         try KeychainKeyProvider(account: settings.keychainAccount, keyIdentifier: settings.keyIdentifier, backend: FixedKeychain())
     }
-    private struct Fixture {
+    struct Fixture {
         var folder: URL
         var settings: DaemonSettings
         var runtime: DaemonRuntime
@@ -40,7 +40,7 @@ struct HostIntegrationTests {
         var network: StubNetwork
         var keys: KeychainKeyProvider
     }
-    private func fixture(rules: [Rule] = [], writers: [UInt32]? = nil, admins: Set<UInt32> = [geteuid()]) async throws -> Fixture {
+    func fixture(rules: [Rule] = [], writers: [UInt32]? = nil, admins: Set<UInt32> = [geteuid()]) async throws -> Fixture {
         let folder = try scratch.privateDirectory()
         let opts = settings(folder, writers: writers)
         let provider = try keys(opts)
@@ -57,35 +57,11 @@ struct HostIntegrationTests {
         let pin = try PeerCodePin.codeDirectoryHash(#require(AuditProcessIdentity.resolveTrustedAuditToken(token).codeDirectoryHash))
         return ListenerOverride(agent: NSXPCListener.anonymous(), provider: NSXPCListener.anonymous(), agentPin: pin, providerPin: pin)
     }
-    private func list(_ body: String, etag: String) -> StubNetwork.Reply {
+    func list(_ body: String, etag: String) -> StubNetwork.Reply {
         .init(status: 200, headers: ["Content-Type": "text/plain", "ETag": etag], body: Data(body.utf8))
     }
-    private let subscription = SubscriptionConfig(
+    let subscription = SubscriptionConfig(
         id: "ads", url: "https://lists.example.com/ads.txt", kind: .blocklist, groupID: "ads-group", updateInterval: 3600)
-
-    /// One damaged file used to stop every start, and with the service went every rule.
-    @Test("the daemon starts after its saved files were damaged, with the versions before them, and reports it")
-    func theDaemonStartsAfterItsFilesWereDamaged() async throws {
-        let f = try await fixture(rules: [Rule(id: "first", action: .deny)])
-        #expect(await f.runtime.configuration.revisions().repairs == nil)
-        _ = try await f.runtime.configuration.apply(
-            ConfigurationChange(expectedRevision: 1, operations: [.upsertRule(Rule(id: "second", action: .allow))]), as: .internal)
-        let settingsURL = URL(fileURLWithPath: f.settings.resolvedSettingsPath)
-        let store = EncryptedSettingsStore(url: settingsURL, keys: f.keys, keyIdentifier: f.settings.keyIdentifier)
-        _ = try await store.save(Data(#"{"schema":1}"#.utf8), expectedRevision: nil)
-        _ = try await store.save(Data(#"{"schema":1,"settings":{}}"#.utf8), expectedRevision: 1)
-        for file in [URL(fileURLWithPath: f.settings.configurationPath), settingsURL] {
-            try Data(contentsOf: file).prefix(100).write(to: file)
-        }
-        let environment = HostEnvironment.quiet(clock: f.clock, network: f.network, admins: [geteuid()])
-        let restarted = try await DaemonRuntime.prepare(settings: f.settings, keys: f.keys, environment: environment)
-        let revisions = await restarted.configuration.revisions()
-        #expect(
-            revisions
-                == ConfigurationRevisions(
-                    revision: 1, settingsRevision: 1, repairs: StorageRepairs(rules: true, settings: true, emptiedLists: [])))
-        #expect(await restarted.configuration.currentPolicy().rules.map(\.id) == ["first"])
-    }
 
     @Test("lists run on their schedule and reach the live policy through the configuration store")
     func listsRunOnTheirScheduleAndReachTheLivePolicyThroughTheConfigurationStore() async throws {

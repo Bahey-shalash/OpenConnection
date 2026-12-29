@@ -1,0 +1,68 @@
+import Foundation
+import PolicyCore
+import PolicyService
+import PolicyWire
+import SubscriptionUpdater
+import Testing
+
+@testable import DaemonHost
+
+/// A start after saved files were damaged: what comes back by itself, and what is reported.
+extension HostIntegrationTests {
+    /// One damaged file used to stop every start, and with the service went every rule.
+    @Test("the daemon starts after its saved files were damaged, with the versions before them, and reports it")
+    func theDaemonStartsAfterItsFilesWereDamaged() async throws {
+        let f = try await fixture(rules: [Rule(id: "first", action: .deny)])
+        #expect(await f.runtime.configuration.revisions().repairs == nil)
+        _ = try await f.runtime.configuration.apply(
+            ConfigurationChange(expectedRevision: 1, operations: [.upsertRule(Rule(id: "second", action: .allow))]), as: .internal)
+        let settingsURL = URL(fileURLWithPath: f.settings.resolvedSettingsPath)
+        let store = EncryptedSettingsStore(url: settingsURL, keys: f.keys, keyIdentifier: f.settings.keyIdentifier)
+        _ = try await store.save(Data(#"{"schema":1}"#.utf8), expectedRevision: nil)
+        _ = try await store.save(Data(#"{"schema":1,"settings":{}}"#.utf8), expectedRevision: 1)
+        for file in [URL(fileURLWithPath: f.settings.configurationPath), settingsURL] {
+            try Data(contentsOf: file).prefix(100).write(to: file)
+        }
+        let environment = HostEnvironment.quiet(clock: f.clock, network: f.network, admins: [geteuid()])
+        let restarted = try await DaemonRuntime.prepare(settings: f.settings, keys: f.keys, environment: environment)
+        let revisions = await restarted.configuration.revisions()
+        #expect(
+            revisions
+                == ConfigurationRevisions(
+                    revision: 1, settingsRevision: 1, repairs: StorageRepairs(rules: true, settings: true, emptiedLists: [])))
+        #expect(await restarted.configuration.currentPolicy().rules.map(\.id) == ["first"])
+    }
+
+    /// The list used to block nothing until its next scheduled update, up to a day later, with a good copy of it lying on the disk.
+    @Test("a list whose saved rules were damaged is put back at the start, offline when its last version is there", arguments: [true, false])
+    func aDamagedListIsPutBackAtTheStart(lastVersionIsThere: Bool) async throws {
+        let f = try await fixture()
+        let names = list((0..<2_000).map { "ads\($0).example.com" }.joined(separator: "\n"), etag: "\"v1\"")
+        f.network.reset { _ in names }
+        try await #require(f.runtime.subscriptionUpdater).add(subscription)
+        #expect(await f.runtime.subscriptions?.updateNow(id: "ads").applied == true)
+        let lists = URL(fileURLWithPath: f.settings.configurationPath).appendingPathExtension("lists")
+        let file = try #require(try FileManager.default.contentsOfDirectory(at: lists, includingPropertiesForKeys: nil).first)
+        try Data(contentsOf: file).dropLast(40).write(to: file)
+        if !lastVersionIsThere { try SubscriptionStore(directory: URL(fileURLWithPath: f.settings.resolvedSubscriptionsPath)).removeLastGood(id: "ads") }
+
+        f.network.reset { request in
+            #expect(request.value(forHTTPHeaderField: "If-None-Match") == nil, "a 304 would leave the list empty")
+            return names
+        }
+        let environment = HostEnvironment.quiet(clock: f.clock, network: f.network, admins: [geteuid()])
+        let restarted = try await DaemonRuntime.prepare(settings: f.settings, keys: f.keys, environment: environment)
+        let damaged = StorageRepairs(rules: false, settings: false, emptiedLists: ["ads-group"])
+        #expect(await restarted.configuration.revisions().repairs == damaged)
+        #expect(await restarted.configuration.currentPolicy().rules.isEmpty)
+        // Nothing is due for an hour, so only the start itself can bring the rules back.
+        await restarted.subscriptions?.start()
+        await f.clock.manual.waitForSleepers()
+        #expect(await restarted.configuration.currentPolicy().rules.count == 2_000)
+        #expect(await restarted.configuration.revisions().repairs == nil, "a list that blocks again is no longer reported")
+        #expect(f.network.requestCount == (lastVersionIsThere ? 0 : 1))
+        await restarted.subscriptions?.refillEmptiedLists()
+        #expect(f.network.requestCount == (lastVersionIsThere ? 0 : 1), "nothing is left to do")
+        await restarted.subscriptions?.stop()
+    }
+}

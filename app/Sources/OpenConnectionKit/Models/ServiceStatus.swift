@@ -19,14 +19,15 @@ import PolicyWire
 
     /// Damaged files the service made good when it started; nil when there were none.
     public internal(set) var repairs: StorageRepairs?
-    /// What the user has to know about `repairs`: which change may be missing and what does not block yet.
-    public var repairNotice: String? {
+    /// What the user has to know about `repairs`: which change may be missing and which lists do not block yet.
+    public func repairNotice(groupName: (String) -> String) -> String? {
         guard let repairs else { return nil }
         var parts: [String] = []
         if repairs.rules { parts.append(tr("The saved rules were damaged, so the version before the last change is in force. Check your latest rules.")) }
         if repairs.settings { parts.append(tr("The saved settings were damaged, so the ones before the last change are in force. Check your settings.")) }
         if !repairs.emptiedLists.isEmpty {
-            parts.append(tr("A saved blocklist was damaged and blocks nothing until it is updated. Update your online lists, or import the list again."))
+            let names = repairs.emptiedLists.map(groupName).formatted(.list(type: .and))
+            parts.append(tr("These blocklists were damaged and block nothing until you update or import them again: %@.", names))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

@@ -285,7 +285,9 @@ import PolicyWire
         Task { [weak self, clock] in
             try? await clock.sleep(for: 0.3)
             guard let self, let backend = self.backend, self.pendingOps.isEmpty, !self.flushing.busy else { return }
-            if let revs = try? await backend.revisions(), revs.revision != self.knownRevision { await self.reloadConfiguration() }
+            guard let revs = try? await backend.revisions() else { return }
+            self.status.repairs = revs.repairs
+            if revs.revision != self.knownRevision { await self.reloadConfiguration() }
         }
     }
 
@@ -299,6 +301,7 @@ import PolicyWire
         if pushActive, pollCounter % 6 != 0 { return }
         do {
             let revs = try await backend.revisions()
+            status.repairs = revs.repairs
             if revs.revision != knownRevision { await reloadConfiguration() }
             if revs.settingsRevision != settingsSync.knownRevision, settingsSync.task == nil { settingsSync.apply(try await backend.settingsSnapshot()) }
             if pollCounter % 3 == 1 || pushActive {

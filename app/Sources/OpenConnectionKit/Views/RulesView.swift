@@ -275,7 +275,7 @@ struct RulesContentView: View {
     @ViewBuilder private var notices: some View {
         if settingsStore.editingLocked { Banner(text: "Rule editing is turned off in Security settings.") }
         if !controls.filterEnabled { Banner(text: "The filter is off, so no rule applies.", tint: .red) }
-        if let notice = mirror.status.repairNotice { Banner(text: notice, tint: .orange) }
+        if let notice = mirror.status.repairNotice(groupName: repository.groupName) { Banner(text: notice, tint: .orange) }
         if let message = mirror.syncMessage { Banner(text: message) }
     }
 

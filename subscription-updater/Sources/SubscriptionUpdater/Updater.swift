@@ -133,6 +133,14 @@ public actor SubscriptionUpdater {
         }
     }
 
+    /// `policy` with the last good version of a list back in its group, without the network; nil when there is none on disk. For a group whose
+    /// rules were lost with their file, which would otherwise block nothing until the list's next update.
+    public func restoringLastGood(id: String, in policy: Policy) throws -> Policy? {
+        guard let config = try store.load().first(where: { $0.config.id == id })?.config, let kept = try store.loadLastGood(id: id), !kept.isEmpty
+        else { return nil }
+        return try apply(kept, config: config, to: policy)
+    }
+
     /// Records a prepared update as the live version: the last-good rules first, then the validators, success time, rule count and next
     /// due time. Call it after the policy the result carried was stored. Until then the old version stays recorded, so a failed apply or
     /// a restart in between fetches the list again instead of answering 304 for rules that never went live (BUG-SUB-05). A list that was

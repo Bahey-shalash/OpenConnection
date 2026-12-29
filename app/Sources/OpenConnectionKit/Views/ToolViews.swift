@@ -230,7 +230,7 @@ struct ServicePanel: View {
                     }
                     .font(.callout).foregroundStyle(.secondary)
                 }
-                if let notice = mirror.status.repairNotice { Banner(text: notice, tint: .orange) }
+                if let notice = mirror.status.repairNotice(groupName: mirror.repository.groupName) { Banner(text: notice, tint: .orange) }
                 if let message = mirror.syncMessage { Banner(text: message) }
             }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }.navigationTitle("Policy Service")

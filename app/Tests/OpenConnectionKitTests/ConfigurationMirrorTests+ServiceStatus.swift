@@ -39,12 +39,17 @@ extension ConfigurationMirrorTests {
     func restoredFilesAreTold() async throws {
         let backend = FakeBackend()
         await backend.setRepairs(StorageRepairs(rules: true, settings: false, emptiedLists: ["ads"]))
-        let store = await attached(backend)
-        let notice = try #require(store.mirror.status.repairNotice)
-        #expect(notice.contains("rules were damaged") && notice.contains("blocklist was damaged") && !notice.contains("settings were"))
+        let store = await attached(backend, push: false)
+        func notice(_ store: RuleStore) -> String? { store.mirror.status.repairNotice { $0 == "ads" ? "Ads and Trackers" : $0 } }
+        let told = try #require(notice(store))
+        #expect(told.contains("rules were damaged") && told.contains("import them again: Ads and Trackers.") && !told.contains("settings were"))
+        // The list has rules again: the service no longer names it, and the notice goes without a new connection.
+        await backend.setRepairs(StorageRepairs(rules: true, settings: false, emptiedLists: []))
+        await store.mirror.poll()
+        #expect(notice(store)?.contains("Ads") == false)
         store.mirror.status.clearLive()
-        #expect(store.mirror.status.repairNotice == nil)
-        #expect(await attached(FakeBackend()).mirror.status.repairNotice == nil)
+        #expect(notice(store) == nil)
+        #expect(await notice(attached(FakeBackend())) == nil)
     }
 
     @Test("a pushed hint refreshes only what changed")

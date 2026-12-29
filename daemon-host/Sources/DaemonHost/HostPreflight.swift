@@ -64,7 +64,9 @@ struct HostPreflight {
             Log.error(.config, "The configuration was damaged, so the version before it is in force (revision \(stored.revision))")
         }
         if !stored.repairs.emptiedLists.isEmpty {
-            Log.error(.config, "Damaged blocklists are empty until their next update", detail: stored.repairs.emptiedLists.joined(separator: ", "))
+            Log.error(
+                .config, "Damaged blocklists were left out; online lists are put back from their last version",
+                detail: stored.repairs.emptiedLists.joined(separator: ", "))
         }
         guard stored.keyIdentifier == settings.resolvedConfigurationKeyIdentifier else {
             throw DaemonHostError.invalidSettings("Configuration key identifier differs from explicit daemon settings")

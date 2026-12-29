@@ -73,7 +73,16 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     // MARK: reads
 
-    public func revisions() -> ConfigurationRevisions { ConfigurationRevisions(revision: revision, settingsRevision: enforced.revision, repairs: repairs) }
+    public func revisions() -> ConfigurationRevisions {
+        ConfigurationRevisions(revision: revision, settingsRevision: enforced.revision, repairs: openRepairs)
+    }
+    /// `repairs` without the lists that hold rules again: those block as before, so there is nothing left to tell.
+    private var openRepairs: StorageRepairs? {
+        guard var open = repairs, !open.emptiedLists.isEmpty else { return repairs }
+        let filled = Set(configuration.policy.rules.lazy.compactMap(\.groupID))
+        open.emptiedLists.removeAll(where: filled.contains)
+        return open == StorageRepairs(rules: false, settings: false, emptiedLists: []) ? nil : open
+    }
     /// The raw saved policy including every profile's rules. For schedulers; not what the engine evaluates.
     public func currentPolicy() -> Policy { configuration.policy }
     public func currentConfiguration() -> (configuration: Configuration, revision: UInt64) { (configuration, revision) }

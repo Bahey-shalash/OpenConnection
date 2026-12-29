@@ -19696,13 +19696,14 @@
         }
       }
     },
-    "A saved blocklist was damaged and blocks nothing until it is updated. Update your online lists, or import the list again.": {
+
+    "These blocklists were damaged and block nothing until you update or import them again: %@.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine gespeicherte Blockliste war beschädigt und blockiert nichts, bis sie aktualisiert wird. Aktualisieren Sie Ihre Online-Listen oder importieren Sie die Liste erneut."
+            "value": "Diese Blocklisten waren beschädigt und blockieren nichts, bis Sie sie aktualisieren oder erneut importieren: %@."
           }
         }
       }
