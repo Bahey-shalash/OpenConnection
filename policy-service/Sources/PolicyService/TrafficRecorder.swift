@@ -1,7 +1,6 @@
 import Foundation
 import PolicyCore
 import PolicyWire
-import Synchronization
 import TrafficStats
 
 /// A provider report the session accepted, as the statistics record it: the byte deltas since the previous accepted report and,
@@ -30,7 +29,9 @@ struct FlowReport: Sendable {
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
 ///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes.
 /// - "Hide from monitor" rules hide their connections at the next `settle()`, in one batch per user, because a hide compacts.
-/// Recording never blocks or fails a decision or a report: what cannot be written is counted in `droppedJobs`.
+/// - Jobs are written together: they wait for the host's regular tick (a second), a query, a stop or a full batch, and a batch is one
+///   journal record with one sync. A crash loses at most what came since the last tick.
+/// Recording never blocks or fails a decision or a report: what cannot be written, or finds the queue full, is counted in `droppedJobs`.
 actor TrafficRecorder {
     enum Job: Sendable {
         case decision(DecisionEvent)
@@ -39,20 +40,28 @@ actor TrafficRecorder {
         case forgetRules([String])
         case ruleMatch(ruleID: String, userID: UInt32, at: Int64)
         case recording(Bool)
+
+        var isAboutConnections: Bool {
+            switch self {
+            case .decision, .report, .close, .ruleMatch: true
+            case .forgetRules, .recording: false
+            }
+        }
     }
-    /// The jobs in arrival order. A lock rather than actor state, so `decisionMade` can enqueue from inside the coordinator without
-    /// waiting for this actor.
-    private final class Queue: Sendable {
-        private let jobs = Mutex<[Job]>([])
-        func push(_ job: Job) { jobs.withLock { $0.append(job) } }
-        func pop() -> Job? { jobs.withLock { $0.isEmpty ? nil : $0.removeFirst() } }
-        var isEmpty: Bool { jobs.withLock { $0.isEmpty } }
+    /// The operations of consecutive jobs, for one journal record.
+    private struct Batch {
+        var operations: [HistoryOperation] = []
+        var jobs = 0
+        /// The match to record for the rule of an open the store refuses, by the operation's place.
+        var ruleMatches: [Int: HistoryOperation] = [:]
     }
     private struct FlowKey: Hashable {
         var userID: UInt32
         var flowID: String
     }
 
+    /// Jobs in one journal record; this many queued ones are written without waiting for the tick.
+    static let batchLimit = 512
     /// A report with no new bytes refreshes its flow's row at most this often.
     static let quietDataSeconds: Int64 = 3_600
     /// Flows whose last data time is kept; past it, the entries older than the row retention go.
@@ -66,7 +75,7 @@ actor TrafficRecorder {
         return configuration
     }
 
-    private nonisolated let queue = Queue()
+    private nonisolated let queue = TrafficJobQueue()
     private var store: PersistentTrafficHistory?
     private(set) var recording = true
     /// The memory-only store of the live monitor while recording is off; nil while it is on.
@@ -77,8 +86,10 @@ actor TrafficRecorder {
     private var pumping = false
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastData: [FlowKey: Int64] = [:]
-    /// Jobs that could not be recorded (storage error, too many users, unusable store).
-    private(set) var droppedJobs = 0
+    private var failedJobs = 0
+    private var batch = Batch()
+    /// Jobs that could not be recorded (storage error, too many users, unusable store, full queue).
+    var droppedJobs: Int { failedJobs + queue.dropped }
 
     init(store: PersistentTrafficHistory?) { self.store = store }
 
@@ -86,14 +97,16 @@ actor TrafficRecorder {
     func attach(_ store: PersistentTrafficHistory?) { self.store = store }
 
     nonisolated func enqueue(_ job: Job) {
-        queue.push(job)
-        Task { await self.pump() }
+        if queue.push(job) { Task { await self.pump() } }
     }
 
     private func pump() async {
         guard !pumping else { return }
         pumping = true
-        while let job = queue.pop() { await process(job) }
+        while case let jobs = queue.takeAll(), !jobs.isEmpty {
+            for job in jobs { await process(job) }
+            await writeBatch()
+        }
         pumping = false
         let ready = idleWaiters
         idleWaiters.removeAll()
@@ -123,7 +136,7 @@ actor TrafficRecorder {
                 if hidden == 0, failedHideUsers.contains(userID) { try await store.compact() }
                 failedHideUsers.remove(userID)
             } catch {
-                droppedJobs += 1
+                failedJobs += 1
                 pendingHides[userID, default: []].formUnion(ids)
                 failedHideUsers.insert(userID)
                 Log.error(.statistics, "Hiding \(ids.count) connection(s) from the monitor failed; retried at the next settle")
@@ -146,21 +159,40 @@ actor TrafficRecorder {
     func hideLive(_ ids: [String], userID: UInt32) -> Int { live?.hide(connectionIDs: ids, userID: userID) ?? 0 }
 
     private func process(_ job: Job) async {
-        if case .recording(let on) = job { return switchRecording(on) }
+        if case .recording(let on) = job {
+            // What came before the switch is written as it was recorded.
+            await writeBatch()
+            return switchRecording(on)
+        }
         guard let store else {
-            droppedJobs += 1
+            failedJobs += 1
             return
         }
+        switch job {
+        case .decision(let event): record(event)
+        case .report(let report, let at): record(report, at: at)
+        case .close(let userID, let ids, let at): close(ids, userID: userID, at: at)
+        case .ruleMatch(let ruleID, let userID, let at): batch.operations.append(.ruleMatch(ruleID: ruleID, at: at, userID: userID))
+        case .forgetRules(let ids):
+            await writeBatch()
+            do { for id in ids { try await store.forgetRule(id) } } catch { failedJobs += 1 }
+            return
+        case .recording: break
+        }
+        batch.jobs += 1
+        if batch.jobs >= Self.batchLimit { await writeBatch() }
+    }
+
+    /// Writes what the jobs so far came to. A failed write loses the batch, never a decision.
+    private func writeBatch() async {
+        let full = batch
+        batch = Batch()
+        guard !full.operations.isEmpty, let store else { return }
         do {
-            switch job {
-            case .decision(let event): try await record(event, in: store)
-            case .report(let report, let at): try await record(report, at: at, in: store)
-            case .close(let userID, let ids, let at): try await close(ids, userID: userID, at: at, in: store)
-            case .forgetRules(let ids): for id in ids { try await store.forgetRule(id) }
-            case .ruleMatch(let ruleID, let userID, let at): try await store.recordRuleMatch(ruleID: ruleID, at: at, userID: userID)
-            case .recording: break
-            }
-        } catch { droppedJobs += 1 }
+            let refusals = try await store.record(full.operations)
+            let matches = full.ruleMatches.sorted { $0.key < $1.key }.filter { refusals[$0.key] != nil }.map(\.value)
+            if !matches.isEmpty { try await store.record(matches) }
+        } catch { failedJobs += full.jobs }
     }
 
     private func switchRecording(_ on: Bool) {
@@ -170,20 +202,20 @@ actor TrafficRecorder {
         Log.notice(.statistics, on ? "Connection history recording resumed" : "Connection history recording paused; the monitor keeps memory only")
     }
 
-    private func record(_ event: DecisionEvent, in store: PersistentTrafficHistory) async throws {
+    private func record(_ event: DecisionEvent) {
         // A cancelled prompt belongs to a process that ended before any verdict; it is neither allowed nor denied traffic.
         guard event.source != .cancelled else { return }
         let open = Self.openEvent(for: event)
         let rule = event.decision.ruleID
         track(FlowKey(userID: open.userID, flowID: open.connectionID), at: open.at)
+        let match = rule.map { HistoryOperation.ruleMatch(ruleID: $0, at: open.at, userID: open.userID) }
         if recording {
-            let report = try await store.ingest([open])
-            if report.accepted == 0, let rule { try await store.recordRuleMatch(ruleID: rule, at: open.at, userID: open.userID) }
+            batch.ruleMatches[batch.operations.count] = match
+            batch.operations.append(.event(open))
         } else {
             live?.apply(.event(open))
-            var nameless: [HistoryOperation] = [.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID))]
-            if let rule { nameless.append(.ruleMatch(ruleID: rule, at: open.at, userID: open.userID)) }
-            try await store.record(nameless)
+            batch.operations.append(.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID)))
+            if let match { batch.operations.append(match) }
         }
         if event.decision.hideFromMonitor { pendingHides[open.userID, default: []].insert(open.connectionID) }
     }
@@ -222,7 +254,7 @@ actor TrafficRecorder {
         }
     }
 
-    private func record(_ report: FlowReport, at: Int64, in store: PersistentTrafficHistory) async throws {
+    private func record(_ report: FlowReport, at: Int64) {
         let key = FlowKey(userID: report.userID, flowID: report.flowID)
         var ops: [HistoryOperation] = []
         if let flow = report.undecided {
@@ -244,20 +276,20 @@ actor TrafficRecorder {
         }
         guard !ops.isEmpty else { return }
         if recording {
-            try await store.record(ops)
+            batch.operations += ops
         } else {
             for op in ops { live?.apply(op) }
             guard report.bytesIn > 0 || report.bytesOut > 0 else { return }
-            try await store.record([.event(.nameless(.data, at: at, bytesIn: report.bytesIn, bytesOut: report.bytesOut, userID: report.userID))])
+            batch.operations.append(.event(.nameless(.data, at: at, bytesIn: report.bytesIn, bytesOut: report.bytesOut, userID: report.userID)))
         }
     }
 
     /// The flows a closed provider connection admitted and the filter never reported closed (BUG-MON-03).
-    private func close(_ ids: [String], userID: UInt32, at: Int64, in store: PersistentTrafficHistory) async throws {
+    private func close(_ ids: [String], userID: UInt32, at: Int64) {
         guard !ids.isEmpty else { return }
         for id in ids { lastData.removeValue(forKey: FlowKey(userID: userID, flowID: id)) }
         let ops = ids.map { HistoryOperation.event(.close(at: at, connectionID: $0, userID: userID)) }
-        if recording { try await store.record(ops) } else { for op in ops { live?.apply(op) } }
+        if recording { batch.operations += ops } else { for op in ops { live?.apply(op) } }
     }
 
     private func track(_ key: FlowKey, at: Int64) {
