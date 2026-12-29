@@ -233,7 +233,7 @@ enum IPAddressText {
             withUnsafeMutableBytes(of: &a) { $0.copyBytes(from: bytes) }
             inet_ntop(AF_INET6, &a, &buffer, 64)
         }
-        return String(cString: buffer)
+        return String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
 
     static func lessOrEqual(_ a: [UInt8], _ b: [UInt8]) -> Bool { !b.lexicographicallyPrecedes(a) }

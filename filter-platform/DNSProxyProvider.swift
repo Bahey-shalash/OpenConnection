@@ -134,17 +134,19 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             savedSettings.save(stored)
             guard settingsInUse != settings else { return }
             let (graph, channel) = try build(settings)
-            lock.lock()
-            guard engine != nil, !stopped else {
-                lock.unlock()
+            // Read and replaced in one step, so a stop either sees the old proxy or the new one. `withLock` because this function is async.
+            let replaced = lock.withLock { () -> (DNSProxyEngine?, XPCDNSObservationSink?, DNSActiveProfileWatcher?, DNSTelemetryReporter?)? in
+                guard engine != nil, !stopped else { return nil }
+                let old = (engine, sink, watcher, reporter)
+                install(graph, channel, settings)
+                graph.watcher?.start()
+                graph.reporter?.start()
+                return old
+            }
+            guard let (oldEngine, oldChannel, oldWatcher, oldReporter) = replaced else {
                 channel?.invalidate()
                 return
             }
-            let (oldEngine, oldChannel, oldWatcher, oldReporter) = (engine, sink, watcher, reporter)
-            install(graph, channel, settings)
-            graph.watcher?.start()
-            graph.reporter?.start()
-            lock.unlock()
             oldWatcher?.stop()
             oldReporter?.stop()
             await oldEngine?.stop()
