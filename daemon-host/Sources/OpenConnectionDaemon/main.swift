@@ -5,6 +5,7 @@ import FileSystemPort
 import Foundation
 import GroupMembershipPort
 import HTTPTransport
+import PolicyWire
 import ProcessIdentityBoundary
 
 /// Why the running service ends.
@@ -108,7 +109,10 @@ private final class EndingWaiter: Sendable {
         await watch?.stop()
         do { try await runtime.stop() } catch { fail("Shutdown failed: \(error)") }
         // launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program.
-        if ending == .replaced { fail("The program was updated: starting the new one.") }
+        if ending == .replaced {
+            Log.notice(.config, "The program was updated: starting the new one")
+            exit(EXIT_FAILURE)
+        }
     }
     /// Reads only. Besides the configured keys, a rotation target (`recryptConfiguration`) is looked up as a Keychain account of the
     /// same name as its identifier; the operator provisions that item first.
@@ -148,7 +152,9 @@ private final class EndingWaiter: Sendable {
         _ = try JSONDecoder().decode(DaemonSettings.self, from: data)
         try fileSystem.replace(url, with: data, mode: try fileSystem.attributes(url).mode, durable: true)
     }
+    /// launchd keeps no output of the service, so the reason goes to the system log as well.
     private static func fail(_ message: String) -> Never {
+        Log.error(.config, message)
         FileHandle.standardError.write(Data((message + "\n").utf8))
         exit(EXIT_FAILURE)
     }

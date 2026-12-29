@@ -140,6 +140,9 @@ def release(options):
     with tempfile.TemporaryDirectory(prefix='oc-release-') as folder:
         scratch = Path(folder)
         if not options.rehearse:
+            # The file is not in git and the build leaves it out without a word when it is missing (geo-lookup/README.md makes it).
+            if not (app / 'Contents/Library/LaunchServices/geoip.ocgeo').is_file():
+                raise ReleaseError('the app has no location database: geo-lookup/Data/geoip.ocgeo is missing')
             zip_app(app, scratch / 'submission.zip')
             notarise(scratch / 'submission.zip', options.notary_profile)
             # The ticket goes into the app itself, so a Mac without a network accepts it too.

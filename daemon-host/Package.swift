@@ -26,7 +26,7 @@ let package = Package(
             dependencies: [
                 "DaemonHost", .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports"), .product(name: "HTTPTransport", package: "ports"),
-                .product(name: "GroupMembershipPort", package: "ports")
+                .product(name: "GroupMembershipPort", package: "ports"), .product(name: "PolicyWire", package: "policy-wire")
             ]),
         .testTarget(
             name: "DaemonHostTests",
