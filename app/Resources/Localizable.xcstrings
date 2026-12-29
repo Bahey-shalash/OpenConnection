@@ -19597,17 +19597,6 @@
         }
       }
     },
-    "The operating system reports this program's code signature as not trusted.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Betriebssystem meldet die Codesignatur dieses Programms als nicht vertrauenswürdig."
-          }
-        }
-      }
-    },
     "The policy service is not connected: %@": {
       "extractionState": "manual",
       "localizations": {

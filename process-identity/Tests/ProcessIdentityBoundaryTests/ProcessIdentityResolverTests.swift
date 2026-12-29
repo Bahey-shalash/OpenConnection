@@ -52,6 +52,29 @@ struct ProcessIdentityResolverTests {
         #expect(report.runningValidity == .unknown, "\(status)")
     }
 
+    @Test("trust says whether Apple issued the certificate, and stays open when the check could not be made")
+    func trustSaysWhetherAppleIssuedTheCertificate() throws {
+        let developer = FakeCode.developer(identifier: "org.example.app", team: "ABCDE12345")
+        var claimed = FakeCode.otherAnchor(identifier: "org.example.app")
+        claimed.teamIdentifier = "ABCDE12345"
+        var unreadable = developer
+        unreadable.metadataStatus = errSecInternalComponent
+        let cases: [(String, FakeCode, DeveloperTrust)] = [
+            ("developer", developer, .trusted), ("Apple", .apple(identifier: "com.apple.curl"), .trusted),
+            ("own certificate claiming a team", claimed, .untrusted), ("ad hoc", .adHoc(identifier: "org.example.app"), .untrusted),
+            ("unsigned", .unsigned(path: "/usr/local/bin/tool"), .untrusted), ("modified", developer.failing(with: errSecCSSignatureFailed), .untrusted),
+            ("odd status", developer.failing(with: errSecInternalComponent), .notEvaluated),
+            ("exits before the metadata is checked", developer.failing(afterChecks: 1, with: errSecCSNoSuchCode), .notEvaluated),
+            ("exits before the certificate is checked", developer.failing(afterChecks: 2, with: errSecCSNoSuchCode), .notEvaluated),
+            ("unreadable metadata", unreadable, .notEvaluated)
+        ]
+        for (index, (name, code, expected)) in cases.enumerated() {
+            let token = AuditTokenFixtures.synthetic(pid: Int32(700 + index))
+            fake.register(code, auditToken: token)
+            #expect(try resolver.resolve(auditToken: token).signature.developerTrust == expected, "\(name)")
+        }
+    }
+
     @Test("a failed lookup throws everywhere and never fabricates an identity")
     func failedLookupThrowsEverywhereAndNeverFabricatesAnIdentity() {
         fake.register(.apple(identifier: "com.apple.fake"), auditToken: token)

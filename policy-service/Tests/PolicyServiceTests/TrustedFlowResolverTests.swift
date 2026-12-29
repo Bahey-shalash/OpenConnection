@@ -29,23 +29,56 @@ struct TrustedFlowResolverTests {
         let developer = FakeCode.developer(identifier: "org.example.app", team: "TEAM123456")
         var unreadable = developer
         unreadable.metadataStatus = errSecCSUnsigned
-        let cases: [(String, FakeCode, Bool)] = [
-            ("developer", developer, true),
-            ("other anchor", .otherAnchor(identifier: "org.example.self-signed"), true),
-            ("invalid", developer.failing(with: errSecCSSignatureFailed), false),
-            ("unsigned", .unsigned(path: "/usr/local/bin/tool"), false),
-            ("exits mid-check", developer.failing(afterChecks: 1, with: errSecCSNoSuchCode), false),
-            ("unreadable metadata", unreadable, false)
+        let cases: [(String, FakeCode, Bool, Bool?)] = [
+            ("developer", developer, true, true),
+            ("other anchor", .otherAnchor(identifier: "org.example.self-signed"), true, false),
+            ("invalid", developer.failing(with: errSecCSSignatureFailed), false, false),
+            ("unsigned", .unsigned(path: "/usr/local/bin/tool"), false, false),
+            ("exits mid-check", developer.failing(afterChecks: 1, with: errSecCSNoSuchCode), false, nil),
+            ("unreadable metadata", unreadable, false, nil)
         ]
-        for (index, (name, code, named)) in cases.enumerated() {
+        for (index, (name, code, named, trusted)) in cases.enumerated() {
             let token = AuditTokenFixtures.synthetic(pid: Int32(500 + index))
             signing.register(code, auditToken: token)
             let result = try resolver(signing).resolve(flow(token))
             #expect(result.flow.process.path == code.executablePath, "\(name)")
             #expect(result.flow.process.codeIdentifier == (named ? code.identifier : nil), "\(name)")
             #expect(result.flow.process.teamIdentifier == (named ? code.teamIdentifier : nil), "\(name)")
-            #expect(result.flow.process.signatureTrusted == nil, "\(name)")
+            #expect(result.flow.process.signatureTrusted == trusted, "\(name)")
             #expect(result.flow.process.instanceID == ("audit-token:" + token.base64EncodedString()), "\(name)")
+        }
+    }
+
+    /// The rule an alert stores for "allow, always" of an app with a developer team. The engine takes unknown trust for "ask again", so as
+    /// long as the resolver left it unknown the same question came back with every connection.
+    @Test("a lasting answer for a signed app settles its next connection, and not that of an impostor")
+    func aLastingAnswerForASignedAppSettlesItsNextConnection() async throws {
+        let signing = FakeCodeSigning()
+        let app = FakeCode.developer(identifier: "org.example.app", team: "TEAM123456")
+        var impostor = FakeCode.otherAnchor(identifier: "org.example.app")
+        impostor.teamIdentifier = "TEAM123456"
+        var rule = Rule(id: "always", action: .allow)
+        rule.process = IdentityPattern(codeIdentifier: "org.example.app", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
+        let service = try PolicyCoordinator(policy: Policy(rules: [rule]))
+        func answer(_ code: FakeCode, pid: Int32) async throws -> Evaluation {
+            let token = AuditTokenFixtures.synthetic(pid: pid)
+            signing.register(code, auditToken: token)
+            let resolved = try resolver(signing).resolve(
+                AuditFlowInput(
+                    id: "flow-\(pid)", sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1", remotePort: 443,
+                    timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
+            return try await service.evaluate(resolved.flow, principal: resolved.principal)
+        }
+        guard case .decided(let decision) = try await answer(app, pid: 610) else {
+            Issue.record("the stored answer was not used")
+            return
+        }
+        #expect(decision.action == .allow && decision.ruleID == "always")
+        for (pid, code) in [(611, impostor), (612, FakeCode.adHoc(identifier: "org.example.app"))] as [(Int32, FakeCode)] {
+            guard case .pending = try await answer(code, pid: pid) else {
+                Issue.record("a program without the developer's certificate used the app's rule")
+                continue
+            }
         }
     }
 

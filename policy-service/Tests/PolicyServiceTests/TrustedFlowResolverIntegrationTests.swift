@@ -24,7 +24,6 @@ struct TrustedFlowResolverIntegrationTests {
         #expect(result.flow.process.instanceID == result.primaryEvidence.subject.instanceID)
         #expect(result.flow.remoteAddress == "2001:db8::1")
         #expect(result.flow.verifiedHostnames == nil)
-        #expect(result.flow.process.signatureTrusted == nil)
         #expect(result.flow.helper == nil)
         #expect(result.flow.assertedHostname == "asserted.example")
         #expect(result.flow.loginSessionID == result.principal.sessionID)

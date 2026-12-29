@@ -19,12 +19,12 @@ struct AuditProcessIdentityIntegrationTests {
         let resolved = try AuditProcessIdentity.resolveTrustedAuditToken(token)
         #expect(resolved.subject == parsed)
         #expect(resolved.executablePath != nil)
-        #expect(resolved.signature.developerTrust == .notEvaluated)
         // Unsigned/adhoc test executables vary by toolchain. Never upgrade a failed validity check.
         if resolved.signature.validity == .valid {
             #expect(resolved.signature.validationStatus == 0)
         } else {
             #expect(!resolved.signature.metadataValidatedAgainstRunningCode)
+            #expect(resolved.signature.developerTrust != .trusted)
         }
     }
 

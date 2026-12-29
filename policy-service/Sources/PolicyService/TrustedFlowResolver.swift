@@ -60,7 +60,7 @@ public struct TrustedFlowResolver: Sendable {
     public static let live = TrustedFlowResolver(identity: ProcessIdentityResolver.live, responsible: .kernel(resolver: ProcessIdentityResolver.live))
 
     /// No path, UID, signing claim, verified hostname or session is accepted from a UI caller.
-    /// This resolves full audit tokens and preserves signature trust as unknown. When the kernel gives no distinct helper, the
+    /// This resolves full audit tokens; signature trust stays unknown when it could not be checked. When the kernel gives no distinct helper, the
     /// responsible process (if any) becomes the primary program and the socket owner its helper.
     public func resolve(_ input: AuditFlowInput) throws -> ResolvedFlow {
         guard !input.sourceAppAuditToken.isEmpty else { throw FlowResolutionError.missingAppAuditToken }
@@ -95,11 +95,18 @@ public struct TrustedFlowResolver: Sendable {
     private static func policyIdentity(_ identity: ResolvedProcessIdentity) throws -> ProcessIdentity {
         guard let path = identity.executablePath, path.hasPrefix("/"), !path.isEmpty else { throw FlowResolutionError.missingExecutablePath }
         let validated = identity.signature.metadataValidatedAgainstRunningCode
+        // Anyone can write another developer's team into a signature Apple's certificates do not back, so that team is not passed on.
+        let trusted: Bool? =
+            switch identity.signature.developerTrust {
+            case .trusted: true
+            case .untrusted: false
+            case .notEvaluated: nil
+            }
         return ProcessIdentity(
             path: path,
             codeIdentifier: validated ? identity.codeIdentifier : nil,
-            teamIdentifier: validated ? identity.teamIdentifier : nil,
-            signatureTrusted: nil, instanceID: identity.subject.instanceID)
+            teamIdentifier: validated && trusted != false ? identity.teamIdentifier : nil,
+            signatureTrusted: trusted, instanceID: identity.subject.instanceID)
     }
     private static func canonicalAddress(_ value: String) -> String? {
         var ipv4 = in_addr()

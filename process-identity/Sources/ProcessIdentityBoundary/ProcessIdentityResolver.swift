@@ -31,7 +31,7 @@ public struct ProcessIdentityResolver: ProcessIdentityResolving {
             subject: code.subject, executablePath: path, codeIdentifier: information.identifier, teamIdentifier: information.teamIdentifier,
             codeDirectoryHash: information.uniqueHash, dynamicCodeStatus: information.dynamicStatus,
             signature: SignatureAssessment(
-                validity: code.validity, validationStatus: code.validationStatus, developerTrust: .notEvaluated, metadataStatus: code.metadataStatus,
+                validity: code.validity, validationStatus: code.validationStatus, developerTrust: code.developerTrust(), metadataStatus: code.metadataStatus,
                 metadataValidatedAgainstRunningCode: code.metadataValidated),
             resolvedAt: clock.now(), limitations: Self.limitations(validated: code.metadataValidated, kernelPath: kernelPath, pathKnown: path != nil))
     }
@@ -40,7 +40,7 @@ public struct ProcessIdentityResolver: ProcessIdentityResolving {
         var limitations = [
             "Audit-token provenance must be authenticated by the caller; this function cannot authenticate an arbitrary Data value.",
             "Resolution is a point-in-time snapshot. Process credentials or lifetime may change afterward.",
-            "Signature validity does not establish developer trust, notarization, or application safety.",
+            "Signature validity and developer trust do not establish notarization or application safety.",
             "Security may read signing metadata from disk; use metadata for identity matching only when metadataValidatedAgainstRunningCode is true."
         ]
         if !validated { limitations.append("Signing metadata is partial or unvalidated and must not satisfy a signature-based allow rule.") }

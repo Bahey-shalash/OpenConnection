@@ -41,6 +41,23 @@ public struct RunningCodeFacts: Sendable {
         SignatureKind.classify(info: information, status: validationStatus) { code.validityStatus(requirement: $0) == errSecSuccess }
     }
 
+    /// Whether the signature leads to Apple's certificates. Asks the same code object once more, and only when it was valid before and
+    /// after its metadata was read. A status that says nothing about the signature, as for a process that just exited, stays unevaluated.
+    public func developerTrust() -> DeveloperTrust {
+        switch validity {
+        case .unsigned, .invalid: return .untrusted
+        case .unknown: return .notEvaluated
+        case .valid: break
+        }
+        guard metadataValidated else { return .notEvaluated }
+        if information.isAdHoc { return .untrusted }
+        switch RequirementOutcome(securityStatus: code.validityStatus(requirement: CodeRequirementText.anchorAppleGeneric)) {
+        case .satisfied: return .trusted
+        case .unsatisfied: return .untrusted
+        default: return .notEvaluated
+        }
+    }
+
     /// The identity facts of the running code with `requirement`, the designated requirement of its file when known.
     public func identity(designatedRequirement requirement: String?) -> CodeIdentityFacts {
         CodeIdentityFacts(information, requirement: requirement, kind: kind())

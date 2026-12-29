@@ -108,13 +108,13 @@ public enum ProcessIdentityResolvingContract {
         let identity = try resolver.resolve(auditToken: auditToken)
         try require(identity.subject == (try AuditProcessIdentity.inspectToken(auditToken)), "the subject is the parsed token")
         try require(identity.subject.instanceID == "audit-token:" + auditToken.base64EncodedString(), "the instance is the full token")
-        try require(identity.signature.developerTrust == .notEvaluated, "developer trust is never evaluated here")
         try require(identity.executablePath != nil, "a live process has an executable path")
         try require(!identity.limitations.isEmpty, "the limits of the answer are stated")
         if identity.signature.validity == .valid {
             try require(identity.signature.validationStatus == errSecSuccess, "valid means status zero")
         } else {
             try require(!identity.signature.metadataValidatedAgainstRunningCode, "a failed check never upgrades the metadata")
+            try require(identity.signature.developerTrust != .trusted, "code that is not valid is never trusted")
         }
         for count in [0, 1, size - 1, size + 1] {
             try expect(resolver, Data(count: count), .invalidTokenLength(expected: size, actual: count), "a token of \(count) bytes")

@@ -248,8 +248,6 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
             evidenceReason: prompt.policyEvidence?.reason,
             evidenceUnresolved: prompt.policyEvidence.map { $0.selectionStatus == .unresolved || $0.selectionStatus == .ambiguousAttribution } ?? false,
             limitations: prompt.policyEvidence?.limitations ?? [], askRuleID: prompt.ruleID, serviceFillsTokens: true,
-            signatureIssue: f.process.signatureTrusted == false
-                ? SignatureIssue(kind: .suspicious, detail: tr("The operating system reports this program's code signature as not trusted.")) : nil,
             processEnded: prompt.processEnded, identityChange: prompt.identityChange)
         ancestry = prompt.ancestry
         attempts = prompt.attempts

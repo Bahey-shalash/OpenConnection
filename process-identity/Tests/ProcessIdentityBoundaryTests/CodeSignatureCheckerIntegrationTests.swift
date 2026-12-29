@@ -256,6 +256,13 @@ struct CodeSignatureCheckerIntegrationTests {
         }
     }
 
+    @Test("a running program of macOS is trusted through its real certificate")
+    func aRunningProgramOfTheSystemIsTrusted() throws {
+        let identity = try AuditProcessIdentity.resolveTrustedAuditToken(fixtures.startSleeper().token)
+        #expect(identity.codeIdentifier == "com.apple.sleep")
+        #expect(identity.signature.developerTrust == .trusted)
+    }
+
     @Test("stale or malformed tokens are rejected without a pid fallback")
     func staleOrMalformedTokensAreRejectedWithoutPIDFallback() throws {
         let checker = CodeSignatureChecker()

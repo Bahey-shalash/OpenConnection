@@ -23,10 +23,18 @@ public struct AuditSubject: Codable, Equatable, Sendable {
 public enum DynamicSignatureValidity: String, Codable, Sendable {
     case valid, unsigned, invalid, unknown
 }
-public enum DeveloperTrust: String, Codable, Sendable { case notEvaluated }
+/// Whether the running code's certificate chain leads to Apple: Apple's own code, the App Store, or a developer Apple issued a
+/// certificate to. It says who signed, not that the program is safe or notarised.
+public enum DeveloperTrust: String, Codable, Sendable {
+    /// The check could not be made, so nothing may rely on either answer.
+    case notEvaluated
+    case trusted
+    /// Unsigned, ad hoc, modified, or signed with a certificate Apple did not issue. Its team identifier is only a claim.
+    case untrusted
+}
 
 public struct SignatureAssessment: Codable, Sendable {
-    /// Valid means SecCodeCheckValidity succeeded, not that this developer is trusted by policy.
+    /// Valid means SecCodeCheckValidity succeeded, whoever signed the code; `developerTrust` says whether Apple issued the certificate.
     public let validity: DynamicSignatureValidity
     public let validationStatus: Int32
     public let developerTrust: DeveloperTrust
