@@ -148,6 +148,8 @@ in rule-status.md.
 - `AgentClient` times out on real `DispatchQueue` time with no clock port. Recorded in service.md; AgentClient.swift.
 - The first monitor open of every run overwrites the saved log/map layout. Recorded in app-views-activity.md CC-ACT-14;
   MonitorScreenModel.swift:73-77.
+- With 50,000 connections open at once, each further one costs about 6 to 20 ms (29 December 2026, measured in a harness, not live).
+- History is written at the service's tick, so a crash can lose about the last second of it. Accepted for the 100 times lower cost.
 - A filter flow ID is reused across DNS connections (12 of 1,415 flows in the VM had different programs or byte counts in the two old stores).
   Recorded in fix-waves.md wave 5 "Still open".
 - A cancelled geo download counts as a failed update. Recorded in daemon.md CC-DMN-06 c.
