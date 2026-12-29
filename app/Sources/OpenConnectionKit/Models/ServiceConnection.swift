@@ -27,6 +27,9 @@ import PolicyWire
     /// Called with the authenticated client, or nil after disconnect.
     public var onClient: ((AgentClient?) -> Void)?
     public var onPoll: (() async -> Void)?
+    /// Seconds until the next poll, asked before each wait.
+    var pollInterval: () -> TimeInterval = { 2 }
+    private var pause: Task<Void, any Error>?
     private var client: AgentClient?
     private var polling: Task<Void, Never>?
     private var generation = UUID()
@@ -89,6 +92,7 @@ import PolicyWire
             let next = try AgentClient(configuration: configuration())
             client = next
             let activeGeneration = generation
+            next.onLost = { [weak self] in Task { @MainActor in self?.pollSoon() } }
             status = tr("Connecting to configured service…")
             busy = true
             polling = Task { [weak self, clock] in
@@ -132,7 +136,7 @@ import PolicyWire
                         return
                     }
                     first = false
-                    do { try await clock.sleep(for: 2) } catch { return }
+                    guard await self.waitForNextPoll() else { return }
                 }
                 _ = first
             }
@@ -144,6 +148,19 @@ import PolicyWire
                 onClient?(nil)
             }
         }
+    }
+    /// Ends the wait for the next poll: a window that shows live numbers opened, or the service went away.
+    func pollSoon() { pause?.cancel() }
+    /// False when the connection was ended meanwhile.
+    private func waitForNextPoll() async -> Bool {
+        let pause = Task { [clock, seconds = pollInterval()] in try await clock.sleep(for: seconds) }
+        self.pause = pause
+        await withTaskCancellationHandler {
+            _ = await pause.result
+        } onCancel: {
+            pause.cancel()
+        }
+        return !Task.isCancelled
     }
     public func disconnect() {
         let wasReconnecting = reconnecting

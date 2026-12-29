@@ -48,6 +48,8 @@ import PolicyWire
     /// the app runs light: each poll fetches only the five-minute series the menu bar item draws, and the full connection list
     /// (needed for the destinations log and the denied counts) once every `idleFullRefresh` seconds.
     public private(set) var watchers = 0
+    /// Called when the first watching view appears, which needs numbers now and not at the next slow poll.
+    var onWatch: (() -> Void)?
     public var idleFullRefresh: TimeInterval = 30
     private var lastFull = Date.distantPast
     private var lastScheduled = Date.distantPast
@@ -60,6 +62,9 @@ import PolicyWire
     public func watch() {
         watchers += 1
         lastFull = .distantPast
+        guard watchers == 1 else { return }
+        lastScheduled = .distantPast
+        onWatch?()
     }
     public func unwatch() { watchers = max(0, watchers - 1) }
 

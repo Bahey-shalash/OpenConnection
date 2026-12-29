@@ -96,6 +96,13 @@ public final class AgentClient: @unchecked Sendable {
     /// Called, off the main actor, for every pushed DNS update once `subscribeToDNS()` succeeded.
     public var onDNSUpdate: (@Sendable (DNSPush) -> Void)? { didSet { changeReceiver.setDNSHandler(onDNSUpdate) } }
 
+    /// Called once, off the main actor, when the connection ends, so nobody has to ask to find out.
+    public var onLost: (@Sendable () -> Void)? {
+        get { lock.withLock { lost } }
+        set { lock.withLock { lost = newValue } }
+    }
+    private var lost: (@Sendable () -> Void)?
+
     public convenience init(configuration: AgentServiceConfiguration) throws {
         let connection = NSXPCConnection(machServiceName: configuration.serviceName, options: configuration.privileged ? .privileged : [])
         try self.init(connection: connection, peerPin: configuration.peerPin, timeoutSeconds: configuration.timeoutSeconds)
@@ -411,8 +418,11 @@ public final class AgentClient: @unchecked Sendable {
         connection = nil
         let failures = Array(pending.values)
         pending.removeAll()
+        let tell = lost
+        lost = nil
         lock.unlock()
         old?.invalidate()
         for failure in failures { failure(error) }
+        tell?()
     }
 }

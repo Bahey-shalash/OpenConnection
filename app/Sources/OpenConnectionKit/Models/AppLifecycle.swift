@@ -2,7 +2,7 @@ import Clocks
 import Foundation
 import PolicyCore
 
-/// What runs because the app runs, with or without a window: the one-second ticker, the installed service's connection, the built-in
+/// What runs because the app runs, with or without a window: the housekeeping, the countdown of an alert, the installed service's connection, the built-in
 /// lists, the global shortcuts, the alert window and the extension status. Started once at launch by the app delegate, never by a view,
 /// so all of it works with the main window closed and the menu bar item hidden (BUG-ACT-01, BUG-ACT-02).
 @MainActor public final class AppLifecycle {
@@ -18,7 +18,11 @@ import PolicyCore
     private let hotKeys: HotKeyCoordinator
     private let navigator: Navigator
     private let controls: QuickControls
-    private var ticker: Task<Void, Never>?
+    private var housekeeping: Task<Void, Never>?
+    private var counting: Task<Void, Never>?
+    /// The seconds between two rounds of housekeeping, and until the first look for an update.
+    private static let interval: TimeInterval = 30, firstUpdateCheck: TimeInterval = 5
+    private static let updateCheckInterval: TimeInterval = 900
     private var started = false
 
     init(
@@ -49,12 +53,14 @@ import PolicyCore
         if environment["OPENCONNECTION_DEMO"] == "1" { demo() }
     }
 
-    /// Starts the background work: the ticker, the installed service's connection, the built-in lists of an unsigned build, the
+    /// Starts the background work: the housekeeping, the installed service's connection, the built-in lists of an unsigned build, the
     /// global shortcuts and the extension status, then the requested activations. Returns false when already started.
     @discardableResult public func start(activating components: [ActivationComponent] = []) -> Bool {
         guard !started else { return false }
         started = true
-        startTicker()
+        startHousekeeping()
+        alerts.countdown.onStart = { [weak self] in self?.countDown() }
+        countDown()
         connectToInstalledService()
         if ServiceConnection.signingTeam() == nil { installBuiltInBlocklistsOnce() }
         applyHotKeys()
@@ -99,22 +105,40 @@ import PolicyCore
         } catch { controls.notice = tr("The built-in telemetry blocklists could not be added: %@", String(describing: error)) }
     }
 
-    /// True once the one-second ticker runs.
-    public var backgroundTasksRunning: Bool { ticker != nil }
-    /// One shared one-second heartbeat for alert countdowns and expiry of temporary rules. Idempotent.
-    private func startTicker() {
-        guard ticker == nil else { return }
-        ticker = Task { [weak self, clock] in
-            var n = 0
+    /// The app is quitting: writes what the next round would have written.
+    public func willTerminate() { destinations.saveIfNeeded() }
+
+    /// True once the housekeeping runs.
+    public var backgroundTasksRunning: Bool { housekeeping != nil }
+    /// Expired temporary rules, the destinations file and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
+    private func startHousekeeping() {
+        guard housekeeping == nil else { return }
+        housekeeping = Task { [weak self, clock] in
+            try? await clock.sleep(for: Self.firstUpdateCheck)
+            await self?.updates.checkIfDue()
+            var sinceCheck: TimeInterval = 0
             while !Task.isCancelled {
-                try? await clock.sleep(for: 1)
+                try? await clock.sleep(for: Self.interval)
                 guard let self else { return }
-                await self.alerts.tick()
-                n += 1
-                if n == 5 || n % 900 == 0 { await self.updates.checkIfDue() }
-                if n % 30 == 0 { _ = try? self.store.removeExpiredRules() }
-                if n % 10 == 0 { self.destinations.saveIfNeeded() }
+                _ = try? self.store.removeExpiredRules()
+                self.destinations.saveIfNeeded()
+                sinceCheck += Self.interval
+                if sinceCheck >= Self.updateCheckInterval {
+                    sinceCheck = 0
+                    await self.updates.checkIfDue()
+                }
             }
+        }
+    }
+    /// Counts the alert in front down, once a second and only while one counts.
+    private func countDown() {
+        guard counting == nil, alerts.countdown.isCounting else { return }
+        counting = Task { [weak self, clock] in
+            while let self, self.alerts.countdown.isCounting {
+                try? await clock.sleep(for: 1)
+                await self.alerts.tick()
+            }
+            self?.counting = nil
         }
     }
 }

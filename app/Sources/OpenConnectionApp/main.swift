@@ -34,4 +34,5 @@ import OpenConnectionKit
     // The composition root: one clock and one file system for the whole process.
     let graph = AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
     func applicationDidFinishLaunching(_ notification: Notification) { graph.launch() }
+    func applicationWillTerminate(_ notification: Notification) { graph.lifecycle.willTerminate() }
 }

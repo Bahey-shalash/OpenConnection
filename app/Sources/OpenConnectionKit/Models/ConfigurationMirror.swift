@@ -34,6 +34,7 @@ import PolicyWire
     @ObservationIgnored private var applyingRemote = false
     @ObservationIgnored private var localBackup: PersistedState?
     @ObservationIgnored var pollCounter = 0
+    @ObservationIgnored private var lastPoll: TimeInterval = 0
     @ObservationIgnored var lastPushSequence: UInt64?
     @ObservationIgnored private var profileRequestID = 0
     @ObservationIgnored private var profileTask: Task<Void, Never>?
@@ -295,12 +296,15 @@ import PolicyWire
 
     // MARK: polling
 
+    private static let pushedPollInterval: TimeInterval = 12
     /// Called every couple of seconds while connected. Reloads when the service's revisions moved and refreshes usage now and then.
     public func poll() async {
         guard let backend, !flushing.busy, pendingOps.isEmpty, !settingsSync.pushInFlight else { return }
         pollCounter += 1
-        // With push working, polling is only a safety net.
-        if pushActive, pollCounter % 6 != 0 { return }
+        // With push working, polling is only a safety net: every sixth of the quick polls, or each of the slow ones.
+        let now = clock.uptime()
+        if pushActive, pollCounter % 6 != 0, now - lastPoll < Self.pushedPollInterval { return }
+        lastPoll = now
         do {
             let revs = try await backend.revisions()
             status.repairs = revs.repairs

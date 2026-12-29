@@ -162,9 +162,9 @@ extension AppGraphTests {
         #expect(model.store.metadata(for: "plain").lastUsedAt == used)
     }
 
-    /// Alerts every second, the update check at 5 s (and every 900 s), destinations saved every 10 s, expired rules removed every 30 s.
-    @Test("the ticker keeps its schedule")
-    func tickerKeepsItsSchedule() async throws {
+    /// Alerts every second, the update check at 5 s (and every 900 s), destinations saved and expired rules removed every 30 s after that.
+    @Test("the background work keeps its schedule")
+    func backgroundWorkKeepsItsSchedule() async throws {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
         let files = InMemoryFileSystem()
         let log = URL(fileURLWithPath: "/oc-test/destinations.csv")
@@ -193,14 +193,49 @@ extension AppGraphTests {
         #expect(updater.checks == [], "no update check before five seconds")
         await runTick()
         #expect(updater.checks == [false], "the first check is a scheduled one at five seconds")
-        for _ in 6...9 { await runTick() }
-        #expect(!files.exists(log), "destinations are not saved before ten seconds")
+        for _ in 6...34 { await runTick() }
+        #expect(!files.exists(log) && model.store.rule("timed") != nil, "nothing is written before the first round")
         await runTick()
-        #expect(files.exists(log), "destinations are saved at ten seconds")
-        for _ in 11...29 { await runTick() }
-        #expect(model.store.rule("timed") != nil, "expired rules stay until thirty seconds")
-        await runTick()
-        #expect(model.store.rule("timed") == nil, "expired rules go at thirty seconds")
+        #expect(files.exists(log), "destinations are saved in a round")
+        #expect(model.store.rule("timed") == nil, "expired rules go in a round")
         #expect(updater.checks.count == 1)
+    }
+
+    @Test("a quiet app counts nothing: one waiting task, and a question brings the seconds back")
+    func aQuietAppCountsNothing() async throws {
+        let clock = ManualClock()
+        let model = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        model.store.settings.alert.timeoutEnabled = true
+        model.store.settings.alert.timeoutSeconds = 2
+        model.lifecycle.start()
+        await clock.waitForSleepers()
+        clock.advance(by: 5)
+        await clock.waitForSleepers()
+        #expect(clock.sleeperCount == 1, "only the housekeeping waits")
+        model.alerts.enqueue(sampleRequest())
+        await until("the countdown waits for its second") { clock.sleeperCount == 2 }
+        clock.advance(by: 1)
+        await until("one second is counted") { model.alerts.countdown.remainingSeconds == 1 }
+        model.alerts.cancelCurrent(all: true)
+        await until("the countdown waits once more") { clock.sleeperCount == 2 }
+        clock.advance(by: 1)
+        await until("nothing counts any more") { clock.sleeperCount == 1 }
+    }
+
+    @Test("the service is asked seldom while nothing shows live numbers")
+    func serviceIsAskedSeldomWhileNothingShowsLiveNumbers() async throws {
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        #expect(model.service.pollInterval() == 2, "without pushes the poll is the only source")
+        await model.store.attach(FakeBackend())
+        #expect(model.store.mirror.pushActive)
+        #expect(model.service.pollInterval() == 30)
+        model.monitor.feed.watch()
+        #expect(model.service.pollInterval() == 2, "a view that shows live numbers")
+        model.monitor.feed.unwatch()
+        model.store.settings.controlCenter.numericRates = true
+        #expect(model.service.pollInterval() == 2, "rates in the menu bar")
+        model.store.settings.controlCenter.numericRates = false
+        model.alerts.enqueue(sampleRequest())
+        #expect(model.service.pollInterval() == 2, "an open question")
     }
 }

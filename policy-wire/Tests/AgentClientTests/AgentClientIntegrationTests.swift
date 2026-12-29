@@ -50,6 +50,29 @@ struct AgentClientIntegrationTests {
         endpoint.sendLateReplies()
     }
 
+    @Test("a connection that ends says so once, with nobody asking")
+    func aConnectionThatEndsSaysSoOnce() async throws {
+        let pin = try ownPin()
+        let received = Occurrence()
+        let server = HoldingListener(endpoint: HoldingEndpoint { received.fulfill() }, pin: pin)
+        let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)
+        let lost = LockedBox(0)
+        let told = Occurrence()
+        client.onLost = {
+            lost.value += 1
+            told.fulfill()
+        }
+        let request = Task { try await client.fetchPrompts() }
+        await received.wait(timeout: .seconds(2))
+        #expect(lost.value == 0)
+        client.disconnect()
+        await told.wait(timeout: .seconds(2))
+        client.disconnect()
+        #expect(lost.value == 1)
+        _ = try? await request.value
+        server.listener.invalidate()
+    }
+
     @Test("unowned prompts, a response for another flow and an oversized reply are rejected")
     func unownedPromptsMismatchedResponseAndOversizedReplyRejected() async throws {
         let pin = try ownPin()

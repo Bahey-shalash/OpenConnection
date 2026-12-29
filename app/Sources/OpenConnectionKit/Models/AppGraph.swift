@@ -186,6 +186,14 @@ public struct AppPorts {
         dns.includeOtherUsers = { [monitor] in monitor.userScope == .all }
     }
 
+    /// Every two seconds while something on screen shows live numbers or a question is open. Otherwise the service's pushes bring the news
+    /// (questions, changed rules), and the poll is the safety net and the red shield's source, at the pace of the idle refresh.
+    private var pollInterval: TimeInterval {
+        let bar = store.settings.controlCenter
+        let isLive = monitor.feed.watchers > 0 || bar.menuBarStyle == .rates || bar.numericRates || !alerts.queue.pending.isEmpty
+        return isLive || !store.mirror.pushActive ? 2 : monitor.feed.idleFullRefresh
+    }
+
     private func wireService() {
         service.onClient = { [weak self] client in
             guard let self else { return }
@@ -205,6 +213,8 @@ public struct AppPorts {
                 self.simulation.refresh()
             }
         }
+        monitor.feed.onWatch = { [service] in service.pollSoon() }
+        service.pollInterval = { [weak self] in self?.pollInterval ?? 2 }
         let listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: notifier)
         service.onPoll = { [alerts, monitor, store, listFailures] in
             await alerts.refresh()
