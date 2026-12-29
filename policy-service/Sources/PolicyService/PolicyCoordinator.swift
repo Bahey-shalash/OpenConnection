@@ -274,8 +274,8 @@ public actor PolicyCoordinator {
 
     /// `ruleID` replaces the attribution of the final decision, for a reply that created a rule. The original
     /// ask decision stays in `policyEvidence`.
-    /// The answer decides every connection that waits for this prompt. A rule may name the address shown, so with one the connections to
-    /// other addresses of the server keep waiting; the new policy decides about them next.
+    /// The answer decides every connection that waits for this prompt. A rule may name the address or the protocol shown, so with one the
+    /// connections to other addresses of the server or over the other protocol keep waiting; the new policy decides about them next.
     public func respond(token: UUID, action: Action, principal: AgentPrincipal, ruleID: String? = nil) throws -> ServiceDecision {
         guard !stopped else { throw ServiceError.stopped }
         guard action != .ask else { throw ServiceError.invalidResponse }
@@ -283,7 +283,7 @@ public actor PolicyCoordinator {
         let prompt = try waitingPrompt(token, of: principal, at: now)
         if prompt.identityChange != nil, action == .allow { throw ServiceError.identityChangePending }
         let pipeline = verdicts
-        let answered = { (other: Prompt) in ruleID == nil || other.flow.remoteAddress == prompt.flow.remoteAddress }
+        let answered = { (other: Prompt) in ruleID == nil || other.flow.hasTarget(of: prompt.flow) }
         guard let result = finish(token: token, source: .userResponse, now: now, where: answered, { pipeline.ending($0, .answered(action, ruleID: ruleID)) })
         else { throw ServiceError.stalePrompt }
         return result

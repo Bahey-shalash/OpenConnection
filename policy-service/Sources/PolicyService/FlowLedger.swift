@@ -15,7 +15,8 @@ struct FlowLedger {
         var isEnding = false
     }
     /// What makes two waiting connections one question: everything the policy looks at, and what it answered. Connections with a verified
-    /// name are told apart by the name, so the addresses of one server make one prompt.
+    /// name are told apart by the name, so the addresses of one server make one prompt. A browser tries one site over TCP and over QUIC
+    /// (both port 443) at the same time, which is one question as well.
     struct Question: Hashable {
         private let attempt: Data
         private let ruleID: String?
@@ -27,6 +28,7 @@ struct FlowLedger {
             flow.timestamp = Date(timeIntervalSince1970: 0)
             flow.localPort = nil
             if flow.connectName != nil || flow.verifiedHostnames?.isEmpty == false { flow.remoteAddress = "" }
+            if flow.remotePort == 443, flow.transport == .udp { flow.transport = .tcp }
             attempt = try FlowLedger.fingerprint(of: flow)
             ruleID = evidence.ruleID
             hideFromMonitor = evidence.hideFromMonitor
@@ -196,4 +198,9 @@ struct FlowLedger {
         }
         return ending
     }
+}
+
+extension Flow {
+    /// Whether a rule made from `other` that names its address or protocol covers this flow too.
+    func hasTarget(of other: Flow) -> Bool { remoteAddress == other.remoteAddress && transport == other.transport }
 }

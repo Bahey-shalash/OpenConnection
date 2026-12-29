@@ -18,10 +18,11 @@ struct PolicyCoordinatorBurstTests {
     }
     private func flow(
         _ id: String, path: String = "/bin/a", instance: String = "p", user: UInt32 = 501, address: String = "192.0.2.7", names: [String]? = nil,
-        port: UInt16 = 443, localPort: UInt16? = nil
+        port: UInt16 = 443, transport: Transport = .tcp, localPort: UInt16? = nil
     ) -> Flow {
         var flow = Flow(
-            id: id, process: ProcessIdentity(path: path, instanceID: instance), userID: user, direction: .outgoing, transport: .tcp, remoteAddress: address,
+            id: id, process: ProcessIdentity(path: path, instanceID: instance), userID: user, direction: .outgoing, transport: transport,
+            remoteAddress: address,
             remotePort: port, verifiedHostnames: names, timestamp: start)
         flow.loginSessionID = "1"
         flow.localPort = localPort
@@ -93,6 +94,29 @@ struct PolicyCoordinatorBurstTests {
         try await c.replacePolicy(Policy(rules: [Rule(id: "d-only", action: .deny, destination: Destination(.ip, "192.0.2.9"))]), pending: .reevaluate)
         #expect(await c.decision(for: "d")?.ruleID == "d-only")
         #expect(await c.outstandingPrompts(for: me).map(\.flow.id) == ["b"])
+    }
+
+    @Test("a site tried over TCP and QUIC asks once, and a rule for one of them leaves the other to the policy")
+    func overTwoProtocols() async throws {
+        let c = try coordinator()
+        func ask(_ round: String) async throws -> UUID {
+            _ = try await c.evaluate(flow("quic\(round)", names: ["x.example"], transport: .udp), principal: me)
+            _ = try await c.evaluate(flow("tcp\(round)", names: ["x.example"]), principal: me)
+            let prompts = await c.outstandingPrompts(for: me)
+            #expect(prompts.count == 1)
+            return try #require(prompts.first).token
+        }
+        _ = try await c.respond(token: ask("1"), action: .allow, principal: me)
+        #expect(await c.decision(for: "tcp1")?.action == .allow, "an answer without a rule is for both")
+        _ = try await c.respond(token: ask("2"), action: .deny, principal: me, ruleID: "udp-only")
+        #expect(await c.decision(for: "tcp2") == nil)
+        #expect(await c.outstandingPrompts(for: me).map(\.flow.id) == ["tcp2"])
+        try await c.replacePolicy(Policy(rules: [Rule(id: "site", action: .allow, destination: Destination(.host, "x.example"))]), pending: .reevaluate)
+        #expect(await c.pendingCount == 0)
+        // Only port 443 has the two: a DNS server or a game over TCP and UDP is asked about separately.
+        try await c.replacePolicy(Policy(rules: []))
+        for transport in [Transport.tcp, .udp] { _ = try await c.evaluate(flow("dns\(transport)", port: 5_300, transport: transport), principal: me) }
+        #expect(await c.outstandingPrompts(for: me).count == 2)
     }
 
     @Test("a closed connection leaves its prompt to the next one, and the deadline ends them together")

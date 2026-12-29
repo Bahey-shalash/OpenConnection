@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 122 items in four groups: 31 need an owner decision, 42 are real defects or gaps, 19 are left from the UI rebuild and
+The list has 120 items in four groups: 31 need an owner decision, 40 are real defects or gaps, 19 are left from the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
 item is one line and names where it is recorded. Behind the refactors are the 311
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -124,7 +124,6 @@ in rule-status.md.
     at once.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
   by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
-- One site opened over TCP and over QUIC (UDP 443) asks twice. Seen in Ask mode in the VM.
 - About 60% of the service's time per connection goes into checking the same program's signature again (6.5 ms median delay for a new connection in the
   VM). A cache per process instance with the kernel's status flags as a cheap check would remove most of it.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
