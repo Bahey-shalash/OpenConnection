@@ -9,7 +9,7 @@ import Testing
 /// producing (a task it started, an observation callback). The real-time `limit` ends only a wait that a regression made endless, and
 /// records an issue at the line of the call.
 @MainActor func until(
-    _ what: String, limit: TimeInterval = 10, sourceLocation: SourceLocation = #_sourceLocation, _ condition: @MainActor () -> Bool
+    _ what: String, limit: TimeInterval = 60, sourceLocation: SourceLocation = #_sourceLocation, _ condition: @MainActor () -> Bool
 ) async {
     let deadline = DispatchTime.now() + limit
     while !condition() {

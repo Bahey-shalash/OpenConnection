@@ -115,14 +115,13 @@ struct DestinationsScreenModelTests {
         graph.destinations.merge([connection("1", "a.example.com")])
         var deliveries = 0
         let task = Task { await graph.destinationsScreen.keepStatusesFresh { _ in deliveries += 1 } }
-        await until("the first delivery") { deliveries >= 1 }
+        await clock.waitForSleepers()  // it sleeps only after a delivery
         #expect(deliveries == 1)
-        await clock.waitForSleepers()
         clock.advance(by: 9)
         for _ in 0..<200 { await Task.yield() }
         #expect(deliveries == 1, "not before ten seconds")
         clock.advance(by: 1)
-        await until("the second delivery") { deliveries >= 2 }
+        await clock.waitForSleepers()
         #expect(deliveries == 2)
         task.cancel()
         clock.advance(by: 10)
