@@ -175,7 +175,10 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
     /// The change itself. The caller holds the turn (`acquire`).
     private func setGroupRules(groupID: String, rules: [Rule], creating group: RuleGroup?) async throws -> UInt64 {
-        let candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration)
+        try await replaceRules(with: try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration))
+    }
+    /// Saves a configuration whose rules changed and puts it in force. The caller holds the turn (`acquire`).
+    private func replaceRules(with candidate: Configuration) async throws -> UInt64 {
         let projected = try project(candidate, profiles.activeProfileID)
         let newRevision = try await save(projected)
         configuration = candidate
@@ -183,6 +186,24 @@ public actor ConfigurationService: ActiveProfileProviding {
         try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
         changes?.publish(.configuration)
         return newRevision
+    }
+
+    /// Stores the rule a program suggests, switched off, for the caller's own user. A suggestion that waits already is not stored twice, and
+    /// only so many may wait.
+    public func propose(_ proposal: RuleProposal, as actor: ConfigurationActor) async throws -> RuleProposalResult {
+        await acquire()
+        defer { release() }
+        try authorizer.authorize(.proposeRule, as: actor)
+        guard let userID = actor.userID else { throw ServiceReplyError.unauthorized }
+        let rule = try RuleProposals.rule(for: proposal, userID: userID)
+        let waiting = configuration.policy.rules.filter { $0.isWaitingProposal && $0.userID == userID }
+        if let known = try RuleProposals.waiting(like: rule, in: waiting) { return RuleProposalResult(ruleID: known.id, revision: revision) }
+        guard waiting.count < RuleProposals.maximumWaiting else {
+            throw ServiceError.invalidConfiguration("\(RuleProposals.maximumWaiting) suggested rules are waiting for the owner")
+        }
+        let newRevision = try await replaceRules(with: try ConfigurationEdits.adding(rule, to: configuration))
+        Log.notice(.config, "A program suggested a rule (revision \(newRevision))")
+        return RuleProposalResult(ruleID: rule.id, revision: newRevision)
     }
 
     /// Deletes the rules whose lifetime is over (`ConfigurationEdits.endedRuleIDs`). The host calls it before it accepts connections and

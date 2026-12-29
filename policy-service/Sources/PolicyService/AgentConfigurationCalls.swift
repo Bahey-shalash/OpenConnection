@@ -16,6 +16,10 @@ struct AgentConfigurationCalls: Sendable {
         let change = try AgentPayload.decode(ConfigurationChange.self, payload)
         return try AgentPayload.encode(try await service.apply(change, as: authority.actor))
     }
+    func propose(_ payload: Data) async throws -> Data {
+        let proposal = try AgentPayload.decode(RuleProposal.self, payload)
+        return try AgentPayload.encode(try await service.propose(proposal, as: authority.actor))
+    }
     func settings() async throws -> Data {
         var snapshot = try await service.settings()
         snapshot.callerIsWriter = authority.actor.isAdministrator

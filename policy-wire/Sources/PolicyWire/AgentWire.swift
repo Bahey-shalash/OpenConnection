@@ -167,6 +167,8 @@ public struct PeerCodePin: Sendable {
     @objc optional func trafficNewActivity(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// -> `[ProgramAccessEntry]`, latest first. What programs other than the app did or tried. For writers, and for the app only.
     @objc optional func programAccessLog(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// `RuleProposal` -> `RuleProposalResult`. Suggests a rule for the caller's own user. It is off until the owner allows it in the app.
+    @objc optional func proposeRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

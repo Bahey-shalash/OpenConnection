@@ -87,6 +87,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func explain(payload: Data, withReply reply: @escaping Reply) {
         run(.explain, reply, payload: payload) { [explainCalls] in try await explainCalls.explain(payload) }
     }
+    func proposeRule(payload: Data, withReply reply: @escaping Reply) {
+        run(.proposeRule, reply, payload: payload) { [configurationCalls] in try await configurationCalls.propose(payload) }
+    }
 
     // MARK: prompts and application changes
 

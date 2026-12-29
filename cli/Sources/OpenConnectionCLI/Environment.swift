@@ -39,6 +39,8 @@ public protocol ServiceAPI: Sendable {
     /// Which rule decides about a connection now (added 29 December 2026); the default below answers "not supported".
     func explain(_ request: ExplainRequest) async throws -> ExplainReply
     func trafficNewActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
+    /// Suggests a rule for the owner to decide about (added 30 December 2026); the default below answers "not supported".
+    func proposeRule(_ proposal: RuleProposal) async throws -> RuleProposalResult
 }
 
 public extension ServiceAPI {
@@ -65,6 +67,7 @@ public extension ServiceAPI {
         throw CLIError.unsupported("this service cannot list new activity")
     }
     func explain(_ request: ExplainRequest) async throws -> ExplainReply { throw CLIError.unsupported("this service cannot explain decisions") }
+    func proposeRule(_ proposal: RuleProposal) async throws -> RuleProposalResult { throw CLIError.unsupported("this service takes no suggested rules") }
 }
 
 public protocol TextSink: Sendable {

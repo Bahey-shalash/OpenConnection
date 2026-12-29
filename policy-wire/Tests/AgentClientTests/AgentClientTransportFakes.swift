@@ -110,6 +110,7 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func explain(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("explain", payload, reply) }
     func trafficNewActivity(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficNewActivity", payload, reply) }
     func programAccessLog(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("programAccessLog", nil, reply) }
+    func proposeRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("proposeRule", payload, reply) }
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("codeRequirements", nil, reply) }
     func resolveIdentityChange(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("resolveIdentityChange", payload, reply) }
     func removeCodeRequirement(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("removeCodeRequirement", payload, reply) }

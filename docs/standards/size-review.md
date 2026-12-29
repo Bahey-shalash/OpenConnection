@@ -278,3 +278,4 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `app/Sources/OpenConnectionKit/Views/MonitorLogPane.swift` | `MonitorLogPane.body` | 44 | one concept | One log table with its section header, row actions and overlays. |
 | `app/Sources/OpenConnectionKit/Views/MainWindowView.swift` | `MainWindowView.sidebar` | 43 | one concept | One sidebar list of sections and rows; its length is the tokens in the modifier arguments. |
 | `app/Sources/OpenConnectionKit/Models/AppGraph.swift` | `AppGraph.init` | 41 | one concept | The composition root: one line per part, in the order they depend on each other. |
+| `cli/Tests/OpenConnectionCLITests/CLIFakes.swift` | `(file)` | 402 | one concept | The one scripted service behind the command tests and the environment around it: per call, what it answers and what it was sent. |

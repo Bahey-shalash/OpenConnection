@@ -38,6 +38,9 @@ app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel
 app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:ProgramAccessModel.until | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
 app/Sources/OpenConnectionKit/Models/ProgramAccessModel.swift:Security.endProgramAccess | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
 app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift:RegistrableDomain.usesPublicSuffixList | test observation accessor over private state; a test-side extension could not reach it without widening access
+app/Sources/OpenConnectionKit/Models/RuleRepositoryProposals.swift:RuleRepository.approveProposal | Not wired: the suggested rules are still to be drawn on the Rules screen; the line goes when a view uses it
+app/Sources/OpenConnectionKit/Models/RuleRepositoryProposals.swift:RuleRepository.proposals | Not wired: the suggested rules are still to be drawn on the Rules screen; the line goes when a view uses it
+app/Sources/OpenConnectionKit/Models/RuleRepositoryProposals.swift:RuleRepository.rejectProposal | Not wired: the suggested rules are still to be drawn on the Rules screen; the line goes when a view uses it
 app/Sources/OpenConnectionKit/Models/Services.swift:ConfigurationBackend.programAccessLog | Not wired: the programs section of the Security screen is still to be drawn; the line goes when a view uses it
 app/Sources/OpenConnectionKit/Models/SubscriptionPresentation.swift:SubscriptionCommands.clearMessage | no production caller; tests pin it and no test may be dropped
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.discovery | test observation accessor over private state; a test-side extension could not reach it without widening access

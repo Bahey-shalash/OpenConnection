@@ -79,7 +79,7 @@ public struct RequestAuthorizer: Sendable {
     /// The origin gate alone. The endpoint asks it before every call, so an operation without a check of its own has this one.
     func authorizeOrigin(of operation: AgentOperation, as actor: ConfigurationActor) throws {
         switch operation.authority.originCheck {
-        case .none, .eachOperation: break
+        case .none, .recorded, .eachOperation: break
         case .app: guard actor.origin == .direct else { throw ServiceError.unauthorized }
         case .access(let access): try requireAccess([access], actor)
         }

@@ -98,4 +98,30 @@ struct ProgramAccessIntegrationTests {
         #expect(log.contains { $0.operation == "updateSettings" && $0.outcome == .refused })
         await rig.stop()
     }
+
+    /// Pins invariants.md F36: a program with no permission may suggest a rule and nothing more; the owner switches it on, and the log names it.
+    @Test("a suggested rule waits for the owner")
+    func aSuggestedRuleWaitsForTheOwner() async throws {
+        let rig = try await rig()
+        let h = rig.service
+        let program = h.connectAgent()
+        let app = rig.connectApp()
+        let payload = try WireCoding.encoder.encode(RuleProposal(action: .allow, address: "192.0.2.50"))
+        let result = try await h.agentDecode(RuleProposalResult.self, program) { $0.proposeRule?(payload: payload, withReply: $1) }
+        let rule = try #require(await h.configuration.currentPolicy().rules.first { $0.id == result.ruleID })
+        #expect(rule.isWaitingProposal)
+        #expect(rule.userID == geteuid())
+        let change = try WireCoding.encoder.encode(
+            ConfigurationChange(expectedRevision: result.revision, operations: [.setRuleEnabled(id: rule.id, enabled: true)]))
+        await #expect(throws: ServiceReplyError.unauthorized) {
+            _ = try await h.agentCall(program) { $0.updateConfiguration(payload: change, withReply: $1) }
+        }
+        _ = try await h.admit(h.connectProvider(), address: "192.0.2.50")
+        #expect(try await h.prompts(app).count == 1, "the connection is still asked about")
+        _ = try await h.agentCall(app) { $0.updateConfiguration(payload: change, withReply: $1) }
+        #expect(await h.configuration.currentPolicy().rules.first { $0.id == rule.id }?.enabled != false)
+        let log = try await rig.log(app)
+        #expect(log.contains { $0.operation == "proposeRule" && $0.outcome == .done && $0.origin == .terminal })
+        await rig.stop()
+    }
 }

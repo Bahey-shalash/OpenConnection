@@ -102,9 +102,9 @@ enum SettingsCommands {
         "restrictions", summary: "Show what this caller may do with the service.",
         options: [OptionSpec("j", "json", help: "Output JSON.")],
         notes: [
-            "The state, the rules, the settings and 'explain' are open. The history and every change need a permission that is given in the app, "
-                + "under Settings > Security, and that ends by itself. The service checks it; this command only reports what the service's "
-                + "settings and authorization table say.",
+            "The state, the rules, the settings, 'explain' and 'propose-rule' are open. The history and every change need a permission that is "
+                + "given in the app, under Settings > Security, and that ends by itself. The service checks it; this command only reports what "
+                + "the service's settings and authorization table say.",
             "Alerts are answered in the app. No permission lets another program answer one."
         ])
     struct Report: Codable {

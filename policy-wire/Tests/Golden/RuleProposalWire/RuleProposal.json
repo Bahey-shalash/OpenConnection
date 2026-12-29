@@ -1,0 +1,1 @@
+{"action":"allow","host":"api.example.com","includeSubdomains":true,"port":443,"process":{"codeIdentifier":"com.example.app","path":"\/Applications\/Example.app\/Contents\/MacOS\/Example","teamIdentifier":"TEAM123456"},"transport":"tcp","version":2}

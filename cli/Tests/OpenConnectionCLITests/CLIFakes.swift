@@ -356,6 +356,16 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             return explanation
         }
     }
+    /// The answer to `propose-rule`; nil makes the call answer "not supported".
+    var proposalResult: RuleProposalResult?
+    private(set) var proposals: [RuleProposal] = []
+    func proposeRule(_ proposal: RuleProposal) async throws -> RuleProposalResult {
+        try lock.withLock {
+            proposals.append(proposal)
+            guard let proposalResult else { throw CLIError.unsupported("this service takes no suggested rules") }
+            return proposalResult
+        }
+    }
     /// The answer to `new-activity`; nil makes the call answer "not supported".
     var newActivity: TrafficNewActivity?
     private(set) var newActivityQueries: [TrafficNewActivityQuery] = []

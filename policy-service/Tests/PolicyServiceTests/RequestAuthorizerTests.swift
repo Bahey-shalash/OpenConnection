@@ -67,7 +67,7 @@ struct RequestAuthorizerTests {
         for operation in AgentOperation.allCases {
             let name = operation.rawValue
             let check = operation.authority.originCheck
-            let open = check == .none || check == .eachOperation
+            let open = [.none, .recorded, .eachOperation].contains(check)
             for actor in [terminal, scripting] {
                 #expect(permits(operation, actor, ServiceSettings()) == open, "\(name)")
                 #expect(permits(operation, actor, permitting(all, actor.origin)) == (check != .app), "\(name)")

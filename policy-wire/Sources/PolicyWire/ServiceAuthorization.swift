@@ -47,6 +47,8 @@ public enum AuthorityPermission: String, CaseIterable, Sendable {
 public enum OriginCheck: Equatable, Sendable {
     /// Open to every pinned client: the state of the service, its rules and settings, and what they would decide.
     case none
+    /// Open as well, but the call is written down (`ProgramAccessEntry`).
+    case recorded
     /// The app alone. No setting opens it to another program.
     case app
     /// Needs this permission of the automation mode.
@@ -73,7 +75,7 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case activeProfile, setActiveProfile, networkStatus, filterVerification, subscribeToChanges, unsubscribeFromChanges, trafficStatus
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
-    case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog
+    case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog, proposeRule
 
     public var authority: OperationAuthority {
         switch self {
@@ -94,6 +96,8 @@ public enum AgentOperation: String, CaseIterable, Sendable {
         case .resolveIdentityChange: OperationAuthority(.ownPrompt, origin: .app)
         case .removeCodeRequirement: OperationAuthority(.writerOr(.globalRuleEditing), origin: .app)
         case .programAccessLog: OperationAuthority(.writer, origin: .app)
+        // The rule is off, belongs to the caller's user and waits for the owner.
+        case .proposeRule: OperationAuthority(.boundConnection, origin: .recorded)
         case .updateConfiguration: OperationAuthority(.ruleOwnership, origin: .eachOperation)
         // Subscriptions are global rule groups.
         case .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule:

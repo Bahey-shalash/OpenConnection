@@ -43,6 +43,7 @@ public struct ClientService: ServiceAPI {
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try await client.subscriptionStoreStatus() }
     public func trafficNewActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity { try await client.trafficNewActivity(query) }
     public func explain(_ request: ExplainRequest) async throws -> ExplainReply { try await client.explain(request) }
+    public func proposeRule(_ proposal: RuleProposal) async throws -> RuleProposalResult { try await client.proposeRule(proposal) }
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try await client.eraseHistory(includeRuleUsage: includeRuleUsage) }
 }
 

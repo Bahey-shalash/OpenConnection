@@ -19,6 +19,7 @@ public enum CLI {
         Command(spec: ExplainCommand.spec, run: ExplainCommand.run),
         Command(spec: NewActivityCommand.spec, run: NewActivityCommand.run),
         Command(spec: PolicyFileCommand.spec, run: PolicyFileCommand.run),
+        Command(spec: ProposeRuleCommand.spec, run: ProposeRuleCommand.run),
         Command(spec: SettingsCommands.listSpec, run: SettingsCommands.list),
         Command(spec: LogCommands.logSpec, run: LogCommands.log),
         Command(spec: LogCommands.logTrafficSpec, run: LogCommands.logTraffic),
