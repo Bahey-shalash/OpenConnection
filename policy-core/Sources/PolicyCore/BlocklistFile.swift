@@ -84,10 +84,7 @@ enum BlocklistFile {
         init?(_ rule: Rule) {
             // Every property of `Rule` is either written on the line or must have the value `decode` gives it.
             guard rule.action == .deny, rule.priority == 0, rule.groupID != nil, let destination = rule.destination, destination.values == nil,
-                let value = destination.value, rule.profileID == nil, rule.process == nil, rule.helper == nil, rule.userID == nil, rule.direction == nil,
-                rule.transport == nil, rule.protocolNumber == nil, rule.notes == nil, rule.requiresLocalIdentityBaseline == nil, rule.ports == nil,
-                rule.lifetime == nil, rule.hideFromMonitor == nil, rule.notify == nil, rule.playSound == nil, rule.presentation == nil,
-                rule.isApproved == nil, rule.bpfTarget == nil, rule.notificationCondition == nil,
+                let value = destination.value, !rule.hasDetails,
                 !Self.breaksLine(rule.id), !Self.breaksLine(value)
             else { return nil }
             switch destination.kind {

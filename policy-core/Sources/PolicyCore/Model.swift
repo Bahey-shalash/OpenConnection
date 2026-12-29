@@ -131,48 +131,6 @@ public struct Lifetime: Codable, Sendable {
         self.token = token
     }
 }
-public struct Rule: Codable, Sendable {
-    public var id: String
-    public var action: Action
-    public var enabled: Bool?
-    public var priority: Int?
-    public var groupID: String?
-    public var profileID: String?
-    public var process: IdentityPattern?
-    public var helper: IdentityPattern?
-    public var userID: UInt32?
-    public var direction: Direction?
-    public var transport: Transport?
-    public var protocolNumber: UInt32? = nil
-    public var notes: String? = nil
-    public var requiresLocalIdentityBaseline: Bool? = nil
-    public var ports: [PortRange]?
-    public var destination: Destination?
-    public var lifetime: Lifetime?
-    /// Legacy presentation flags. Each one behaves like a separate presentation rule with this rule's own
-    /// criteria and no notification condition (spec rows 1 and 20): it fires whenever this rule matches,
-    /// whether or not this rule wins the filter decision.
-    public var hideFromMonitor: Bool?
-    public var notify: Bool?
-    public var playSound: Bool?
-    /// When set, this rule belongs to the hide, notify or sound matcher instead of the filter matcher and
-    /// `action` is ignored (spec rows 1, 2 and 20).
-    public var presentation: PresentationKind? = nil
-    /// Review flag only (spec rows 1 and 23, Medium-high): the matcher never reads it, so unapproved rules and
-    /// unapproved blocklist entries still match and block.
-    public var isApproved: Bool? = nil
-    /// A rule whose target is a BPF expression (spec row 22, High). It belongs to a separate path and is excluded
-    /// from the filter, hide and notify matchers. The `.lsrules` importer does not create these (it skips `bpf` rules).
-    public var bpfTarget: Bool? = nil
-    /// Only for notify and sound rules. nil means always.
-    public var notificationCondition: NotificationCondition? = nil
-    public init(id: String, action: Action, priority: Int = 0, destination: Destination? = nil) {
-        self.id = id
-        self.action = action
-        self.priority = priority
-        self.destination = destination
-    }
-}
 public struct RuleGroup: Codable, Sendable {
     public var id: String
     public var enabled: Bool

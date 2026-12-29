@@ -118,12 +118,14 @@ public enum RuleImporter {
         // Index the group's rules by equivalence key once. Removed rules leave a nil slot so later positions stay valid and order is kept.
         var slots: [Rule?] = result.rules
         var slotsByKey: [Data: [Int]] = [:]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         for index in slots.indices {
             guard let existing = slots[index], existing.groupID == groupID else { continue }
-            slotsByKey[try equivalenceKey(existing), default: []].append(index)
+            slotsByKey[try equivalenceKey(existing, encoder), default: []].append(index)
         }
         for rule in incoming {
-            let signature = try equivalenceKey(rule)
+            let signature = try equivalenceKey(rule, encoder)
             if let equivalent = slotsByKey[signature], !equivalent.isEmpty {
                 if strategy == .retainExisting { continue }
                 for index in equivalent { slots[index] = nil }
@@ -135,14 +137,12 @@ public enum RuleImporter {
         _ = try PolicyValidator.validate(result)
         return result
     }
-    private static func equivalenceKey(_ rule: Rule) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        var object = try JSONSerialization.jsonObject(with: encoder.encode(rule)) as? [String: Any] ?? [:]
-        object.removeValue(forKey: "id")
-        object.removeValue(forKey: "enabled")
-        object.removeValue(forKey: "groupID")
-        return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    /// The same for two rules that differ only in their ID, their switch or their group.
+    private static func equivalenceKey(_ rule: Rule, _ encoder: JSONEncoder) throws -> Data {
+        var content = rule
+        content.id = ""
+        content.enabled = nil
+        content.groupID = nil
+        return try encoder.encode(content)
     }
 }

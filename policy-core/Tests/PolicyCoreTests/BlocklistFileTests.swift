@@ -44,10 +44,11 @@ struct BlocklistFileTests {
         #expect(try GoldenJSON.data(BlocklistFile.decode(data, groupID: "list")) == GoldenJSON.data(rules))
     }
 
-    /// `Entry.init` lists every property by hand. A new one must be added there, or a list would lose it on disk.
+    /// `Entry.init` reads the inline properties by hand and refuses a rule with details. A new inline one must be added there, or a list
+    /// would lose it on disk.
     @Test("the short line accounts for every property of a rule")
     func theShortLineAccountsForEveryProperty() {
-        #expect(Mirror(reflecting: Rule(id: "a", action: .deny)).children.count == 24)
+        #expect(Mirror(reflecting: Rule(id: "a", action: .deny)).children.count == 7)
         #expect(Mirror(reflecting: Destination(.domain, "a")).children.count == 3)
     }
 
