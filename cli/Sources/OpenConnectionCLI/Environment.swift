@@ -35,6 +35,7 @@ public protocol ServiceAPI: Sendable {
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
     func acceptStatisticsRollback() async throws -> TrafficStoreStatus
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
+    func filterVerification() async throws -> FilterVerificationStatus
 }
 
 public extension ServiceAPI {
@@ -56,6 +57,7 @@ public extension ServiceAPI {
         throw CLIError.unsupported("this service has no rollback call")
     }
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { SubscriptionStoreStatus() }
+    func filterVerification() async throws -> FilterVerificationStatus { throw CLIError.unsupported("this service does not report its filter") }
 }
 
 public protocol TextSink: Sendable { func write(_ text: String) }

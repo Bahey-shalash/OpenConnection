@@ -89,6 +89,8 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     var settingsData = Data()
     var settingsRevision: UInt64 = 0
     var callerIsWriter: Bool?
+    var verification = FilterVerificationStatus(enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [])
+    var repairs: StorageRepairs?
     var activeProfileID: String?
     var records: [ConnectionRecord] = []
     var rows: [TrafficConnectionRow] = []
@@ -110,7 +112,10 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
 
     init(configuration: Configuration = Configuration(policy: Policy(rules: []))) { self.configuration = configuration }
 
-    func revisions() async throws -> ConfigurationRevisions { lock.withLock { Wire.revisions(revision, settingsRevision) } }
+    func revisions() async throws -> ConfigurationRevisions {
+        lock.withLock { ConfigurationRevisions(revision: revision, settingsRevision: settingsRevision, repairs: repairs) }
+    }
+    func filterVerification() async throws -> FilterVerificationStatus { lock.withLock { verification } }
     func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
         lock.withLock {
             Wire.make(
@@ -399,22 +404,4 @@ func invoke(
     let env = makeEnvironment(service, files: files, now: now, origin: origin, out: out, err: err, sleeps: sleeps, environment: environment)
     let status = await CLI.run(args, env: env)
     return Run(status: status, out: out.text, err: err.text)
-}
-
-func sampleConfiguration() -> Configuration {
-    var r1 = Rule(id: "r1", action: .deny)
-    r1.destination = Destination(.domain, "ads.example.com")
-    r1.userID = 501
-    r1.groupID = "apple"
-    var r2 = Rule(id: "r2", action: .allow)
-    r2.destination = Destination(.domain, "example.com")
-    r2.userID = 502
-    var r3 = Rule(id: "r3", action: .allow)
-    r3.destination = Destination(.domain, "apple.com")
-    let policy = Policy(
-        rules: [r1, r2, r3],
-        groups: [RuleGroup(id: "blk", enabled: true, isBlocklist: true, name: "Ad Blocklist"), RuleGroup(id: "apple", enabled: false, name: "Apple Apps")])
-    return Configuration(
-        policy: policy,
-        profiles: [Profile(id: "home", name: "Home", mode: .interactive, priority: 1), Profile(id: "cafe", name: "Cafe", mode: .silentDeny, priority: 2)])
 }
