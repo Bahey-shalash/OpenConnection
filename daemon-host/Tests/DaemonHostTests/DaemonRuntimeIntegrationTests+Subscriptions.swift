@@ -49,16 +49,18 @@ extension DaemonRuntimeIntegrationTests {
             }
         }
         if case .invalid? = refusal {} else { Issue.record("\(String(describing: refusal))") }
-        // The add wakes the scheduler, whose own pass downloads and applies the list (revision 2). The explicit update below must not
-        // race that pass, so the test waits for its push first: whichever came first used to decide the revision this update reports.
-        let scheduled = await recorder.waitFor { $0.contains(.configuration) }
+        // The add stores the list's empty group (revision 2) and wakes the scheduler, whose own pass downloads and applies the list (revision
+        // 3). An update that comes before the pass has ended joins it and reports its revision, so the test waits for the pass's last push.
+        let scheduled = await recorder.waitFor {
+            $0.received.contains { $0.kinds.contains(.subscriptions) && ($0.state?.revisions.revision ?? 0) >= 3 }
+        }
         #expect(scheduled, "the scheduler's pass applied the new list")
-        // Update now: downloads, parses, applies through the configuration store (a second apply, revision 3).
+        // Update now: downloads, parses, applies through the configuration store (revision 4).
         recorder.clear()
         let result = try await update("ads", agent)
         #expect(result.outcome == .updated)
         #expect(result.applied)
-        #expect(result.revision == 3)
+        #expect(result.revision == 4)
         #expect(result.info.phase == .upToDate)
         #expect(result.info.ruleCount == 2)
         #expect(result.info.lastSuccess != nil)
