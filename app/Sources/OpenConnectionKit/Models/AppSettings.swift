@@ -11,10 +11,6 @@ public enum RateUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case bytes, bits
     public var id: String { rawValue }
 }
-public enum MeterStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    case history, rate
-    public var id: String { rawValue }
-}
 /// What the menu bar item shows: the two-line rates with level meters (as in the reference), or the shield symbol.
 public enum MenuBarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     case rates, symbol
@@ -248,7 +244,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var silentModeSymbol = true
         public var ratesAboveChart: RatesDisplay = .automatic
         public var rateUnit: RateUnit = .bytes
-        public var meterStyle: MeterStyle = .history
         public var recentlyDeniedExpanded = true
         public var widgets: [DashboardWidget] = DashboardWidget.defaultArrangement
         public var menuBarStyle: MenuBarStyle = .rates
@@ -261,13 +256,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
             silentModeSymbol = try c.decodeIfPresent(Bool.self, forKey: .silentModeSymbol) ?? true
             ratesAboveChart = try c.decodeKnown(RatesDisplay.self, forKey: .ratesAboveChart) ?? .automatic
             rateUnit = try c.decodeKnown(RateUnit.self, forKey: .rateUnit) ?? .bytes
-            meterStyle = try c.decodeKnown(MeterStyle.self, forKey: .meterStyle) ?? .history
             recentlyDeniedExpanded = try c.decodeIfPresent(Bool.self, forKey: .recentlyDeniedExpanded) ?? true
             widgets = try c.decodeIfPresent([KnownWidget].self, forKey: .widgets)?.compactMap(\.widget) ?? DashboardWidget.defaultArrangement
             menuBarStyle = try c.decodeKnown(MenuBarStyle.self, forKey: .menuBarStyle) ?? .rates
         }
         enum Keys: String, CodingKey {
-            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, ratesAboveChart, rateUnit, meterStyle, recentlyDeniedExpanded, widgets,
+            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, ratesAboveChart, rateUnit, recentlyDeniedExpanded, widgets,
                 menuBarStyle
         }
     }
@@ -281,7 +275,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var portDetail: PortDetail = .anyPortAndProtocol
         public var alwaysShowPortDetails = false
         public var restrictToActiveProfile = false
-        public var warnOnDeny = true
         /// Rules match a program by its path only (vendor default `preferPathBasedRules`).
         public var preferPathBasedRules = false
         public init() {}
@@ -300,7 +293,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
             portDetail = try c.decodeKnown(PortDetail.self, forKey: .portDetail) ?? .anyPortAndProtocol
             alwaysShowPortDetails = try c.decodeIfPresent(Bool.self, forKey: .alwaysShowPortDetails) ?? false
             restrictToActiveProfile = try c.decodeIfPresent(Bool.self, forKey: .restrictToActiveProfile) ?? false
-            warnOnDeny = try c.decodeIfPresent(Bool.self, forKey: .warnOnDeny) ?? true
             preferPathBasedRules = try c.decodeIfPresent(Bool.self, forKey: .preferPathBasedRules) ?? false
         }
         public func encode(to e: Encoder) throws {
@@ -314,12 +306,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
             try c.encode(portDetail, forKey: .portDetail)
             try c.encode(alwaysShowPortDetails, forKey: .alwaysShowPortDetails)
             try c.encode(restrictToActiveProfile, forKey: .restrictToActiveProfile)
-            try c.encode(warnOnDeny, forKey: .warnOnDeny)
             try c.encode(preferPathBasedRules, forKey: .preferPathBasedRules)
         }
         enum Keys: String, CodingKey {
             case confirmWithReturnAndEscape, timeoutEnabled, timeoutSeconds, timeoutAction, defaultLifetime, defaultLifetimeTag, defaultScope, portDetail,
-                alwaysShowPortDetails, restrictToActiveProfile, warnOnDeny, preferPathBasedRules
+                alwaysShowPortDetails, restrictToActiveProfile, preferPathBasedRules
         }
     }
     public struct Monitor: Codable, Equatable, Sendable {
@@ -380,18 +371,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var automaticSwitching = false
         public var unknownNetwork: UnknownNetworkAction = .ask
         public var unknownNetworkProfileID: String?
-        public var saveGeolocations = false
-        public var distinguishOpenVPNRemotes = false
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             automaticSwitching = try c.decodeIfPresent(Bool.self, forKey: .automaticSwitching) ?? false
             unknownNetwork = try c.decodeKnown(UnknownNetworkAction.self, forKey: .unknownNetwork) ?? .ask
             unknownNetworkProfileID = try c.decodeIfPresent(String.self, forKey: .unknownNetworkProfileID)
-            saveGeolocations = try c.decodeIfPresent(Bool.self, forKey: .saveGeolocations) ?? false
-            distinguishOpenVPNRemotes = try c.decodeIfPresent(Bool.self, forKey: .distinguishOpenVPNRemotes) ?? false
         }
-        enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID, saveGeolocations, distinguishOpenVPNRemotes }
+        enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID }
     }
     public struct Security: Codable, Equatable, Sendable {
         public var allowTerminalAccess = false
@@ -401,7 +388,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var allowRuleEditing = true
         public var allowSettingsEditing = true
         public var hideConnectionsFromOtherUsers = true
-        public var verifyAssertedNames = true
         public var filterVerification = false
         public init() {}
         public init(from d: Decoder) throws {
@@ -413,22 +399,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
             allowRuleEditing = try c.decodeIfPresent(Bool.self, forKey: .allowRuleEditing) ?? true
             allowSettingsEditing = try c.decodeIfPresent(Bool.self, forKey: .allowSettingsEditing) ?? true
             hideConnectionsFromOtherUsers = try c.decodeIfPresent(Bool.self, forKey: .hideConnectionsFromOtherUsers) ?? true
-            verifyAssertedNames = try c.decodeIfPresent(Bool.self, forKey: .verifyAssertedNames) ?? true
             filterVerification = try c.decodeIfPresent(Bool.self, forKey: .filterVerification) ?? false
         }
         enum Keys: String, CodingKey {
             case allowTerminalAccess, allowGUIScripting, allowGlobalRuleEditing, allowProfileSwitching, allowRuleEditing, allowSettingsEditing,
-                hideConnectionsFromOtherUsers, verifyAssertedNames, filterVerification
+                hideConnectionsFromOtherUsers, filterVerification
         }
     }
     public struct Notifications: Codable, Equatable, Sendable {
         public var profileSwitching = true
         public var alertTimeout = true
         public var silentModeConnections = true
-        public var deniedDuringUpdate = true
-        public var ignoredSimulatedInput = true
         public var subscriptionUpdates = false
-        public var subscriptionFailures = true
         public var enableShowNotificationRules = true
         public var enablePlaySoundRules = true
         public var soundName = "Default"
@@ -438,17 +420,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
             profileSwitching = try c.decodeIfPresent(Bool.self, forKey: .profileSwitching) ?? true
             alertTimeout = try c.decodeIfPresent(Bool.self, forKey: .alertTimeout) ?? true
             silentModeConnections = try c.decodeIfPresent(Bool.self, forKey: .silentModeConnections) ?? true
-            deniedDuringUpdate = try c.decodeIfPresent(Bool.self, forKey: .deniedDuringUpdate) ?? true
-            ignoredSimulatedInput = try c.decodeIfPresent(Bool.self, forKey: .ignoredSimulatedInput) ?? true
             subscriptionUpdates = try c.decodeIfPresent(Bool.self, forKey: .subscriptionUpdates) ?? false
-            subscriptionFailures = try c.decodeIfPresent(Bool.self, forKey: .subscriptionFailures) ?? true
             enableShowNotificationRules = try c.decodeIfPresent(Bool.self, forKey: .enableShowNotificationRules) ?? true
             enablePlaySoundRules = try c.decodeIfPresent(Bool.self, forKey: .enablePlaySoundRules) ?? true
             soundName = try c.decodeIfPresent(String.self, forKey: .soundName) ?? "Default"
         }
         enum Keys: String, CodingKey {
-            case profileSwitching, alertTimeout, silentModeConnections, deniedDuringUpdate, ignoredSimulatedInput, subscriptionUpdates,
-                subscriptionFailures, enableShowNotificationRules, enablePlaySoundRules, soundName
+            case profileSwitching, alertTimeout, silentModeConnections, subscriptionUpdates,
+                enableShowNotificationRules, enablePlaySoundRules, soundName
         }
     }
     public struct Update: Codable, Equatable, Sendable {
@@ -474,7 +453,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var markNewRulesUnapproved = false
         public var markNewBlocklistEntriesUnapproved = false
         public var packetFilterMonitoring = false
-        public var keepDiagnosticLog = false
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
@@ -482,10 +460,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
             markNewRulesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markNewRulesUnapproved) ?? false
             markNewBlocklistEntriesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markNewBlocklistEntriesUnapproved) ?? false
             packetFilterMonitoring = try c.decodeIfPresent(Bool.self, forKey: .packetFilterMonitoring) ?? false
-            keepDiagnosticLog = try c.decodeIfPresent(Bool.self, forKey: .keepDiagnosticLog) ?? false
         }
         enum Keys: String, CodingKey {
-            case approveRulesAutomatically, markNewRulesUnapproved, markNewBlocklistEntriesUnapproved, packetFilterMonitoring, keepDiagnosticLog
+            case approveRulesAutomatically, markNewRulesUnapproved, markNewBlocklistEntriesUnapproved, packetFilterMonitoring
         }
     }
     public var general = General()

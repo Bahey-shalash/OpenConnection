@@ -1277,17 +1277,6 @@
         }
       }
     },
-    "Asserted names are never treated as verified names by the policy engine. This toggle only controls whether the alert warns about unverified names. The service does not read it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Behauptete Namen gelten für die Richtlinie nie als überprüfte Namen. Dieser Schalter steuert nur, ob die Meldung vor nicht überprüften Namen warnt. Der Dienst liest ihn nicht."
-          }
-        }
-      }
-    },
     "Authenticated policy service": {
       "extractionState": "manual",
       "localizations": {
@@ -2454,17 +2443,6 @@
         }
       }
     },
-    "Current rate": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktuelle Rate"
-          }
-        }
-      }
-    },
     "Current upload and download rates": {
       "extractionState": "manual",
       "localizations": {
@@ -2872,17 +2850,6 @@
         }
       }
     },
-    "Denied connections during a system update": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verweigerte Verbindungen während eines Systemupdates"
-          }
-        }
-      }
-    },
     "Denied in the last 5 minutes": {
       "extractionState": "manual",
       "localizations": {
@@ -3026,17 +2993,6 @@
         }
       }
     },
-    "Diagnostics": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnose"
-          }
-        }
-      }
-    },
     "Direction": {
       "extractionState": "manual",
       "localizations": {
@@ -3121,17 +3077,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Darstellung"
-          }
-        }
-      }
-    },
-    "Distinguish OpenVPN remote servers": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenVPN-Gegenstellen unterscheiden"
           }
         }
       }
@@ -3620,17 +3565,6 @@
         }
       }
     },
-    "Failed blocklist or rule group updates": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fehlgeschlagene Aktualisierungen von Blocklisten oder Regelgruppen"
-          }
-        }
-      }
-    },
     "Failovers": {
       "extractionState": "manual",
       "localizations": {
@@ -4071,17 +4005,6 @@
         }
       }
     },
-    "History of the last five minutes": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlauf der letzten fünf Minuten"
-          }
-        }
-      }
-    },
     "Host": {
       "extractionState": "manual",
       "localizations": {
@@ -4210,17 +4133,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kann der Dienst den neuen Schlüssel danach nicht lesen, lässt sich die Konfiguration nicht öffnen. Erstelle zuerst ein Backup."
-          }
-        }
-      }
-    },
-    "Ignored simulated input": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ignorierte simulierte Eingaben"
           }
         }
       }
@@ -4628,17 +4540,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weiter warten"
-          }
-        }
-      }
-    },
-    "Keep a diagnostic log": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnoseprotokoll führen"
           }
         }
       }
@@ -7965,17 +7866,6 @@
         }
       }
     },
-    "Save geolocations of networks": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standorte von Netzwerken speichern"
-          }
-        }
-      }
-    },
     "Saved %d rows to %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -9824,17 +9714,6 @@
         }
       }
     },
-    "Traffic meter": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verkehrsanzeige"
-          }
-        }
-      }
-    },
     "Traffic rate unit": {
       "extractionState": "manual",
       "localizations": {
@@ -10253,17 +10132,6 @@
         }
       }
     },
-    "Verify server names asserted by processes": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Von Prozessen behauptete Servernamen überprüfen"
-          }
-        }
-      }
-    },
     "Verify the filter against the service's decisions": {
       "extractionState": "manual",
       "localizations": {
@@ -10315,17 +10183,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet auf Freigabe in den Systemeinstellungen"
-          }
-        }
-      }
-    },
-    "Warn before denying": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vor dem Verweigern warnen"
           }
         }
       }
@@ -18959,17 +18816,6 @@
         }
       }
     },
-    "Tells you what was blocked while macOS updated.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gezeigt, wenn eine Verbindung während eines macOS-Updates automatisch verweigert wurde."
-          }
-        }
-      }
-    },
     "Tells you when a new network changed the profile.": {
       "extractionState": "manual",
       "localizations": {
@@ -18977,28 +18823,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird gezeigt, wenn ein Profil nach dem Beitritt zu einem anderen Netzwerk automatisch aktiviert wurde."
-          }
-        }
-      }
-    },
-    "Tells you when input from a script was not accepted.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gezeigt, wenn ein simulierter Mausklick oder Tastendruck ignoriert wurde. Das geschieht, solange der Zugriff per GUI-Skripting in den Sicherheitseinstellungen ausgeschaltet ist."
-          }
-        }
-      }
-    },
-    "Tells you when a list could not be fetched.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gezeigt, wenn die automatische Aktualisierung einer Sperrliste oder Regelgruppe fehlgeschlagen ist."
           }
         }
       }
@@ -21113,28 +20937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beim Betreten eines bekannten Netzwerks wird das zugehörige Profil automatisch aktiviert."
-          }
-        }
-      }
-    },
-    "Remembers where a network was, for the map.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beim Betreten eines neuen Netzwerks wird sein geografischer Standort ermittelt, damit es später auf einer Karte markiert werden kann."
-          }
-        }
-      }
-    },
-    "When on, the app tries to detect the hostname of an OpenVPN remote, so each remote can have its own profile. When off, all OpenVPN remotes count as one network.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ist dies ein, versucht die App, den Hostnamen einer OpenVPN-Gegenstelle zu erkennen, sodass jede Gegenstelle ein eigenes Profil haben kann. Ist dies aus, gelten alle OpenVPN-Gegenstellen als ein"
           }
         }
       }

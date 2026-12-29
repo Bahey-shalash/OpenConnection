@@ -78,9 +78,9 @@ in rule-status.md.
 
 ### Features that look meant to run and do not ("Not wired")
 
-- Nine settings are shown and stored but nothing reads them: Traffic meter, Warn before denying, Save locations of networks, Distinguish OpenVPN remote
-  servers, the asserted-names check in Security (`verifyAssertedNames`), three notifications (denied during an update, ignored simulated input, list
-  update failures) and Keep a diagnostic log. Wire or drop each in the UI rebuild. Found 29 December 2026 by listing every setting's readers.
+- Nine settings that nothing read were removed on 29 December 2026: Traffic meter, Warn before denying, Save locations of networks, Distinguish OpenVPN
+  remote servers, the asserted-names check in Security, three notifications (denied during an update, ignored simulated input, list update failures)
+  and Keep a diagnostic log. A notification for failed list updates is worth building properly in the UI rebuild.
 - `LogRedaction.url` is called by no log line. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - `UpgradePlan` is a runbook no installer runs; only tests read it. Recorded in dead-code-allow.txt (Not wired).
 - `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult` are dead in production and pinned by tests; the "new network" question UI

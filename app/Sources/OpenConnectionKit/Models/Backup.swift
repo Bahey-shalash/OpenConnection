@@ -128,7 +128,6 @@ extension AppSettings {
             ("security.allowTerminalAccess", "Allow access via Terminal", \.security.allowTerminalAccess),
             ("security.allowGUIScripting", "Allow GUI scripting access", \.security.allowGUIScripting),
             ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
-            ("security.verifyAssertedNames", "Verify server names asserted by processes", \.security.verifyAssertedNames),
             ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification),
             ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory)
         ]

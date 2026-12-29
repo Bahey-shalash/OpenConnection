@@ -46,7 +46,7 @@ extension AppSettingsTests {
     @Test(
         "a choice this build does not know becomes the default and the rest is kept",
         arguments: [
-            ["controlCenter", "ratesAboveChart"], ["controlCenter", "rateUnit"], ["controlCenter", "meterStyle"],
+            ["controlCenter", "ratesAboveChart"], ["controlCenter", "rateUnit"],
             ["controlCenter", "menuBarStyle"], ["alert", "timeoutAction"], ["alert", "defaultScope"], ["alert", "portDetail"],
             ["monitor", "hierarchy"], ["monitor", "range"], ["monitor", "sort"], ["monitor", "userScope"], ["profiles", "unknownNetwork"],
             ["update", "channel"]

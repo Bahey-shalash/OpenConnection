@@ -43,12 +43,6 @@ struct ControlCenterPane: View {
                         ForEach(RatesDisplay.allCases) { Text(verbatim: $0.title).tag($0) }
                     }.labelsHidden().fixedSize()
                 }
-                SettingsRow(label: "Traffic meter") {
-                    Picker("Traffic meter", selection: $store.settings.controlCenter.meterStyle) {
-                        Text("History of the last five minutes").tag(MeterStyle.history)
-                        Text("Current rate").tag(MeterStyle.rate)
-                    }.labelsHidden().fixedSize()
-                }
                 CheckRow(title: "Expand Recently Denied", isOn: $store.settings.controlCenter.recentlyDeniedExpanded)
                 Divider()
                 ControlCenterHotKeyRow()

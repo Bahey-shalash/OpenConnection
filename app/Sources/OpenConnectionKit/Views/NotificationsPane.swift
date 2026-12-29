@@ -36,22 +36,11 @@ struct NotificationsPane: View {
                         "Blocklist or rule group updates", detail: "Tells you when a list has new entries.",
                         isOn: $store.settings.notifications.subscriptionUpdates)
                     CheckBlock(
-                        "Failed blocklist or rule group updates", detail: "Tells you when a list could not be fetched.",
-                        isOn: $store.settings.notifications.subscriptionFailures)
-                    CheckBlock(
                         "Silent mode connections", detail: "Tells you when a silent mode first denied something.",
                         isOn: $store.settings.notifications.silentModeConnections)
                     CheckBlock(
                         "Connection alert timeout", detail: "Tells you when an alert ran out of time.",
                         isOn: $store.settings.notifications.alertTimeout)
-                    CheckBlock(
-                        "Denied connections during a system update", detail: "Tells you what was blocked while macOS updated.",
-                        isOn: $store.settings.notifications.deniedDuringUpdate)
-                    CheckBlock(
-                        "Ignored simulated input",
-                        detail:
-                            "Tells you when input from a script was not accepted.",
-                        isOn: $store.settings.notifications.ignoredSimulatedInput)
                 }
             }
         }

@@ -95,7 +95,6 @@
   "settings" : {
     "advanced" : {
       "approveRulesAutomatically" : false,
-      "keepDiagnosticLog" : false,
       "markNewBlocklistEntriesUnapproved" : false,
       "markNewRulesUnapproved" : true,
       "packetFilterMonitoring" : false
@@ -110,14 +109,12 @@
       "restrictToActiveProfile" : false,
       "timeoutAction" : "allow",
       "timeoutEnabled" : true,
-      "timeoutSeconds" : 45,
-      "warnOnDeny" : true
+      "timeoutSeconds" : 45
     },
     "controlCenter" : {
       "flashOnBlocked" : true,
       "inactivityWarning" : true,
       "menuBarStyle" : "rates",
-      "meterStyle" : "history",
       "numericRates" : false,
       "rateUnit" : "bytes",
       "ratesAboveChart" : "automatic",
@@ -214,20 +211,15 @@
     },
     "notifications" : {
       "alertTimeout" : true,
-      "deniedDuringUpdate" : true,
       "enablePlaySoundRules" : true,
       "enableShowNotificationRules" : true,
-      "ignoredSimulatedInput" : true,
       "profileSwitching" : true,
       "silentModeConnections" : true,
       "soundName" : "Glass",
-      "subscriptionFailures" : true,
       "subscriptionUpdates" : false
     },
     "profiles" : {
       "automaticSwitching" : false,
-      "distinguishOpenVPNRemotes" : false,
-      "saveGeolocations" : false,
       "unknownNetwork" : "ask"
     },
     "security" : {
@@ -238,8 +230,7 @@
       "allowSettingsEditing" : true,
       "allowTerminalAccess" : false,
       "filterVerification" : false,
-      "hideConnectionsFromOtherUsers" : true,
-      "verifyAssertedNames" : true
+      "hideConnectionsFromOtherUsers" : true
     },
     "update" : {
       "automaticChecks" : true,

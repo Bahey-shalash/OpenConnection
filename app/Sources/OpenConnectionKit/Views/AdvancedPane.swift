@@ -83,7 +83,6 @@ struct AdvancedPane: View {
                     }
                 }
                 EncryptionAndLoggingSection()
-                CardSection("Diagnostics") { CheckBlock("Keep a diagnostic log", isOn: $store.settings.advanced.keepDiagnosticLog) }
                 CardSection("Backup") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

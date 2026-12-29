@@ -33,16 +33,6 @@ struct ProfilesPane: View {
                             }.labelsHidden().fixedSize().disabled(!on)
                         }
                     }
-                    CheckRow(
-                        title: "Save geolocations of networks",
-                        detail: "Remembers where a network was, for the map.",
-                        isOn: $store.settings.profiles.saveGeolocations)
-                    CheckRow(
-                        title: "Distinguish OpenVPN remote servers",
-                        detail:
-                            "When on, the app tries to detect the hostname of an OpenVPN remote, so each remote can have its own profile. When "
-                            + "off, all OpenVPN remotes count as one network.",
-                        isOn: $store.settings.profiles.distinguishOpenVPNRemotes)
                     IndentRow {
                         Note(
                             mirror.isRemote

@@ -47,12 +47,6 @@ struct SecurityPane: View {
                     CheckBlock(
                         "Hide my connections from other users", detail: "When on, even an administrator's monitor shows only their own connections.",
                         isOn: $store.settings.security.hideConnectionsFromOtherUsers)
-                    CheckBlock(
-                        "Verify server names asserted by processes",
-                        detail:
-                            "Asserted names are never treated as verified names by the policy engine. This toggle only controls whether the alert "
-                            + "warns about unverified names. The service does not read it.",
-                        isOn: $store.settings.security.verifyAssertedNames)
                     VStack(alignment: .leading, spacing: 8) {
                         CheckBlock("Verify the filter against the service's decisions", isOn: $store.settings.security.filterVerification)
                         FilterVerificationSection().padding(.leading, Theme.Spacing.pt22)

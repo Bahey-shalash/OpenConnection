@@ -74,17 +74,30 @@ struct AppSettingsTests {
     @Test("a key missing from a stored section takes its default")
     func keyMissingFromAStoredSectionTakesItsDefault() throws {
         // Only the stored keys are read; the keys a newer build added fall back one by one.
-        let partial = try decode(#"{"security":{"allowRuleEditing":false},"notifications":{"soundName":"Glass"},"advanced":{"keepDiagnosticLog":true}}"#)
+        let partial = try decode(#"{"security":{"allowRuleEditing":false},"notifications":{"soundName":"Glass"},"advanced":{"packetFilterMonitoring":true}}"#)
         #expect(!partial.security.allowRuleEditing)
         #expect(partial.security.allowProfileSwitching, "a key the section lacks keeps its default, here on")
         #expect(partial.security.hideConnectionsFromOtherUsers)
         #expect(partial.notifications.soundName == "Glass")
         #expect(partial.notifications.alertTimeout)
-        #expect(partial.advanced.keepDiagnosticLog)
+        #expect(partial.advanced.packetFilterMonitoring)
         #expect(!partial.advanced.approveRulesAutomatically)
         let profiles = try decode(#"{"profiles":{"automaticSwitching":true}}"#).profiles
         #expect(profiles.automaticSwitching)
         #expect(profiles.unknownNetwork == .ask)
+    }
+
+    /// Nine switches that nothing read were removed on 29 December 2026. A file or backup from before still loads, and saving drops them.
+    @Test("a file with removed settings still loads and loses them on the next save")
+    func fileWithRemovedSettingsStillLoadsAndLosesThemOnTheNextSave() throws {
+        let removed = ["verifyAssertedNames", "keepDiagnosticLog", "saveGeolocations", "subscriptionFailures"]
+        let old = try decode(
+            #"{"security":{"verifyAssertedNames":true,"allowRuleEditing":false},"advanced":{"keepDiagnosticLog":true},"#
+                + #""profiles":{"saveGeolocations":true,"automaticSwitching":true},"notifications":{"subscriptionFailures":false}}"#)
+        #expect(!old.security.allowRuleEditing)
+        #expect(old.profiles.automaticSwitching)
+        let saved = String(decoding: try JSONEncoder().encode(old), as: UTF8.self)
+        for key in removed { #expect(!saved.contains(key), "\(key)") }
     }
 
     /// Pins invariants.md D23 and D30: with a plain `JSONEncoder` the update date is seconds since 2001, and a shared ISO 8601 decoder misreads it.

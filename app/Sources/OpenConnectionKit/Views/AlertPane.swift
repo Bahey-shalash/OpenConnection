@@ -58,7 +58,6 @@ struct AlertPane: View {
                     title: "Confirm with Return and Escape",
                     detail: SettingsText.confirmKeysDetail(confirmWithReturnAndEscape: store.settings.alert.confirmWithReturnAndEscape),
                     isOn: $store.settings.alert.confirmWithReturnAndEscape)
-                CheckRow(title: "Warn before denying", isOn: $store.settings.alert.warnOnDeny)
             }
         }
     }
