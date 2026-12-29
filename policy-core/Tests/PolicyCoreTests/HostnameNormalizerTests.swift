@@ -61,4 +61,25 @@ struct HostnameNormalizerTests {
     func nameThatIsNotPlainASCIIIsRefused(text: String) {
         #expect(HostnameNormalizer.asciiName(text) == nil)
     }
+
+    /// `aceName` returns a plain name unchanged without mapping it, so the shortcut may only accept what the mapping would return as it is.
+    @Test("the shortcut for plain names accepts exactly what the mapping leaves unchanged")
+    func theShortcutAcceptsExactlyWhatTheMappingLeavesUnchanged() {
+        let long = String(repeating: "a", count: 63)
+        let accepted = [
+            "example.com", "a", "a_b.c-d.e9", "xn--bcher-kva.example", long + ".com",
+            [long, long, long, String(repeating: "b", count: 61)].joined(separator: ".")
+        ]
+        let left = [
+            "", ".", "a.", ".a", "a..b", "-a.com", "a-.com", "a.com-", "Example.com", "b\u{FC}cher.example", "a b", "a/b", long + "a.com",
+            [long, long, long, String(repeating: "b", count: 62)].joined(separator: ".")
+        ]
+        for name in accepted {
+            #expect(HostnameNormalizer.isPlainName(name), "\(name)")
+            // The capital letter sends the same name through the mapping.
+            #expect(HostnameNormalizer.aceName(name.prefix(1).uppercased() + name.dropFirst()) == name)
+        }
+        for name in left { #expect(!HostnameNormalizer.isPlainName(name), "\(name)") }
+        #expect(HostnameNormalizer.aceName("a-.com") == nil && HostnameNormalizer.aceName(".a") == nil && HostnameNormalizer.aceName("a.") == "a.")
+    }
 }

@@ -169,9 +169,8 @@ in rule-status.md.
   app-views-configuration.md CC-CFG-06.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
-- An online list lives inside the configuration, so each save, an answered alert included, encodes and encrypts the whole list again. Measured on
-  29 December 2026 with 150,000 domains in a release build: 0.7 s to build the engine and 0.7 s to encode per save, and 4.7 s for `RuleImporter.merge`
-  per list update. Decisions are not affected (0.01 ms each since `RuleIndex`). The fix is to store lists apart from the configuration.
+- An online list of 150,000 domains costs the service about 175 MB, since each entry is a whole `Rule` and is held in three indexes, and an update
+  of such a list takes about 2 s in `RuleImporter.merge`. Measured on 29 December 2026 in a release build. Decisions take 0.01 ms and a save 0.25 s.
 - Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`,
   `GeoMapView.region(fitting:)`, a never-read `notes` state in `AlertCardView`, a permanently disabled "Accept Modification" button. Recorded in
   rule-status.md FR-47; policy-core.md CC-CORE-09; app-views-activity.md.

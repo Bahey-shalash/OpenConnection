@@ -66,6 +66,7 @@ public actor PolicyCoordinator {
         options.alertOnUnsatisfiedStoredRequirement = guarded
         return options
     }
+    nonisolated var engineOptions: PolicyEngine.Options { Self.engineOptions(guarded: identityGuard != nil) }
     /// The configuration service registers itself here so provider-role calls can read the active profile.
     public func setActiveProfileProvider(_ provider: (any ActiveProfileProviding)?) { profileProvider = provider }
     public func activeProfileProvider() -> (any ActiveProfileProviding)? { profileProvider }
@@ -275,8 +276,13 @@ public actor PolicyCoordinator {
     // MARK: policy swap and stop
 
     public func replacePolicy(_ policy: Policy, pending behavior: PendingPolicyChange = .deny) throws {
+        try replacePolicy(PolicyValidator.validate(policy, options: engineOptions), pending: behavior)
+    }
+
+    /// The same for a policy already compiled with `engineOptions`.
+    func replacePolicy(_ policy: CompiledPolicy, pending behavior: PendingPolicyChange) throws {
         guard !stopped else { throw ServiceError.stopped }
-        var replacement = try PolicyEngine(policy: policy, options: Self.engineOptions(guarded: identityGuard != nil))
+        var replacement = PolicyEngine(compiled: policy)
         let now = clock.now()
         let pipeline = verdicts
         switch behavior {
@@ -296,7 +302,7 @@ public actor PolicyCoordinator {
         // Existing flow verdicts remain historical facts. Only newly admitted flows use new policy.
         engine = replacement
         dnsBlocker = DNSBlockMatcher(engine: replacement)
-        Log.notice(.policy, "Policy replaced (\(policy.rules.count) rules)")
+        Log.notice(.policy, "Policy replaced (\(policy.policy.rules.count) rules)")
     }
 
     public func stop() {

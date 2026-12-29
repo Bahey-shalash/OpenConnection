@@ -54,7 +54,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         try await profiles.load(knownProfiles: loaded.configuration.profiles)
         // The coordinator was built before this service knew the saved profile or the extra ranges.
         if profiles.activeProfileID != activeProfileID || !enforced.settings.additionalLocalRanges.isEmpty {
-            try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID), pending: .reevaluate)
+            try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID).effective, pending: .reevaluate)
         }
         await coordinator.setActiveProfileProvider(self)
     }
@@ -119,16 +119,16 @@ public actor ConfigurationService: ActiveProfileProviding {
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.first { $0.id == id } }, as: actor)
         let edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
-        let effective = try project(edit.configuration, edit.active)
+        let projected = try project(edit.configuration, edit.active)
         let removed = ConfigurationEdits.removedRuleIDs(from: configuration, to: edit.configuration)
         var newRevision = revision
-        if edit.persist { newRevision = try await save(edit.configuration) }
+        if edit.persist { newRevision = try await save(projected) }
         // The saved state is authoritative; keep memory in step before the coordinator can fail (stopped).
         let profileChanged = edit.active != profiles.activeProfileID
         configuration = edit.configuration
         revision = newRevision
         if profileChanged { await profiles.record(edit.active, source: .manual, at: coordinator.currentTime) }
-        try await coordinator.replacePolicy(effective, pending: .reevaluate)
+        try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
         if !removed.isEmpty { traffic?.forgetRules(Array(removed.prefix(200))) }
         var kinds = Set<ChangeKind>()
         if edit.persist { kinds.insert(.configuration) }
@@ -147,11 +147,11 @@ public actor ConfigurationService: ActiveProfileProviding {
         await acquire()
         defer { release() }
         let candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration)
-        let effective = try project(candidate, profiles.activeProfileID)
-        let newRevision = try await save(candidate)
+        let projected = try project(candidate, profiles.activeProfileID)
+        let newRevision = try await save(projected)
         configuration = candidate
         revision = newRevision
-        try await coordinator.replacePolicy(effective, pending: .reevaluate)
+        try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
         changes?.publish(.configuration)
         return newRevision
     }
@@ -174,15 +174,17 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         var candidate = configuration
         candidate.policy.rules.removeAll { ended.contains($0.id) }
+        let projected: ProjectedConfiguration
         do {
-            try await coordinator.replacePolicy(try project(candidate, profiles.activeProfileID), pending: .reevaluate)
+            projected = try project(candidate, profiles.activeProfileID)
+            try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
         } catch {
             Log.error(.config, "Ended rules could not be removed", detail: "\(error)")
             return []
         }
         configuration = candidate
         do {
-            revision = try await save(candidate)
+            revision = try await save(projected)
             if !sameBoot { await profiles.record(bootID: bootID) }
         } catch { Log.error(.config, "Ended rules are removed but the configuration could not be saved", detail: "\(error)") }
         let removed = ended.sorted()
@@ -209,7 +211,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         changes?.publish(.settings)
         // Enforced settings that change what the engine evaluates or what discovery does take effect now.
         if parsed.additionalLocalRanges != previous.additionalLocalRanges {
-            try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID), pending: .reevaluate)
+            try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID).effective, pending: .reevaluate)
         }
         let switchingChanged =
             parsed.automaticProfileSwitching
@@ -232,9 +234,9 @@ public actor ConfigurationService: ActiveProfileProviding {
         try authorizer.authorize(.setActiveProfile, as: actor)
         if let id, !configuration.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
         if id != profiles.activeProfileID {
-            let effective = try project(configuration, id)
+            let projected = try project(configuration, id)
             await profiles.record(id, source: .manual, at: coordinator.currentTime)
-            try await coordinator.replacePolicy(effective, pending: .reevaluate)
+            try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
             changes?.publish(.activeProfile)
         } else if profiles.dirty {
             await profiles.persist()
@@ -259,12 +261,12 @@ public actor ConfigurationService: ActiveProfileProviding {
             if target.id == profiles.activeProfileID {
                 plan.status.outcome = .unchanged
             } else {
-                let effective = try project(configuration, target.id)
+                let projected = try project(configuration, target.id)
                 plan.status.outcome = target.outcome
                 plan.status.switchedAt = coordinator.currentTime
                 profiles.setNetwork(plan.status)
                 await profiles.record(target.id, source: .automatic, at: coordinator.currentTime)
-                try await coordinator.replacePolicy(effective, pending: .reevaluate)
+                try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
                 kinds.insert(.activeProfile)
                 changes?.publish(kinds)
                 return plan.status
@@ -295,20 +297,20 @@ public actor ConfigurationService: ActiveProfileProviding {
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
         let (rule, storeIt) = try ConfigurationEdits.replyRule(offered, for: prompt, action: reply.action)
         let candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
-        let effective = try project(candidate, profiles.activeProfileID)
+        let projected = try project(candidate, profiles.activeProfileID)
         var remembered: [String]?
         if storeIt, reply.rememberIdentity != false { remembered = await rememberRequirements(of: prompt) }
         let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal, ruleID: storeIt ? rule.id : nil)
         guard storeIt else { return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil) }
         let newRevision: UInt64
-        do { newRevision = try await save(candidate) } catch {
+        do { newRevision = try await save(projected) } catch {
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: rule.id, revision: nil, ruleError: ServiceReplyError.wire(for: error))
         }
         configuration = candidate
         revision = newRevision
         // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it (BUG-SVC-08).
         var applyError: String?
-        do { try await coordinator.replacePolicy(effective, pending: .reevaluate) } catch { applyError = ServiceReplyError.wire(for: error) }
+        do { try await coordinator.replacePolicy(projected.effective, pending: .reevaluate) } catch { applyError = ServiceReplyError.wire(for: error) }
         changes?.publish(.configuration)
         return PromptReplyResult(
             decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: applyError, codeRequirementsStored: remembered)
@@ -412,17 +414,20 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     // MARK: internals
 
-    private func save(_ candidate: Configuration) async throws -> UInt64 {
-        do { return try await store.save(candidate, keyIdentifier: keyIdentifier, expectedRevision: revision) } catch let error as ConfigurationStoreError {
+    private func save(_ projected: ProjectedConfiguration) async throws -> UInt64 {
+        do {
+            return try await store.save(projected.saved, keyIdentifier: keyIdentifier, expectedRevision: revision)
+        } catch let error as ConfigurationStoreError {
             if case .revisionConflict(_, let actual) = error { throw ServiceError.revisionConflict(current: actual ?? 0) }
             throw ServiceError.storageFailure
-        } catch let error as PolicyError { throw ServiceError.invalidConfiguration(error.description) } catch { throw ServiceError.storageFailure }
+        } catch { throw ServiceError.storageFailure }
     }
 
-    private func project(_ candidate: Configuration, _ active: String?) throws -> Policy {
+    private func project(_ candidate: Configuration, _ active: String?) throws -> ProjectedConfiguration {
         do {
-            return try ConfigurationProjection.effectivePolicy(
-                configuration: candidate, activeProfileID: active, additionalLocalNetworkAddresses: enforced.settings.additionalLocalRanges)
+            return try ConfigurationProjection.project(
+                candidate, activeProfileID: active, additionalLocalNetworkAddresses: enforced.settings.additionalLocalRanges,
+                options: coordinator.engineOptions)
         } catch let error as PolicyError { throw ServiceError.invalidConfiguration(error.description) }
     }
 }

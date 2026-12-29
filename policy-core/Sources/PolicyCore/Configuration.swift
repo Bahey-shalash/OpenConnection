@@ -48,6 +48,12 @@ public struct NetworkMatch: Codable, Sendable {
     }
 }
 
+/// A configuration that passed `Configuration.validate`, so the steps of one change check it once and hand it on.
+public struct ValidatedConfiguration: Sendable {
+    public let configuration: Configuration
+    fileprivate init(_ configuration: Configuration) { self.configuration = configuration }
+}
+
 public struct Configuration: Codable, Sendable {
     public var policy: Policy
     public var profiles: [Profile]
@@ -56,6 +62,10 @@ public struct Configuration: Codable, Sendable {
         self.profiles = profiles
     }
 
+    public func validated() throws -> ValidatedConfiguration {
+        try validate()
+        return ValidatedConfiguration(self)
+    }
     public func validate() throws {
         _ = try PolicyValidator.validate(policy)
         guard Set(profiles.map(\.id)).count == profiles.count else { throw PolicyError.invalid("Duplicate profile ID") }

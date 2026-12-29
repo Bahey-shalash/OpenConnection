@@ -105,9 +105,9 @@ struct EncryptedConfigurationStoreGoldenTests {
         try await assertLoadFails(try JSONSerialization.data(withJSONObject: damaged), "a damaged box must fail authentication")
 
         var future = try envelope(data)
-        future["version"] = 2
+        future["version"] = 3
         let store = EncryptedConfigurationStore(url: try copy(try JSONSerialization.data(withJSONObject: future)), keys: Self.keys)
-        await #expect(throws: ConfigurationStoreError.unsupportedVersion(2), "version 2 must be refused") { _ = try await store.load() }
+        await #expect(throws: ConfigurationStoreError.unsupportedVersion(3), "version 3 must be refused") { _ = try await store.load() }
     }
 
     /// Pins invariants.md D01: the next save over the golden file needs its revision and writes revision 3; a stale one is refused.

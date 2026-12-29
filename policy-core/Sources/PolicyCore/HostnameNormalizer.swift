@@ -23,6 +23,7 @@ public enum HostnameNormalizer {
     /// Returns the lowercase ACE form, or nil when the input cannot be a hostname.
     /// ASCII labels keep letters, digits, hyphen and underscore (vendor rules can hold underscores).
     public static func aceName(_ input: String, trailingDot: TrailingDot = .significant) -> String? {
+        if isPlainName(input) { return input }
         var mapped = String.UnicodeScalarView()
         for scalar in input.precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars {
             switch scalar.value {
@@ -49,6 +50,30 @@ public enum HostnameNormalizer {
         }
         let joined = labels.joined(separator: ".") + (rootDot ? "." : "")
         return joined.utf8.count <= maximumNameBytes + (rootDot ? 1 : 0) ? joined : nil
+    }
+
+    /// Whether the input is a finished name already: what the mapping below would return unchanged. Nearly every name of a blocklist is one,
+    /// and the mapping costs microseconds a name. False only means that the mapping has to decide.
+    static func isPlainName(_ input: String) -> Bool {
+        var total = 0
+        var label = 0
+        var previous: UInt8 = 0
+        for byte in input.utf8 {
+            total += 1
+            switch byte {
+            case UInt8(ascii: "."):
+                guard label > 0, previous != UInt8(ascii: "-") else { return false }
+                label = 0
+            case UInt8(ascii: "-"):
+                guard label > 0 else { return false }
+                label += 1
+            case 97...122, 48...57, UInt8(ascii: "_"): label += 1
+            default: return false
+            }
+            guard label <= maximumLabelBytes else { return false }
+            previous = byte
+        }
+        return label > 0 && previous != UInt8(ascii: "-") && total <= maximumNameBytes
     }
 
     /// The lowercase name of a hostname given only in ASCII (an international name must already be its punycode form), with spaces and tabs
