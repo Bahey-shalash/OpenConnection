@@ -72,7 +72,7 @@ public actor TrafficStatsHub: DecisionObserver {
             clock: clock, fileSystem: fileSystem)
         store = opened
         self.integrity = integrity
-        recorder = TrafficRecorder(store: opened)
+        recorder = TrafficRecorder(store: opened, clock: clock)
         builds = ProgramBuildLog(directory: directory, key: key, fileSystem: fileSystem)
         if builds.foundDamage { Log.error(.statistics, "The record of program builds could not be read and begins anew") }
     }
@@ -182,8 +182,9 @@ public actor TrafficStatsHub: DecisionObserver {
 
     /// Returns when everything queued so far has been written.
     public func drain() async { await recorder.drain() }
-    /// `drain()` plus the batched hides of "hide from monitor" rules. Queries call this first.
-    public func settle() async { await recorder.settle() }
+    /// `drain()` plus the hides of "hide from monitor" rules. Queries call this first.
+    /// - Parameter writingHides: puts them in the files now, for a stop; otherwise that happens at most once a minute.
+    public func settle(writingHides: Bool = false) async { await recorder.settle(writingHides: writingHides) }
 
     /// The store's state and, while recording is off, the live store's, after everything queued so far.
     private func settled() async throws -> (store: TrafficHistory, live: TrafficHistory?) {

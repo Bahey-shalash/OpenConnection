@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -28,7 +29,8 @@ struct FlowReport: Sendable {
 ///   row alive with a zero-byte data event, at most once an hour (BUG-MON-03).
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
 ///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes.
-/// - "Hide from monitor" rules hide their connections at the next `settle()`, in one batch per user, because a hide compacts.
+/// - "Hide from monitor" rules hide their connections at the next `settle()`. The files follow at most once in `hideWriteInterval` and at a
+///   stop, because that rewrites the whole snapshot. A crash in between brings back the connections hidden since.
 /// - Jobs are written together: they wait for the host's regular tick (a second), a query, a stop or a full batch, and a batch is one
 ///   journal record with one sync. A crash loses at most what came since the last tick.
 /// Recording never blocks or fails a decision or a report: what cannot be written, or finds the queue full, is counted in `droppedJobs`.
@@ -64,6 +66,8 @@ actor TrafficRecorder {
     static let batchLimit = 512
     /// A report with no new bytes refreshes its flow's row at most this often.
     static let quietDataSeconds: Int64 = 3_600
+    /// Least time between two compactions for rules that hide.
+    static let hideWriteInterval: TimeInterval = 60
     /// Flows whose last data time is kept; past it, the entries older than the row retention go.
     static let trackedFlowLimit = 100_000
     /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
@@ -76,13 +80,14 @@ actor TrafficRecorder {
     }
 
     private nonisolated let queue = TrafficJobQueue()
+    private let clock: any WallClock
     private var store: PersistentTrafficHistory?
     private(set) var recording = true
     /// The memory-only store of the live monitor while recording is off; nil while it is on.
     private(set) var live: TrafficHistory?
     private var pendingHides: [UInt32: Set<String>] = [:]
-    /// Users whose last hide failed; their kept ids are retried and written at the next settle.
-    private var failedHideUsers = Set<UInt32>()
+    /// Uptime of the last compaction for hides.
+    private var hidesWrittenAt: TimeInterval?
     private var pumping = false
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastData: [FlowKey: Int64] = [:]
@@ -91,7 +96,10 @@ actor TrafficRecorder {
     /// Jobs that could not be recorded (storage error, too many users, unusable store, full queue).
     var droppedJobs: Int { failedJobs + queue.dropped }
 
-    init(store: PersistentTrafficHistory?) { self.store = store }
+    init(store: PersistentTrafficHistory?, clock: any WallClock) {
+        self.store = store
+        self.clock = clock
+    }
 
     /// The store to write from now on: the reopened one after an accepted rollback.
     func attach(_ store: PersistentTrafficHistory?) { self.store = store }
@@ -120,27 +128,25 @@ actor TrafficRecorder {
         }
     }
 
-    /// `drain()` plus the batched hides of "hide from monitor" rules.
-    func settle() async {
+    /// `drain()` plus the hides of "hide from monitor" rules, which the files get when it is time or, at a stop, at once. A compaction that
+    /// fails is tried again at the next settle (BUG-SVC-06).
+    func settle(writingHides atOnce: Bool = false) async {
         await drain()
-        // Taken before the first suspension, so ids added meanwhile wait for the next settle. A user whose hide fails keeps its ids
-        // for the next settle (BUG-SVC-06).
+        // Taken before the first suspension, so ids added meanwhile wait for the next settle.
         let batch = pendingHides
         pendingHides.removeAll()
-        for (userID, ids) in batch where !ids.isEmpty {
+        for (userID, ids) in batch {
             live?.hide(connectionIDs: Array(ids), userID: userID)
-            guard let store else { continue }
-            do {
-                let hidden = try await store.hide(connectionIDs: Array(ids), userID: userID)
-                // The store hides in memory before it writes, so a retry can find nothing new to hide: write it then.
-                if hidden == 0, failedHideUsers.contains(userID) { try await store.compact() }
-                failedHideUsers.remove(userID)
-            } catch {
-                failedJobs += 1
-                pendingHides[userID, default: []].formUnion(ids)
-                failedHideUsers.insert(userID)
-                Log.error(.statistics, "Hiding \(ids.count) connection(s) from the monitor failed; retried at the next settle")
-            }
+            await store?.hideInMemory(connectionIDs: Array(ids), userID: userID)
+        }
+        let isDue = hidesWrittenAt.map { clock.uptime() - $0 >= Self.hideWriteInterval } ?? true
+        guard atOnce || isDue, let store, await store.hasUnwrittenHides else { return }
+        do {
+            try await store.compact()
+            hidesWrittenAt = clock.uptime()
+        } catch {
+            failedJobs += 1
+            Log.error(.statistics, "Hiding connections from the monitor could not be written; tried again at the next settle", detail: "\(error)")
         }
     }
 
@@ -149,7 +155,6 @@ actor TrafficRecorder {
     func erase(in store: PersistentTrafficHistory, includingRuleUsage: Bool) async throws -> ErasedHistory {
         await settle()
         pendingHides.removeAll()
-        failedHideUsers.removeAll()
         lastData.removeAll()
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
         return try await store.eraseHistory(includingRuleUsage: includingRuleUsage)

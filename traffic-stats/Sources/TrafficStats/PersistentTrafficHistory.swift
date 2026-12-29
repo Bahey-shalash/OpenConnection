@@ -283,20 +283,34 @@ public actor PersistentTrafficHistory {
         return report
     }
 
+    /// True while hidden connections are still named in the files: hidden in memory only, or their compaction failed.
+    public private(set) var hasUnwrittenHides = false
+
+    /// Hides connections for every query from now on and leaves the files to a later `compact()`, which costs the same for one as for many.
+    public func hideInMemory(connectionIDs: [String], userID: UInt32) {
+        if history.hide(connectionIDs: connectionIDs, userID: userID) > 0 { hasUnwrittenHides = true }
+    }
+
     /// Hides connections and compacts immediately so neither the snapshot nor the journal still holds their details.
     /// Not secure erasure: earlier files, backups and filesystem snapshots may still contain them.
     @discardableResult
     public func hide(connectionIDs: [String], userID: UInt32? = nil) throws -> Int {
         let n = history.hide(connectionIDs: connectionIDs, userID: userID)
-        if n > 0 { try compact() }
+        try writeHides(n)
         return n
     }
 
     @discardableResult
     public func hide(matching filter: ConnectionFilter, userID: UInt32? = nil) throws -> Int {
         let n = history.hide(matching: filter, userID: userID)
-        if n > 0 { try compact() }
+        try writeHides(n)
         return n
+    }
+
+    private func writeHides(_ count: Int) throws {
+        guard count > 0 else { return }
+        hasUnwrittenHides = true
+        try compact()
     }
 
     /// Erases the history of every user (`TrafficHistory.eraseHistory`) and compacts at once, so neither the snapshot nor the journal
@@ -327,6 +341,7 @@ public actor PersistentTrafficHistory {
         }
         lastSeq = next
         snapshotMayHoldNextNumber = false
+        hasUnwrittenHides = false
         history.endNameSweepPauses()
         // The new journal is created and opened before the old handle is given up.
         do {

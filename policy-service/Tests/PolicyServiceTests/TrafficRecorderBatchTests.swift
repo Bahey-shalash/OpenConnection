@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import PolicyCore
 import PolicyWire
+import PortsTestSupport
 import SharedTestSupport
 import Testing
 import TrafficStats
@@ -20,18 +21,18 @@ struct TrafficRecorderBatchTests {
             directory: try scratch.privateDirectory(), key: SymmetricKey(data: Data(repeating: 6, count: 32)), configuration: configuration, durable: false,
             clock: { 1_800_000_000 })
     }
-    private func decision(_ id: String, rule: String? = nil) -> TrafficRecorder.Job {
+    private func decision(_ id: String, rule: String? = nil, hide: Bool = false) -> TrafficRecorder.Job {
         let flow = Flow(
             id: id, process: ProcessIdentity(path: "/bin/a"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
             remotePort: 443, timestamp: at)
-        let decision = ServiceDecision(flowID: id, action: .allow, ruleID: rule, reason: "", hideFromMonitor: false)
+        let decision = ServiceDecision(flowID: id, action: .allow, ruleID: rule, reason: "", hideFromMonitor: hide)
         return .decision(DecisionEvent(flow: flow, decision: decision, source: .policy, at: at))
     }
 
     @Test("a burst is a few journal records, and every connection of it is there")
     func aBurst() async throws {
         let store = try store()
-        let recorder = TrafficRecorder(store: store)
+        let recorder = TrafficRecorder(store: store, clock: ManualClock())
         let before = await store.generation
         for number in 0..<2_000 {
             recorder.enqueue(decision("c\(number)"))
@@ -45,10 +46,36 @@ struct TrafficRecorderBatchTests {
         #expect(await recorder.droppedJobs == 0)
     }
 
+    /// A rule that hides a busy program would otherwise rewrite the whole history every second.
+    @Test("hides show at once, and reach the files once a minute and at a stop")
+    func hidesAreWrittenOnceAMinute() async throws {
+        let store = try store()
+        let clock = ManualClock()
+        let recorder = TrafficRecorder(store: store, clock: clock)
+        func hideOne(_ id: String, atStop: Bool = false) async -> Bool {
+            recorder.enqueue(decision(id, hide: true))
+            await recorder.settle(writingHides: atStop)
+            #expect(await store.history.connections(limit: 10, scope: .all).isEmpty, "\(id) shows")
+            return await !store.hasUnwrittenHides
+        }
+        #expect(await hideOne("first"))
+        for number in 1..<60 {
+            clock.advance(by: 1)
+            #expect(await !hideOne("c\(number)"))
+        }
+        clock.advance(by: 1)
+        #expect(await hideOne("after a minute"))
+        #expect(await !hideOne("before the stop"))
+        #expect(await hideOne("at the stop", atStop: true))
+        let written = await store.generation
+        await recorder.settle(writingHides: true)
+        #expect(await store.generation == written, "nothing to hide, nothing to write")
+    }
+
     @Test("the switch takes effect between the jobs around it")
     func theSwitchKeepsItsPlace() async throws {
         let store = try store()
-        let recorder = TrafficRecorder(store: store)
+        let recorder = TrafficRecorder(store: store, clock: ManualClock())
         for job in [decision("named"), .recording(false), decision("nameless"), .recording(true), decision("again")] { recorder.enqueue(job) }
         await recorder.drain()
         let history = await store.history
@@ -59,7 +86,7 @@ struct TrafficRecorderBatchTests {
     @Test("the rule of a connection the store refuses is counted once all the same")
     func aRefusedConnection() async throws {
         let store = try store(maximumConnections: 1)
-        let recorder = TrafficRecorder(store: store)
+        let recorder = TrafficRecorder(store: store, clock: ManualClock())
         for id in ["kept", "refused"] { recorder.enqueue(decision(id, rule: "r")) }
         await recorder.drain()
         let history = await store.history
@@ -70,7 +97,7 @@ struct TrafficRecorderBatchTests {
     @Test("one job waits for the tick, a full batch does not")
     func aFullBatchDoesNotWait() async throws {
         let store = try store()
-        let recorder = TrafficRecorder(store: store)
+        let recorder = TrafficRecorder(store: store, clock: ManualClock())
         let before = await store.generation
         for number in 1..<TrafficRecorder.batchLimit { recorder.enqueue(decision("c\(number)")) }
         #expect(await store.generation == before)

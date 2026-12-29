@@ -79,7 +79,7 @@ public actor DaemonRuntime {
     /// `historySaveIntervalSeconds` setting is validated and has no effect.
     public func flushHistory() async throws {
         guard !phase.hasBegunStopping else { throw DaemonHostError.lifecycle("Daemon stopped") }
-        await core.traffic.settle()
+        await core.traffic.settle(writingHides: true)
     }
 
     /// Concurrent callers join one shutdown, which drains the services and listeners before the statistics are settled.
@@ -106,7 +106,7 @@ public actor DaemonRuntime {
         await listeners?.stop()
         listeners = nil
         await core.coordinator.stop()
-        await core.traffic.settle()
+        await core.traffic.settle(writingHides: true)
         await core.traffic.saveBuilds()
         phase = .stopped
     }
