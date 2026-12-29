@@ -106,6 +106,28 @@ struct EncryptedConfigurationStoreListTests {
         #expect(try await store.load()?.configuration.policy.rules.count == 1_000)
     }
 
+    /// The service holds the rules in memory while a list file goes bad on disk. A save found a file of that name, left it, and reported
+    /// success; the list was gone at the next start.
+    @Test("a save replaces the file of an unchanged list that was damaged since", arguments: ["cut short", "one bit", "empty", "another list's bytes"])
+    func aSaveReplacesTheFileOfAnUnchangedListThatWasDamagedSince(damage: String) async throws {
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
+        let list = url.appendingPathExtension("lists").appendingPathComponent(try #require(try files(url).first))
+        var bytes = try Data(contentsOf: list)
+        switch damage {
+        case "cut short": bytes.removeLast(bytes.count / 3)
+        case "one bit": bytes[bytes.count / 2] ^= 1
+        case "empty": bytes = Data()
+        default: bytes = try BlocklistFile.seal(Data("=x\tdother.example\n".utf8), keyIdentifier: "one", key: Keys().key(for: "one"))
+        }
+        try bytes.write(to: list)
+        try await store.save(configuration(domains: 1_000, extra: [Rule(id: "mine", action: .allow)]), keyIdentifier: "one", expectedRevision: 1)
+        let started = try #require(try await EncryptedConfigurationStore(url: url, keys: Keys()).loadOrRestore())
+        #expect(started.configuration.policy.rules.count == 1_001)
+        #expect(started.repairs == StoredConfiguration.Repairs(previousVersion: false, emptiedLists: []))
+    }
+
     /// What a machine that stopped between the list and the configuration file leaves behind.
     @Test("a list no configuration names is ignored and removed by the next save")
     func aListNoConfigurationNamesIsRemoved() async throws {

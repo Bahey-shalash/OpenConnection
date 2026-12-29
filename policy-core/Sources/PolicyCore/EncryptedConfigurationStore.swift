@@ -169,12 +169,17 @@ public actor EncryptedConfigurationStore {
 
     // MARK: lists
 
-    /// Writes the list unless the same one is there already, and returns the name of its file.
+    /// Writes the list unless the same one is there already, and returns the name of its file. The file is read to know that: one that was
+    /// damaged since keeps its name, and leaving it would lose the list at the next start.
     private func writeList(_ rules: [Rule], keyIdentifier: String, key: SymmetricKey) throws -> String {
         let plaintext = try BlocklistFile.encode(rules)
         let name = BlocklistFile.name(of: plaintext, key: key)
         let file = listFolder.appendingPathComponent(name)
-        guard !FileManager.default.fileExists(atPath: file.path) else { return name }
+        if let stored = try? Self.contents(of: file, atMost: maximumListBytes),
+            (try? BlocklistFile.open(stored, keyIdentifier: keyIdentifier, key: key)) == plaintext
+        {
+            return name
+        }
         let sealed = try BlocklistFile.seal(plaintext, keyIdentifier: keyIdentifier, key: key)
         guard sealed.count <= maximumListBytes else { throw ConfigurationStoreError.malformedEnvelope }
         if mkdir(listFolder.path, 0o700) != 0, errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
