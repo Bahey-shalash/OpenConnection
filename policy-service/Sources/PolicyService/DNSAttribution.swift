@@ -101,6 +101,11 @@ public actor DNSAttributionService {
         return names.isEmpty ? nil : names.sorted()
     }
 
+    /// The names lookups by any program led to `address`, latest first. For a connection that carries no name and whose program looked none
+    /// up itself, which is every UDP socket that is not connected to one server while macOS answers from its shared cache. The address can
+    /// belong to other sites too, so such a name may only deny (`Flow.suspectedHostnames`).
+    func suspectedHostnames(forAddress address: String) -> [String] { confirmations.names(at: address, now: clock.now()) }
+
     public func flush() async {
         confirmations = NameConfirmations()
         await cache.flush()

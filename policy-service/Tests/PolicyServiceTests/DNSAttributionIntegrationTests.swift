@@ -176,4 +176,30 @@ struct DNSAttributionIntegrationTests {
         #expect(prompts.first?.flow.verifiedHostnames == ["ipc.example"])
         #expect(prompts.first?.flow.assertedHostname == "claimed.example")
     }
+
+    /// Found in the test VM: a program with one UDP socket for several servers reached a site that was blocked for it. macOS had answered
+    /// its lookup from the shared cache and names no such connection.
+    @Test("a UDP connection without a name is denied by the name another program looked up, and never allowed by it")
+    func unnamedUDPConnectionIsDeniedByTheNameAnotherProgramLookedUp() async throws {
+        let me = try identity()
+        let browser = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        let signing = FakeCodeSigning()
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: browser)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        _ = try await dns.record(envelope(browser, host: "time.example"))
+        func action(_ rule: Action, _ mode: OperationMode, _ transport: Transport, _ address: String = "192.0.2.9") async throws -> Action? {
+            let rules = [Rule(id: "site", action: rule, destination: Destination(.host, "time.example"))]
+            let policy = try PolicyCoordinator(policy: Policy(rules: rules, mode: mode), clock: clock)
+            let session = ProviderFlowSession(admission: policy, flowResolver: .ownProcess, dns: dns)
+            let flow = ProviderFlowEnvelope(
+                id: UUID(), sourceAppAuditToken: me.token, direction: .outgoing, transport: transport, remoteAddress: address, remotePort: 123,
+                observedAt: clock.now())
+            return try await session.evaluate(flow).decision?.action
+        }
+        #expect(try await action(.deny, .silentAllow, .udp) == .deny)
+        #expect(try await action(.deny, .silentAllow, .udp, "192.0.2.10") == .allow, "another address")
+        #expect(try await action(.deny, .silentAllow, .tcp) == .allow, "a program that opens an address itself may mean another site there")
+        #expect(try await action(.allow, .silentDeny, .udp) == .deny, "it gives no access")
+    }
 }

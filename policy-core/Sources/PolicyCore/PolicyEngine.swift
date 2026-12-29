@@ -86,7 +86,8 @@ public struct PolicyEngine {
         }
     }
 
-    /// One evaluation per name (row 12). The asserted name is adopted only if it yields a deny.
+    /// One evaluation per name (row 12). The asserted name, or without one a suspected name, is adopted only if
+    /// it yields a deny.
     private func nameEvaluations(
         _ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts, leavingOut omission: RuleOmission?
     ) throws -> [NameEvaluation] {
@@ -97,11 +98,12 @@ public struct PolicyEngine {
             return try NameEvaluation(flow, name: name, rules: rules, matcher: matcher, ranking: ranking, lifetime: lifetime)
         }
         let evaluations = try names.map(evaluate)
-        if flow.connectName == nil, flow.direction == .outgoing, compiled.options.adoptAssertedNameOnlyToDeny,
-            let asserted = flow.assertedHostname.map(matcher.normalize), !asserted.isEmpty
-        {
-            let probe = try evaluate(asserted)
-            if probe.kind == .deny { return [probe] }
+        if flow.connectName == nil, flow.direction == .outgoing, compiled.options.adoptAssertedNameOnlyToDeny {
+            let unconfirmed = flow.assertedHostname.map { [$0] } ?? flow.suspectedHostnames ?? []
+            for name in unconfirmed.map(matcher.normalize) where !name.isEmpty {
+                let probe = try evaluate(name)
+                if probe.kind == .deny { return [probe] }
+            }
         }
         return evaluations
     }

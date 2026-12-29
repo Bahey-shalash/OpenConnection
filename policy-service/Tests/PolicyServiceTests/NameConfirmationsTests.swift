@@ -43,6 +43,24 @@ struct NameConfirmationsTests {
         #expect(names.confirms("n4.example", at: "192.0.2.9", now: now) && !names.confirms("n3.example", at: "192.0.2.9", now: now))
     }
 
+    @Test("an address gives the names programs asked for, latest first, and leaves out alias targets and old answers")
+    func anAddressGivesTheNamesThatLeadToIt() {
+        var names = NameConfirmations()
+        names.record(chain: ["old.example"], addresses: ["192.0.2.9"], at: now)
+        let later = now.addingTimeInterval(NameConfirmations.lifetime - 60)
+        names.record(chain: ["www.example", "edge.cdn.example"], addresses: ["192.0.2.9"], at: later)
+        names.record(chain: ["shop.example", "edge.cdn.example"], addresses: [], at: later.addingTimeInterval(1))
+        names.record(chain: ["other.example"], addresses: ["192.0.2.10"], at: later)
+        #expect(names.names(at: "192.0.2.9", now: later.addingTimeInterval(2)) == ["shop.example", "www.example", "old.example"])
+        #expect(names.names(at: "192.0.2.9", now: later.addingTimeInterval(120)) == ["shop.example", "www.example"])
+        names.record(chain: ["shop.example", "elsewhere.example"], addresses: [], at: later.addingTimeInterval(3))
+        #expect(names.names(at: "192.0.2.9", now: later.addingTimeInterval(120)) == ["www.example"], "the site moved to another alias")
+        #expect(names.names(at: "192.0.2.11", now: later).isEmpty)
+        for index in 0..<100 { names.record(chain: ["s\(index).example"], addresses: ["192.0.2.9"], at: later.addingTimeInterval(4 + Double(index))) }
+        let many = names.names(at: "192.0.2.9", now: later.addingTimeInterval(200))
+        #expect(many.count == NameConfirmations.maximumNames && many.first == "s99.example")
+    }
+
     @Test("an answer counts for a day, and a full table gives up its oldest quarter")
     func answersEndAndTheTableIsBounded() {
         var names = NameConfirmations()
@@ -56,5 +74,6 @@ struct NameConfirmationsTests {
         let later = now.addingTimeInterval(100)
         #expect(!names.confirms("edge.example", at: "192.0.2.9", now: later) && !names.confirms("s0.example", at: "192.0.2.1", now: later))
         #expect(names.confirms("s\(NameConfirmations.maximumEntries - 1).example", at: "192.0.2.1", now: later))
+        #expect(names.names(at: "192.0.2.9", now: later).isEmpty, "what the table gave up is not given for its address either")
     }
 }

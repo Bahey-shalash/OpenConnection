@@ -92,6 +92,23 @@ extension PolicyEngineTests {
         #expect(e.evaluate(input).ruleID == nil)
     }
 
+    /// Found in the test VM: one UDP socket for several servers gives no name, so a blocked server answered.
+    @Test("a suspected name can only deny, any of them can, and the name macOS reports goes first")
+    func aSuspectedNameCanOnlyDeny() throws {
+        let rules = [hostRule("deny-a", .deny, "a.example.com"), hostRule("allow-b", .allow, "b.example.com")]
+        var e = try makeEngine(rules, mode: .silentAllow)
+        var input = rowFlow(names: [])
+        input.suspectedHostnames = ["b.example.com", "A.example.com."]
+        #expect(e.evaluate(input).ruleID == "deny-a")
+        input.assertedHostname = "c.example.com"
+        #expect(e.evaluate(input).action == .allow, "macOS says which of the names was meant")
+        input.assertedHostname = nil
+        input.suspectedHostnames = ["b.example.com"]
+        e = try makeEngine(rules, mode: .silentDeny)
+        let decision = e.evaluate(input)
+        #expect(decision.action == .deny && decision.ruleID == nil, "an allow rule needs a confirmed name")
+    }
+
     // MARK: Row 14
 
     @Test("rules match on ACE strings")

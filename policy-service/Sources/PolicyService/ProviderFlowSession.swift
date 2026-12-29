@@ -120,10 +120,17 @@ actor ProviderFlowSession {
         // A repeated admission reuses the first lookup so late DNS observations cannot change an admitted flow.
         if let previous = resolvedFlows[id] {
             resolved.flow.verifiedHostnames = previous.flow.verifiedHostnames
+            resolved.flow.suspectedHostnames = previous.flow.suspectedHostnames
         } else if let dns {
             resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
                 forAddress: resolved.flow.remoteAddress, processInstanceID: resolved.flow.process.instanceID, userID: resolved.flow.userID,
                 assertedName: resolved.flow.assertedHostname)
+            if resolved.flow.verifiedHostnames == nil, resolved.flow.assertedHostname == nil, resolved.flow.transport == .udp,
+                resolved.flow.direction == .outgoing
+            {
+                let suspected = await dns.suspectedHostnames(forAddress: resolved.flow.remoteAddress)
+                resolved.flow.suspectedHostnames = suspected.isEmpty ? nil : suspected
+            }
         }
         // Token source for "until restart" rules; the service's own boot identity, never a provider claim.
         resolved.flow.bootID = bootID

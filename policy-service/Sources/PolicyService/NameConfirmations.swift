@@ -17,17 +17,46 @@ struct NameConfirmations {
     private struct Alias { let target: String, seen: Date }
     private var places: [Place: Date] = [:]
     private var aliases: [String: Alias] = [:]
+    /// The same two tables read backwards: the names of an address, and the names an alias target stands behind.
+    private var namesByAddress: [String: Set<String>] = [:]
+    private var sourcesByTarget: [String: Set<String>] = [:]
+    /// The most names given for one address.
+    static let maximumNames = 32
 
     /// Takes in one answer: the queried name, the aliases it led through in order, and the addresses of the last one (none when the
     /// resolver gave only the aliases).
     mutating func record(chain: [String], addresses: Set<String>, at now: Date) {
-        for (name, target) in zip(chain, chain.dropFirst()) { aliases[name] = Alias(target: target, seen: now) }
+        for (name, target) in zip(chain, chain.dropFirst()) {
+            if let old = aliases[name]?.target, old != target { Self.remove(name, under: old, from: &sourcesByTarget) }
+            aliases[name] = Alias(target: target, seen: now)
+            sourcesByTarget[target, default: []].insert(name)
+        }
         // The queried name keeps its own link too: a site that rotates between aliases stays confirmed for the addresses it gave before.
         for name in Set([chain.first, chain.last].compactMap { $0 }) {
-            for address in addresses { places[Place(name: name, address: address)] = now }
+            for address in addresses {
+                places[Place(name: name, address: address)] = now
+                namesByAddress[address, default: []].insert(name)
+            }
         }
-        Self.makeRoom(in: &places) { $0 }
-        Self.makeRoom(in: &aliases, seen: \.seen)
+        for place in Self.makeRoom(in: &places, seen: { $0 }) { Self.remove(place.key.name, under: place.key.address, from: &namesByAddress) }
+        for alias in Self.makeRoom(in: &aliases, seen: \.seen) { Self.remove(alias.key, under: alias.value.target, from: &sourcesByTarget) }
+    }
+
+    /// The names programs asked for that lead to `address`, directly or through aliases, latest first and at most `maximumNames`. An alias
+    /// target is left out when the name before it is known, because nobody asked for the target.
+    func names(at address: String, now: Date) -> [String] {
+        var found: [String: Date] = [:]
+        var reached = Set<String>()
+        var next = (namesByAddress[address] ?? []).compactMap { name in places[Place(name: name, address: address)].map { (name, $0) } }
+        for _ in 0...Self.maximumAliases where !next.isEmpty {
+            var behind: [(String, Date)] = []
+            for (name, seen) in next where isCurrent(seen, now) && reached.insert(name).inserted {
+                let sources = (sourcesByTarget[name] ?? []).compactMap { source in aliases[source].map { (source, $0.seen) } }.filter { isCurrent($0.1, now) }
+                if sources.isEmpty { found[name] = seen } else { behind += sources }
+            }
+            next = behind
+        }
+        return found.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(Self.maximumNames).map(\.key)
     }
 
     /// Whether `name` was seen to lead to `address`, directly or through its aliases.
@@ -44,9 +73,15 @@ struct NameConfirmations {
     private func isCurrent(_ seen: Date, _ now: Date) -> Bool { now.timeIntervalSince(seen) < Self.lifetime }
 
     /// Makes room for a quarter at once, the oldest first, so a full table is not sorted for every answer.
-    private static func makeRoom<Key, Value>(in table: inout [Key: Value], seen: (Value) -> Date) {
-        guard table.count > maximumEntries else { return }
+    /// Returns what went.
+    private static func makeRoom<Key, Value>(in table: inout [Key: Value], seen: (Value) -> Date) -> [(key: Key, value: Value)] {
+        guard table.count > maximumEntries else { return [] }
         let oldest = table.sorted { seen($0.value) < seen($1.value) }.prefix(table.count - maximumEntries * 3 / 4)
         for (key, _) in oldest { table.removeValue(forKey: key) }
+        return Array(oldest)
+    }
+    private static func remove(_ name: String, under key: String, from index: inout [String: Set<String>]) {
+        index[key]?.remove(name)
+        if index[key]?.isEmpty == true { index.removeValue(forKey: key) }
     }
 }
