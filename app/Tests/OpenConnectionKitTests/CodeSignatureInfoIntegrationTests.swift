@@ -1,3 +1,4 @@
+import Foundation
 import SharedTestSupport
 import Testing
 @testable import OpenConnectionKit
@@ -11,5 +12,25 @@ struct CodeSignatureInfoIntegrationTests {
         #expect(ls?.identifier == "com.apple.ls")
         #expect(ls?.signerDescription == "Apple (part of macOS)")
         #expect(CodeSignatureInfo.read(path: "/no/such/program") == nil)
+    }
+
+    /// Anyone can write Apple's platform number into a signature. The app believed it, and ticked the program in the list of apps to allow.
+    @Test("a program that only claims to be part of macOS is not shown as Apple's and does not start chosen")
+    func aClaimedPlatformNumberIsNotBelieved() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oc-signature-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let copy = folder.appendingPathComponent("tool")
+        try FileManager.default.copyItem(atPath: "/bin/echo", toPath: copy.path)
+        let codesign = Process()
+        codesign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        codesign.arguments = ["--force", "--sign", "-", "--platform-identifier", "1", copy.path]
+        codesign.standardError = FileHandle.nullDevice
+        try codesign.run()
+        codesign.waitUntilExit()
+        try #require(codesign.terminationStatus == 0)
+        let signature = try #require(CodeSignatureInfo.read(path: copy.path))
+        #expect(!signature.platformBinary && signature.signer == nil && signature.adHoc)
+        #expect(!InstalledAppsAllowing.startsChosen(signature))
     }
 }

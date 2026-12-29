@@ -4,13 +4,16 @@ import CryptoKit
 import AppKit
 
 /// Who signed a program, read from its signature on disk for the monitor's inspector. The contents are not validated (that
-/// hashes every file of a large app); the filter checks signatures itself when it decides.
+/// hashes every file of a large app); the filter checks signatures itself when it decides. Who signed it is checked: a file can claim any
+/// certificate name and Apple's platform number for itself.
 public struct CodeSignatureInfo: Equatable, Sendable {
     public var identifier: String?
     public var teamIdentifier: String?
-    /// Common name of the signing certificate ("Developer ID Application: …", "Software Signing").
+    /// Common name of the signing certificate ("Developer ID Application: …", "Software Signing"), when Apple issued it.
     public var signer: String?
+    /// Signed without an identity, or with a certificate Apple did not issue.
     public var adHoc = false
+    /// Signed by Apple itself.
     public var platformBinary = false
 
     public var signerDescription: String {
@@ -30,14 +33,24 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         var result = CodeSignatureInfo()
         result.identifier = info[kSecCodeInfoIdentifier as String] as? String
         result.teamIdentifier = info[kSecCodeInfoTeamIdentifier as String] as? String
-        if let leaf = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first {
+        let leaf = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first
+        let issuedByApple = leaf != nil && satisfies(code, "anchor apple generic")
+        if let leaf, issuedByApple {
             var name: CFString?
             if SecCertificateCopyCommonName(leaf, &name) == errSecSuccess { result.signer = name as String? }
         }
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
-        result.adHoc = flags & 0x2 != 0  // kSecCodeSignatureAdhoc
-        result.platformBinary = ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0
+        result.adHoc = flags & 0x2 != 0 || (leaf != nil && !issuedByApple)  // kSecCodeSignatureAdhoc
+        result.platformBinary = ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0 && satisfies(code, "anchor apple")
         return result
+    }
+
+    /// Whether the signature meets a code requirement. The program's files are not read, so this costs under a millisecond.
+    private static func satisfies(_ code: SecStaticCode, _ text: String) -> Bool {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement else { return false }
+        let flags = SecCSFlags(rawValue: kSecCSDoNotValidateExecutable | kSecCSDoNotValidateResources)
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
     }
 
     @MainActor private static var cache: [String: CodeSignatureInfo?] = [:]
