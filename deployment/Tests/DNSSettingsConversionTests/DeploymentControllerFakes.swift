@@ -30,6 +30,8 @@ struct FakeFailure: LocalizedError, Equatable {
     private(set) var submitted: [SystemExtensionRequest] = []
     /// What a lookup of each extension answers: a missing entry is a lookup that failed.
     var installed: [String: [ExtensionState]] = [:]
+    /// The version of each extension inside the app; none by default.
+    var bundled: [String: String] = [:]
     private(set) var lookups: [String] = []
     /// When set, every request is answered with this outcome before `submit` returns, as the fastest possible system would.
     var answerOnSubmit: SystemExtensionOutcome?
@@ -47,6 +49,8 @@ struct FakeFailure: LocalizedError, Equatable {
         log.record("lookup \(Self.role(of: identifier))")
         return installed[identifier]
     }
+
+    func bundledVersion(ofExtension identifier: String) -> String? { bundled[identifier] }
 
     /// The requests of one kind for one extension, oldest first.
     func requests(_ kind: SystemExtensionRequest.Kind, _ identifier: String) -> [SystemExtensionRequest] {

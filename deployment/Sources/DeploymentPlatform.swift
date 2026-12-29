@@ -46,6 +46,11 @@ extension DeploymentController {
         }
     }
 
+    func bundledVersion(ofExtension identifier: String) -> String? {
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions/\(identifier).systemextension", isDirectory: true)
+        return Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    }
+
     /// The lookup that was waiting for `request`, taken out of the list.
     private func takeLookup(_ request: OSSystemExtensionRequest) -> CheckedContinuation<[ExtensionState]?, Never>? {
         guard let index = propertyLookups.firstIndex(where: { $0.request === request }) else { return nil }
@@ -55,7 +60,8 @@ extension DeploymentController {
     func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
         takeLookup(request)?.resume(
             returning: properties.map {
-                ExtensionState(isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval)
+                ExtensionState(
+                    isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval, version: $0.bundleVersion)
             })
     }
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {

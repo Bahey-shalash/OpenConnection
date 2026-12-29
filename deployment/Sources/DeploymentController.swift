@@ -4,7 +4,8 @@ import DNSProxyCore
 import Foundation
 import PolicyWire
 
-/// Explicit user-action entry points. No method is invoked on application startup.
+/// Explicit user-action entry points. At application startup only `refreshInstalledState()`, which reads, and `replaceOutdatedFilter()`, which
+/// replaces a filter the user has already approved by the newer one of this app, are invoked.
 /// The existing app UI must wire these actions only after reviewing installed product identities.
 /// One system extension carries both the content-filter and the DNS-proxy provider, so a single
 /// activation request enables both; each provider then has its own manager configuration.
@@ -26,6 +27,8 @@ import PolicyWire
     var dnsProxySettings: DNSProxySettings?
     private var activation: SystemExtensionRequest?
     private var endpointSecurityActivation: SystemExtensionRequest?
+    /// The replacement of an installed filter by the newer one in this app. It is asked for once per launch, and the saved configurations stay.
+    private var filterUpdate: SystemExtensionRequest?
     /// Deactivation requests in flight (uninstall); their delegate callbacks must not run the activation follow-ups.
     private var deactivations: [SystemExtensionRequest] = []
     /// The same requests by identity: uninstall waits on this until every one has completed or failed.
@@ -72,6 +75,19 @@ import PolicyWire
         if dnsProxyConfigurationStep == .idle, await hasEnabledConfiguration(dnsProxyConfiguration) { dnsProxyConfigurationStep = .completed }
         // An approval that is still pending can have been given since: look again. Other steps are requests in flight or finished.
         if daemonStep == .idle || daemonStep == .awaitingApproval, let found = daemon.step { daemonStep = found }
+    }
+    /// An update of the app brings a new filter, but macOS keeps running the installed one until it is asked to replace it. Only an enabled,
+    /// older version is replaced: nothing is installed that the user has not approved before, and macOS asks nothing again.
+    func replaceOutdatedFilter() async {
+        guard filterUpdate == nil, activation == nil, extensionStep == .completed, (try? requireSigningMetadata()) != nil,
+            let installed = await extensionState(extensionIdentifier), installed.isEnabled, !installed.isUninstalling,
+            let bundled = systemExtensions.bundledVersion(ofExtension: extensionIdentifier),
+            bundled.compare(installed.version, options: .numeric) == .orderedDescending, filterUpdate == nil, activation == nil
+        else { return }
+        let request = SystemExtensionRequest(kind: .activation, identifier: extensionIdentifier)
+        filterUpdate = request
+        status = "Updating the filter from build \(installed.version) to \(bundled)."
+        systemExtensions.submit(request)
     }
     /// Several versions can be listed (an old one waiting to be removed on restart): the enabled one wins.
     private func extensionState(_ identifier: String) async -> ExtensionState? {
@@ -154,6 +170,11 @@ import PolicyWire
             endpointSecurityStatus = "Endpoint Security activation failed: \(message)"
             return
         }
+        if request == filterUpdate {
+            // The installed version keeps running.
+            status = "The filter could not be updated and the installed version stays: \(message)"
+            return
+        }
         activation = nil
         extensionStep = .failed(message)
         status = "Activation failed: \(message)"
@@ -182,6 +203,11 @@ import PolicyWire
                 endpointSecurityStep = .awaitingApproval
                 endpointSecurityStatus = "macOS reports the Endpoint Security extension needs a restart before completion."
             }
+            return
+        }
+        if request == filterUpdate {
+            extensionStep = .completed
+            status = outcome == .completed ? "Filter updated." : "The filter update completes after a restart."
             return
         }
         activation = nil

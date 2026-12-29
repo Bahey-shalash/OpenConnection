@@ -7,8 +7,8 @@ import OpenConnectionKit
 
 /// Adapter that lets the app's `ActivationModel` drive `DeploymentController`. It is not constructed or wired
 /// by this folder: the application must create it (inside an explicit user action path) and pass it as
-/// `AppGraph.live(activatorFactory:)`. Nothing here runs at launch, and an unsigned build refuses via the controller's
-/// signing-metadata check.
+/// `AppGraph.live(activatorFactory:)`. At launch it only reads the installed state and replaces an
+/// outdated filter. An unsigned build refuses via the controller's signing-metadata check.
 ///
 /// The filter and the DNS proxy live in one system extension, so activating either component requests that
 /// extension; the DNS proxy additionally needs resolver settings, supplied by `dnsSettings`.
@@ -123,7 +123,10 @@ import OpenConnectionKit
         default: return .unavailable("remove components with Uninstall OpenConnection, which removes them in a safe order.")
         }
     }
-    func refreshState() async { await controller.refreshInstalledState() }
+    func refreshState() async {
+        await controller.refreshInstalledState()
+        await controller.replaceOutdatedFilter()
+    }
     func uninstallAll() async -> String {
         await controller.uninstallAll()
         return controller.uninstallStatus

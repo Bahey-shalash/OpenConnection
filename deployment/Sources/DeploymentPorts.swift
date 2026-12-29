@@ -26,7 +26,11 @@ enum SystemExtensionOutcome: Equatable, Sendable {
 enum ReplacementDecision: Equatable, Sendable { case replace, cancel }
 
 /// What the system reports about one installed version of an extension.
-struct ExtensionState: Sendable, Equatable { let isEnabled: Bool, isUninstalling: Bool, isAwaitingUserApproval: Bool }
+struct ExtensionState: Sendable, Equatable {
+    let isEnabled: Bool, isUninstalling: Bool, isAwaitingUserApproval: Bool
+    /// Its `CFBundleVersion`.
+    var version = ""
+}
 
 /// What a service reports back about the requests it was given, on the main actor. The controller records a request before it submits it, so an
 /// answer that comes while `submit` is still running finds it.
@@ -48,6 +52,8 @@ struct ExtensionState: Sendable, Equatable { let isEnabled: Bool, isUninstalling
     func submit(_ request: SystemExtensionRequest)
     /// Every installed version of the extension (an old one can wait for a restart next to the new one), or nil when the lookup failed.
     func installedStates(ofExtension identifier: String) async -> [ExtensionState]?
+    /// The `CFBundleVersion` of the extension inside this app, or nil when the app carries none.
+    func bundledVersion(ofExtension identifier: String) -> String?
 }
 
 /// A saved Network Extension configuration: the preference one provider keeps in the system.

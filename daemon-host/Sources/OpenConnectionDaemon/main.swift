@@ -7,22 +7,28 @@ import GroupMembershipPort
 import HTTPTransport
 import ProcessIdentityBoundary
 
-private final class SignalWaiter: Sendable {
-    let stream: AsyncStream<Int32>
+/// Why the running service ends.
+private enum Ending: Sendable { case signal, replaced }
+
+private final class EndingWaiter: Sendable {
+    let stream: AsyncStream<Ending>
+    private let continuation: AsyncStream<Ending>.Continuation
     private let sources: [DispatchSourceSignal]
     init() {
-        let pair = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let pair = AsyncStream<Ending>.makeStream(bufferingPolicy: .bufferingOldest(1))
         stream = pair.stream
+        continuation = pair.continuation
         var list: [DispatchSourceSignal] = []
         for number in [SIGTERM, SIGINT] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-            source.setEventHandler { pair.continuation.yield(number) }
+            source.setEventHandler { pair.continuation.yield(.signal) }
             list.append(source)
         }
         sources = list
         for source in sources { source.resume() }
     }
+    func end(_ ending: Ending) { continuation.yield(ending) }
     deinit { for source in sources { source.cancel() } }
 }
 
@@ -79,11 +85,21 @@ private final class SignalWaiter: Sendable {
             let runtime = try await DataProtectionRetry.run(clock: clock) {
                 try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
             }
-            let signals = SignalWaiter()
+            let endings = EndingWaiter()
+            // Taken before the start, so a replacement during it is seen too.
+            let watch = Bundle.main.executableURL.map { ExecutableWatch(executable: $0, fileSystem: fileSystem, clock: clock) }
+            watch?.start { endings.end(.replaced) }
             try await runtime.start()
             print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
-            for await _ in signals.stream { break }
+            var ending = Ending.signal
+            for await first in endings.stream {
+                ending = first
+                break
+            }
+            await watch?.stop()
             do { try await runtime.stop() } catch { fail("Shutdown failed: \(error)") }
+            // launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program.
+            if ending == .replaced { fail("The program was updated: starting the new one.") }
         } catch { fail("Startup rejected: \(error)") }
     }
     /// Records the rotated configuration key in the daemon's settings file (atomic replace, same permissions), so a restart opens the stores.
