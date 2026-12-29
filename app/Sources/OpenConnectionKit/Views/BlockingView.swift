@@ -177,7 +177,7 @@ struct BlockingView: View {
                 TextField("Site to block", text: $newSite, prompt: Text(verbatim: "ads.example.com")).textFieldStyle(.roundedBorder).onSubmit(blockSite)
                 Button("Block", action: blockSite).disabled(site == nil || settingsStore.editingLocked)
             }
-            Text("A new block starts with the next connection. What is already open runs until it ends.").font(.callout).foregroundStyle(.secondary)
+            Text("A new block also ends connections that are already open.").font(.callout).foregroundStyle(.secondary)
             if myRules.isEmpty { EmptyRow("Blocking a site also blocks everything under it, for every app.") }
             ForEach(myRules, id: \.id) { rule in
                 HStack {

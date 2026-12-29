@@ -21759,35 +21759,35 @@
         }
       }
     },
-    "Connections that were already open run until they end. Turn “Block Everything” off to let apps connect again.": {
+    "Open connections were ended too. Turn “Block Everything” off to let apps connect again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bereits offene Verbindungen laufen weiter, bis sie enden. Schalten Sie „Alles blockieren“ aus, damit sich Apps wieder verbinden können."
+            "value": "Offene Verbindungen wurden ebenfalls beendet. Schalten Sie „Alles blockieren“ aus, damit sich Apps wieder verbinden können."
           }
         }
       }
     },
-    "Block every new connection until you turn this off. Connections that are already open run until they end.": {
+    "End every connection and block new ones until you turn this off.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jede neue Verbindung blockieren, bis Sie dies ausschalten. Bereits offene Verbindungen laufen weiter, bis sie enden."
+            "value": "Alle Verbindungen beenden und neue blockieren, bis Sie dies ausschalten."
           }
         }
       }
     },
-    "A new block starts with the next connection. What is already open runs until it ends.": {
+    "A new block also ends connections that are already open.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine neue Sperre gilt ab der nächsten Verbindung. Was bereits offen ist, läuft weiter, bis es endet."
+            "value": "Eine neue Sperre beendet auch bereits offene Verbindungen."
           }
         }
       }

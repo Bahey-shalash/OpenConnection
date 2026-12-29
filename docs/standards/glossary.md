@@ -86,7 +86,7 @@ older names, which the last column lists.
 | **Allow, Ask, Block** | The three decisions. "Deny" is not used in the UI. | `Action.allow`, `.ask`, `.deny` |
 | **Question** | A connection that waits for an answer. | `AlertRequest` in the app, **prompt** in the service and on the wire |
 | **When a new app connects** | What happens without a rule: Ask, Allow or Block. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
-| **Block Everything** | No app can open a new connection until it is turned off. Connections already open run until they end. | `blockAllTraffic` |
+| **Block Everything** | Ends every connection and lets no app open a new one until it is turned off. | `blockAllTraffic` |
 | **List**, **blocklist** | Sites blocked for every app, built in or kept up to date from the web. | blocklist `RuleGroup`, **subscription** for the online source |
 | **Map** | The page and the window with the map and the list of connections. | `Monitor*`, `MainDestination.activity` |
 | **History** | Every place each app has connected to. | `DestinationsView`, `DestinationLog` |

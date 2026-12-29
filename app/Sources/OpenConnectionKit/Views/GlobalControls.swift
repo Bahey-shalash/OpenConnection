@@ -87,7 +87,7 @@ struct ProfileMenu: View {
     }
 }
 
-/// Refuses every new connection at once, and lets them through again. The service does not end connections that are already open.
+/// Refuses every connection at once, the ones that are already open too, and lets them through again.
 struct BlockEverythingButton: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
@@ -98,7 +98,7 @@ struct BlockEverythingButton: View {
         }
         .help(
             controls.blockAllTraffic
-                ? "Let connections through again" : "Block every new connection until you turn this off. Connections that are already open run until they end.")
+                ? "Let connections through again" : "End every connection and block new ones until you turn this off.")
     }
 }
 
