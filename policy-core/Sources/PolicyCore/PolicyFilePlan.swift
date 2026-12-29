@@ -26,13 +26,15 @@ public struct PolicyFilePlan: Sendable {
     /// Names no blocklist blocked before, and names no blocklist blocks after (counting every blocklist that is switched on).
     public let newlyBlocked: [String]
     public let newlyUnblocked: [String]
+    /// Names that another blocklist still holds, but not everywhere: it is off in a profile or has an exception, and the name gets through there.
+    public let partlyUnblocked: [String]
     /// Names that more than one list of the file holds.
     public let sharedNames: Int
 
     public var isEmpty: Bool { !lists.contains(where: \.isChange) && removedLists.isEmpty && newProfiles.isEmpty }
     /// Whether something blocked now would get through: a name, a list in a profile, or a new exception to a list in use.
     public var weakens: Bool {
-        !newlyUnblocked.isEmpty || lists.contains { !$0.isNew && (!$0.profilesLost.isEmpty || !$0.exceptionsAdded.isEmpty) }
+        !newlyUnblocked.isEmpty || !partlyUnblocked.isEmpty || lists.contains { !$0.isNew && (!$0.profilesLost.isEmpty || !$0.exceptionsAdded.isEmpty) }
     }
 
     static let groupPrefix = "policy-file:"
@@ -54,8 +56,10 @@ public struct PolicyFilePlan: Sendable {
         var after = NameCoverage(current.policy, groups: others)
         for change in changes { after.add(change.list.names, of: change.group, except: before.disabled[change.group.id] ?? []) }
         newlyBlocked = Array(Set(changes.flatMap(\.added))).filter { after.covers($0) && !before.covers($0) }.sorted()
-        let gone = changes.flatMap(\.removed) + removedLists.flatMap { before.names[$0.id] ?? [] }
-        newlyUnblocked = Array(Set(gone)).filter { before.covers($0) && !after.covers($0) }.sorted()
+        let gone = Set(changes.flatMap(\.removed) + removedLists.flatMap { before.names[$0.id] ?? [] }).filter(before.covers).sorted()
+        newlyUnblocked = gone.filter { !after.covers($0) }
+        let profileIDs = (current.profiles + profiles.new).map(\.id)
+        partlyUnblocked = gone.filter { after.covers($0) && before.loses($0, in: after, profiles: profileIDs) }
         var seen: [String: Int] = [:]
         for list in lists { for name in list.names { seen[name, default: 0] += 1 } }
         sharedNames = seen.values.count { $0 > 1 }
@@ -109,7 +113,7 @@ public struct PolicyFilePlan: Sendable {
         }
         add(try encoder.encode(removedLists))
         add(try encoder.encode(newProfiles))
-        for names in [newlyBlocked, newlyUnblocked] { add(PolicyFileList.text(names)) }
+        for names in [newlyBlocked, newlyUnblocked, partlyUnblocked] { add(PolicyFileList.text(names)) }
         return hash.finalize().prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -155,34 +159,4 @@ private struct ProfileNames {
         self.ids = ids
         self.new = new
     }
-}
-
-/// The names a set of blocklists blocks, each with all below it. Entries and lists that are switched off do not count.
-struct NameCoverage {
-    /// Every name of every blocklist, by group, switched off or not.
-    private(set) var names: [String: [String]] = [:]
-    /// The names switched off in each group: in the group's own list or as an entry.
-    private(set) var disabled: [String: Set<String>]
-    private var active: Set<String> = []
-    private var hosts: Set<String> = []
-
-    init(_ policy: Policy, groups: [RuleGroup]) {
-        let lists = Dictionary(groups.filter(\.isBlocklist).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        disabled = lists.mapValues { Set($0.disabledDomains ?? []) }
-        for rule in policy.rules {
-            guard let id = rule.groupID, let list = lists[id], let destination = rule.destination, let name = destination.value else { continue }
-            if destination.kind == .domain {
-                names[id, default: []].append(name)
-                if rule.enabled == false { disabled[id, default: []].insert(name) }
-                if list.enabled, disabled[id]?.contains(name) != true { active.insert(name) }
-            } else if destination.kind == .host, list.enabled, rule.enabled != false {
-                hosts.insert(name)
-            }
-        }
-    }
-    mutating func add(_ listed: [String], of group: RuleGroup, except off: Set<String>) {
-        guard group.enabled else { return }
-        active.formUnion(Set(listed).subtracting(off))
-    }
-    func covers(_ name: String) -> Bool { hosts.contains(name) || BlocklistParser.covers(active, name) }
 }

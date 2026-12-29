@@ -203,16 +203,18 @@ public struct PublicSuffixList: Sendable {
 
     public enum LoadError: Error, Equatable { case missingResource, hashMismatch(expected: String, actual: String), sizeMismatch, notUTF8 }
 
-    /// Metadata recorded when the bundled copy was downloaded.
-    public static func bundledSource() throws -> Source {
-        guard let url = Bundle.module.url(forResource: "public_suffix_list.source", withExtension: "json") else { throw LoadError.missingResource }
+    /// Metadata recorded when the copy in `bundle` was downloaded.
+    static func source(in bundle: Bundle) throws -> Source {
+        guard let url = bundle.url(forResource: "public_suffix_list.source", withExtension: "json") else { throw LoadError.missingResource }
         return try JSONDecoder().decode(Source.self, from: Data(contentsOf: url))
     }
 
     /// Loads the pinned list from the package resources and verifies its SHA-256 against the recorded value.
-    public static func loadBundled() throws -> PublicSuffixList {
-        let source = try bundledSource()
-        guard let url = Bundle.module.url(forResource: "public_suffix_list", withExtension: "dat") else { throw LoadError.missingResource }
+    public static func loadBundled() throws -> PublicSuffixList { try load(from: .module) }
+    /// The same from another bundle that carries the two files, for a program that ships inside the app.
+    public static func load(from bundle: Bundle) throws -> PublicSuffixList {
+        let source = try source(in: bundle)
+        guard let url = bundle.url(forResource: "public_suffix_list", withExtension: "dat") else { throw LoadError.missingResource }
         let data = try Data(contentsOf: url)
         let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard actual == source.sha256 else { throw LoadError.hashMismatch(expected: source.sha256, actual: actual) }

@@ -307,6 +307,7 @@
 		87E3BF2CE57224DAEE81E8E2 /* BridgeConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D8C1688BDAD3570FB35FEF /* BridgeConnection.swift */; };
 		884462CA981427EE3E4D75FF /* PolicyFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7F73BFAA40993DD434DF0B /* PolicyFile.swift */; };
 		88C4F81F09F426788486820F /* PublicSuffixList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75423585C5F7E4859B868311 /* PublicSuffixList.swift */; };
+		88F02692ECB30DEC509C4AA9 /* TrafficStats.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8981D29F147108DAE25E8FC6 /* TrafficStats.framework */; };
 		8978BCBC32803028462AAA65 /* DNSPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51328ADC893D22AF2C267253 /* DNSPane.swift */; };
 		8A15E0EF6CF6332985E97802 /* LSRulesCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0E75179BED4D6A7091A3EA /* LSRulesCLI.swift */; };
 		8A85579B56211C01C0E05618 /* HostnameNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2936B6E8AEE93D9363E70C87 /* HostnameNormalizer.swift */; };
@@ -468,6 +469,7 @@
 		CEDAA9BDA9231E0EDD7E568D /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		CEFE6CA72E906A5E3B178BCC /* URLSessionTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCFEA883365472736FA7C86 /* URLSessionTransport.swift */; };
 		CF92CA95D7377BD34BC02DE7 /* ConfigurationWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC680851444637AA5C98A8A8 /* ConfigurationWire.swift */; };
+		CF995D130DA0424F2A1E40DD /* NameCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B436B668E58E2CF310D2C6 /* NameCoverage.swift */; };
 		D017597339533C6EB97FA010 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D2233482DFAE89C14E8817 /* Preferences.swift */; };
 		D19C00726B24EA76A7D65A36 /* FileSystemPort.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7C6817273E6A5E5E58ACA8EA /* FileSystemPort.framework */; };
 		D21C814BB0EE0CFA5E08F66F /* DNSStoredSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD03A3F450E6EBC565CD02F /* DNSStoredSettings.swift */; };
@@ -1185,6 +1187,13 @@
 			remoteGlobalIDString = 963002A3415FF9D48FE19B94;
 			remoteInfo = TrafficStats;
 		};
+		DE1A85C13E966C0FBD655C4E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 676F184791F1D12416EF8DB8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 963002A3415FF9D48FE19B94;
+			remoteInfo = TrafficStats;
+		};
 		DE830D599A245606E05D120F /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 676F184791F1D12416EF8DB8 /* Project object */;
@@ -1631,6 +1640,7 @@
 		8E707DCEC92A3CA9496714FE /* ResponsePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsePolicy.swift; sourceTree = "<group>"; };
 		8F1F84D9210298090517577D /* openconnection-daemon */ = {isa = PBXFileReference; includeInIndex = 0; path = "openconnection-daemon"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8F8F6C9FDE15E684F72984B2 /* DNSProxySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSProxySettings.swift; sourceTree = "<group>"; };
+		90B436B668E58E2CF310D2C6 /* NameCoverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NameCoverage.swift; sourceTree = "<group>"; };
 		90C4A8B7875B1E194F252AD3 /* CodeSignature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeSignature.swift; sourceTree = "<group>"; };
 		91533D30D6A6648CBF2EEFBF /* NewActivityCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewActivityCommand.swift; sourceTree = "<group>"; };
 		93378F0A866D141308C8B706 /* PolicyFileList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyFileList.swift; sourceTree = "<group>"; };
@@ -1940,6 +1950,7 @@
 				4BF91C91B88CBE424032E9CB /* AgentClient.framework in Frameworks */,
 				083B0189ED920B0E915D36F1 /* PolicyCore.framework in Frameworks */,
 				2082780F3B594922E465331A /* PolicyWire.framework in Frameworks */,
+				88F02692ECB30DEC509C4AA9 /* TrafficStats.framework in Frameworks */,
 				46D32939C8B07C07F0A4D8A3 /* Clocks.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2511,6 +2522,7 @@
 				CFC1778BEE5338B09A8EAA18 /* LSRulesImporter.swift */,
 				AEBC3C00CEE76753775F262D /* LSRulesProtocolTable.swift */,
 				87D41D124BEF183627D8C24B /* Model.swift */,
+				90B436B668E58E2CF310D2C6 /* NameCoverage.swift */,
 				2BC915380FC21DF1ACD2F640 /* NameEvaluation.swift */,
 				F4EA78F7A3E70770EF4A52CF /* StablePathKey.swift */,
 				493E41CAF4868E6C84795D66 /* PolicyEngine.swift */,
@@ -3429,6 +3441,7 @@
 				377C4DC5336E0E9A4B1B42DF /* PBXTargetDependency */,
 				C293DF8942AB8B48946BBED0 /* PBXTargetDependency */,
 				6FE86B1AA9FD4D21BE143184 /* PBXTargetDependency */,
+				E7EAAE649DC30394239944BB /* PBXTargetDependency */,
 				F24544689D4D3F005B22771A /* PBXTargetDependency */,
 			);
 			name = OpenConnectionCLI;
@@ -4279,6 +4292,7 @@
 				F36001C47C4403FB9CBD872F /* ListException.swift in Sources */,
 				E8D1A995F9004F9100EE9ED3 /* LocalNetwork.swift in Sources */,
 				469EE265366F22992C51CD6E /* Model.swift in Sources */,
+				CF995D130DA0424F2A1E40DD /* NameCoverage.swift in Sources */,
 				675D78FC09466A2C6738B501 /* NameEvaluation.swift in Sources */,
 				FA29EA008FDD8481F393448F /* StablePathKey.swift in Sources */,
 				AF1206C43653634B7EE7FF25 /* PolicyEngine.swift in Sources */,
@@ -4909,6 +4923,11 @@
 			isa = PBXTargetDependency;
 			target = E9338ED5A9F7DED7F7312090 /* FileSystemPort */;
 			targetProxy = E7F60FBF5E1305913C823664 /* PBXContainerItemProxy */;
+		};
+		E7EAAE649DC30394239944BB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 963002A3415FF9D48FE19B94 /* TrafficStats */;
+			targetProxy = DE1A85C13E966C0FBD655C4E /* PBXContainerItemProxy */;
 		};
 		E8F3461EAD835F9A50129F3B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;

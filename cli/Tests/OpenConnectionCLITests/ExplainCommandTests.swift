@@ -32,7 +32,7 @@ struct ExplainCommandTests {
                   Also matches: rule r2 for example.com (allow).
                 Rules about a program were not considered; name one with --app.
                 Rules about IP addresses were not considered; give one with --address.
-                To leave only this name out of what blocks it: openconnection list-exception --add ads.example.com --list 'blk'
+                To leave only this name out of what blocks it: openconnection list-exception --add ads.example.com --list 'Ad Blocklist'
 
                 """, "\(run.err)")
     }
@@ -45,6 +45,17 @@ struct ExplainCommandTests {
         #expect(run.out.contains("blocked by blocklist Trackers (entry example.com)") && !run.out.contains("Ad Blocklist"), "\(run.out)\(run.err)")
         let json = await invoke(["explain", "ads.example.com", "-j"], service: s)
         #expect(json.out.contains("Trackers") && !json.out.contains("Ad Blocklist"), "\(json.out)")
+    }
+
+    @Test("the suggested command names a list by its ID when its name is not enough")
+    func aNameThatIsNotUniqueIsNotSuggested() async {
+        let s = service()
+        s.configuration.policy.groups?.append(RuleGroup(id: "other", isBlocklist: true, name: "ad blocklist"))
+        let twice = await invoke(["explain", "ads.example.com"], service: s)
+        #expect(twice.out.contains("--list 'blk'"), "\(twice.out)")
+        s.settingsData = Data(#"{"groups":{"blk":{"name":"other"}}}"#.utf8)
+        let anID = await invoke(["explain", "ads.example.com"], service: s)
+        #expect(anID.out.contains("--list 'blk'"), "that name is the ID of another list: \(anID.out)")
     }
 
     @Test("the request carries the program, address, port and protocol")

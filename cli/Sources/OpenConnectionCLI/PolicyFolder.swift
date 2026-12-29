@@ -32,13 +32,42 @@ enum PolicyFolder {
         return data
     }
 
-    /// Writes `data` as `folder/name`, in a folder made for the owner alone if it is not there. A file with that name is replaced as a whole.
-    static func write(_ data: Data, as name: String, in folder: String) throws {
-        let folder = folder.isEmpty ? "." : folder
+    /// Writes `data` as `folder/path`; folders that are missing are made for the owner alone. A file with that name is replaced as a whole when
+    /// `replacing`. No part of `path` may be a link: a folder that came from someone else must not choose a file outside itself to overwrite.
+    static func write(_ data: Data, as path: String, in folder: String, replacing: Bool) throws {
+        var place = folder.isEmpty ? "." : folder
+        try makeFolder(place)
+        var parts = path.split(separator: "/").map(String.init)
+        guard let name = parts.popLast() else { throw CLIError.failure("no file named") }
+        for part in parts {
+            place += "/" + part
+            guard let kind = try entryKind(place) else {
+                try makeFolder(place)
+                continue
+            }
+            guard kind == S_IFDIR else { throw CLIError.failure("\(path) goes through something that is not a folder; nothing was written there") }
+        }
+        let file = place + "/" + name
+        if let kind = try entryKind(file) {
+            guard replacing else { throw CLIError.failure("there is a file \(path) already") }
+            guard kind == S_IFREG else { throw CLIError.failure("\(file) is not a plain file; it was not replaced") }
+        }
+        try CLIEnvironment.writeOwnerOnly(data, to: file, replacing: replacing)
+    }
+    private static func makeFolder(_ path: String) throws {
         do {
-            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        } catch { throw CLIError.failure("cannot make the folder \(folder)") }
-        try CLIEnvironment.writeOwnerOnly(data, to: folder + "/" + name, replacing: true)
+            try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch { throw CLIError.failure("cannot make the folder \(path)") }
+    }
+
+    /// Whether `folder` has anything called `name`, readable or not.
+    static func exists(_ name: String, in folder: String) throws -> Bool { try entryKind((folder.isEmpty ? "." : folder) + "/" + name) != nil }
+    /// What a path names (`S_IFREG`, `S_IFLNK` and so on), without following a link at its end; nil for nothing.
+    private static func entryKind(_ path: String) throws -> mode_t? {
+        var status = stat()
+        if lstat(path, &status) == 0 { return status.st_mode & S_IFMT }
+        guard errno == ENOENT else { throw unreadable(path) }
+        return nil
     }
     private static func unreadable(_ path: String) -> CLIError {
         if errno == ELOOP || errno == ENOTDIR { return CLIError.failure("\(path) goes through a link; only files of the folder itself are read") }

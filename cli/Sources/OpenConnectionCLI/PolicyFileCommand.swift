@@ -52,9 +52,20 @@ enum PolicyFileCommand {
         let directory = (path as NSString).deletingLastPathComponent
         do {
             let file = try PolicyFile(parsing: try ctx.env.readFile(path))
-            let lists = try file.lists.map { try PolicyFileList($0, data: try ctx.env.readListFile($0.path, directory)) }
+            let isPublicSuffix = ctx.env.publicSuffixTest() ?? { _ in false }
+            let lists = try file.lists.map { try PolicyFileList($0, data: try ctx.env.readListFile($0.path, directory), isPublicSuffix: isPublicSuffix) }
             return Folder(path: path, file: file, lists: lists)
         } catch let error as PolicyFileError { throw CLIError.failure("\(path) cannot be used:\n\(error)") }
+    }
+
+    /// The lines of a list that were not used, with the reason where one is known.
+    static func rejected(_ list: PolicyFileList) -> [String] {
+        list.rejectedLines.map { line in "line \(line)" + (list.publicSuffixes[line].map { ": \($0) would block every site under it" } ?? "") }
+    }
+    /// Said once with a check or a comparison, so that a silent tool means the names were looked at.
+    private static func noteMissingSuffixes(_ ctx: CommandContext) {
+        guard ctx.env.publicSuffixTest() == nil else { return }
+        ctx.err("This copy of the tool cannot tell names such as co.uk, which would block every site under them. The service refuses them on --apply.")
     }
 
     private static func check(_ folder: Folder, _ args: ParsedArguments, _ ctx: CommandContext) {
@@ -63,8 +74,9 @@ enum PolicyFileCommand {
             if !list.repeatedLines.isEmpty { parts.append("\(list.repeatedLines.count) repeated lines") }
             if list.removedByList > 0 { parts.append("\(list.removedByList) names taken out by its own @@ lines") }
             ctx.out("\(list.source.id) (\(list.source.path)): " + parts.joined(separator: ", "))
-            show(list.rejectedLines.map { "line \($0)" }, as: "rejected", args, ctx)
+            show(rejected(list), as: "rejected", args, ctx)
         }
+        noteMissingSuffixes(ctx)
         ctx.out("Exceptions: \(folder.file.exceptions.count). Profiles: \(folder.file.profiles.keys.sorted().joined(separator: ", ")).")
         ctx.out(
             folder.file.mode == .preview
@@ -97,6 +109,7 @@ enum PolicyFileCommand {
         let service = try ctx.service()
         let snapshot = try await service.configuration(includeBlocklistRules: true)
         let plan = try plan(folder, snapshot)
+        noteMissingSuffixes(ctx)
         if args.flag("json") {
             struct Report: Codable {
                 var approvalCode: String
@@ -106,13 +119,17 @@ enum PolicyFileCommand {
                 var removed: [String: [String]]
                 var newlyBlocked: [String]
                 var newlyUnblocked: [String]
+                var partlyUnblocked: [String]
+                var rejectedLines: [String: [Int]]
             }
             func byList(_ names: (PolicyFilePlan.ListChange) -> [String]) -> [String: [String]] {
                 Dictionary(uniqueKeysWithValues: plan.lists.map { ($0.list.source.id, names($0)) })
             }
             let report = Report(
                 approvalCode: try plan.approvalCode(), changes: !plan.isEmpty, unblocks: plan.weakens, added: byList(\.added), removed: byList(\.removed),
-                newlyBlocked: plan.newlyBlocked, newlyUnblocked: plan.newlyUnblocked)
+                newlyBlocked: plan.newlyBlocked, newlyUnblocked: plan.newlyUnblocked,
+                partlyUnblocked: plan.partlyUnblocked,
+                rejectedLines: Dictionary(uniqueKeysWithValues: plan.lists.map { ($0.list.source.id, $0.list.rejectedLines) }))
             return ctx.out(try Format.json(report))
         }
         let titles = try await GroupNames.load(from: service, for: snapshot.configuration.policy.groups ?? [])
@@ -174,7 +191,7 @@ enum PolicyFileCommand {
         let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
         let previous = try PolicyFile.exporting(managed, of: snapshot.configuration)
         let previousPath = (folder.directory as NSString).appendingPathComponent("previous/policy.json")
-        try write(previous, to: previousPath, ctx)
+        try write(previous, to: "previous/policy.json", in: folder.directory, replacing: true, ctx)
         let result = try await service.updateConfiguration(change)
         ctx.out("Applied (revision \(result.revision)).")
         let back = try PolicyFilePlan(previous.file, lists: lists(of: previous), current: plan.applied(to: snapshot.configuration))
@@ -214,17 +231,21 @@ enum PolicyFileCommand {
             throw CLIError.failure("\(error)")
         }
         let folder = (path as NSString).deletingLastPathComponent
-        for name in [(path as NSString).lastPathComponent] + export.file.lists.map(\.path) where (try? ctx.env.readListFile(name, folder)) != nil {
+        for name in [(path as NSString).lastPathComponent] + export.file.lists.map(\.path) where try ctx.env.listFileExists(name, folder) {
             throw CLIError.failure("there is a file \(name) already; choose another folder")
         }
-        try write(export, to: path, ctx)
+        try write(export, to: (path as NSString).lastPathComponent, in: folder, replacing: false, ctx)
         ctx.out("Wrote \(path) and \(export.file.lists.count) lists beside it.")
         for loss in export.losses { ctx.err("Not in the file: \(loss)") }
     }
-    private static func write(_ export: PolicyFile.Export, to path: String, _ ctx: CommandContext) throws {
-        let folder = (path as NSString).deletingLastPathComponent
-        for list in export.file.lists { try ctx.env.writeListFile(PolicyFileList.text(export.names[list.path] ?? []), list.path, folder) }
-        try ctx.env.writeListFile(export.file.serialized(), (path as NSString).lastPathComponent, folder)
+    /// Writes the policy file as `path` below `folder` and its lists beside it.
+    private static func write(_ export: PolicyFile.Export, to path: String, in folder: String, replacing: Bool, _ ctx: CommandContext) throws {
+        let beside = (path as NSString).deletingLastPathComponent
+        for list in export.file.lists {
+            let place = (beside as NSString).appendingPathComponent(list.path)
+            try ctx.env.writeListFile(PolicyFileList.text(export.names[list.path] ?? []), place, folder, replacing)
+        }
+        try ctx.env.writeListFile(export.file.serialized(), path, folder, replacing)
     }
     private static func lists(of export: PolicyFile.Export) throws -> [PolicyFileList] {
         try export.file.lists.map { try PolicyFileList($0, data: PolicyFileList.text(export.names[$0.path] ?? [])) }

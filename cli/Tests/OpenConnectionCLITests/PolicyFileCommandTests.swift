@@ -113,6 +113,34 @@ struct PolicyFileCommandTests {
         #expect(await run("out/other.json", "--export").err.contains("there is a file ads.txt already"))
     }
 
+    @Test("a name that gets through only in a profile needs the same agreement")
+    func aNameThatGetsThroughInAProfileNeedsAgreement() async {
+        write()
+        _ = await run("f/policy.json", "--apply", code(await run("f/policy.json", "--diff")))
+        var other = RuleGroup(id: "other", isBlocklist: true)
+        other.disabledInProfiles = ["cafe"]
+        service.configuration.policy.groups?.append(other)
+        service.configuration.policy.rules += BlocklistParser.rules(for: ["tracker.example"], groupID: "other")
+        write("ads.example\n")
+        let diff = await run("f/policy.json", "--diff")
+        #expect(diff.out.contains("1 names that get through where the lists that still have them are off"), "\(diff.out)\(diff.err)")
+        #expect(!diff.out.contains("no longer blocked by any list"), "\(diff.out)")
+        #expect(await run("f/policy.json", "--apply", code(diff)).err.contains("--allow-unblocking"))
+        #expect(names.count == 2)
+        #expect(await run("f/policy.json", "--diff", "--json").out.contains("\"partlyUnblocked\""))
+    }
+
+    @Test("a name with every site of a country below it is named by the check and the comparison, and left out")
+    func aPublicSuffixIsNamedBeforeAnythingIsApproved() async {
+        write("ads.example\nco.uk\n")
+        let check = await run("f/policy.json")
+        #expect(check.out.contains("1 names") && check.out.contains("line 2: co.uk would block every site under it"), "\(check.out)")
+        let diff = await run("f/policy.json", "--diff")
+        #expect(diff.out.contains("line 2: co.uk would block every site under it"), "\(diff.out)")
+        #expect(await run("f/policy.json", "--apply", code(diff)).status == 0)
+        #expect(names == ["ads.example"])
+    }
+
     @Test("options that do not go together are refused", arguments: [["-n", "a.example", "-d"], ["-p", "home"], ["-j"], ["--allow-unblocking"], ["-l", "x"]])
     func wrongOptionsAreRefused(arguments: [String]) async {
         write()

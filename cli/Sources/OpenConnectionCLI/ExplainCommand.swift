@@ -38,7 +38,9 @@ enum ExplainCommand {
         request.process = try args.value("app").map(ctx.env.programIdentity)
         let service = try ctx.service()
         let reply = try named(try await service.explain(request), settings: try await service.settings().data)
-        if args.flag("json") { ctx.out(try Format.json(reply)) } else { report(reply, request, ctx) }
+        if args.flag("json") { return ctx.out(try Format.json(reply)) }
+        report(reply, request, ctx)
+        if let host = request.host { await suggestException(host, reply, service, ctx) }
     }
 
     /// The reply with the names the app gave the lists and groups; the service knows only a name on the group itself.
@@ -81,7 +83,6 @@ enum ExplainCommand {
         }
         if request.process == nil { ctx.out("Rules about a program were not considered; name one with --app.") }
         if !reply.addressRulesChecked { ctx.out("Rules about IP addresses were not considered; give one with --address.") }
-        if let host = request.host { suggestException(host, reply, ctx) }
     }
 
     private static func report(_ lookup: ExplainedLookup, _ target: String, _ ctx: CommandContext) {
@@ -96,12 +97,26 @@ enum ExplainCommand {
     }
 
     /// The command that leaves the name out of the lists that block it. A rule of the user's that blocks it too is named above.
-    private static func suggestException(_ host: String, _ reply: ExplainReply, _ ctx: CommandContext) {
+    private static func suggestException(_ host: String, _ reply: ExplainReply, _ service: any ServiceAPI, _ ctx: CommandContext) async {
         let verdicts = [reply.connection, reply.connectionOtherwise].compactMap { $0 }.filter { $0.action == .deny }.map(\.rule)
         let deciders = [reply.lookup?.blockedBy, reply.lookup?.otherwiseBlockedBy] + verdicts
         let lists = Set(deciders.compactMap { $0 }.filter(\.isBlocklist).compactMap(\.groupID)).sorted()
         guard !lists.isEmpty else { return }
-        ctx.out("To leave only this name out of what blocks it: openconnection list-exception --add \(host)" + lists.map { " --list \(quoted($0))" }.joined())
+        let names = await argumentNames(service)
+        ctx.out(
+            "To leave only this name out of what blocks it: openconnection list-exception --add \(host)"
+                + lists.map { " --list \(quoted(names[$0] ?? $0))" }.joined())
+    }
+    /// What `--list` takes for each blocklist: its name where that means this list only. Without the lists the IDs do.
+    private static func argumentNames(_ service: any ServiceAPI) async -> [String: String] {
+        guard let snapshot = try? await service.configuration(includeBlocklistRules: false) else { return [:] }
+        let groups = (snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist)
+        guard let names = try? await GroupNames.load(from: service, for: groups) else { return [:] }
+        let items = groups.map { ($0.id, names[$0.id]) }
+        return groups.reduce(into: [:]) { result, group in
+            guard let name = names[group.id], (try? ManagementCommands.match(name, in: items, what: "blocklist")) == group.id else { return }
+            result[group.id] = name
+        }
     }
     private static func quoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 

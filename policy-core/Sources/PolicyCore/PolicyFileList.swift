@@ -10,13 +10,16 @@ public struct PolicyFileList: Sendable {
     /// Lines that name nothing new.
     public let repeatedLines: [Int]
     public let rejectedLines: [Int]
+    /// The names refused because every site under them would be blocked (`co.uk`), by line. Their lines are among `rejectedLines`.
+    public let publicSuffixes: [Int: String]
     /// Names the list itself takes out again with `@@` lines.
     public let removedByList: Int
 
     /// Refuses a list without a single name: an emptied or replaced file must not take the protection away.
-    public init(_ source: PolicyFile.List, data: Data) throws {
+    /// - Parameter isPublicSuffix: as in `BlocklistParser.parse`.
+    public init(_ source: PolicyFile.List, data: Data, isPublicSuffix: (String) -> Bool = { _ in false }) throws {
         let parsed: BlocklistParseResult
-        do { parsed = try BlocklistParser.parse(data) } catch { throw PolicyFileError(["\(source.path): \(error)"]) }
+        do { parsed = try BlocklistParser.parse(data, isPublicSuffix: isPublicSuffix) } catch { throw PolicyFileError(["\(source.path): \(error)"]) }
         guard !parsed.domains.isEmpty else {
             throw PolicyFileError(["\(source.path): no name to block in it. To stop using the list, take it out of the policy file"])
         }
@@ -27,7 +30,9 @@ public struct PolicyFileList: Sendable {
         let kept = Set(names)
         var first: [String: Int] = [:]
         var repeated: [Int] = []
+        var suffixes: [Int: String] = [:]
         for (line, listed) in try BlocklistParser.namesByLine(data) {
+            if let suffix = listed.first(where: isPublicSuffix) { suffixes[line] = suffix }
             let blocked = listed.filter(kept.contains)
             let new = blocked.filter { first[$0] == nil }
             for name in new { first[name] = line }
@@ -35,6 +40,7 @@ public struct PolicyFileList: Sendable {
         }
         lines = first
         repeatedLines = repeated
+        publicSuffixes = suffixes
     }
 
     /// The text of a list file with these names.

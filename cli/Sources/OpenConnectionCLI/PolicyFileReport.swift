@@ -16,7 +16,7 @@ struct PolicyFileReport {
             ctx.out("\(list.source.id) (\(list.source.path)): " + (change.isNew ? "new list" : change.isChange ? "changed" : "no change"))
             PolicyFileCommand.show(change.added.map { "\($0) (line \(list.lines[$0] ?? 0))" }, as: "names added", args, ctx)
             PolicyFileCommand.show(change.removed, as: "names removed", args, ctx)
-            PolicyFileCommand.show(list.rejectedLines.map { "line \($0)" }, as: "lines rejected", args, ctx)
+            PolicyFileCommand.show(PolicyFileCommand.rejected(list), as: "lines rejected", args, ctx)
             if !list.repeatedLines.isEmpty { ctx.out("  \(list.repeatedLines.count) lines repeat a name") }
             if !change.profilesLost.isEmpty { ctx.out("  \(change.isNew ? "Does not apply" : "No longer applies") in: \(names(change.profilesLost))") }
             if !change.profilesGained.isEmpty { ctx.out("  Applies again in: \(names(change.profilesGained))") }
@@ -33,7 +33,9 @@ struct PolicyFileReport {
         ctx.out("All blocklists together:")
         PolicyFileCommand.show(plan.newlyBlocked, as: "names newly blocked", args, ctx)
         PolicyFileCommand.show(plan.newlyUnblocked, as: "names no longer blocked by any list", args, ctx)
-        if plan.newlyBlocked.isEmpty, plan.newlyUnblocked.isEmpty { ctx.out("  the same names are blocked as before") }
+        PolicyFileCommand.show(
+            plan.partlyUnblocked, as: "names that get through where the lists that still have them are off or have an exception", args, ctx)
+        if plan.newlyBlocked.isEmpty, plan.newlyUnblocked.isEmpty, plan.partlyUnblocked.isEmpty { ctx.out("  the same names are blocked as before") }
     }
 
     private func describe(_ exception: ListException, _ names: ([String]) -> String) -> String {

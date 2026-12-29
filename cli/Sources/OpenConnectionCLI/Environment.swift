@@ -112,8 +112,13 @@ public struct CLIEnvironment: Sendable {
     public var programIdentity: @Sendable (String) throws -> ProcessIdentity
     /// Reads a file below a folder, and never through a link (`policy-file`): its path in the folder, then the folder.
     public var readListFile: @Sendable (String, String) throws -> Data
-    /// Writes a file into a folder, which is made if it is not there: the bytes, the name, the folder.
-    public var writeListFile: @Sendable (Data, String, String) throws -> Void
+    /// Writes a file below a folder, which is made if it is not there: the bytes, its path in the folder, the folder. A file that is there is
+    /// replaced only when the last value is true, and a link never.
+    public var writeListFile: @Sendable (Data, String, String, Bool) throws -> Void
+    /// Whether anything at all has that name in a folder: a file, a folder, or a link that leads nowhere. It throws when that cannot be told.
+    public var listFileExists: @Sendable (String, String) throws -> Bool
+    /// The test for a name such as `co.uk`, with every site of a country below it. Nil when this copy of the tool has no list of them.
+    public var publicSuffixTest: @Sendable () -> (@Sendable (String) -> Bool)?
     /// The service this copy belongs to when it ships inside the signed app (`Contents/Helpers/openconnection`): the installed
     /// policy service, pinned to the team that signed this tool. nil for an unsigned or separately built tool, which must be told.
     public var installedService: ConnectionOptions? = nil
@@ -124,7 +129,8 @@ public struct CLIEnvironment: Sendable {
         sleep: @escaping @Sendable (Double) async throws -> Void, timeZone: TimeZone, environment: [String: String],
         currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin,
         programIdentity: @escaping @Sendable (String) throws -> ProcessIdentity, readListFile: @escaping @Sendable (String, String) throws -> Data,
-        writeListFile: @escaping @Sendable (Data, String, String) throws -> Void
+        writeListFile: @escaping @Sendable (Data, String, String, Bool) throws -> Void, listFileExists: @escaping @Sendable (String, String) throws -> Bool,
+        publicSuffixTest: @escaping @Sendable () -> (@Sendable (String) -> Bool)?
     ) {
         self.connect = connect
         self.stdout = stdout
@@ -142,6 +148,8 @@ public struct CLIEnvironment: Sendable {
         self.programIdentity = programIdentity
         self.readListFile = readListFile
         self.writeListFile = writeListFile
+        self.listFileExists = listFileExists
+        self.publicSuffixTest = publicSuffixTest
     }
 }
 

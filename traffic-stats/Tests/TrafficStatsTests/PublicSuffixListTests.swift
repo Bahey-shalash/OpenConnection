@@ -10,7 +10,7 @@ struct PublicSuffixListTests {
     var psl: PublicSuffixList { PublicSuffixList.bundled! }
     @Test("bundled list is pinned with source and hash")
     func bundledListIsPinnedWithSourceAndHash() throws {
-        let source = try PublicSuffixList.bundledSource()
+        let source = try PublicSuffixList.source(in: .module)
         #expect(source.sourceURL == "https://publicsuffix.org/list/public_suffix_list.dat")
         #expect(source.sha256.count == 64)
         let url = try #require(Bundle.module.url(forResource: "public_suffix_list", withExtension: "dat"))
@@ -18,6 +18,7 @@ struct PublicSuffixListTests {
         #expect(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == source.sha256)
         #expect(data.count == source.bytes)
         #expect(throws: Never.self) { try PublicSuffixList.loadBundled() }
+        #expect(throws: PublicSuffixList.LoadError.missingResource) { try PublicSuffixList.load(from: Bundle(for: BundleMarker.self)) }
         #expect(PublicSuffixList.bundled != nil)
         #expect(psl.ruleCount > 9000, "the real list has thousands of rules")
         let text = String(decoding: data, as: UTF8.self)
@@ -148,3 +149,5 @@ struct PublicSuffixListTests {
         #expect(list.ruleCount == 2)
     }
 }
+
+private final class BundleMarker {}

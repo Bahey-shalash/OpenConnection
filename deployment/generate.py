@@ -417,7 +417,7 @@ MODULES = [
     ]),
     ('DNSResolver', '../dns-resolver/Sources/DNSResolver', ['PolicyCore', 'Clocks']),
     ('DNSProxyCore', '../filter-platform/DNSProxyCore', ['PolicyCore', 'PolicyWire', 'DNSResolver', 'Clocks']),
-    ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'Clocks']),
+    ('OpenConnectionCLI', '../cli/Sources/OpenConnectionCLI', ['AgentClient', 'PolicyCore', 'PolicyWire', 'TrafficStats', 'Clocks']),
 ]
 
 # System libraries and frameworks a module links in addition to other modules.

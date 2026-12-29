@@ -397,7 +397,8 @@ func makeEnvironment(
         readListFile: { name, folder in
             guard let data = files[folder + "/" + name] else { throw CLIError.failure("cannot read \(name)") }
             return data
-        }, writeListFile: { try files.write($2 + "/" + $1, $0, replace: true) })
+        }, writeListFile: { try files.write($2 + "/" + $1, $0, replace: $3) }, listFileExists: { files[$1 + "/" + $0] != nil },
+        publicSuffixTest: { { $0 == "co.uk" } })
 }
 
 func invoke(

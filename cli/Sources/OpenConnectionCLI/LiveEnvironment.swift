@@ -3,6 +3,7 @@ import Foundation
 import Darwin
 import Security
 import PolicyWire
+import TrafficStats
 
 extension CLIEnvironment {
     /// The real process environment: standard streams, files, the clock and the pinned XPC client. The entry point builds the one clock.
@@ -21,7 +22,9 @@ extension CLIEnvironment {
             currentUserID: getuid(),
             userIDForName: { name in name.withCString { getpwnam($0) }.map { $0.pointee.pw_uid } },
             clientOrigin: { ProcessAncestryClassifier().origin(ofProcess: getpid()) }, programIdentity: { try ProgramIdentity.read(path: $0) },
-            readListFile: { try PolicyFolder.read($0, below: $1) }, writeListFile: { try PolicyFolder.write($0, as: $1, in: $2) })
+            readListFile: { try PolicyFolder.read($0, below: $1) }, writeListFile: { try PolicyFolder.write($0, as: $1, in: $2, replacing: $3) },
+            listFileExists: { try PolicyFolder.exists($0, in: $1) },
+            publicSuffixTest: { enclosingApp().flatMap { try? PublicSuffixList.load(from: $0) }.map { list in { list.isPublicSuffix($0) } } })
         env.installedService = bundledTeam().map(ConnectionOptions.installed(team:))
         return env
     }
@@ -59,6 +62,14 @@ extension CLIEnvironment {
         let reason = String(cString: strerror(errno))
         unlink(destination)
         throw CLIError.failure("cannot write \(path): \(reason)")
+    }
+
+    /// The app this executable ships in (`….app/Contents/Helpers/`), also when it was started through a link.
+    private static func enclosingApp() -> Bundle? {
+        guard let path = Bundle.main.executablePath else { return nil }
+        let helpers = URL(fileURLWithPath: path).resolvingSymlinksInPath().deletingLastPathComponent()
+        guard helpers.path.hasSuffix(".app/Contents/Helpers") else { return nil }
+        return Bundle(url: helpers.deletingLastPathComponent().deletingLastPathComponent())
     }
 
     /// The signing team of this executable, when it runs from inside an app bundle (`….app/Contents/Helpers/`) and its signature is valid.
