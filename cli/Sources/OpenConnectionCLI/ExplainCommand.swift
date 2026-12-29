@@ -1,0 +1,95 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// `explain`: which rule or list decides about a server now, and what would without it.
+enum ExplainCommand {
+    static let spec = CommandSpec(
+        "explain", summary: "Tell why a connection to a server is allowed, blocked or asked about.",
+        options: [
+            OptionSpec("a", "app", value: "path", help: "The program that connects: an app or an executable. Without it no rule about a program counts."),
+            OptionSpec("i", "address", value: "IP address", help: "The address the name has. Without it rules about addresses are left out."),
+            OptionSpec("p", "port", value: "port", help: "The port (default 443)."), OptionSpec("u", "udp", help: "UDP instead of TCP."),
+            OptionSpec("j", "json", help: "Print the answer as JSON.")
+        ], positionals: [PositionalSpec("host-or-address", required: true)],
+        notes: [
+            "It asks the rules in force now. It opens no connection, looks nothing up, records nothing and uses no rule up.",
+            "Example: 'explain ads.example.com --app /Applications/Safari.app'."
+        ])
+
+    static func run(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        guard let target = args.positionals.first else { throw CLIError.usage("give a host name or an IP address") }
+        var request = ExplainRequest(transport: args.flag("udp") ? .udp : .tcp)
+        if isAddress(target) {
+            guard args.value("address") == nil else { throw CLIError.usage("--address goes with a host name") }
+            request.address = target
+        } else {
+            guard let name = HostnameNormalizer.aceName(target, trailingDot: .stripOne) else { throw CLIError.usage("'\(target)' is not a host name") }
+            request.host = name
+        }
+        if let address = args.value("address") {
+            guard isAddress(address) else { throw CLIError.usage("'\(address)' is not an IP address") }
+            request.address = address
+        }
+        if let text = args.value("port") {
+            guard let port = UInt16(text), port > 0 else { throw CLIError.usage("'\(text)' is not a port") }
+            request.port = port
+        }
+        request.process = try args.value("app").map(ctx.env.programIdentity)
+        let reply = try await ctx.service().explain(request)
+        if args.flag("json") { ctx.out(try Format.json(reply)) } else { report(reply, request, ctx) }
+    }
+
+    private static func isAddress(_ text: String) -> Bool { PolicyValidator.isValid(Destination(.ip, text)) }
+
+    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, _ ctx: CommandContext) {
+        let target = request.host ?? request.address ?? ""
+        if let lookup = reply.lookup { report(lookup, target, ctx) }
+        ctx.out("Connection: \(verb(reply.connection.action)) by \(source(reply.connection)).")
+        if let other = reply.connectionOtherwise { ctx.out("  Without that: \(verb(other.action)) by \(source(other)).") }
+        let decider = reply.connection.rule?.ruleID
+        for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(rule.action.rawValue)).") }
+        for item in reply.exceptions {
+            ctx.out("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name) (ID \(item.exception.id)).")
+        }
+        if request.process == nil { ctx.out("Rules about a program were not considered; name one with --app.") }
+        if !reply.addressRulesChecked { ctx.out("Rules about IP addresses were not considered; give one with --address.") }
+        if let host = request.host { suggestException(host, reply, ctx) }
+    }
+
+    private static func report(_ lookup: ExplainedLookup, _ target: String, _ ctx: CommandContext) {
+        if !lookup.blockingEnabled {
+            ctx.out("Name lookup: not checked, because blocking by name is off.")
+        } else if let rule = lookup.blockedBy {
+            ctx.out("Name lookup: blocked by \(describe(rule)). A program that asks the system for \(target) gets no address.")
+            ctx.out("  Without that: " + (lookup.otherwiseBlockedBy.map { "blocked by \(describe($0))." } ?? "answered."))
+        } else {
+            ctx.out("Name lookup: answered.")
+        }
+    }
+
+    /// The command that leaves the name out of the lists that block it. A rule of the user's that blocks it too is named above.
+    private static func suggestException(_ host: String, _ reply: ExplainReply, _ ctx: CommandContext) {
+        let verdicts = [reply.connection, reply.connectionOtherwise].compactMap { $0 }.filter { $0.action == .deny }.map(\.rule)
+        let deciders = [reply.lookup?.blockedBy, reply.lookup?.otherwiseBlockedBy] + verdicts
+        let lists = Set(deciders.compactMap { $0 }.filter(\.isBlocklist).compactMap(\.groupID)).sorted()
+        guard !lists.isEmpty else { return }
+        ctx.out("To leave only this name out of what blocks it: openconnection list-exception --add \(host)" + lists.map { " --list \(quoted($0))" }.joined())
+    }
+    private static func quoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+    private static func verb(_ action: Action) -> String {
+        switch action {
+        case .allow: "allowed"
+        case .deny: "blocked"
+        case .ask: "asked about"
+        }
+    }
+    private static func source(_ verdict: ExplainedVerdict) -> String { verdict.rule.map(describe) ?? "no rule (\(verdict.reason))" }
+    private static func describe(_ rule: ExplainedRule) -> String {
+        guard rule.isBlocklist else {
+            return "rule \(rule.ruleID)" + (rule.groupName.map { " in \($0)" } ?? "") + (rule.destination.map { " for \($0)" } ?? "")
+        }
+        return "blocklist \(rule.groupName ?? rule.groupID ?? "") (entry \(rule.destination ?? rule.ruleID))"
+    }
+}

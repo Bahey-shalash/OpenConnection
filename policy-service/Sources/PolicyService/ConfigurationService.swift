@@ -102,6 +102,10 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func networkStatus() -> NetworkStatus { profiles.network }
     /// Revisions and active profile, for change notifications.
     public func summary() -> (revisions: ConfigurationRevisions, activeProfileID: String?) { (revisions(), profiles.activeProfileID) }
+    /// What an explanation names beside the rules: the revision, profile and mode in force, and whether names are blocked at the lookup.
+    func explainedState() -> (revision: UInt64, activeProfileID: String?, mode: OperationMode, blocksNames: Bool) {
+        (revision, profiles.activeProfileID, effectiveMode, enforced.settings.blocksNames)
+    }
     private var effectiveMode: OperationMode {
         ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: profiles.activeProfileID)
     }

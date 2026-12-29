@@ -1,0 +1,83 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import SharedTestSupport
+import Testing
+
+@testable import PolicyService
+
+/// The `explain` call over the real pinned agent interface: it has to say what the service enforces, and leave no trace.
+@Suite(.tags(.integration))
+struct ExplainIntegrationTests {
+    private func harness(_ extra: [Rule] = [], mode: OperationMode = .silentAllow) async throws -> ServiceHarness {
+        var entry = Rule(id: "entry", action: .deny, destination: Destination(.domain, "ads.example"))
+        entry.groupID = "ads"
+        var list = RuleGroup(id: "ads", isBlocklist: true, name: "Ads")
+        list.exceptions = [ListException(id: "ok", name: "ok.ads.example")]
+        return try await ServiceHarness.make(
+            rules: [entry] + extra, groups: [list], profiles: [Profile(id: "p", name: "P", mode: mode)], writers: [], activeProfileID: "p")
+    }
+    private func explain(_ request: ExplainRequest, _ h: ServiceHarness, _ connection: NSXPCConnection) async throws -> ExplainReply {
+        let payload = try WireCoding.encoder.encode(request)
+        return try await h.agentDecode(ExplainReply.self, connection) { $0.explain?(payload: payload, withReply: $1) }
+    }
+
+    @Test("a reader is told which list blocks a name, what would without it, and which exception holds")
+    func aReaderIsToldWhichListBlocks() async throws {
+        let h = try await harness()
+        let agent = h.connectAgent()
+        let blocked = try await explain(ExplainRequest(host: "x.ads.example"), h, agent)
+        #expect(blocked.lookup?.blockedBy?.groupName == "Ads")
+        #expect(blocked.lookup?.otherwiseBlockedBy == nil)
+        #expect(blocked.connection.action == .deny)
+        #expect(blocked.connection.rule?.destination == "ads.example")
+        #expect(blocked.connectionOtherwise?.action == .allow)
+        #expect(blocked.activeProfileID == "p")
+        #expect(blocked.mode == .silentAllow)
+        #expect(!blocked.addressRulesChecked)
+        let excepted = try await explain(ExplainRequest(host: "ok.ads.example"), h, agent)
+        #expect(excepted.lookup?.blockedBy == nil)
+        #expect(excepted.connection.action == .allow)
+        #expect(excepted.connectionOtherwise == nil, "no rule decided")
+        #expect(excepted.exceptions.map(\.exception.id) == ["ok"])
+        await h.shutdown()
+    }
+
+    @Test("explaining a connection that would be asked about asks nobody")
+    func explainingAsksNobody() async throws {
+        let h = try await harness(mode: .interactive)
+        let agent = h.connectAgent()
+        let reply = try await explain(ExplainRequest(host: "new.example", address: "198.51.100.7"), h, agent)
+        #expect(reply.connection.action == .ask)
+        #expect(reply.addressRulesChecked)
+        #expect(try await h.prompts(agent).isEmpty)
+        #expect(try await h.agentDecode(UserHistorySnapshot.self, agent) { $0.history(withReply: $1) }.connections.isEmpty)
+        await h.shutdown()
+    }
+
+    @Test("a rule about a program counts only for that program, and an address rule only with an address")
+    func programAndAddressRules() async throws {
+        var program = Rule(id: "program", action: .deny, destination: Destination(.host, "a.example"))
+        program.process = IdentityPattern(path: "/bin/app")
+        let address = Rule(id: "address", action: .deny, destination: Destination(.ip, "198.51.100.9"))
+        let h = try await harness([program, address])
+        let agent = h.connectAgent()
+        #expect(try await explain(ExplainRequest(host: "a.example"), h, agent).connection.action == .allow)
+        let named = try await explain(ExplainRequest(host: "a.example", process: ProcessIdentity(path: "/bin/app")), h, agent)
+        #expect(named.connection.rule?.ruleID == "program")
+        #expect(named.lookup?.blockedBy == nil || named.lookup?.blockedBy?.ruleID == "program")
+        let numeric = try await explain(ExplainRequest(address: "198.51.100.9"), h, agent)
+        #expect(numeric.connection.rule?.ruleID == "address")
+        #expect(numeric.lookup == nil)
+        await h.shutdown()
+    }
+
+    @Test("a malformed request is refused")
+    func aMalformedRequestIsRefused() async throws {
+        let h = try await harness()
+        let agent = h.connectAgent()
+        await #expect(throws: ServiceReplyError.self) { _ = try await explain(ExplainRequest(address: "not an address"), h, agent) }
+        await #expect(throws: ServiceReplyError.self) { _ = try await explain(ExplainRequest(host: String(repeating: "a", count: 300)), h, agent) }
+        await h.shutdown()
+    }
+}

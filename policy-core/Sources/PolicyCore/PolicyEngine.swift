@@ -60,8 +60,8 @@ public struct PolicyEngine {
         return decision
     }
 
-    /// The decision for `flow` and the once-rule it consumes. Records nothing (SRP-CORE-02).
-    func decide(_ flow: Flow) -> (decision: Decision, consumes: String?) {
+    /// The decision for `flow` and the once-rule it consumes. Records nothing (SRP-CORE-02). `omission` leaves rules out, for an explanation.
+    func decide(_ flow: Flow, leavingOut omission: RuleOmission? = nil) -> (decision: Decision, consumes: String?) {
         // Row 14: with the filter off everything is allowed and no rule is looked at.
         guard compiled.policy.filterEnabled != false else {
             return (.filterDisabled(flowID: flow.id), nil)
@@ -71,7 +71,7 @@ public struct PolicyEngine {
         let lifetime = LifetimeFacts(flow, consumedOnceRules: ledger.consumedOnceRules)
         let mode = compiled.policy.mode ?? .interactive
         do {
-            let evaluations = try nameEvaluations(flow, names: names, matcher: matcher, lifetime: lifetime)
+            let evaluations = try nameEvaluations(flow, names: names, matcher: matcher, lifetime: lifetime, leavingOut: omission)
             var verdict = Verdict(combining: evaluations, mode: mode)
             verdict.applyRequirementOverlay(flow, options: compiled.options, mode: mode)
             let presentation = PresentationMatcher(matcher: matcher).matches(flow, names: names, action: verdict.action, lifetime: lifetime)
@@ -86,10 +86,13 @@ public struct PolicyEngine {
     }
 
     /// One evaluation per name (row 12). An asserted name that the DNS cache also knows is adopted only if it yields a deny (Medium).
-    private func nameEvaluations(_ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts) throws -> [NameEvaluation] {
+    private func nameEvaluations(
+        _ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts, leavingOut omission: RuleOmission?
+    ) throws -> [NameEvaluation] {
         let ranking = CandidateRanking(compiled: compiled)
         func evaluate(_ name: String?) throws -> NameEvaluation {
-            let rules = compiled.index.filterCandidates(for: name).map { compiled.policy.rules[$0] }
+            var rules = compiled.index.filterCandidates(for: name).map { compiled.policy.rules[$0] }
+            if let omission { rules.removeAll { omission.covers(ruleID: $0.id, groupID: $0.groupID) } }
             return try NameEvaluation(flow, name: name, rules: rules, matcher: matcher, ranking: ranking, lifetime: lifetime)
         }
         let evaluations = try names.map(evaluate)

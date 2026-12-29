@@ -1,0 +1,99 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import Testing
+
+@testable import OpenConnectionCLI
+
+/// `explain`: what it asks the service and how it words the answer.
+struct ExplainCommandTests {
+    private let entry = ExplainedRule(ruleID: "e1", action: .deny, groupID: "blk", groupName: "Ad Blocklist", isBlocklist: true, destination: "example.com")
+    private func service(_ change: (inout ExplainReply) -> Void = { _ in }) -> FakeService {
+        let service = FakeService(configuration: sampleConfiguration())
+        var reply = ExplainReply(
+            revision: 7, activeProfileID: nil, mode: .interactive, lookup: ExplainedLookup(blockingEnabled: true, blockedBy: entry),
+            connection: ExplainedVerdict(action: .deny, rule: entry, reason: "r"),
+            connectionOtherwise: ExplainedVerdict(action: .ask, reason: "Interactive mode"),
+            matching: [entry, ExplainedRule(ruleID: "r2", action: .allow, destination: "example.com")], exceptions: [], addressRulesChecked: false)
+        change(&reply)
+        service.explanation = reply
+        return service
+    }
+
+    @Test("a blocked name is explained with its list, what happens without it and the way out")
+    func aBlockedNameIsExplained() async {
+        let run = await invoke(["explain", "Ads.Example.com."], service: service())
+        #expect(
+            run.out == """
+                Name lookup: blocked by blocklist Ad Blocklist (entry example.com). A program that asks the system for ads.example.com gets no address.
+                  Without that: answered.
+                Connection: blocked by blocklist Ad Blocklist (entry example.com).
+                  Without that: asked about by no rule (Interactive mode).
+                  Also matches: rule r2 for example.com (allow).
+                Rules about a program were not considered; name one with --app.
+                Rules about IP addresses were not considered; give one with --address.
+                To leave only this name out of what blocks it: openconnection list-exception --add ads.example.com --list 'blk'
+
+                """, "\(run.err)")
+    }
+
+    @Test("the request carries the program, address, port and protocol")
+    func theRequestCarriesTheOptions() async throws {
+        let s = service { $0.addressRulesChecked = true }
+        let run = await invoke(
+            ["explain", "a.example", "--app", "/Applications/Example.app", "-i", "192.0.2.5", "-p", "53", "-u", "-j"], service: s)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(run.out.contains("\"revision\" : 7"), "\(run.out)")
+        let request = try #require(s.explainRequests.first)
+        #expect(request.host == "a.example")
+        #expect(request.address == "192.0.2.5")
+        #expect(request.port == 53)
+        #expect(request.transport == .udp)
+        #expect(request.process?.codeIdentifier == "com.example.app")
+    }
+
+    @Test("an address, an exception and switched-off blocking are worded")
+    func otherAnswersAreWorded() async {
+        let numeric = service {
+            $0.lookup = nil
+            $0.connection = ExplainedVerdict(action: .allow, reason: "Filter is off")
+            $0.connectionOtherwise = nil
+            $0.matching = []
+        }
+        let address = await invoke(["explain", "192.0.2.5"], service: numeric)
+        #expect(address.out.hasPrefix("Connection: allowed by no rule (Filter is off).\n"), "\(address.out)")
+        #expect(numeric.explainRequests.first?.address == "192.0.2.5")
+        #expect(numeric.explainRequests.first?.host == nil)
+        let off = service {
+            $0.lookup = ExplainedLookup(blockingEnabled: false)
+            $0.exceptions = [ExplainedException(groupID: "blk", exception: ListException(id: "x", name: "a.example"))]
+        }
+        let name = await invoke(["explain", "a.example"], service: off)
+        #expect(name.out.contains("not checked, because blocking by name is off"), "\(name.out)")
+        #expect(name.out.contains("Exception in effect: blk leaves out a.example (ID x)."), "\(name.out)")
+    }
+
+    @Test(
+        "a wrong call asks nothing",
+        arguments: [
+            [], ["https://a.example"], ["a.example", "b.example"], ["a.example", "-i", "b"], ["192.0.2.5", "-i", "192.0.2.6"], ["a.example", "-p", "0"],
+            ["a.example", "-p", "70000"], ["a.example", "-a", "/nowhere"]
+        ])
+    func aWrongCallAsksNothing(arguments: [String]) async {
+        let s = service()
+        let run = await invoke(["explain"] + arguments, service: s)
+        #expect(run.status != 0)
+        #expect(s.explainRequests.isEmpty)
+    }
+
+    @Test("a program on disk is named by its main executable and its signature")
+    func aProgramOnDiskIsNamed() throws {
+        let tool = try ProgramIdentity.read(path: "/usr/bin/true")
+        #expect(tool.path == "/usr/bin/true")
+        #expect(tool.codeIdentifier == "com.apple.true")
+        let app = try ProgramIdentity.read(path: "/System/Applications/Calculator.app")
+        #expect(app.path == "/System/Applications/Calculator.app/Contents/MacOS/Calculator")
+        #expect(app.codeIdentifier == "com.apple.calculator")
+        #expect(throws: CLIError.self) { try ProgramIdentity.read(path: "/no/such/program") }
+    }
+}

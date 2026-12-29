@@ -36,6 +36,8 @@ public protocol ServiceAPI: Sendable {
     func acceptStatisticsRollback() async throws -> TrafficStoreStatus
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
     func filterVerification() async throws -> FilterVerificationStatus
+    /// Which rule decides about a connection now (added 29 December 2026); the default below answers "not supported".
+    func explain(_ request: ExplainRequest) async throws -> ExplainReply
 }
 
 public extension ServiceAPI {
@@ -58,6 +60,7 @@ public extension ServiceAPI {
     }
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { SubscriptionStoreStatus() }
     func filterVerification() async throws -> FilterVerificationStatus { throw CLIError.unsupported("this service does not report its filter") }
+    func explain(_ request: ExplainRequest) async throws -> ExplainReply { throw CLIError.unsupported("this service cannot explain decisions") }
 }
 
 public protocol TextSink: Sendable { func write(_ text: String) }
@@ -101,6 +104,8 @@ public struct CLIEnvironment: Sendable {
     public var currentUserID: UInt32
     public var userIDForName: @Sendable (String) -> UInt32?
     public var clientOrigin: @Sendable () -> ClientOrigin
+    /// The program at a path as the filter would name it (`explain --app`).
+    public var programIdentity: @Sendable (String) throws -> ProcessIdentity
     /// The service this copy belongs to when it ships inside the signed app (`Contents/Helpers/openconnection`): the installed
     /// policy service, pinned to the team that signed this tool. nil for an unsigned or separately built tool, which must be told.
     public var installedService: ConnectionOptions? = nil
@@ -109,7 +114,8 @@ public struct CLIEnvironment: Sendable {
         readFile: @escaping @Sendable (String) throws -> Data, readStandardInput: @escaping @Sendable () throws -> Data,
         writeFile: @escaping @Sendable (String, Data, Bool) throws -> Void, now: @escaping @Sendable () -> Date,
         sleep: @escaping @Sendable (Double) async throws -> Void, timeZone: TimeZone, environment: [String: String],
-        currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin
+        currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin,
+        programIdentity: @escaping @Sendable (String) throws -> ProcessIdentity
     ) {
         self.connect = connect
         self.stdout = stdout
@@ -124,6 +130,7 @@ public struct CLIEnvironment: Sendable {
         self.currentUserID = currentUserID
         self.userIDForName = userIDForName
         self.clientOrigin = clientOrigin
+        self.programIdentity = programIdentity
     }
 }
 

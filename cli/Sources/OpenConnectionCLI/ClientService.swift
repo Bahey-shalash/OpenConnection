@@ -41,6 +41,7 @@ public struct ClientService: ServiceAPI {
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try await client.acceptStatisticsRollback() }
     public func filterVerification() async throws -> FilterVerificationStatus { try await client.filterVerification() }
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try await client.subscriptionStoreStatus() }
+    public func explain(_ request: ExplainRequest) async throws -> ExplainReply { try await client.explain(request) }
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try await client.eraseHistory(includeRuleUsage: includeRuleUsage) }
 }
 

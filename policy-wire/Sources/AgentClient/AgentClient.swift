@@ -294,6 +294,11 @@ public final class AgentClient: @unchecked Sendable {
         let payload = try WireCoding.encoder.encode(query)
         return try await call { proxy, reply in Self.optional(proxy.trafficDestinations?(payload: payload, withReply: reply), else: reply) }
     }
+    /// Why a connection is allowed, blocked or asked about, by the rules in force now.
+    public func explain(_ request: ExplainRequest) async throws -> ExplainReply {
+        let payload = try WireCoding.encoder.encode(request)
+        return try await call { proxy, reply in Self.optional(proxy.explain?(payload: payload, withReply: reply), else: reply) }
+    }
     /// Deletes the recorded history of every user and commits that to disk before it returns. A writer's call; the rule usage stays
     /// unless `includeRuleUsage`.
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus {

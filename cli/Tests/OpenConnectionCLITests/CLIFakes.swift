@@ -338,6 +338,16 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             return eraseResult
         }
     }
+    /// The answer to `explain`; nil makes the call answer "not supported".
+    var explanation: ExplainReply?
+    private(set) var explainRequests: [ExplainRequest] = []
+    func explain(_ request: ExplainRequest) async throws -> ExplainReply {
+        try lock.withLock {
+            explainRequests.append(request)
+            guard let explanation else { throw CLIError.unsupported("this service cannot explain decisions") }
+            return explanation
+        }
+    }
     var calls: [String] { lock.withLock { log } }
     func lastQuery() -> TrafficConnectionsQuery? { lock.withLock { queries.last } }
 }
@@ -378,7 +388,11 @@ func makeEnvironment(
         },
         readStandardInput: { files.stdin }, writeFile: { try files.write($0, $1, replace: $2) },
         now: { now }, sleep: { try await sleeps.sleep($0) }, timeZone: TimeZone(identifier: "UTC")!, environment: environment,
-        currentUserID: uid, userIDForName: { $0 == "alice" ? 501 : $0 == "bob" ? 502 : nil }, clientOrigin: { origin })
+        currentUserID: uid, userIDForName: { $0 == "alice" ? 501 : $0 == "bob" ? 502 : nil }, clientOrigin: { origin },
+        programIdentity: { path in
+            guard path == "/Applications/Example.app" else { throw CLIError.failure("no program at \(path)") }
+            return ProcessIdentity(path: path + "/Contents/MacOS/Example", codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456")
+        })
 }
 final class SleepLog: @unchecked Sendable {
     private let lock = NSLock()

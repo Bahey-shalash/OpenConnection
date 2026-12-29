@@ -158,6 +158,11 @@ public struct PeerCodePin: Sendable {
     @objc optional func acceptStatisticsRollback(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// -> `SubscriptionStoreStatus`. Whether the online list store had to be set aside.
     @objc optional func subscriptionStoreStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+
+    // Added 29 December 2026, optional for the same reason.
+
+    /// `ExplainRequest` -> `ExplainReply`. Which rule decides about a program and a server now, and what would without it. A read.
+    @objc optional func explain(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

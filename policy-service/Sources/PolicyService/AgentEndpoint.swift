@@ -16,6 +16,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     private let subscriptionCalls: AgentSubscriptionCalls
     private let pushCalls: AgentPushCalls
     private let administrationCalls: AgentAdministrationCalls
+    private let explainCalls: AgentExplainCalls
 
     init(
         binding: ConnectionBinding, authority: AgentAuthority, coordinator: PolicyCoordinator, traffic: TrafficStatsHub?,
@@ -29,6 +30,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         subscriptionCalls = AgentSubscriptionCalls(authority: authority, manager: subscriptions)
         pushCalls = AgentPushCalls(authority: authority, subscriptions: pushes)
         administrationCalls = AgentAdministrationCalls(authority: authority)
+        explainCalls = AgentExplainCalls(authority: authority, coordinator: coordinator)
     }
 
     /// Common shape of the new RPCs: connection check, shutdown gate, payload bound, then work.
@@ -78,6 +80,10 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     }
     func recryptConfiguration(payload: Data, withReply reply: @escaping Reply) {
         run(.recryptConfiguration, reply, payload: payload) { [configurationCalls] in try await configurationCalls.recrypt(payload) }
+    }
+
+    func explain(payload: Data, withReply reply: @escaping Reply) {
+        run(.explain, reply, payload: payload) { [explainCalls] in try await explainCalls.explain(payload) }
     }
 
     // MARK: prompts and application changes

@@ -1,0 +1,82 @@
+import Foundation
+import PolicyCore
+
+// Why a connection is allowed, blocked or asked about: the rules in force now, asked about one program and server. An optional agent call
+// (invariants.md X14). It answers for the caller's own connections, decides nothing and records nothing.
+
+public struct ExplainRequest: Codable, Sendable {
+    @RequestVersion public var version = WireVersion.agent
+    /// The server's name. Without it only rules about programs, addresses and ports can match, and the name lookup is not explained.
+    public var host: String?
+    /// The server's address. Without it rules about addresses are left out (`ExplainReply.addressRulesChecked`).
+    public var address: String?
+    public var port: UInt16?
+    public var transport: Transport
+    /// The program, as the filter identifies a running one: its executable and, when its signature is valid, its identifiers. Nil asks about
+    /// a program no rule names.
+    public var process: ProcessIdentity?
+    public init(host: String? = nil, address: String? = nil, port: UInt16? = 443, transport: Transport = .tcp, process: ProcessIdentity? = nil) {
+        self.host = host
+        self.address = address
+        self.port = port
+        self.transport = transport
+        self.process = process
+    }
+}
+
+/// A verdict on the connection and what gave it.
+public struct ExplainedVerdict: Codable, Equatable, Sendable {
+    public var action: Action
+    /// The rule that decided; nil when the mode or a switch did.
+    public var rule: ExplainedRule?
+    public var reason: String
+    public init(action: Action, rule: ExplainedRule? = nil, reason: String) {
+        self.action = action
+        self.rule = rule
+        self.reason = reason
+    }
+}
+
+/// Whether the DNS proxy answers the name itself, so the program never gets as far as a connection.
+public struct ExplainedLookup: Codable, Equatable, Sendable {
+    /// False when blocking by name is switched off: nothing is blocked at the lookup then.
+    public var blockingEnabled: Bool
+    public var blockedBy: ExplainedRule?
+    /// What would block the name if `blockedBy`, or the list it belongs to, did not.
+    public var otherwiseBlockedBy: ExplainedRule?
+    public init(blockingEnabled: Bool, blockedBy: ExplainedRule? = nil, otherwiseBlockedBy: ExplainedRule? = nil) {
+        self.blockingEnabled = blockingEnabled
+        self.blockedBy = blockedBy
+        self.otherwiseBlockedBy = otherwiseBlockedBy
+    }
+}
+
+public struct ExplainReply: Codable, Equatable, Sendable {
+    /// The saved configuration that was in force.
+    public var revision: UInt64
+    public var activeProfileID: String?
+    public var mode: OperationMode
+    /// Nil when the request has no name.
+    public var lookup: ExplainedLookup?
+    public var connection: ExplainedVerdict
+    /// The verdict without the rule that decided, or without its whole blocklist. Nil when no rule decided.
+    public var connectionOtherwise: ExplainedVerdict?
+    /// Every rule that matches the connection, the ones that lost included.
+    public var matching: [ExplainedRule]
+    public var exceptions: [ExplainedException]
+    public var addressRulesChecked: Bool
+    public init(
+        revision: UInt64, activeProfileID: String?, mode: OperationMode, lookup: ExplainedLookup?, connection: ExplainedVerdict,
+        connectionOtherwise: ExplainedVerdict?, matching: [ExplainedRule], exceptions: [ExplainedException], addressRulesChecked: Bool
+    ) {
+        self.revision = revision
+        self.activeProfileID = activeProfileID
+        self.mode = mode
+        self.lookup = lookup
+        self.connection = connection
+        self.connectionOtherwise = connectionOtherwise
+        self.matching = matching
+        self.exceptions = exceptions
+        self.addressRulesChecked = addressRulesChecked
+    }
+}

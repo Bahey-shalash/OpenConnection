@@ -16,6 +16,7 @@ public enum CLI {
         Command(spec: HistoryCommands.acceptRollbackSpec, run: HistoryCommands.acceptRollback),
         Command(spec: ModelCommands.exportSpec, run: ModelCommands.export),
         Command(spec: ListExceptionCommand.spec, run: ListExceptionCommand.run),
+        Command(spec: ExplainCommand.spec, run: ExplainCommand.run),
         Command(spec: SettingsCommands.listSpec, run: SettingsCommands.list),
         Command(spec: LogCommands.logSpec, run: LogCommands.log),
         Command(spec: LogCommands.logTrafficSpec, run: LogCommands.logTraffic),

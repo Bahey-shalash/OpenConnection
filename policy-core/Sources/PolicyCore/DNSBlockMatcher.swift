@@ -248,6 +248,12 @@ public struct DNSBlockMatcher: Sendable {
     public func decision(
         name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date, bootID: String? = nil, loginSessionID: String? = nil
     ) -> DNSBlockDecision? {
+        decision(name: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID, leavingOut: nil)
+    }
+    /// The same without the rules `omission` covers, to tell what else would block the name.
+    public func decision(
+        name: String, process: ProcessIdentity?, userID: UInt32?, now: Date, bootID: String?, loginSessionID: String?, leavingOut omission: RuleOmission?
+    ) -> DNSBlockDecision? {
         guard !isEmpty else { return nil }
         // A deny needs every fact its lifetime names, and a query cannot consume a once-rule. An allow or an outranking rule counts
         // unless it has certainly ended (conservative).
@@ -272,6 +278,7 @@ public struct DNSBlockMatcher: Sendable {
         var survivors: [Int: Survivor] = [:]
         func consider(_ entries: [Entry]?, length: Int) {
             for entry in entries ?? [] where Self.denyApplies(entry, process, userID, denyFacts) && !outranked(entry) {
+                if omission?.covers(ruleID: entry.id, groupID: entry.groupID) == true { continue }
                 if let known = survivors[entry.position], known.length >= length { continue }
                 survivors[entry.position] = Survivor(entry: entry, length: length)
             }

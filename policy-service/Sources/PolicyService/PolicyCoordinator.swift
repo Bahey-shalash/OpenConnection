@@ -14,9 +14,9 @@ public actor PolicyCoordinator {
         let maximumPending: Int
         let askDuration: TimeInterval
     }
-    private var engine: PolicyEngine
+    private(set) var engine: PolicyEngine
     /// Rebuilt with the engine at every policy change (profile switch, rule edit, subscription update), so it always matches `engine`.
-    private var dnsBlocker: DNSBlockMatcher
+    private(set) var dnsBlocker: DNSBlockMatcher
     private var ledger = FlowLedger()
     private var stopped = false
     private let limits: Limits
@@ -28,7 +28,7 @@ public actor PolicyCoordinator {
     public nonisolated let identityGuard: ApplicationIdentityGuard?
     private var profileProvider: (any ActiveProfileProviding)?
     /// The overlays over the switches in force now. The configuration service pushes the saved switches with `setControls`.
-    private var verdicts: ConnectionVerdictPipeline
+    private(set) var verdicts: ConnectionVerdictPipeline
     private let ancestryProvider: any ProcessAncestryProviding
 
     /// - Parameters:

@@ -70,14 +70,14 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case activeProfile, setActiveProfile, networkStatus, filterVerification, subscribeToChanges, unsubscribeFromChanges, trafficStatus
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
-    case acceptStatisticsRollback, subscriptionStoreStatus
+    case acceptStatisticsRollback, subscriptionStoreStatus, explain
 
     public var authority: OperationAuthority {
         switch self {
         case .history, .prompts, .configurationRevisions, .configuration, .settings, .trafficTop, .trafficSeries, .trafficConnections, .trafficOverview,
             .ruleUsage, .subscriptions, .activeProfile, .networkStatus, .filterVerification, .subscribeToChanges, .unsubscribeFromChanges,
             .trafficStatus, .codeRequirements, .dnsMetrics, .dnsLog, .subscribeToDNS, .unsubscribeFromDNS, .trafficGeoSummary, .trafficDestinations,
-            .subscriptionStoreStatus:
+            .subscriptionStoreStatus, .explain:
             OperationAuthority(.boundConnection)
         // Hiding changes only the caller's own view of its own rows.
         case .hide, .hideConnections: OperationAuthority(.boundConnection)

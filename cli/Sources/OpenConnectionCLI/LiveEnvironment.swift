@@ -20,7 +20,7 @@ extension CLIEnvironment {
             timeZone: .current, environment: ProcessInfo.processInfo.environment,
             currentUserID: getuid(),
             userIDForName: { name in name.withCString { getpwnam($0) }.map { $0.pointee.pw_uid } },
-            clientOrigin: { ProcessAncestryClassifier().origin(ofProcess: getpid()) })
+            clientOrigin: { ProcessAncestryClassifier().origin(ofProcess: getpid()) }, programIdentity: { try ProgramIdentity.read(path: $0) })
         env.installedService = bundledTeam().map(ConnectionOptions.installed(team:))
         return env
     }
