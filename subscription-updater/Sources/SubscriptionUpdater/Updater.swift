@@ -26,7 +26,8 @@ public actor SubscriptionUpdater {
     private let lsrulesParser: LSRulesParser?
     private let isPublicSuffix: @Sendable (String) -> Bool
 
-    /// - Parameter isPublicSuffix: a list line with such a name (`co.uk`) is refused (`BlocklistParser.parse`).
+    /// - Parameter isPublicSuffix: a list line with such a name (`co.uk`) is skipped and counted, in a list of names
+    ///   (`BlocklistParser.parse`) and in a `.lsrules` blocklist alike.
     public init(
         store: SubscriptionStore, fetcher: SubscriptionFetching, clock: any WallClock, backoff: BackoffPolicy = BackoffPolicy(),
         lsrulesParser: LSRulesParser? = nil, isPublicSuffix: @escaping @Sendable (String) -> Bool
@@ -103,8 +104,8 @@ public actor SubscriptionUpdater {
 
     /// Fetches one list and applies it to `policy`, without recording a new version as accepted: a download that changed the list (or a
     /// 304 that only moves the schedule) comes back with a `pending` update that the caller commits once it has stored `result.policy`
-    /// (SRP-SUB-03). A failure is recorded at once, since it changes no rules. `force` ignores the schedule and sends no validators
-    /// ("update without cache").
+    /// (SRP-SUB-03). A failure is recorded at once, since it changes no rules. `force` ignores the schedule, sends no validators
+    /// ("update without cache") and accepts a version however much smaller than the last one.
     public func prepare(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let now = clock.now()
@@ -123,7 +124,8 @@ public actor SubscriptionUpdater {
             switch response {
             case .notModified: return try notModified(record, at: now, policy: policy)
             case .content(let data, let etag, let lastModified, let contentType):
-                return try content(data, etag: etag, lastModified: lastModified, contentType: contentType, record: record, at: now, policy: policy)
+                return try content(
+                    data, etag: etag, lastModified: lastModified, contentType: contentType, record: record, at: now, policy: policy, force: force)
             }
         } catch FetchError.cancelled {
             // Cancelled by the caller: not a failure of the list, so no backoff and no state change.
@@ -159,6 +161,15 @@ public actor SubscriptionUpdater {
         try save(pending.state, id: pending.id)
     }
 
+    /// Records that a fetched version could not be stored by the caller. Nothing about that version becomes live: the validators and counts
+    /// stay, the list shows as failing with `message`, and `retryAt` is when the caller tries again.
+    public func recordUnstored(id: String, message: String, retryAt: Date) throws {
+        guard let record = try store.load().first(where: { $0.config.id == id }) else { return }
+        var state = record.state.recordingFailure(at: clock.now(), message: message, backoff: backoff, retries: true)
+        state.nextDue = retryAt
+        try save(state, id: id)
+    }
+
     private func notModified(_ record: SubscriptionRecord, at now: Date, policy: Policy) throws -> UpdateResult {
         var next = policy
         // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
@@ -173,13 +184,18 @@ public actor SubscriptionUpdater {
     }
 
     private func content(
-        _ data: Data, etag: String?, lastModified: String?, contentType: String?, record: SubscriptionRecord, at now: Date, policy: Policy
+        _ data: Data, etag: String?, lastModified: String?, contentType: String?, record: SubscriptionRecord, at now: Date, policy: Policy,
+        force: Bool
     ) throws -> UpdateResult {
-        let (rules, rejected, counts) = try parse(data, contentType: contentType, config: record.config)
+        let parsed = try parse(data, contentType: contentType, config: record.config)
+        let rules = parsed.rules
+        if !force, record.state.isMuchSmaller(rules.count) { throw FetchError.muchSmaller(entries: rules.count, previous: record.state.ruleCount) }
         let merged = try apply(rules, config: record.config, to: policy)
         let state = record.state.recordingSuccess(
             at: now, nextDue: record.config.nextScheduledUpdate(after: now),
-            download: SubscriptionDownload(etag: etag, lastModified: lastModified, ruleCount: rules.count, rejectedLineCount: rejected, parseCounts: counts))
+            download: SubscriptionDownload(
+                etag: etag, lastModified: lastModified, ruleCount: rules.count, rejectedLineCount: parsed.rejectedLineCount,
+                parseCounts: parsed.counts, publicSuffixExamples: parsed.publicSuffixExamples))
         return UpdateResult(
             policy: merged, status: SubscriptionStatus(record.config, state), outcome: .updated(ruleCount: rules.count),
             pending: PendingUpdate(id: record.config.id, state: state, lastGood: rules))
@@ -202,12 +218,30 @@ public actor SubscriptionUpdater {
         }
     }
 
-    private func parse(_ data: Data, contentType: String?, config: SubscriptionConfig) throws -> ([Rule], Int, [String: Int]) {
+    private struct ParsedList {
+        var rules: [Rule]
+        var rejectedLineCount: Int
+        var counts: [String: Int] = [:]
+        var publicSuffixExamples: [String] = []
+    }
+
+    private static let exampleLimit = 5
+
+    private static func note(_ name: String, in examples: inout [String]) {
+        if examples.count < exampleLimit, !examples.contains(name) { examples.append(name) }
+    }
+
+    private func parse(_ data: Data, contentType: String?, config: SubscriptionConfig) throws -> ParsedList {
         let format = try ContentSniffer.detect(data, contentType: contentType)
         switch format {
         case .domainList:
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got a domain list") }
-            let parsed = try BlocklistParser.parse(data, isPublicSuffix: isPublicSuffix)
+            var examples: [String] = []
+            let parsed = try BlocklistParser.parse(data) { name in
+                guard isPublicSuffix(name) else { return false }
+                Self.note(name, in: &examples)
+                return true
+            }
             guard !parsed.domains.isEmpty else {
                 throw FetchError.unexpectedContent(
                     "no valid domains (\(parsed.rejectedLineNumbers.count) rejected lines, \(parsed.cosmeticRuleCount) cosmetic)")
@@ -219,26 +253,56 @@ public actor SubscriptionUpdater {
                 "exceptions": parsed.exceptionDomains.count, "removedByExceptions": parsed.domainsRemovedByExceptions,
                 "unrepresentableExceptions": parsed.unrepresentableExceptions
             ]
-            return (BlocklistParser.rules(from: parsed, groupID: config.groupID), parsed.rejectedLineNumbers.count, counts.filter { $0.value > 0 })
+            return ParsedList(
+                rules: BlocklistParser.rules(from: parsed, groupID: config.groupID), rejectedLineCount: parsed.rejectedLineNumbers.count,
+                counts: counts.filter { $0.value > 0 }, publicSuffixExamples: examples)
         case .addressList:
             guard config.kind == .blocklist else { throw FetchError.unexpectedContent("rule group requires .lsrules JSON, got an address list") }
             let parsed = try AddressListParser.parse(data)
             guard !parsed.entries.isEmpty else { throw FetchError.unexpectedContent("no valid addresses (\(parsed.rejectedLineNumbers.count) rejected lines)") }
-            return (
-                AddressListParser.rules(from: parsed, groupID: config.groupID), parsed.rejectedLineNumbers.count,
-                [
-                    "ipv4": parsed.ipv4Count, "ipv6": parsed.ipv6Count, "wholeSpaceRefused": parsed.wholeSpaceEntryCount
-                ]
-            )
+            return ParsedList(
+                rules: AddressListParser.rules(from: parsed, groupID: config.groupID), rejectedLineCount: parsed.rejectedLineNumbers.count,
+                counts: ["ipv4": parsed.ipv4Count, "ipv6": parsed.ipv6Count, "wholeSpaceRefused": parsed.wholeSpaceEntryCount])
         case .lsrules:
             guard let lsrulesParser else { throw FetchError.unexpectedContent(".lsrules parser not configured") }
             let rules = try lsrulesParser(data, config.groupID)
             if config.kind == .blocklist, rules.contains(where: { $0.action != .deny }) {
                 throw FetchError.unexpectedContent("blocklist .lsrules must be deny-only")
             }
-            guard !rules.isEmpty else { throw FetchError.unexpectedContent("no rules") }
-            return (rules, 0, [:])
+            let list = config.kind == .blocklist ? blocklistEntries(rules) : ParsedList(rules: rules, rejectedLineCount: 0)
+            guard !list.rules.isEmpty else { throw FetchError.unexpectedContent("no rules") }
+            return list
         }
+    }
+
+    /// A `.lsrules` blocklist as blocklist entries. The importer marks every deny "outgoing", which a blocklist group refuses, so the mark is
+    /// dropped: an entry there means an outgoing deny already. Its domains are held to the same rule as a list of names, since `co.uk` or
+    /// `com` blocks as much here. A rule group is someone's rules and not a list of names: it is left as written.
+    private func blocklistEntries(_ rules: [Rule]) -> ParsedList {
+        var list = ParsedList(rules: [], rejectedLineCount: 0)
+        var skipped = 0
+        for var rule in rules {
+            if rule.direction == .outgoing { rule.direction = nil }
+            guard let destination = rule.destination, destination.kind == .domain else {
+                list.rules.append(rule)
+                continue
+            }
+            let listed = destination.values ?? destination.value.map { [$0] } ?? []
+            let kept = listed.filter { name in
+                guard !name.contains(".") || isPublicSuffix(name) else { return true }
+                skipped += 1
+                Self.note(name, in: &list.publicSuffixExamples)
+                return false
+            }
+            if kept.count < listed.count {
+                if kept.isEmpty { continue }
+                rule.destination?.values = kept
+            }
+            list.rules.append(rule)
+        }
+        list.rejectedLineCount = skipped
+        if skipped > 0 { list.counts["publicSuffixes"] = skipped }
+        return list
     }
 
     /// Applies through clone's import strategies. Existing disabled state is carried over by rule id

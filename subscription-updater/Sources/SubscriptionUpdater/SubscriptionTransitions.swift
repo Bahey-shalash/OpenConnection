@@ -10,6 +10,7 @@ struct SubscriptionDownload {
     var ruleCount: Int
     var rejectedLineCount: Int
     var parseCounts: [String: Int]
+    var publicSuffixExamples: [String] = []
 }
 
 extension SubscriptionState {
@@ -21,8 +22,16 @@ extension SubscriptionState {
         next.ruleCount = download.ruleCount
         next.rejectedLineCount = download.rejectedLineCount
         next.parseCounts = download.parseCounts.isEmpty ? nil : download.parseCounts
+        next.publicSuffixExamples = download.publicSuffixExamples.isEmpty ? nil : download.publicSuffixExamples
         return next
     }
+
+    /// A list this short changes too much by nature for the share of entries left to mean anything.
+    static let smallestGuardedList = 100
+
+    /// Whether a new version with `entries` entries is so much smaller than the last good one, fewer than half, that it is taken for a
+    /// broken download or a publisher's mistake. Accepting it would unblock most of what the list blocks with nobody watching.
+    func isMuchSmaller(_ entries: Int) -> Bool { ruleCount >= Self.smallestGuardedList && entries * 2 < ruleCount }
 
     /// The state after the server confirmed the list is unchanged: a success that keeps the validators and counts.
     func recordingNotModified(at now: Date, nextDue: Date?) -> SubscriptionState {

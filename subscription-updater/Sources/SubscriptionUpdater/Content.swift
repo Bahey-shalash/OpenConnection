@@ -10,23 +10,22 @@ public enum ContentSniffer {
     public static func detect(_ data: Data, contentType: String?) throws -> ContentFormat {
         let declared = (contentType ?? "").split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
         if declared == "text/html" || declared == "application/xhtml+xml" || declared.hasSuffix("xml") {
-            throw FetchError.unexpectedContent("declared \(declared)")
+            throw FetchError.unexpectedContent("the server calls it \(declared), not a list")
         }
         if declared.hasPrefix("image/") || declared.hasPrefix("audio/") || declared.hasPrefix("video/")
             || declared == "application/octet-stream" && data.prefix(4096).contains(0)
         {
-            throw FetchError.unexpectedContent("declared \(declared)")
+            throw FetchError.unexpectedContent("the server calls it \(declared), not a list")
         }
         let head = data.prefix(4096)
-        if head.contains(0) { throw FetchError.unexpectedContent("binary data") }
-        guard data.count > 0 else { throw FetchError.unexpectedContent("empty body") }
+        if head.contains(0) { throw FetchError.unexpectedContent("it is binary data") }
+        guard data.count > 0 else { throw FetchError.unexpectedContent("it is empty") }
         var text = String(decoding: head, as: UTF8.self)
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         let trimmed = text.drop { $0.isWhitespace }
         let lower = trimmed.lowercased()
-        if lower.hasPrefix("<!doctype") || lower.hasPrefix("<html") || lower.hasPrefix("<?xml") || lower.hasPrefix("<head") || lower.hasPrefix("<body") {
-            throw FetchError.unexpectedContent("markup, not a list")
-        }
+        // No list format starts with "<", while an error page may start with a comment, `<script>` or `<center>` and be labelled plain text.
+        if trimmed.first == "<" { throw FetchError.unexpectedContent("it is a web page, not a list") }
         // `[Adblock Plus 2.0]` starts like a JSON array, so the header is checked first.
         let isAdblockHeader = lower.hasPrefix("[adblock") || lower.hasPrefix("[ublock")
         if !isAdblockHeader, trimmed.first == "{" || trimmed.first == "[" || declared == "application/json" { return .lsrules }

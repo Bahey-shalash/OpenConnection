@@ -62,21 +62,28 @@ public struct HTTPSFetcher: SubscriptionFetching {
         let outgoing = HTTPRequest(url: request.url, headers: headers, timeout: limits.requestTimeout, totalTimeout: limits.totalTimeout)
         let response: HTTPResponse
         do { response = try await transport.get(outgoing, limits: transportLimits) } catch { throw Self.mapped(error) }
-        do {
-            switch try ResponsePolicy().evaluate(response, conditional: !headers.isEmpty) {
-            case .notModified: return .notModified
-            case .content:
-                return .content(
-                    response.body, etag: response.headers["etag"], lastModified: response.headers["last-modified"],
-                    contentType: response.headers["content-type"])
-            }
-        } catch {
+        let verdict: ResponsePolicy.Verdict
+        do { verdict = try ResponsePolicy().evaluate(response, conditional: !headers.isEmpty) } catch {
             switch error {
             case .status(let code): throw FetchError.httpStatus(code)
             case .unexpectedNotModified: throw FetchError.unexpectedNotModified
             case .contentType: throw FetchError.unexpectedContent("content type")
             }
         }
+        guard verdict == .content else { return .notModified }
+        try Self.checkComplete(response)
+        return .content(
+            response.body, etag: response.headers["etag"], lastModified: response.headers["last-modified"],
+            contentType: response.headers["content-type"])
+    }
+
+    /// Half a list parses well, so a body shorter than announced is refused. A compressed answer announces the compressed length, which says
+    /// nothing about the body here. A server that announces no length cannot be checked; the size rule in the updater is what is left then.
+    private static func checkComplete(_ response: HTTPResponse) throws(FetchError) {
+        let encoding = response.headers["content-encoding"]?.lowercased() ?? "identity"
+        guard encoding == "identity", let announced = response.headers["content-length"].flatMap({ Int($0) }), response.body.count < announced
+        else { return }
+        throw .incompleteBody(received: response.body.count, announced: announced)
     }
 
     private static func mapped(_ error: HTTPTransportError) -> FetchError {

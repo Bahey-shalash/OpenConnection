@@ -96,8 +96,6 @@ in rule-status.md.
 - Not a gap, a stale record: the app does subscribe to the DNS push (`DNSDashboardModel.start()`), so the "Not wired" reasons for
   `AgentClient.onDNSUpdate` and `ChangeReceiver.setDNSHandler` and the wave 7 sentence are wrong. Recorded in dead-code-allow.txt lines 105-106;
   fix-waves.md wave 7; app DNS.swift:108-111.
-- A blocklist line that is a public suffix with a dot (`co.uk`) is accepted and blocks every site under it; a suffix without one (`com`) is refused.
-  The Public Suffix List is in `TrafficStats` and in the app, not where lists are read. Recorded here, 29 December 2026.
 
 ### Failures that are hidden
 
@@ -126,6 +124,14 @@ in rule-status.md.
 
 ### Other defects and gaps
 
+- Online lists, after the changes of 29 December 2026 (M22, M23):
+  - The wire has no field for the skipped public-suffix names: `SubscriptionInfo.publicSuffixExamples: [String]?` would carry what the list store
+    already keeps. Their count is on the wire (`parseCounts["publicSuffixes"]`).
+  - A download cut off by a server that announces no length (chunked) is reported as complete by macOS (measured over plain HTTP on this Mac). Only
+    the half-size rule catches it, so a smaller cut, a list under 100 entries and a first download are not caught.
+  - A list that legitimately shrinks by more than half stays failing until a forced update (`--force` in the command line). The app's update
+    button sends no force.
+  - When the list store itself cannot be written, the list cannot show its failure; only the log does.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.

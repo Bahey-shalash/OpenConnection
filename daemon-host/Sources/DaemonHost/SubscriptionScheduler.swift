@@ -19,7 +19,10 @@ import PolicyWire
 ///   succeeded. If applying fails (for example a validation error), the fetched rules and their pending record are kept in
 ///   memory and retried on the next pass, so they are not downloaded again; the stored state still names the old version,
 ///   so a restart in between fetches the list afresh.
-/// - While a write keeps failing (a full disk), the wait doubles from `minimumGap` to `maximumIdle` and nothing is downloaded again.
+/// - While a write keeps failing (a full disk), the wait doubles from `minimumGap` to `maximumIdle`. Nothing is downloaded again while
+///   the rules wait to be written; a list whose record cannot be saved stays due, and is fetched again only after that wait.
+/// - A failed update shows on the list itself (`lastError`, `lastAttempt`, `consecutiveFailures`, `nextDue`), a failed write of its
+///   rules included, and the last good version stays in force.
 /// - The loop never spins: it sleeps until `min(nextWake, now + maximumIdle)` and waits at least `minimumGap` between passes.
 public actor SubscriptionScheduler {
     private struct Unapplied {
@@ -48,8 +51,10 @@ public actor SubscriptionScheduler {
     private let loop: ScheduledLoop
     /// Fetched versions whose rules could not be written yet, by subscription id, with the record to commit once they are.
     private var unapplied: [String: Unapplied] = [:]
-    /// Passes in a row that ended with something unapplied.
+    /// Passes in a row that ended with something not written.
     private var failedPasses = 0
+    /// A list's record could not be saved, so the list still looks due.
+    private var recordNotSaved = false
     private var lastPass = Date.distantPast
     private var pokeRequested = false
     private var inFlight: [String: Task<Run, Never>] = [:]
@@ -89,7 +94,7 @@ public actor SubscriptionScheduler {
             if let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
             // An unapplied list is still due, so `nextWake` is in the past. Writing the configuration failed, which the other lists would
             // meet too: they wait with it.
-            if !unapplied.isEmpty {
+            if !unapplied.isEmpty || recordNotSaved {
                 target = lastPass.addingTimeInterval(Self.retryDelay(failedPasses: failedPasses, minimumGap: minimumGap, maximum: maximumIdle))
             }
             target = max(target, lastPass.addingTimeInterval(minimumGap))
@@ -125,8 +130,14 @@ public actor SubscriptionScheduler {
     @discardableResult
     public func runDue() async -> [Run] {
         lastPass = clock.now()
-        defer { failedPasses = unapplied.isEmpty ? 0 : failedPasses + 1 }
+        recordNotSaved = false
+        defer { failedPasses = unapplied.isEmpty && !recordNotSaved ? 0 : failedPasses + 1 }
         var runs: [Run] = []
+        // A list removed or switched off while its rules waited to be written must not come back with them.
+        if !unapplied.isEmpty, let records = try? store.load() {
+            let wanted = Set(records.filter(\.config.active).map(\.config.id))
+            unapplied = unapplied.filter { wanted.contains($0.key) }
+        }
         for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
             runs.append(await apply(id: id, held: pending, outcome: .updated(ruleCount: pending.rules.count)))
         }
@@ -186,10 +197,20 @@ public actor SubscriptionScheduler {
         guard let record = records.first(where: { $0.config.id == id }) else {
             return Run(subscriptionID: id, outcome: .failed("Unknown online list"), applied: false, revision: nil, applyError: nil)
         }
+        // Rules that wait to be written were downloaded already: a plain "update" tries to write them, a forced one fetches anew.
+        if !force, record.config.active, let held = unapplied[id] {
+            return await apply(id: id, held: held, outcome: .updated(ruleCount: held.rules.count))
+        }
         let base = await configuration.currentPolicy()
         let result: UpdateResult
         do { result = try await updater.prepare(id: id, policy: base, force: force) } catch {
+            // Apart from a cancel, only the list store can make this throw: the attempt could not be recorded.
+            if !Task.isCancelled { recordNotSaved = true }
+            Log.error(.subscriptions, "Online list update failed and could not be recorded", detail: "\(id): \(error)")
             return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
+        }
+        if case .failed(let message) = result.outcome {
+            Log.error(.subscriptions, "Online list update failed; the last good version stays", detail: "\(id): \(message)")
         }
         let groupID = record.config.groupID
         let rules = result.policy.rules.filter { $0.groupID == groupID }
@@ -199,16 +220,20 @@ public actor SubscriptionScheduler {
         case .updated:
             return await apply(id: id, held: held, outcome: result.outcome)
         case .notModified:
-            // The updater restores last-good rules when the policy lost them; apply only if content differs.
-            let before = base.rules.filter { $0.groupID == groupID }
-            if Self.differ(rules, before) { return await apply(id: id, held: held, outcome: result.outcome) }
-            do { try await updater.commit(pending) } catch {
-                return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
-            }
-            return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil)
+            return await settleNotModified(id: id, held: held, before: base.rules.filter { $0.groupID == groupID })
         case .failed, .skipped:
             return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil)
         }
+    }
+
+    /// A 304: the updater restores last-good rules when the policy lost them, so they are applied only when they differ from what is there.
+    private func settleNotModified(id: String, held: Unapplied, before: [Rule]) async -> Run {
+        if Self.differ(held.rules, before) { return await apply(id: id, held: held, outcome: .notModified) }
+        do { try await updater.commit(held.pending) } catch {
+            recordNotSaved = true
+            return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
+        }
+        return Run(subscriptionID: id, outcome: .notModified, applied: false, revision: nil, applyError: nil)
     }
 
     /// Writes the group's rules, and only then commits the updater's record of the version, so the stored state never runs ahead of the
@@ -220,15 +245,39 @@ public actor SubscriptionScheduler {
             unapplied.removeValue(forKey: id)
             Log.notice(.subscriptions, "Online list applied: \(held.rules.count) rules in group (revision \(revision))", detail: id)
             // The rules are live. If the record cannot be saved, the list is still due and is fetched again, which re-applies the same rules.
-            do { try await updater.commit(held.pending) } catch {
+            do {
+                try await updater.commit(held.pending)
+                noteSkippedNames(id: id)
+            } catch {
+                recordNotSaved = true
                 Log.error(.subscriptions, "Online list applied but its update record could not be saved", detail: "\(id): \(error)")
             }
             return Run(subscriptionID: id, outcome: outcome, applied: true, revision: revision, applyError: nil)
         } catch {
             unapplied[id] = held
-            Log.error(.subscriptions, "Online list update could not be applied: \(ServiceReplyError.wire(for: error))", detail: id)
-            return Run(subscriptionID: id, outcome: outcome, applied: false, revision: nil, applyError: ServiceReplyError.wire(for: error))
+            let code = ServiceReplyError.wire(for: error)
+            Log.error(.subscriptions, "Online list update could not be applied: \(code)", detail: id)
+            await recordUnapplied(id: id, code: code)
+            return Run(subscriptionID: id, outcome: outcome, applied: false, revision: nil, applyError: code)
         }
+    }
+
+    /// Shows on the list itself that its new version is not in force, and when the write is tried again.
+    private func recordUnapplied(id: String, code: String) async {
+        let retryAt = clock.now().addingTimeInterval(Self.retryDelay(failedPasses: failedPasses + 1, minimumGap: minimumGap, maximum: maximumIdle))
+        let message = "The list was downloaded, but its rules could not be saved (\(code)). The download is kept and tried again"
+        do { try await updater.recordUnstored(id: id, message: message, retryAt: retryAt) } catch {
+            recordNotSaved = true
+            Log.error(.subscriptions, "Online list failure could not be recorded", detail: "\(id): \(error)")
+        }
+    }
+
+    private func noteSkippedNames(id: String) {
+        guard let state = (try? store.load())?.first(where: { $0.config.id == id })?.state, let names = state.publicSuffixExamples else { return }
+        let count = state.parseCounts?["publicSuffixes"] ?? names.count
+        Log.notice(
+            .subscriptions, "Online list: \(count) lines left out because each would block every site under a name",
+            detail: "\(id): \(names.joined(separator: ", "))")
     }
 
     private static func differ(_ a: [Rule], _ b: [Rule]) -> Bool {

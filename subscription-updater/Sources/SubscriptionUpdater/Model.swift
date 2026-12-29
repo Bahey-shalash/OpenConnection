@@ -62,6 +62,9 @@ public struct SubscriptionState: Codable, Sendable, Equatable {
     /// Format-specific counts of the last good parse (Adblock: cosmetic rules ignored, unsupported rules, exceptions;
     /// address lists: IPv4/IPv6 entries). nil for plain domain lists and `.lsrules`.
     public var parseCounts: [String: Int]? = nil
+    /// A few of the names the last good parse left out because every site under them would be blocked (`co.uk`); how many lines did is
+    /// `parseCounts["publicSuffixes"]`.
+    public var publicSuffixExamples: [String]? = nil
     public var nextDue: Date?
     public init() {}
 }
@@ -126,21 +129,53 @@ public enum FetchError: Error, Equatable, LocalizedError, Sendable {
     case transport(String)
     case unexpectedContent(String)
     case unexpectedNotModified
+    case incompleteBody(received: Int, announced: Int)
+    /// The new version has far fewer entries than the last good one.
+    case muchSmaller(entries: Int, previous: Int)
     /// The caller cancelled the fetch. Not a list failure: no backoff, no state change.
     case cancelled
 
+    /// Stored as the list's `lastError` and shown to the person, so each says in plain words what happened.
     public var errorDescription: String? {
         switch self {
-        case .insecureURL(let u): return "Not an acceptable HTTPS URL: \(u)"
-        case .redirectDowngrade(let u): return "Redirect to non-HTTPS or unacceptable URL refused: \(u)"
-        case .tooManyRedirects: return "Too many redirects"
-        case .bodyTooLarge(let l): return "Response body exceeds \(l) bytes"
-        case .httpStatus(let s): return "HTTP status \(s)"
-        case .timeout: return "Request timed out"
-        case .transport(let m): return "Transport error: \(m)"
-        case .unexpectedContent(let m): return "Unexpected content: \(m)"
-        case .unexpectedNotModified: return "304 received without a conditional request"
+        case .insecureURL(let u): return "The list address is not a usable https address: \(u)"
+        case .redirectDowngrade(let u): return "Redirect refused, because it did not lead to a secure (https) address: \(u)"
+        case .tooManyRedirects: return "The server sent too many redirects"
+        case .bodyTooLarge(let l): return "The download exceeds \(l) bytes, the largest list that can be read"
+        case .httpStatus(let s): return "The server answered with HTTP status \(s)\(Self.meaning(ofStatus: s))"
+        case .timeout: return "The server did not answer in time"
+        case .transport(let m): return Self.meaning(ofTransport: m)
+        case .unexpectedContent(let m): return "Not a usable list: \(m)"
+        case .unexpectedNotModified: return "The server said the list had not changed, although no earlier version was named"
+        case .incompleteBody(let received, let announced): return "The download was cut off: \(received) of \(announced) bytes arrived"
+        case .muchSmaller(let entries, let previous):
+            return "The new version has only \(entries) entries, down from \(previous), so the old one was kept. A forced update accepts it"
         case .cancelled: return "Cancelled"
         }
+    }
+
+    private static func meaning(ofStatus status: Int) -> String {
+        switch status {
+        case 401, 403: " (access refused)"
+        case 404, 410: " (there is no list at this address)"
+        case 429: " (the server is asked too often)"
+        case 500...599: " (the server has a problem)"
+        default: ""
+        }
+    }
+
+    /// The transport reports the system's error number only (`URLError -1009`); the common ones are put into words.
+    private static func meaning(ofTransport detail: String) -> String {
+        let words =
+            switch detail {
+            case "URLError -1009": "This Mac was not connected to the internet"
+            case "URLError -1003", "URLError -1006": "The server's name could not be found"
+            case "URLError -1004": "No connection to the server could be made"
+            case "URLError -1005": "The connection broke before the whole answer arrived"
+            case "URLError -1200", "URLError -1201", "URLError -1202", "URLError -1203", "URLError -1204":
+                "No secure connection to the server could be made"
+            default: "The server could not be reached"
+            }
+        return "\(words) (\(detail))"
     }
 }
