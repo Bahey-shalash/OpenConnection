@@ -93,10 +93,13 @@ extension MonitorScreenModelTests {
         traffic.rows = [
             try FakeTraffic.row("a", process: "/usr/bin/curl", host: "a.example.com", domain: "example.com", lastSeen: Int64(feedStart.timeIntervalSince1970))
         ]
+        #expect(!m.feed.statusIsRoutine, "not connected yet is worth a line")
         await m.refresh()
+        #expect(m.feed.statusIsRoutine, "the window leaves the line out, in every language")
         traffic.failure = StoreError.invalid("nope")
         clock.advance(by: 1)
         await m.refresh()
+        #expect(!m.feed.statusIsRoutine)
         #expect(m.feed.connections.map(\.id) == ["a"])
         #expect(m.feed.status.hasPrefix("Statistics request failed"), "\(m.feed.status)")
         #expect(!m.feed.busy)

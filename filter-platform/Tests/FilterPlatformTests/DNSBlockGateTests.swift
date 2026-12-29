@@ -105,8 +105,10 @@ struct DNSBlockGateTests {
 
     @Test("the cache is bounded and keeps the newest entry")
     func cacheIsBounded() async {
-        let checker = FakeBlockChecker(clock: SystemClock())
-        let gate = DNSBlockGate(checker: checker, cacheLimit: 8)
+        // Time stands still: on a loaded machine the real clock could let an entry expire between two lookups.
+        let clock = ManualClock()
+        let checker = FakeBlockChecker(clock: clock)
+        let gate = DNSBlockGate(checker: checker, cacheLimit: 8, clock: clock)
         for index in 0..<40 { _ = await gate.verdict(name: "n\(index).example", queryType: 1, token: token) }
         _ = await gate.verdict(name: "n39.example", queryType: 1, token: token)
         #expect(checker.queries.count == 40, "the newest entry is still cached")

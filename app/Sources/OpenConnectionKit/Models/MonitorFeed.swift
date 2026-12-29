@@ -19,7 +19,9 @@ import PolicyWire
     public private(set) var hasData = false
     /// Set when the service reports that its statistics are paused (rollback detected) or unavailable.
     public private(set) var statisticsProblem: String?
-    public private(set) var status = tr("Not connected to the policy service.")
+    public private(set) var status = tr("Not connected to the policy service.") { didSet { statusIsRoutine = false } }
+    /// The status says only that the numbers arrived, so the window leaves the line out.
+    public private(set) var statusIsRoutine = false
     public private(set) var busy = false
     /// The last five minutes for the Control Center chart: sent above the axis, received below, denied marked.
     public private(set) var recent: [ChartPoint] = []
@@ -129,6 +131,7 @@ import PolicyWire
             readPreferences().userScope == .all
             ? tr("Statistics from the policy service for all users. Outcomes are as recorded, not re-evaluated against current rules.")
             : tr("Statistics from the policy service for your user. Outcomes are as recorded, not re-evaluated against current rules.")
+        statusIsRoutine = true
     }
     private func refresh(history source: any HistorySource) async {
         busy = true

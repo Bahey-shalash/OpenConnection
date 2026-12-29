@@ -156,7 +156,7 @@ public struct MonitorWindowView: View {
                 connectionList(rows, selected: selected)
             }
             // Only when something needs saying: the normal "Statistics from the policy service…" line was noise.
-            if !monitor.feed.status.hasPrefix("Statistics from the policy service") {
+            if !monitor.feed.statusIsRoutine {
                 Text(monitor.feed.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt5).lineLimit(1).truncationMode(.tail).help(monitor.feed.status)
                     .textSelection(.enabled)
