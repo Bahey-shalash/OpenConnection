@@ -88,13 +88,26 @@ extension DeploymentControllerTests {
         #expect(controller.status == row.status)
     }
 
-    @Test("a registration the system refuses throws, reads no status and leaves the step alone")
-    func refusedRegistrationThrowsAndLeavesTheStepAlone() {
+    @Test("a registration the system refuses throws and leaves the step alone", arguments: [DeploymentStep?.none, .some(.completed)])
+    func refusedRegistrationThrowsAndLeavesTheStepAlone(reported: DeploymentStep?) {
         daemon.registerFailure = FakeFailure(message: "not allowed")
+        daemon.reportedStep = reported
         #expect(throws: FakeFailure(message: "not allowed")) { try controller.registerPolicyDaemon() }
-        #expect(log.entries == ["daemon.register"])
+        #expect(log.entries == ["daemon.register", "daemon.step"])
         #expect(controller.daemonStep == .idle)
         #expect(controller.status == "Deployment has not been requested.")
+    }
+
+    @Test("a registration refused only because the approval is pending waits for the approval and is no failure")
+    func registrationRefusedForPendingApprovalWaits() async throws {
+        daemon.registerFailure = FakeFailure(message: "Operation not permitted")
+        daemon.reportedStep = .awaitingApproval
+        try controller.registerPolicyDaemon()
+        #expect(controller.daemonStep == .awaitingApproval)
+        #expect(controller.status == "Approve the daemon in System Settings (Login Items) to continue.")
+        daemon.reportedStep = .completed
+        await controller.refreshInstalledState()
+        #expect(controller.daemonStep == .completed)
     }
 
     @Test(

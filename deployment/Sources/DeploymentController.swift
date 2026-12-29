@@ -86,9 +86,13 @@ import PolicyWire
 
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
-        try daemon.register()
-        // register() returns without throwing while the user's approval is still pending: the step follows what macOS reports now.
-        switch daemon.step {
+        var refusal: (any Error)?
+        do { try daemon.register() } catch { refusal = error }
+        // While the user's approval is pending, register() returns or throws "Operation not permitted" (seen on macOS 27.3 at the first
+        // registration): the step follows what macOS reports now, and an error counts only when approval is not what is missing.
+        let reported = daemon.step
+        if let refusal, reported != .awaitingApproval { throw refusal }
+        switch reported {
         case .completed?:
             daemonStep = .completed
             status = "Daemon registered and enabled."
