@@ -66,12 +66,12 @@ public enum UpdateInterval: Double, CaseIterable, Identifiable, Sendable {
 public protocol SoftwareUpdating: Sendable {
     /// Nil when checks can run, otherwise the reason they cannot.
     var configurationProblem: String? { get }
-    /// Hands the user's choices to the updater before a check.
-    func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval)
+    /// Hands the user's choices to the updater before a check. This, `skip` and `clearSkipped` throw when the choice could not be saved.
+    func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) throws
     func check(force: Bool) async throws -> UpdateCheckOutcome
-    func skip(version: String)
+    func skip(version: String) throws
     func skippedVersions() -> [String]
-    func clearSkipped()
+    func clearSkipped() throws
     /// Downloads, verifies and installs. Returns what to tell the user.
     func install(_ offer: UpdateOffer) async throws -> String
     func rollback() throws -> String
@@ -124,8 +124,8 @@ public final class PackageUpdater: SoftwareUpdating {
     }
 
     public var configurationProblem: String? { nil }
-    public func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) {
-        store.update {
+    public func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) throws {
+        try store.updateOrThrow {
             $0.channel = channel == .beta ? .beta : .stable
             $0.automaticChecks = automatic
             $0.checkInterval = interval
@@ -142,9 +142,9 @@ public final class PackageUpdater: SoftwareUpdating {
                     sizeBytes: item.size))
         }
     }
-    public func skip(version: String) { if let v = Version(version) { controller.skip(v) } }
+    public func skip(version: String) throws { if let v = Version(version) { try controller.skip(v) } }
     public func skippedVersions() -> [String] { store.load().skippedVersions.map(\.description) }
-    public func clearSkipped() { store.update { $0.skippedVersions = [] } }
+    public func clearSkipped() throws { try store.updateOrThrow { $0.skippedVersions = [] } }
     public func install(_ offer: UpdateOffer) async throws -> String {
         // The offer is looked up again so a stale button cannot install something the signed feed no longer lists.
         guard case .available(let item) = try await controller.checkForUpdate(force: true), item.version.description == offer.version, item.build == offer.build
@@ -199,9 +199,9 @@ public final class PackageUpdater: SoftwareUpdating {
         case .failed(let m): m
         }
     }
-    func push() {
+    func push() throws {
         let s = store.settings.update
-        updater.apply(channel: s.channel, automatic: s.automaticChecks, interval: s.interval)
+        try updater.apply(channel: s.channel, automatic: s.automaticChecks, interval: s.interval)
     }
     private func record(_ message: String?) {
         store.settings.update.lastChecked = store.now
@@ -219,8 +219,8 @@ public final class PackageUpdater: SoftwareUpdating {
         running = true
         defer { running = false }
         state = .checking
-        push()
         do {
+            try push()
             switch try await updater.check(force: force) {
             case .notDue: state = .notDue
             case .upToDate:
@@ -241,13 +241,15 @@ public final class PackageUpdater: SoftwareUpdating {
 
     public func skipOffered() {
         guard let o = offer else { return }
-        updater.skip(version: o.version)
+        do {
+            try updater.skip(version: o.version)
+            state = .idle
+            store.settings.update.lastResult = tr("Version %@ will be skipped.", o.version)
+        } catch { state = .failed(Self.describe(error)) }
         skipped = updater.skippedVersions()
-        state = .idle
-        store.settings.update.lastResult = tr("Version %@ will be skipped.", o.version)
     }
     public func clearSkipped() {
-        updater.clearSkipped()
+        do { try updater.clearSkipped() } catch { state = .failed(Self.describe(error)) }
         skipped = updater.skippedVersions()
     }
     public func installOffered() async {

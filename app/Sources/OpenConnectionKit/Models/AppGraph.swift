@@ -11,7 +11,7 @@ public struct AppPorts {
     public var fileSystem: any FileSystem
     public var persistence: any ConfigurationPersisting
     public var activator: any SystemExtensionActivating
-    public var dnsTester: any DNSLookupTesting
+    public var nameLookup: any NameLookup
     public var updater: any SoftwareUpdating
     public var fetcher: any SubscriptionFetching
     public var notifier: any UserNotifying
@@ -24,7 +24,7 @@ public struct AppPorts {
 
     public init(
         clock: any WallClock, fileSystem: any FileSystem, persistence: any ConfigurationPersisting, activator: any SystemExtensionActivating,
-        dnsTester: any DNSLookupTesting, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
+        nameLookup: any NameLookup, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
         hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, accessAuthorizer: any AdminAuthorizing,
         backupVault: any BackupVaulting, destinationLogURL: URL?
     ) {
@@ -32,7 +32,7 @@ public struct AppPorts {
         self.fileSystem = fileSystem
         self.persistence = persistence
         self.activator = activator
-        self.dnsTester = dnsTester
+        self.nameLookup = nameLookup
         self.updater = updater
         self.fetcher = fetcher
         self.notifier = notifier
@@ -102,7 +102,7 @@ public struct AppPorts {
         lists = ListDownloader(fetcher: ports.fetcher)
         navigator = Navigator(monitor: monitor, repository: store.repository)
         controls = QuickControls(store: store, simulation: simulation, profiles: profiles)
-        dnsTest = DNSTestRunner(store: store, tester: ports.dnsTester)
+        dnsTest = DNSTestRunner(store: store, lookup: ports.nameLookup, clock: clock)
         monitorActions = MonitorActions(verdicts: verdicts, simulation: simulation, monitor: monitor)
         rulesScreen = RulesScreenModel(
             repository: store.repository, settings: store.settingsStore, simulation: simulation, controls: controls, currentUserID: getuid())
@@ -202,6 +202,7 @@ public struct AppPorts {
     }
 
     private func wireService() {
+        dnsTest.source = { [dns] in dns.source }
         service.onClient = { [weak self] client in
             guard let self else { return }
             self.router.setService(client)

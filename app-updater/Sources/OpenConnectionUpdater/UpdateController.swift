@@ -132,8 +132,9 @@ public final class UpdateController {
             .max { $0.build < $1.build }
     }
 
-    public func skip(_ version: Version) {
-        store.update { if !$0.skippedVersions.contains(version) { $0.skippedVersions.append(version) } }
+    /// Throws when the choice could not be saved, because the version would then be offered again.
+    public func skip(_ version: Version) throws {
+        try store.updateOrThrow { if !$0.skippedVersions.contains(version) { $0.skippedVersions.append(version) } }
     }
 
     // MARK: Stage

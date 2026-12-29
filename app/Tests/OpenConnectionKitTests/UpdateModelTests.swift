@@ -47,6 +47,28 @@ import Testing
         #expect(fake.checks == [false])
     }
 
+    @Test("a choice that could not be saved is reported and not claimed")
+    func aChoiceThatCouldNotBeSavedIsReported() async {
+        let fake = FakeUpdater()
+        fake.outcomes = [.success(.available(offer))]
+        let model = AppGraph.testing(updater: fake)
+        await model.updates.check(force: true)
+        fake.saveFailure = UpdateModelTestError.network
+        model.updates.skipOffered()
+        #expect(model.updates.skipped.isEmpty)
+        #expect(model.updates.statusText?.contains("Something went wrong") == true)
+        #expect(model.store.settings.update.lastResult?.contains("will be skipped") != true)
+        await model.updates.check(force: true)
+        #expect(fake.checks == [true], "no check runs with another channel than the one chosen")
+        #expect(model.updates.statusText?.contains("Something went wrong") == true)
+        fake.saveFailure = nil
+        await model.updates.check(force: true)
+        #expect(model.updates.statusText == "OpenConnection is up to date.")
+        fake.saveFailure = UpdateModelTestError.network
+        model.updates.clearSkipped()
+        #expect(model.updates.statusText?.contains("Something went wrong") == true)
+    }
+
     @Test("an offer can be skipped or installed, a failure is shown and the update can be rolled back")
     func offerCanBeSkippedOrInstalledAFailureIsShownAndTheUpdateCanBeRolledBack() async {
         let fake = FakeUpdater()

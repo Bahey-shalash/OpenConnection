@@ -174,7 +174,7 @@ struct UpdateControllerTests {
         let item = Fixture.item()
         serveFeed([item])
         let c = try controller()
-        c.skip(item.version)
+        try c.skip(item.version)
         let r1 = try await c.checkForUpdate()
         #expect(r1 == .upToDate)
         let r2 = try await c.checkForUpdate(force: true)

@@ -26,7 +26,7 @@ extension AppSettingsTests {
     func monitorsSortAndLogSettingsPersistAndOldFilesStillLoad() throws {
         var s = AppSettings()
         s.monitor.sort = .denied
-        s.monitor.showLog = false
+        s.monitor.showLog = true
         let e = JSONEncoder()
         let d = JSONDecoder()
         #expect(try d.decode(AppSettings.self, from: e.encode(s)).monitor.sort == .denied)
@@ -38,7 +38,7 @@ extension AppSettingsTests {
         json["monitor"] = monitor
         let old = try d.decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: json))
         #expect(old.monitor.sort == .traffic)
-        #expect(old.monitor.showLog)
+        #expect(!old.monitor.showLog)
     }
 
     /// Each saved choice replaced by one a newer build could have written. Before, any one of them made the whole file unreadable and the

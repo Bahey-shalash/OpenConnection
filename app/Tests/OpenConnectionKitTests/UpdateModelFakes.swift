@@ -8,11 +8,14 @@ final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
     var problem: String?
     var outcomes: [Result<UpdateCheckOutcome, Error>] = []
     var installResult: Result<String, Error> = .success("installed")
+    /// Set to make saving a choice fail.
+    var saveFailure: (any Error)?
     private(set) var checks: [Bool] = []
     private(set) var applied: [(UpdateChannel, Bool, TimeInterval)] = []
     private var skipped: [String] = []
     var configurationProblem: String? { problem }
-    func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) {
+    func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) throws {
+        if let saveFailure { throw saveFailure }
         lock.lock()
         applied.append((channel, automatic, interval))
         lock.unlock()
@@ -24,7 +27,8 @@ final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
         }
         return try next.get()
     }
-    func skip(version: String) {
+    func skip(version: String) throws {
+        if let saveFailure { throw saveFailure }
         lock.lock()
         skipped.append(version)
         lock.unlock()
@@ -34,7 +38,8 @@ final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
         defer { lock.unlock() }
         return skipped
     }
-    func clearSkipped() {
+    func clearSkipped() throws {
+        if let saveFailure { throw saveFailure }
         lock.lock()
         skipped = []
         lock.unlock()

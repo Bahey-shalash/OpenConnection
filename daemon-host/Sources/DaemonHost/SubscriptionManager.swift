@@ -129,6 +129,7 @@ public actor SubscriptionManager: SubscriptionManaging {
                 id: config.id, url: config.url, kind: config.kind == .blocklist ? .blocklist : .ruleGroup, groupID: config.groupID,
                 updateIntervalSeconds: config.updateInterval, disableNewAllowRules: config.disableNewAllowRules, active: config.active),
             phase: phase, lastSuccess: state.lastSuccess, lastError: state.lastError, lastAttempt: state.lastAttempt, ruleCount: state.ruleCount,
-            rejectedLineCount: state.rejectedLineCount, nextDue: state.nextDue, consecutiveFailures: state.consecutiveFailures, parseCounts: state.parseCounts)
+            rejectedLineCount: state.rejectedLineCount, nextDue: state.nextDue, consecutiveFailures: state.consecutiveFailures, parseCounts: state.parseCounts,
+            publicSuffixExamples: state.publicSuffixExamples)
     }
 }

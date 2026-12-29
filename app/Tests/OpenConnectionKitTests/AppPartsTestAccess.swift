@@ -11,12 +11,17 @@ import PortsTestSupport
     func unregister(_ action: HotKeyAction) {}
 }
 
+/// A lookup that finds nothing and asks nobody.
+struct NoNames: NameLookup {
+    func finds(_ name: String) async -> Bool { false }
+}
+
 extension AppGraph {
     /// A graph from fakes: everything a test does not name is a placeholder that touches nothing outside the test. The clock is a manual one, the
     /// file system and the backup folder are in memory, and the notifier records: a test that wants the real thing says so.
     static func testing(
         persistence: any ConfigurationPersisting = InMemoryPersistence(), activator: (any SystemExtensionActivating)? = nil,
-        dnsTester: any DNSLookupTesting = UnavailableDNSLookupTester(), updater: any SoftwareUpdating = UnconfiguredUpdater(),
+        nameLookup: any NameLookup = NoNames(), updater: any SoftwareUpdating = UnconfiguredUpdater(),
         fetcher: any SubscriptionFetching = UnavailableSubscriptionFetcher(), notifier: (any UserNotifying)? = nil,
         hotKeyRegistrar: (any HotKeyRegistering)? = nil,
         adminAuthorizer: any AdminAuthorizing = FixedAuthorizer(true), backupVault: (any BackupVaulting)? = nil, destinationLogURL: URL? = nil,
@@ -24,7 +29,7 @@ extension AppGraph {
     ) -> AppGraph {
         AppGraph(
             ports: AppPorts(
-                clock: clock, fileSystem: fileSystem, persistence: persistence, activator: activator ?? StubSystemExtensionActivator(), dnsTester: dnsTester,
+                clock: clock, fileSystem: fileSystem, persistence: persistence, activator: activator ?? StubSystemExtensionActivator(), nameLookup: nameLookup,
                 updater: updater, fetcher: fetcher, notifier: notifier ?? RecordingNotifier(), hotKeyRegistrar: hotKeyRegistrar ?? NoHotKeys(),
                 adminAuthorizer: adminAuthorizer, accessAuthorizer: adminAuthorizer,
                 backupVault: backupVault ?? DirectoryBackupVault(directory: URL(fileURLWithPath: "/oc-test/backups"), fileSystem: fileSystem),

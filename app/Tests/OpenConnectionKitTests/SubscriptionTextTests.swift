@@ -20,4 +20,12 @@ import Testing
             parseCounts: ["unsupportedRules": 2, "cosmeticRulesIgnored": 120, "weirdKind": 1])
         #expect(SubscriptionText.parseCounts(i) == ["Cosmetic rules ignored: 120", "Unsupported rules: 2", "Weird kind: 1"])
     }
+
+    @Test("the names left out because they are too broad are given with their number", arguments: [(2, ")"), (7, ", …)")])
+    func theNamesLeftOutAreGiven(count: Int, end: String) {
+        let info = SubscriptionInfo(
+            descriptor: SubscriptionPresentationFakes.descriptor(), phase: .upToDate, parseCounts: ["publicSuffixes": count],
+            publicSuffixExamples: ["co.uk", "com.au"])
+        #expect(SubscriptionText.parseCounts(info) == ["Too broad to block: \(count) (co.uk, com.au" + end])
+    }
 }

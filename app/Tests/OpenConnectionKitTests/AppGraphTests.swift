@@ -10,24 +10,16 @@ import SharedTestSupport
 @MainActor struct AppGraphTests {
     /// A folder for the tests that read or write files, made when asked and removed when the test ends.
     let scratch = ScratchFolder("app-graph")
-    private struct WorkingTester: DNSLookupTesting {
-        func test(domain: String, settings: DNSSettings) async -> DNSTestResult {
-            DNSTestResult(domain: domain, ipv4: true, ipv6: true, encrypted: true, message: "ok")
-        }
-    }
-
     private struct WorkingFetcher: SubscriptionFetching {
         func fetch(url: URL) async throws -> Data { Data() }
     }
 
-    /// BUG-MDL-09: the shipped build has placeholders for the local DNS test and the local list download. The model says so.
-    @Test("the placeholders for the local DNS test and list download are reported")
-    func placeholdersAreReported() {
+    /// BUG-MDL-09: the shipped build has a placeholder for the local list download. The model says so.
+    @Test("the placeholder for the local list download is reported")
+    func placeholderIsReported() {
         let placeholders = AppGraph.testing(notifier: RecordingNotifier())
-        #expect(!placeholders.dnsTest.canRun)
         #expect(!placeholders.lists.canDownloadLocally)
-        let real = AppGraph.testing(dnsTester: WorkingTester(), fetcher: WorkingFetcher(), notifier: RecordingNotifier())
-        #expect(real.dnsTest.canRun)
+        let real = AppGraph.testing(fetcher: WorkingFetcher(), notifier: RecordingNotifier())
         #expect(real.lists.canDownloadLocally)
     }
 

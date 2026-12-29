@@ -25,7 +25,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
     @ObservationIgnored public var loadDemoHistory: () async -> Void = {}
 
-    /// The map and the log are offered once per run in the map-first layout; after that the toolbar decides.
+    /// The first open of a run goes back to what was shown last, the map or the log; after that the toolbar decides.
     @ObservationIgnored private var firstOpenDone = false
 
     public init(clock: any WallClock = SystemClock()) {
@@ -71,12 +71,12 @@ public enum MonitorCentre: Sendable { case map, log, none }
 
     // MARK: the window
     public var centre: MonitorCentre { geo.visible ? .map : showLog ? .log : .none }
-    /// The map on the first open of a run, and on every open when the launch environment asks for it (OPENCONNECTION_SHOW_MAP=1).
+    /// The first open of a run shows the map, or the log when that was shown last. When the launch environment asks for the map
+    /// (OPENCONNECTION_SHOW_MAP=1), every open shows it.
     public func prepareForOpen(environment: [String: String]) {
         if !firstOpenDone {
             firstOpenDone = true
-            showLog = false
-            geo.visible = true
+            geo.visible = !showLog
         }
         if environment["OPENCONNECTION_SHOW_MAP"] == "1" {
             showLog = false

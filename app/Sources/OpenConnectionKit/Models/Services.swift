@@ -379,20 +379,6 @@ extension AgentClient: HistorySource {
 }
 // MARK: Optional collaborators with stubs
 
-public struct DNSTestResult: Equatable, Sendable {
-    public var domain: String
-    public var ipv4: Bool
-    public var ipv6: Bool
-    public var encrypted: Bool
-    public var message: String
-}
-public protocol DNSLookupTesting: Sendable { func test(domain: String, settings: DNSSettings) async -> DNSTestResult }
-public struct UnavailableDNSLookupTester: DNSLookupTesting {
-    public init() {}
-    public func test(domain: String, settings: DNSSettings) async -> DNSTestResult {
-        DNSTestResult(domain: domain, ipv4: false, ipv6: false, encrypted: false, message: tr("There is no DNS server to ask here, so no lookup was made."))
-    }
-}
 public protocol SubscriptionFetching: Sendable { func fetch(url: URL) async throws -> Data }
 public struct UnavailableSubscriptionFetcher: SubscriptionFetching {
     public init() {}

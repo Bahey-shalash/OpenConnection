@@ -76,9 +76,12 @@ public struct SubscriptionInfo: Codable, Equatable, Sendable {
     /// Format-specific counts of the last good parse (Adblock: cosmetic rules ignored, unsupported rules, exceptions;
     /// address lists: IPv4 and IPv6 entries). nil for plain domain lists and rule groups.
     public var parseCounts: [String: Int]?
+    /// A few of the names left out because every site under them would be blocked (`co.uk`). `parseCounts["publicSuffixes"]` has their number.
+    public var publicSuffixExamples: [String]?
     public init(
         descriptor: SubscriptionDescriptor, phase: SubscriptionPhaseWire, lastSuccess: Date? = nil, lastError: String? = nil, lastAttempt: Date? = nil,
-        ruleCount: Int = 0, rejectedLineCount: Int = 0, nextDue: Date? = nil, consecutiveFailures: Int = 0, parseCounts: [String: Int]? = nil
+        ruleCount: Int = 0, rejectedLineCount: Int = 0, nextDue: Date? = nil, consecutiveFailures: Int = 0, parseCounts: [String: Int]? = nil,
+        publicSuffixExamples: [String]? = nil
     ) {
         self.descriptor = descriptor
         self.phase = phase
@@ -90,6 +93,7 @@ public struct SubscriptionInfo: Codable, Equatable, Sendable {
         self.nextDue = nextDue
         self.consecutiveFailures = consecutiveFailures
         self.parseCounts = parseCounts
+        self.publicSuffixExamples = publicSuffixExamples
     }
 }
 public struct SubscriptionRemoval: Codable, Sendable {

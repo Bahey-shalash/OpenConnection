@@ -5,9 +5,9 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 115 items in four groups: 29 need an owner decision, 39 are real defects or gaps, 17 are left from the UI rebuild and
+The list has 108 items in four groups: 27 need an owner decision, 34 are real defects or gaps, 17 are left from the UI rebuild and
 30 are remaining refactors (updated 30 December 2026 after branch `fix-core-before-vm-test`). Each
-item is one line and names where it is recorded. Behind the refactors are the 311
+item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 
@@ -60,11 +60,8 @@ in rule-status.md.
 - Split the app's Models and Views into separate targets, or accept one target with 199 public declarations. Recorded in app-models.md DIP-MDL-05.
 - Delete or keep `ProfileController.networkChanged`, `lastSwitchNote` and the "new network" question UI nothing can set (the service switches
   profiles). Recorded in app-models.md CC-MDL-10; dead-code-allow.txt.
-- The `includeExtensionTraffic` setting is stored with no control and no reader: remove or implement. Recorded in app-models.md BUG-MDL-10 remainder.
 - Record a strong reason for the three view files over 500 code lines (`MonitorView` 530, `GeoMapView` 628, `MenuBarView` 567).
   Recorded in size-review.md; app-views-activity.md.
-- Is the monitor's log/map choice a setting or a per-run default? Today the first open of every run overwrites it. Recorded in app-views-activity.md
-  CC-ACT-14.
 - Route `DispatchTime.now()` and implicit `.now` (`Unarchive.swift:60,68`, `AgentClient.swift:389`, `MonitorView.swift:558`) through `WallClock`, or
   record an exception. Recorded in rule-status.md FR-33.
 
@@ -84,21 +81,14 @@ in rule-status.md.
   dead-code-allow.txt (Not wired); review of policy-service.
 - The Endpoint Security path (`activateEndpointSecurity`, status and step) is wired to no route, and `ESProcessLifecycleSource.subscribe` is untested.
   Recorded in dead-code-allow.txt (five Not wired lines); platform.md TST-PLAT-01.
-- "Run Test" (DNS) and local blocklist download are stubbed in the shipped app (`UnavailableDNSLookupTester`, `UnavailableSubscriptionFetcher`); the
-  views hide the controls. Recorded in app AppGraphLive.swift:41-43; defects.md BUG-MDL-09.
+- Local blocklist download is stubbed in the shipped app (`UnavailableSubscriptionFetcher`), because the service downloads the lists; the views hide
+  the control. Recorded in app AppGraphLive.swift; defects.md BUG-MDL-09.
 - Request `version` fields (31 request types) are written and never read: a newer-version request is handled as if current. Recorded in policy-wire
   WireCoding.swift:25-53; service.md CC-SVC-06.
-- Not a gap, a stale record: the app does subscribe to the DNS push (`DNSDashboardModel.start()`), so the "Not wired" reasons for
-  `AgentClient.onDNSUpdate` and `ChangeReceiver.setDNSHandler` and the wave 7 sentence are wrong. Recorded in dead-code-allow.txt lines 105-106;
-  fix-waves.md wave 7; app DNS.swift:108-111.
 
 ### Failures that are hidden
 
-- `destinations.state.json` is read with `try?` and dropped when unreadable, then overwritten. Recorded in app-models.md BUG-MDL-08 remainder;
-  DestinationLog.swift:286.
 - Silent failures: `ActiveProfileTracker.persist`, the network re-evaluation after a settings change, the legacy `hide` reply. Recorded in service.md CC-SVC-02.
-- The app's update-preference writes swallow failures; a skipped version or channel change may not be saved and the user is not told. Recorded in
-  updater.md; app Updates.swift:128,147.
 - Decision-path `try?` in the filter is counted but not logged and has no reason. Recorded in platform.md CC-PLAT-04.
 - Endpoint Security calls ignore results (`es_mute_process`, `es_unsubscribe_all`, `es_delete_client`); never run with the entitlement. Recorded in
   platform.md CC-PLAT-12.
@@ -108,8 +98,6 @@ in rule-status.md.
 ### Other defects and gaps
 
 - Online lists, after the changes of 29 December 2026 (M22, M23):
-  - The wire has no field for the skipped public-suffix names: `SubscriptionInfo.publicSuffixExamples: [String]?` would carry what the list store
-    already keeps. Their count is on the wire (`parseCounts["publicSuffixes"]`).
   - A download cut off by a server that announces no length (chunked) is reported as complete by macOS (measured over plain HTTP on this Mac). Only
     the half-size rule catches it, so a smaller cut, a list under 100 entries and a first download are not caught.
   - When the list store itself cannot be written, the list cannot show its failure; only the log does.
@@ -132,8 +120,6 @@ in rule-status.md.
   composition builds private pools. Recorded in resolver.md DIP-RES-02; fix-waves.md wave 7; HTTPSTransport.swift:16-18.
 - The production daemon leaves `bootID` to its default `BootIdentity.current()` (a sysctl). Recorded in service.md; HostListeners.swift:44-52.
 - `AgentClient` times out on real `DispatchQueue` time with no clock port. Recorded in service.md; AgentClient.swift.
-- The first monitor open of every run overwrites the saved log/map layout. Recorded in app-views-activity.md CC-ACT-14;
-  MonitorScreenModel.swift:73-77.
 - With 50,000 connections open at once, each further one costs about 6 to 20 ms (29 December 2026, measured in a harness, not live).
 - History is written at the service's tick, so a crash can lose about the last second of it. Accepted for the 100 times lower cost.
 - The DNS proxy reads `SCDynamicStore` on every DNS flow. Recorded in platform.md CC-PLAT-11, whose other half (long UDP flows keep stale resolvers) is fixed.
@@ -153,7 +139,7 @@ in rule-status.md.
 - `check.py` gaps: Python scripts are not line-checked (`build.py` and `make_frames.py` exceed 160), the identities step proves names are listed but
   not that Swift reads the file, and the package builds only 5 of 9 deployment files in Swift 5 mode. Recorded in areas/deployment.md; rule-status.md
   FR-41, FR-40.
-- Stale documents: `cli/README.md:5,39` (old `./app`, `recrypt-config` "Not supported"), `filter-platform/README.md:138-148`, `geo-lookup/README.md`,
+- Stale documents: `filter-platform/README.md:138-148`, `geo-lookup/README.md`,
   the `ThemeTokens.swift:5` comment, `policy-service/WORKLOG.md`, and the area docs' code links for service, daemon and platform. Recorded in
   fix-waves.md wave 5 "Still open"; cli.md CC-CLI-06; platform.md CC-PLAT-10.
 - Three integration tests assert wall-clock bounds, and test helpers still sleep for real (`ServiceHarness`, `HostEnvironmentFakes`, `Occurrence`,

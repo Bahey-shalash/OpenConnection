@@ -299,14 +299,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
     public struct Monitor: Codable, Equatable, Sendable {
         public var includeLocalNetwork = true
-        public var includeExtensionTraffic = false
         public var hierarchy: MonitorHierarchy = .process
         public var range: MonitorRange = .hour
         public var additionalLocalRanges: [String] = []
         public var floatOnTop = false
         public var refreshSeconds = 5
         public var sort: MonitorSort = .traffic
-        public var showLog = true
+        /// The connection log instead of the map in the middle of the Activity window.
+        public var showLog = false
         public var userScope: MonitorUserScope = .own
         /// Keep `destinations.csv` (one row per program and server, see `DestinationLog`). On by default. It needs `recordHistory`.
         public var recordDestinations = true
@@ -322,21 +322,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             includeLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .includeLocalNetwork) ?? true
-            includeExtensionTraffic = try c.decodeIfPresent(Bool.self, forKey: .includeExtensionTraffic) ?? false
             hierarchy = try c.decodeKnown(MonitorHierarchy.self, forKey: .hierarchy) ?? .process
             range = try c.decodeIfPresent(MonitorRange.self, forKey: .range) ?? .hour
             additionalLocalRanges = try c.decodeIfPresent([String].self, forKey: .additionalLocalRanges) ?? []
             floatOnTop = try c.decodeIfPresent(Bool.self, forKey: .floatOnTop) ?? false
             refreshSeconds = try c.decodeIfPresent(Int.self, forKey: .refreshSeconds) ?? 5
             sort = try c.decodeKnown(MonitorSort.self, forKey: .sort) ?? .traffic
-            showLog = try c.decodeIfPresent(Bool.self, forKey: .showLog) ?? true
+            showLog = try c.decodeIfPresent(Bool.self, forKey: .showLog) ?? false
             userScope = try c.decodeKnown(MonitorUserScope.self, forKey: .userScope) ?? .own
             recordDestinations = try c.decodeIfPresent(Bool.self, forKey: .recordDestinations) ?? true
             recordHistory = try c.decodeIfPresent(Bool.self, forKey: .recordHistory) ?? true
             myLocation = try c.decodeIfPresent(ManualLocation.self, forKey: .myLocation).flatMap { $0.isValid ? $0 : nil }
         }
         enum Keys: String, CodingKey {
-            case includeLocalNetwork, includeExtensionTraffic, hierarchy, range, additionalLocalRanges, floatOnTop, refreshSeconds, sort, showLog, userScope,
+            case includeLocalNetwork, hierarchy, range, additionalLocalRanges, floatOnTop, refreshSeconds, sort, showLog, userScope,
                 recordDestinations, recordHistory, myLocation
         }
     }

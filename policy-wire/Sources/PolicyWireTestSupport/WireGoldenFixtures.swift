@@ -78,7 +78,8 @@ public enum WireGoldenFixtures {
     public static var subscriptionInfo: SubscriptionInfo {
         SubscriptionInfo(
             descriptor: descriptor, phase: .upToDate, lastSuccess: date, lastError: "HTTP 503", lastAttempt: later, ruleCount: 3, rejectedLineCount: 1,
-            nextDue: later, consecutiveFailures: 0, parseCounts: ["ipv4": 2])
+            nextDue: later, consecutiveFailures: 0, parseCounts: ["ipv4": 2, "publicSuffixes": 2],
+            publicSuffixExamples: ["co.uk", "com.au"])
     }
     public static var networkStatus: NetworkStatus {
         NetworkStatus(

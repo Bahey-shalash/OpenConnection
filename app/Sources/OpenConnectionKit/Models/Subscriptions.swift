@@ -26,15 +26,20 @@ public enum SubscriptionText {
         case .disabled: tr("Inactive")
         }
     }
-    /// "Cosmetic rules ignored: 120", sorted, with our own wording for the known keys and the raw key otherwise.
+    /// "Cosmetic rules ignored: 120", sorted, with our own wording for the known keys and the raw key otherwise. The names left out because
+    /// they stand for every site under them are named: "Too broad to block: 7 (co.uk, com.au, …)".
     public static func parseCounts(_ info: SubscriptionInfo) -> [String] {
-        (info.parseCounts ?? [:]).sorted { $0.key < $1.key }.map { key, value in tr("%@: %lld", label(key), value) }
+        (info.parseCounts ?? [:]).sorted { $0.key < $1.key }.map { key, value in
+            let line = tr("%@: %lld", label(key), value)
+            guard key == "publicSuffixes", let names = info.publicSuffixExamples, !names.isEmpty else { return line }
+            return line + " (" + names.joined(separator: ", ") + (value > names.count ? ", …" : "") + ")"
+        }
     }
     static func label(_ key: String) -> String {
         let known = [
             "cosmeticRulesIgnored": "Cosmetic rules ignored", "unsupportedRules": "Unsupported rules", "exceptions": "Exceptions skipped",
             "ipv4": "IPv4 entries", "ipv6": "IPv6 entries", "ipv4Entries": "IPv4 entries", "ipv6Entries": "IPv6 entries",
-            "cosmetic": "Cosmetic rules ignored", "unsupported": "Unsupported rules"
+            "cosmetic": "Cosmetic rules ignored", "unsupported": "Unsupported rules", "publicSuffixes": "Too broad to block"
         ]
         if let k = known[key] { return tr(k) }
         // Split camelCase into words.

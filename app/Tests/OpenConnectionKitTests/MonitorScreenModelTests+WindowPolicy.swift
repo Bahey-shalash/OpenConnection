@@ -13,14 +13,18 @@ extension MonitorScreenModelTests {
         return model
     }
 
-    @Test("the first open of a run shows the map and later opens leave the choice alone")
-    func firstOpenOfARunShowsTheMapAndLaterOpensLeaveTheChoiceAlone() {
+    @Test("the first open of a run goes back to the log or map shown last, and later opens leave the choice alone")
+    func firstOpenOfARunGoesBackToWhatWasShownLast() {
+        let fresh = makeWindowModel()
+        fresh.prepareForOpen(environment: [:])
+        #expect(fresh.centre == .map, "the map, for somebody who never chose")
         let model = makeWindowModel()
         model.showLog = true
+        model.prepareForOpen(environment: [:])
         #expect(model.centre == .log)
+        model.setMapShown(true)
         model.prepareForOpen(environment: [:])
         #expect(model.centre == .map)
-        #expect(!model.showLog)
         model.setLogShown(true)
         model.prepareForOpen(environment: [:])
         #expect(model.centre == .log, "after the first open the toolbar decides")

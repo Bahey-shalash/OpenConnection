@@ -13768,13 +13768,112 @@
         }
       }
     },
-    "There is no DNS server to ask here, so no lookup was made.": {
+    "%@ answered. The lookup was encrypted (%@).": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier ist kein DNS-Server erreichbar, daher wurde nichts nachgeschlagen."
+            "value": "%@ hat geantwortet. Die Abfrage war verschlüsselt (%@)."
+          }
+        }
+      }
+    },
+    "%@ answered. The lookup was not encrypted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat geantwortet. Die Abfrage war nicht verschlüsselt."
+          }
+        }
+      }
+    },
+    "The first server failed or was too slow, so the backup server was used.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der erste Server ist ausgefallen oder war zu langsam, daher wurde der Ersatzserver verwendet."
+          }
+        }
+      }
+    },
+    "It knows no address for this name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er kennt keine Adresse für diesen Namen."
+          }
+        }
+      }
+    },
+    "One of your rules or lists blocks this name, so no server was asked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Ihrer Regeln oder Listen blockiert diesen Namen, daher wurde kein Server gefragt."
+          }
+        }
+      }
+    },
+    "%@ did not answer in time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat nicht rechtzeitig geantwortet."
+          }
+        }
+      }
+    },
+    "The lookup through %@ failed. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Abfrage über %@ ist fehlgeschlagen. (%@)"
+          }
+        }
+      }
+    },
+    "The DNS proxy is not running, so your DNS servers could not be tested.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy läuft nicht, daher konnten Ihre DNS-Server nicht getestet werden."
+          }
+        }
+      }
+    },
+    "The DNS proxy did not see this lookup. macOS may still know the answer from before. Try a random domain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy hat diese Abfrage nicht gesehen. Vielleicht kennt macOS die Antwort noch von vorher. Versuchen Sie es mit einer zufälligen Domain."
+          }
+        }
+      }
+    },
+    "Enter the name of a site, for example example.com.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie den Namen einer Website ein, zum Beispiel example.com."
           }
         }
       }
@@ -16623,6 +16722,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht unterstützte Regeln"
+          }
+        }
+      }
+    },
+    "Too broad to block": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu weit gefasst zum Blockieren"
           }
         }
       }
@@ -22734,6 +22844,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ konnte weder gelesen noch beiseitegelegt werden. Orte werden nicht gesichert, damit die Datei nicht überschrieben wird. (%@)"
+          }
+        }
+      }
+    },
+    "%@ could not be read, so data of recent connections may be counted twice. The old file was kept as %@. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht gelesen werden, daher werden Daten der letzten Verbindungen vielleicht doppelt gezählt. Die alte Datei wurde als %@ behalten. (%@)"
+          }
+        }
+      }
+    },
+    "%@ could not be read, so data of recent connections may be counted twice. (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht gelesen werden, daher werden Daten der letzten Verbindungen vielleicht doppelt gezählt. (%@)"
           }
         }
       }

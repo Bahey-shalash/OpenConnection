@@ -85,4 +85,26 @@ extension DestinationLogTests {
         blocked.saveIfNeeded()
         #expect(try stuck.read(url) == Data("not a destination file\n".utf8), "the file that could not be read is not overwritten")
     }
+
+    /// The state file is only bookkeeping: losing it must not stop the log, and must not go unsaid.
+    @Test("an unreadable state file is kept aside and reported, and the places stay", arguments: [true, false])
+    func anUnreadableStateFileIsKeptAsideAndReported(canMove: Bool) throws {
+        let folder = URL(fileURLWithPath: "/state")
+        let fs = InMemoryFileSystem()
+        let url = folder.appendingPathComponent("destinations.csv")
+        let state = folder.appendingPathComponent("destinations.state.json")
+        let first = DestinationLog(fileURL: url, clock: ManualClock(), fileSystem: fs)
+        first.merge([unreadableConnection("a")])
+        first.saveIfNeeded()
+        fs.seed(state, Data("half a fi".utf8))
+        if !canMove { fs.failNext(.move) }
+        let second = DestinationLog(fileURL: url, clock: ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000)), fileSystem: fs)
+        #expect(second.records.count == 1)
+        #expect(second.lastError?.contains("may be counted twice") == true, "\(second.lastError ?? "")")
+        #expect(fs.exists(folder.appendingPathComponent("destinations.state.json.unreadable-20270115T080000Z")) == canMove)
+        second.merge([unreadableConnection("b")])
+        second.saveIfNeeded()
+        #expect(second.lastError?.contains("may be counted twice") == true, "a later save does not hide it")
+        #expect(DestinationLog(fileURL: url, clock: ManualClock(), fileSystem: fs).lastError == nil, "the next run reads the new state file")
+    }
 }

@@ -23,11 +23,14 @@ extension AppGraphTests {
         #expect(model.store.editingLocked)
     }
 
-    @Test("the DNS test and the update check use the collaborators the graph was given")
-    func dnsTestAndTheUpdateCheckUseTheCollaboratorsTheGraphWasGiven() async {
+    @Test("the DNS test runs once a service is connected, and the update check uses the updater the graph was given")
+    func dnsTestAndTheUpdateCheckUseTheCollaboratorsTheGraphWasGiven() async throws {
         let model = AppGraph.testing()
+        #expect(!model.dnsTest.canRun)
         await model.dnsTest.run()
-        #expect(model.dnsTest.result?.encrypted == false)
+        #expect(model.dnsTest.result == nil)
+        model.dns.source = try FakeDNS()
+        #expect(model.dnsTest.canRun)
         await model.updates.check(force: true)
         #expect(model.updates.statusText?.contains("No update feed is configured") == true)
         #expect(!model.updates.isConfigured)

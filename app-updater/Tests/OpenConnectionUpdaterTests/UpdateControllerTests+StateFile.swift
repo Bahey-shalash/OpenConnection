@@ -75,7 +75,7 @@ extension UpdateControllerTests {
         let c = try relaunchedController()
         serveFeed(date: Self.older, build: 15)
         _ = try? await c.checkForUpdate(force: true)
-        c.skip(Version("1.5")!)
+        #expect(throws: UpdateError.self) { try c.skip(Version("1.5")!) }
         fileStore().save(UpdatePreferences())
         #expect(try Data(contentsOf: stateFile) == garbage)
     }

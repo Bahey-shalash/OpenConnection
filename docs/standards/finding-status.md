@@ -9,7 +9,7 @@
 - **Open:** the problem remains. "Partly" means a part is fixed.
 - **Superseded:** the code it described is gone or replaced by a different design, so the finding does not apply as written.
 
-Totals: **538 findings, 223 closed, 311 open, 4 superseded.**
+Totals: **538 findings, 225 closed, 309 open, 4 superseded.**
 
 | Area | Document | Findings | Closed | Open | Superseded |
 |---|---|---:|---:|---:|---:|
@@ -23,8 +23,8 @@ Totals: **538 findings, 223 closed, 311 open, 4 superseded.**
 | [GEO](#geo) | [geo.md](areas/geo.md) | 29 | 11 | 18 | 0 |
 | [SUB](#sub) | [subscriptions.md](areas/subscriptions.md) | 29 | 16 | 13 | 0 |
 | [UPD](#upd) | [updater.md](areas/updater.md) | 29 | 16 | 12 | 1 |
-| [MDL](#mdl) | [app-models.md](areas/app-models.md) | 53 | 22 | 31 | 0 |
-| [ACT](#act) | [app-views-activity.md](areas/app-views-activity.md) | 43 | 17 | 26 | 0 |
+| [MDL](#mdl) | [app-models.md](areas/app-models.md) | 53 | 23 | 30 | 0 |
+| [ACT](#act) | [app-views-activity.md](areas/app-views-activity.md) | 43 | 18 | 25 | 0 |
 | [CFG](#cfg) | [app-views-configuration.md](areas/app-views-configuration.md) | 38 | 12 | 26 | 0 |
 | [CLI](#cli) | [cli.md](areas/cli.md) | 30 | 11 | 19 | 0 |
 | [DEP](#dep) | [deployment.md](areas/deployment.md) | 32 | 7 | 25 | 0 |
@@ -484,8 +484,8 @@ app/ models: [app-models.md](areas/app-models.md).
 | BUG-MDL-06 | Closed | MonitorAggregator.swift:19,30 uses PolicyCore LocalNetwork with additional ranges |
 | BUG-MDL-07 | Closed | RuleActionDispatcher evicts oldest half, Notifier.swift:51-65 |
 | BUG-MDL-08 | Closed | DestinationLog.keepUnreadable moves CSV aside, DestinationLog.swift:293-310 |
-| BUG-MDL-09 | Open | (partly: controls hidden when stubbed) / shipped graph still uses Unavailable* adapters AppGraphLive.swift:41-43 |
-| BUG-MDL-10 | Open | (partly: refreshSeconds and floatOnTop read) / includeExtensionTraffic unread, AppSettings.swift:312 |
+| BUG-MDL-09 | Open | (partly: the DNS test is real, `DNSTestRunner`) / the local list download is a stub, AppGraphLive.swift; the service downloads |
+| BUG-MDL-10 | Closed | refreshSeconds and floatOnTop are read; includeExtensionTraffic was removed on 30 December 2026 |
 | BUG-MDL-11 | Closed | AlertWindowPresenter in the model layer, attached by the scene Scenes.swift:20-23 |
 | BUG-MDL-12 | Closed | RegistrableDomain.of returns nil without a list, RegistrableDomain.swift:34 |
 | BUG-MDL-13 | Closed | protected switches kept unless confirmed, Backup.swift:116-140 and BackupControllerTests+Settings |
@@ -530,7 +530,7 @@ app/ activity views: [app-views-activity.md](areas/app-views-activity.md).
 | CC-ACT-11 | Open | MonitorView.swift:229, GeoMapView.swift:377, Theme.swift:38 still narrate fixed bugs |
 | CC-ACT-12 | Open | (partly: recorded in size-review.md) / 15 functions over 40 lines; DockItem 9, ConnectionListRow 8 values |
 | CC-ACT-13 | Open | DashboardView name, "Map Centre" (GeoMapView.swift:180) vs "Control Center" |
-| CC-ACT-14 | Open | (partly: FirstOpen static now per-model flag) / MonitorScreenModel.swift:73-77 still overwrites persisted showLog |
+| CC-ACT-14 | Closed | `MonitorScreenModel.prepareForOpen` follows the saved showLog |
 | TST-ACT-01 | Open | (partly) / pure rules now pinned (ListState, ChartWindow, facts, shortcuts, screen model); view bodies, fit/dock, identity panel untested |
 | TST-ACT-02 | Closed | XCTest gone (ban passes); MapFramingTests/ThirdPassTests replaced by type-named suites |
 | TST-ACT-03 | Open | (partly: contrast pairs, OperationMode/Action table test) / no per-case tests for Direction, Transport, DestinationKind, LifetimeKind |

@@ -296,10 +296,26 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                 }
             } catch { keepUnreadable(fileURL, error) }
         }
-        if let data = try? fileSystem.read(stateURL), let state = try? JSONDecoder().decode(State.self, from: data) {
+        guard fileSystem.exists(stateURL) else { return }
+        do {
+            let state = try JSONDecoder().decode(State.self, from: try fileSystem.read(stateURL))
             counted = state.counted
             countedOrder = state.order.filter { state.counted[$0] != nil }
-        }
+        } catch { reportUnreadableState(stateURL, error) }
+    }
+    /// The state file only says what was already added for each connection. Without it those still in the history are added once more, so the
+    /// places are kept and saved as usual, the amounts may be too high, and the person is told.
+    private func reportUnreadableState(_ url: URL, _ error: any Error) {
+        guard loadProblem == nil else { return }
+        let name = url.lastPathComponent
+        do {
+            let kept = try UnreadableFile.setAside(url, at: clock.now(), fileSystem: fileSystem)
+            loadProblem =
+                tr(
+                    "%@ could not be read, so data of recent connections may be counted twice. The old file was kept as %@. (%@)", name,
+                    kept.lastPathComponent, errorText(error))
+        } catch { loadProblem = tr("%@ could not be read, so data of recent connections may be counted twice. (%@)", name, errorText(error)) }
+        lastError = loadProblem
     }
     private func keepUnreadable(_ url: URL, _ error: any Error) {
         let name = url.lastPathComponent

@@ -170,7 +170,6 @@
       ],
       "floatOnTop" : false,
       "hierarchy" : "process",
-      "includeExtensionTraffic" : false,
       "includeLocalNetwork" : true,
       "myLocation" : {
         "latitude" : 46.52,
@@ -181,7 +180,7 @@
       "recordDestinations" : true,
       "recordHistory" : true,
       "refreshSeconds" : 5,
-      "showLog" : true,
+      "showLog" : false,
       "sort" : "traffic",
       "userScope" : "own"
     },

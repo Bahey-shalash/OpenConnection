@@ -39,7 +39,7 @@ extension AppGraph {
             ports: AppPorts(
                 clock: clock, fileSystem: fileSystem, persistence: AppLocations.persistence(fileSystem: fileSystem, environment: environment),
                 activator: StubSystemExtensionActivator(),
-                dnsTester: UnavailableDNSLookupTester(), updater: PackageUpdater.make(clock: clock, fileSystem: fileSystem),
+                nameLookup: SystemNameLookup(), updater: PackageUpdater.make(clock: clock, fileSystem: fileSystem),
                 fetcher: UnavailableSubscriptionFetcher(), notifier: SystemNotifier(), hotKeyRegistrar: CarbonHotKeys(),
                 adminAuthorizer: SystemAdminAuthorizer(), accessAuthorizer: TouchIDOrAdminAuthorizer(),
                 backupVault: DirectoryBackupVault(directory: AppLocations.backupDirectory(environment: environment), fileSystem: fileSystem),
