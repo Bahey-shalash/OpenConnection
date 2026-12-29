@@ -17,7 +17,8 @@ public actor PolicyCoordinator {
     }
     private(set) var engine: PolicyEngine
     /// Rebuilt with the engine at every policy change (profile switch, rule edit, subscription update), so it always matches `engine`.
-    private(set) var dnsBlocker: DNSBlockMatcher
+    private(set) var dnsBlocker: DNSBlockMatcher { didSet { dnsBlockingRevision = UUID() } }
+    private(set) var dnsBlockingRevision = UUID()
     private var ledger = FlowLedger()
     private var endings = FlowEndings()
     private var stopped = false

@@ -304,9 +304,13 @@ public struct DNSLogBatch: Codable, Equatable, Sendable {
 public struct DNSTelemetryAck: Codable, Equatable, Sendable {
     public var loggingActive: Bool
     public var accepted: Int
-    public init(loggingActive: Bool, accepted: Int) {
+    /// In the answer to metrics (added 29 December 2026): changes whenever the service may answer a block question differently than before,
+    /// also with a restart of the service. The proxy then forgets the answers it keeps. Nothing else is to be read from it.
+    public var blockingRevision: String?
+    public init(loggingActive: Bool, accepted: Int, blockingRevision: String? = nil) {
         self.loggingActive = loggingActive
         self.accepted = accepted
+        self.blockingRevision = blockingRevision
     }
 }
 

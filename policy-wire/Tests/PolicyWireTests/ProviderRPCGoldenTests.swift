@@ -88,6 +88,7 @@ struct ProviderRPCGoldenTests {
             route: .profile, responseCode: 0, answerSummary: "::", latencyMilliseconds: 0.5, ruleID: "rule-1", groupID: "group-1")
         try expectWire(DNSLogBatch(entries: [record]), "DNSLogBatch")
         try expectWire(DNSTelemetryAck(loggingActive: true, accepted: 1), "DNSTelemetryAck")
+        try expectWire(DNSTelemetryAck(loggingActive: false, accepted: 0, blockingRevision: "revision-1"), "DNSTelemetryAckMetrics")
         try expectWire(
             DNSBlockRequest(queries: [DNSBlockQuery(name: "tracker.example", queryType: 1, appAuditToken: F.auditToken)]), "DNSBlockRequest")
         try expectWire(

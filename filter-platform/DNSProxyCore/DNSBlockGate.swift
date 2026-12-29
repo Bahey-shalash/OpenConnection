@@ -25,7 +25,7 @@ public protocol DNSBlockChecking: Sendable {
 
 /// Asks the service whether a name is blocked, with a short deadline, a small cache and fail-open behaviour.
 /// - Answers (blocked and allowed) are cached per application token, lowercase name and aliases for `cacheLifetime`, so a repeated lookup costs no
-///   round trip and a policy change reaches the proxy within that time.
+///   round trip. The service says when the policy changed (`follow`, with the metrics every 2 s) and the answers are forgotten.
 /// - Identical lookups in flight (A and AAAA of one name) share one request; a late answer after the deadline still fills the cache.
 /// - A failure or timeout is never cached, and suspends checking for `retryAfterFailure` so a dead service costs one deadline, not one per query.
 final class DNSBlockGate: Sendable {
@@ -49,6 +49,9 @@ final class DNSBlockGate: Sendable {
     private struct State {
         var cache: [Key: (verdict: DNSBlockVerdict?, at: Date)] = [:]
         var inflight: [Key: Task<DNSBlockCheckResult, Never>] = [:]
+        /// The policy the kept answers belong to, and how often it changed: an answer asked for before a change is not kept.
+        var revision: String?
+        var changes = 0
         var suspendedUntil = Date.distantPast
         /// Requests sent to the checker (not served from the cache or an in-flight request).
         var requests = 0
@@ -82,9 +85,9 @@ final class DNSBlockGate: Sendable {
             if now < state.suspendedUntil { return .skip }
             if let running = state.inflight[key] { return .pending(running) }
             state.requests += 1
-            let task = Task { [checker] () -> DNSBlockCheckResult in
+            let task = Task { [checker, changes = state.changes] () -> DNSBlockCheckResult in
                 let result = await checker.check([query]).first ?? .unavailable
-                self.complete(key, result)
+                self.complete(key, result, askedAt: changes)
                 return result
             }
             state.inflight[key] = task
@@ -126,8 +129,21 @@ final class DNSBlockGate: Sendable {
         return nil
     }
 
-    private func complete(_ key: Key, _ result: DNSBlockCheckResult) {
+    /// Forgets every answer when `revision` is another than the last one. A service that names none leaves the cache to its lifetime.
+    func follow(revision: String?) {
+        guard let revision else { return }
         state.withLock { state in
+            guard state.revision != revision else { return }
+            state.revision = revision
+            state.changes += 1
+            state.cache.removeAll()
+            state.inflight.removeAll()
+        }
+    }
+
+    private func complete(_ key: Key, _ result: DNSBlockCheckResult, askedAt changes: Int) {
+        state.withLock { state in
+            guard state.changes == changes else { return }
             state.inflight.removeValue(forKey: key)
             let verdict: DNSBlockVerdict?
             switch result {

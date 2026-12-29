@@ -157,9 +157,11 @@ extension ConfigurationServiceIntegrationTests {
         #expect(kinds.contains(.deniedAllowedFlow), "a deny report for an allowed flow is flagged even though it is refused as a changed disposition")
         #expect(current.mismatchCount == 3)
         #expect(current.recent.first { $0.kind == .allowedWithoutAllowDecision }?.decided == .deny)
-        let pushed = await recorder.waitFor { $0.contains(.filterVerification) }
+        // Switching it on pushed too, with a count of 0, so the kind alone would not do.
+        let pushed = await recorder.waitFor {
+            $0.received.contains { $0.kinds.contains(.filterVerification) && ($0.state?.filterMismatchCount ?? 0) >= 1 }
+        }
         #expect(pushed)
-        #expect((recorder.received.last?.state?.filterMismatchCount ?? 0) >= 1)
         // Switching it off stops the counting.
         try await apply(h, settings(#""filterVerification":false"#))
         _ = try await h.report(provider, id: UUID(), disposition: .allow, sequence: 1, sent: 1, received: 1)

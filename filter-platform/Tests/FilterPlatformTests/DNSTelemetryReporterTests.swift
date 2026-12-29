@@ -14,12 +14,13 @@ struct DNSTelemetryReporterTests {
         private(set) var batches: [DNSLogBatch] = []
         var loggingActive = true
         var reachable = true
+        var blockingRevision: String?
         /// How many metric reports have arrived; safe to read while the reporter's loop is running.
         var metricsCount: Int { lock.withLock { metrics.count } }
         func sendMetrics(_ report: DNSMetricsReport) async -> DNSTelemetryAck? {
             lock.withLock {
                 metrics.append(report)
-                return reachable ? DNSTelemetryAck(loggingActive: loggingActive, accepted: 0) : nil
+                return reachable ? DNSTelemetryAck(loggingActive: loggingActive, accepted: 0, blockingRevision: blockingRevision) : nil
             }
         }
         func sendLogEntries(_ batch: DNSLogBatch) async -> DNSTelemetryAck? {
@@ -37,6 +38,19 @@ struct DNSTelemetryReporterTests {
                     time: testObservedAt, duration: 0.01, token: nil, name: "n\(i).example", queryType: "A", channel: .datagram, outcome: .answered,
                     route: DNSRouteInfo(reason: .base, unencrypted: false, primary: dot, secondary: nil), endpoint: dot))
         }
+    }
+
+    @Test("a tick tells the blocker that the service's policy changed")
+    func aTickTellsTheBlockerOfAPolicyChange() async {
+        let r = blockingRig()
+        let sink = FakeSink()
+        let reporter = DNSTelemetryReporter(collector: DNSTelemetryCollector(), sink: sink, blocker: r.gate)
+        for revision in ["one", "one", "two"] {
+            sink.blockingRevision = revision
+            await reporter.tick()
+            _ = await r.gate.verdict(name: "tracker.example", queryType: 1, token: Data(repeating: 7, count: 32))
+        }
+        #expect(r.checker.queries.count == 2, "asked at first and again after the change")
     }
 
     @Test("a tick sends the metrics and adopts the service's logging switch")

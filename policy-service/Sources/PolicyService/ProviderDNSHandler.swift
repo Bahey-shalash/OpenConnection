@@ -57,7 +57,10 @@ struct ProviderDNSHandler: Sendable {
     func sendDNSMetrics(_ report: DNSMetricsReport) async throws -> DNSTelemetryAck {
         try await gated {
             guard let telemetry = services.telemetry else { throw ServiceReplyError.unavailable }
-            return await telemetry.ingestMetrics(report)
+            var ack = await telemetry.ingestMetrics(report)
+            let isBlocking = await services.dnsBlockingEnabled?() ?? true
+            ack.blockingRevision = isBlocking ? await services.policy.dnsBlockingRevision.uuidString : "off"
+            return ack
         }
     }
     func sendDNSLogEntries(_ batch: DNSLogBatch) async throws -> DNSTelemetryAck {

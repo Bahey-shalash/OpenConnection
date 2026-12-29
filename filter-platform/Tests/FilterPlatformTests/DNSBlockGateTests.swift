@@ -85,6 +85,34 @@ struct DNSBlockGateTests {
         #expect(try DNSWireParser.parse(reply).answers.count == 1)
     }
 
+    /// Pins invariants.md N08: a new rule, list or exception reaches names asked a moment ago without waiting for the lifetime.
+    @Test("a policy change forgets the kept answers, also those still on their way")
+    func aPolicyChangeForgetsTheAnswers() async {
+        let clock = ManualClock()
+        let r = blockingRig(clock: clock)
+        func ask() async -> DNSBlockVerdict? { await r.gate.verdict(name: "tracker.example", queryType: 1, token: token) }
+        r.gate.follow(revision: "one")
+        #expect(await ask() == nil)
+        r.checker.set("tracker.example", blocked)
+        r.gate.follow(revision: "one")
+        r.gate.follow(revision: nil)
+        #expect(await ask() == nil, "nothing changed, so the kept answer stands")
+        r.gate.follow(revision: "two")
+        #expect(await ask() != nil)
+        // An answer the service gave before the change and that arrives after it is not kept.
+        r.gate.follow(revision: "three")
+        r.checker.delay = 0.1
+        let late = Task { await ask() }
+        await clock.waitForSleepers(2)
+        r.gate.follow(revision: "four")
+        clock.advance(by: 0.1)
+        #expect(await late.value != nil)
+        r.checker.delay = 0
+        r.checker.set("tracker.example", .allowed)
+        #expect(await ask() == nil)
+        #expect(r.gate.requestCount == 4)
+    }
+
     @Test("concurrent lookups of one name share one request")
     func concurrentLookupsOfOneNameShareOneRequest() async throws {
         let clock = ManualClock()

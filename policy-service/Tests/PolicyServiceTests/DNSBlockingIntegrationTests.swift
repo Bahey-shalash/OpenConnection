@@ -150,6 +150,29 @@ struct DNSBlockingIntegrationTests {
         #expect(on.answers.map(\.blocked) == [true])
     }
 
+    @Test("the answer to metrics changes with the policy and the switch, and only then")
+    func aPolicyChangeShowsInTheMetricsAnswer() async throws {
+        let h = try await ServiceHarness.make(
+            rules: [deny("t", .domain, "tracker.example")], profiles: [Profile(id: "work", name: "Work")], dns: DNSTelemetryHub(),
+            queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let report = try WireCoding.encoder.encode(DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: Date())))
+        func revision() async throws -> String {
+            let ack = try await h.providerCall(provider) { $0.sendDNSMetrics(payload: report, withReply: $1) }
+            return try #require(try WireCoding.decoder.decode(DNSTelemetryAck.self, from: ack).blockingRevision)
+        }
+        let first = try await revision()
+        #expect(try await revision() == first)
+        _ = try await h.configuration.setActiveProfile("work")
+        let second = try await revision()
+        #expect(second != first)
+        let settings = await h.configuration.settings()
+        let off = Data(#"{"schema":1,"settings":{"dns":{"dnsBlocking":false}}}"#.utf8)
+        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: settings.revision, data: off))
+        #expect(try await revision() != second)
+    }
+
     @Test("profile switch rebuilds the matcher")
     func profileSwitchRebuildsTheMatcher() async throws {
         var group = list

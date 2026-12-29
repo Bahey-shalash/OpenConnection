@@ -43,9 +43,9 @@ public enum DNSProxyComposition {
         // Dashboard and log: statistics are kept in memory for two minutes and reported to the service; log records only while someone watches.
         let collector = DNSTelemetryCollector(clock: clock)
         if case .encrypted(let primary, let secondary) = settings.routingTable.base { collector.setConfigured(primary: primary, secondary: secondary) }
-        let reporter = channel.map { DNSTelemetryReporter(collector: collector, sink: $0, clock: clock) }
         // Blocked names are answered here (Pi-hole style); the service decides, and a service that cannot answer in time means "resolve normally".
         let blocker = channel.map { DNSBlockGate(checker: $0, clock: clock) }
+        let reporter = channel.map { DNSTelemetryReporter(collector: collector, sink: $0, blocker: blocker, clock: clock) }
         let handler = DNSQueryHandler(
             upstream: router, sink: sink, maximumUDPPayload: settings.maximumUDPPayload, telemetry: reporter == nil ? nil : collector, blocker: blocker,
             clock: clock)

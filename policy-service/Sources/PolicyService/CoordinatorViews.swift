@@ -23,6 +23,8 @@ protocol FlowAdmission: Sendable {
 
 /// What the DNS proxy's calls may ask: whether a name is blocked for a process, and who knows the active profile.
 protocol DNSPolicyReading: Sendable {
+    /// Another value whenever `dnsBlockDecision` may answer differently because the policy changed.
+    var dnsBlockingRevision: UUID { get async }
     func dnsBlockDecision(name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?) async
         -> DNSBlockDecision?
     func activeProfileProvider() async -> (any ActiveProfileProviding)?

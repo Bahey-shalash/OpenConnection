@@ -16,21 +16,30 @@ public protocol DNSTelemetrySink: Sendable {
 public final class DNSTelemetryReporter: Sendable {
     private let collector: DNSTelemetryCollector
     private let sink: any DNSTelemetrySink
+    private let blocker: DNSBlockGate?
     private let interval: TimeInterval
     private let clock: any WallClock
     private let task = Mutex<Task<Void, Never>?>(nil)
 
-    init(collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, interval: TimeInterval = 2, clock: any WallClock = SystemClock()) {
+    init(
+        collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, blocker: DNSBlockGate? = nil, interval: TimeInterval = 2,
+        clock: any WallClock = SystemClock()
+    ) {
+        self.blocker = blocker
         self.collector = collector
         self.sink = sink
         self.interval = interval
         self.clock = clock
     }
 
-    /// One round: metrics (whose ack switches logging on or off), then the log records that piled up. Returns the log records sent.
+    /// One round: metrics, whose ack switches logging on or off and tells the blocker of a policy change, then the log records that piled
+    /// up. Returns the log records sent.
     @discardableResult
     func tick() async -> Int {
-        if let ack = await sink.sendMetrics(collector.report()) { collector.setLoggingActive(ack.loggingActive) }
+        if let ack = await sink.sendMetrics(collector.report()) {
+            collector.setLoggingActive(ack.loggingActive)
+            blocker?.follow(revision: ack.blockingRevision)
+        }
         var sent = 0
         while collector.loggingActive {
             let records = collector.takeLogRecords()
