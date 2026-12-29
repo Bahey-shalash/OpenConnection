@@ -152,6 +152,8 @@ public final class FakeCodeSigning: CodeSigningInspecting, @unchecked Sendable {
     private var lookupFailures: [Data: Int32] = [:]
     private var disks: [String: FakeCode] = [:]
     private var lookups: [Data] = []
+    private var own: UInt32? = 0
+    private var ownReads = 0
 
     /// `OSStatus` of a lookup for a process that is gone (`errSecCSNoSuchCode`).
     public static let noSuchCode = errSecCSNoSuchCode
@@ -169,6 +171,16 @@ public final class FakeCodeSigning: CodeSigningInspecting, @unchecked Sendable {
     public func register(disk code: FakeCode, atPath path: String) { lock.withLock { disks[path] = code } }
     /// Makes the lookup of `auditToken` fail with `status`, as when Security cannot name the process.
     public func failLookup(auditToken: Data, with status: Int32) { lock.withLock { lookupFailures[auditToken] = status } }
+    /// What the kernel says about the asking process: 0 as on a normal Mac, nil when it cannot be read.
+    public func setOwnDynamicStatus(_ status: UInt32?) { lock.withLock { own = status } }
+    /// How often the asking process's own status was read.
+    public var ownStatusReads: Int { lock.withLock { ownReads } }
+    public func ownDynamicStatus() -> UInt32? {
+        lock.withLock {
+            ownReads += 1
+            return own
+        }
+    }
     /// Every token looked up so far, in order.
     public var lookedUpTokens: [Data] { lock.withLock { lookups } }
 

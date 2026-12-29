@@ -1,9 +1,30 @@
 import Foundation
 import AuditTokenSupport
+import os
+
+/// Why `ResponsibleProcess` named no other process.
+public enum ResponsibleProcessMiss: Error, Equatable, Sendable {
+    /// The kernel's answer: the process answers for itself, or launchd does. There is no one to name.
+    case ownResponsible, launchd
+    /// Everything below is a failure: another process may be responsible but could not be named.
+    case invalidToken(IdentityResolutionError)
+    case noResponsibleRecord
+    case startTimeUnavailable
+    /// The pid of the responsible process now belongs to one younger than the child, so it was reused.
+    case startedAfterChild
+    case tokenUnavailable
+    case tokenForAnotherProcess
+    case changedDuringLookup
+    case exited
+    case identityUnavailable
+    case identityMismatch
+
+    public var isFailure: Bool { self != .ownResponsible && self != .launchd }
+}
 
 /// The process the system holds responsible for a socket owner: the app behind an XPC service, WebKit networking process
 /// or spawned helper such as ssh (what Little Snitch shows as "App via helper"). Answers come from the kernel's
-/// responsibility record, never from a guess; every failure returns nil.
+/// responsibility record, never from a guess; every failure returns nil, and `lookup` says which it was.
 public enum ResponsibleProcess {
     /// Kernel and libsystem lookups the decision logic depends on; injectable so the logic is testable without live processes.
     public struct Environment: Sendable {
@@ -46,38 +67,72 @@ public enum ResponsibleProcess {
                     return oc_process_start_micros(pid, &micros) == 0 ? micros : nil
                 },
                 isAlive: { AuditProcessIdentity.kernelExecutablePath($0) != nil },
-                resolve: { try? resolver.resolve(auditToken: $0) })
+                resolve: { token in
+                    do {
+                        return try resolver.resolve(auditToken: token)
+                    } catch {
+                        logger.notice("Responsible process identity lookup failed: \(String(describing: error), privacy: .public)")
+                        return nil
+                    }
+                })
+        }
+    }
+
+    private static let logger = Logger(subsystem: "local.openconnection", category: "policy")
+
+    /// Writes a failure to the log, without naming any process. A process that ended or changed during the lookup is an expected
+    /// race, so it is logged quietly.
+    public static let logMiss: @Sendable (ResponsibleProcessMiss) -> Void = { miss in
+        let reason = String(describing: miss)
+        switch miss {
+        case .exited, .changedDuringLookup: logger.info("No responsible process named: \(reason, privacy: .public)")
+        default: logger.notice("No responsible process named: \(reason, privacy: .public)")
         }
     }
 
     /// Identity of the process responsible for the process the (already trusted) audit token names, or nil when it is the
-    /// process itself, launchd, unavailable, or cannot be proven to be the same instance the kernel reported.
-    public static func identity(forAuditToken token: Data, environment: Environment = .live) -> ResolvedProcessIdentity? {
-        guard let subject = try? AuditProcessIdentity.inspectToken(token) else { return nil }
-        return identity(for: subject, token: token, environment: environment)
+    /// process itself, launchd, unavailable, or cannot be proven to be the same instance the kernel reported. A failure (not the
+    /// first two) is passed to `log`.
+    public static func identity(
+        forAuditToken token: Data, environment: Environment = .live, log: (ResponsibleProcessMiss) -> Void = ResponsibleProcess.logMiss
+    ) -> ResolvedProcessIdentity? {
+        switch lookup(forAuditToken: token, environment: environment) {
+        case .success(let identity): return identity
+        case .failure(let miss):
+            if miss.isFailure { log(miss) }
+            return nil
+        }
     }
 
-    static func identity(for subject: AuditSubject, token: Data, environment env: Environment) -> ResolvedProcessIdentity? {
+    /// `identity` with the reason when there is none. It logs nothing itself.
+    public static func lookup(forAuditToken token: Data, environment env: Environment = .live) -> Result<ResolvedProcessIdentity, ResponsibleProcessMiss> {
+        let subject: AuditSubject
+        do { subject = try AuditProcessIdentity.inspectToken(token) } catch { return .failure(.invalidToken(error)) }
         let child = subject.pid
-        guard let responsible = env.responsiblePID(child), responsible > 1, responsible != child else { return nil }
+        guard let responsible = env.responsiblePID(child), responsible > 0 else { return .failure(.noResponsibleRecord) }
+        guard responsible != child else { return .failure(.ownResponsible) }
+        guard responsible > 1 else { return .failure(.launchd) }
         // PIDs are reused. Bracket the whole lookup with start times: the instance behind `responsible` must not change
         // while its task name port is read, and a recycled pid would start after the child, which no real parent can.
-        guard let childStart = env.startMicros(child), let responsibleStart = env.startMicros(responsible),
-            responsibleStart <= childStart
-        else { return nil }
-        guard let responsibleToken = env.auditToken(responsible),
-            let responsibleSubject = try? AuditProcessIdentity.inspectToken(responsibleToken),
-            responsibleSubject.pid == responsible
-        else { return nil }
+        guard let childStart = env.startMicros(child), let responsibleStart = env.startMicros(responsible) else {
+            return .failure(.startTimeUnavailable)
+        }
+        guard responsibleStart <= childStart else { return .failure(.startedAfterChild) }
+        guard let responsibleToken = env.auditToken(responsible) else { return .failure(.tokenUnavailable) }
+        let responsibleSubject: AuditSubject
+        do { responsibleSubject = try AuditProcessIdentity.inspectToken(responsibleToken) } catch { return .failure(.invalidToken(error)) }
+        guard responsibleSubject.pid == responsible else { return .failure(.tokenForAnotherProcess) }
         // The token must be the one process whose start time we just validated, the kernel must still report the same
         // responsible, and the socket owner's own token must still name a live process (same pid version).
         guard env.startMicros(responsible) == responsibleStart, env.startMicros(child) == childStart,
-            env.responsiblePID(child) == responsible, env.isAlive(token), env.isAlive(responsibleToken)
-        else { return nil }
+            env.responsiblePID(child) == responsible
+        else { return .failure(.changedDuringLookup) }
+        guard env.isAlive(token), env.isAlive(responsibleToken) else { return .failure(.exited) }
         // Full-token Security lookup rejects any pid-version mismatch; there is no pid fallback.
-        guard let identity = env.resolve(responsibleToken), identity.subject.pid == responsible,
-            identity.subject.pidVersion == responsibleSubject.pidVersion
-        else { return nil }
-        return identity
+        guard let identity = env.resolve(responsibleToken) else { return .failure(.identityUnavailable) }
+        guard identity.subject.pid == responsible, identity.subject.pidVersion == responsibleSubject.pidVersion else {
+            return .failure(.identityMismatch)
+        }
+        return .success(identity)
     }
 }

@@ -1,5 +1,7 @@
 import Foundation
 import Security
+import Synchronization
+import os
 
 // The one place that decides who a process is (SRP-IDN-01): the sequence of Security checks on a running code object, the facts read
 // from it and every status table. `ProcessIdentityResolver` and `CodeSignatureChecker` call it and add only what is theirs (the
@@ -54,8 +56,14 @@ public struct CodeIdentityInspector: Sendable {
     private static let platformBinaryFlag: UInt32 = 0x0400_0000
 
     private let signing: any CodeSigningInspecting
+    private let platformMark: PlatformMarkGate
 
-    public init(signing: any CodeSigningInspecting) { self.signing = signing }
+    public init(signing: any CodeSigningInspecting) { self.init(signing: signing, warn: PlatformMarkGate.log) }
+
+    init(signing: any CodeSigningInspecting, warn: @escaping @Sendable (String) -> Void) {
+        self.signing = signing
+        platformMark = PlatformMarkGate(signing: signing, mark: Self.platformBinaryFlag, warn: warn)
+    }
 
     // MARK: running process
 
@@ -90,9 +98,10 @@ public struct CodeIdentityInspector: Sendable {
     }
 
     /// Whether the running code behind `auditToken` is Apple's: it passes dynamic validation, and either satisfies `anchor apple` or the
-    /// kernel marks it a platform binary (`CS_PLATFORM_BINARY` in the dynamic code status, set by the kernel, not by the file). Any failure
-    /// to look the code up, validate it or read its status answers false, so an unknown program is never taken for Apple's. A modified
-    /// process fails validation and answers false. The path is never consulted. Provenance of the token is the caller's duty.
+    /// kernel marks it a platform binary (`CS_PLATFORM_BINARY` in the dynamic code status, set by the kernel, not by the file). The mark
+    /// counts only while the kernel does not also put it on our own process (see `PlatformMarkGate`). Any failure to look the code up,
+    /// validate it or read its status answers false, so an unknown program is never taken for Apple's. A modified process fails validation
+    /// and answers false. The path is never consulted. Provenance of the token is the caller's duty.
     public func isAppleProgram(auditToken: Data) -> Bool {
         guard (try? AuditProcessIdentity.inspectToken(auditToken)) != nil, let code = try? signing.runningCode(auditToken: auditToken),
             code.validityStatus(requirement: nil) == errSecSuccess
@@ -102,7 +111,8 @@ public struct CodeIdentityInspector: Sendable {
         }
         let (information, status) = code.signingInformation()
         let flags = information.dynamicStatus ?? 0
-        return status == errSecSuccess && flags & Self.platformBinaryFlag != 0 && code.validityStatus(requirement: nil) == errSecSuccess
+        return status == errSecSuccess && flags & Self.platformBinaryFlag != 0 && platformMark.counts()
+            && code.validityStatus(requirement: nil) == errSecSuccess
     }
 
     // MARK: code on disk
@@ -134,6 +144,47 @@ public struct CodeIdentityInspector: Sendable {
         let compute = { RequirementOutcome(securityStatus: staticCode.validityStatus(depth: depth, requirement: text)) }
         guard let cdHash = information.uniqueHash else { return compute() }
         return memoize(information.mainExecutable ?? path, cdHash, compute)
+    }
+}
+
+/// Whether the kernel's platform-binary mark says anything on this Mac. It is needed: Apple's cryptex programs, such as Safari's WebKit
+/// helpers, run marked and fail `anchor apple` on disk. But with signature enforcement off (`amfi_get_out_of_my_way`) the kernel puts it on
+/// every process, ad hoc signed ones included. We are never Apple's, so a mark on our own process means it is on everything.
+private final class PlatformMarkGate: Sendable {
+    private struct State {
+        var own: UInt32?
+        var warned = false
+    }
+
+    private let signing: any CodeSigningInspecting
+    private let mark: UInt32
+    private let warn: @Sendable (String) -> Void
+    private let state = Mutex(State())
+
+    init(signing: any CodeSigningInspecting, mark: UInt32, warn: @escaping @Sendable (String) -> Void) {
+        self.signing = signing
+        self.mark = mark
+        self.warn = warn
+    }
+
+    static let log: @Sendable (String) -> Void = { message in
+        Logger(subsystem: "local.openconnection", category: "identity").warning("\(message, privacy: .public)")
+    }
+
+    /// Reads our own status on first use and keeps it; a failed read trusts nothing and is tried again. Warns the first time it says no.
+    func counts() -> Bool {
+        state.withLock { state in
+            state.own = state.own ?? signing.ownDynamicStatus()
+            let trusted = state.own.map { $0 & mark == 0 } ?? false
+            if !trusted, !state.warned {
+                state.warned = true
+                warn(
+                    state.own == nil
+                        ? "Apple's platform-binary mark is ignored: our own code signing status cannot be read"
+                        : "Apple's platform-binary mark is ignored: the kernel puts it on every process (signature enforcement is off)")
+            }
+            return trusted
+        }
     }
 }
 

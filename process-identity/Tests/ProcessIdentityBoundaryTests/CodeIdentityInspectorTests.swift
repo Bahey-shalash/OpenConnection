@@ -1,6 +1,7 @@
 import Foundation
 import ProcessIdentityTestSupport
 import Security
+import SharedTestSupport
 import Testing
 
 @testable import ProcessIdentityBoundary
@@ -99,5 +100,58 @@ struct CodeIdentityInspectorTests {
         fake.register(.apple(identifier: "com.apple.fake").failing(afterChecks: 1, with: errSecCSNoSuchCode), auditToken: token)
         #expect(!inspector.isAppleProgram(auditToken: token))
         #expect(!inspector.isAppleProgram(auditToken: AuditTokenFixtures.synthetic(pid: 9)), "an unknown process is not Apple's")
+    }
+
+    // MARK: the kernel's platform-binary mark
+
+    /// `CS_PLATFORM_BINARY` next to `CS_VALID`, as the kernel reports them.
+    private static let marked: UInt32 = 0x0400_0001
+
+    /// A process the kernel marks, without Apple's anchor: an ad hoc program with enforcement off, or a cryptex helper on a normal Mac.
+    private func registerMarkedProgram() {
+        var code = FakeCode.adHoc(identifier: "org.example.marked")
+        code.dynamicStatus = Self.marked
+        fake.register(code, auditToken: token)
+    }
+
+    /// A process that satisfies `anchor apple`.
+    private func registerAnchoredProgram() -> Data {
+        let anchored = AuditTokenFixtures.synthetic(pid: 4243)
+        fake.register(.apple(identifier: "com.apple.fake"), auditToken: anchored)
+        return anchored
+    }
+
+    @Test("on a normal Mac the platform mark counts")
+    func platformMarkCountsWhenOurOwnProcessHasNone() {
+        registerMarkedProgram()
+        #expect(inspector.isAppleProgram(auditToken: token))
+    }
+
+    @Test("a mark the kernel also puts on us counts for nothing, the anchor still does")
+    func platformMarkOnOurOwnProcessIsIgnored() {
+        fake.setOwnDynamicStatus(Self.marked)
+        registerMarkedProgram()
+        #expect(!inspector.isAppleProgram(auditToken: token), "signature enforcement is off: the mark is on everything")
+        #expect(inspector.isAppleProgram(auditToken: registerAnchoredProgram()))
+    }
+
+    @Test("without our own status the mark is not trusted, the anchor still is")
+    func platformMarkIsNotTrustedWhenOurOwnStatusCannotBeRead() {
+        fake.setOwnDynamicStatus(nil)
+        registerMarkedProgram()
+        #expect(!inspector.isAppleProgram(auditToken: token))
+        #expect(inspector.isAppleProgram(auditToken: registerAnchoredProgram()))
+    }
+
+    @Test("our own status is read once and an ignored mark is reported once")
+    func ownStatusIsReadOnceAndAnIgnoredMarkIsReportedOnce() {
+        let warnings = LockedBox<[String]>([])
+        let inspector = CodeIdentityInspector(signing: fake) { message in warnings.value.append(message) }
+        fake.setOwnDynamicStatus(Self.marked)
+        registerMarkedProgram()
+        #expect(!inspector.isAppleProgram(auditToken: token))
+        #expect(!inspector.isAppleProgram(auditToken: token))
+        #expect(fake.ownStatusReads == 1)
+        #expect(warnings.value.count == 1)
     }
 }

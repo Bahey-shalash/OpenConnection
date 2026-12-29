@@ -47,6 +47,7 @@ public enum CodeSigningContract {
         try requirements(inspector)
         try readings(inspector, auditToken: auditToken)
         try kernelPaths(inspector, auditToken: auditToken)
+        try require(inspector.ownDynamicStatus() != nil, "the asking process can read its own dynamic status")
     }
 
     private static func lookups(_ inspector: some CodeSigningInspecting, auditToken: Data) throws {

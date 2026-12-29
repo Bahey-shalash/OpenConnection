@@ -33,6 +33,13 @@ public final class SecurityCodeSigning: CodeSigningInspecting, @unchecked Sendab
 
     public func isWellFormedRequirement(_ text: String) -> Bool { Self.parse(text) != nil }
 
+    public func ownDynamicStatus() -> UInt32? {
+        var code: SecCode?
+        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let code else { return nil }
+        let (information, status) = SecurityRunningCode(code: code, inspector: self).signingInformation()
+        return status == errSecSuccess ? information.dynamicStatus : nil
+    }
+
     public func kernelExecutablePath(auditToken: Data) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = auditToken.withUnsafeBytes { raw in oc_executable_path_for_audit_token(raw.baseAddress, raw.count, &buffer, UInt32(buffer.count)) }
