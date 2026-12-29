@@ -96,7 +96,8 @@ public enum DNSCacheError: Error, Equatable {
         expiredQuery, invalidResponse, ambiguousCNAME, cnameLoop
 }
 public enum DNSObservationOutcome: Sendable {
-    case positive(addresses: Int), negative(DNSNegativeKind), uncacheable
+    /// `name` is the queried name in its canonical form, `addresses` the canonical addresses kept for it (none when the TTL was zero).
+    case positive(name: String, addresses: Set<String>), negative(DNSNegativeKind), uncacheable
 }
 
 private struct DNSOrigin: Hashable {
@@ -229,7 +230,7 @@ public actor DNSHostnameCache {
             negative.removeValue(forKey: origin)
             negative.removeValue(forKey: DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: 0)))
             pending.removeValue(forKey: token)
-            return .positive(addresses: Set(entries.map(\.address)).count)
+            return .positive(name: chainNames[0], addresses: Set(entries.map(\.address)))
         }
         let negativeTTLs = response.authorities.compactMap { record -> UInt32? in
             guard record.recordClass == 1, question.name.isWithin(record.name), case .soa(let soa) = record.value else { return nil }

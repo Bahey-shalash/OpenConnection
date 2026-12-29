@@ -59,8 +59,8 @@ extension PolicyEngineTests {
         input.connectName = "api.example.com"
         #expect(e.evaluate(input).action == .allow)
     }
-    @Test("an asserted name is adopted only to deny and only if verified")
-    func anAssertedNameIsAdoptedOnlyToDenyAndOnlyIfVerified() throws {
+    @Test("an asserted name is adopted only to deny")
+    func anAssertedNameIsAdoptedOnlyToDeny() throws {
         let names = ["a.example.com", "b.example.com"]
         var input = rowFlow(names: names)
         input.assertedHostname = "a.example.com"
@@ -69,12 +69,27 @@ extension PolicyEngineTests {
         input.assertedHostname = "b.example.com"
         #expect(e.evaluate(input).warnings == [.contradictoryHostnameResults], "an allow from the asserted name is discarded")
         input.assertedHostname = "c.example.com"
-        #expect(e.evaluate(input).warnings == [.contradictoryHostnameResults], "a name the DNS cache does not hold is ignored")
+        #expect(e.evaluate(input).warnings == [.contradictoryHostnameResults], "a name without a deny changes nothing")
         var off = PolicyEngine.Options()
         off.adoptAssertedNameOnlyToDeny = false
         input.assertedHostname = "a.example.com"
         e = try makeEngine([hostRule("deny-a", .deny, "a.example.com"), hostRule("allow-b", .allow, "b.example.com")], options: off)
         #expect(e.evaluate(input).warnings == [.contradictoryHostnameResults])
+    }
+
+    /// Found in the test VM: macOS answered the lookup from its cache, so no name was verified, and curl reached the denied site.
+    @Test("a denied name blocks the connection although no lookup of the program was seen, and an allowed one gives no access")
+    func anAssertedNameNeedsNoVerificationToDeny() throws {
+        let rules = [hostRule("deny-a", .deny, "a.example.com"), hostRule("allow-b", .allow, "b.example.com")]
+        var e = try makeEngine(rules, mode: .silentAllow)
+        var input = rowFlow(names: [])
+        input.assertedHostname = "a.example.com"
+        #expect(e.evaluate(input).ruleID == "deny-a")
+        input.id = "f2"
+        input.assertedHostname = "b.example.com"
+        e = try makeEngine(rules, mode: .silentDeny)
+        #expect(e.evaluate(input).action == .deny)
+        #expect(e.evaluate(input).ruleID == nil)
     }
 
     // MARK: Row 14

@@ -73,6 +73,43 @@ struct ConnectionVerdictPipelineTests {
         #expect(describe(off) == "ask")
     }
 
+    /// A lookup as the filter reports it: the program it is for, macOS's resolver as the helper, and the looked-up name.
+    private func lookup(owner: String = "/usr/sbin/mDNSResponder", instance: String = "audit-token:apple", port: UInt16 = 53) -> Flow {
+        var result = flow()
+        result.helper = ProcessIdentity(path: owner, instanceID: instance)
+        result.transport = .udp
+        result.remotePort = port
+        result.assertedHostname = "site.example"
+        return result
+    }
+
+    /// Found in the test VM: Block mode dropped every lookup, so a site allowed by a rule could not be reached either.
+    @Test("macOS's own name lookups are allowed in every mode unless a rule covers them")
+    func systemLookupsAreAllowedUnlessARuleCoversThem() throws {
+        let off = TrafficControls(allowApplePrograms: false)
+        func verdict(_ flow: Flow, _ rules: [Rule] = [], change: IdentityChange? = nil, controls: TrafficControls? = nil) throws -> String {
+            let decision = try engine(rules, for: flow)
+            return describe(
+                pipeline(controls ?? off).verdict(for: flow, identityChange: change, occasion: .admission(pendingFull: false)) { decision })
+        }
+        #expect(try verdict(lookup()) == "nameLookup allow: \(TrafficControls.nameLookupReason)")
+        #expect(try verdict(lookup(instance: "audit-token:impostor")) == "ask", "the path alone proves nothing")
+        #expect(try verdict(lookup(owner: "/usr/bin/curl")) == "ask", "another program asking a DNS server is an ordinary connection")
+        #expect(try verdict(lookup(port: 443)) == "ask")
+        #expect(try verdict(lookup(), change: IdentityChange(severity: .modified, subjects: [])) == "ask")
+        var program = Rule(id: "deny-curl", action: .deny)
+        program.process = IdentityPattern(path: "/usr/bin/curl")
+        #expect(try verdict(lookup(), [program]).hasPrefix("policy deny"))
+        #expect(try verdict(lookup(), controls: TrafficControls(blockAllTraffic: true)).hasPrefix("blockAll deny"))
+    }
+
+    @Test("the name being looked up is not the name of the connection to the DNS server")
+    func theQueriedNameIsNotTheNameOfTheLookup() {
+        #expect(pipeline().withoutQueriedName(lookup()).assertedHostname == nil)
+        #expect(pipeline().withoutQueriedName(lookup(instance: "audit-token:impostor")).assertedHostname == "site.example")
+        #expect(pipeline().withoutQueriedName(lookup(port: 443)).assertedHostname == "site.example")
+    }
+
     @Test("the overlays step aside for an application change")
     func theOverlaysStepAsideForAnApplicationChange() throws {
         let change = IdentityChange(severity: .modified, subjects: [])

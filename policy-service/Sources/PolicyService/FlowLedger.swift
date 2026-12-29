@@ -43,8 +43,11 @@ struct FlowLedger {
     /// Provider leases: flow ID to the connection generation that admitted it.
     private var owners: [String: UUID] = [:]
 
-    /// What identifies a flow: its encoding with sorted keys. A repeated admission must present the same bytes.
-    static func fingerprint(of flow: Flow) throws -> Data {
+    /// What identifies a flow: its encoding with sorted keys. A repeated admission must present the same bytes. The name on a connection to
+    /// a DNS server is left out, because the coordinator removes it from macOS's own lookups (`withoutQueriedName`).
+    static func fingerprint(of admitted: Flow) throws -> Data {
+        var flow = admitted
+        if flow.remotePort == 53 { flow.assertedHostname = nil }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .millisecondsSince1970

@@ -110,13 +110,14 @@ actor ProviderFlowSession {
     /// looked up, the boot identity, and the identity guard's stored-requirement states. Returns the guard's assessment.
     private func addServiceFacts(to resolved: inout ResolvedFlow, envelope: ProviderFlowEnvelope) async -> ApplicationIdentityGuard.Assessment? {
         let id = envelope.id.uuidString
-        // DNS-correlated names are looked up by the service from the observing process's own cache scope.
+        // DNS-correlated names come from the service's own observations; the name macOS reports only selects among them.
         // A repeated admission reuses the first lookup so late DNS observations cannot change an admitted flow.
         if let previous = resolvedFlows[id] {
             resolved.flow.verifiedHostnames = previous.flow.verifiedHostnames
-        } else if let dns, let instance = resolved.flow.process.instanceID {
+        } else if let dns {
             resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
-                forAddress: resolved.flow.remoteAddress, processInstanceID: instance, userID: resolved.flow.userID)
+                forAddress: resolved.flow.remoteAddress, processInstanceID: resolved.flow.process.instanceID, userID: resolved.flow.userID,
+                assertedName: resolved.flow.assertedHostname)
         }
         // Token source for "until restart" rules; the service's own boot identity, never a provider claim.
         resolved.flow.bootID = bootID

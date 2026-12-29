@@ -11,8 +11,9 @@ import Foundation
 public struct PolicyEngine {
     /// Choices for behaviour the evidence leaves open. Defaults are the documented best guesses.
     public struct Options: Sendable {
-        /// Row 12, Medium: a DPI/SNI name (`Flow.assertedHostname`) is considered only if it is one of the
-        /// DNS-verified names, and only to deny. Any other result discards it.
+        /// Row 12, Medium: the name macOS reports for the connection (`Flow.assertedHostname`) is evaluated too, and only a deny is taken
+        /// from it. It needs no DNS verification: a program that claims a denied name only blocks itself. The vendor also wants it to be a
+        /// verified name; here that let a connection through whenever macOS answered the lookup from its cache.
         public var adoptAssertedNameOnlyToDeny = true
         /// Row 21, Medium (default off): when the adapter reports a stored code requirement for the app or helper that
         /// is not satisfied, Allow, Ask and no-match results go to the alert in every mode (including Silent Allow).
@@ -85,7 +86,7 @@ public struct PolicyEngine {
         }
     }
 
-    /// One evaluation per name (row 12). An asserted name that the DNS cache also knows is adopted only if it yields a deny (Medium).
+    /// One evaluation per name (row 12). The asserted name is adopted only if it yields a deny.
     private func nameEvaluations(
         _ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts, leavingOut omission: RuleOmission?
     ) throws -> [NameEvaluation] {
@@ -97,7 +98,7 @@ public struct PolicyEngine {
         }
         let evaluations = try names.map(evaluate)
         if flow.connectName == nil, flow.direction == .outgoing, compiled.options.adoptAssertedNameOnlyToDeny,
-            let asserted = flow.assertedHostname.map(matcher.normalize), names.contains(where: { $0 == asserted })
+            let asserted = flow.assertedHostname.map(matcher.normalize), !asserted.isEmpty
         {
             let probe = try evaluate(asserted)
             if probe.kind == .deny { return [probe] }

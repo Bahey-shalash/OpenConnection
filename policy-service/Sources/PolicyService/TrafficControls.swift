@@ -29,6 +29,9 @@ public struct TrafficControls: Equatable, Sendable {
     public static let appleAllowedReason = "Apple program allowed by setting"
     /// OpenConnection's own app, command line tool, filter and DNS proxy, and daemon: never asked about or blocked by the mode.
     public static let ownTrafficReason = "OpenConnection's own connection"
+    public static let nameLookupReason = "Name lookup by macOS"
+    /// macOS's resolver, which looks names up for every program.
+    static let systemResolverPath = "/usr/sbin/mDNSResponder"
     public static let blockedReason = "Blocked: Block All Traffic is on"
 }
 

@@ -80,7 +80,8 @@ public actor PolicyCoordinator {
 
     // MARK: admission
 
-    public func evaluate(_ flow: Flow, principal: AgentPrincipal, identityChange: IdentityChange? = nil) throws -> Evaluation {
+    public func evaluate(_ admitted: Flow, principal: AgentPrincipal, identityChange: IdentityChange? = nil) throws -> Evaluation {
+        let flow = verdicts.withoutQueriedName(admitted)
         let now = clock.now()
         guard !stopped else { throw ServiceError.stopped }
         guard principal.userID == flow.userID, flow.loginSessionID == principal.sessionID else { throw ServiceError.unauthorized }
@@ -363,6 +364,7 @@ extension ConnectionVerdictPipeline.Stage {
         case .blockAll: Log.debug(.policy, "Decision deny (Block All Traffic)", detail: route)
         case .filterOff: Log.debug(.policy, "Decision allow (filter off)", detail: route)
         case .ownTraffic: Log.debug(.policy, "Decision allow (own traffic)", detail: route)
+        case .nameLookup: Log.debug(.policy, "Decision allow (name lookup)", detail: route)
         case .applePrograms: Log.debug(.policy, "Decision allow (Apple program)", detail: route)
         case .pendingLimit: Log.info(.prompts, "Decision deny (pending prompt limit)", detail: route)
         case .policy: Log.debug(.policy, "Decision \(decided.action.rawValue)", detail: "\(route) rule \(decided.ruleID ?? "-")")

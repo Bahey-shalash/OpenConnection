@@ -44,4 +44,30 @@ struct DNSAttributionTests {
         let names = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: instance, userID: 0)
         #expect(names == ["app.example"])
     }
+
+    /// Found in the test VM: macOS answers from a cache all programs share, so the program that connects is rarely the one whose lookup
+    /// was seen, and an allow rule for a site never applied to it.
+    @Test("a lookup by any program confirms the name macOS reports for a connection, for that address and for an hour")
+    func aLookupByAnyProgramConfirmsTheReportedName() async throws {
+        let signing = FakeCodeSigning()
+        let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: observer)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        _ = try await dns.record(envelope(observer, host: "a.example"))
+        _ = try await dns.record(envelope(observer, host: "b.example"))
+        func names(_ asserted: String?, _ address: String = "192.0.2.9", _ instance: String? = "audit-token:other") async -> [String]? {
+            await dns.verifiedHostnames(forAddress: address, processInstanceID: instance, userID: 501, assertedName: asserted)
+        }
+        #expect(await names("a.example") == ["a.example"])
+        #expect(await names("A.Example.", "192.0.2.9", nil) == ["a.example"], "any spelling, and a program without an instance")
+        #expect(await names("claimed.example") == nil, "a name nobody looked up stays unverified")
+        #expect(await names("a.example", "192.0.2.10") == nil, "another address of that name was not seen")
+        #expect(await names(nil) == nil, "without a reported name, another program's lookups say nothing")
+        let own = "audit-token:" + observer.base64EncodedString()
+        let mine = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: own, userID: 0, assertedName: "b.example")
+        #expect(mine == ["b.example"], "on a shared address the reported name says which one was meant")
+        clock.advance(by: DNSAttributionService.confirmationLifetime)
+        #expect(await names("a.example") == nil)
+    }
 }

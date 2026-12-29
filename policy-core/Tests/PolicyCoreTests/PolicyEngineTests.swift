@@ -37,7 +37,7 @@ struct PolicyEngineTests {
         #expect(engine.evaluate(flow()).noRuleMatched == nil)
     }
     @Test("a domain rule matches on a label boundary and ignores an asserted name")
-    func aDomainRuleMatchesOnALabelBoundaryAndIgnoresAnAssertedName() throws {
+    func aDomainRuleMatchesOnALabelBoundaryAndAlsoDeniesAnAssertedName() throws {
         var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "domain", action: .deny, destination: Destination(.domain, "EXAMPLE.com"))]))
         #expect(engine.evaluate(flow()).action == .deny)
         // A clone choice against parity rows 11 and 24: the dotted spelling is the same name.
@@ -47,7 +47,7 @@ struct PolicyEngineTests {
         var unverified = flow()
         unverified.verifiedHostnames = []
         unverified.assertedHostname = "api.example.com"
-        #expect(engine.evaluate(unverified).action == .ask)
+        #expect(engine.evaluate(unverified).action == .deny)
     }
     @Test("a CIDR rule matches its own network and an IPv6 address matches in any spelling")
     func aCIDRRuleMatchesItsOwnNetworkAndAnIPv6AddressMatchesInAnySpelling() throws {

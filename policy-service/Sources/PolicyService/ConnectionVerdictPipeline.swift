@@ -4,9 +4,9 @@ import PolicyWire
 
 /// The one place a flow's verdict is assembled (SRP-SVC-02). A new admission and every re-decision of a waiting flow (the switches
 /// saved, the policy replaced, an application change resolved) run the same stages in the same order: Block All Traffic, the
-/// filter switched off, own traffic, Apple programs, then the engine's answer, with the pending-prompt limit at admission only. The end of a prompt (an
-/// answer, the deadline, a replaced policy, the service stopping, a cancel) is built here too. The coordinator's paths differ only
-/// in what they do with the result: record it, finish a prompt, or keep the prompt waiting.
+/// filter switched off, own traffic, name lookups, Apple programs, then the engine's answer, with the pending-prompt limit at
+/// admission only. The end of a prompt (an answer, the deadline, a replaced policy, the service stopping, a cancel) is built here
+/// too. The coordinator's paths differ only in what they do with the result: record it, finish a prompt, or keep the prompt waiting.
 struct ConnectionVerdictPipeline: Sendable {
     /// What brings the flow to the pipeline. It decides whether the pending limit applies and the text in front of an engine reason.
     enum Occasion: Sendable, Equatable {
@@ -29,7 +29,7 @@ struct ConnectionVerdictPipeline: Sendable {
         }
     }
     /// The stage that decided.
-    enum Stage: Sendable, Equatable { case blockAll, filterOff, ownTraffic, applePrograms, pendingLimit, policy }
+    enum Stage: Sendable, Equatable { case blockAll, filterOff, ownTraffic, nameLookup, applePrograms, pendingLimit, policy }
     enum Verdict: Sendable {
         case decided(ServiceDecision, by: Stage)
         /// No stage decided: the flow asks (or keeps asking) with this evidence.
@@ -66,6 +66,7 @@ struct ConnectionVerdictPipeline: Sendable {
         }
         let decision = policy()
         if let allowed = ownAllowance(decision, flow: flow, identityChange: identityChange) { return .decided(allowed, by: .ownTraffic) }
+        if let allowed = lookupAllowance(decision, flow: flow, identityChange: identityChange) { return .decided(allowed, by: .nameLookup) }
         if let allowed = appleAllowance(decision, flow: flow, identityChange: identityChange) { return .decided(allowed, by: .applePrograms) }
         guard decision.action == .ask else {
             let decided = ServiceDecision(
@@ -117,6 +118,33 @@ struct ConnectionVerdictPipeline: Sendable {
         return ServiceDecision(
             flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.ownTrafficReason, hideFromMonitor: decision.hideFromMonitor,
             policyEvidence: decision)
+    }
+    /// A name lookup macOS makes for a program is allowed when no rule covers it, whatever the mode: without it "allow this site" could not
+    /// work in Block mode, and Ask mode would ask about the lookup before it asks about the connection. The DNS proxy still answers for
+    /// denied names, and the connection that follows is decided on its own.
+    private func lookupAllowance(_ decision: Decision, flow: Flow, identityChange: IdentityChange?) -> ServiceDecision? {
+        guard decision.noRuleMatched == true, decision.action != .allow, Self.identityUnchanged(decision, flow: flow, identityChange: identityChange),
+            isSystemLookup(flow)
+        else { return nil }
+        return ServiceDecision(
+            flowID: flow.id, action: .allow, ruleID: nil, reason: TrafficControls.nameLookupReason, hideFromMonitor: decision.hideFromMonitor,
+            policyEvidence: decision)
+    }
+    /// Whether macOS's own resolver opened this connection to a DNS server. The path only selects the candidate; the signature decides.
+    private func isSystemLookup(_ flow: Flow) -> Bool {
+        let owner = flow.helper ?? flow.process
+        guard flow.direction == .outgoing, flow.remotePort == 53, flow.transport == .udp || flow.transport == .tcp,
+            owner.path == TrafficControls.systemResolverPath
+        else { return false }
+        return owner.instanceID.map(appleVerifier.isAppleProgram) ?? false
+    }
+    /// The flow as the rules see it. macOS reports the name being looked up as the name of the connection to the DNS server, so a rule for
+    /// that name would drop the lookup and the program would wait for a timeout instead of getting the DNS proxy's answer.
+    func withoutQueriedName(_ flow: Flow) -> Flow {
+        guard flow.assertedHostname != nil, isSystemLookup(flow) else { return flow }
+        var lookup = flow
+        lookup.assertedHostname = nil
+        return lookup
     }
     /// The allow for a flow that no rule matched when "allow Apple programs" is on and the process (and helper) is Apple's. Rules, blocklists, an
     /// identity change and an unsatisfied stored requirement all keep their outcome: the engine says no rule matched only when none did.
