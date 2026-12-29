@@ -17,7 +17,7 @@ struct PageCard<Content: View, Accessory: View>: View {
                 Text(verbatim: tr(title)).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 accessory()
-            }
+            }.frame(minHeight: 24)  // a card with a button and one without start at the same height
             VStack(alignment: .leading, spacing: 0) {
                 Group(subviews: content()) { rows in
                     ForEach(rows.indices, id: \.self) { i in
@@ -48,7 +48,7 @@ struct AppIcon: View {
     var size: CGFloat = 28
     var body: some View {
         Group {
-            if path.contains(".app/"), let icon = IconCache.icon(forExecutable: path) {
+            if AppName.isApp(path), let icon = IconCache.icon(forExecutable: path) {
                 Image(nsImage: icon).resizable().interpolation(.high)
             } else {
                 Image(systemName: AppName.kind(path) == .partOfMacOS ? "apple.logo" : AppName.kind(path) == .tool ? "terminal.fill" : "app.fill")

@@ -27,7 +27,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
         case .active: tr("Active")
         case .recentlyUsed: tr("Recently Used")
         case .recentChanges: tr("Recent Changes")
-        case .unapproved: tr("Unapproved")
+        case .unapproved: tr("New")
         case .temporary: tr("Temporary")
         case .denied: tr("Blocked")
         case .group: tr("Rule Group")
@@ -92,8 +92,8 @@ public enum MaintenanceKind: String, CaseIterable, Identifiable, Sendable {
     }
     public var explanation: String {
         switch self {
-        case .invalid: tr("Rules for a program that no longer exists at the stored path.")
-        case .noIdentityCheck: tr("Rules that match a program by path only, so a replaced copy would not be noticed.")
+        case .invalid: tr("Rules for an app that is no longer where it was.")
+        case .noIdentityCheck: tr("Rules that know an app only by its location, so a replaced copy would go unnoticed.")
         case .redundant: tr("Rules identical to another rule, so one of them does nothing.")
         case .unused: tr("Rules that have not decided any connection in the chosen period.")
         }
@@ -102,11 +102,11 @@ public enum MaintenanceKind: String, CaseIterable, Identifiable, Sendable {
 public enum SuggestionKind: String, CaseIterable, Identifiable, Sendable {
     case alertTimeout, expiredTemporary
     public var id: String { rawValue }
-    public var title: String { self == .alertTimeout ? tr("Alert Timeout") : tr("Expired Temporary Rules") }
+    public var title: String { self == .alertTimeout ? tr("Answered by the Countdown") : tr("Expired Temporary Rules") }
     public var symbol: String { self == .alertTimeout ? "timer" : "hourglass.bottomhalf.filled" }
     public var explanation: String {
         self == .alertTimeout
-            ? tr("Rules made when an alert answered itself after its countdown. Keep them or remove them.")
+            ? tr("Rules made when nobody answered a question in time. Keep them or remove them.")
             : tr("Temporary rules that ran out. Make one permanent if you still want it.")
     }
 }

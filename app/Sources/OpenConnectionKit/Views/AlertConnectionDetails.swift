@@ -63,7 +63,7 @@ struct AlertConnectionDetails: View {
                     }.help(Text(verbatim: parent.path ?? ""))
                 }
             } else {
-                Text("The parent processes are not known.").font(.caption).foregroundStyle(.secondary)
+                Text("Which app started this one is not known.").font(.caption).foregroundStyle(.secondary)
             }
             CodeSignatureFacts(path: request.helperPath ?? request.processPath)
             Button {

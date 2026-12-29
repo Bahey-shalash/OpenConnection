@@ -91,7 +91,10 @@ older names, which the last column lists.
 | **Map** | The page and the window with the map and the list of connections. | `Monitor*`, `MainDestination.activity` |
 | **History** | Every place each app has connected to. | `DestinationsView`, `DestinationLog` |
 | **Menu bar panel** | What opens from the menu bar item. As a window it is "OpenConnection Panel". | `MenuBarContent`, `AppWindow.controlCenter` |
+| **New** | Rules and list entries you have not looked over yet, marked with a blue dot. | `unapproved`, `RuleSidebarItem.unapproved` |
 | **Background service** | The service that keeps the rules and decides. | policy service, `policyDaemon` |
 | **Parts** | What OpenConnection installs: network filter, DNS proxy, background service, packet filter monitoring. | `ActivationComponent` |
 | **Map Center** | The map's centre point, in American spelling. | `centre` |
+| **Lookup** | An app asking for the address of a name. "Query" is not used in the UI. | DNS query |
+| **DNS server**, **backup DNS server** | Where lookups go, and where they go when the first one fails or is slow. | primary and secondary **resolver** |
 | **DNS Dashboard** | What the DNS proxy did in its last two minutes. The only thing called Dashboard. | `DNSDashboardView` |

@@ -37,7 +37,7 @@ import Testing
             Issue.record("no profile navigation")
         }
         model.navigator.handle(URL(string: "openconnection://monitor/showStalledConnections")!)
-        #expect(model.navigator.linkMessage?.contains("not tracked") == true)
+        #expect(model.navigator.linkMessage?.contains("stalled") == true)
         #expect(model.navigator.handle(URL(string: "https://example.com")!) == nil)
     }
 }

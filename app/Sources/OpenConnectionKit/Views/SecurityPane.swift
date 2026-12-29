@@ -37,34 +37,36 @@ struct SecurityPane: View {
                 CardSection("Automation") {
                     CheckBlock(
                         "Allow access via Terminal",
-                        detail: "Changes sent by the openconnection command are refused unless this is on, whichever program starts it.",
+                        detail: "Unless this is on, the openconnection command cannot change your rules, whichever program starts it.",
                         isOn: $store.settings.security.allowTerminalAccess)
                     CheckBlock(
                         "Allow GUI scripting access",
-                        detail: "Changes sent from a script host are refused unless this is on. The host is recognised by its path, not its signature.",
+                        detail: "Unless this is on, scripts cannot change your rules. A script program is recognised by its location, not its signature.",
                         isOn: $store.settings.security.allowGUIScripting)
                 }
                 CardSection("If OpenConnection Cannot Decide") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Picker("Then", selection: $store.settings.general.filterFailMode) {
-                            Text("Allow the connection").tag(FilterFailMode.allow)
-                            Text("Block only when overloaded").tag(FilterFailMode.denyOnOverload)
-                            Text("Block the connection").tag(FilterFailMode.denyAll)
-                        }.fixedSize()
+                        ValueRow("Then") {
+                            Picker("Then", selection: $store.settings.general.filterFailMode) {
+                                Text("Allow the connection").tag(FilterFailMode.allow)
+                                Text("Block only when overloaded").tag(FilterFailMode.denyOnOverload)
+                                Text("Block the connection").tag(FilterFailMode.denyAll)
+                            }.labelsHidden().fixedSize()
+                        }
                         Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                CardSection("Privacy and verification") {
+                CardSection("Privacy and Verification") {
                     CheckBlock(
-                        "Hide my connections from other users", detail: "When on, even an administrator's monitor shows only their own connections.",
+                        "Hide my connections from other users", detail: "Even an administrator then sees only their own connections on the Map.",
                         isOn: $store.settings.security.hideConnectionsFromOtherUsers)
                     VStack(alignment: .leading, spacing: 8) {
                         CheckBlock("Verify the filter against the service's decisions", isOn: $store.settings.security.filterVerification)
                         FilterVerificationSection().padding(.leading, Theme.Spacing.pt22)
                     }
                 }
-                CardSection("Remembered program signatures") { CodeRequirementsSection() }
+                CardSection("Remembered App Signatures") { CodeRequirementsSection() }
             }
         }
     }
@@ -85,8 +87,10 @@ struct FilterVerificationSection: View {
                 if v.mismatchCount > 0 {
                     Banner(
                         text:
-                            "The filter reported verdicts that differ from the service's decisions. A mismatch does not stop anything; it is "
-                            + "evidence to look at."
+                            """
+                            The filter and the background service did not agree on some connections. Nothing stops working, but it is worth a \
+                            look.
+                            """
                     )
                 }
                 ForEach(Array(v.recent.enumerated()), id: \.offset) { _, m in
@@ -97,7 +101,7 @@ struct FilterVerificationSection: View {
                 Text(mirror.isRemote ? "No verification report yet." : "Available when the background service is connected.").font(.caption).foregroundStyle(
                     .secondary)
             }
-        }
+        }.labeledContentStyle(.valueAtTheEnd)
     }
 }
 
@@ -107,9 +111,9 @@ struct CodeRequirementsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !mirror.isRemote {
-                Note("The background service keeps the signature of each program it has seen. Connect it to see the list.")
+                Note("The background service remembers the signature of each app it has seen. Connect it to see the list.")
             } else {
-                if mirror.status.codeRequirements.isEmpty { Note("No program has been remembered yet.") }
+                if mirror.status.codeRequirements.isEmpty { Note("No app has been remembered yet.") }
                 ForEach(mirror.status.codeRequirements, id: \.key) { r in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -127,7 +131,7 @@ struct CodeRequirementsSection: View {
                     Button("Refresh") { Task { await mirror.refreshCodeRequirements() } }
                     Spacer()
                 }
-                Note("Removing one stops the identity check for that program. It is checked again the next time a rule is made for it.")
+                Note("Removing one stops the check for that app until you make another rule for it.")
             }
         }
         .confirmationDialog(

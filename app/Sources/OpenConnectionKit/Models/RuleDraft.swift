@@ -7,7 +7,7 @@ public enum IdentificationMode: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     var title: String {
         switch self {
-        case .any: tr("Any process")
+        case .any: tr("Any app")
         case .path: tr("Path")
         case .codeID: tr("Code identifier")
         case .teamAndCodeID: tr("Developer team and code identifier")
@@ -198,10 +198,10 @@ public struct RuleDraft: Equatable, Sendable {
     // MARK: validation and conversion
     public func validate(now: Date) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
-        issues += process.issues("Process")
+        issues += process.issues("App")
         issues += via.issues("Via")
         if via.mode != .any && process.mode == .any {
-            issues.append(.init(field: "Via", message: tr("A via process is normally combined with a specific process."), severity: .warning))
+            issues.append(.init(field: "Via", message: tr("“Via” only makes sense together with one app."), severity: .warning))
         }
         if !ports.trimmingCharacters(in: .whitespaces).isEmpty {
             do { _ = try Self.parsePorts(ports) } catch { issues.append(.init(field: "Ports", message: String(describing: error), severity: .error)) }
@@ -222,13 +222,13 @@ public struct RuleDraft: Equatable, Sendable {
                     var list = Destination(destinationKind)
                     list.values = values
                     if !PolicyValidator.isValid(list) {
-                        issues.append(.init(field: "Remote", message: tr("The list is not valid as one endpoint."), severity: .error))
+                        issues.append(.init(field: "Remote", message: tr("These entries do not work together in one rule."), severity: .error))
                     }
                 }
             }
         }
         if destinationKind != .any && !needsDestinationText && !destinationText.isEmpty {
-            issues.append(.init(field: "Remote", message: tr("This destination type takes no value; the text is ignored."), severity: .warning))
+            issues.append(.init(field: "Remote", message: tr("This choice needs no text, so the text is ignored."), severity: .warning))
         }
         if transport == .other {
             issues.append(
@@ -247,7 +247,7 @@ public struct RuleDraft: Equatable, Sendable {
         if lifetimeKind.requiresToken && lifetimeToken.trimmingCharacters(in: .whitespaces).isEmpty {
             issues.append(
                 .init(
-                    field: "Lifetime", message: tr("This lifetime needs the identifier of the process instance, login session or boot it belongs to."),
+                    field: "Lifetime", message: tr("This duration needs the running app, login or start of the Mac it belongs to."),
                     severity: .error))
         }
         if restrictToUser && userID > 100_000 { issues.append(.init(field: "User", message: tr("Unusual user ID."), severity: .warning)) }

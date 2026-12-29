@@ -11,7 +11,7 @@ struct SettingsTextTests {
 
     @Test("each fail mode explains its trade-off")
     func eachFailModeExplainsItsTradeOff() {
-        #expect(SettingsText.failModeDetail(.denyOnOverload).hasPrefix("Connections beyond the 256 already waiting"))
+        #expect(SettingsText.failModeDetail(.denyOnOverload).hasPrefix("When more than 256 connections wait"))
         #expect(SettingsText.failModeDetail(.denyAll).hasPrefix("Every connection no decision reaches is blocked"))
         #expect(SettingsText.failModeDetail(.allow).hasPrefix("While the service is down, too slow or overloaded"))
         #expect(SettingsText.failModeDetail(.unknown("future")) == SettingsText.failModeDetail(.allow), "an unknown mode reads as Allow")
@@ -73,8 +73,8 @@ struct SettingsTextTests {
     @Test("the DNS text follows the state of encryption")
     func dnsTextFollowsTheStateOfEncryption() {
         #expect(SettingsText.dnsEncryptionDetail(enabled: false, encrypting: false) == "Lookups are not encrypted.")
-        #expect(SettingsText.dnsEncryptionDetail(enabled: true, encrypting: true) == "Lookups use the resolvers below once the DNS proxy is active.")
-        #expect(SettingsText.dnsEncryptionDetail(enabled: true, encrypting: false).hasPrefix("Not encrypting:"))
+        #expect(SettingsText.dnsEncryptionDetail(enabled: true, encrypting: true) == "Lookups use the DNS servers below once the DNS proxy runs.")
+        #expect(SettingsText.dnsEncryptionDetail(enabled: true, encrypting: false).hasPrefix("Lookups are not encrypted: the DNS server"))
     }
 
     @Test("an exception names its profile, all profiles or a profile that is gone")

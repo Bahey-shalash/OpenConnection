@@ -44,7 +44,7 @@ public enum BuiltInBlocklists {
             id: "hagezi-amazon", name: "HaGeZi Amazon Native Tracker", summary: "Amazon device and app telemetry, maintained by HaGeZi.",
             url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.amazon-onlydomains.txt"),
         SuggestedSubscription(
-            id: "peter-lowe", name: "Peter Lowe's Ad and Tracking List", summary: "A long-running list of ad and tracking servers.",
+            id: "peter-lowe", name: "Peter Lowe's Ad and Tracking List", summary: "A long-running list of ad and tracking sites.",
             url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext")
     ]
     /// Where the shipped files live: the app bundle's `blocklists` folder, or `OPENCONNECTION_BLOCKLISTS_DIR` (development runs).

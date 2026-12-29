@@ -8,7 +8,7 @@ public struct DestinationRow: Identifiable, Sendable {
     public let record: DestinationRecord
     public let status: DestinationStatus?
     public var id: String { record.key }
-    public var program: String { record.processName }
+    public var program: String { AppName.of(record.processPath) }
     public var server: String { record.destination }
     public var place: String { DestinationsScreenModel.place(record) }
     public var connections: Int { record.connections }
@@ -34,7 +34,7 @@ public enum DestinationStatusFilter: String, CaseIterable, Identifiable, Sendabl
         case .all: tr("All")
         case .blocked: tr("Blocked")
         case .allowed: tr("Allowed")
-        case .undecided: tr("Never decided")
+        case .undecided: tr("No rule")
         }
     }
 }
@@ -164,10 +164,10 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public func subtitle(servers: Int, programs: Int) -> String {
         let counts: String
         switch (servers, programs) {
-        case (1, 1): counts = tr("1 server from 1 program")
-        case (1, _): counts = String(format: tr("1 server from %d programs"), programs)
-        case (_, 1): counts = String(format: tr("%d servers from 1 program"), servers)
-        default: counts = String(format: tr("%d servers from %d programs"), servers, programs)
+        case (1, 1): counts = tr("1 place, 1 app")
+        case (1, _): counts = String(format: tr("1 place, %d apps"), programs)
+        case (_, 1): counts = String(format: tr("%d places, 1 app"), servers)
+        default: counts = String(format: tr("%d places, %d apps"), servers, programs)
         }
         let file =
             settings.settings.monitor.recordsDestinations
@@ -189,7 +189,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     /// The program menu's choices: path and name, by name.
     public static func programs(in rows: [DestinationRow]) -> [(key: String, value: String)] {
-        Dictionary(rows.map { ($0.record.processPath, $0.record.processName) }, uniquingKeysWith: { a, _ in a }).sorted {
+        Dictionary(rows.map { ($0.record.processPath, $0.program) }, uniquingKeysWith: { a, _ in a }).sorted {
             $0.value.localizedCaseInsensitiveCompare($1.value) == .orderedAscending
         }
     }
@@ -197,16 +197,16 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public static func countries(in rows: [DestinationRow]) -> [String] { Set(rows.compactMap(\.record.country)).sorted { countryName($0) < countryName($1) } }
     /// The inspector's label and value lines for one record.
     public func facts(_ r: DestinationRecord) -> [(String, String)] {
-        var f: [(String, String)] = [(tr("Program"), r.processPath), (tr("Server"), r.destination)]
+        var f: [(String, String)] = [(tr("App"), r.processPath), (tr("Place"), r.destination)]
         if !r.addresses.isEmpty { f.append((tr("Addresses"), r.addresses.joined(separator: ", "))) }
         if !r.ports.isEmpty { f.append((tr("Ports"), r.ports.map(String.init).joined(separator: ", "))) }
-        f.append((tr("Place"), Self.place(r)))
+        f.append((tr("Location"), Self.place(r)))
         f.append((tr("Connections"), r.connections.formatted() + (r.denied > 0 ? " (" + String(format: tr("%d blocked"), r.denied) + ")" : "")))
         f.append((tr("Sent"), ByteFormat.file(r.bytesSent)))
         f.append((tr("Received"), ByteFormat.file(r.bytesReceived)))
         f.append((tr("First seen"), r.firstSeen.formatted(date: .abbreviated, time: .standard)))
         f.append((tr("Last seen"), r.lastSeen.formatted(date: .abbreviated, time: .standard)))
-        f.append((tr("Last verdict"), Self.verdictText(r.lastOutcome)))
+        f.append((tr("Last time"), Self.verdictText(r.lastOutcome)))
         if let id = r.lastRuleID, let rule = repository.rule(id) { f.append((tr("Last rule"), RuleSummary.describe(rule))) }
         return f
     }
@@ -233,8 +233,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         let name = RuleRepository.everywhereDestination(servers.first ?? "").value ?? ""
         return run(
             servers.count == 1
-                ? String(format: tr("Blocked %@ for every program (in My Blocklist)."), name)
-                : String(format: tr("Blocked %d servers for every program (in My Blocklist)."), servers.count)
+                ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), name)
+                : String(format: tr("Blocked %d places for every app. They are in My Blocklist."), servers.count)
         ) {
             for s in servers { try repository.blockEverywhere(destination: s) }
         }
@@ -242,8 +242,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public func blockForProgram(_ records: [DestinationRecord]) -> DestinationActionOutcome {
         run(
             records.count == 1
-                ? String(format: tr("Blocked %@ for %@."), records[0].destination, records[0].processName)
-                : String(format: tr("Blocked %d program and server pairs."), records.count)
+                ? String(format: tr("Blocked %@ for %@."), records[0].destination, AppName.of(records[0].processPath))
+                : String(format: tr("Blocked %d places for their apps."), records.count)
         ) {
             for r in records { try repository.blockForProgram(r) }
         }
@@ -252,8 +252,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         let where_ = profile.map { String(format: tr("in the profile %@"), $0.name) } ?? tr("in every profile")
         return run(
             records.count == 1
-                ? String(format: tr("Allowed %@ to reach %@ %@."), records[0].processName, records[0].destination, where_)
-                : String(format: tr("Allowed %d program and server pairs %@."), records.count, where_)
+                ? String(format: tr("Allowed %@ to reach %@ %@."), AppName.of(records[0].processPath), records[0].destination, where_)
+                : String(format: tr("Allowed %d places for their apps %@."), records.count, where_)
         ) {
             for r in records { try repository.allow(r, inProfile: profile?.id) }
         }
@@ -270,7 +270,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     /// nil when Finder showed the file.
     public func showInFinder() -> DestinationActionOutcome? {
-        log.showInFinder() ? nil : .failed(tr("There is no destinations file yet. It is written once a connection has been recorded."))
+        log.showInFinder() ? nil : .failed(tr("There is no file yet. It is written after the first recorded connection."))
     }
     public func showInMonitor(_ r: DestinationRecord) {
         monitor.search = r.destination
@@ -279,5 +279,5 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     /// The lines "Copy Server" copies.
     public static func serverLines(_ records: [DestinationRecord]) -> [String] { Array(Set(records.map(\.destination))).sorted() }
     /// The lines "Copy Program and Server" copies.
-    public static func programAndServerLines(_ records: [DestinationRecord]) -> [String] { records.map { "\($0.processName) → \($0.destination)" } }
+    public static func programAndServerLines(_ records: [DestinationRecord]) -> [String] { records.map { "\(AppName.of($0.processPath)) → \($0.destination)" } }
 }

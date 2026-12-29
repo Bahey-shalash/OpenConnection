@@ -130,7 +130,7 @@ public final class RoutingPromptSource: PromptSource {
             entries = list
             let pending = list.filter { $0.decision.action == .ask && $0.answeredAs == nil && $0.flow.id == flows.first?.id && store.mode == .interactive }
             for p in pending { enqueueAlert(for: p.flow, evidence: p.decision) }
-            notice = tr("Evaluated %lld synthetic flows with %lld rules. No live filtering.", flows.count, store.rules.count)
+            notice = tr("Tried %lld made-up connections against %lld rules. No real connection was touched.", flows.count, store.rules.count)
         } catch { notice = String(describing: error) }
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {

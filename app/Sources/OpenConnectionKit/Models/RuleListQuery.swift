@@ -15,7 +15,7 @@ public struct RuleRow: Identifiable, Sendable {
     public var summary: String { RuleSummary.describe(rule) }
     public var status: String {
         var parts: [String] = []
-        if !meta.approved { parts.append(tr("Unapproved")) }
+        if !meta.approved { parts.append(tr("New")) }
         if let l = RuleSummary.lifetimeText(rule.lifetime, now: now) { parts.append(l) }
         if (rule.priority ?? 0) > 0 { parts.append(tr("Priority")) }
         if meta.useCount > 0 { parts.append(tr("Used %lld×", meta.useCount)) }
@@ -83,8 +83,8 @@ public enum RuleProcessKind: CaseIterable, Hashable, Sendable {
     public var title: String {
         switch self {
         case .application: tr("Application")
-        case .background: tr("Background Process")
-        case .macOS: tr("macOS Process")
+        case .background: tr("Runs in the background")
+        case .macOS: tr("Part of macOS")
         }
     }
     public var symbol: String {
@@ -129,7 +129,7 @@ public enum RuleSort: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public func title(dateOrdered: Bool) -> String {
         switch self {
-        case .natural: dateOrdered ? tr("Date") : tr("Process Name")
+        case .natural: dateOrdered ? tr("Date") : tr("App")
         case .modified: tr("Modification Date")
         case .lastUsed: tr("Last Used Date")
         case .usage: tr("Usage")
@@ -147,7 +147,7 @@ public enum EntryFilter: String, CaseIterable, Identifiable, Sendable {
         case .all: tr("All")
         case .used: tr("Used")
         case .disabled: tr("Disabled")
-        case .unapproved: tr("Unapproved")
+        case .unapproved: tr("New")
         }
     }
 }

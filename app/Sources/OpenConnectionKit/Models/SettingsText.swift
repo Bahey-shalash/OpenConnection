@@ -11,8 +11,8 @@ enum SettingsText {
         case .denyOnOverload:
             tr(
                 """
-                Connections beyond the 256 already waiting for a decision are blocked, so no program can get past the filter by opening many at \
-                once. While the service is down or too slow, connections still pass.
+                When more than 256 connections wait for a decision, further ones are blocked, so no app can slip past by opening many at once. \
+                While the service is down or too slow, connections still pass.
                 """)
         case .denyAll:
             tr(
@@ -23,8 +23,8 @@ enum SettingsText {
         case .allow, .unknown:
             tr(
                 """
-                While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but a program that \
-                opens hundreds of connections at once gets the rest through.
+                While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but an app that opens \
+                hundreds of connections at once gets some of them through.
                 """)
         }
     }
@@ -99,8 +99,8 @@ enum SettingsText {
     static func dnsEncryptionDetail(enabled: Bool, encrypting: Bool) -> String {
         guard enabled else { return tr("Lookups are not encrypted.") }
         return encrypting
-            ? tr("Lookups use the resolvers below once the DNS proxy is active.")
-            : tr("Not encrypting: the primary resolver is incomplete, or DNS encryption is disabled in the active profile.")
+            ? tr("Lookups use the DNS servers below once the DNS proxy runs.")
+            : tr("Lookups are not encrypted: the DNS server below is incomplete, or the active profile turns encryption off.")
     }
 
     /// The badge of a DNS exception: the profile it applies in, all profiles, or a profile that is gone.

@@ -122,9 +122,9 @@ public enum MonitorHierarchy: String, Codable, CaseIterable, Identifiable, Senda
     public var id: String { rawValue }
     var title: String {
         switch self {
-        case .process: tr("By application")
-        case .domain: tr("By registrable domain")
-        case .host: tr("By host")
+        case .process: tr("By app")
+        case .domain: tr("By site")
+        case .host: tr("By server name")
         }
     }
 }
@@ -546,7 +546,7 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
             if !IPAddressSyntax.isValid(b) {
                 out.append(tr("The bootstrap address must be a numeric IP address."))
             } else if IPAddressSyntax.isValid(h) {
-                out.append(tr("A bootstrap address is only for resolvers given by name."))
+                out.append(tr("The extra IP address is only for servers given by name."))
             }
         }
         if let port, port == 0 { out.append(tr("Port must be 1-65535.")) }
@@ -721,8 +721,8 @@ public struct DNSSettings: Codable, Equatable, Sendable {
     public func problems(knownProfileIDs: Set<String>? = nil) -> [String] {
         var out: [String] = []
         if enabled {
-            out += primary.validate().map { tr("Primary resolver: %@", $0) }
-            out += (secondary?.validate() ?? []).map { tr("Secondary resolver: %@", $0) }
+            out += primary.validate().map { tr("DNS server: %@", $0) }
+            out += (secondary?.validate() ?? []).map { tr("Backup DNS server: %@", $0) }
         }
         if exceptions.count > Self.maximumExceptions { out.append(tr("At most 1024 exceptions are supported.")) }
         var seen = Set<String>()
@@ -742,12 +742,12 @@ public struct DNSSettings: Codable, Equatable, Sendable {
             if !seen.insert(d + "|" + (e.profileID ?? "")).inserted { out.append(tr("Exception %@: listed twice for the same scope.", d)) }
         }
         let both = Set(disabledInProfiles).intersection(profileResolvers.keys)
-        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own resolver.", id)) }
+        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own DNS server.", id)) }
         if Set(disabledInProfiles).union(profileResolvers.keys).count > Self.maximumProfiles { out.append(tr("At most 256 profiles can change DNS.")) }
         for (id, r) in profileResolvers.sorted(by: { $0.key < $1.key }) {
-            if !Self.validProfileID(id) { out.append(tr("Profile resolver: invalid profile identifier.")) }
-            out += r.primary.validate().map { tr("Profile %@ primary resolver: %@", id, $0) }
-            out += (r.secondary?.validate() ?? []).map { tr("Profile %@ secondary resolver: %@", id, $0) }
+            if !Self.validProfileID(id) { out.append(tr("A DNS server is set for a profile that does not exist.")) }
+            out += r.primary.validate().map { tr("DNS server of profile %@: %@", id, $0) }
+            out += (r.secondary?.validate() ?? []).map { tr("Backup DNS server of profile %@: %@", id, $0) }
         }
         return out
     }

@@ -72,7 +72,7 @@ struct DNSSettingsTests {
         #expect(dns.problems().contains { $0.contains("cannot both") })
         dns.disabledInProfiles = []
         dns.profileResolvers = ["a": DNSProfileResolver(primary: DNSResolverChoice(dnsProtocol: .tls, host: ""))]
-        #expect(dns.problems().contains { $0.contains("Profile a primary resolver") })
+        #expect(dns.problems().contains { $0.contains("DNS server of profile a") })
     }
 
     @Test("old settings files still decode")

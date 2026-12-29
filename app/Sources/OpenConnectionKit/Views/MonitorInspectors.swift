@@ -71,7 +71,7 @@ private struct MonitorSummaryInspector: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 PaneHeader(
-                    symbol: "list.bullet", title: tr("Summary"), subtitle: String(format: tr("%d processes, %d domains"), facts.processes, facts.domains),
+                    symbol: "list.bullet", title: tr("Summary"), subtitle: String(format: tr("%d apps, %d sites"), facts.processes, facts.domains),
                     padded: false)
                 HStack(spacing: 8) {
                     TrafficCapsule(direction: .sent, bytes: t.sent)
@@ -79,7 +79,7 @@ private struct MonitorSummaryInspector: View {
                 }
                 InspectorSection("Connections", collapsed: $collapsed) {
                     statLine("xmark.rectangle", tr("%lld blocked", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
-                    statLine("questionmark.square", tr("%lld unconfirmed", facts.unconfirmed), active: false, action: nil)
+                    statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
                     statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
                         monitor.toggleFilter(.incoming)
                     }
@@ -92,10 +92,10 @@ private struct MonitorSummaryInspector: View {
                 }
                 InspectorSection("Statistics", collapsed: $collapsed) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Top Processes").font(.callout).foregroundStyle(.secondary)
+                        Text("Busiest Apps").font(.callout).foregroundStyle(.secondary)
                         if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
                         ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
-                        Text("Top Domains").font(.callout).foregroundStyle(.secondary).padding(.top, Theme.Spacing.pt6)
+                        Text("Busiest Sites").font(.callout).foregroundStyle(.secondary).padding(.top, Theme.Spacing.pt6)
                         if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
                         ForEach(facts.topDomains) { MonitorTopRow(row: $0) }
                     }
@@ -152,7 +152,7 @@ private struct MonitorPlaceInspector: View {
                         }
                     }
                 }
-                InspectorSection("Top Processes", collapsed: $collapsed) {
+                InspectorSection("Busiest Apps", collapsed: $collapsed) {
                     if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
                     ForEach(facts.topProcesses) { MonitorTopRow(row: $0) }
                 }
@@ -192,13 +192,13 @@ private struct MonitorRowInspector: View {
                     TrafficCapsule(direction: .received, bytes: row.received)
                 }
                 if row.level == .process, let path = facts.processPath ?? row.subtitle {
-                    InspectorSection("Process", collapsed: $collapsed) { ProcessFacts(path: path, via: row.via, userIDs: facts.userIDs) }
+                    InspectorSection("App", collapsed: $collapsed) { ProcessFacts(path: path, via: row.via, userIDs: facts.userIDs) }
                 } else {
                     InspectorSection("Server", collapsed: $collapsed) {
                         Fact("Name", row.title)
                         if !facts.addresses.isEmpty { Fact(facts.addresses.count == 1 ? "Address" : "Addresses", facts.addressText) }
                         if !facts.ports.isEmpty { Fact(facts.ports.count == 1 ? "Port" : "Ports", facts.portText) }
-                        if let processPath = facts.processPath { Fact("Process", processPath) }
+                        if let processPath = facts.processPath { Fact("App", processPath) }
                         if let via = row.via { Fact("Via", via) }
                     }
                 }
@@ -220,7 +220,7 @@ private struct MonitorRowInspector: View {
                     }
                 }
                 InspectorSection("Geographic Information", collapsed: $collapsed) {
-                    if facts.places.isEmpty { Text("No location known for these servers.").font(.caption).foregroundStyle(.secondary) }
+                    if facts.places.isEmpty { Text("No location is known for these places.").font(.caption).foregroundStyle(.secondary) }
                     ForEach(facts.places.prefix(MonitorRowFacts.shownPlaces), id: \.name) { place in
                         HStack {
                             Label(place.name, systemImage: "mappin").font(.callout).lineLimit(1)
@@ -231,7 +231,7 @@ private struct MonitorRowInspector: View {
                 }
                 Divider()
                 Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
-                Text("Hiding removes details from current history and keeps only aggregate traffic.").font(.caption).foregroundStyle(.secondary)
+                Text("Forgets the app and the places. Only the amount of data stays.").font(.caption).foregroundStyle(.secondary)
                 Button("Show Summary", action: showSummary).buttonStyle(.link)
             }.padding(Theme.Spacing.pt14)
         }
@@ -302,7 +302,7 @@ struct CodeSignatureFacts: View {
                 if let team = s.teamIdentifier { Fact("Team", team) }
                 if let id = s.identifier { Fact("Identifier", id) }
             } else if loaded {
-                Text("The program is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.secondary)
+                Text("The app is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .task(id: path) {

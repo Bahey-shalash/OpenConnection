@@ -15,39 +15,30 @@ struct DNSPane: View {
         let encrypting = dns.isEncrypting(activeProfileID: repository.activeProfileID)
         PaneScaffold(.dns) {
             VStack(alignment: .leading, spacing: 22) {
-                grid {
-                    SettingsRow(
-                        label: "DNS Encryption",
-                        detail: SettingsText.dnsEncryptionDetail(enabled: dns.enabled, encrypting: encrypting)
-                    ) {
-                        OnOffSwitch(title: "DNS Encryption", isOn: $store.settings.dns.enabled)
-                    }
-                    if !activation.state(.dnsProxy).isActive {
-                        IndentRow {
-                            Note("The DNS proxy is not running. Turn it on under Install and Activate; these settings are saved and apply once it runs.")
-                        }
-                    }
-                    IndentRow {
+                if !activation.state(.dnsProxy).isActive {
+                    Banner(text: "The DNS proxy is not running. You can turn it on from the System page. What you set here is kept until then.")
+                }
+                CardSection("Lookups") {
+                    CheckBlock(
+                        "Encrypt lookups", detail: SettingsText.dnsEncryptionDetail(enabled: dns.enabled, encrypting: encrypting),
+                        isOn: $store.settings.dns.enabled)
+                    CheckBlock(
+                        "Block the sites on your lists in DNS as well",
+                        detail: "No app can look up the sites you block, so they never load. Sites you allowed keep working. This needs the DNS proxy.",
+                        isOn: $store.settings.dns.dnsBlocking)
+                    ValueRow("What your apps look up") {
                         HStack {
                             Button("Open Dashboard…") { openWindow(.dnsDashboard) }
                             Button("Open Log…") { openWindow(.dnsLog) }
                         }
                     }
-                    SettingsRow(
-                        label: "DNS Blocking",
-                        detail:
-                            "Like Pi-hole, on this Mac: names on active blocklists and domain block rules get 0.0.0.0 instead of an address, for "
-                            + "every program. A domain allow rule keeps a name resolving. Needs the DNS proxy."
-                    ) {
-                        OnOffSwitch(title: "DNS Blocking", isOn: $store.settings.dns.dnsBlocking)
-                    }
                 }
-                CardSection("Primary Resolver") {
+                CardSection("DNS Server") {
                     ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: .primary(encrypting: encrypting))
                 }
-                CardSection("Secondary Resolver") {
+                CardSection("Backup DNS Server") {
                     Toggle(
-                        "Use a secondary resolver",
+                        "Use a backup server",
                         isOn: Binding(
                             get: { store.settings.dns.secondary != nil },
                             set: { store.settings.dns.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil })
@@ -57,7 +48,7 @@ struct DNSPane: View {
                             ResolverEditor(
                                 choice: Binding(get: { store.settings.dns.secondary ?? DNSResolverChoice() }, set: { store.settings.dns.secondary = $0 }),
                                 number: 2, status: .secondary(encrypting: encrypting))
-                            Note("Used when the primary fails or takes longer than 200 ms.")
+                            Note("Used when the first server fails or takes longer than 200 ms.")
                         }
                     }
                 }
@@ -82,15 +73,17 @@ struct DNSPane: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Add Exception for Domain…") { showExceptionSheet = true }
                         Note(
-                            "A domain and all its subdomains skip encrypted DNS. A blank server uses the system resolver. An exception never falls "
-                                + "back to the encrypted resolver."
+                            """
+                            These domains, with everything under them, are looked up without encryption, for example names inside a company \
+                            network.
+                            """
                         )
                     }
                 }
                 if !repository.profiles.isEmpty {
                     CardSection("Profiles") {
                         ForEach(repository.profiles, id: \.id) { p in profileRow(p, store: store) }
-                        Note("While a profile is active it can turn encrypted DNS off or use its own resolvers. Its own exceptions apply as well.")
+                        Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
                     }
                 }
                 let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
@@ -110,7 +103,7 @@ struct DNSPane: View {
                         if let r = dnsTest.result {
                             Note("\(r.domain): \(r.message)")
                         } else {
-                            Note("Looks up a domain with the configured resolvers and reports the result.")
+                            Note("Looks up a domain with the servers above and shows the result.")
                         }
                     }
                 }
@@ -129,7 +122,7 @@ struct DNSPane: View {
                 ) {
                     Text("Same as other profiles").tag(DNSProfileMode.base)
                     Text("Encrypted DNS off").tag(DNSProfileMode.encryptionOff)
-                    Text("Own resolver").tag(DNSProfileMode.ownResolver)
+                    Text("Own DNS server").tag(DNSProfileMode.ownResolver)
                 }.labelsHidden().fixedSize()
             }
             if store.settings.dns.mode(forProfile: p.id) == .ownResolver {
@@ -138,7 +131,7 @@ struct DNSPane: View {
                         get: { store.settings.dns.profileResolvers[p.id]?.primary ?? DNSResolverChoice() },
                         set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: nil)
                 Toggle(
-                    "Secondary resolver for \(p.name)",
+                    "Backup server for \(p.name)",
                     isOn: Binding(
                         get: { store.settings.dns.profileResolvers[p.id]?.secondary != nil },
                         set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil })
@@ -164,7 +157,7 @@ private struct ResolverEditor: View {
             HStack(spacing: 10) {
                 Image(systemName: "\(number).circle").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
                 Picker(
-                    "Resolver",
+                    "DNS Server",
                     selection: Binding(
                         get: { choice.preset ?? "custom" },
                         set: { v in
@@ -178,11 +171,11 @@ private struct ResolverEditor: View {
                 ) {
                     ForEach(DNSPresets.all, id: \.name) { Text(verbatim: tr("%@ (%@)", $0.name, tr($0.jurisdiction))).tag($0.name) }
                     Text("Custom…").tag("custom")
-                }.labelsHidden().frame(minWidth: 200, maxWidth: 260)
+                }.labelsHidden().fixedSize()
                 Picker("Protocol", selection: $choice.dnsProtocol) {
                     let allowed = choice.preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.protocols } ?? DNSProtocolChoice.allCases
                     ForEach(allowed) { Text($0.short).tag($0).help($0.title) }
-                }.labelsHidden().frame(width: 110)
+                }.labelsHidden().fixedSize()
                 if let status { StatusDot(text: status.text, tint: status.isLive ? .green : .secondary) }
                 Spacer(minLength: 0)
             }
@@ -190,7 +183,7 @@ private struct ResolverEditor: View {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Server host or name", text: $choice.host)
                     TextField(
-                        "Bootstrap IP address (optional, for resolvers given by name)",
+                        "IP address to reach it by (optional, for servers given by name)",
                         text: Binding(get: { choice.bootstrapAddress ?? "" }, set: { choice.bootstrapAddress = $0.isEmpty ? nil : $0 }))
                     TextField("Server port", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
                     if choice.dnsProtocol == .https { TextField("Server URL", text: $choice.url) }

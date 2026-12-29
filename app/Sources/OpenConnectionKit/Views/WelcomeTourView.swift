@@ -224,7 +224,7 @@ struct AboutView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("OpenConnection").font(.system(size: Theme.FontSize.pt34, weight: .bold))
                 Text(verbatim: version).foregroundStyle(.secondary)
-                Text("Original network filter and monitor.").foregroundStyle(.secondary)
+                Text("A private firewall for your Mac.").foregroundStyle(.secondary)
                 Spacer(minLength: 14)
                 Button("Acknowledgments") { showAcknowledgments = true }
                     .popover(isPresented: $showAcknowledgments, arrowEdge: .bottom) { acknowledgments }

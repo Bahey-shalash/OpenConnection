@@ -14,12 +14,12 @@ public struct DestinationStatus: Equatable, Sendable {
     public var ruleID: String?
     /// One line for a tooltip or the detail panel, already localised.
     public var detail: String
-    public static let unknown = DestinationStatus(kind: .unknown, blocklistName: nil, ruleID: nil, detail: tr("No rule decides this yet"))
+    public static let unknown = DestinationStatus(kind: .unknown, blocklistName: nil, ruleID: nil, detail: tr("No rule covers this place yet"))
     public var title: String {
         switch kind {
         case .blocked: tr("Blocked")
         case .allowed: tr("Allowed")
-        case .unknown: tr("Never decided")
+        case .unknown: tr("No rule")
         }
     }
 
@@ -129,7 +129,7 @@ extension RuleRepository {
     }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
-        guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This destination has no name or address to block.")) }
+        guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This place has no name or address to block.")) }
         let group = try myBlocklist()
         // A person who blocks a site again no longer means the exception made for it before.
         try dropExceptions(for: value, inList: group.id)

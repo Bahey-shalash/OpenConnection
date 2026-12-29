@@ -83,7 +83,7 @@ public enum AlertPresentation {
         if request.verifiedHostnames.isEmpty, let asserted = request.assertedHostname {
             warnings.append(tr("The application claims the name %@, but no DNS lookup confirms it. The address is shown instead.", asserted))
         }
-        if request.askRuleID != nil { warnings.append(tr("This alert is shown because an Ask rule matches the connection.")) }
+        if request.askRuleID != nil { warnings.append(tr("You see this question because one of your rules says to ask.")) }
         if let name = request.bestName, name.hasPrefix("xn--") || name.contains(".xn--") {
             warnings.append(tr("%@ is an internationalized name. Check the spelling carefully.", name))
         }
@@ -111,11 +111,11 @@ public enum AlertPresentation {
     }
 
     /// The subtitle of the Connection Alerts page: how many alerts wait.
-    static func pendingSubtitle(count: Int) -> String { count == 0 ? tr("No pending connections") : tr("%lld pending connections", count: count) }
+    static func pendingSubtitle(count: Int) -> String { count == 0 ? tr("No questions right now") : tr("%lld questions waiting", count: count) }
     /// The corner badge's tooltip.
-    static func pendingBadgeHelp(count: Int) -> String { tr("%lld pending connections. Click to open.", count: count) }
+    static func pendingBadgeHelp(count: Int) -> String { tr("%lld questions waiting. Click to answer.", count: count) }
     /// What a screen reader says for the corner badge.
-    static func pendingBadgeLabel(count: Int) -> String { tr("%lld pending connection alerts", count: count) }
+    static func pendingBadgeLabel(count: Int) -> String { tr("%lld questions waiting", count: count) }
 }
 
 /// The core engine's notes on a decision it could not make, as the Warnings tab shows them. The engine writes them in English; each is a

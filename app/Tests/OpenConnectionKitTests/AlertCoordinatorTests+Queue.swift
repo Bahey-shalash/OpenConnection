@@ -26,7 +26,7 @@ extension AlertCoordinatorTests {
         let second = sampleRequest()
         let third = sampleRequest()
         let (c, source) = await make([first, second])
-        #expect(c.status == "2 pending")
+        #expect(c.status == "2 waiting")
         await source.setRequests([second, third])
         await c.refresh()
         #expect(c.queue.pending.map(\.id) == [second.id, third.id])
@@ -121,7 +121,7 @@ extension AlertCoordinatorTests {
         #expect(c.status == "Cancelled the attempt by curl.")
         c.enqueue(sampleRequest())
         c.disableIdentityCheck()
-        #expect(c.status == "Identity checks are off for curl in this alert. The rule matches by path only.")
+        #expect(c.status == "The signature of curl is not checked for this answer. The rule knows it only by its location.")
     }
 
     @Test("disabling the identity check makes a path rule")

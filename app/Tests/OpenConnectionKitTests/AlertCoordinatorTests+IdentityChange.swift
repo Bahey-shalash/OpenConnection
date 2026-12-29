@@ -66,7 +66,7 @@ extension AlertCoordinatorTests {
         await c.resolveIdentity(.denyAnyConnection)
         #expect(source.actions == [.denyAnyConnection])
         #expect(c.queue.pending.isEmpty)
-        #expect(c.status.contains("A block rule for every connection"))
+        #expect(c.status.contains("Every connection of this app is now blocked"))
     }
 
     @Test("accepting the modification keeps asking when the policy still asks")

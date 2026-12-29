@@ -80,7 +80,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
     }
 
     public static func userName(_ uid: UInt32) -> String {
-        guard let entry = getpwuid(uid), let name = entry.pointee.pw_name else { return tr("uid %lld", Int(uid)) }
+        guard let entry = getpwuid(uid), let name = entry.pointee.pw_name else { return tr("User %lld", Int(uid)) }
         return String(cString: name)
     }
 }

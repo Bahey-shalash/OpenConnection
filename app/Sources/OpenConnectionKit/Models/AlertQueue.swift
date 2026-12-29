@@ -94,7 +94,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     }
     func announce(_ r: AlertRequest) {
         guard !context.appIsActive(), context.notificationsEnabled(.connectionAlert) else { return }
-        context.notifier?.post(kind: .connectionAlert, title: tr("Connection alert"), body: "\(r.processName) → \(r.displayHost)")
+        context.notifier?.post(kind: .connectionAlert, title: tr("An app wants to connect"), body: "\(r.processName) → \(r.displayHost)")
     }
     func post(_ alert: GeneralAlert) { generalAlerts.append(alert) }
     func dismissGeneral(_ id: UUID) { generalAlerts.removeAll { $0.id == id } }

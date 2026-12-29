@@ -83,7 +83,7 @@ struct BlockingView: View {
         } content: {
             if listGroups.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    EmptyRow("Lists name the servers that track you. Start with the ones that come with OpenConnection.")
+                    EmptyRow("Lists name the sites that track you. Start with the ones that come with OpenConnection.")
                     Button("Add the Built-in Lists") { act { try repository.installMissingBuiltInBlocklists() } }.disabled(settingsStore.editingLocked)
                 }
             }

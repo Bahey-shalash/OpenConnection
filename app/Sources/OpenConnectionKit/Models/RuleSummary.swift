@@ -1,46 +1,64 @@
 import Foundation
 import PolicyCore
 
-/// Human-readable one-line descriptions of rules. Original wording.
+/// A rule in plain words: "Block connections to example.com on port 443".
 public enum RuleSummary {
     public static func processName(_ pattern: IdentityPattern?) -> String {
-        guard let pattern else { return tr("Any Process") }
-        if let path = pattern.path { return (path as NSString).lastPathComponent }
+        guard let pattern else { return tr("Any app") }
+        if let path = pattern.path {
+            let name = (path as NSString).lastPathComponent
+            return name.hasSuffix(".app") ? AppName.of(path) : name
+        }
         if let id = pattern.codeIdentifier { return id }
-        if pattern.requireTrustedSignature == true { return tr("Any Trusted Process") }
-        return tr("Any Process")
+        if pattern.requireTrustedSignature == true { return tr("Any trusted app") }
+        return tr("Any app")
     }
     public static func destinationText(_ destination: Destination?) -> String {
-        guard let destination else { return tr("any server") }
+        guard let destination else { return tr("any place") }
         let values = destination.values ?? destination.value.map { [$0] } ?? []
         let joined = values.count > 2 ? tr("%@ and %lld more", values[0], values.count - 1) : values.joined(separator: ", ")
         switch destination.kind {
-        case .any: return tr("any server")
-        case .host: return tr("host %@", joined)
-        case .domain: return tr("domain %@", joined)
-        case .ip: return tr("address %@", joined)
-        case .cidr: return tr("range %@", joined)
-        case .localNetwork: return tr("the local network")
+        case .any: return tr("any place")
+        case .host, .ip: return joined
+        case .domain: return tr("%@ and everything under it", joined)
+        case .cidr: return tr("addresses in %@", joined)
+        case .localNetwork: return tr("devices on the local network")
         case .multicast: return tr("multicast addresses")
         case .broadcast: return tr("broadcast addresses")
         case .bonjour: return tr("Bonjour names")
         }
     }
     public static func describe(_ rule: Rule) -> String {
-        var parts = [rule.action == .ask ? tr("ask about") : tr(rule.action.rawValue)]
-        switch rule.direction {
-        case .some(.incoming): parts.append(tr("incoming"))
-        case .some(.outgoing): parts.append(tr("outgoing"))
-        case .none: parts.append(tr("any-direction"))
-        }
-        parts.append(rule.transport.map { tr("%@ connections", $0.rawValue.uppercased()) } ?? tr("connections"))
-        parts.append(rule.direction == .incoming ? tr("from") : tr("to"))
-        parts.append(destinationText(rule.destination))
+        var what = connections(rule)
         let ports = RuleDraft.formatPorts(rule.ports)
-        if !ports.isEmpty { parts.append(tr("on port %@", ports)) }
-        if let via = rule.helper { parts.append(tr("via %@", processName(via))) }
-        if let p = rule.protocolNumber { parts.append(tr("(IP protocol %@)", String(p))) }
-        return parts.joined(separator: " ")
+        if !ports.isEmpty { what += " " + tr("on port %@", ports) }
+        if let via = rule.helper { what += " " + tr("via %@", processName(via)) }
+        if let p = rule.protocolNumber { what += " " + tr("(IP protocol %@)", String(p)) }
+        let sentence =
+            switch rule.action {
+            case .allow: tr("Allow %@", what)
+            case .deny: tr("Block %@", what)
+            case .ask: tr("Ask about %@", what)
+            }
+        // German puts the connections first and the verb last.
+        return sentence.prefix(1).uppercased() + sentence.dropFirst()
+    }
+    /// The connections a rule is about, without its ports: "all outgoing connections", "TCP connections to example.com".
+    private static func connections(_ rule: Rule) -> String {
+        let kind = rule.transport.map { tr("%@ connections", $0.rawValue.uppercased()) } ?? tr("connections")
+        guard let destination = rule.destination, destination.kind != .any else {
+            switch rule.direction {
+            case .some(.incoming): return tr("all incoming %@", kind)
+            case .some(.outgoing): return tr("all outgoing %@", kind)
+            case .none: return tr("all %@", kind)
+            }
+        }
+        let place = destinationText(destination)
+        switch rule.direction {
+        case .some(.incoming): return tr("%@ from %@", kind, place)
+        case .some(.outgoing): return tr("%@ to %@", kind, place)
+        case .none: return tr("%@ to and from %@", kind, place)
+        }
     }
     public static func lifetimeText(_ lifetime: Lifetime?, now: Date) -> String? {
         guard let lifetime else { return nil }

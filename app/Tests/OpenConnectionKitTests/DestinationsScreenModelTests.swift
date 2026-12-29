@@ -48,10 +48,10 @@ struct DestinationsScreenModelTests {
     func subtitleCountsAndSaysWhetherItRecords() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = graph.destinationsScreen
-        #expect(screen.subtitle(servers: 1, programs: 1).hasPrefix(tr("1 server from 1 program")))
-        #expect(screen.subtitle(servers: 1, programs: 3).hasPrefix(String(format: tr("1 server from %d programs"), 3)))
-        #expect(screen.subtitle(servers: 3, programs: 1).hasPrefix(String(format: tr("%d servers from 1 program"), 3)))
-        #expect(screen.subtitle(servers: 2, programs: 2).hasPrefix(String(format: tr("%d servers from %d programs"), 2, 2)))
+        #expect(screen.subtitle(servers: 1, programs: 1).hasPrefix(tr("1 place, 1 app")))
+        #expect(screen.subtitle(servers: 1, programs: 3).hasPrefix(String(format: tr("1 place, %d apps"), 3)))
+        #expect(screen.subtitle(servers: 3, programs: 1).hasPrefix(String(format: tr("%d places, 1 app"), 3)))
+        #expect(screen.subtitle(servers: 2, programs: 2).hasPrefix(String(format: tr("%d places, %d apps"), 2, 2)))
         graph.store.settings.monitor.recordDestinations = false
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
     }
@@ -71,7 +71,7 @@ struct DestinationsScreenModelTests {
         #expect(facts[tr("Ports")] == nil)
         #expect(facts[tr("Connections")] == "5 (" + String(format: tr("%d blocked"), 2) + ")")
         #expect(facts[tr("Sent")] == ByteFormat.file(0))
-        #expect(facts[tr("Last verdict")] == tr("Blocked"))
+        #expect(facts[tr("Last time")] == tr("Blocked"))
         #expect(facts[tr("Last rule")] != nil)
         r.addresses = ["192.0.2.1"]
         r.ports = [443, 80]
@@ -145,14 +145,14 @@ struct DestinationsScreenModelTests {
         let screen = graph.destinationsScreen
         let refreshes = graph.countingSimulationRefreshes()
         let one = screen.blockEverywhere([record("Tracker.Example.com")])
-        #expect(one == .done(String(format: tr("Blocked %@ for every program (in My Blocklist)."), "example.com")), "the rule covers the whole domain")
+        #expect(one == .done(String(format: tr("Blocked %@ for every app. It is in My Blocklist."), "example.com")), "the rule covers the whole domain")
         #expect(refreshes() == 1)
         let two = screen.blockEverywhere([record("a.example.com"), record("A.example.com", path: "/bin/b"), record("b.example.com")])
-        #expect(two == .done(String(format: tr("Blocked %d servers for every program (in My Blocklist)."), 2)), "servers are counted once")
+        #expect(two == .done(String(format: tr("Blocked %d places for every app. They are in My Blocklist."), 2)), "servers are counted once")
         let program = screen.blockForProgram([record("c.example.com")])
         #expect(program == .done(String(format: tr("Blocked %@ for %@."), "c.example.com", "app")))
         let pairs = screen.blockForProgram([record("d.example.com"), record("e.example.com")])
-        #expect(pairs == .done(String(format: tr("Blocked %d program and server pairs."), 2)))
+        #expect(pairs == .done(String(format: tr("Blocked %d places for their apps."), 2)))
     }
 
     @Test("allowing names the profile or every profile")
@@ -164,7 +164,7 @@ struct DestinationsScreenModelTests {
         let everywhere = screen.allow([record("a.example.com")], profile: nil)
         #expect(everywhere == .done(String(format: tr("Allowed %@ to reach %@ %@."), "app", "a.example.com", tr("in every profile"))))
         let inHome = screen.allow([record("b.example.com"), record("c.example.com")], profile: home)
-        #expect(inHome == .done(String(format: tr("Allowed %d program and server pairs %@."), 2, String(format: tr("in the profile %@"), "Home"))))
+        #expect(inHome == .done(String(format: tr("Allowed %d places for their apps %@."), 2, String(format: tr("in the profile %@"), "Home"))))
     }
 
     @Test("a failed action reports the error and does not refresh")
@@ -206,7 +206,7 @@ struct DestinationsScreenModelTests {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         #expect(
             graph.destinationsScreen.showInFinder()
-                == .failed(tr("There is no destinations file yet. It is written once a connection has been recorded.")))
+                == .failed(tr("There is no file yet. It is written after the first recorded connection.")))
     }
 
     @Test("showing a row in the Monitor searches for the server and opens the window")

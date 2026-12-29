@@ -67,8 +67,6 @@ in rule-status.md.
   Recorded in size-review.md; app-views-activity.md.
 - Is the monitor's log/map choice a setting or a per-run default? Today the first open of every run overwrites it. Recorded in app-views-activity.md
   CC-ACT-14.
-- Fix or accept per pair the 15 of 23 colour pairs that miss WCAG AA, now frozen as known failures. Recorded in fix-waves.md wave 6;
-  ThemeTests+Contrast.swift.
 - Route `DispatchTime.now()` and implicit `.now` (`Unarchive.swift:60,68`, `AgentClient.swift:389`, `MonitorView.swift:558`) through `WallClock`, or
   record an exception. Recorded in rule-status.md FR-33.
 
@@ -171,7 +169,8 @@ in rule-status.md.
 ## 3. Left from the UI rebuild
 
 The UI was rebuilt on 29 December 2026: Home, Apps, Blocking, Profiles, the menu bar panel, the welcome, Settings and one set of words
-(`design/DESIGN.md`, glossary.md section 3). The map, the alert window and the Advanced pages kept their structure. What follows is still open.
+(`design/DESIGN.md`, glossary.md section 3), then the DNS page, the online lists, History, the rule sentences and the remaining settings.
+The map and the alert window kept their structure. What follows is still open.
 
 - The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
   the window closes: Apple's map redraws on its own and its engine is never unloaded. The owner decided on 29 December 2026 to keep Apple's
@@ -184,8 +183,8 @@ The UI was rebuilt on 29 December 2026: Home, Apps, Blocking, Profiles, the menu
   app-views-configuration.md SRP-CFG-02, SRP-CFG-03, SRP-CFG-04.
 - An error presenter: 22 `String(describing: error)` in configuration views, 13 in activity views (one a raw enum) and 40 in the app models reach
   users. Recorded in app-views-configuration.md CC-CFG-05; app-views-activity.md CC-ACT-06.
-- Design tokens for `.frame` sizes, stack spacing, opacities and named colours, and a `ThemeTests` that sees multi-line calls; `SubscriptionViews`
-  paints blocklists indigo while `Theme.Kind.blocklist` is red. Recorded in app-views-activity.md CC-ACT-02; app-views-configuration.md CC-CFG-03.
+- Design tokens for `.frame` sizes, stack spacing, opacities and named colours, and a `ThemeTests` that sees multi-line calls.
+  Recorded in app-views-activity.md CC-ACT-02; app-views-configuration.md CC-CFG-03.
 - Split `MonitorView.swift` (10 types), `GeoMapView.swift` and the 109-line `DNSPane.body` and 88-line `AdvancedPane.body` into
   section views. Recorded in app-views-activity.md SRP-ACT-02.04; app-views-configuration.md CC-CFG-02.
 - Recomputed getters per body (monitor records, rows, map markers, the menu bar label image, an icon lookup that reads disk). Recorded in
@@ -204,7 +203,6 @@ The UI was rebuilt on 29 December 2026: Home, Apps, Blocking, Profiles, the menu
 - Views without a test: `GeoMapView` fit/dock/zoom, `AlertCardView` identity panel and "N more" badge, `AddSubscriptionSheet` button enabling,
   `DNSPane` profile rows and exception sheet, the installed-apps scan, `MenuBarContent`, `TrafficCapsule` and `AllowDenyChip` tints.
   Recorded in fix-waves.md wave 6 part C; app-views-activity.md TST-ACT-01.
-- The app's Erase History action. Recorded in dead-code-allow.txt (Not wired).
 - Demo and development switches in views (Demonstration button, `OPENCONNECTION_*` hooks, `SimulationView`, "Load Example Rules", the service-pin
   editor). Recorded in fix-waves.md decision 4; app-views-configuration.md DIP-CFG-02.
 - A `DeploymentError` type with one presenter in place of about 25 English status strings in the controller and activator. Recorded in deployment.md

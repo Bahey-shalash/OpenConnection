@@ -53,12 +53,12 @@ import PolicyWire
             do {
                 let tokens = Set(try await source.cancelAllEnded())
                 queue.remove(tokens)
-                return Outcome(status: tr("Cancelled %lld attempts of ended processes.", count: tokens.count), queueChanged: true)
+                return Outcome(status: tr("Cancelled %lld questions of apps that quit.", count: tokens.count), queueChanged: true)
             } catch { return Outcome(status: Self.describe(error), queueChanged: false) }
         }
         let ended = queue.pending.filter { isTerminated($0) }.map(\.id)
         queue.remove(ended)
-        return Outcome(status: tr("Cancelled %lld attempts of ended processes.", count: ended.count), queueChanged: true)
+        return Outcome(status: tr("Cancelled %lld questions of apps that quit.", count: ended.count), queueChanged: true)
     }
     /// What the status line says after cancelling: one attempt, or several of the same process.
     static func cancelledText(count: Int, process: String) -> String {
@@ -68,7 +68,7 @@ import PolicyWire
         if case AgentClientError.service(let reply) = error {
             switch reply {
             case _ where reply.failure == .processRunning:
-                return tr("The service says this process is still running, so its attempt cannot be cancelled.")
+                return tr("This app is still running, so its question cannot be cancelled.")
             case .unauthorized: return tr("The service refused to cancel this attempt.")
             default: return tr("The service did not cancel the attempt (%@).", reply.wire)
             }

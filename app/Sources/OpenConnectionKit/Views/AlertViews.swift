@@ -34,7 +34,7 @@ struct AlertCardView: View {
         }
         .padding(Theme.Spacing.pt18)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: tr("Connection alert: %@", request.processName)))
+        .accessibilityLabel(Text(verbatim: tr("Question about %@", request.processName)))
         .confirmationDialog("Cancel all \(siblings + 1) attempts?", isPresented: $confirmCancelAll, titleVisibility: .visible) {
             Button("Cancel All", role: .destructive) { Task { await alerts.cancel(all: true) } }
             Button("Review Others") { Task { await alerts.cancel(all: false) } }
@@ -42,7 +42,8 @@ struct AlertCardView: View {
         } message: {
             Text(
                 """
-                \(siblings) more questions from \(request.processName), which has quit. Drop them all, or look at each?
+                \(siblings) more questions from \(request.processName) are waiting, but the app has quit. Cancel them all, or look at them one \
+                by one?
                 """
             )
         }
@@ -247,7 +248,7 @@ struct AlertCardView: View {
                     }
                 }
             }
-            Text("Until you decide, nothing you click here allows this connection. The alert blocks it by itself after the countdown.").font(.caption)
+            Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.caption)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
@@ -266,7 +267,7 @@ struct AlertCardView: View {
         ToolCard(tint: Theme.deny) {
             Label(issue.headline, systemImage: "exclamationmark.shield.fill").font(.headline).foregroundStyle(Theme.deny)
             Text(verbatim: issue.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Text("Until you decide, nothing you click here allows this connection. The alert blocks it by itself after the countdown.").font(.caption)
+            Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.caption)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { Task { await alerts.cancel(all: false) } }
@@ -303,7 +304,7 @@ struct MinimizedAlertBadge: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Color.secondary.opacity(0.3)))
         }.buttonStyle(.plain)
             .contextMenu {
-                Button("Show Alert") { alerts.queue.restore() }
+                Button("Show Question") { alerts.queue.restore() }
                 Toggle("Keep Minimized", isOn: Binding(get: { alerts.queue.keepMinimized }, set: { alerts.queue.keepMinimized = $0 }))
             }
             .help(Text(verbatim: AlertPresentation.pendingBadgeHelp(count: alerts.queue.pending.count)))
@@ -365,7 +366,7 @@ struct NewNetworkAlertCard: View {
             ).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 1) {
                 row("none", "Do nothing")
-                row("deactivate", "Deactivate the active profile")
+                row("deactivate", "Turn the profile off")
                 ForEach(repository.profiles, id: \.id) { row($0.id, tr("Activate “%@”", $0.name)) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             HStack {
@@ -430,7 +431,7 @@ public struct AlertWindowView: View {
             case .general: if let g = alerts.queue.currentGeneral { GeneralAlertCard(alert: g).id(g.id) }
             case .newNetwork: NewNetworkAlertCard()
             case nil:
-                ContentUnavailableView("No pending connections", systemImage: "checkmark.shield", description: Text(verbatim: alerts.status)).padding(
+                ContentUnavailableView("No questions right now", systemImage: "checkmark.shield", description: Text(verbatim: alerts.status)).padding(
                     .vertical, 20)
             }
         }.frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
@@ -440,14 +441,12 @@ public struct AlertWindowView: View {
 /// The Connection Alerts section of the main window: the current alert, then the attempts waiting behind it.
 struct AlertQueueView: View {
     @Environment(AlertCoordinator.self) private var alerts
-    @Environment(ServiceConnection.self) private var service
     private var subtitle: String {
         AlertPresentation.pendingSubtitle(count: alerts.queue.pending.count)
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                CategoryHeader(title: "Questions", subtitle: subtitle, symbol: "bell.badge", tint: Theme.ask)
                 switch alerts.queue.nextKind {
                 case .connection:
                     if let current = alerts.queue.current { alertBox { AlertCardView(request: current).id(current.id) } }
@@ -455,32 +454,24 @@ struct AlertQueueView: View {
                 case .newNetwork: alertBox { NewNetworkAlertCard() }
                 case nil:
                     ContentUnavailableView(
-                        "No pending connections", systemImage: "bell.slash",
-                        description: Text(
-                            service.authenticated
-                                ? "The service returned no prompts for your user and session."
-                                : "Connect the background service, or evaluate a synthetic connection in Simulation to see an alert.")
-                    ).frame(maxWidth: .infinity)
+                        "No questions right now", systemImage: "checkmark.bubble",
+                        description: Text("When an app wants to connect and no rule covers it, the question appears here.")
+                    ).frame(maxWidth: .infinity, minHeight: 360)
                 }
-                if alerts.cancellation.hasEnded { Button("Cancel All Attempts of Ended Processes") { Task { await alerts.cancelAllEnded() } } }
+                if alerts.cancellation.hasEnded { Button("Cancel All Questions of Apps That Quit") { Task { await alerts.cancelAllEnded() } } }
                 if alerts.queue.queuedBehind > 0 {
-                    ToolCard(title: "More Pending Connections") {
+                    ToolCard(title: "Next Questions") {
                         ForEach(alerts.queue.pending.dropFirst(), id: \.id) { r in
-                            HStack(spacing: 8) {
-                                Image(systemName: alerts.cancellation.isTerminated(r) ? "xmark.octagon.fill" : "clock").foregroundStyle(
-                                    alerts.cancellation.isTerminated(r) ? Theme.deny : .secondary
-                                ).accessibilityHidden(true)
-                                Text(verbatim: r.processName).fontWeight(.semibold).lineLimit(1)
-                                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-                                Text(verbatim: "\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").foregroundStyle(.secondary).lineLimit(1)
-                                    .truncationMode(.middle)
+                            HStack {
+                                AppAndPlace(path: r.processPath, place: r.displayHost)
                                 Spacer(minLength: 0)
-                            }.font(.callout)
+                                if alerts.cancellation.isTerminated(r) { Text("This app has quit.").font(.callout).foregroundStyle(Theme.deny) }
+                            }
                         }
                     }.frame(maxWidth: 560)
                 }
             }.padding(Theme.Spacing.pt20).frame(maxWidth: .infinity, alignment: .topLeading)
-        }.navigationTitle("Questions")
+        }.navigationTitle("Questions").navigationSubtitle(subtitle)
     }
     private func alertBox<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         content().frame(maxWidth: 560, alignment: .leading)

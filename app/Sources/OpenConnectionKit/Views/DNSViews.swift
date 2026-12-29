@@ -3,43 +3,34 @@ import Charts
 import PolicyWire
 import PolicyCore
 
-/// "DNS Encryption Dashboard": what the DNS proxy did in its last two minutes.
+/// What the DNS proxy did in its last two minutes: a few numbers and what it blocked. Everything technical waits under Details.
 struct DNSDashboardView: View {
     @Environment(DNSDashboardModel.self) private var dns
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(Simulation.self) private var simulation
     @Environment(QuickControls.self) private var controls
     @Environment(RuleRepository.self) private var repository
+    @State private var showDetails = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Activity of the last 2 minutes.").font(.callout).foregroundStyle(.secondary)
-                if dns.stale { Banner(text: "No report from the DNS proxy for a while") }
+                Text("What your apps looked up in the last 2 minutes.").font(.title3).foregroundStyle(.secondary)
+                if dns.stale { Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.") }
                 if dns.snapshot?.report == nil {
                     ContentUnavailableView {
                         Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
                     } description: {
-                        Text(dns.snapshot == nil ? dns.status : "The DNS proxy has not reported yet. Turn on encrypted DNS in Settings and make some lookups.")
+                        Text(dns.snapshot == nil ? dns.status : "Turn on encrypted DNS in Settings. Lookups then appear here.")
                     }
                     .frame(maxWidth: .infinity, minHeight: 240)
                 } else {
-                    summaryCard
+                    summaryTiles
                     blockedCard
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                        protocolChart
-                        routeChart
-                    }
-                    latencyCharts
-                    if !dns.cards.isEmpty {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                            ForEach(dns.cards) { resolverCard($0) }
-                        }
-                    }
-                    timeChart
+                    DisclosureGroup("Details", isExpanded: $showDetails) { details.padding(.top, Theme.Spacing.pt10) }
                 }
                 Text(dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            }.padding(Theme.Spacing.pt18)
+            }.padding(Theme.Spacing.pt24).frame(maxWidth: 860).frame(maxWidth: .infinity)
         }
         .frame(minWidth: 640, minHeight: 520)
         .navigationTitle("DNS")
@@ -70,41 +61,56 @@ struct DNSDashboardView: View {
             Text(value).font(.title3.monospacedDigit().bold()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt7).frame(maxWidth: .infinity, alignment: .leading).background(
-            Color(nsColor: .controlBackgroundColor).opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)
         )
         .accessibilityElement(children: .combine)
     }
     private static func ms(_ v: Double?) -> String { v.map { $0 < 10 ? String(format: "%.1f ms", $0) : String(format: "%.0f ms", $0) } ?? "–" }
 
-    @ViewBuilder private var summaryCard: some View {
+    @ViewBuilder private var summaryTiles: some View {
         if let s = dns.summary {
-            card("System Summary") {
+            HStack(spacing: 10) {
+                figure("Lookups", "\(s.queryCount)")
+                figure("Blocked", "\(s.blockedCount ?? 0)", tint: (s.blockedCount ?? 0) > 0 ? Theme.deny : .primary)
+                figure("Failed", "\(s.failureCount)", tint: s.failureCount > 0 ? Theme.deny : .primary)
+                figure("Average time", Self.ms(s.averageResponseTime.map { $0 * 1000 }))
+            }
+        }
+    }
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let s = dns.summary {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], alignment: .leading, spacing: 8) {
-                    figure("Queries", "\(s.queryCount)")
                     figure("Answered", "\(s.answeredCount)")
-                    figure("Blocked", "\(s.blockedCount ?? 0)", tint: (s.blockedCount ?? 0) > 0 ? Theme.deny : .primary)
-                    figure("Failed", "\(s.failureCount)", tint: s.failureCount > 0 ? Theme.deny : .primary)
-                    figure("Average latency", Self.ms(s.averageResponseTime.map { $0 * 1000 }))
-                    figure("Failovers", "\(dns.failovers)", tint: dns.failovers > 0 ? Theme.ask : .primary)
-                    figure("Exception hits", "\(s.exceptionRouteCount)")
+                    figure("Backup server used", "\(dns.failovers)", tint: dns.failovers > 0 ? Theme.ask : .primary)
+                    figure("Exceptions", "\(s.exceptionRouteCount)")
                     figure("Running", "\(s.runningCount)")
                     figure("Aborted", "\(s.abortionCount)")
                 }
-                Text("There is no DNS cache in the proxy, so there are no cache hits. Exception hits count lookups that matched a configured exception.").font(
-                    .caption2
-                ).foregroundStyle(.secondary)
             }
+            if !dns.cards.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+                    ForEach(dns.cards) { resolverCard($0) }
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+                protocolChart
+                routeChart
+            }
+            latencyCharts
+            timeChart
         }
     }
     /// Pi-hole's "top blocked domains": what the DNS proxy refused to resolve, with a way to let one through.
     @ViewBuilder private var blockedCard: some View {
         let top = dns.topBlocked
-        card("Blocked Names") {
+        card("Blocked Sites") {
             if !settingsStore.settings.dns.dnsBlocking {
-                Text("DNS blocking is off. Names on blocklists still resolve and only their connections are blocked.").font(.callout).foregroundStyle(
-                    .secondary)
+                Text("DNS blocking is off. Apps can still look up the sites on your lists, but connections to them are blocked.").font(.callout)
+                    .foregroundStyle(
+                        .secondary)
             } else if top.isEmpty {
-                Text("Nothing blocked in the log read so far. Names on active blocklists and domain block rules are answered with 0.0.0.0 here.").font(.callout)
+                Text("Nothing has been blocked here yet.").font(.callout)
                     .foregroundStyle(.secondary)
             }
             ForEach(top.prefix(10), id: \.name) { item in
@@ -114,44 +120,46 @@ struct DNSDashboardView: View {
                     Spacer(minLength: 6)
                     Text("\(item.count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     Button("Allow") { allow(item.name) }.controlSize(.small).disabled(settingsStore.editingLocked)
-                        .help("Adds a rule that allows this name for every program, so it resolves again")
+                        .help("Allows this site for every app again")
                 }
             }
-            Toggle("Block names on blocklists in DNS", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).toggleStyle(.switch).padding(
-                .top, Theme.Spacing.pt4)
+            ValueRow("Block the sites on your lists in DNS as well") {
+                Toggle("Block the sites on your lists in DNS as well", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).toggleStyle(.switch)
+                    .labelsHidden()
+            }.padding(.top, Theme.Spacing.pt4)
         }
     }
     private func allow(_ name: String) {
         var r = Rule(id: UUID().uuidString, action: .allow, destination: Destination(.host, name))
-        r.notes = tr("Allowed from the DNS dashboard.")
+        r.notes = tr("Allowed on the DNS page.")
         do {
             _ = try repository.add(r, approved: true)
             simulation.refresh()
         } catch { controls.notice = String(describing: error) }
     }
     private var protocolChart: some View {
-        card("Queries per Protocol") {
+        card("How Lookups Were Sent") {
             let rows = dns.queriesByProtocol
             if rows.isEmpty {
-                Text("No queries yet.").foregroundStyle(.secondary)
+                Text("No lookups yet.").foregroundStyle(.secondary)
             } else {
                 Chart(rows, id: \.name) { r in
-                    BarMark(x: .value("Queries", r.count), y: .value("Protocol", r.name)).foregroundStyle(by: .value("Protocol", r.name)).annotation(
+                    BarMark(x: .value("Lookups", r.count), y: .value("Protocol", r.name.uppercased())).foregroundStyle(Color.accentColor).annotation(
                         position: .trailing
-                    ) { Text("\(r.count)").font(.caption2) }
+                    ) { Text(verbatim: "\(r.count)").font(.caption.monospacedDigit()) }
                 }
-                .chartLegend(.hidden).frame(height: max(80, CGFloat(rows.count) * 34))
+                .chartXAxis(.hidden).chartLegend(.hidden).frame(height: max(80, CGFloat(rows.count) * 34))
             }
         }
     }
     private var routeChart: some View {
-        card("Queries per Route") {
+        card("Where Lookups Went") {
             let rows = dns.routes
             if rows.isEmpty {
-                Text("No queries yet.").foregroundStyle(.secondary)
+                Text("No lookups yet.").foregroundStyle(.secondary)
             } else {
                 Chart(rows, id: \.name) { r in
-                    SectorMark(angle: .value("Queries", r.count), innerRadius: .ratio(0.55)).foregroundStyle(by: .value("Route", r.name))
+                    SectorMark(angle: .value("Lookups", r.count), innerRadius: .ratio(0.55)).foregroundStyle(by: .value("Route", r.name))
                 }.frame(height: 120)
             }
         }
@@ -160,25 +168,25 @@ struct DNSDashboardView: View {
         let cards = dns.cards.filter { $0.completed > 0 }
         if !cards.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                card("Latency per Resolver") {
+                card("Speed of Each DNS Server") {
                     Chart {
                         ForEach(cards) { c in
                             if let a = c.averageMilliseconds {
-                                BarMark(x: .value("Resolver", c.title), y: .value("ms", a)).foregroundStyle(by: .value("Kind", "Average")).position(
+                                BarMark(x: .value("DNS Server", c.title), y: .value("ms", a)).foregroundStyle(by: .value("Kind", "Average")).position(
                                     by: .value("Kind", "Average"))
                             }
                             if let m = c.maximumMilliseconds {
-                                BarMark(x: .value("Resolver", c.title), y: .value("ms", m)).foregroundStyle(by: .value("Kind", "Slowest")).position(
+                                BarMark(x: .value("DNS Server", c.title), y: .value("ms", m)).foregroundStyle(by: .value("Kind", "Slowest")).position(
                                     by: .value("Kind", "Slowest"))
                             }
                         }
                     }.chartYAxisLabel("milliseconds").frame(height: 150)
                 }
-                card("Outcomes per Resolver") {
+                card("Results of Each DNS Server") {
                     Chart {
                         ForEach(cards) { c in
-                            BarMark(x: .value("Resolver", c.title), y: .value("Queries", c.succeeded)).foregroundStyle(by: .value("Outcome", "Succeeded"))
-                            BarMark(x: .value("Resolver", c.title), y: .value("Queries", c.failed)).foregroundStyle(by: .value("Outcome", "Failed"))
+                            BarMark(x: .value("DNS Server", c.title), y: .value("Lookups", c.succeeded)).foregroundStyle(by: .value("Outcome", "Succeeded"))
+                            BarMark(x: .value("DNS Server", c.title), y: .value("Lookups", c.failed)).foregroundStyle(by: .value("Outcome", "Failed"))
                         }
                     }.chartForegroundStyleScale(["Succeeded": Theme.allow, "Failed": Theme.deny]).frame(height: 150)
                 }
@@ -206,9 +214,10 @@ struct DNSDashboardView: View {
             }
             Text(
                 c.kind == .primary
-                    ? "Answers every lookup unless an exception applies."
+                    ? "Answers all lookups."
                     : c.kind == .secondary
-                        ? "The backup, asked when the first one is slow or down." : "Answers plain lookups for your exceptions."
+                        ? "Steps in when the first server fails or takes longer than 200 ms."
+                        : "Answers the domains you listed as exceptions, without encryption."
             ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let rate = c.successRate {
                 VStack(alignment: .leading, spacing: 3) {
@@ -268,11 +277,7 @@ struct DNSLogView: View {
         let entries = dns.visibleEntries
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "list.bullet.rectangle").font(.system(size: Theme.FontSize.pt22)).foregroundStyle(.secondary).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("DNS Encryption Log").font(.title3.weight(.semibold))
-                    Text("\(entries.count) of \(dns.entries.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                }
+                Text("\(entries.count) of \(dns.entries.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 Toggle(isOn: Bindable(dns).blockedOnly) { Label("Blocked", systemImage: "hand.raised") }.toggleStyle(.button).help(
                     "Show only names the DNS proxy blocked")
@@ -301,7 +306,7 @@ struct DNSLogView: View {
                         let e = r.entry
                         Text("\(e.name) \(e.queryType)").lineLimit(1).help(e.name)
                     }.width(min: 160, ideal: 240)
-                    TableColumn("Resolver") { r in
+                    TableColumn("DNS Server") { r in
                         let e = r.entry
                         Text(e.resolver ?? "–").lineLimit(1)
                     }.width(min: 90, ideal: 130)
@@ -359,7 +364,7 @@ struct DNSLogView: View {
                 if !dns.loggingActive && dns.subscribed { Text("The proxy is not producing log entries.").font(.caption).foregroundStyle(Theme.ask) }
             }.padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt6).background(.bar)
         }
-        .searchable(text: Bindable(dns).filterText, prompt: Text("Filter by name, process or resolver"))
+        .searchable(text: Bindable(dns).filterText, prompt: Text("Search site, app or DNS server"))
         .navigationTitle("DNS")
         .frame(minWidth: 780, minHeight: 420)
         .task { await dns.acquire() }
@@ -380,7 +385,7 @@ struct DNSLogView: View {
     }
     private func connection(_ e: DNSLogEntry) -> String {
         var parts = [e.process.map { ($0 as NSString).lastPathComponent }, e.route.rawValue]
-        if showUser, let u = e.userID { parts.append(tr("uid %lld", Int(u))) }
+        if showUser, let u = e.userID { parts.append(tr("User %lld", Int(u))) }
         return parts.compactMap { $0 }.joined(separator: " · ")
     }
     private func status(_ e: DNSLogEntry) -> String {

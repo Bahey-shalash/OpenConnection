@@ -160,8 +160,8 @@ public enum ServiceText {
             case .statisticsUnavailable?:
                 return tr("The statistics store could not be opened, so statistics are unavailable. Decisions are not affected.")
             case .identityChangePending?:
-                return tr("This connection is waiting for a decision about a changed program. Answer the signature panel in the alert first.")
-            case .processRunning?: return tr("The service says this process is still running, so its attempt cannot be cancelled.")
+                return tr("This app has changed. Decide about that in the question window first.")
+            case .processRunning?: return tr("This app is still running, so its question cannot be cancelled.")
             case nil: return tr("The service rejected the change: %@.", why)
             }
         case .unauthorized:

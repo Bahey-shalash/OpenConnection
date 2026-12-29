@@ -34,8 +34,8 @@ public struct OpenConnectionScenes: Scene {
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
         Window("Map", id: AppWindow.monitor.id) { MonitorWindowView().appParts(graph) }.defaultSize(width: 1300, height: 800)
-        Window("DNS Encryption Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().appParts(graph) }.defaultSize(width: 900, height: 700)
-        Window("DNS Encryption Log", id: AppWindow.dnsLog.id) { DNSLogView().appParts(graph) }.defaultSize(width: 1000, height: 520)
+        Window("DNS Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().appParts(graph) }.defaultSize(width: 900, height: 700)
+        Window("DNS Log", id: AppWindow.dnsLog.id) { DNSLogView().appParts(graph) }.defaultSize(width: 1000, height: 520)
         Window("OpenConnection Panel", id: AppWindow.controlCenter.id) { MenuBarContent().appParts(graph) }.windowResizability(.contentSize)
         Window("Connection Alert", id: AppWindow.alert.id) { AlertWindowView().appParts(graph) }.windowResizability(.contentSize).defaultPosition(.top)
         MenuBarExtra(

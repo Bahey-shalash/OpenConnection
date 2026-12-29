@@ -86,7 +86,7 @@ import Observation
             case .denied24h:
                 monitor.range = .day
                 monitor.filter = .denied
-            case .stalled: linkMessage = tr("Stalled connections are not tracked yet. The monitor was opened.")
+            case .stalled: linkMessage = tr("OpenConnection cannot list stalled connections. Here is the Map instead.")
             }
             open(.monitor)
         case .rules(let item, _): open(.rules(item))

@@ -44,7 +44,7 @@ import PolicyWire
                 outcome.status =
                     verdict + " "
                     + (action == .denyAnyConnection
-                        ? tr("A block rule for every connection of this program was made.")
+                        ? tr("Every connection of this app is now blocked.")
                         : action == .acceptModification ? tr("The new signature was accepted.") : tr("Its identity is no longer checked."))
                 outcome.queueChanged = true
                 outcome.answered = r.answeredAs ?? .deny
@@ -61,7 +61,7 @@ import PolicyWire
     static func describe(_ error: any Error) -> String {
         if case AgentClientError.service(let reply) = error {
             if reply.failure == .identityChangePending {
-                return tr("This connection is waiting for a decision about the changed program. Use the signature panel first.")
+                return tr("This app has changed. Decide about that first.")
             }
             return ServiceText.describe(reply)
         }
@@ -71,6 +71,6 @@ import PolicyWire
     /// Stops validating this process: rules made in this alert match by path only. Returns the status text.
     func disableCheck(for request: AlertRequest) -> String {
         identityCheckDisabled.insert(request.id)
-        return tr("Identity checks are off for %@ in this alert. The rule matches by path only.", request.processName)
+        return tr("The signature of %@ is not checked for this answer. The rule knows it only by its location.", request.processName)
     }
 }

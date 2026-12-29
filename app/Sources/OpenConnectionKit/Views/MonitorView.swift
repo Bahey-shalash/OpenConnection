@@ -60,8 +60,7 @@ public struct MonitorWindowView: View {
         } message: {
             Text(
                 """
-                Current history keeps aggregated traffic but loses the application, destination and per-connection details. Older backups may still \
-                contain them.
+                The totals stay, but the app, the places and the single connections are forgotten. Older backups may still contain them.
                 """
             )
         }
@@ -146,11 +145,11 @@ public struct MonitorWindowView: View {
             }
             if !monitor.feed.hasData {
                 ContentUnavailableView {
-                    Label("No service history", systemImage: "clock")
+                    Label("Nothing to show yet", systemImage: "clock")
                 } description: {
-                    Text(monitor.feed.status + " Connect the background service in the main window, or load demonstration history below.")
+                    Text(monitor.feed.status + " Connect the background service on the System page, or look around with example data.")
                 } actions: {
-                    Button("Show Demonstration History") { Task { await monitor.loadDemoHistory() } }
+                    Button("Show Example Data") { Task { await monitor.loadDemoHistory() } }
                 }
             } else {
                 connectionList(rows, selected: selected)
@@ -395,8 +394,8 @@ struct EntityIcon: View {
     let path: String?
     var size: CGFloat = 26
     var body: some View {
-        if level == .process, let path, let image = IconCache.icon(forExecutable: path) {
-            Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
+        if level == .process, let path {
+            AppIcon(path: path, size: size)
         } else {
             Image(systemName: symbol).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(.white)
                 .frame(width: size, height: size).background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.24))
@@ -427,6 +426,8 @@ struct EntityIcon: View {
         if let hit = cache[path] { return hit }
         var target = path
         if let r = path.range(of: ".app/") { target = String(path[..<r.upperBound].dropLast()) }
+        // Safari in the Applications folder is a link, and a link's icon carries the alias arrow.
+        target = URL(fileURLWithPath: target).resolvingSymlinksInPath().path
         let image = FileManager.default.fileExists(atPath: target) ? NSWorkspace.shared.icon(forFile: target) : nil
         cache[path] = .some(image)
         return image

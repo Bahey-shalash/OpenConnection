@@ -39,17 +39,6 @@ struct PaneScaffold<Content: View>: View {
     }
 }
 
-/// A row that has no label: its content sits in the control column of the grid (a checkbox, a button).
-struct IndentRow<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        GridRow(alignment: .firstTextBaseline) {
-            Color.clear.frame(width: 0, height: 0)
-            content().frame(maxWidth: 420, alignment: .leading)
-        }
-    }
-}
-
 /// Checkbox with an explanation underneath.
 struct CheckBlock: View {
     let title: String
@@ -69,24 +58,6 @@ struct CheckBlock: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-struct CheckRow: View {
-    let title: String
-    var detail: String?
-    @Binding var isOn: Bool
-    var body: some View { IndentRow { CheckBlock(title, detail: detail, isOn: $isOn) } }
-}
-
-/// Big on/off switch with its state word, as in the General and DNS panes.
-struct OnOffSwitch: View {
-    let title: String
-    @Binding var isOn: Bool
-    var body: some View {
-        HStack(spacing: 10) {
-            Toggle(tr(title), isOn: $isOn).labelsHidden().toggleStyle(.switch)
-            Text(verbatim: tr(isOn ? "On" : "Off")).font(.headline).foregroundStyle(isOn ? Color.accentColor : Color.secondary)
-        }
     }
 }
 
@@ -132,6 +103,21 @@ struct CardSection<Content: View>: View {
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
         }
     }
+}
+
+/// A label with its value at the end of the row, as in System Settings. Set it on rows of values only: a checkbox under this
+/// style moves to the end of its row, away from its explanation.
+struct ValueAtTheEndStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            configuration.label
+            Spacer(minLength: 16)
+            configuration.content.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+    }
+}
+extension LabeledContentStyle where Self == ValueAtTheEndStyle {
+    static var valueAtTheEnd: ValueAtTheEndStyle { ValueAtTheEndStyle() }
 }
 
 /// Small colored dot and a word ("Active").

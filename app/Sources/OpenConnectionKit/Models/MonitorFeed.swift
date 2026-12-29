@@ -140,15 +140,15 @@ import PolicyWire
         statisticsProblem = nil
         status =
             readPreferences().userScope == .all
-            ? tr("Statistics from the background service for all users. Outcomes are as recorded, not re-evaluated against current rules.")
-            : tr("Statistics from the background service for your user. Outcomes are as recorded, not re-evaluated against current rules.")
+            ? tr("Connections of all users, as they happened. Rules you changed since then are not applied to them.")
+            : tr("Your connections, as they happened. Rules you changed since then are not applied to them.")
         statusIsRoutine = true
     }
     private func refresh(history source: any HistorySource) async {
         do {
             let s = try await source.fetchHistory()
             apply(s)
-            status = tr("History for UID %lld. Outcomes are as recorded and are not re-evaluated against current rules.", Int(s.userID))
+            status = tr("Shows what happened at the time. Rules you changed since then are not applied to it.")
             var used: [String: Date] = [:]
             for c in connections { if let id = c.ruleID { used[id] = max(used[id] ?? .distantPast, c.lastSeen) } }
             if !used.isEmpty { onRuleUse?(used) }

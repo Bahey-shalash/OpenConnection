@@ -74,7 +74,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
         case .address: rule.destination = Destination(.ip, title)
         }
         if level == .process, rule.process?.path?.isEmpty != false { throw StoreError.invalid(tr("The application's path is unknown.")) }
-        rule.notes = "Created from the Control Center."
+        rule.notes = tr("Set in the menu bar or on the Map.")
         switch duration {
         case .fiveMinutes: rule.lifetime = Lifetime(.untilDate, deadline: store.now.addingTimeInterval(Self.duration))
         case .untilLogout:

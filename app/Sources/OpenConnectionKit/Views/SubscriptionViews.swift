@@ -11,49 +11,51 @@ struct SubscriptionsView: View {
     @State private var removing: SubscriptionInfo?
     @State private var commands = SubscriptionCommands()
 
+    /// How many lists are kept up to date; nothing while there is none.
+    private var subtitle: String {
+        let count = mirror.status.subscriptions.count
+        return count == 0 ? "" : SubscriptionPresentation.listCountText(count)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CategoryHeader(
-                title: "Online Lists",
-                subtitle: SubscriptionPresentation.listCountText(mirror.status.subscriptions.count),
-                symbol: "arrow.down.circle", tint: .teal)
-            HStack {
-                Text("The background service downloads each list over HTTPS and keeps its group up to date.").foregroundStyle(.secondary).fixedSize(
-                    horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button {
-                    Task { await mirror.refreshSubscriptions() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }.disabled(!mirror.isRemote)
-                Button {
-                    showAdd = true
-                } label: {
-                    Label("Add List from the Web…", systemImage: "plus")
-                }.buttonStyle(.borderedProminent).disabled(!mirror.isRemote || settingsStore.editingLocked)
-            }
-            if !mirror.isRemote {
-                Banner(
-                    text: "Connect the background service to add lists from the web. Until then blocklist files can still be imported by hand.", tint: .orange)
-            }
-            if let copy = mirror.status.unreadableSubscriptionStore {
-                Banner(
-                    text: tr(
-                        """
-                        The list of online lists could not be read, so it was kept as %@ and this one started empty. The rules of your lists stay in force but \
-                        no longer update. Add the lists again to keep them up to date.
-                        """, copy), tint: .orange)
-            }
-            if let m = mirror.syncMessage { Banner(text: m) }
-            if let message = commands.message { Banner(text: message, tint: .blue) }
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(mirror.status.subscriptions, id: \.descriptor.id) { info in row(info) }
-                    suggested
-                }.frame(maxWidth: .infinity, alignment: .top)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Lists that others keep up to date. Each one is downloaded again on a schedule, so it stays current without you.")
+                        .font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button {
+                        Task { await mirror.refreshSubscriptions() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }.disabled(!mirror.isRemote)
+                    Button {
+                        showAdd = true
+                    } label: {
+                        Label("Add List by Address…", systemImage: "plus")
+                    }.buttonStyle(.borderedProminent).disabled(!mirror.isRemote || settingsStore.editingLocked)
+                }
+                if !mirror.isRemote {
+                    Banner(
+                        text: "Connect the background service to add lists from the web. Until then you can import list files on the Blocking page.",
+                        tint: .orange)
+                }
+                if let copy = mirror.status.unreadableSubscriptionStore {
+                    Banner(
+                        text: tr(
+                            """
+                            The list of online lists could not be read, so it was kept as %@ and this one started empty. The rules of your lists \
+                            stay in force but no longer update. Add the lists again to keep them up to date.
+                            """, copy), tint: .orange)
+                }
+                if let m = mirror.syncMessage { Banner(text: m) }
+                if let message = commands.message { Banner(text: message, tint: .blue) }
+                ForEach(mirror.status.subscriptions, id: \.descriptor.id) { info in row(info) }
+                suggested
+            }.padding(Theme.Spacing.pt24).frame(maxWidth: 860).frame(maxWidth: .infinity)
         }
-        .padding(Theme.Spacing.pt20).navigationTitle("Online Lists")
+        .navigationTitle("Online Lists")
+        .navigationSubtitle(subtitle)
         .sheet(isPresented: $showAdd) { AddSubscriptionSheet(url: navigator.pendingSubscriptionURL?.absoluteString ?? "") }
         .onAppear { if navigator.pendingSubscriptionURL != nil { showAdd = true } }
         .confirmationDialog(
@@ -73,15 +75,11 @@ struct SubscriptionsView: View {
     /// Public lists offered as one-click subscriptions. Nothing is downloaded until Subscribe is pressed.
     private var suggested: some View {
         ToolCard(title: "Suggested Public Lists") {
-            if mirror.status.subscriptions.isEmpty {
-                Text("No lists from the web yet. These public lists are a good start; each one is downloaded over HTTPS and kept up to date.").font(.callout)
-                    .foregroundStyle(.secondary)
-            }
             ForEach(BuiltInBlocklists.suggestedSubscriptions) { item in
                 let subscribed = mirror.status.subscriptions.contains { $0.descriptor.url == item.url }
                 HStack(spacing: 10) {
                     Image(systemName: "hand.raised.fill").foregroundStyle(.white).frame(width: 28, height: 28).background(
-                        Color.indigo.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
+                        Theme.Kind.blocklist.tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: item.name).font(.callout.weight(.semibold)).lineLimit(1)
                         Text(verbatim: tr(item.summary)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -95,7 +93,7 @@ struct SubscriptionsView: View {
                     }
                 }
             }
-            ToolNote("Built-in telemetry lists are already on this Mac; they live in the Blocklists section of the sidebar.")
+            ToolNote("Lists that come with OpenConnection are already on this Mac. You find them on the Blocking page.")
         }
     }
 
@@ -115,7 +113,7 @@ struct SubscriptionsView: View {
                 )
                 .foregroundStyle(.white)
                 .frame(width: 32, height: 32).background(
-                    (info.descriptor.kind == .blocklist ? Color.indigo : Color.blue).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+                    (info.descriptor.kind == .blocklist ? Theme.Kind.blocklist : .group).tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: repository.groupName(info.descriptor.groupID)).font(.headline).lineLimit(1)
                     Text(verbatim: info.descriptor.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -216,8 +214,8 @@ struct AddSubscriptionSheet: View {
             Text(
                 verbatim: tr(
                     """
-                    The list is downloaded from its address when you add it, and again only when you choose Update Now or on the schedule you pick. Each \
-                    download contacts that server.
+                    The list is downloaded when you add it, then on the schedule you pick or when you choose Update Now. Each download contacts \
+                    the site that offers the list.
                     """
                 )
             ).font(.caption).foregroundStyle(.secondary)

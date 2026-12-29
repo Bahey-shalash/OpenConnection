@@ -21,7 +21,7 @@ struct InstalledAppsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Allow Apps Already Installed").font(.headline)
-            Text("Each ticked app may connect to any server without asking. Block rules and blocklists still apply.").font(.callout).foregroundStyle(.secondary)
+            Text("Each ticked app may connect anywhere without asking. Block rules and blocklists still apply.").font(.callout).foregroundStyle(.secondary)
             if loading {
                 ProgressView("Reading signatures…").frame(maxWidth: .infinity, minHeight: 200)
             } else if apps.isEmpty {

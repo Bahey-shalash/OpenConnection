@@ -106,7 +106,7 @@ import PolicyWire
                             self.authenticated = true
                             self.sessionID = next.principal.sessionID
                             self.userID = next.principal.userID
-                            self.principalDescription = tr("UID %lld · %@", Int(next.principal.userID), next.principal.sessionID)
+                            self.principalDescription = tr("User %lld · %@", Int(next.principal.userID), next.principal.sessionID)
                             self.status = tr("Authenticated user-agent service · %@. This does not prove filter activation.", self.principalDescription ?? "")
                             self.reconnecting = false
                             self.onClient?(next)

@@ -81,7 +81,7 @@ extension Transport { var title: String { rawValue.uppercased() } }
 extension DestinationKind {
     var title: String {
         switch self {
-        case .any: tr("Any server")
+        case .any: tr("Any place")
         case .host: tr("Hostname")
         case .domain: tr("Domain")
         case .ip: tr("IP address")
@@ -99,7 +99,7 @@ extension LifetimeKind {
         case .forever: tr("Forever")
         case .once: tr("Once")
         case .untilDate: tr("Until date")
-        case .untilProcessExit: tr("Until the process quits")
+        case .untilProcessExit: tr("Until the app quits")
         case .untilLogout: tr("Until logout")
         case .untilRestart: tr("Until restart")
         case .untilLogin: tr("Until login")

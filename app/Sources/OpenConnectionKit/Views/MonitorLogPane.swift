@@ -12,7 +12,7 @@ struct MonitorLogPane: View {
         VStack(spacing: 0) {
             PaneHeader(
                 symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
-                subtitle: String(format: tr("%d connections to %d domains"), entries.count, MonitorLog.domainCount(entries)))
+                subtitle: String(format: tr("%d connections to %d sites"), entries.count, MonitorLog.domainCount(entries)))
             Divider()
             ScrollViewReader { proxy in
                 List {
@@ -21,7 +21,7 @@ struct MonitorLogPane: View {
                             ForEach(group.items) { c in
                                 LogRow(connection: c, showUser: monitor.userScope == .all).id(c.id)
                                     .contextMenu {
-                                        Button("Copy Server") {
+                                        Button("Copy Place") {
                                             NSPasteboard.general.clearContents()
                                             NSPasteboard.general.setString("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")", forType: .string)
                                         }
@@ -64,7 +64,7 @@ private struct LogRow: View {
             Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(
                 width: 78, alignment: .leading)
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1).frame(minWidth: 50, idealWidth: 110, maxWidth: 140, alignment: .leading)
-            if showUser, let u = c.userID { Text("uid \(u)").font(.caption2).foregroundStyle(.secondary) }
+            if showUser, let u = c.userID { Text("User \(u)").font(.caption2).foregroundStyle(.secondary) }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text("\(c.displayHost):\(c.remotePort.map(String.init) ?? "?")").lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 4)

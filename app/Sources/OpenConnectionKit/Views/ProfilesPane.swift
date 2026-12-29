@@ -12,33 +12,34 @@ struct ProfilesPane: View {
         @Bindable var store = settingsStore
         let on = store.settings.profiles.automaticSwitching
         PaneScaffold(.profiles) {
-            VStack(alignment: .leading, spacing: 24) {
-                grid {
-                    CheckRow(
-                        title: "Switch profiles when the network changes",
-                        detail: "When joining a known network, its associated profile is activated automatically.",
-                        isOn: $store.settings.profiles.automaticSwitching)
-                    SettingsRow(label: "When joining an unknown network") {
-                        Picker("When joining an unknown network", selection: $store.settings.profiles.unknownNetwork) {
+            VStack(alignment: .leading, spacing: 22) {
+                CardSection("Switch with the Network") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        CheckBlock(
+                            "Switch profiles when the network changes",
+                            detail: "When this Mac joins a network you linked to a profile, that profile turns on by itself.",
+                            isOn: $store.settings.profiles.automaticSwitching)
+                        Note(
+                            mirror.isRemote
+                                ? "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it."
+                                : "Switching works once the background service is connected."
+                        ).padding(.leading, Theme.Spacing.pt22)
+                    }
+                    ValueRow("On a network it does not know") {
+                        Picker("On a network it does not know", selection: $store.settings.profiles.unknownNetwork) {
                             Text("Ask").tag(UnknownNetworkAction.ask)
-                            Text("Deactivate the active profile").tag(UnknownNetworkAction.deactivate)
+                            Text("Turn the profile off").tag(UnknownNetworkAction.deactivate)
                             Text("Do nothing").tag(UnknownNetworkAction.nothing)
                             Text("Activate a profile").tag(UnknownNetworkAction.activate)
                         }.labelsHidden().fixedSize().disabled(!on)
                     }
                     if store.settings.profiles.unknownNetwork == .activate {
-                        SettingsRow(label: "Profile") {
+                        ValueRow("Profile") {
                             Picker("Profile", selection: $store.settings.profiles.unknownNetworkProfileID) {
                                 Text("None").tag(String?.none)
                                 ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                             }.labelsHidden().fixedSize().disabled(!on)
                         }
-                    }
-                    IndentRow {
-                        Note(
-                            mirror.isRemote
-                                ? "Wi-Fi names need Location Services. The service switches profiles when its network discovery reports a change."
-                                : "Not connected to the service: switching happens only when a network adapter reports a change.")
                     }
                 }
                 if let q = profiles.networkQuestion {
@@ -51,7 +52,7 @@ struct ProfilesPane: View {
                         if let answerProblem { Text(verbatim: answerProblem).font(.callout).foregroundStyle(Theme.deny) }
                     }
                 }
-                CardSection("Network") { NetworkStatusSection() }
+                CardSection("Right Now") { NetworkStatusSection() }
             }
         }
     }
@@ -62,32 +63,28 @@ struct ProfilesPane: View {
     }
 }
 
+/// Which profile is on, and the network this Mac is in.
 struct NetworkStatusSection: View {
     @Environment(QuickControls.self) private var controls
-    @Environment(SettingsStore.self) private var settingsStore
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
     var body: some View {
-        let s = settingsStore.settings.profiles
         VStack(alignment: .leading, spacing: 8) {
-            LabeledContent("Automatic switching", value: tr(s.automaticSwitching ? "On" : "Off"))
-            if let n = mirror.status.networkStatus, let snap = n.snapshot {
-                LabeledContent(
-                    "Network",
-                    value: SettingsText.networkLine(snap))
-                if let g = snap.gateway { LabeledContent("Gateway", value: g) }
-                if let id = n.matchedProfileID { LabeledContent("Matched profile", value: repository.profiles.first { $0.id == id }?.name ?? id) }
-                if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o)) }
-                if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }
-            } else {
-                Note(mirror.isRemote ? "The service has not reported a network yet." : "Network status comes from the background service.")
-            }
             LabeledContent(
                 "Active profile",
                 value: SettingsText.activeProfileLine(name: controls.activeProfileName, source: mirror.status.activeProfileState?.source))
             if mirror.status.activeProfileState?.persisted == false {
                 Text("The service could not save the active profile; it applies until the next restart.").font(.caption).foregroundStyle(.orange)
             }
-        }
+            if let n = mirror.status.networkStatus, let snap = n.snapshot {
+                LabeledContent("Network", value: SettingsText.networkLine(snap))
+                if let g = snap.gateway { LabeledContent("Gateway", value: g) }
+                if let id = n.matchedProfileID { LabeledContent("Its profile", value: repository.profiles.first { $0.id == id }?.name ?? id) }
+                if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o)) }
+                if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }
+            } else if mirror.isRemote {
+                Note("No network has been reported yet.")
+            }
+        }.labeledContentStyle(.valueAtTheEnd)
     }
 }

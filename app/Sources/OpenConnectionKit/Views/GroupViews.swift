@@ -91,7 +91,7 @@ struct GroupInspector: View {
             Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Kept rules leave the group, are disabled and wait in Unapproved.")
+            Text("Kept rules leave the group, are turned off and wait under New.")
         }
     }
     private func load() {
@@ -214,7 +214,7 @@ struct BlocklistInspector: View {
                         })
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(enabled ? "On: these servers are blocked" : "Off: this list is ignored").font(.headline)
+                        Text(enabled ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
                         Text(
                             enabled
                                 ? "\(entries.count.formatted()) entries are blocked in every profile, except those below that switch it off."
@@ -472,7 +472,7 @@ struct NewBlocklistSheet: View {
                     TextField("List address (https)", text: $url).labelsHidden()
                 }
             }
-            Text("The list is fetched by the networking helper. If it is not connected, the list is created empty and can be filled from a downloaded file.")
+            Text("If the list cannot be downloaded now, it starts empty and you can fill it from a file.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text("The contents of a blocklist come from its publisher and are updated in the background.").font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }

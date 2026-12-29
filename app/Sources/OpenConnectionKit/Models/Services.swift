@@ -23,7 +23,7 @@ public enum ActivationComponent: String, CaseIterable, Identifiable, Sendable {
         case .filterExtension: tr("Sees every connection and lets it through or stops it.")
         case .dnsProxy: tr("Tells which site a connection goes to, blocks sites by name and can encrypt the lookups.")
         case .policyDaemon: tr("Keeps your rules and applies them, also while this app is closed.")
-        case .endpointSecurity: tr("Reports programs that read network traffic past the filter.")
+        case .endpointSecurity: tr("Notices apps that read network traffic past the filter.")
         }
     }
     public var required: Bool { self != .endpointSecurity }
@@ -100,9 +100,9 @@ public struct SignatureIssue: Equatable, Sendable {
     }
     public var headline: String {
         switch kind {
-        case .modified: tr("This program has changed since a rule was made for it.")
-        case .suspicious: tr("The program's signature is not trusted.")
-        case .wildcardNotApplied: tr("A rule for any process was not applied to this program.")
+        case .modified: tr("This app has changed since you made a rule for it.")
+        case .suspicious: tr("macOS does not trust the signature of this app.")
+        case .wildcardNotApplied: tr("A rule for any app was not applied to this one.")
         }
     }
 }
@@ -125,7 +125,7 @@ public struct IdentityResolution: Equatable, Sendable {
 public enum IdentityText {
     public static func issue(_ i: IdentityIssue) -> String {
         switch i {
-        case .requirementNotSatisfied: tr("The program no longer satisfies the signature requirement stored for it.")
+        case .requirementNotSatisfied: tr("The app no longer carries the signature it had before.")
         case .becameUnsigned: tr("It was signed before and is not signed now.")
         case .becameAdHoc: tr("It was signed by a developer before and is only ad-hoc signed now.")
         case .signatureInvalid: tr("Its signature is damaged or does not match its files.")
@@ -134,7 +134,7 @@ public enum IdentityText {
         case .identifierChanged: tr("Its signing identifier is different.")
         case .codeHashChanged: tr("Its code is different (a normal update changes it too).")
         case .fileChangedSinceLaunch: tr("The file on disk is not the code that is running.")
-        case .couldNotBeChecked: tr("The program could not be inspected.")
+        case .couldNotBeChecked: tr("The app could not be checked.")
         }
     }
     public static func hash(_ d: Data?) -> String { d.map { $0.prefix(10).map { String(format: "%02x", $0) }.joined() + ($0.count > 10 ? "…" : "") } ?? "-" }
@@ -339,7 +339,7 @@ public actor SimulatedPromptSource: PromptSource {
     public func enqueue(_ request: AlertRequest) { queue.append(request) }
     public func fetchRequests() async throws -> [AlertRequest] { queue }
     public func respond(to request: AlertRequest, action: Action) async throws {
-        guard queue.contains(where: { $0.id == request.id }) else { throw AgentClientError.remote(tr("Prompt is no longer pending")) }
+        guard queue.contains(where: { $0.id == request.id }) else { throw AgentClientError.remote(tr("This question no longer waits for an answer.")) }
         queue.removeAll { $0.id == request.id }
         answered.append((request.id, action))
     }
@@ -367,14 +367,14 @@ public protocol DNSLookupTesting: Sendable { func test(domain: String, settings:
 public struct UnavailableDNSLookupTester: DNSLookupTesting {
     public init() {}
     public func test(domain: String, settings: DNSSettings) async -> DNSTestResult {
-        DNSTestResult(domain: domain, ipv4: false, ipv6: false, encrypted: false, message: tr("No resolver is connected to this app, so no lookup was made."))
+        DNSTestResult(domain: domain, ipv4: false, ipv6: false, encrypted: false, message: tr("There is no DNS server to ask here, so no lookup was made."))
     }
 }
 public protocol SubscriptionFetching: Sendable { func fetch(url: URL) async throws -> Data }
 public struct UnavailableSubscriptionFetcher: SubscriptionFetching {
     public init() {}
     public func fetch(url: URL) async throws -> Data {
-        throw StoreError.invalid(tr("Downloading lists needs the networking helper, which is not connected. Import a downloaded file instead."))
+        throw StoreError.invalid(tr("Lists cannot be downloaded right now, because the background service is not connected. Import a file instead."))
     }
 }
 
@@ -471,7 +471,7 @@ extension TrafficSource {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
-        throw StoreError.invalid(tr("The service does not offer a destination list."))
+        throw StoreError.invalid(tr("The service does not offer a list of places."))
     }
 }
 extension AgentClient: TrafficSource {

@@ -143,10 +143,10 @@ public enum AlertRuleBuilder {
         case .forever:
             if !rulesEditable { return tr("Rule editing is turned off in Security settings.") }
             if let me = sessionUserID, request.userID != me, request.userID >= 500 || request.userID == 201 {
-                return tr("This program belongs to another user.")
+                return tr("This app belongs to another user.")
             }
             return nil
-        case .untilQuit: return request.processEnded == true ? tr("The process has ended.") : nil
+        case .untilQuit: return request.processEnded == true ? tr("The app has quit.") : nil
         default: return nil
         }
     }
@@ -173,7 +173,7 @@ public enum AlertRuleBuilder {
         case .once, .forever: return nil
         case .untilQuit:
             guard request.serviceFillsTokens || request.processInstanceID != nil else {
-                throw StoreError.invalid(tr("The process instance is unknown, so Until quit cannot be used."))
+                throw StoreError.invalid(tr("OpenConnection does not know which copy of the app is running, so “Until quit” cannot be used."))
             }
             return Lifetime(.untilProcessExit, token: request.serviceFillsTokens ? nil : request.processInstanceID)
         case .untilLogout:
@@ -205,7 +205,7 @@ public enum AlertRuleBuilder {
         for request: AlertRequest, action: Action, choice: AlertChoice, activeProfileID: String?, now: Date, priority: Int = 0, pathOnly: Bool = false,
         automatic: Bool = false, ownerUserID: UInt32? = nil, everyHelper: Bool = false
     ) throws -> Rule? {
-        guard action == .allow || action == .deny else { throw StoreError.invalid(tr("Only Allow and Block can be saved from an alert.")) }
+        guard action == .allow || action == .deny else { throw StoreError.invalid(tr("Only Allow and Block can be saved as an answer.")) }
         if choice.lifetime == .once { return nil }
         var rule = Rule(id: UUID().uuidString, action: action, priority: priority)
         rule.process = pattern(path: request.processPath, codeID: request.processCodeID, team: request.processTeam, pathOnly: pathOnly)

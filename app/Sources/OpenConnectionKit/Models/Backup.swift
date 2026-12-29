@@ -120,7 +120,7 @@ extension AppSettings {
         [
             ("general.filterEnabled", "Network filter", \.general.filterEnabled),
             ("general.blockAllTraffic", "Block All Traffic", \.general.blockAllTraffic),
-            ("general.allowApplePrograms", "Allow Apple programs automatically", \.general.allowApplePrograms),
+            ("general.allowApplePrograms", "Allow Apple apps automatically", \.general.allowApplePrograms),
             ("security.allowRuleEditing", "Allow rule editing", \.security.allowRuleEditing),
             ("security.allowProfileSwitching", "Allow profile switching", \.security.allowProfileSwitching),
             ("security.allowSettingsEditing", "Allow settings editing", \.security.allowSettingsEditing),

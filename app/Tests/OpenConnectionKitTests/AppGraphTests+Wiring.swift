@@ -100,7 +100,7 @@ extension AppGraphTests {
         model.store.activeProfileID = "p"
         #expect(activator.profileChanges == ["p"])
         #expect(model.simulation.notice != before, "the simulation evaluated its flows again")
-        #expect(model.simulation.notice.hasPrefix("Evaluated"))
+        #expect(model.simulation.notice.hasPrefix("Tried"))
     }
 
     @Test("an answered alert is recorded and a remote store polls")
@@ -115,7 +115,7 @@ extension AppGraphTests {
         model.alerts.queue.choice.lifetime = .once
         await model.alerts.submit(.deny)
         #expect(model.alerts.queue.pending.isEmpty)
-        #expect(model.simulation.notice.hasPrefix("Evaluated"), "the answer was recorded in the simulation")
+        #expect(model.simulation.notice.hasPrefix("Tried"), "the answer was recorded in the simulation")
         await until("the answer started a poll") { model.store.rule("elsewhere") != nil }
     }
 

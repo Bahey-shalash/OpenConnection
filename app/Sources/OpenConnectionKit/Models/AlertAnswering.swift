@@ -79,14 +79,14 @@ struct AlertAnswer: Equatable {
         guard serviceStores else {
             do {
                 _ = try context.authoring?.add(rule, approved: approved)
-                return approved ? tr("Rule saved.") : tr("Rule saved for your review under Unapproved.")
-            } catch { return tr("The verdict was sent, but the rule was not saved: %@", String(describing: error)) }
+                return approved ? tr("Rule saved.") : tr("Rule saved. It waits under New until you have looked at it.")
+            } catch { return tr("Your answer was applied once, but the rule was not saved: %@", String(describing: error)) }
         }
         var message =
             outcome.ruleStored
             ? tr("Rule saved by the service.") : tr("The service answered but did not store the rule: %@.", outcome.ruleError ?? tr("unknown reason"))
         if outcome.ruleStored, let id = outcome.ruleID, !approved { context.authoring?.markUnapprovedWhenSeen(id) }
-        if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " " + tr("The program's signature was remembered.") }
+        if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " " + tr("The app's signature was remembered.") }
         return message
     }
     /// A readable message for a failed answer. A rejected rule leaves the prompt pending, so say so.

@@ -63,7 +63,7 @@ extension AlertCoordinatorTests {
         c.context.appIsActive = { false }
         c.enqueue(sampleRequest(host: "b.example.com"))
         #expect(n.posted.count == 1)
-        #expect(n.posted[0].title == "Connection alert")
+        #expect(n.posted[0].title == "An app wants to connect")
         #expect(n.posted[0].body.contains("b.example.com"))
         c.context.notificationsEnabled = { _ in false }
         c.enqueue(sampleRequest(host: "c.example.com"))

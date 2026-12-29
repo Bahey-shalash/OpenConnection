@@ -12,13 +12,13 @@
         }
       }
     },
-    "%d connections to %d domains": {
+    "%d connections to %d sites": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Verbindungen zu %d Domains"
+            "value": "%d Verbindungen zu %d Websites"
           }
         }
       }
@@ -45,13 +45,13 @@
         }
       }
     },
-    "%d processes, %d domains": {
+    "%d apps, %d sites": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Prozesse, %d Domains"
+            "value": "%d Apps, %d Websites"
           }
         }
       }
@@ -78,24 +78,24 @@
         }
       }
     },
-    "%d servers from %d programs": {
+    "%d places, %d apps": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Server von %d Programmen"
+            "value": "%d Orte, %d Apps"
           }
         }
       }
     },
-    "%d servers from 1 program": {
+    "%d places, 1 app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Server von 1 Programm"
+            "value": "%d Orte, 1 App"
           }
         }
       }
@@ -166,24 +166,24 @@
         }
       }
     },
-    "1 server from %d programs": {
+    "1 place, %d apps": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Server von %d Programmen"
+            "value": "1 Ort, %d Apps"
           }
         }
       }
     },
-    "1 server from 1 program": {
+    "1 place, 1 app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Server von 1 Programm"
+            "value": "1 Ort, 1 App"
           }
         }
       }
@@ -276,24 +276,24 @@
         }
       }
     },
-    "A domain and all its subdomains skip encrypted DNS. A blank server uses the system resolver. An exception never falls back to the encrypted resolver.": {
+    "These domains, with everything under them, are looked up without encryption, for example names inside a company network.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Domain und alle ihre Subdomains umgehen verschlüsseltes DNS. Ein leerer Server verwendet den System-Resolver. Eine Ausnahme fällt nie auf den verschlüsselten Resolver zurück."
+            "value": "Diese Domains und alles darunter werden ohne Verschlüsselung nachgeschlagen, zum Beispiel Namen in einem Firmennetz."
           }
         }
       }
     },
-    "A rule for any process was not applied to this program.": {
+    "A rule for any app was not applied to this one.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Regel für beliebige Prozesse wurde auf dieses Programm nicht angewendet."
+            "value": "Eine Regel für alle Apps wurde auf diese nicht angewendet."
           }
         }
       }
@@ -397,17 +397,6 @@
         }
       }
     },
-    "Active rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktive Regeln"
-          }
-        }
-      }
-    },
     "Ad-hoc": {
       "extractionState": "manual",
       "localizations": {
@@ -463,17 +452,6 @@
         }
       }
     },
-    "Add a blocklist or a rule group by its HTTPS address.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Blockliste oder Regelgruppe über ihre HTTPS-Adresse hinzufügen."
-          }
-        }
-      }
-    },
     "Add domain rule": {
       "extractionState": "manual",
       "localizations": {
@@ -496,13 +474,13 @@
         }
       }
     },
-    "Additional IP ranges in the local network": {
+    "Local Network": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zusätzliche IP-Bereiche im lokalen Netzwerk"
+            "value": "Lokales Netzwerk"
           }
         }
       }
@@ -540,13 +518,13 @@
         }
       }
     },
-    "Addresses in these ranges count as local network. The service checks each entry when it is saved and re-evaluates waiting alerts.": {
+    "Addresses in these ranges count as your local network, for example the devices behind a VPN.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adressen in diesen Bereichen zählen als lokales Netzwerk. Der Dienst prüft jeden Eintrag beim Speichern und bewertet wartende Meldungen neu."
+            "value": "Adressen in diesen Bereichen zählen als Ihr lokales Netzwerk, zum Beispiel Geräte hinter einem VPN."
           }
         }
       }
@@ -595,24 +573,13 @@
         }
       }
     },
-    "Alert Mode": {
+    "Answered by the Countdown": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldungsmodus"
-          }
-        }
-      }
-    },
-    "Alert Timeout": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meldungs-Zeitlimit"
+            "value": "Vom Countdown beantwortet"
           }
         }
       }
@@ -661,13 +628,13 @@
         }
       }
     },
-    "All Programs": {
+    "All Apps": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Programme"
+            "value": "Alle Apps"
           }
         }
       }
@@ -690,17 +657,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesamte Zeit"
-          }
-        }
-      }
-    },
-    "These numbers cover the last 2 minutes.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle gezeigten Statistiken beziehen sich auf die Aktivität der letzten 2 Minuten."
           }
         }
       }
@@ -837,13 +793,13 @@
         }
       }
     },
-    "Allowed %d program and server pairs %@.": {
+    "Allowed %d places for their apps %@.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Paare aus Programm und Server erlaubt (%@)."
+            "value": "%d Orte für ihre Apps erlaubt (%@)."
           }
         }
       }
@@ -855,17 +811,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erlaubt / blockiert"
-          }
-        }
-      }
-    },
-    "Allowed and blocked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erlaubt und blockiert"
           }
         }
       }
@@ -947,24 +892,24 @@
         }
       }
     },
-    "Any Process": {
+    "Any app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beliebiger Prozess"
+            "value": "Alle Apps"
           }
         }
       }
     },
-    "Any Trusted Process": {
+    "Any trusted app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beliebiger vertrauenswürdiger Prozess"
+            "value": "Alle vertrauenswürdigen Apps"
           }
         }
       }
@@ -980,24 +925,13 @@
         }
       }
     },
-    "Any process": {
+    "Any place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beliebiger Prozess"
-          }
-        }
-      }
-    },
-    "Any server": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beliebiger Server"
+            "value": "Beliebiger Ort"
           }
         }
       }
@@ -1134,13 +1068,13 @@
         }
       }
     },
-    "Approve rules automatically when selected": {
+    "Looking at a rule approves it": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln beim Auswählen automatisch freigeben"
+            "value": "Ansehen gibt eine Regel frei"
           }
         }
       }
@@ -1255,13 +1189,13 @@
         }
       }
     },
-    "Average latency": {
+    "Average time": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durchschnittliche Latenz"
+            "value": "Mittlere Zeit"
           }
         }
       }
@@ -1277,13 +1211,13 @@
         }
       }
     },
-    "Background Process": {
+    "Runs in the background": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hintergrundprozess"
+            "value": "Läuft im Hintergrund"
           }
         }
       }
@@ -1332,13 +1266,13 @@
         }
       }
     },
-    "Block for This Program": {
+    "Block for This App": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für dieses Programm blockieren"
+            "value": "Für diese App blockieren"
           }
         }
       }
@@ -1365,46 +1299,35 @@
         }
       }
     },
-    "Blocked %@ for every program (in My Blocklist).": {
+    "Blocked %@ for every app. It is in My Blocklist.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ für alle Programme blockiert (in „My Blocklist“)."
+            "value": "%@ ist für jede App blockiert und steht in „My Blocklist“."
           }
         }
       }
     },
-    "Blocked %d program and server pairs.": {
+    "Blocked %d places for their apps.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Paare aus Programm und Server blockiert."
+            "value": "%d Orte für ihre Apps blockiert."
           }
         }
       }
     },
-    "Blocked %d servers for every program (in My Blocklist).": {
+    "Blocked %d places for every app. They are in My Blocklist.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d Server für alle Programme blockiert (in „My Blocklist“)."
-          }
-        }
-      }
-    },
-    "Blocked / 24h": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blockiert / 24 Std."
+            "value": "%d Orte sind für jede App blockiert und stehen in „My Blocklist“."
           }
         }
       }
@@ -1464,13 +1387,13 @@
         }
       }
     },
-    "Bootstrap IP address (optional, for resolvers given by name)": {
+    "IP address to reach it by (optional, for servers given by name)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bootstrap-IP-Adresse (optional, für Resolver mit Namen)"
+            "value": "IP-Adresse, unter der er erreichbar ist (optional, für Server mit Namen)"
           }
         }
       }
@@ -1493,50 +1416,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mitgelieferte Liste"
-          }
-        }
-      }
-    },
-    "Built-in telemetry lists": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mitgelieferte Telemetrie-Listen"
-          }
-        }
-      }
-    },
-    "By application": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach Programm"
-          }
-        }
-      }
-    },
-    "By host": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach Host"
-          }
-        }
-      }
-    },
-    "By registrable domain": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach registrierbarer Domain"
           }
         }
       }
@@ -1596,13 +1475,13 @@
         }
       }
     },
-    "Cancel All Attempts of Ended Processes": {
+    "Cancel All Questions of Apps That Quit": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Versuche beendeter Prozesse abbrechen"
+            "value": "Alle Fragen beendeter Apps verwerfen"
           }
         }
       }
@@ -1658,28 +1537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeitraum oder Filter ändern."
-          }
-        }
-      }
-    },
-    "Changes sent by the openconnection command are refused unless this is on, whichever program starts it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen über den Befehl openconnection werden abgelehnt, sofern dies nicht eingeschaltet ist, egal welches Programm ihn startet."
-          }
-        }
-      }
-    },
-    "Changes sent from a script host are refused unless this is on. The host is recognised by its path, not its signature.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen von einem Skript-Host werden blockiert, sofern dies nicht eingeschaltet ist. Der Host wird an seinem Pfad erkannt, nicht an seiner Signatur."
           }
         }
       }
@@ -1783,24 +1640,13 @@
         }
       }
     },
-    "Choose a time limit in a rule or an alert to create one.": {
+    "Set a time limit in a rule or when you answer a question to make one.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie in einer Regel oder einem Hinweis eine Zeitgrenze, um eine zu erstellen."
-          }
-        }
-      }
-    },
-    "Choose what happens whenever this network is joined.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Legen Sie fest, was geschieht, wenn dieses Netzwerk betreten wird."
+            "value": "Setzen Sie in einer Regel oder beim Beantworten einer Frage eine Zeitgrenze, um eine zu erstellen."
           }
         }
       }
@@ -1937,17 +1783,6 @@
         }
       }
     },
-    "Connect the background service. An administrator can rewrite its encrypted files under a new key.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbinde den Hintergrunddienst. Ein Administrator kann seine verschlüsselten Dateien unter einem neuen Schlüssel neu schreiben."
-          }
-        }
-      }
-    },
     "Connection": {
       "extractionState": "manual",
       "localizations": {
@@ -1970,17 +1805,6 @@
         }
       }
     },
-    "Connection Notifications": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mitteilungen zu Verbindungen"
-          }
-        }
-      }
-    },
     "Connection log": {
       "extractionState": "manual",
       "localizations": {
@@ -1999,28 +1823,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindungen"
-          }
-        }
-      }
-    },
-    "Connections blocked by blocklists in the last 24 hours": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Von Blocklisten blockierte Verbindungen in den letzten 24 Stunden"
-          }
-        }
-      }
-    },
-    "Connections blocked by rules or blocklists in the last 24 hours": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Von Regeln oder Blocklisten blockierte Verbindungen in den letzten 24 Stunden"
           }
         }
       }
@@ -2080,24 +1882,24 @@
         }
       }
     },
-    "Copy Program and Server": {
+    "Copy App and Place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Programm und Server kopieren"
+            "value": "App und Ort kopieren"
           }
         }
       }
     },
-    "Copy Server": {
+    "Copy Place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server kopieren"
+            "value": "Ort kopieren"
           }
         }
       }
@@ -2168,17 +1970,6 @@
         }
       }
     },
-    "Create a rule, answer a question, or load a small synthetic example set to explore the interface.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellen Sie eine Regel, beantworten Sie eine Frage oder laden Sie einen kleinen Beispielsatz, um die Oberfläche zu erkunden."
-          }
-        }
-      }
-    },
     "Create and Choose": {
       "extractionState": "manual",
       "localizations": {
@@ -2201,13 +1992,13 @@
         }
       }
     },
-    "Current history keeps aggregated traffic but loses the application, destination and per-connection details. Older backups may still contain them.": {
+    "The totals stay, but the app, the places and the single connections are forgotten. Older backups may still contain them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der aktuelle Verlauf behält den zusammengefassten Verkehr, verliert aber Programm, Ziel und Einzelheiten der Verbindungen. Ältere Sicherungen können sie noch enthalten."
+            "value": "Die Summen bleiben, aber App, Orte und einzelne Verbindungen werden vergessen. Ältere Sicherungen können sie noch enthalten."
           }
         }
       }
@@ -2256,24 +2047,24 @@
         }
       }
     },
-    "DNS Encryption Dashboard": {
+    "DNS Dashboard": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "DNS-Verschlüsselung: Übersicht"
+            "value": "DNS-Übersicht"
           }
         }
       }
     },
-    "DNS Encryption Log": {
+    "DNS Log": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "DNS-Verschlüsselung: Protokoll"
+            "value": "DNS-Protokoll"
           }
         }
       }
@@ -2355,17 +2146,6 @@
         }
       }
     },
-    "Dark Map": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dunkle Karte"
-          }
-        }
-      }
-    },
     "Date": {
       "extractionState": "manual",
       "localizations": {
@@ -2388,13 +2168,13 @@
         }
       }
     },
-    "Deactivate the active profile": {
+    "Turn the profile off": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktives Profil deaktivieren"
+            "value": "Profil ausschalten"
           }
         }
       }
@@ -2410,13 +2190,13 @@
         }
       }
     },
-    "Default resolver": {
+    "DNS server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standard-Resolver"
+            "value": "DNS-Server"
           }
         }
       }
@@ -2549,17 +2329,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockierte Verbindungen"
-          }
-        }
-      }
-    },
-    "Blocked in the last 5 minutes": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In den letzten 5 Minuten blockiert"
           }
         }
       }
@@ -2861,17 +2630,6 @@
         }
       }
     },
-    "Encrypt DNS lookups": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DNS-Abfragen verschlüsseln"
-          }
-        }
-      }
-    },
     "Encrypted DNS off": {
       "extractionState": "manual",
       "localizations": {
@@ -2905,13 +2663,13 @@
         }
       }
     },
-    "Evaluate a synthetic connection to inspect the policy decision.": {
+    "Try a made-up connection and see what your rules would do.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Werten Sie eine künstliche Verbindung aus, um die Entscheidung der Richtlinie zu sehen."
+            "value": "Probieren Sie eine erdachte Verbindung aus und sehen Sie, was Ihre Regeln tun würden."
           }
         }
       }
@@ -2949,13 +2707,13 @@
         }
       }
     },
-    "Every program and server it connects to is recorded here and in the file destinations.csv in your Library folder: when it was first and last seen, how many connections, how much data and the verdict. Nothing is sent anywhere. Review the list, then block a server for every program, block it for one program, or allow it in a profile.": {
+    "Every place your apps connect to appears here: when, how often, how much data, and whether it was allowed. Pick one to block or allow it. The list stays on this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jedes Programm und jeder Server, mit dem es sich verbindet, wird hier und in der Datei destinations.csv in Ihrem Library-Ordner aufgezeichnet: wann zuerst und zuletzt gesehen, wie viele Verbindungen, wie viele Daten und die Entscheidung. Nichts wird irgendwohin gesendet. Prüfen Sie die Liste und blockieren Sie einen Server dann für alle Programme oder für ein Programm, oder erlauben Sie ihn in einem Profil."
+            "value": "Hier erscheint jeder Ort, mit dem sich Ihre Apps verbinden: wann, wie oft, wie viele Daten und ob es erlaubt war. Wählen Sie einen aus, um ihn zu blockieren oder zu erlauben. Die Liste bleibt auf diesem Mac."
           }
         }
       }
@@ -2982,24 +2740,13 @@
         }
       }
     },
-    "Exception Resolver": {
+    "Server for Exceptions": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausnahme-Resolver"
-          }
-        }
-      }
-    },
-    "Exception hits": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausnahme-Treffer"
+            "value": "Server für Ausnahmen"
           }
         }
       }
@@ -3022,17 +2769,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pfad der ausführbaren Datei"
-          }
-        }
-      }
-    },
-    "Expand Recently Blocked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Kürzlich blockiert“ ausklappen"
           }
         }
       }
@@ -3125,17 +2861,6 @@
         }
       }
     },
-    "Export Configuration…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konfiguration exportieren …"
-          }
-        }
-      }
-    },
     "Export Copy…": {
       "extractionState": "manual",
       "localizations": {
@@ -3213,17 +2938,6 @@
         }
       }
     },
-    "File location": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speicherort"
-          }
-        }
-      }
-    },
     "Filter": {
       "extractionState": "manual",
       "localizations": {
@@ -3235,46 +2949,13 @@
         }
       }
     },
-    "Filter by name, process or resolver": {
+    "Search site, app or DNS server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Name, Prozess oder Resolver filtern"
-          }
-        }
-      }
-    },
-    "Filter connections": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindungen filtern"
-          }
-        }
-      }
-    },
-    "Filter off": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter aus"
-          }
-        }
-      }
-    },
-    "Filtering needs a signed network extension, a DNS proxy and a background service. Nothing is installed until you press a button, and macOS asks for your approval in System Settings.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Filtern braucht eine signierte Netzwerkerweiterung, einen DNS-Proxy und einen Hintergrunddienst. Nichts wird installiert, bevor Sie eine Taste drücken, und macOS bittet in den Systemeinstellungen um Ihre Freigabe."
+            "value": "Website, App oder DNS-Server suchen"
           }
         }
       }
@@ -3422,17 +3103,6 @@
         }
       }
     },
-    "Global Shortcuts": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Globale Kurzbefehle"
-          }
-        }
-      }
-    },
     "Go Back to the Previous Version": {
       "extractionState": "manual",
       "localizations": {
@@ -3521,24 +3191,24 @@
         }
       }
     },
-    "Answers every lookup unless an exception applies.": {
+    "Answers all lookups.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bearbeitet alle DNS-Anfragen als Standard-Resolver."
+            "value": "Beantwortet alle Abfragen."
           }
         }
       }
     },
-    "Answers plain lookups for your exceptions.": {
+    "Answers the domains you listed as exceptions, without encryption.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bearbeitet unverschlüsselte DNS-Anfragen für eingerichtete Ausnahmen."
+            "value": "Beantwortet die Domains, die Sie als Ausnahme eingetragen haben, ohne Verschlüsselung."
           }
         }
       }
@@ -3565,13 +3235,13 @@
         }
       }
     },
-    "Hide matching connections in the monitor": {
+    "Leave these connections out of the Map": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passende Verbindungen im Monitor ausblenden"
+            "value": "Diese Verbindungen auf der Karte weglassen"
           }
         }
       }
@@ -3587,13 +3257,13 @@
         }
       }
     },
-    "Hiding removes details from current history and keeps only aggregate traffic.": {
+    "Forgets the app and the places. Only the amount of data stays.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausblenden entfernt Details aus dem aktuellen Verlauf und behält nur den zusammengefassten Verkehr."
+            "value": "Vergisst die App und die Orte. Nur die Datenmenge bleibt."
           }
         }
       }
@@ -3627,17 +3297,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hostname"
-          }
-        }
-      }
-    },
-    "Hot Keys": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kurzbefehle"
           }
         }
       }
@@ -3752,17 +3411,6 @@
         }
       }
     },
-    "Import Configuration…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konfiguration importieren …"
-          }
-        }
-      }
-    },
     "Import List File…": {
       "extractionState": "manual",
       "localizations": {
@@ -3796,13 +3444,13 @@
         }
       }
     },
-    "Import a file with one server per line.": {
+    "Import a file with one site per line.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importieren Sie eine Datei mit einem Server pro Zeile."
+            "value": "Importieren Sie eine Datei mit einer Website pro Zeile."
           }
         }
       }
@@ -3851,17 +3499,6 @@
         }
       }
     },
-    "Include traffic of network extensions": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verkehr von Netzwerkerweiterungen einbeziehen"
-          }
-        }
-      }
-    },
     "Incoming": {
       "extractionState": "manual",
       "localizations": {
@@ -3884,13 +3521,13 @@
         }
       }
     },
-    "Inputs are test data, including the claimed process identity and verified hostname. A result of Ask raises a question.": {
+    "Everything here is test data. If the result is Ask, a question appears.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Eingaben sind Testdaten, auch die behauptete Prozessidentität und der überprüfte Hostname. Das Ergebnis „Fragen“ löst eine Frage aus."
+            "value": "Alles hier sind Testdaten. Lautet das Ergebnis „Fragen“, erscheint eine Frage."
           }
         }
       }
@@ -4137,24 +3774,24 @@
         }
       }
     },
-    "Keep the monitor above other windows": {
+    "Keep the Map window in front": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Monitor über anderen Fenstern halten"
+            "value": "Das Kartenfenster im Vordergrund halten"
           }
         }
       }
     },
-    "Kept rules leave the group, are disabled and wait in Unapproved.": {
+    "Kept rules leave the group, are turned off and wait under New.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Behaltene Regeln verlassen die Gruppe, werden deaktiviert und warten unter „Nicht geprüft“."
+            "value": "Behaltene Regeln verlassen die Gruppe, werden ausgeschaltet und warten unter „Neu“."
           }
         }
       }
@@ -4324,13 +3961,13 @@
         }
       }
     },
-    "Last verdict": {
+    "Last time": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Letzte Entscheidung"
+            "value": "Zuletzt"
           }
         }
       }
@@ -4346,13 +3983,13 @@
         }
       }
     },
-    "Latency per Resolver": {
+    "Speed of Each DNS Server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latenz pro Resolver"
+            "value": "Geschwindigkeit der DNS-Server"
           }
         }
       }
@@ -4379,17 +4016,6 @@
         }
       }
     },
-    "Lifetime and scope": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lebensdauer und Geltungsbereich"
-          }
-        }
-      }
-    },
     "List address (https)": {
       "extractionState": "manual",
       "localizations": {
@@ -4397,17 +4023,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listenadresse (https)"
-          }
-        }
-      }
-    },
-    "Live filtering is not active in this build. Showing policy state only.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Live-Filterung ist in diesem Build nicht aktiv. Es wird nur der Richtlinienzustand gezeigt."
           }
         }
       }
@@ -4452,28 +4067,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lokal"
-          }
-        }
-      }
-    },
-    "Local Network": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokales Netzwerk"
-          }
-        }
-      }
-    },
-    "Local Rule Group…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokale Regelgruppe …"
           }
         }
       }
@@ -4555,17 +4148,6 @@
         }
       }
     },
-    "Makes an extra-high-priority block rule for every connection of this program.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellt eine Blockieren-Regel mit höchster Priorität für jede Verbindung dieses Programms."
-          }
-        }
-      }
-    },
     "Manage": {
       "extractionState": "manual",
       "localizations": {
@@ -4599,35 +4181,35 @@
         }
       }
     },
-    "Mark new blocklist entries as unapproved": {
+    "Let me look over new blocklist entries": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Blocklisten-Einträge als nicht geprüft markieren"
+            "value": "Neue Blocklisten-Einträge durchsehen lassen"
           }
         }
       }
     },
-    "Mark new rules as unapproved": {
+    "Let me look over new rules": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Regeln als nicht geprüft markieren"
+            "value": "Neue Regeln durchsehen lassen"
           }
         }
       }
     },
-    "Matched profile": {
+    "Its profile": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passendes Profil"
+            "value": "Zugeordnetes Profil"
           }
         }
       }
@@ -4687,13 +4269,13 @@
         }
       }
     },
-    "Messages never contain secrets. Anything that names a program, address or rule is marked private in the log. Only an administrator may change this.": {
+    "Messages never contain secrets. Anything that names an app, address or rule is marked private in the log. Only an administrator may change this.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldungen enthalten nie Geheimnisse. Alles, was ein Programm, eine Adresse oder eine Regel nennt, ist im Protokoll als privat markiert. Nur ein Administrator darf dies ändern."
+            "value": "Meldungen enthalten nie Geheimnisse. Alles, was eine App, eine Adresse oder eine Regel nennt, ist im Protokoll als privat markiert. Nur ein Administrator darf dies ändern."
           }
         }
       }
@@ -4764,35 +4346,24 @@
         }
       }
     },
-    "Monitor access to the Berkeley Packet Filter": {
+    "Watch for apps that read network traffic": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zugriff auf den Berkeley Packet Filter überwachen"
+            "value": "Auf Apps achten, die den Netzwerkverkehr mitlesen"
           }
         }
       }
     },
-    "More Pending Connections": {
+    "Next Questions": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weitere wartende Verbindungen"
-          }
-        }
-      }
-    },
-    "Most Active Applications": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktivste Programme"
+            "value": "Nächste Fragen"
           }
         }
       }
@@ -4929,24 +4500,13 @@
         }
       }
     },
-    "Never checked": {
+    "No rule": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie geprüft"
-          }
-        }
-      }
-    },
-    "Never decided": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie entschieden"
+            "value": "Keine Regel"
           }
         }
       }
@@ -4980,17 +4540,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Schlüsselkennung"
-          }
-        }
-      }
-    },
-    "New network": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neues Netzwerk"
           }
         }
       }
@@ -5160,68 +4709,57 @@
         }
       }
     },
-    "No pending connections": {
+    "No questions right now": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine wartenden Verbindungen"
+            "value": "Gerade keine Fragen"
           }
         }
       }
     },
-    "No program has been remembered yet.": {
+    "No app has been remembered yet.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es wurde noch kein Programm gemerkt."
+            "value": "Es wurde noch keine App gemerkt."
           }
         }
       }
     },
-    "No queries yet.": {
+    "No lookups yet.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Anfragen."
+            "value": "Noch keine Abfragen."
           }
         }
       }
     },
-    "No report from the DNS proxy for a while": {
+    "The DNS proxy has not reported for a while. These numbers may be old.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seit einiger Zeit kein Bericht vom DNS-Proxy"
+            "value": "Der DNS-Proxy hat sich eine Weile nicht gemeldet. Diese Zahlen können veraltet sein."
           }
         }
       }
     },
-    "No rule decided these connections.": {
+    "No rule covers this place yet": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Regel hat über diese Verbindungen entschieden."
-          }
-        }
-      }
-    },
-    "No rule decides this yet": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Regel entscheidet darüber"
+            "value": "Für diesen Ort gibt es noch keine Regel"
           }
         }
       }
@@ -5281,13 +4819,13 @@
         }
       }
     },
-    "No service history": {
+    "Nothing to show yet": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Verlauf vom Dienst"
+            "value": "Noch nichts zu zeigen"
           }
         }
       }
@@ -5545,17 +5083,6 @@
         }
       }
     },
-    "Off: not filtering": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus: kein Filtern"
-          }
-        }
-      }
-    },
     "Office, Teams, Edge and Visual Studio Code telemetry.": {
       "extractionState": "manual",
       "localizations": {
@@ -5574,17 +5101,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein"
-          }
-        }
-      }
-    },
-    "On: every connection is checked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An: jede Verbindung wird geprüft"
           }
         }
       }
@@ -5666,17 +5182,6 @@
         }
       }
     },
-    "Open the map": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Karte öffnen"
-          }
-        }
-      }
-    },
     "OpenConnection": {
       "extractionState": "manual",
       "localizations": {
@@ -5754,13 +5259,13 @@
         }
       }
     },
-    "Original network filter and monitor.": {
+    "A private firewall for your Mac.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigener Netzwerkfilter und Monitor."
+            "value": "Eine private Firewall für Ihren Mac."
           }
         }
       }
@@ -5776,17 +5281,6 @@
         }
       }
     },
-    "Other Blocklists": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weitere Blocklisten"
-          }
-        }
-      }
-    },
     "Other names": {
       "extractionState": "manual",
       "localizations": {
@@ -5798,13 +5292,13 @@
         }
       }
     },
-    "Outcomes per Resolver": {
+    "Results of Each DNS Server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ergebnisse pro Resolver"
+            "value": "Ergebnisse der DNS-Server"
           }
         }
       }
@@ -5831,13 +5325,13 @@
         }
       }
     },
-    "Own resolver": {
+    "Own DNS server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigener Resolver"
+            "value": "Eigener DNS-Server"
           }
         }
       }
@@ -5849,17 +5343,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Besitzer"
-          }
-        }
-      }
-    },
-    "Packet Filter Monitoring": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Überwachung des Paketfilters"
           }
         }
       }
@@ -6051,13 +5534,13 @@
         }
       }
     },
-    "Primary Resolver": {
+    "DNS Server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primärer Resolver"
+            "value": "DNS-Server"
           }
         }
       }
@@ -6073,46 +5556,24 @@
         }
       }
     },
-    "Privacy and verification": {
+    "App": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datenschutz und Überprüfung"
+            "value": "App"
           }
         }
       }
     },
-    "Process": {
+    "User": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prozess"
-          }
-        }
-      }
-    },
-    "Process Name": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prozessname"
-          }
-        }
-      }
-    },
-    "Process Owner": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prozessbesitzer"
+            "value": "Benutzer"
           }
         }
       }
@@ -6150,13 +5611,13 @@
         }
       }
     },
-    "Profile resolver": {
+    "The profile's DNS server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profil-Resolver"
+            "value": "DNS-Server des Profils"
           }
         }
       }
@@ -6179,17 +5640,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil …"
-          }
-        }
-      }
-    },
-    "Program": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Programm"
           }
         }
       }
@@ -6227,35 +5677,35 @@
         }
       }
     },
-    "Queries": {
+    "Lookups": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anfragen"
+            "value": "Abfragen"
           }
         }
       }
     },
-    "Queries per Protocol": {
+    "How Lookups Were Sent": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anfragen pro Protokoll"
+            "value": "So wurden Abfragen gesendet"
           }
         }
       }
     },
-    "Queries per Route": {
+    "Where Lookups Went": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anfragen pro Weg"
+            "value": "Wohin Abfragen gingen"
           }
         }
       }
@@ -6304,13 +5754,13 @@
         }
       }
     },
-    "Re-encrypt configuration": {
+    "New Encryption Key": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konfiguration neu verschlüsseln"
+            "value": "Neuer Schlüssel"
           }
         }
       }
@@ -6348,17 +5798,6 @@
         }
       }
     },
-    "Recently Blocked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kürzlich blockiert"
-          }
-        }
-      }
-    },
     "Recently Used": {
       "extractionState": "manual",
       "localizations": {
@@ -6392,17 +5831,6 @@
         }
       }
     },
-    "Connection History": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindungsverlauf"
-          }
-        }
-      }
-    },
     "Record connection history": {
       "extractionState": "manual",
       "localizations": {
@@ -6410,17 +5838,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindungsverlauf aufzeichnen"
-          }
-        }
-      }
-    },
-    "Keeps which program connected to which server, for the monitor, the map and the list of places. Off: nothing that names a program or a server is saved, destinations.csv included, and the monitor shows live connections only until the next restart. The traffic totals and each rule's last use are still kept, and what was recorded before stays.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hält fest, welches Programm sich mit welchem Server verbunden hat, für den Monitor, die Karte und die Liste der Orte. Aus: Nichts, was ein Programm oder einen Server nennt, wird gespeichert, auch destinations.csv nicht, und der Monitor zeigt laufende Verbindungen nur bis zum nächsten Neustart. Die Datenmengen und die letzte Verwendung jeder Regel werden weiter festgehalten, und was zuvor aufgezeichnet wurde, bleibt."
           }
         }
       }
@@ -6491,17 +5908,6 @@
         }
       }
     },
-    "Remembered program signatures": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gemerkte Programmsignaturen"
-          }
-        }
-      }
-    },
     "Remote": {
       "extractionState": "manual",
       "localizations": {
@@ -6520,17 +5926,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gegenstellen-IP"
-          }
-        }
-      }
-    },
-    "Remote Rule Group…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entfernte Regelgruppe …"
           }
         }
       }
@@ -6590,13 +5985,13 @@
         }
       }
     },
-    "Removing one stops the identity check for that program. It is checked again the next time a rule is made for it.": {
+    "Removing one stops the check for that app until you make another rule for it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird ein Eintrag entfernt, entfällt die Identitätsprüfung für dieses Programm. Sie wird erneut aktiv, sobald wieder eine Regel dafür erstellt wird."
+            "value": "Entfernen Sie einen Eintrag, wird diese App nicht mehr geprüft, bis Sie wieder eine Regel dafür erstellen."
           }
         }
       }
@@ -6663,17 +6058,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter zurücksetzen"
-          }
-        }
-      }
-    },
-    "Resolver": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolver"
           }
         }
       }
@@ -6843,35 +6227,24 @@
         }
       }
     },
-    "Rules are held by the background service. Changes are sent as revisions.": {
+    "Rules for an app that is no longer where it was.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Regeln liegen beim Hintergrunddienst. Änderungen werden als Revisionen gesendet."
+            "value": "Regeln für eine App, die nicht mehr an ihrem Ort liegt."
           }
         }
       }
     },
-    "Rules for a program that no longer exists at the stored path.": {
+    "Notices apps that listen past the filter, through the Berkeley Packet Filter. Rules about it work only while this is on.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln für ein Programm, das am gespeicherten Pfad nicht mehr existiert."
-          }
-        }
-      }
-    },
-    "Rules for the packet filter are ineffective while monitoring is off.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regeln für den Paketfilter sind wirkungslos, solange die Überwachung aus ist."
+            "value": "Bemerkt Apps, die über den Berkeley Packet Filter am Filter vorbei mithören. Regeln dazu wirken nur, solange dies eingeschaltet ist."
           }
         }
       }
@@ -6898,13 +6271,13 @@
         }
       }
     },
-    "Rules made when an alert answered itself after its countdown. Keep them or remove them.": {
+    "Rules made when nobody answered a question in time. Keep them or remove them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln, die entstanden, als eine Meldung nach ihrem Countdown von selbst antwortete. Behalten oder entfernen."
+            "value": "Regeln, die entstanden, weil niemand eine Frage rechtzeitig beantwortete. Behalten oder entfernen Sie sie."
           }
         }
       }
@@ -6975,46 +6348,24 @@
         }
       }
     },
-    "Rules that match a program by path only, so a replaced copy would not be noticed.": {
+    "Rules that know an app only by its location, so a replaced copy would go unnoticed.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln, die ein Programm nur nach Pfad erkennen, sodass eine ausgetauschte Kopie nicht bemerkt würde."
+            "value": "Regeln, die eine App nur an ihrem Speicherort erkennen, sodass eine ausgetauschte Kopie nicht auffiele."
           }
         }
       }
     },
-    "Rules with notification or sound actions respect the two master switches. The system asks for notification permission the first time one is sent.": {
+    "Rules made from your answers wait here until you approve them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln mit Mitteilungs- oder Tonaktion beachten die beiden Hauptschalter. Das System fragt beim ersten Senden nach der Erlaubnis für Mitteilungen."
-          }
-        }
-      }
-    },
-    "Rules you create from alerts are listed here until you approve them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus Hinweisen erstellte Regeln stehen hier, bis Sie sie bestätigen."
-          }
-        }
-      }
-    },
-    "Rules you make appear in the list on the left. New ones can wait under Unapproved until you have looked at them. Live filtering also needs the filter extension to be installed, which you do under Install and Activate.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihre Regeln erscheinen in der Liste links. Neue können unter „Nicht geprüft“ warten, bis Sie sie angesehen haben. Das Live-Filtern braucht außerdem die installierte Filtererweiterung, die Sie unter „Installieren und aktivieren“ einrichten."
+            "value": "Regeln aus Ihren Antworten warten hier, bis Sie sie freigeben."
           }
         }
       }
@@ -7085,17 +6436,6 @@
         }
       }
     },
-    "Saved here. Enforced by the background service once it reads this setting.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier gespeichert. Wird vom Hintergrunddienst durchgesetzt, sobald er diese Einstellung liest."
-          }
-        }
-      }
-    },
     "Schedule": {
       "extractionState": "manual",
       "localizations": {
@@ -7140,13 +6480,13 @@
         }
       }
     },
-    "Search programs, servers and places": {
+    "Search apps, places and countries": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Programme, Server und Orte suchen"
+            "value": "Apps, Orte und Länder suchen"
           }
         }
       }
@@ -7162,13 +6502,13 @@
         }
       }
     },
-    "Secondary Resolver": {
+    "Backup DNS Server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sekundärer Resolver"
+            "value": "Ersatz-DNS-Server"
           }
         }
       }
@@ -7191,17 +6531,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sicherheit"
-          }
-        }
-      }
-    },
-    "Select a row to see its connections. Outcomes are what happened at the time, not what current rules would do.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Zeile auswählen, um ihre Verbindungen zu sehen. Ergebnisse zeigen, was damals geschah, nicht, was die heutigen Regeln täten."
           }
         }
       }
@@ -7349,13 +6678,13 @@
         }
       }
     },
-    "Show Alert": {
+    "Show Question": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldung zeigen"
+            "value": "Frage zeigen"
           }
         }
       }
@@ -7382,13 +6711,13 @@
         }
       }
     },
-    "Show Demonstration History": {
+    "Show Example Data": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demo-Verlauf zeigen"
+            "value": "Beispieldaten zeigen"
           }
         }
       }
@@ -7547,17 +6876,6 @@
         }
       }
     },
-    "Software Update": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Softwareaktualisierung"
-          }
-        }
-      }
-    },
     "Some information cannot be restored:": {
       "extractionState": "manual",
       "localizations": {
@@ -7690,17 +7008,6 @@
         }
       }
     },
-    "Suggested public lists": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorgeschlagene öffentliche Listen"
-          }
-        }
-      }
-    },
     "Suggestions": {
       "extractionState": "manual",
       "localizations": {
@@ -7800,17 +7107,6 @@
         }
       }
     },
-    "System extension that sees each connection and asks the background service for a verdict.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Systemerweiterung, die jede Verbindung sieht und den Hintergrunddienst nach einer Entscheidung fragt."
-          }
-        }
-      }
-    },
     "TCP": {
       "extractionState": "manual",
       "localizations": {
@@ -7877,28 +7173,6 @@
         }
       }
     },
-    "Telemetry blocking": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telemetrie-Blockierung"
-          }
-        }
-      }
-    },
-    "Temporarily Allowed and Blocked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorübergehend erlaubt und blockiert"
-          }
-        }
-      }
-    },
     "Temporary": {
       "extractionState": "manual",
       "localizations": {
@@ -7954,46 +7228,13 @@
         }
       }
     },
-    "The DNS proxy does not report lookup counts yet.": {
+    "Turn on encrypted DNS in Settings. Lookups then appear here.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der DNS-Proxy meldet noch keine Anzahl der Abfragen."
-          }
-        }
-      }
-    },
-    "The DNS proxy extension is not active in this build. Settings are saved and apply once it is.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die DNS-Proxy-Erweiterung ist in diesem Build nicht aktiv. Die Einstellungen werden gespeichert und gelten, sobald sie es ist."
-          }
-        }
-      }
-    },
-    "The DNS proxy has not reported yet. Turn on encrypted DNS in Settings and make some lookups.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der DNS-Proxy hat noch nichts gemeldet. Aktiviere verschlüsseltes DNS in den Einstellungen und löse einige Anfragen aus."
-          }
-        }
-      }
-    },
-    "The DNS proxy is not running. Turn it on under Install and Activate; these settings are saved and apply once it runs.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der DNS-Proxy läuft nicht. Schalten Sie ihn unter „Installieren und aktivieren“ ein; diese Einstellungen werden gespeichert und gelten, sobald er läuft."
+            "value": "Schalten Sie verschlüsseltes DNS in den Einstellungen ein. Danach erscheinen hier die Abfragen."
           }
         }
       }
@@ -8020,13 +7261,13 @@
         }
       }
     },
-    "The all-users view needs an administrator and “Hide my connections from other users” turned off. Otherwise the service sends only your own connections.": {
+    "Seeing all users needs an administrator, and “Hide my connections from other users” must be off.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Ansicht aller Benutzer braucht einen Administrator und ausgeschaltetes „Meine Verbindungen vor anderen Benutzern verbergen“. Sonst sendet der Dienst nur Ihre eigenen Verbindungen."
+            "value": "Um alle Benutzer zu sehen, braucht es einen Administrator, und „Meine Verbindungen vor anderen Benutzern verbergen“ muss aus sein."
           }
         }
       }
@@ -8097,35 +7338,13 @@
         }
       }
     },
-    "The filter is off. No connection is being checked.": {
+    "The filter and the background service did not agree on some connections. Nothing stops working, but it is worth a look.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Filter ist aus. Keine Verbindung wird geprüft."
-          }
-        }
-      }
-    },
-    "The filter is on. Mode: ": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Filter ist an. Modus: "
-          }
-        }
-      }
-    },
-    "The filter reported verdicts that differ from the service's decisions. A mismatch does not stop anything; it is evidence to look at.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Filter meldete Entscheidungen, die von denen des Dienstes abweichen. Eine Abweichung stoppt nichts, ist aber ein Hinweis zum Nachsehen."
+            "value": "Filter und Hintergrunddienst waren sich bei einigen Verbindungen nicht einig. Nichts fällt aus, aber es lohnt sich nachzusehen."
           }
         }
       }
@@ -8163,79 +7382,57 @@
         }
       }
     },
-    "The background service downloads each list over HTTPS and keeps its group up to date.": {
+    "The background service remembers the signature of each app it has seen. Connect it to see the list.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Hintergrunddienst lädt jede Liste über HTTPS herunter und hält ihre Gruppe aktuell."
+            "value": "Der Hintergrunddienst merkt sich die Signatur jeder App, die er gesehen hat. Verbinden Sie ihn, um die Liste zu sehen."
           }
         }
       }
     },
-    "The background service keeps the signature of each program it has seen. Connect it to see the list.": {
+    "The app has quit.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Hintergrunddienst merkt sich die Signatur jedes Programms, das er gesehen hat. Verbinde ihn, um die Liste zu sehen."
+            "value": "Die App wurde beendet."
           }
         }
       }
     },
-    "The background service writes to the system log. Connect it to change how much it writes.": {
+    "The app could not be checked.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Hintergrunddienst schreibt in das Systemprotokoll. Verbinde ihn, um die Ausführlichkeit zu ändern."
+            "value": "Die App konnte nicht geprüft werden."
           }
         }
       }
     },
-    "The process has ended.": {
+    "The app no longer carries the signature it had before.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Prozess ist beendet."
+            "value": "Die App trägt nicht mehr die Signatur, die sie vorher hatte."
           }
         }
       }
     },
-    "The program could not be inspected.": {
+    "macOS does not trust the signature of this app.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Programm konnte nicht geprüft werden."
-          }
-        }
-      }
-    },
-    "The program no longer satisfies the signature requirement stored for it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Programm erfüllt die dafür gespeicherte Signaturanforderung nicht mehr."
-          }
-        }
-      }
-    },
-    "The program's signature is not trusted.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Signatur des Programms wird nicht vertraut."
+            "value": "macOS vertraut der Signatur dieser App nicht."
           }
         }
       }
@@ -8361,24 +7558,13 @@
         }
       }
     },
-    "There is no DNS cache in the proxy, so there are no cache hits. Exception hits count lookups that matched a configured exception.": {
+    "There is no file yet. It is written after the first recorded connection.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Proxy hat keinen DNS-Cache, daher gibt es keine Cache-Treffer. Ausnahme-Treffer zählen Anfragen, die zu einer eingerichteten Ausnahme passten."
-          }
-        }
-      }
-    },
-    "There is no destinations file yet. It is written once a connection has been recorded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es gibt noch keine Zieldatei. Sie wird geschrieben, sobald eine Verbindung aufgezeichnet wurde."
+            "value": "Es gibt noch keine Datei. Sie wird nach der ersten aufgezeichneten Verbindung geschrieben."
           }
         }
       }
@@ -8405,13 +7591,13 @@
         }
       }
     },
-    "This connection is waiting for a decision about the changed program. Use the signature panel first.": {
+    "This app has changed. Decide about that first.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Verbindung wartet auf eine Entscheidung zum geänderten Programm. Verwende zuerst den Signaturbereich."
+            "value": "Diese App hat sich geändert. Entscheiden Sie zuerst darüber."
           }
         }
       }
@@ -8471,24 +7657,24 @@
         }
       }
     },
-    "This program belongs to another user.": {
+    "This app belongs to another user.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Programm gehört einem anderen Benutzer."
+            "value": "Diese App gehört einem anderen Benutzer."
           }
         }
       }
     },
-    "This program has changed since a rule was made for it.": {
+    "This app has changed since you made a rule for it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Programm hat sich geändert, seit eine Regel dafür erstellt wurde."
+            "value": "Diese App hat sich geändert, seit Sie eine Regel dafür erstellt haben."
           }
         }
       }
@@ -8533,17 +7719,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeitlimit"
-          }
-        }
-      }
-    },
-    "To approve": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zu bestätigen"
           }
         }
       }
@@ -8647,24 +7822,24 @@
         }
       }
     },
-    "Unapproved": {
+    "New": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht geprüft"
+            "value": "Neu"
           }
         }
       }
     },
-    "Unapproved Rules": {
+    "New Rules": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht bestätigte Regeln"
+            "value": "Neue Regeln"
           }
         }
       }
@@ -8779,24 +7954,24 @@
         }
       }
     },
-    "Until the process quits": {
+    "Until the app quits": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bis der Prozess endet"
+            "value": "Bis die App beendet wird"
           }
         }
       }
     },
-    "Until you decide, nothing you click here allows this connection. The alert blocks it by itself after the countdown.": {
+    "Nothing is allowed until you decide. When the countdown ends, the connection is blocked.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bis Sie entscheiden, erlaubt nichts, was Sie hier anklicken, diese Verbindung. Die Meldung blockiert sie nach dem Countdown von selbst."
+            "value": "Nichts wird erlaubt, bis Sie entscheiden. Wenn der Countdown endet, wird die Verbindung blockiert."
           }
         }
       }
@@ -8856,17 +8031,6 @@
         }
       }
     },
-    "Updates are signed, and the app only trusts a feed signed with the key pinned in it. Until a feed address and key are set in the build, nothing is downloaded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updates sind signiert, und die App vertraut nur einem Feed, der mit dem fest eingebauten Schlüssel signiert ist. Solange in der Version keine Feed-Adresse und kein Schlüssel eingetragen sind, wird nichts geladen."
-          }
-        }
-      }
-    },
     "Usage": {
       "extractionState": "manual",
       "localizations": {
@@ -8878,13 +8042,13 @@
         }
       }
     },
-    "Use a secondary resolver": {
+    "Use a backup server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sekundären Resolver verwenden"
+            "value": "Einen Ersatzserver verwenden"
           }
         }
       }
@@ -8933,35 +8097,24 @@
         }
       }
     },
-    "Used when the primary fails or takes longer than 200 ms.": {
+    "Used when the first server fails or takes longer than 200 ms.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird verwendet, wenn der primäre ausfällt oder länger als 200 ms braucht."
+            "value": "Wird verwendet, wenn der erste Server ausfällt oder länger als 200 ms braucht."
           }
         }
       }
     },
-    "The backup, asked when the first one is slow or down.": {
+    "Steps in when the first server fails or takes longer than 200 ms.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird verwendet, wenn der primäre Resolver ausfällt oder länger als 200 ms braucht."
-          }
-        }
-      }
-    },
-    "User": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benutzer"
+            "value": "Springt ein, wenn der erste Server ausfällt oder länger als 200 ms braucht."
           }
         }
       }
@@ -8977,7 +8130,7 @@
         }
       }
     },
-    "Verdict": {
+    "Decision": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -9021,13 +8174,13 @@
         }
       }
     },
-    "Via restricts the rule to connections made through a helper process, such as a shell or runtime that launched the application.": {
+    "Via limits the rule to connections the app makes through a helper, such as the Terminal shell that started it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Über“ beschränkt die Regel auf Verbindungen, die über einen Hilfsprozess laufen, etwa eine Shell oder Laufzeitumgebung, die das Programm gestartet hat."
+            "value": "„Über“ beschränkt die Regel auf Verbindungen, die die App über einen Helfer aufbaut, etwa die Terminal-Shell, die sie gestartet hat."
           }
         }
       }
@@ -9065,17 +8218,6 @@
         }
       }
     },
-    "When a program tries a connection that no rule covers, an alert appears. You choose Allow or Block, how far the answer reaches (one server, a domain, a port, or everything) and how long it lasts. Once means this connection only and saves nothing.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versucht ein Programm eine Verbindung, die keine Regel abdeckt, erscheint eine Meldung. Sie wählen Erlauben oder Blockieren, wie weit die Antwort reicht (ein Server, eine Domain, ein Port oder alles) und wie lange sie gilt. „Einmal“ betrifft nur diese Verbindung und speichert nichts."
-          }
-        }
-      }
-    },
     "When activated": {
       "extractionState": "manual",
       "localizations": {
@@ -9087,57 +8229,35 @@
         }
       }
     },
-    "When joining an unknown network": {
+    "On a network it does not know": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Betreten eines unbekannten Netzwerks"
+            "value": "In einem unbekannten Netzwerk"
           }
         }
       }
     },
-    "When no rule covers a connection": {
+    "Even an administrator then sees only their own connections on the Map.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn keine Regel eine Verbindung abdeckt"
+            "value": "Auch ein Administrator sieht dann auf der Karte nur die eigenen Verbindungen."
           }
         }
       }
     },
-    "When on, even an administrator's monitor shows only their own connections.": {
+    "While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn eingeschaltet, zeigt selbst der Monitor eines Administrators nur dessen eigene Verbindungen."
-          }
-        }
-      }
-    },
-    "While a profile is active it can turn encrypted DNS off or use its own resolvers. Its own exceptions apply as well.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solange ein Profil aktiv ist, kann es verschlüsseltes DNS ausschalten oder eigene Resolver verwenden. Seine eigenen Ausnahmen gelten ebenfalls."
-          }
-        }
-      }
-    },
-    "Who can change what": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wer was ändern darf"
+            "value": "Solange ein Profil aktiv ist, kann es die Verschlüsselung ausschalten oder einen eigenen DNS-Server nutzen. Eigene Ausnahmen gelten zusätzlich."
           }
         }
       }
@@ -9226,17 +8346,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gestern"
-          }
-        }
-      }
-    },
-    "Your Own List…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eigene Liste…"
           }
         }
       }
@@ -9373,17 +8482,6 @@
         }
       }
     },
-    "from your alerts": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "aus Ihren Hinweisen"
-          }
-        }
-      }
-    },
     "hidden": {
       "extractionState": "manual",
       "localizations": {
@@ -9472,13 +8570,13 @@
         }
       }
     },
-    "macOS Process": {
+    "Part of macOS": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS-Prozess"
+            "value": "Teil von macOS"
           }
         }
       }
@@ -9567,17 +8665,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln sind in der Datei."
-          }
-        }
-      }
-    },
-    "tidy up rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regeln aufräumen"
           }
         }
       }
@@ -9725,24 +8812,24 @@
         }
       }
     },
-    "No location known for these servers.": {
+    "No location is known for these places.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für diese Server ist kein Standort bekannt."
+            "value": "Für diese Orte ist kein Standort bekannt."
           }
         }
       }
     },
-    "The program is not on this Mac, so its signature cannot be read.": {
+    "The app is not on this Mac, so its signature cannot be read.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Programm ist nicht auf diesem Mac, daher kann seine Signatur nicht gelesen werden."
+            "value": "Die App ist nicht auf diesem Mac, daher kann ihre Signatur nicht gelesen werden."
           }
         }
       }
@@ -9934,17 +9021,6 @@
         }
       }
     },
-    "From Location Services. Click to change it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus den Ortungsdiensten. Klicken Sie, um ihn zu ändern."
-          }
-        }
-      }
-    },
     "Filtered": {
       "extractionState": "manual",
       "localizations": {
@@ -9974,28 +9050,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konnte nicht aktualisiert werden:"
-          }
-        }
-      }
-    },
-    "Updates automatically, last": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird automatisch aktualisiert, zuletzt"
-          }
-        }
-      }
-    },
-    "Sent %@, received %@ at most per interval": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Höchstens %@ gesendet, %@ empfangen pro Intervall"
           }
         }
       }
@@ -10033,101 +9087,79 @@
         }
       }
     },
-    "Blocked Names": {
+    "Blocked Sites": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blockierte Namen"
+            "value": "Blockierte Websites"
           }
         }
       }
     },
-    "DNS blocking is off. Names on blocklists still resolve and only their connections are blocked.": {
+    "DNS blocking is off. Apps can still look up the sites on your lists, but connections to them are blocked.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "DNS-Blockierung ist aus. Namen auf Blocklisten werden weiter aufgelöst, nur ihre Verbindungen werden blockiert."
+            "value": "DNS-Blockierung ist aus. Apps können die Websites auf Ihren Listen weiter nachschlagen, Verbindungen dorthin werden aber blockiert."
           }
         }
       }
     },
-    "Nothing blocked in the log read so far. Names on active blocklists and domain block rules are answered with 0.0.0.0 here.": {
+    "Nothing has been blocked here yet.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im bisher gelesenen Protokoll wurde nichts blockiert. Namen auf aktiven Blocklisten und Domain-Blockierregeln werden hier mit 0.0.0.0 beantwortet."
+            "value": "Hier wurde noch nichts blockiert."
           }
         }
       }
     },
-    "Adds a rule that allows this name for every program, so it resolves again": {
+    "Allows this site for every app again": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fügt eine Regel hinzu, die diesen Namen für jedes Programm erlaubt, damit er wieder aufgelöst wird"
+            "value": "Erlaubt diese Website wieder für jede App"
           }
         }
       }
     },
-    "Block names on blocklists in DNS": {
+    "Block the sites on your lists in DNS as well": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Namen auf Blocklisten im DNS blockieren"
+            "value": "Websites auf Ihren Listen auch im DNS blockieren"
           }
         }
       }
     },
-    "Allowed from the DNS dashboard.": {
+    "Allowed on the DNS page.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im DNS-Dashboard erlaubt."
+            "value": "Auf der DNS-Seite erlaubt."
           }
         }
       }
     },
-    "DNS Blocking": {
+    "No app can look up the sites you block, so they never load. Sites you allowed keep working. This needs the DNS proxy.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "DNS-Blockierung"
-          }
-        }
-      }
-    },
-    "Like Pi-hole, on this Mac: names on active blocklists and domain block rules get 0.0.0.0 instead of an address, for every program. A domain allow rule keeps a name resolving. Needs the DNS proxy.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie Pi-hole, auf diesem Mac: Namen auf aktiven Blocklisten und Domain-Blockierregeln erhalten für jedes Programm 0.0.0.0 statt einer Adresse. Eine Domain-Erlaubnisregel lässt einen Namen weiter auflösen. Benötigt den DNS-Proxy."
-          }
-        }
-      }
-    },
-    "DNS blocking is on": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DNS-Blockierung ist ein"
+            "value": "Keine App kann die blockierten Websites nachschlagen, sie werden also nie geladen. Erlaubte Websites funktionieren weiter. Dafür ist der DNS-Proxy nötig."
           }
         }
       }
@@ -10139,28 +9171,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "DNS-Blockierung ist aus"
-          }
-        }
-      }
-    },
-    "Like Pi-hole, on this Mac: names on the active blocklists do not resolve for any program.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie Pi-hole, auf diesem Mac: Namen auf den aktiven Blocklisten werden für kein Programm aufgelöst."
-          }
-        }
-      }
-    },
-    "Like Pi-hole, on this Mac. Needs the DNS proxy, which is not running.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie Pi-hole, auf diesem Mac. Benötigt den DNS-Proxy, der nicht läuft."
           }
         }
       }
@@ -10194,17 +9204,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockieren"
-          }
-        }
-      }
-    },
-    "Connections no rule covers:": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindungen ohne passende Regel:"
           }
         }
       }
@@ -10286,13 +9285,13 @@
         }
       }
     },
-    "This deletes the recorded connections, charts and destinations of every user on this Mac, and empties destinations.csv. It cannot be undone. Your rules are not touched.": {
+    "This deletes the recorded connections, charts and places of every user on this Mac, and empties the file. It cannot be undone. Your rules stay.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dies löscht die aufgezeichneten Verbindungen, Diagramme und Ziele aller Benutzer dieses Macs und leert destinations.csv. Es kann nicht rückgängig gemacht werden. Ihre Regeln bleiben unverändert."
+            "value": "Dies löscht die aufgezeichneten Verbindungen, Diagramme und Orte aller Benutzer dieses Macs und leert die Datei. Es kann nicht rückgängig gemacht werden. Ihre Regeln bleiben."
           }
         }
       }
@@ -10396,24 +9395,24 @@
         }
       }
     },
-    "The parent processes are not known.": {
+    "Which app started this one is not known.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die übergeordneten Prozesse sind nicht bekannt."
+            "value": "Welche App diese gestartet hat, ist nicht bekannt."
           }
         }
       }
     },
-    "Allow Apple programs automatically": {
+    "Allow Apple apps automatically": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple-Programme automatisch erlauben"
+            "value": "Apple-Apps automatisch erlauben"
           }
         }
       }
@@ -10550,13 +9549,13 @@
         }
       }
     },
-    "The list is downloaded from its address when you add it, and again only when you choose Update Now or on the schedule you pick. Each download contacts that server.": {
+    "The list is downloaded when you add it, then on the schedule you pick or when you choose Update Now. Each download contacts the site that offers the list.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Liste wird beim Hinzufügen von ihrer Adresse geladen und danach nur, wenn Sie „Jetzt aktualisieren“ wählen oder nach dem gewählten Zeitplan. Jeder Download kontaktiert diesen Server."
+            "value": "Die Liste wird beim Hinzufügen geladen, danach nach Ihrem Zeitplan oder wenn Sie „Jetzt aktualisieren“ wählen. Jeder Download kontaktiert die Website, die die Liste anbietet."
           }
         }
       }
@@ -10682,13 +9681,13 @@
         }
       }
     },
-    "Connections beyond the 256 already waiting for a decision are blocked, so no program can get past the filter by opening many at once. While the service is down or too slow, connections still pass.": {
+    "When more than 256 connections wait for a decision, further ones are blocked, so no app can slip past by opening many at once. While the service is down or too slow, connections still pass.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindungen über die 256 hinaus, die schon auf eine Entscheidung warten, werden blockiert, sodass kein Programm am Filter vorbeikommt, indem es viele auf einmal öffnet. Solange der Dienst nicht läuft oder zu langsam ist, gehen Verbindungen weiter durch."
+            "value": "Warten mehr als 256 Verbindungen auf eine Entscheidung, werden weitere blockiert, sodass keine App durchschlüpft, indem sie viele auf einmal öffnet. Solange der Dienst nicht läuft oder zu langsam ist, gehen Verbindungen weiter durch."
           }
         }
       }
@@ -10704,13 +9703,13 @@
         }
       }
     },
-    "While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but a program that opens hundreds of connections at once gets the rest through.": {
+    "While the service is down, too slow or overloaded, connections pass unchecked. Nothing stops working, but an app that opens hundreds of connections at once gets some of them through.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solange der Dienst nicht läuft, zu langsam oder überlastet ist, gehen Verbindungen ungeprüft durch. Nichts fällt aus, aber ein Programm, das Hunderte Verbindungen auf einmal öffnet, bringt die übrigen durch."
+            "value": "Solange der Dienst nicht läuft, zu langsam oder überlastet ist, gehen Verbindungen ungeprüft durch. Nichts fällt aus, aber eine App, die Hunderte Verbindungen auf einmal öffnet, bringt einige davon durch."
           }
         }
       }
@@ -10748,13 +9747,13 @@
         }
       }
     },
-    " Connect the background service in the main window, or load demonstration history below.": {
+    " Connect the background service on the System page, or look around with example data.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": " Den Hintergrunddienst im Hauptfenster verbinden oder unten einen Demonstrationsverlauf laden."
+            "value": " Verbinden Sie den Hintergrunddienst auf der Seite „System“ oder sehen Sie sich mit Beispieldaten um."
           }
         }
       }
@@ -10803,24 +9802,24 @@
         }
       }
     },
-    "%@ could not be read (%@). It was kept as %@, and the destination history starts empty.": {
+    "%@ could not be read (%@). It was kept as %@, and the list of places starts empty.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte nicht gelesen werden (%@). Die Datei wurde als %@ aufbewahrt, und der Zielverlauf beginnt leer."
+            "value": "%@ konnte nicht gelesen werden (%@). Die Datei wurde als %@ aufbewahrt, und die Liste der Orte beginnt leer."
           }
         }
       }
     },
-    "%@ could not be read and could not be moved aside (%@). Destinations are not saved, so the file is not overwritten.": {
+    "%@ could not be read and could not be moved aside (%@). Places are not saved, so the file is not overwritten.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte nicht gelesen und nicht beiseitegelegt werden (%@). Ziele werden nicht gespeichert, damit die Datei nicht überschrieben wird."
+            "value": "%@ konnte nicht gelesen und nicht beiseitegelegt werden (%@). Orte werden nicht gespeichert, damit die Datei nicht überschrieben wird."
           }
         }
       }
@@ -11376,7 +10375,7 @@
         }
       }
     },
-    "%lld pending": {
+    "%lld waiting": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -11387,40 +10386,40 @@
         }
       }
     },
-    "%lld pending connection alerts": {
+    "%lld questions waiting": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld pending connection alert"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld pending connection alerts"
-                }
-              }
-            }
-          }
-        },
         "de": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld wartende Verbindungsmeldung"
+                  "value": "%lld Frage wartet"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld wartende Verbindungsmeldungen"
+                  "value": "%lld Fragen warten"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld question waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld questions waiting"
                 }
               }
             }
@@ -11428,81 +10427,40 @@
         }
       }
     },
-    "%lld pending connections": {
+    "%lld questions waiting. Click to answer.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld pending connection"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld pending connections"
-                }
-              }
-            }
-          }
-        },
         "de": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld wartende Verbindung"
+                  "value": "%lld Frage wartet. Klicken, um zu antworten."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld wartende Verbindungen"
+                  "value": "%lld Fragen warten. Klicken, um zu antworten."
                 }
               }
             }
           }
-        }
-      }
-    },
-    "%lld pending connections. Click to open.": {
-      "extractionState": "manual",
-      "localizations": {
+        },
         "en": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld pending connection. Click to open."
+                  "value": "%lld question waiting. Click to answer."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld pending connections. Click to open."
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld wartende Verbindung. Zum Öffnen klicken."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld wartende Verbindungen. Zum Öffnen klicken."
+                  "value": "%lld questions waiting. Click to answer."
                 }
               }
             }
@@ -11838,13 +10796,13 @@
         }
       }
     },
-    "%lld unconfirmed": {
+    "%lld with no result yet": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld unbestätigt"
+            "value": "%lld noch ohne Ergebnis"
           }
         }
       }
@@ -11945,13 +10903,13 @@
         }
       }
     },
-    "A bootstrap address is only for resolvers given by name.": {
+    "The extra IP address is only for servers given by name.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Bootstrap-Adresse gilt nur für Resolver, die mit Namen angegeben sind."
+            "value": "Die zusätzliche IP-Adresse gilt nur für Server, die mit Namen angegeben sind."
           }
         }
       }
@@ -11967,13 +10925,13 @@
         }
       }
     },
-    "A block rule for every connection of this program was made.": {
+    "Every connection of this app is now blocked.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Blockieren-Regel für jede Verbindung dieses Programms wurde erstellt."
+            "value": "Jede Verbindung dieser App ist jetzt blockiert."
           }
         }
       }
@@ -11989,13 +10947,13 @@
         }
       }
     },
-    "A long-running list of ad and tracking servers.": {
+    "A long-running list of ad and tracking sites.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine altbewährte Liste von Werbe- und Tracking-Servern."
+            "value": "Eine altbewährte Liste von Werbe- und Tracking-Websites."
           }
         }
       }
@@ -12105,13 +11063,13 @@
         }
       }
     },
-    "A via process is normally combined with a specific process.": {
+    "“Via” only makes sense together with one app.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Über-Prozess wird normalerweise mit einem bestimmten Prozess kombiniert."
+            "value": "„Über“ ist nur zusammen mit einer bestimmten App sinnvoll."
           }
         }
       }
@@ -12182,17 +11140,6 @@
         }
       }
     },
-    "Activity of the last 2 minutes.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktivität der letzten 2 Minuten."
-          }
-        }
-      }
-    },
     "Add Blocklist": {
       "extractionState": "manual",
       "localizations": {
@@ -12204,24 +11151,13 @@
         }
       }
     },
-    "Add List from the Web…": {
+    "Add entries from a text file with one site per line": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Liste aus dem Web hinzufügen …"
-          }
-        }
-      }
-    },
-    "Add entries from a text file with one server per line": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einträge aus einer Textdatei mit einem Server pro Zeile hinzufügen"
+            "value": "Einträge aus einer Textdatei mit einer Website pro Zeile hinzufügen"
           }
         }
       }
@@ -12318,17 +11254,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dauerhaft erlauben"
-          }
-        }
-      }
-    },
-    "Allow and block rules for programs and servers": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erlauben- und Blockierregeln für Programme und Server"
           }
         }
       }
@@ -12483,17 +11408,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das für unbekannte Netzwerke gewählte Profil wurde angewendet"
-          }
-        }
-      }
-    },
-    "Most apps connect without asking. OpenConnection shows an alert where you decide to allow or block the connection.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Programme können sich überallhin verbinden, ohne Bescheid zu geben. OpenConnection zeigt eine Meldung, in der Sie entscheiden, die Verbindung zu erlauben oder zu blockieren."
           }
         }
       }
@@ -12720,17 +11634,6 @@
         }
       }
     },
-    "Blocked names get 0.0.0.0. Switch off to only block their connections.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blockierte Namen erhalten 0.0.0.0. Ausschalten, um nur ihre Verbindungen zu blockieren."
-          }
-        }
-      }
-    },
     "Blocking": {
       "extractionState": "manual",
       "localizations": {
@@ -12775,13 +11678,13 @@
         }
       }
     },
-    "Built-in telemetry lists are already on this Mac; they live in the Blocklists section of the sidebar.": {
+    "Lists that come with OpenConnection are already on this Mac. You find them on the Blocking page.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mitgelieferte Telemetrie-Listen sind bereits auf diesem Mac; sie stehen im Bereich „Blocklisten“ der Seitenleiste."
+            "value": "Die Listen, die OpenConnection mitbringt, sind bereits auf diesem Mac. Sie finden sie auf der Seite „Blockieren“."
           }
         }
       }
@@ -12797,17 +11700,6 @@
         }
       }
     },
-    "Off: rules no longer play sounds. The system asks for notification permission the first time one is sent.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kann ausgeschaltet werden, um Töne von Regeln mit der Aktion „Ton abspielen“ zu unterdrücken. Beim ersten Senden fragt das System nach der Erlaubnis für Mitteilungen."
-          }
-        }
-      }
-    },
     "Cancel all %@ attempts?": {
       "extractionState": "manual",
       "localizations": {
@@ -12819,40 +11711,40 @@
         }
       }
     },
-    "Cancelled %lld attempts of ended processes.": {
+    "Cancelled %lld questions of apps that quit.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Cancelled %lld attempt of ended processes."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Cancelled %lld attempts of ended processes."
-                }
-              }
-            }
-          }
-        },
         "de": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Versuch beendeter Prozesse abgebrochen."
+                  "value": "%lld Frage einer beendeten App verworfen."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Versuche beendeter Prozesse abgebrochen."
+                  "value": "%lld Fragen beendeter Apps verworfen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cancelled %lld question of an app that quit."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cancelled %lld questions of apps that quit."
                 }
               }
             }
@@ -13000,24 +11892,13 @@
         }
       }
     },
-    "Connect the background service to add lists from the web. Until then blocklist files can still be imported by hand.": {
+    "When an app wants to connect and no rule covers it, the question appears here.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbinden Sie den Hintergrunddienst, um Listen aus dem Web hinzuzufügen. Bis dahin lassen sich Blocklistendateien weiterhin von Hand importieren."
-          }
-        }
-      }
-    },
-    "Connect the background service, or evaluate a synthetic connection in Simulation to see an alert.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hintergrunddienst verbinden oder in der Simulation eine künstliche Verbindung auswerten, um eine Meldung zu sehen."
+            "value": "Wenn sich eine App verbinden möchte und keine Regel dafür gilt, erscheint die Frage hier."
           }
         }
       }
@@ -13055,24 +11936,24 @@
         }
       }
     },
-    "Connection alert": {
+    "An app wants to connect": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindungsmeldung"
+            "value": "Eine App möchte sich verbinden"
           }
         }
       }
     },
-    "Connection alert: %@": {
+    "Question about %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindungsmeldung: %@"
+            "value": "Frage zu %@"
           }
         }
       }
@@ -13437,17 +12318,6 @@
         }
       }
     },
-    "Block known tracking and advertising servers.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bekannte Tracking- und Werbeserver blockieren."
-          }
-        }
-      }
-    },
     "Development build": {
       "extractionState": "manual",
       "localizations": {
@@ -13514,24 +12384,24 @@
         }
       }
     },
-    "Downloading lists needs the networking helper, which is not connected. Import a downloaded file instead.": {
+    "Lists cannot be downloaded right now, because the background service is not connected. Import a file instead.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Herunterladen von Listen braucht den Netzwerkhelfer, der nicht verbunden ist. Stattdessen eine heruntergeladene Datei importieren."
+            "value": "Listen können gerade nicht geladen werden, weil der Hintergrunddienst nicht verbunden ist. Importieren Sie stattdessen eine Datei."
           }
         }
       }
     },
-    "Each ticked app may connect to any server without asking. Block rules and blocklists still apply.": {
+    "Each ticked app may connect anywhere without asking. Block rules and blocklists still apply.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jedes angehakte Programm darf sich ohne Nachfrage mit jedem Server verbinden. Blockierregeln und Blocklisten gelten weiterhin."
+            "value": "Jede angehakte App darf sich ohne Nachfrage überallhin verbinden. Blockierregeln und Blocklisten gelten weiterhin."
           }
         }
       }
@@ -13569,13 +12439,13 @@
         }
       }
     },
-    "Endpoint": {
+    "Site or Address": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Endpunkt"
+            "value": "Website oder Adresse"
           }
         }
       }
@@ -13712,13 +12582,13 @@
         }
       }
     },
-    "Evaluated %lld synthetic flows with %lld rules. No live filtering.": {
+    "Tried %lld made-up connections against %lld rules. No real connection was touched.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld künstliche Abläufe mit %lld Regeln ausgewertet. Keine Live-Filterung."
+            "value": "%lld erdachte Verbindungen mit %lld Regeln geprüft. Keine echte Verbindung war betroffen."
           }
         }
       }
@@ -13771,17 +12641,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jede Verbindung wird geprüft. Ausschalten, um alles durchzulassen."
-          }
-        }
-      }
-    },
-    "Every new connection is blocked until you turn this off. Loopback and OpenConnection keep working.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jede neue Verbindung wird blockiert, bis dies ausgeschaltet wird. Loopback und OpenConnection funktionieren weiter."
           }
         }
       }
@@ -14014,13 +12873,13 @@
         }
       }
     },
-    "Forget every recorded destination": {
+    "Forget every place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jedes aufgezeichnete Ziel vergessen"
+            "value": "Jeden Ort vergessen"
           }
         }
       }
@@ -14121,13 +12980,13 @@
         }
       }
     },
-    "History for UID %lld. Outcomes are as recorded and are not re-evaluated against current rules.": {
+    "Shows what happened at the time. Rules you changed since then are not applied to it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verlauf für UID %lld. Ergebnisse sind wie aufgezeichnet und werden nicht anhand der aktuellen Regeln neu bewertet."
+            "value": "Zeigt, was damals geschah. Regeln, die Sie seitdem geändert haben, werden darauf nicht angewendet."
           }
         }
       }
@@ -14291,13 +13150,13 @@
         }
       }
     },
-    "Identity checks are off for %@ in this alert. The rule matches by path only.": {
+    "The signature of %@ is not checked for this answer. The rule knows it only by its location.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Identitätsprüfung ist für %@ in dieser Meldung ausgeschaltet. Die Regel gilt nur nach Pfad."
+            "value": "Die Signatur von %@ wird für diese Antwort nicht geprüft. Die Regel erkennt sie nur am Speicherort."
           }
         }
       }
@@ -14505,13 +13364,13 @@
         }
       }
     },
-    "Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, connections, data and the verdict. Review it in History, where you can block servers for every program. The 20,000 places seen last are kept. Nothing leaves this Mac.": {
+    "One line for every app and place, kept as a file that any spreadsheet opens. The History page shows it. The 20,000 places seen last are kept, and nothing leaves this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Führt in einer CSV-Datei, die jede Tabellenkalkulation öffnet, eine Zeile für jedes Programm und jeden Server, mit dem es sich verbunden hat: erstes und letztes Mal gesehen, Verbindungen, Daten und die Entscheidung. In der Liste der Orte lässt sich das prüfen und dort können Server für jedes Programm blockiert werden. Die 20.000 zuletzt gesehenen Orte bleiben erhalten. Nichts verlässt diesen Mac."
+            "value": "Eine Zeile je App und Ort, gespeichert als Datei, die jede Tabellenkalkulation öffnet. Die Seite „Verlauf“ zeigt sie. Die 20.000 zuletzt gesehenen Orte bleiben erhalten, und nichts verlässt diesen Mac."
           }
         }
       }
@@ -14582,13 +13441,13 @@
         }
       }
     },
-    "Looks up a domain with the configured resolvers and reports the result.": {
+    "Looks up a domain with the servers above and shows the result.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fragt eine Domain bei den eingerichteten Resolvern ab und meldet das Ergebnis."
+            "value": "Schlägt eine Domain mit den Servern oben nach und zeigt das Ergebnis."
           }
         }
       }
@@ -14604,13 +13463,13 @@
         }
       }
     },
-    "Lookups use the resolvers below once the DNS proxy is active.": {
+    "Lookups use the DNS servers below once the DNS proxy runs.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abfragen verwenden die Resolver unten, sobald der DNS-Proxy aktiv ist."
+            "value": "Abfragen nutzen die DNS-Server unten, sobald der DNS-Proxy läuft."
           }
         }
       }
@@ -14736,17 +13595,6 @@
         }
       }
     },
-    "Names on these lists never resolve on this Mac, for every program, like Pi-hole. Their connections are blocked too.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Namen auf diesen Listen werden auf diesem Mac für kein Programm aufgelöst, wie bei Pi-hole. Ihre Verbindungen werden ebenfalls blockiert."
-          }
-        }
-      }
-    },
     "Network %@…": {
       "extractionState": "manual",
       "localizations": {
@@ -14754,17 +13602,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Netzwerk %@…"
-          }
-        }
-      }
-    },
-    "Network status comes from the background service.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Netzwerkstatus kommt vom Hintergrunddienst."
           }
         }
       }
@@ -14802,35 +13639,35 @@
         }
       }
     },
-    "New list entries wait for your review.": {
+    "Entries that a list update adds are marked with a blue dot.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Einträge aus einer Aktualisierung der Blockliste werden im Regelfenster mit einem blauen Punkt als nicht geprüft markiert."
+            "value": "Einträge, die eine Listen-Aktualisierung hinzufügt, erhalten einen blauen Punkt."
           }
         }
       }
     },
-    "New rules from a question or the map wait for your review.": {
+    "Rules you make from a question or the Map wait under New, with a blue dot.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Regeln aus einer Frage oder der Karte werden im Regelfenster mit einem blauen Punkt als nicht geprüft markiert."
+            "value": "Regeln, die Sie aus einer Frage oder der Karte erstellen, warten mit blauem Punkt unter „Neu“."
           }
         }
       }
     },
-    "New rules match a program by its path only, not by its code signature.": {
+    "New rules do not check an app's signature, so a replaced copy is not noticed.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Regeln erkennen ein Programm nur nach Pfad, nicht nach Code-Signatur."
+            "value": "Neue Regeln prüfen die Signatur einer App nicht, eine ausgetauschte Kopie fällt also nicht auf."
           }
         }
       }
@@ -14846,13 +13683,13 @@
         }
       }
     },
-    "No additional ranges.": {
+    "Nothing added. Your own network is always included.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine weiteren Bereiche."
+            "value": "Nichts hinzugefügt. Ihr eigenes Netzwerk ist immer dabei."
           }
         }
       }
@@ -14912,17 +13749,6 @@
         }
       }
     },
-    "No lists from the web yet. These public lists are a good start; each one is downloaded over HTTPS and kept up to date.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Listen aus dem Web. Diese öffentlichen Listen sind ein guter Anfang; jede wird über HTTPS geladen und aktuell gehalten."
-          }
-        }
-      }
-    },
     "No networks assigned.": {
       "extractionState": "manual",
       "localizations": {
@@ -14967,13 +13793,13 @@
         }
       }
     },
-    "No resolver is connected to this app, so no lookup was made.": {
+    "There is no DNS server to ask here, so no lookup was made.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit diesem Programm ist kein Resolver verbunden, daher wurde keine Abfrage durchgeführt."
+            "value": "Hier ist kein DNS-Server erreichbar, daher wurde nichts nachgeschlagen."
           }
         }
       }
@@ -15077,13 +13903,13 @@
         }
       }
     },
-    "Not connected to the service: switching happens only when a network adapter reports a change.": {
+    "Switching works once the background service is connected.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht mit dem Dienst verbunden: Gewechselt wird nur, wenn ein Netzwerkadapter eine Änderung meldet."
+            "value": "Das Umschalten funktioniert, sobald der Hintergrunddienst verbunden ist."
           }
         }
       }
@@ -15121,13 +13947,13 @@
         }
       }
     },
-    "Not encrypting: the primary resolver is incomplete, or DNS encryption is disabled in the active profile.": {
+    "Lookups are not encrypted: the DNS server below is incomplete, or the active profile turns encryption off.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine Verschlüsselung: Der primäre Resolver ist unvollständig oder die DNS-Verschlüsselung ist im aktiven Profil deaktiviert."
+            "value": "Abfragen sind nicht verschlüsselt: Der DNS-Server unten ist unvollständig oder das aktive Profil schaltet die Verschlüsselung aus."
           }
         }
       }
@@ -15209,13 +14035,13 @@
         }
       }
     },
-    "On: these servers are blocked": {
+    "On: these sites are blocked": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein: Diese Server werden blockiert"
+            "value": "Ein: Diese Websites werden blockiert"
           }
         }
       }
@@ -15264,13 +14090,13 @@
         }
       }
     },
-    "Only Allow and Block can be saved from an alert.": {
+    "Only Allow and Block can be saved as an answer.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus einer Meldung können nur Erlauben und Blockieren gespeichert werden."
+            "value": "Als Antwort lassen sich nur Erlauben und Blockieren speichern."
           }
         }
       }
@@ -15330,17 +14156,6 @@
         }
       }
     },
-    "Only port %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Port %@"
-          }
-        }
-      }
-    },
     "Only show blocked connections": {
       "extractionState": "manual",
       "localizations": {
@@ -15359,17 +14174,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur eingehende Verbindungen zeigen"
-          }
-        }
-      }
-    },
-    "Only the local network": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur das lokale Netzwerk"
           }
         }
       }
@@ -15414,17 +14218,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Numbers öffnen"
-          }
-        }
-      }
-    },
-    "Open the question": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Frage öffnen"
           }
         }
       }
@@ -15572,13 +14365,13 @@
         }
       }
     },
-    "Prefer path-based rules": {
+    "Recognise apps by their location only": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pfadbasierte Regeln bevorzugen"
+            "value": "Apps nur am Speicherort erkennen"
           }
         }
       }
@@ -15594,13 +14387,13 @@
         }
       }
     },
-    "Primary resolver: %@": {
+    "DNS server: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primärer Resolver: %@"
+            "value": "DNS-Server: %@"
           }
         }
       }
@@ -15616,57 +14409,46 @@
         }
       }
     },
-    "Process Type": {
+    "Kind of App": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prozesstyp"
+            "value": "Art der App"
           }
         }
       }
     },
-    "Process instance identifier": {
+    "Identifier of the running app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kennung der Prozessinstanz"
+            "value": "Kennung der laufenden App"
           }
         }
       }
     },
-    "Process owner": {
+    "Sort: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prozessbesitzer"
+            "value": "Sortierung: %@"
           }
         }
       }
     },
-    "Process · %@": {
+    "Profile %@ cannot both turn encryption off and use its own DNS server.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prozess · %@"
-          }
-        }
-      }
-    },
-    "Profile %@ cannot both turn encryption off and use its own resolver.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profil %@ kann nicht zugleich die Verschlüsselung ausschalten und einen eigenen Resolver verwenden."
+            "value": "Profil %@ kann nicht zugleich die Verschlüsselung ausschalten und einen eigenen DNS-Server nutzen."
           }
         }
       }
@@ -15682,24 +14464,24 @@
         }
       }
     },
-    "Profile %@ primary resolver: %@": {
+    "DNS server of profile %@: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profil %@, primärer Resolver: %@"
+            "value": "DNS-Server des Profils %@: %@"
           }
         }
       }
     },
-    "Profile %@ secondary resolver: %@": {
+    "Backup DNS server of profile %@: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profil %@, sekundärer Resolver: %@"
+            "value": "Ersatz-DNS-Server des Profils %@: %@"
           }
         }
       }
@@ -15715,13 +14497,13 @@
         }
       }
     },
-    "Profile resolver: invalid profile identifier.": {
+    "A DNS server is set for a profile that does not exist.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profil-Resolver: ungültige Profilkennung."
+            "value": "Für ein nicht vorhandenes Profil ist ein DNS-Server eingetragen."
           }
         }
       }
@@ -15737,24 +14519,13 @@
         }
       }
     },
-    "Programs signed by Apple connect without asking when no rule covers them. Block rules and blocklists still apply.": {
+    "This question no longer waits for an answer.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Von Apple signierte Programme verbinden sich ohne Nachfrage, wenn keine Regel sie abdeckt. Blockierregeln und Blocklisten gelten weiterhin."
-          }
-        }
-      }
-    },
-    "Prompt is no longer pending": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Anfrage steht nicht mehr aus"
+            "value": "Diese Frage wartet nicht mehr auf eine Antwort."
           }
         }
       }
@@ -16072,17 +14843,6 @@
         }
       }
     },
-    "Review recently blocked connections": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kürzlich blockierte Verbindungen prüfen"
-          }
-        }
-      }
-    },
     "Rewritten under “%@”: %@. Revision %lld.": {
       "extractionState": "manual",
       "localizations": {
@@ -16171,13 +14931,13 @@
         }
       }
     },
-    "Rule saved for your review under Unapproved.": {
+    "Rule saved. It waits under New until you have looked at it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regel zur Prüfung unter „Nicht geprüft“ gespeichert."
+            "value": "Regel gespeichert. Sie wartet unter „Neu“, bis Sie sie angesehen haben."
           }
         }
       }
@@ -16204,13 +14964,13 @@
         }
       }
     },
-    "Rules decide which programs may connect to which servers. Create one, answer a question, or load a small synthetic example set to explore the interface.": {
+    "Rules decide which apps may connect to which places. Make one, answer a question, or load a few examples to look around.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln legen fest, welche Programme sich mit welchen Servern verbinden dürfen. Eine Regel erstellen, eine Frage beantworten oder einen kleinen Beispielsatz laden, um die Oberfläche kennenzulernen."
+            "value": "Regeln legen fest, welche Apps sich mit welchen Orten verbinden dürfen. Erstellen Sie eine, beantworten Sie eine Frage oder laden Sie ein paar Beispiele, um sich umzusehen."
           }
         }
       }
@@ -16303,35 +15063,35 @@
         }
       }
     },
-    "Secondary resolver for %@": {
+    "Backup server for %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sekundärer Resolver für %@"
+            "value": "Ersatzserver für %@"
           }
         }
       }
     },
-    "Secondary resolver: %@": {
+    "Backup DNS server: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sekundärer Resolver: %@"
+            "value": "Ersatz-DNS-Server: %@"
           }
         }
       }
     },
-    "Select a row to see its details and decide about it. Block Everywhere adds the server's domain to My Blocklist, which applies to every program in every profile. Allow in Profile overrides blocklists for one program.": {
+    "Pick a row to see its details and decide about it. Block Everywhere blocks the place for every app, through My Blocklist. Allow in Profile lets one app reach it, even if a blocklist names it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Zeile auswählen, um ihre Details zu sehen und darüber zu entscheiden. „Überall blockieren“ fügt die Domain des Servers zu „My Blocklist“ hinzu, die für jedes Programm in jedem Profil gilt."
+            "value": "Wählen Sie eine Zeile, um Details zu sehen und zu entscheiden. „Überall blockieren“ sperrt den Ort über „My Blocklist“ für jede App. „In Profil erlauben“ lässt eine App dorthin, auch wenn eine Blockliste ihn nennt."
           }
         }
       }
@@ -16347,13 +15107,13 @@
         }
       }
     },
-    "Looking at a new rule counts as reviewing it.": {
+    "Selecting a new rule on the Rules page removes its blue dot. Turn this off to approve rules yourself.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird im Regelfenster eine nicht geprüfte Regel ausgewählt, gilt sie als geprüft. Ausschalten, um Regeln von Hand zu bestätigen."
+            "value": "Wählen Sie auf der Seite „Regeln“ eine neue Regel aus, verschwindet der blaue Punkt. Schalten Sie dies aus, um Regeln selbst freizugeben."
           }
         }
       }
@@ -16435,13 +15195,13 @@
         }
       }
     },
-    "Show destinations.csv in Finder": {
+    "Show the list as a file in Finder": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "destinations.csv im Finder zeigen"
+            "value": "Die Liste als Datei im Finder zeigen"
           }
         }
       }
@@ -16468,24 +15228,24 @@
         }
       }
     },
-    "Show only one program": {
+    "Show only one app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur ein Programm zeigen"
+            "value": "Nur eine App zeigen"
           }
         }
       }
     },
-    "Show only some rules: allow or block, incoming, owner, program type, server": {
+    "Show only some rules: by decision, direction, user, kind of app or place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur einige Regeln zeigen: Erlauben oder Blockieren, eingehend, Besitzer, Programmtyp, Server"
+            "value": "Nur einige Regeln zeigen: nach Entscheidung, Richtung, Benutzer, Art der App oder Ort"
           }
         }
       }
@@ -16541,28 +15301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeigen, wohin Verbindungen gingen, statt des Protokolls"
-          }
-        }
-      }
-    },
-    "Shown when a question was answered automatically after a timeout.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gezeigt, wenn eine Frage nach einer Zeitüberschreitung automatisch beantwortet wurde."
-          }
-        }
-      }
-    },
-    "Tells you when a silent mode first blocked something.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gezeigt, wenn eine Verbindung im stillen Modus zum ersten Mal automatisch erlaubt oder blockiert wurde."
           }
         }
       }
@@ -16644,57 +15382,35 @@
         }
       }
     },
-    "Stalled connections are not tracked yet. The monitor was opened.": {
+    "OpenConnection cannot list stalled connections. Here is the Map instead.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hängende Verbindungen werden noch nicht erfasst. Der Monitor wurde geöffnet."
+            "value": "OpenConnection kann hängende Verbindungen nicht auflisten. Hier ist stattdessen die Karte."
           }
         }
       }
     },
-    "Statistics are kept by the background service.": {
+    "Connections of all users, as they happened. Rules you changed since then are not applied to them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Statistik wird vom Hintergrunddienst geführt."
+            "value": "Verbindungen aller Benutzer, wie sie geschahen. Regeln, die Sie seitdem geändert haben, werden darauf nicht angewendet."
           }
         }
       }
     },
-    "Statistics from the background service": {
+    "Your connections, as they happened. Rules you changed since then are not applied to them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Statistik vom Hintergrunddienst"
-          }
-        }
-      }
-    },
-    "Statistics from the background service for all users. Outcomes are as recorded, not re-evaluated against current rules.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistik des Hintergrunddienstes für alle Benutzer. Ergebnisse sind wie aufgezeichnet und werden nicht anhand der aktuellen Regeln neu bewertet."
-          }
-        }
-      }
-    },
-    "Statistics from the background service for your user. Outcomes are as recorded, not re-evaluated against current rules.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistik des Hintergrunddienstes für Ihren Benutzer. Ergebnisse sind wie aufgezeichnet und werden nicht anhand der aktuellen Regeln neu bewertet."
+            "value": "Ihre Verbindungen, wie sie geschahen. Regeln, die Sie seitdem geändert haben, werden darauf nicht angewendet."
           }
         }
       }
@@ -16732,24 +15448,13 @@
         }
       }
     },
-    "Subnet %@": {
+    "Suggestions from Questions": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Subnetz %@"
-          }
-        }
-      }
-    },
-    "Suggestions from Alerts": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorschläge aus Meldungen"
+            "value": "Vorschläge aus Fragen"
           }
         }
       }
@@ -17062,17 +15767,6 @@
         }
       }
     },
-    "The filter, DNS proxy and background service are running": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter, DNS-Proxy und Hintergrunddienst laufen"
-          }
-        }
-      }
-    },
     "The flow was blocked, but the block rule was not stored: %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -17084,24 +15778,24 @@
         }
       }
     },
-    "The list is fetched by the networking helper. If it is not connected, the list is created empty and can be filled from a downloaded file.": {
+    "If the list cannot be downloaded now, it starts empty and you can fill it from a file.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Liste wird vom Netzwerk-Helfer abgerufen. Ist er nicht verbunden, wird die Liste leer angelegt und kann aus einer heruntergeladenen Datei gefüllt werden."
+            "value": "Kann die Liste jetzt nicht geladen werden, beginnt sie leer und Sie können sie aus einer Datei füllen."
           }
         }
       }
     },
-    "The list is not valid as one endpoint.": {
+    "These entries do not work together in one rule.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Liste ist als ein Endpunkt nicht gültig."
+            "value": "Diese Einträge passen nicht zusammen in eine Regel."
           }
         }
       }
@@ -17183,35 +15877,24 @@
         }
       }
     },
-    "The background service is not connected: %@": {
+    "OpenConnection does not know which copy of the app is running, so “Until quit” cannot be used.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Hintergrunddienst ist nicht verbunden: %@"
+            "value": "OpenConnection weiß nicht, welches Exemplar der App läuft, daher ist „Bis zum Beenden“ nicht möglich."
           }
         }
       }
     },
-    "The process instance is unknown, so Until quit cannot be used.": {
+    "The app's signature was remembered.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Prozessinstanz ist unbekannt, daher kann „Bis zum Beenden“ nicht verwendet werden."
-          }
-        }
-      }
-    },
-    "The program's signature was remembered.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Signatur des Programms wurde gemerkt."
+            "value": "Die Signatur der App wurde gemerkt."
           }
         }
       }
@@ -17392,13 +16075,13 @@
         }
       }
     },
-    "The service does not offer a destination list.": {
+    "The service does not offer a list of places.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst bietet keine Zielliste an."
+            "value": "Der Dienst bietet keine Liste der Orte an."
           }
         }
       }
@@ -17425,13 +16108,13 @@
         }
       }
     },
-    "The service has not reported a network yet.": {
+    "No network has been reported yet.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat noch kein Netzwerk gemeldet."
+            "value": "Es wurde noch kein Netzwerk gemeldet."
           }
         }
       }
@@ -17546,24 +16229,13 @@
         }
       }
     },
-    "The service returned no prompts for your user and session.": {
+    "This app is still running, so its question cannot be cancelled.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat für diesen Benutzer und diese Sitzung keine Rückfragen geliefert."
-          }
-        }
-      }
-    },
-    "The service says this process is still running, so its attempt cannot be cancelled.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laut Dienst läuft dieser Prozess noch, daher kann sein Versuch nicht abgebrochen werden."
+            "value": "Diese App läuft noch, daher kann ihre Frage nicht verworfen werden."
           }
         }
       }
@@ -17634,51 +16306,51 @@
         }
       }
     },
-    "The verdict was sent, but the rule was not saved: %@": {
+    "Your answer was applied once, but the rule was not saved: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Entscheidung wurde gesendet, aber die Regel nicht gespeichert: %@"
+            "value": "Ihre Antwort wurde einmal angewendet, aber die Regel nicht gespeichert: %@"
           }
         }
       }
     },
-    "%lld more questions from %@, which has quit. Drop them all, or look at each?": {
+    "%lld more questions from %@ are waiting, but the app has quit. Cancel them all, or look at them one by one?": {
       "extractionState": "manual",
       "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Frage von %@ wartet, aber die App wurde beendet. Alle verwerfen oder einzeln ansehen?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Fragen von %@ warten, aber die App wurde beendet. Alle verwerfen oder einzeln ansehen?"
+                }
+              }
+            }
+          }
+        },
         "en": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more question from %@, which has quit. Drop it, or look at it?"
+                  "value": "%lld more question from %@ is waiting, but the app has quit. Cancel it, or look at it?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more questions from %@, which has quit. Drop them all, or look at each?"
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Es gibt %lld weiteren Verbindungsversuch von %@, aber der Prozess wurde bereits beendet. Alle abbrechen oder einzeln prüfen?"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Es gibt %lld weitere Verbindungsversuche von %@, aber der Prozess wurde bereits beendet. Alle abbrechen oder einzeln prüfen?"
+                  "value": "%lld more questions from %@ are waiting, but the app has quit. Cancel them all, or look at them one by one?"
                 }
               }
             }
@@ -17708,13 +16380,13 @@
         }
       }
     },
-    "This alert is shown because an Ask rule matches the connection.": {
+    "You see this question because one of your rules says to ask.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Meldung erscheint, weil eine Fragen-Regel zur Verbindung passt."
+            "value": "Sie sehen diese Frage, weil eine Ihrer Regeln „Fragen“ vorgibt."
           }
         }
       }
@@ -17752,13 +16424,13 @@
         }
       }
     },
-    "This connection is waiting for a decision about a changed program. Answer the signature panel in the alert first.": {
+    "This app has changed. Decide about that in the question window first.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Verbindung wartet auf eine Entscheidung zu einem geänderten Programm. Zuerst das Signaturfeld in der Meldung beantworten."
+            "value": "Diese App hat sich geändert. Entscheiden Sie zuerst im Fragefenster darüber."
           }
         }
       }
@@ -17774,24 +16446,24 @@
         }
       }
     },
-    "This destination has no name or address to block.": {
+    "This place has no name or address to block.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Ziel hat keinen Namen und keine Adresse, die sich blockieren ließen."
+            "value": "Dieser Ort hat keinen Namen und keine Adresse, die sich blockieren ließen."
           }
         }
       }
     },
-    "This destination type takes no value; the text is ignored.": {
+    "This choice needs no text, so the text is ignored.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Zieltyp nimmt keinen Wert an; der Text wird ignoriert."
+            "value": "Diese Auswahl braucht keinen Text, daher wird er ignoriert."
           }
         }
       }
@@ -17807,24 +16479,24 @@
         }
       }
     },
-    "This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the monitor's history can reappear. Your rules are not touched.": {
+    "This empties the list and its file. New connections are recorded from now on, and recent ones that the Map still remembers can come back. Your rules stay.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dies vergisst jede aufgezeichnete Zeile und leert destinations.csv. Programme werden ab jetzt wieder aufgezeichnet, und Verbindungen, die noch im Verlauf des Monitors stehen, können wieder erscheinen. Ihre Regeln bleiben unverändert."
+            "value": "Dies leert die Liste und ihre Datei. Neue Verbindungen werden ab jetzt wieder aufgezeichnet, und kürzliche, die die Karte noch kennt, können zurückkommen. Ihre Regeln bleiben."
           }
         }
       }
     },
-    "This lifetime needs the identifier of the process instance, login session or boot it belongs to.": {
+    "This duration needs the running app, login or start of the Mac it belongs to.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Gültigkeit benötigt die Kennung der Prozessinstanz, Anmeldesitzung oder des Systemstarts, zu der sie gehört."
+            "value": "Diese Dauer braucht die laufende App, die Anmeldung oder den Start des Macs, zu dem sie gehört."
           }
         }
       }
@@ -17892,46 +16564,24 @@
         }
       }
     },
-    "To the map, Rules and Profiles and Settings.": {
+    "Busiest Sites": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zur Karte, zu Regeln und Profilen und zu den Einstellungen."
+            "value": "Aktivste Websites"
           }
         }
       }
     },
-    "Top Domains": {
+    "Busiest Apps": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Häufigste Domains"
-          }
-        }
-      }
-    },
-    "Top Processes": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Häufigste Prozesse"
-          }
-        }
-      }
-    },
-    "Traffic rates are shown in the menu bar, in the menu bar panel and in the map.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datenraten werden in der Menüleiste, im Menüleistenfenster und auf der Karte angezeigt."
+            "value": "Aktivste Apps"
           }
         }
       }
@@ -17958,13 +16608,13 @@
         }
       }
     },
-    "UID %lld · %@": {
+    "User %lld · %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "UID %lld · %@"
+            "value": "Benutzer %lld · %@"
           }
         }
       }
@@ -18285,7 +16935,7 @@
         }
       }
     },
-    "Verdict and Direction": {
+    "Decision and Direction": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -18428,24 +17078,24 @@
         }
       }
     },
-    "When joining a known network, its associated profile is activated automatically.": {
+    "When this Mac joins a network you linked to a profile, that profile turns on by itself.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Betreten eines bekannten Netzwerks wird das zugehörige Profil automatisch aktiviert."
+            "value": "Verbindet sich dieser Mac mit einem Netzwerk, das Sie einem Profil zugeordnet haben, schaltet sich dieses Profil selbst ein."
           }
         }
       }
     },
-    "Wi-Fi names need Location Services. The service switches profiles when its network discovery reports a change.": {
+    "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "WLAN-Namen benötigen die Ortungsdienste. Der Dienst wechselt Profile, wenn seine Netzwerkerkennung eine Änderung meldet."
+            "value": "macOS nennt OpenConnection den Namen eines WLANs nur, wenn die Ortungsdienste dafür eingeschaltet sind."
           }
         }
       }
@@ -18483,28 +17133,6 @@
         }
       }
     },
-    "address %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresse %@"
-          }
-        }
-      }
-    },
-    "allow": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "erlauben"
-          }
-        }
-      }
-    },
     "allow reported without an allow decision": {
       "extractionState": "manual",
       "localizations": {
@@ -18527,24 +17155,13 @@
         }
       }
     },
-    "any server": {
+    "any place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "beliebiger Server"
-          }
-        }
-      }
-    },
-    "ask about": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "fragen bei"
+            "value": "beliebiger Ort"
           }
         }
       }
@@ -18615,24 +17232,13 @@
         }
       }
     },
-    "host %@": {
+    "it does not start with the expected header row": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host %@"
-          }
-        }
-      }
-    },
-    "it does not start with the destination header row": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sie beginnt nicht mit der Kopfzeile der Ziele"
+            "value": "sie beginnt nicht mit der erwarteten Kopfzeile"
           }
         }
       }
@@ -18714,17 +17320,6 @@
         }
       }
     },
-    "range %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereich %@"
-          }
-        }
-      }
-    },
     "received": {
       "extractionState": "manual",
       "localizations": {
@@ -18802,17 +17397,6 @@
         }
       }
     },
-    "the local network": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "das lokale Netzwerk"
-          }
-        }
-      }
-    },
     "this build is unsigned. Activation needs a signed build with the NetworkExtension entitlement.": {
       "extractionState": "manual",
       "localizations": {
@@ -18835,13 +17419,13 @@
         }
       }
     },
-    "uid %u": {
+    "User %u": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "uid %u"
+            "value": "Benutzer %u"
           }
         }
       }
@@ -18886,17 +17470,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@×"
-          }
-        }
-      }
-    },
-    "uid %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "uid %lld"
           }
         }
       }
@@ -18963,39 +17536,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@-Verbindungen"
-          }
-        }
-      }
-    },
-    "any-direction": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "jede Richtung"
-          }
-        }
-      }
-    },
-    "from": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "von"
-          }
-        }
-      }
-    },
-    "to": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "zu"
           }
         }
       }
@@ -19073,28 +17613,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf der Seite „Apps“ festgelegt."
-          }
-        }
-      }
-    },
-    "App": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App"
-          }
-        }
-      }
-    },
-    "Part of macOS": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Teil von macOS"
           }
         }
       }
@@ -19275,13 +17793,13 @@
         }
       }
     },
-    "Reports programs that read network traffic past the filter.": {
+    "Notices apps that read network traffic past the filter.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldet Programme, die den Netzwerkverkehr am Filter vorbei mitlesen."
+            "value": "Bemerkt Apps, die den Netzwerkverkehr am Filter vorbei mitlesen."
           }
         }
       }
@@ -19704,17 +18222,6 @@
         }
       }
     },
-    "Block for This App": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für diese App blockieren"
-          }
-        }
-      }
-    },
     "Block for Every App": {
       "extractionState": "manual",
       "localizations": {
@@ -19759,13 +18266,13 @@
         }
       }
     },
-    "Lists name the servers that track you. Start with the ones that come with OpenConnection.": {
+    "Lists name the sites that track you. Start with the ones that come with OpenConnection.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listen nennen die Server, die Sie verfolgen. Beginnen Sie mit denen, die OpenConnection mitbringt."
+            "value": "Listen nennen die Websites, die Sie verfolgen. Beginnen Sie mit denen, die OpenConnection mitbringt."
           }
         }
       }
@@ -21597,24 +20104,24 @@
         }
       }
     },
-    "Other alerts wait behind this one.": {
+    "More questions wait behind this one.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dahinter warten weitere Meldungen."
+            "value": "Dahinter warten weitere Fragen."
           }
         }
       }
     },
-    "The app tried again while this alert was open. Your answer goes to every attempt.": {
+    "The app tried again while this question was open. Your answer goes to every attempt.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die App hat es erneut versucht, während diese Meldung offen war. Ihre Antwort gilt für jeden Versuch."
+            "value": "Die App hat es erneut versucht, während diese Frage offen war. Ihre Antwort gilt für jeden Versuch."
           }
         }
       }
@@ -22750,6 +21257,419 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Liste"
+          }
+        }
+      }
+    },
+    "The DNS proxy is not running. You can turn it on from the System page. What you set here is kept until then.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy läuft nicht. Schalten Sie ihn auf der Seite „System“ ein. Ihre Einstellungen hier bleiben bis dahin gespeichert."
+          }
+        }
+      }
+    },
+    "%@ and everything under it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ und alles darunter"
+          }
+        }
+      }
+    },
+    "addresses in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adressen in %@"
+          }
+        }
+      }
+    },
+    "devices on the local network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräten im lokalen Netzwerk"
+          }
+        }
+      }
+    },
+    "Allow %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ erlauben"
+          }
+        }
+      }
+    },
+    "Block %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ blockieren"
+          }
+        }
+      }
+    },
+    "Ask about %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachfragen: %@"
+          }
+        }
+      }
+    },
+    "all %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alle %@"
+          }
+        }
+      }
+    },
+    "all incoming %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alle eingehenden %@"
+          }
+        }
+      }
+    },
+    "all outgoing %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alle ausgehenden %@"
+          }
+        }
+      }
+    },
+    "%@ from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@"
+          }
+        }
+      }
+    },
+    "%@ to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zu %@"
+          }
+        }
+      }
+    },
+    "%@ to and from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zu und von %@"
+          }
+        }
+      }
+    },
+    "denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blocked"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blockiert"
+          }
+        }
+      }
+    },
+    "Your Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Regeln"
+          }
+        }
+      }
+    },
+    "Location": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standort"
+          }
+        }
+      }
+    },
+    "Remember what my apps connect to": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merken, womit sich meine Apps verbinden"
+          }
+        }
+      }
+    },
+    "For the Map and the History page. When this is off, no app or place is saved; only totals and when a rule was last used. What was recorded before stays until you erase it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Karte und die Seite „Verlauf“. Ist dies aus, werden weder Apps noch Orte gespeichert, nur Summen und die letzte Verwendung einer Regel. Früher Aufgezeichnetes bleibt, bis Sie es löschen."
+          }
+        }
+      }
+    },
+    "Right Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade jetzt"
+          }
+        }
+      }
+    },
+    "Encrypt lookups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abfragen verschlüsseln"
+          }
+        }
+      }
+    },
+    "What your apps look up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Ihre Apps nachschlagen"
+          }
+        }
+      }
+    },
+    "Listening Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mithörende Apps"
+          }
+        }
+      }
+    },
+    "Its statistics, encryption key and log appear here once it is connected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Statistik, sein Schlüssel und sein Protokoll erscheinen hier, sobald er verbunden ist."
+          }
+        }
+      }
+    },
+    "Open System…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System öffnen …"
+          }
+        }
+      }
+    },
+    "Lists that others keep up to date. Each one is downloaded again on a schedule, so it stays current without you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen, die andere pflegen. Jede wird nach einem Zeitplan neu geladen und bleibt so ohne Ihr Zutun aktuell."
+          }
+        }
+      }
+    },
+    "Add List by Address…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste per Adresse hinzufügen …"
+          }
+        }
+      }
+    },
+    "Connect the background service to add lists from the web. Until then you can import list files on the Blocking page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden Sie den Hintergrunddienst, um Listen aus dem Web hinzuzufügen. Bis dahin können Sie Listendateien auf der Seite „Blockieren“ importieren."
+          }
+        }
+      }
+    },
+    "What your apps looked up in the last 2 minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Ihre Apps in den letzten 2 Minuten nachgeschlagen haben."
+          }
+        }
+      }
+    },
+    "Backup server used": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersatzserver genutzt"
+          }
+        }
+      }
+    },
+    "Set in the menu bar or on the Map.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Menüleiste oder auf der Karte festgelegt."
+          }
+        }
+      }
+    },
+    "By app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach App"
+          }
+        }
+      }
+    },
+    "By site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Website"
+          }
+        }
+      }
+    },
+    "By server name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Servername"
+          }
+        }
+      }
+    },
+    "Unless this is on, the openconnection command cannot change your rules, whichever program starts it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ist dies aus, kann der Befehl openconnection Ihre Regeln nicht ändern, egal welches Programm ihn startet."
+          }
+        }
+      }
+    },
+    "Unless this is on, scripts cannot change your rules. A script program is recognised by its location, not its signature.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ist dies aus, können Skripte Ihre Regeln nicht ändern. Ein Skriptprogramm wird an seinem Speicherort erkannt, nicht an seiner Signatur."
+          }
+        }
+      }
+    },
+    "Privacy and Verification": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz und Überprüfung"
+          }
+        }
+      }
+    },
+    "Remembered App Signatures": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemerkte App-Signaturen"
           }
         }
       }

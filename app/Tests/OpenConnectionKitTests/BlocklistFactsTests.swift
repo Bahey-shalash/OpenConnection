@@ -30,7 +30,7 @@ struct BlocklistFactsTests {
         let facts = rows(list) { id in RuleMetadata(createdAt: .distantPast, approved: id != "r0") }
         #expect(facts["Total"] == "5 entries")
         #expect(facts["Disabled"] == "2 entries")
-        #expect(facts["Unapproved"] == "1 entry")
+        #expect(facts["New"] == "1 entry")
         #expect(rows(entries(1))["Total"] == "1 entry")
         #expect(rows([])["Total"] == "0 entries")
     }

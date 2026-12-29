@@ -268,7 +268,7 @@ struct SimulationView: View {
                     SettingsRow(label: "Remote IP") { TextField("Remote IP", text: $sim.address).labelsHidden() }
                     SettingsRow(label: "Port") { TextField("Port", text: $sim.port).labelsHidden().frame(width: 80) }
                 }
-                ToolNote("Inputs are test data, including the claimed process identity and verified hostname. A result of Ask raises a question.")
+                ToolNote("Everything here is test data. If the result is Ask, a question appears.")
             }
             HStack(spacing: 8) {
                 Button("Evaluate connection", systemImage: "play.fill") { sim.simulate() }.buttonStyle(.borderedProminent)
@@ -285,7 +285,7 @@ struct SimulationView: View {
                 .listStyle(.inset).overlay {
                     if sim.entries.isEmpty {
                         ContentUnavailableView(
-                            "No test connections", systemImage: "network", description: Text("Evaluate a synthetic connection to inspect the policy decision."))
+                            "No test connections", systemImage: "network", description: Text("Try a made-up connection and see what your rules would do."))
                     }
                 }
                 .frame(minHeight: 160)

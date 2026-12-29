@@ -1,34 +1,5 @@
-import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 import PolicyCore
-
-/// Icon of the connecting program: the enclosing application bundle's icon when there is one, the system's icon for a command-line tool otherwise.
-private struct ProcessIcon: View {
-    let path: String
-    @State private var image: NSImage?
-    var body: some View {
-        Group {
-            if let image {
-                Image(nsImage: image).resizable().interpolation(.high)
-            } else {
-                Color.clear
-            }
-        }
-        .frame(width: 48, height: 48)
-        .onAppear {
-            // Walk up to the .app bundle so a helper inside an application shows the application's icon.
-            var url = URL(fileURLWithPath: path)
-            var found: URL?
-            while url.path != "/" {
-                if url.pathExtension == "app" { found = url }
-                url.deleteLastPathComponent()
-            }
-            image = found.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .unixExecutable)
-        }
-        .accessibilityHidden(true)
-    }
-}
 
 /// The question of a connection alert, readable in one look: the program, what it wants, and the server, from top to bottom in that order.
 struct AlertQuestion: View {
@@ -53,9 +24,9 @@ struct AlertQuestion: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
-                if queuedBehind > 0 { chip(Text("\(queuedBehind) more…")).help(Text("Other alerts wait behind this one.")) }
+                if queuedBehind > 0 { chip(Text("\(queuedBehind) more…")).help(Text("More questions wait behind this one.")) }
                 if let attempts = AlertPresentation.attemptsText(for: request) {
-                    chip(Text(verbatim: attempts)).help(Text("The app tried again while this alert was open. Your answer goes to every attempt."))
+                    chip(Text(verbatim: attempts)).help(Text("The app tried again while this question was open. Your answer goes to every attempt."))
                 }
             }
         }
@@ -65,7 +36,7 @@ struct AlertQuestion: View {
 
     private var icon: some View {
         ZStack(alignment: .bottomTrailing) {
-            ProcessIcon(path: request.processPath)
+            AppIcon(path: request.processPath, size: 48)
             if terminated {
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(Theme.deny).background(Circle().fill(.background)).accessibilityLabel(
                     Text("This app has quit."))

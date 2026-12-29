@@ -35,7 +35,7 @@ import PolicyWire
         guard let source = context.source else { return }
         do {
             let added = queue.merge(try await source.fetchRequests())
-            status = tr("%lld pending", queue.pending.count)
+            status = tr("%lld waiting", queue.pending.count)
             for r in added { queue.announce(r) }
             syncFront()
         } catch { status = tr("Could not read prompts: %@", String(describing: error)) }

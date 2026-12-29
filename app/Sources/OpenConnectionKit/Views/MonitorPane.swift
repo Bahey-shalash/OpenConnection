@@ -2,6 +2,7 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
+/// Settings > History: what is remembered, the file with every place, and how the Map shows it.
 struct MonitorPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(DestinationLog.self) private var destinations
@@ -12,40 +13,11 @@ struct MonitorPane: View {
     @State private var confirmClearDestinations = false
     @State private var destinationsMessage: String?
     var body: some View {
-        @Bindable var store = settingsStore
         PaneScaffold(.monitor) {
-            VStack(alignment: .leading, spacing: 24) {
-                grid {
-                    SettingsRow(label: "Group connections") {
-                        Picker("Group connections", selection: $store.settings.monitor.hierarchy) {
-                            ForEach(MonitorHierarchy.allCases) { Text($0.title).tag($0) }
-                        }.labelsHidden().fixedSize()
-                    }
-                    SettingsRow(label: "Time range") {
-                        Picker("Time range", selection: $store.settings.monitor.range) { ForEach(MonitorRange.allCases) { Text($0.title).tag($0) } }
-                            .labelsHidden().fixedSize()
-                    }
-                    SettingsRow(
-                        label: "Whose connections",
-                        detail:
-                            "The all-users view needs an administrator and “Hide my connections from other users” turned off. Otherwise the "
-                            + "service sends only your own connections."
-                    ) {
-                        Picker("Whose connections", selection: $store.settings.monitor.userScope) {
-                            ForEach(MonitorUserScope.allCases) { Text($0.title).tag($0) }
-                        }.labelsHidden().fixedSize()
-                    }
-                    SettingsRow(label: "Refresh") {
-                        Stepper(value: $store.settings.monitor.refreshSeconds, in: 1...60) {
-                            Text("Refresh every \(store.settings.monitor.refreshSeconds) seconds").monospacedDigit()
-                        }.fixedSize()
-                    }
-                    Divider()
-                    CheckRow(title: "Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
-                    CheckRow(title: "Keep the monitor above other windows", isOn: $store.settings.monitor.floatOnTop)
-                }
+            VStack(alignment: .leading, spacing: 22) {
                 historySection
                 destinationsSection
+                mapSection
                 rangeEditor
             }
         }
@@ -55,8 +27,8 @@ struct MonitorPane: View {
         } message: {
             Text(
                 """
-                This deletes the recorded connections, charts and destinations of every user on this Mac, and empties destinations.csv. It cannot be \
-                undone. Your rules are not touched.
+                This deletes the recorded connections, charts and places of every user on this Mac, and empties the file. It cannot be undone. \
+                Your rules stay.
                 """
             )
         }
@@ -69,30 +41,53 @@ struct MonitorPane: View {
         } message: {
             Text(
                 """
-                This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the \
-                monitor's history can reappear. Your rules are not touched.
+                This empties the list and its file. New connections are recorded from now on, and recent ones that the Map still remembers can \
+                come back. Your rules stay.
                 """
             )
         }
     }
     private var historySection: some View {
         @Bindable var store = settingsStore
-        return CardSection("Connection History") {
-            VStack(alignment: .leading, spacing: 4) {
-                OnOffSwitch(title: "Record connection history", isOn: $store.settings.monitor.recordHistory)
-                Text(
-                    """
-                    Keeps which program connected to which server, for the monitor, the map and the list of places. Off: nothing that names a \
-                    program or a server is saved, destinations.csv included, and the monitor shows live connections only until the next restart. \
-                    The traffic totals and each rule's last use are still kept, and what was recorded before stays.
-                    """
-                )
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        return CardSection("History") {
+            CheckBlock(
+                "Remember what my apps connect to",
+                detail: """
+                    For the Map and the History page. When this is off, no app or place is saved; only totals and when a rule was last used. What \
+                    was recorded before stays until you erase it.
+                    """,
+                isOn: $store.settings.monitor.recordHistory)
             HStack {
                 Button("Erase History…") { confirmEraseHistory = true }.disabled(!mirror.isRemote || mirror.serviceAway)
                 if let eraseMessage { Text(verbatim: eraseMessage).font(.callout).foregroundStyle(.secondary) }
             }
+        }
+    }
+    private var mapSection: some View {
+        @Bindable var store = settingsStore
+        return CardSection("Map") {
+            ValueRow("Group connections") {
+                Picker("Group connections", selection: $store.settings.monitor.hierarchy) {
+                    ForEach(MonitorHierarchy.allCases) { Text($0.title).tag($0) }
+                }.labelsHidden().fixedSize()
+            }
+            ValueRow("Time range") {
+                Picker("Time range", selection: $store.settings.monitor.range) { ForEach(MonitorRange.allCases) { Text($0.title).tag($0) } }
+                    .labelsHidden().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                ValueRow("Whose connections") {
+                    Picker("Whose connections", selection: $store.settings.monitor.userScope) {
+                        ForEach(MonitorUserScope.allCases) { Text($0.title).tag($0) }
+                    }.labelsHidden().fixedSize()
+                }
+                Note("Seeing all users needs an administrator, and “Hide my connections from other users” must be off.")
+            }
+            Stepper(value: $store.settings.monitor.refreshSeconds, in: 1...60) {
+                Text("Refresh every \(store.settings.monitor.refreshSeconds) seconds").monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+            }
+            CheckBlock("Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
+            CheckBlock("Keep the Map window in front", isOn: $store.settings.monitor.floatOnTop)
         }
     }
     private func eraseHistory() {
@@ -109,20 +104,15 @@ struct MonitorPane: View {
         @Bindable var store = settingsStore
         let log = destinations
         return CardSection("Places") {
+            CheckBlock(
+                "Keep a list of places",
+                detail: """
+                    One line for every app and place, kept as a file that any spreadsheet opens. The History page shows it. The 20,000 places seen \
+                    last are kept, and nothing leaves this Mac.
+                    """,
+                isOn: $store.settings.monitor.recordDestinations)
             VStack(alignment: .leading, spacing: 4) {
-                OnOffSwitch(title: "Keep a list of places", isOn: $store.settings.monitor.recordDestinations)
-                Text(
-                    """
-                    Keeps one row for every program and server it connected to in a CSV file that any spreadsheet opens: first and last time seen, \
-                    connections, data and the verdict. Review it in History, where you can block servers for every program. The \
-                    20,000 places seen last are kept. Nothing leaves this Mac.
-                    """
-                )
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("File location").font(.callout).foregroundStyle(.secondary)
-                Text(verbatim: log.displayPath).font(.body.monospaced()).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
+                Text(verbatim: log.displayPath).font(.callout.monospaced()).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
                 let line = SettingsText.destinationFileLine(
                     rows: log.records.count, fileExists: log.fileExists, lastSaved: log.lastSaved, problem: log.lastError)
                 Text(verbatim: line).font(.callout).foregroundStyle(log.lastError == nil ? Color.secondary : Theme.deny)
@@ -131,12 +121,12 @@ struct MonitorPane: View {
                 HStack {
                     Button("Show in Finder") {
                         if !log.showInFinder() {
-                            destinationsMessage = tr("There is no destinations file yet. It is written once a connection has been recorded.")
+                            destinationsMessage = tr("There is no file yet. It is written after the first recorded connection.")
                         }
                     }
                     Button(tr(DestinationLog.spreadsheetURL != nil ? "Open in Numbers" : "Open in Default App")) {
                         if !log.openInSpreadsheet() {
-                            destinationsMessage = tr("There is no destinations file yet. It is written once a connection has been recorded.")
+                            destinationsMessage = tr("There is no file yet. It is written after the first recorded connection.")
                         }
                     }
                     .disabled(!log.fileExists)
@@ -149,36 +139,28 @@ struct MonitorPane: View {
     private var rangeEditor: some View {
         @Bindable var store = settingsStore
         let valid = AppSettings.validRange(newRange)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Additional IP ranges in the local network").font(.headline).foregroundStyle(.secondary).padding(.leading, Theme.Spacing.pt4)
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 0) {
-                if store.settings.monitor.additionalLocalRanges.isEmpty {
-                    Text("No additional ranges.").foregroundStyle(.secondary).padding(.vertical, Theme.Spacing.pt9)
+        return CardSection("Local Network") {
+            Note("Addresses in these ranges count as your local network, for example the devices behind a VPN.")
+            if store.settings.monitor.additionalLocalRanges.isEmpty { EmptyRow("Nothing added. Your own network is always included.") }
+            ForEach(store.settings.monitor.additionalLocalRanges, id: \.self) { range in
+                HStack {
+                    Text(verbatim: range).font(.body.monospaced())
+                    Spacer()
+                    Button {
+                        store.settings.monitor.additionalLocalRanges.removeAll { $0 == range }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(range)"))
                 }
-                ForEach(store.settings.monitor.additionalLocalRanges, id: \.self) { range in
-                    HStack {
-                        Text(verbatim: range).font(.body.monospaced())
-                        Spacer()
-                        Button {
-                            store.settings.monitor.additionalLocalRanges.removeAll { $0 == range }
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(range)"))
-                    }.padding(.vertical, Theme.Spacing.pt6)
-                    Divider()
-                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     TextField("For example 10.8.0.0/16", text: $newRange).textFieldStyle(.roundedBorder).onSubmit(add)
                     Button("Add", action: add).disabled(!valid)
-                }.padding(.vertical, Theme.Spacing.pt9)
-                if !newRange.isEmpty && !valid { Text("Invalid address range.").font(.caption).foregroundStyle(.red).padding(.bottom, Theme.Spacing.pt8) }
+                }
+                if !newRange.isEmpty && !valid { Text("Invalid address range.").font(.caption).foregroundStyle(.red) }
             }
-            .padding(.horizontal, Theme.Spacing.pt12).frame(maxWidth: 560, alignment: .leading)
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
-            Note("Addresses in these ranges count as local network. The service checks each entry when it is saved and re-evaluates waiting alerts.").padding(
-                .leading, 4)
         }
     }
     private func add() {

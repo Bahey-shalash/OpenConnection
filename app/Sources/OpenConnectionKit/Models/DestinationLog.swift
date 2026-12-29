@@ -292,7 +292,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                     records = parsed
                     byKey = Dictionary(records.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
                 } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: tr("it does not start with the destination header row")])
+                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: tr("it does not start with the expected header row")])
                 }
             } catch { keepUnreadable(fileURL, error) }
         }
@@ -307,13 +307,13 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             let kept = try UnreadableFile.setAside(url, at: clock.now(), fileSystem: fileSystem)
             loadProblem =
                 tr(
-                    "%@ could not be read (%@). It was kept as %@, and the destination history starts empty.", name, fileFailureText(error),
+                    "%@ could not be read (%@). It was kept as %@, and the list of places starts empty.", name, fileFailureText(error),
                     kept.lastPathComponent)
         } catch {
             savingBlocked = true
             loadProblem =
                 tr(
-                    "%@ could not be read and could not be moved aside (%@). Destinations are not saved, so the file is not overwritten.", name,
+                    "%@ could not be read and could not be moved aside (%@). Places are not saved, so the file is not overwritten.", name,
                     fileFailureText(error))
         }
         lastError = loadProblem

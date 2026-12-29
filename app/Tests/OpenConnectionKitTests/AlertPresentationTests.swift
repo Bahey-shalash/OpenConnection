@@ -27,19 +27,19 @@ import Testing
 
     @Test("the count of waiting alerts reads as English for one and many", .shippedCatalogue())
     func countOfWaitingAlertsReadsAsEnglishForOneAndMany() {
-        #expect(AlertPresentation.pendingSubtitle(count: 0) == "No pending connections")
-        #expect(AlertPresentation.pendingSubtitle(count: 1) == "1 pending connection")
-        #expect(AlertPresentation.pendingSubtitle(count: 3) == "3 pending connections")
-        #expect(AlertPresentation.pendingBadgeHelp(count: 1) == "1 pending connection. Click to open.")
-        #expect(AlertPresentation.pendingBadgeHelp(count: 2) == "2 pending connections. Click to open.")
-        #expect(AlertPresentation.pendingBadgeLabel(count: 1) == "1 pending connection alert")
-        #expect(AlertPresentation.pendingBadgeLabel(count: 4) == "4 pending connection alerts")
+        #expect(AlertPresentation.pendingSubtitle(count: 0) == "No questions right now")
+        #expect(AlertPresentation.pendingSubtitle(count: 1) == "1 question waiting")
+        #expect(AlertPresentation.pendingSubtitle(count: 3) == "3 questions waiting")
+        #expect(AlertPresentation.pendingBadgeHelp(count: 1) == "1 question waiting. Click to answer.")
+        #expect(AlertPresentation.pendingBadgeHelp(count: 2) == "2 questions waiting. Click to answer.")
+        #expect(AlertPresentation.pendingBadgeLabel(count: 1) == "1 question waiting")
+        #expect(AlertPresentation.pendingBadgeLabel(count: 4) == "4 questions waiting")
     }
 
     @Test("the count of waiting alerts reads as German for one and many", .shippedCatalogue("de"))
     func countOfWaitingAlertsReadsAsGermanForOneAndMany() {
-        #expect(AlertPresentation.pendingBadgeLabel(count: 1) == "1 wartende Verbindungsmeldung")
-        #expect(AlertPresentation.pendingSubtitle(count: 2) == "2 wartende Verbindungen")
+        #expect(AlertPresentation.pendingBadgeLabel(count: 1) == "1 Frage wartet")
+        #expect(AlertPresentation.pendingSubtitle(count: 2) == "2 Fragen warten")
     }
 
     @Test("the countdown sentence names the action and agrees with one second", .shippedCatalogue())
@@ -73,7 +73,7 @@ import Testing
         #expect(
             warnings[0] == "Rules disagree or evidence is incomplete for this connection, so the policy asks you. "
                 + "A tied once-rule cannot be consumed without a unique selected rule")
-        #expect(warnings[1] == "This alert is shown because an Ask rule matches the connection.")
+        #expect(warnings[1] == "You see this question because one of your rules says to ask.")
         #expect(warnings[2] == "xn--e1afmkfd.example is an internationalized name. Check the spelling carefully.")
         let claims = AlertRequest(flowID: "f", processPath: "/bin/x", remoteAddress: "198.51.100.1", remotePort: 1, assertedHostname: "evil.example")
         #expect(

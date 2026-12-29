@@ -165,7 +165,7 @@ struct RulesContentView: View {
                         systemImage: query.filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
                     ).labelStyle(.titleAndIcon)
                 }
-                .help("Show only some rules: allow or block, incoming, owner, program type, server").popover(isPresented: $showFilters, arrowEdge: .bottom) {
+                .help("Show only some rules: by decision, direction, user, kind of app or place").popover(isPresented: $showFilters, arrowEdge: .bottom) {
                     filterPopover
                 }
                 Button {
@@ -195,15 +195,15 @@ struct RulesContentView: View {
     }
     private var filterPopover: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Verdict and Direction").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Decision and Direction").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Toggle(isOn: membership($query.filter.verdicts, .allow)) { Label("Allowing rules", systemImage: "checkmark.circle") }
             Toggle(isOn: membership($query.filter.verdicts, .deny)) { Label("Blocking rules", systemImage: "xmark.circle") }
             Toggle(isOn: membership($query.filter.directions, .incoming)) { Label("Incoming connections", systemImage: "arrow.down.left.circle") }
             Divider().padding(.vertical, Theme.Spacing.pt2)
-            Text("Process Owner").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("User").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(RuleOwnerKind.allCases, id: \.self) { k in Toggle(isOn: membership($query.filter.owners, k)) { Label(k.title, systemImage: k.symbol) } }
             Divider().padding(.vertical, Theme.Spacing.pt2)
-            Text("Process Type").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Kind of App").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(RuleProcessKind.allCases, id: \.self) { k in
                 Toggle(isOn: membership($query.filter.processKinds, k)) { Label(k.title, systemImage: k.symbol) }
             }
@@ -225,7 +225,7 @@ struct RulesContentView: View {
                 importing = .blocklist
             } label: {
                 Label("Import List File…", systemImage: "square.and.arrow.down")
-            }.disabled(settingsStore.editingLocked).help("Add entries from a text file with one server per line")
+            }.disabled(settingsStore.editingLocked).help("Add entries from a text file with one site per line")
         case .maintenance, .suggestion: EmptyView()
         default:
             Button {
@@ -341,10 +341,10 @@ struct RulesContentView: View {
                         }
                     }
                 } label: {
-                    Text(verbatim: tr("Process · %@", query.sort.title(dateOrdered: dateOrdered))).lineLimit(1)
+                    Text(verbatim: tr("Sort: %@", query.sort.title(dateOrdered: dateOrdered))).lineLimit(1)
                 }
                 .menuStyle(.borderlessButton).fixedSize().frame(width: 150, alignment: .leading).help("Sort rules")
-                Image(systemName: "person").frame(width: 20).help("Process owner").accessibilityLabel("Process owner")
+                Image(systemName: "person").frame(width: 20).help("User").accessibilityLabel("User")
                 Image(systemName: "circle.dotted").frame(width: 18).help("Status").accessibilityLabel("Status")
                 Image(systemName: "checkmark").frame(width: 20).help("Enabled").accessibilityLabel("Enabled")
                 Text("Rule")
@@ -374,13 +374,13 @@ struct RulesContentView: View {
         Table(list, selection: $selection) {
             TableColumn("") { row in
                 HStack(spacing: 4) {
-                    Circle().fill(row.meta.approved ? .clear : .blue).frame(width: 7, height: 7).help("Unapproved")
+                    Circle().fill(row.meta.approved ? .clear : .blue).frame(width: 7, height: 7).help("New")
                     Toggle("Enabled", isOn: Binding(get: { row.rule.enabled != false }, set: { toggleHandler(row.id)($0) })).labelsHidden().toggleStyle(
                         .checkbox
                     ).disabled(settingsStore.editingLocked)
                 }
             }.width(44)
-            TableColumn("Endpoint") { row in
+            TableColumn("Site or Address") { row in
                 HStack(spacing: 6) {
                     Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16)
                     Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
@@ -411,8 +411,7 @@ struct RulesContentView: View {
             } description: {
                 Text(
                     """
-                    Rules decide which programs may connect to which servers. Create one, answer a question, or load a small synthetic example \
-                    set to explore the interface.
+                    Rules decide which apps may connect to which places. Make one, answer a question, or load a few examples to look around.
                     """
                 )
             } actions: {
@@ -578,7 +577,7 @@ private struct RuleLine: View {
     }
     @ViewBuilder private var statusIcon: some View {
         if !row.meta.approved {
-            Image(systemName: "circle.fill").font(.system(size: Theme.FontSize.pt8)).foregroundStyle(.blue).help("Unapproved").accessibilityLabel("Unapproved")
+            Image(systemName: "circle.fill").font(.system(size: Theme.FontSize.pt8)).foregroundStyle(.blue).help("New").accessibilityLabel("New")
         } else if let kind = row.rule.lifetime?.kind, kind != .forever {
             Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? "Temporary")
                 .accessibilityLabel("Temporary")

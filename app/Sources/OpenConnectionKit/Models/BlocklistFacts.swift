@@ -32,7 +32,7 @@ enum BlocklistFacts {
                     ?? entriesText(entries.count)
             ))
         out.append((tr("Disabled"), entriesText(entries.filter { $0.enabled == false }.count)))
-        out.append((tr("Unapproved"), entriesText(entries.filter { !metadata($0.id).approved }.count)))
+        out.append((tr("New"), entriesText(entries.filter { !metadata($0.id).approved }.count)))
         out.append((tr("Checked"), meta?.lastChecked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
         let used = entries.reduce(0) { $0 + metadata($1.id).useCount }
         out.append((tr("Used"), tr("%@×", used.formatted())))

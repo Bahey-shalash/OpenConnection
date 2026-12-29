@@ -20,20 +20,19 @@ enum RuleOwnerInfo {
     }
 }
 
-/// Icon of a process: the real file icon when the path exists, a generic symbol otherwise.
+/// Icon of the app a rule is about: the app's own, or a symbol for a rule about any app or about a signature.
 struct RuleProcessIcon: View {
     let pattern: IdentityPattern?
     var size: CGFloat = 24
     var body: some View {
-        if let path = pattern?.path, FileManager.default.fileExists(atPath: path) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        if let path = pattern?.path {
+            AppIcon(path: path, size: size)
         } else {
             Image(systemName: symbol).font(.system(size: size * 0.8)).foregroundStyle(.secondary).frame(width: size, height: size).accessibilityHidden(true)
         }
     }
     private var symbol: String {
         guard let pattern else { return "app.dashed" }
-        if let path = pattern.path { return path.hasSuffix(".app") ? "app" : "terminal" }
         if pattern.requireTrustedSignature == true && pattern.codeIdentifier == nil { return "checkmark.shield" }
         return "app"
     }
@@ -93,7 +92,7 @@ struct RuleEditorView: View {
     /// New rules offer the vendor's menu lifetimes plus a date. A rule that already has Until Login still shows it.
     private static func tokenLabel(_ binding: LifetimeTokenBinding) -> LocalizedStringKey {
         switch binding {
-        case .processInstance: "Process instance identifier"
+        case .processInstance: "Identifier of the running app"
         case .loginSession: "Login session identifier"
         case .boot: "Boot identifier"
         }
@@ -104,17 +103,17 @@ struct RuleEditorView: View {
         VStack(spacing: 0) {
             Form {
                 Section { header }
-                Section("Process") {
+                Section("App") {
                     IdentityEditor(label: "Application", draft: $draft.process, options: [.any, .path, .codeID, .teamAndCodeID, .trustedSignature])
                     IdentityEditor(label: "Via", draft: $draft.via, options: [.any, .path, .codeID, .teamAndCodeID])
-                    Text("Via restricts the rule to connections made through a helper process, such as a shell or runtime that launched the application.").font(
+                    Text("Via limits the rule to connections the app makes through a helper, such as the Terminal shell that started it.").font(
                         .caption
                     ).foregroundStyle(.secondary)
                     Toggle("Only for one user", isOn: $draft.restrictToUser)
                     if draft.restrictToUser { Stepper("User ID \(draft.userID)", value: $draft.userID, in: 0...100_000) }
                 }
                 Section("Action") {
-                    Picker("Verdict", selection: $draft.action) {
+                    Picker("Decision", selection: $draft.action) {
                         ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }.pickerStyle(.segmented)
                     Picker("Direction", selection: $draft.direction) {
@@ -140,7 +139,7 @@ struct RuleEditorView: View {
                 Section {
                     DisclosureGroup("More options", isExpanded: $showOptions) {
                         Toggle("Enabled", isOn: $draft.enabled)
-                        Toggle("Hide matching connections in the monitor", isOn: $draft.hideFromMonitor)
+                        Toggle("Leave these connections out of the Map", isOn: $draft.hideFromMonitor)
                         Toggle("Show a notification", isOn: $draft.notify)
                         Toggle("Play a sound", isOn: $draft.playSound)
                         Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { draft.priorityLevel = $0 })) {
@@ -219,7 +218,7 @@ struct RuleEditorView: View {
         let meta = repository.metadata(for: draft.id)
         if !meta.approved {
             EditorNotice(
-                symbol: "circle.fill", tint: .blue, title: tr("Unapproved"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")
+                symbol: "circle.fill", tint: .blue, title: tr("New"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")
             ) { repository.approve(ruleIDs: [draft.id]) }
         }
         if let rule = repository.rule(draft.id), !repository.isActive(rule) {
@@ -243,8 +242,7 @@ struct RuleEditorView: View {
     }
     private var sentence: String {
         guard let rule = try? draft.makeRule() else { return "Complete the highlighted fields to see a summary." }
-        let text = RuleSummary.describe(rule)
-        return text.prefix(1).uppercased() + text.dropFirst()
+        return RuleSummary.describe(rule)
     }
     private func inactiveReasons(_ rule: Rule) -> String { InactiveRuleReasons.sentence(for: rule, in: repository) }
 

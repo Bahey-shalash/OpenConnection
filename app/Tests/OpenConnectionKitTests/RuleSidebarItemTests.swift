@@ -31,7 +31,7 @@ struct RuleSidebarItemTests {
     @Test("an empty list says why and the counts are worded")
     func emptyListSaysWhyAndTheCountsAreWorded() {
         #expect(RuleSidebarItem.unapproved.emptyTitle == tr("Nothing waits for review"))
-        #expect(RuleSidebarItem.blocklist("x").emptyHint == tr("Import a file with one server per line."))
+        #expect(RuleSidebarItem.blocklist("x").emptyHint == tr("Import a file with one site per line."))
         #expect(RuleSidebarItem.all.emptyHint == "")
         #expect(RuleSidebarItem.all.countText(0) == tr("No rules"))
         #expect(RuleSidebarItem.all.countText(1) == tr("1 rule"))

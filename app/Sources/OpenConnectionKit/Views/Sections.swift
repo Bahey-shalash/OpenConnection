@@ -29,7 +29,7 @@ struct RulesSection: View {
                     Section("Review") {
                         ForEach(MaintenanceKind.allCases) { k in Button(RuleSidebarItem.maintenance(k).title) { scope = .maintenance(k) } }
                     }
-                    Section("Suggestions from Alerts") {
+                    Section("Suggestions from Questions") {
                         ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
                     }
                 } label: {

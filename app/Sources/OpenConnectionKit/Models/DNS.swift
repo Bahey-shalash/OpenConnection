@@ -35,9 +35,9 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
         case primary, secondary, exception
         var title: String {
             switch self {
-            case .primary: tr("Primary Resolver")
-            case .secondary: tr("Secondary Resolver")
-            case .exception: tr("Exception Resolver")
+            case .primary: tr("DNS Server")
+            case .secondary: tr("Backup DNS Server")
+            case .exception: tr("Server for Exceptions")
             }
         }
     }
@@ -248,7 +248,7 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     /// Queries by the route they took: an exception, the profile's own resolver, or the base setting.
     public var routes: [(name: String, count: Int)] {
         guard let s = summary else { return [] }
-        return [(tr("Exceptions"), s.exceptionRouteCount), (tr("Profile resolver"), s.profileRouteCount), (tr("Default resolver"), s.baseRouteCount)].filter {
+        return [(tr("Exceptions"), s.exceptionRouteCount), (tr("The profile's DNS server"), s.profileRouteCount), (tr("DNS server"), s.baseRouteCount)].filter {
             $0.1 > 0
         }.map { (name: $0.0, count: $0.1) }
     }

@@ -40,10 +40,10 @@ extension RuleSidebarItem {
     }
     public var emptyHint: String {
         switch self {
-        case .unapproved: tr("Rules you create from alerts are listed here until you approve them.")
-        case .temporary: tr("Choose a time limit in a rule or an alert to create one.")
+        case .unapproved: tr("Rules made from your answers wait here until you approve them.")
+        case .temporary: tr("Set a time limit in a rule or when you answer a question to make one.")
         case .group, .profile: tr("Create a rule while this is selected to add it here.")
-        case .blocklist: tr("Import a file with one server per line.")
+        case .blocklist: tr("Import a file with one site per line.")
         default: ""
         }
     }
@@ -100,7 +100,7 @@ extension RuleSidebarItem {
         case .denied: tr("Blocking Rules")
         case .recentlyUsed: tr("Recently Used Rules")
         case .recentChanges: tr("Recent Changes")
-        case .unapproved: tr("Unapproved Rules")
+        case .unapproved: tr("New Rules")
         case .temporary: tr("Temporary Rules")
         default: title(item)
         }

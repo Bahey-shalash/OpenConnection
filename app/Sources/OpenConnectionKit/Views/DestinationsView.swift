@@ -13,6 +13,7 @@ struct DestinationsView: View {
     @State private var selection = Set<String>()
     @State private var showInspector = false
     @State private var confirmClear = false
+    @State private var columns = TableColumnCustomization<DestinationRow>()
 
     private var log: DestinationLog { screen.log }
     private var selectedRecords: [DestinationRecord] { records(for: selection) }
@@ -33,7 +34,7 @@ struct DestinationsView: View {
         // The count line once, in the title bar, instead of a second title card under it.
         .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
         .onAppear { screen.screenAppeared() }.onDisappear { screen.screenDisappeared() }
-        .searchable(text: $state.search, placement: .toolbar, prompt: Text("Search programs, servers and places"))
+        .searchable(text: $state.search, placement: .toolbar, prompt: Text("Search apps, places and countries"))
         .toolbar { toolbar }
         .inspector(isPresented: $showInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .confirmationDialog("Clear the list of places?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -45,8 +46,8 @@ struct DestinationsView: View {
         } message: {
             Text(
                 """
-                This forgets every recorded row and empties destinations.csv. Programs are recorded again from now on, and connections still in the \
-                monitor's history can reappear. Your rules are not touched.
+                This empties the list and its file. New connections are recorded from now on, and recent ones that the Map still remembers can \
+                come back. Your rules stay.
                 """
             )
         }
@@ -80,13 +81,13 @@ struct DestinationsView: View {
             Picker("Show", selection: $state.statusFilter) { ForEach(DestinationStatusFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             Menu {
-                Button("All Programs") { state.programFilter = nil }
+                Button("All Apps") { state.programFilter = nil }
                 Divider()
                 ForEach(programs, id: \.key) { path, name in Button(name) { state.programFilter = path } }
             } label: {
-                Label(state.programFilter.map { ($0 as NSString).lastPathComponent } ?? tr("All Programs"), systemImage: "app")
+                Label(state.programFilter.map(AppName.of) ?? tr("All Apps"), systemImage: "app")
             }
-            .fixedSize().help("Show only one program")
+            .fixedSize().help("Show only one app")
             Menu {
                 Button("All Countries") { state.countryFilter = nil }
                 Divider()
@@ -108,20 +109,20 @@ struct DestinationsView: View {
     // MARK: table
 
     private func table(_ rows: [DestinationRow]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $state.sortOrder) {
+        Table(rows, selection: $selection, sortOrder: $state.sortOrder, columnCustomization: $columns) {
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(26)
-            TableColumn("Program", value: \.program) { row in
+            TableColumn("App", value: \.program) { row in
                 HStack(spacing: 6) {
-                    DestinationIcon(path: row.record.processPath, size: 18)
+                    AppIcon(path: row.record.processPath, size: 18)
                     Text(verbatim: row.program).lineLimit(1)
                 }.help(row.record.processPath)
-            }.width(min: 90, ideal: 105)
-            TableColumn("Server", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
-                min: 110, ideal: 150)
-            TableColumn("Place", value: \.place) { row in
+            }.width(min: 90, ideal: 120)
+            TableColumn("Place", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
+                min: 120, ideal: 180)
+            TableColumn("Location", value: \.place) { row in
                 Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).foregroundStyle(
                     .secondary)
-            }.width(min: 70, ideal: 90)
+            }.width(min: 90, ideal: 150)
             TableColumn("Connections", value: \.connections) { row in Text(verbatim: row.connections.formatted()).monospacedDigit() }.width(min: 62, ideal: 70)
             TableColumn("Blocked", value: \.denied) { row in
                 Text(verbatim: row.denied.formatted()).monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
@@ -132,11 +133,11 @@ struct DestinationsView: View {
             }.width(min: 112, ideal: 130)
             TableColumn("First seen", value: \.firstSeen) { row in
                 Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 84, ideal: 96)
+            }.width(min: 84, ideal: 96).customizationID("firstSeen").defaultVisibility(.hidden)
             TableColumn("Last seen", value: \.lastSeen) { row in
                 Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }.width(min: 84, ideal: 96)
-            TableColumn("Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 84, ideal: 108)
+            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 84, ideal: 108)
         }
         .contextMenu(forSelectionType: String.self) { ids in
             actionMenu(records: records(for: ids))
@@ -171,7 +172,7 @@ struct DestinationsView: View {
             } icon: {
                 Image(systemName: "checkmark")
             }.foregroundStyle(Theme.allow).lineLimit(1)
-        case .unknown?: Text(verbatim: tr("Never decided")).foregroundStyle(.secondary).lineLimit(1)
+        case .unknown?: Text(verbatim: tr("No rule")).foregroundStyle(.secondary).lineLimit(1)
         case nil: Text(verbatim: "…").foregroundStyle(.tertiary)
         }
     }
@@ -186,9 +187,8 @@ struct DestinationsView: View {
             Text(
                 verbatim: tr(
                     """
-                    Every program and server it connects to is recorded here and in the file destinations.csv in your Library folder: when it was first \
-                    and last seen, how many connections, how much data and the verdict. Nothing is sent anywhere. Review the list, then block a server \
-                    for every program, block it for one program, or allow it in a profile.
+                    Every place your apps connect to appears here: when, how often, how much data, and whether it was allowed. Pick one to \
+                    block or allow it. The list stays on this Mac.
                     """
                 )
                     + (recording ? "" : "\n\n" + tr("Recording is off right now.")))
@@ -209,7 +209,7 @@ struct DestinationsView: View {
                 showInFinder()
             } label: {
                 Label("Show CSV in Finder", systemImage: "folder")
-            }.help("Show destinations.csv in Finder")
+            }.help("Show the list as a file in Finder")
             Button {
                 exportCopy()
             } label: {
@@ -219,7 +219,7 @@ struct DestinationsView: View {
                 confirmClear = true
             } label: {
                 Label("Clear…", systemImage: "trash")
-            }.disabled(log.records.isEmpty).help("Forget every recorded destination")
+            }.disabled(log.records.isEmpty).help("Forget every place")
             Button {
                 showInspector.toggle()
             } label: {
@@ -261,7 +261,7 @@ struct DestinationsView: View {
         if !records.isEmpty {
             let editable = !settingsStore.editingLocked
             Button("Block Everywhere") { blockEverywhere(records) }.disabled(!editable)
-            Button("Block for This Program") { blockForProgram(records) }.disabled(!editable)
+            Button("Block for This App") { blockForProgram(records) }.disabled(!editable)
             Menu("Allow in Profile") {
                 Button("All Profiles") { allow(records, profile: nil) }
                 if !repository.profiles.isEmpty { Divider() }
@@ -269,8 +269,8 @@ struct DestinationsView: View {
             }.disabled(!editable)
             Divider()
             if records.count == 1 { Button("Show on the Map") { showInMonitor(records[0]) } }
-            Button("Copy Server") { copy(DestinationsScreenModel.serverLines(records)) }
-            Button("Copy Program and Server") { copy(DestinationsScreenModel.programAndServerLines(records)) }
+            Button("Copy Place") { copy(DestinationsScreenModel.serverLines(records)) }
+            Button("Copy App and Place") { copy(DestinationsScreenModel.programAndServerLines(records)) }
         }
     }
 
@@ -282,8 +282,10 @@ struct DestinationsView: View {
             InfoPanel(
                 title: "History", symbol: "list.bullet.rectangle",
                 text:
-                    "Select a row to see its details and decide about it. Block Everywhere adds the server's domain to My Blocklist, which applies "
-                    + "to every program in every profile. Allow in Profile overrides blocklists for one program."
+                    """
+                    Pick a row to see its details and decide about it. Block Everywhere blocks the place for every app, through My Blocklist. \
+                    Allow in Profile lets one app reach it, even if a blocklist names it.
+                    """
             )
         } else if chosen.count > 1 {
             ScrollView {
@@ -296,9 +298,9 @@ struct DestinationsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
-                        DestinationIcon(path: r.processPath, size: 36)
+                        AppIcon(path: r.processPath, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: r.processName).font(.title3.weight(.semibold)).lineLimit(1)
+                            Text(verbatim: AppName.of(r.processPath)).font(.title3.weight(.semibold)).lineLimit(1)
                             Text(verbatim: r.destination).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                         }
                     }
@@ -327,7 +329,7 @@ struct DestinationsView: View {
                 Button {
                     blockForProgram(records)
                 } label: {
-                    Label("Block for This Program", systemImage: "app.badge.checkmark")
+                    Label("Block for This App", systemImage: "app.badge.checkmark")
                 }.disabled(!editable)
             }
             .labelStyle(.titleAndIcon).controlSize(.small)
@@ -351,34 +353,10 @@ struct DestinationsView: View {
                 Button {
                     copy(DestinationsScreenModel.serverLines(records))
                 } label: {
-                    Label("Copy Server", systemImage: "doc.on.doc")
+                    Label("Copy Place", systemImage: "doc.on.doc")
                 }
             }.controlSize(.small)
             if !editable { Note("Rule editing is turned off in Security settings.") }
-        }
-    }
-}
-
-/// Icon of the application that contains the executable; a generic symbol when the file is not on this Mac.
-@MainActor private enum DestinationIconCache {
-    private static var cache: [String: NSImage?] = [:]
-    static func icon(forExecutable path: String) -> NSImage? {
-        if let hit = cache[path] { return hit }
-        var target = path
-        if let r = path.range(of: ".app/") { target = String(path[..<r.upperBound].dropLast()) }
-        let image = FileManager.default.fileExists(atPath: target) ? NSWorkspace.shared.icon(forFile: target) : nil
-        cache[path] = .some(image)
-        return image
-    }
-}
-private struct DestinationIcon: View {
-    let path: String
-    let size: CGFloat
-    var body: some View {
-        if let image = DestinationIconCache.icon(forExecutable: path) {
-            Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size).accessibilityHidden(true)
-        } else {
-            Image(systemName: "terminal").font(.system(size: size * 0.6)).foregroundStyle(.secondary).frame(width: size, height: size).accessibilityHidden(true)
         }
     }
 }
