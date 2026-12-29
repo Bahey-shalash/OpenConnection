@@ -111,9 +111,12 @@ public final class UpdateController {
             if let item = select(from: cast, prefs: checked, ignoreSkipped: force) { return .available(item) }
             return .upToDate
         } catch {
-            store.update {
-                $0.lastCheck = clock.now()
-                $0.lastCheckFailed = true
+            // A cancelled check is not a failed one: nothing is recorded, so the next one is not brought forward to the retry interval.
+            if !(error is CancellationError), !Task.isCancelled {
+                store.update {
+                    $0.lastCheck = clock.now()
+                    $0.lastCheckFailed = true
+                }
             }
             throw error
         }
