@@ -19,6 +19,16 @@ public enum ServiceError: Error, Equatable {
     /// A prompt that carries an application change cannot be allowed until the change is resolved (accepted or the check disabled).
     case identityChangePending
 }
+/// Whose prompts a caller sees and answers: those of every program of its own user, whatever session it runs in (a login over the network,
+/// a background job), and for an administrator those of macOS's service accounts too. Nobody logs in as root, so without this a system
+/// program would wait for an answer that nobody can give, and be denied.
+struct PromptAudience: Sendable {
+    let userID: UInt32
+    let isAdministrator: Bool
+    func includes(_ prompt: Prompt) -> Bool {
+        prompt.flow.userID == userID || (isAdministrator && SystemAccounts.contains(prompt.flow.userID))
+    }
+}
 /// Why a flow reached its final decision.
 public enum DecisionSource: String, Codable, Sendable {
     case policy, userResponse, promptExpired, policyChanged, serviceStopped

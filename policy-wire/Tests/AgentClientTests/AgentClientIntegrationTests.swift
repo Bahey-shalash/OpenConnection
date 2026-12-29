@@ -104,6 +104,25 @@ struct AgentClientIntegrationTests {
         await #expect(throws: AgentClientError.oversizedReply, "Oversized reply accepted") { try await bounded.fetchPrompts() }
     }
 
+    @Test("the question of a system program is accepted, with the principal of its own connection")
+    func theQuestionOfASystemProgramIsAccepted() async throws {
+        let pin = try ownPin()
+        var flow = Flow(
+            id: "daemon", process: ProcessIdentity(path: "/fixture"), userID: 0, direction: .incoming, transport: .tcp, remoteAddress: "192.0.2.1",
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000))
+        flow.loginSessionID = "audit-session:100000"
+        func fetch(_ principal: AgentPrincipal) async throws -> [Prompt] {
+            let prompt = Prompt(token: UUID(), flow: flow, principal: principal, ruleID: nil, hideFromMonitor: false)
+            let server = HoldingListener(endpoint: HoldingEndpoint(promptData: try WireCoding.encoder.encode([prompt])), pin: pin)
+            defer { server.listener.invalidate() }
+            let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)
+            defer { client.disconnect() }
+            return try await client.fetchPrompts()
+        }
+        #expect(try await fetch(AgentPrincipal(userID: 0, sessionID: "audit-session:100000")).map(\.flow.id) == ["daemon"])
+        await #expect(throws: AgentClientError.unauthorizedReply) { _ = try await fetch(AgentPrincipal(userID: 0, sessionID: "audit-session:1")) }
+    }
+
     // MARK: new calls over the transport, with a held endpoint that returns canned replies
 
     @Test("service error codes are mapped and revision conflict carries current revision")

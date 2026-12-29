@@ -36,8 +36,9 @@ struct PolicyCoordinatorTests {
         #expect(prompt.token == repeated.token)
         let hidden = await service.outstandingPrompts(for: AgentPrincipal(userID: 502, sessionID: "session-A"))
         #expect(hidden.isEmpty)
-        await #expect(throws: ServiceError.unauthorized, "Session spoof accepted") {
-            _ = try await service.respond(token: prompt.token, action: .allow, principal: AgentPrincipal(userID: 501, sessionID: "session-B"))
+        await #expect(throws: ServiceError.unauthorized, "another person's answer accepted") {
+            _ = try await service.respond(
+                token: prompt.token, action: .allow, principal: AgentPrincipal(userID: 502, sessionID: "session-A"), administrator: true)
         }
         let result = try await service.respond(token: prompt.token, action: .allow, principal: principal)
         #expect(result.action == .allow)

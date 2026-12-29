@@ -11,7 +11,7 @@ struct ApplicationChangeProtection: Sendable {
 
     /// Accepts the modification (`.acceptModification`) or switches the check off (`.disableIdentityCheck`) for the prompt's flow,
     /// then evaluates the flow again with the new requirement states. The result carries the decision, or the prompt that still waits.
-    func trust(_ reply: IdentityChangeReply, flowID: String, principal: AgentPrincipal) async throws -> IdentityChangeResult {
+    func trust(_ reply: IdentityChangeReply, flowID: String, principal: AgentPrincipal, administrator: Bool) async throws -> IdentityChangeResult {
         var records: [CodeRequirementRecord] = []
         var removed: [String] = []
         do {
@@ -22,7 +22,8 @@ struct ApplicationChangeProtection: Sendable {
             }
         } catch let error as CodeRequirementStoreError { throw Self.serviceError(error) }
         guard let assessment = await guardian.assessment(forFlow: flowID) else { throw ServiceError.stalePrompt }
-        let evaluation = try await coordinator.resolveIdentityPrompt(token: reply.token, principal: principal, assessment: assessment)
+        let evaluation = try await coordinator.resolveIdentityPrompt(
+            token: reply.token, principal: principal, administrator: administrator, assessment: assessment)
         var result = IdentityChangeResult(action: reply.action, decision: nil, prompt: nil, records: records, removedKeys: removed, ruleID: nil, ruleError: nil)
         switch evaluation {
         case .decided(let decision): result.decision = decision

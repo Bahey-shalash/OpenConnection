@@ -133,9 +133,14 @@ public final class AgentClient: @unchecked Sendable {
         let data = try await request { proxy, reply in proxy.prompts(withReply: reply) }
         let prompts = try WireCoding.decoder.decode([Prompt].self, from: data)
         guard prompts.count <= 256, Set(prompts.map(\.token)).count == prompts.count,
-            prompts.allSatisfy({ $0.principal == principal && $0.flow.userID == principal.userID && $0.flow.loginSessionID == principal.sessionID })
+            prompts.allSatisfy(mayAnswer)
         else { throw AgentClientError.unauthorizedReply }
         return prompts
+    }
+    /// A prompt of this user, or of a macOS service account, which the service sends to an administrator only. The principal is its flow's.
+    private func mayAnswer(_ prompt: Prompt) -> Bool {
+        prompt.principal.userID == prompt.flow.userID && prompt.principal.sessionID == prompt.flow.loginSessionID
+            && (prompt.flow.userID == principal.userID || SystemAccounts.contains(prompt.flow.userID))
     }
     /// Answers a prompt. The token says which question was answered; the decision may be about another connection than the one the prompt
     /// showed, because equal attempts share a prompt and the one shown may have closed since.

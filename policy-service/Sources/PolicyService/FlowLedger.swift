@@ -134,28 +134,28 @@ struct FlowLedger {
     }
     /// The prompt of every flow that waits for `token`, each for its own flow.
     func waitingFlows(for token: UUID) -> [Prompt] { waiting[token]?.flows.compactMap(prompt(ofFlow:)) ?? [] }
-    /// Every waiting prompt of `principal` (of everyone when nil), with `processEnded` filled in, in no particular order.
-    func prompts(of principal: AgentPrincipal?) -> [Prompt] {
+    /// Every waiting prompt `audience` may answer (everyone's when nil), with `processEnded` filled in, in no particular order.
+    func prompts(for audience: PromptAudience?) -> [Prompt] {
         waiting.keys.compactMap { token in
-            guard var prompt = waitingPrompt(token), principal == nil || prompt.principal == principal else { return nil }
+            guard var prompt = waitingPrompt(token), audience?.includes(prompt) != false else { return nil }
             prompt.processEnded = ended.contains(token)
             return prompt
         }
     }
-    /// The waiting prompts of `principal` whose process has ended.
-    func endedPrompts(of principal: AgentPrincipal) -> [Prompt] {
+    /// The waiting prompts `audience` may answer whose process has ended.
+    func endedPrompts(for audience: PromptAudience) -> [Prompt] {
         ended.compactMap { token in
-            guard let prompt = waitingPrompt(token), prompt.principal == principal else { return nil }
+            guard let prompt = waitingPrompt(token), audience.includes(prompt) else { return nil }
             return prompt
         }
     }
     func hasEnded(_ token: UUID) -> Bool { ended.contains(token) }
-    /// Asks `isAlive` about every waiting prompt of `principal` (of everyone when nil) not yet known to have ended, and remembers
+    /// Asks `isAlive` about every waiting prompt of `audience` (of everyone when nil) not yet known to have ended, and remembers
     /// the ones whose process is gone. Returns how many were newly found.
-    mutating func noteEndedProcesses(of principal: AgentPrincipal?, isAlive: (String) -> Bool?) -> Int {
+    mutating func noteEndedProcesses(for audience: PromptAudience?, isAlive: (String) -> Bool?) -> Int {
         var found = 0
         for token in waiting.keys where !ended.contains(token) {
-            guard let prompt = waitingPrompt(token), principal == nil || prompt.principal == principal,
+            guard let prompt = waitingPrompt(token), audience?.includes(prompt) != false,
                 let instance = prompt.flow.process.instanceID, isAlive(instance) == false
             else { continue }
             ended.insert(token)

@@ -59,7 +59,7 @@ struct HostListeners {
         let app = try PeerCodePin.developer(team: settings.agentTeam, bundleIdentifier: settings.agentBundleIdentifier)
         return AuthenticatedAgentListener(
             listener: listener, pin: pin, coordinator: core.coordinator, configuration: core.configuration,
-            traffic: core.traffic, writers: ConfigurationWriters(listed: settings.configurationWriterUserIDs, membership: environment.groupMembership),
+            traffic: core.traffic, writers: settings.configurationWriters(membership: environment.groupMembership),
             subscriptions: subscriptions, changes: core.changes, originClassifier: environment.originClassifier ?? SignedAppOriginClassifier(app: app),
             dnsTelemetry: core.dnsTelemetry, accessLog: core.accessLog)
     }

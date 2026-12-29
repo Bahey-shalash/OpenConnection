@@ -344,19 +344,21 @@ public actor ConfigurationService: ActiveProfileProviding {
         guard let offered = reply.rule else {
             // A bare answer is the prompt owner's (the coordinator checks the owner).
             try authorizer.authorizeReply(rule: nil, as: actor)
-            let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal)
+            let decision = try await coordinator.respond(
+                token: reply.token, action: reply.action, principal: principal, administrator: actor.isAdministrator)
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil)
         }
         await acquire()
         defer { release() }
         try authorizer.authorizeReply(rule: offered, as: actor)
-        let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
+        let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal, administrator: actor.isAdministrator)
         let (rule, storeIt) = try ConfigurationEdits.replyRule(offered, for: prompt, action: reply.action)
         let candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
         let projected = try project(candidate, profiles.activeProfileID)
         var remembered: [String]?
         if storeIt, reply.rememberIdentity != false { remembered = await rememberRequirements(of: prompt) }
-        let decision = try await coordinator.respond(token: reply.token, action: reply.action, principal: principal, ruleID: storeIt ? rule.id : nil)
+        let decision = try await coordinator.respond(
+            token: reply.token, action: reply.action, principal: principal, administrator: actor.isAdministrator, ruleID: storeIt ? rule.id : nil)
         guard storeIt else { return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil) }
         let newRevision: UInt64
         do { newRevision = try await save(projected) } catch {
@@ -395,12 +397,12 @@ public actor ConfigurationService: ActiveProfileProviding {
     {
         let protection = try changeProtection()
         try authorizer.authorize(.resolveIdentityChange, as: actor)
-        let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal)
+        let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal, administrator: actor.isAdministrator)
         guard let change = prompt.identityChange else { throw ServiceError.invalidConfiguration("The prompt has no application change") }
         switch reply.action {
         case .acceptModification, .disableIdentityCheck:
             try authorizer.authorizeIdentityChange(reply.action, as: actor)
-            let result = try await protection.trust(reply, flowID: prompt.flow.id, principal: principal)
+            let result = try await protection.trust(reply, flowID: prompt.flow.id, principal: principal, administrator: actor.isAdministrator)
             changes?.publish(.prompts)
             return result
         case .denyAnyConnection:

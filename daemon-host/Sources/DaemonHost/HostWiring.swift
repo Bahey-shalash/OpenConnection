@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import GroupMembershipPort
 import PolicyCore
 import PolicyService
 import PolicyWire
@@ -93,11 +94,12 @@ struct HostWiring {
             stateStore: settings.stateStore(keys: keys), changes: changes,
             filterVerifier: FilterVerifier(changes: changes, dnsProxyConnected: environment.forgetSystemNames))
         if let persist = environment.persistConfigurationKey { await configuration.setKeyRotationHandler(persist) }
+        let writers = settings.configurationWriters(membership: environment.groupMembership)
         changes.setStateProvider { principal in
             let summary = await configuration.summary()
             return ChangeState(
                 revisions: summary.revisions, activeProfileID: summary.activeProfileID,
-                pendingPromptCount: await coordinator.pendingPromptCount(for: principal),
+                pendingPromptCount: await coordinator.pendingPromptCount(for: principal, administrator: writers.includes(principal.userID)),
                 filterMismatchCount: configuration.filterVerifier.mismatchCount)
         }
         return configuration
@@ -126,5 +128,12 @@ struct HostWiring {
                 accessLog.saveDue()
                 await coordinator.refreshProcessLiveness()
             })
+    }
+}
+
+extension DaemonSettings {
+    /// Who may write the configuration, and so answers for the programs macOS runs under its own accounts.
+    func configurationWriters(membership: any GroupMembership) -> ConfigurationWriters {
+        ConfigurationWriters(listed: configurationWriterUserIDs, membership: membership)
     }
 }

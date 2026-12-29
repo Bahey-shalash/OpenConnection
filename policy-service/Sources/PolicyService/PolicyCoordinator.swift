@@ -229,20 +229,27 @@ public actor PolicyCoordinator {
 
     // MARK: prompts
 
-    public func outstandingPrompts(for principal: AgentPrincipal) -> [Prompt] {
+    /// The prompts `principal` may answer (`PromptAudience`). `administrator` says that the caller may write the configuration; the same holds
+    /// for every call below.
+    public func outstandingPrompts(for principal: AgentPrincipal, administrator: Bool = false) -> [Prompt] {
+        let audience = PromptAudience(userID: principal.userID, isAdministrator: administrator)
         expire(at: clock.now())
-        refreshProcessLiveness(for: principal)
-        return ledger.prompts(of: principal).sorted { $0.token.uuidString < $1.token.uuidString }
+        noteEndedProcesses(for: audience)
+        return ledger.prompts(for: audience).sorted { $0.token.uuidString < $1.token.uuidString }
     }
     /// How many prompts wait for this user.
-    public func pendingPromptCount(for principal: AgentPrincipal) -> Int { ledger.prompts(of: principal).count }
+    public func pendingPromptCount(for principal: AgentPrincipal, administrator: Bool = false) -> Int {
+        ledger.prompts(for: PromptAudience(userID: principal.userID, isAdministrator: administrator)).count
+    }
 
-    /// Asks the liveness checker about every waiting prompt (of one user, or all) and remembers the ones whose process
+    /// Asks the liveness checker about every waiting prompt and remembers the ones whose process
     /// has ended. Returns the number newly found. Announces a prompt change when there is one. The ticker calls this
     /// without any RPC; the prompt list and the cancel calls call it too, so an answer is never older than the call.
     @discardableResult
-    public func refreshProcessLiveness(for principal: AgentPrincipal? = nil) -> Int {
-        let found = ledger.noteEndedProcesses(of: principal) { liveness.isAlive(instanceID: $0) }
+    public func refreshProcessLiveness() -> Int { noteEndedProcesses(for: nil) }
+    @discardableResult
+    private func noteEndedProcesses(for audience: PromptAudience?) -> Int {
+        let found = ledger.noteEndedProcesses(for: audience) { liveness.isAlive(instanceID: $0) }
         if found > 0 { changes?.publish(.prompts) }
         return found
     }
@@ -252,42 +259,50 @@ public actor PolicyCoordinator {
     /// has also ended are cancelled too ("Cancel All"). A prompt of a process that still runs is refused:
     /// `ServiceError.processStillRunning`. The flow itself is finished with a deny, reason "Cancelled: the process
     /// ended", source `.cancelled`; nothing is stored and the monitor does not count it as a denied connection.
-    public func cancelPrompt(token: UUID, principal: AgentPrincipal, includeOtherTerminatedOfSameExecutable: Bool = false) throws -> [UUID] {
+    public func cancelPrompt(
+        token: UUID, principal: AgentPrincipal, administrator: Bool = false, includeOtherTerminatedOfSameExecutable: Bool = false
+    ) throws -> [UUID] {
+        let audience = PromptAudience(userID: principal.userID, isAdministrator: administrator)
         let now = clock.now()
-        let prompt = try waitingPrompt(token, of: principal, at: now)
-        refreshProcessLiveness(for: principal)
+        let prompt = try waitingPrompt(token, for: audience, at: now)
+        noteEndedProcesses(for: audience)
         guard ledger.hasEnded(token) else { throw ServiceError.processStillRunning }
         var targets = [token]
         if includeOtherTerminatedOfSameExecutable {
-            targets += ledger.endedPrompts(of: principal).filter { $0.token != token && $0.flow.process.path == prompt.flow.process.path }.map(\.token)
+            targets += ledger.endedPrompts(for: audience).filter { $0.token != token && $0.flow.process.path == prompt.flow.process.path }.map(\.token)
         }
         return cancel(targets.sorted { $0.uuidString < $1.uuidString }, now: now)
     }
     /// Cancels every waiting prompt of this user whose process has ended.
-    public func cancelTerminatedPrompts(principal: AgentPrincipal) throws -> [UUID] {
+    public func cancelTerminatedPrompts(principal: AgentPrincipal, administrator: Bool = false) throws -> [UUID] {
+        let audience = PromptAudience(userID: principal.userID, isAdministrator: administrator)
         guard !stopped else { throw ServiceError.stopped }
         let now = clock.now()
         expire(at: now)
-        refreshProcessLiveness(for: principal)
-        return cancel(ledger.endedPrompts(of: principal).map(\.token).sorted { $0.uuidString < $1.uuidString }, now: now)
+        noteEndedProcesses(for: audience)
+        return cancel(ledger.endedPrompts(for: audience).map(\.token).sorted { $0.uuidString < $1.uuidString }, now: now)
     }
     private func cancel(_ tokens: [UUID], now: Date) -> [UUID] {
         let pipeline = verdicts
         return tokens.filter { finish(token: $0, source: .cancelled, now: now) { pipeline.ending($0, .cancelled) } != nil }
     }
 
-    /// The pending prompt behind `token`, if it is still waiting and belongs to `principal`.
-    public func pendingPrompt(token: UUID, principal: AgentPrincipal) throws -> Prompt { try waitingPrompt(token, of: principal, at: clock.now()) }
+    /// The pending prompt behind `token`, if it is still waiting and `principal` may answer it.
+    public func pendingPrompt(token: UUID, principal: AgentPrincipal, administrator: Bool = false) throws -> Prompt {
+        try waitingPrompt(token, for: PromptAudience(userID: principal.userID, isAdministrator: administrator), at: clock.now())
+    }
 
     /// `ruleID` replaces the attribution of the final decision, for a reply that created a rule. The original
     /// ask decision stays in `policyEvidence`.
     /// The answer decides every connection that waits for this prompt. A rule may name the address or the protocol shown, so with one the
     /// connections to other addresses of the server or over the other protocol keep waiting; the new policy decides about them next.
-    public func respond(token: UUID, action: Action, principal: AgentPrincipal, ruleID: String? = nil) throws -> ServiceDecision {
+    public func respond(
+        token: UUID, action: Action, principal: AgentPrincipal, administrator: Bool = false, ruleID: String? = nil
+    ) throws -> ServiceDecision {
         guard !stopped else { throw ServiceError.stopped }
         guard action != .ask else { throw ServiceError.invalidResponse }
         let now = clock.now()
-        let prompt = try waitingPrompt(token, of: principal, at: now)
+        let prompt = try waitingPrompt(token, for: PromptAudience(userID: principal.userID, isAdministrator: administrator), at: now)
         if prompt.identityChange != nil, action == .allow { throw ServiceError.identityChangePending }
         let pipeline = verdicts
         let answered = { (other: Prompt) in ruleID == nil || other.flow.hasTarget(of: prompt.flow) }
@@ -299,9 +314,11 @@ public actor PolicyCoordinator {
     /// After the identity guard accepted a modification or disabled the check for this prompt's flow: evaluates the flow again with
     /// the changed processes' requirement states set to satisfied (or removed). A flow the normal policy decides is finished with
     /// that decision; one that still asks stays pending with the same token and deadline, now without `identityChange`.
-    public func resolveIdentityPrompt(token: UUID, principal: AgentPrincipal, assessment: ApplicationIdentityGuard.Assessment) throws -> Evaluation {
+    public func resolveIdentityPrompt(
+        token: UUID, principal: AgentPrincipal, administrator: Bool = false, assessment: ApplicationIdentityGuard.Assessment
+    ) throws -> Evaluation {
         let now = clock.now()
-        let prompt = try waitingPrompt(token, of: principal, at: now)
+        let prompt = try waitingPrompt(token, for: PromptAudience(userID: principal.userID, isAdministrator: administrator), at: now)
         guard prompt.identityChange != nil else { throw ServiceError.invalidResponse }
         var flow = prompt.flow
         flow.process.storedRequirement = assessment.process
@@ -323,12 +340,12 @@ public actor PolicyCoordinator {
     }
 
     /// The waiting prompt behind `token` for a caller's call: the service runs, prompts expired at `now` are gone first, and the
-    /// prompt belongs to `principal`.
-    private func waitingPrompt(_ token: UUID, of principal: AgentPrincipal, at now: Date) throws -> Prompt {
+    /// prompt is one `audience` may answer.
+    private func waitingPrompt(_ token: UUID, for audience: PromptAudience, at now: Date) throws -> Prompt {
         guard !stopped else { throw ServiceError.stopped }
         expire(at: now)
         guard let prompt = ledger.waitingPrompt(token) else { throw ServiceError.stalePrompt }
-        guard prompt.principal == principal else { throw ServiceError.unauthorized }
+        guard audience.includes(prompt) else { throw ServiceError.unauthorized }
         return prompt
     }
 

@@ -13,7 +13,8 @@ public enum ServiceRole: String, CaseIterable, Sendable { case agent, provider, 
 public enum AuthorityRequirement: Equatable, Sendable {
     /// Nothing more. Reads return the caller's own rows; other users' rows follow `ServiceAuthorization.mayShowOtherUsers`.
     case boundConnection
-    /// The caller's own prompt: the principal that raised it is the caller's.
+    /// A prompt the caller may answer: about a program of the caller's own user, in any session, or, for an administrator, about one of a
+    /// macOS service account.
     case ownPrompt
     /// A flow this provider connection admitted (invariants.md X34).
     case ownFlow
