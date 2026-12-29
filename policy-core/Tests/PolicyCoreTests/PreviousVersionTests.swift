@@ -40,6 +40,24 @@ struct PreviousVersionTests {
         #expect(try Data(contentsOf: url) == Data("bad".utf8))
     }
 
+    /// A file that is gone while its previous version is there was not deleted by us. Starting afresh would drop every rule.
+    @Test("a missing file gives way to the version before it, and without one there is nothing")
+    func aMissingFileGivesWay() throws {
+        let url = try scratch.directory().appendingPathComponent("file")
+        func readIfThere(_ url: URL) throws -> String? { try PrivateFile.exists(url) ? read(url) : nil }
+        #expect(try PreviousVersion.read(url, readIfThere) == nil)
+        try Data("one".utf8).write(to: url)
+        try PreviousVersion.keep(url)
+        try FileManager.default.removeItem(at: url)
+        let found = try #require(try PreviousVersion.read(url, readIfThere))
+        #expect(found.value == "one" && found.restored)
+        #expect(try read(url) == "one")
+        #expect(!FileManager.default.fileExists(atPath: PreviousVersion.damaged(url).path))
+        try FileManager.default.removeItem(at: url)
+        try Data("bad".utf8).write(to: PreviousVersion.previous(url))
+        #expect(throws: ConfigurationStoreError.malformedEnvelope, "not taken for an empty store") { try PreviousVersion.read(url, readIfThere) }
+    }
+
     @Test("a file of a newer version is not replaced by an older one")
     func aNewerFileIsNotReplaced() throws {
         let url = try scratch.directory().appendingPathComponent("file")

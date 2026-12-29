@@ -8,6 +8,8 @@ import PolicyWire
 /// What preflight read and checked: the stored configuration and the policy it projects, the keys derived for the
 /// statistics and for the import of the old connection history and, with application change protection, the stored code requirements.
 struct HostInputs: Sendable {
+    /// The settings the host goes on with: the ones it was given, or with the configuration key a finished re-encryption moved to.
+    let settings: DaemonSettings
     let configurationStore: EncryptedConfigurationStore
     let stored: StoredConfiguration
     let policy: Policy
@@ -32,20 +34,22 @@ struct HostPreflight {
         let boundary = LocalStorageBoundary(fileSystem: environment.fileSystem)
         try validateStorage(boundary)
         let (store, stored) = try await loadConfiguration()
+        let settings = settings.withConfigurationKey(stored.keyIdentifier)
+        try await finishRekey(settings)
         let policy = try DaemonRuntime.effectivePolicy(configuration: stored.configuration, activeProfileID: settings.activeProfileID)
         let master = try keys.key(for: settings.keyIdentifier)
         let historyKey = try HistoryKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
         let trafficKey = try TrafficKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
         return HostInputs(
-            configurationStore: store, stored: stored, policy: policy, historyKey: historyKey, trafficKey: trafficKey,
-            requirements: try await loadRequirements())
+            settings: settings, configurationStore: store, stored: stored, policy: policy, historyKey: historyKey, trafficKey: trafficKey,
+            requirements: try await loadRequirements(settings))
     }
 
-    /// The configuration file must exist; the other files may not yet. The statistics and subscription directories are checked whether or not
-    /// they are used; a feature checks its own storage only when it is on.
+    /// None of the files has to exist: a missing configuration is reported, or replaced by its previous version, when it is loaded. The
+    /// statistics and subscription directories are checked whether or not they are used; a feature checks its own storage only when it is on.
     private func validateStorage(_ boundary: LocalStorageBoundary) throws {
-        func file(_ path: String, required: Bool = false) throws { try boundary.validateFile(URL(fileURLWithPath: path), required: required) }
-        try file(settings.configurationPath, required: true)
+        func file(_ path: String) throws { try boundary.validateFile(URL(fileURLWithPath: path), required: false) }
+        try file(settings.configurationPath)
         try file(settings.resolvedStatePath)
         if let counter = settings.generationCounterPath { try file(counter) }
         try file(settings.historyPath)
@@ -56,7 +60,7 @@ struct HostPreflight {
         for feature in HostFeatureCatalog.enabled(features) { try feature.validateStorage(settings: settings, boundary: boundary) }
     }
 
-    /// The stored configuration, which must be under the key identifier the settings name and must itself be valid.
+    /// The stored configuration, which must itself be valid.
     private func loadConfiguration() async throws -> (EncryptedConfigurationStore, StoredConfiguration) {
         let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: settings.configurationPath), keys: keys)
         guard let stored = try await store.loadOrRestore() else { throw DaemonHostError.configurationMissing }
@@ -68,18 +72,30 @@ struct HostPreflight {
                 .config, "Damaged blocklists were left out; online lists are put back from their last version",
                 detail: stored.repairs.emptiedLists.joined(separator: ", "))
         }
-        guard stored.keyIdentifier == settings.resolvedConfigurationKeyIdentifier else {
-            throw DaemonHostError.invalidSettings("Configuration key identifier differs from explicit daemon settings")
-        }
         try stored.configuration.validate()
         return (store, stored)
     }
 
-    private func loadRequirements() async throws -> CodeRequirementStore? {
+    /// Completes a re-encryption that a crash or a power cut interrupted. The configuration is the first file rewritten and the record of the
+    /// key in the daemon's settings the last step, so in between the service could not open its own files again. The key the configuration
+    /// is under is the one that counts: whatever is still under another one follows it, and the settings name it from now on.
+    private func finishRekey(_ settings: DaemonSettings) async throws {
+        let identifier = settings.resolvedConfigurationKeyIdentifier
+        var moved: [String] = []
+        var stores = [("settings", settings.settingsStore(keys: keys)), ("state", settings.stateStore(keys: keys))]
+        if features.applicationChangeProtection { stores.append(("code requirements", settings.codeRequirementStore(keys: keys))) }
+        for (name, store) in stores where try await store.finishRekey() { moved.append(name) }
+        guard !moved.isEmpty || identifier != self.settings.resolvedConfigurationKeyIdentifier else { return }
+        Log.notice(.config, "An interrupted re-encryption was completed", detail: "\(identifier): \(moved.joined(separator: ", "))")
+        guard identifier != self.settings.resolvedConfigurationKeyIdentifier, let persist = environment.persistConfigurationKey else { return }
+        // The files are consistent, so the host can run; the next start comes back here and tries to record the key again.
+        do { try await persist(identifier) } catch {
+            Log.error(.config, "The key of the configuration could not be recorded in the service's settings", detail: "\(identifier): \(error)")
+        }
+    }
+
+    private func loadRequirements(_ settings: DaemonSettings) async throws -> CodeRequirementStore? {
         guard features.applicationChangeProtection else { return nil }
-        let file = EncryptedSettingsStore(
-            url: URL(fileURLWithPath: settings.resolvedCodeRequirementsPath), keys: keys, keyIdentifier: settings.resolvedConfigurationKeyIdentifier,
-            format: CodeRequirementStore.format, maximumBytes: CodeRequirementStore.maximumFileBytes)
-        return try await CodeRequirementStore(file: file)
+        return try await CodeRequirementStore(file: settings.codeRequirementStore(keys: keys))
     }
 }

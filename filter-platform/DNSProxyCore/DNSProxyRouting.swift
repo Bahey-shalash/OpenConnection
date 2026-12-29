@@ -15,6 +15,16 @@ struct DNSRoutingStatisticsSnapshot: Equatable, Sendable {
     var systemUnavailable = 0
 }
 
+/// Resolvers that are only for the names in `domain`: a VPN's or a configuration profile's, for the names of its own network.
+public struct DNSScopedResolvers: Sendable {
+    public let domain: DNSDomain
+    public let resolvers: DNSRoutedUpstream.SystemResolvers
+    public init(domain: DNSDomain, resolvers: DNSRoutedUpstream.SystemResolvers) {
+        self.domain = domain
+        self.resolvers = resolvers
+    }
+}
+
 /// The production `DNSUpstream`: picks a route per query from the table and the active profile, then forwards
 /// through an upstream built for that route. Routes are cached by their resolver identities.
 public final class DNSRoutedUpstream: DNSUpstream {
@@ -24,6 +34,7 @@ public final class DNSRoutedUpstream: DNSUpstream {
     private struct State {
         var profile: String?
         var system: SystemResolvers?
+        var scoped: [DNSScopedResolvers] = []
         var upstreams: [String: any DNSUpstream] = [:]
         var counts = DNSRoutingStatisticsSnapshot()
     }
@@ -41,8 +52,13 @@ public final class DNSRoutedUpstream: DNSUpstream {
     var activeProfile: String? { state.withLock { $0.profile } }
     /// Takes effect for the next query; queries already in flight finish on the route they started with.
     func setActiveProfile(_ id: String?) { state.withLock { $0.profile = id } }
-    /// The resolvers the OS reports now, which the system route and the exceptions to it follow.
-    public func setSystemResolvers(_ resolvers: SystemResolvers?) { state.withLock { $0.system = resolvers } }
+    /// The resolvers the OS reports now, which the system route and the exceptions to it follow, and those it uses for some names only.
+    public func setSystemResolvers(_ resolvers: SystemResolvers?, scoped: [DNSScopedResolvers] = []) {
+        state.withLock { state in
+            state.system = resolvers
+            state.scoped = scoped
+        }
+    }
     /// True while every query would go to the system resolvers and none is known.
     var cannotAnswerAnything: Bool {
         state.withLock { state in
@@ -63,14 +79,34 @@ public final class DNSRoutedUpstream: DNSUpstream {
             // The handler validates queries first; an unparsable one can only reach the base route.
             return try await forward(to: table.base, reason: .base, query)
         }
-        let decision = self.decision(for: DNSDomain(wireLabels: question.name.labels))
+        let name = DNSDomain(wireLabels: question.name.labels)
+        let decision = self.decision(for: name)
+        if case .plain = decision.target { return try await forward(to: decision.target, reason: decision.reason, query) }
+        // Only the network's own server knows these names, and a public resolver should not hear them. A server the user named for the
+        // domain wins; an exception without one means "as the network says", which is this.
+        if let scope = scope(for: name) {
+            var reason = DNSRouteReason.exception(domain: scope.domain.description, profile: nil)
+            if case .exception = decision.reason { reason = decision.reason }
+            return try await forward(to: .system, reason: reason, query, network: scope.resolvers)
+        }
         return try await forward(to: decision.target, reason: decision.reason, query)
     }
+    /// The resolvers the network has for `name` alone; the longest domain wins, then the first.
+    private func scope(for name: DNSDomain) -> DNSScopedResolvers? {
+        var best: DNSScopedResolvers?
+        for scope in state.withLock({ $0.scoped }) where scope.domain.covers(name) && scope.domain.labels.count > best?.domain.labels.count ?? 0 {
+            best = scope
+        }
+        return best
+    }
 
-    private func forward(to target: DNSRouteTarget, reason: DNSRouteReason, _ query: Data) async throws -> DNSUpstreamAnswer {
+    /// - Parameter network: what `.system` stands for, when not the general system resolvers.
+    private func forward(
+        to target: DNSRouteTarget, reason: DNSRouteReason, _ query: Data, network: SystemResolvers? = nil
+    ) async throws -> DNSUpstreamAnswer {
         let upstream: any DNSUpstream
         let info: DNSRouteInfo
-        do { (upstream, info) = try prepare(target, reason) } catch {
+        do { (upstream, info) = try prepare(target, reason, network) } catch {
             throw DNSUpstreamFailure(underlying: error, route: Self.info(for: target, reason: reason, system: nil))
         }
         do {
@@ -96,7 +132,7 @@ public final class DNSRoutedUpstream: DNSUpstream {
     }
 
     /// Synchronous so the lock is never held across a suspension point.
-    private func prepare(_ target: DNSRouteTarget, _ reason: DNSRouteReason) throws -> (any DNSUpstream, DNSRouteInfo) {
+    private func prepare(_ target: DNSRouteTarget, _ reason: DNSRouteReason, _ network: SystemResolvers?) throws -> (any DNSUpstream, DNSRouteInfo) {
         let primary: ResolverEndpoint
         let secondary: ResolverEndpoint?
         switch target {
@@ -107,10 +143,12 @@ public final class DNSRoutedUpstream: DNSUpstream {
             primary = server
             secondary = nil
         case .system:
-            let current = state.withLock { state -> SystemResolvers? in
-                if state.system == nil { state.counts.systemUnavailable += 1 }
-                return state.system
-            }
+            let current =
+                network
+                ?? state.withLock { state -> SystemResolvers? in
+                    if state.system == nil { state.counts.systemUnavailable += 1 }
+                    return state.system
+                }
             guard let current else { throw DNSRoutingError.noSystemResolver }
             primary = current.primary
             secondary = current.secondary

@@ -31,7 +31,7 @@ struct EncryptedSettingsStoreTests {
         let directory = try scratch.privateDirectory()
         let url = directory.appendingPathComponent("settings.enc")
         var seen: Int?
-        try EncryptedSettingsStore.writePrivately(Data("{}".utf8), to: url) { temporary in
+        try PrivateFile.write(Data("{}".utf8), to: url) { temporary in
             seen = try self.mode(temporary)
             #expect(!(FileManager.default.fileExists(atPath: url.path)), "the temporary file is written before it takes the name")
         }
@@ -54,7 +54,7 @@ struct EncryptedSettingsStoreTests {
         let store = EncryptedSettingsStore(url: url, keys: keys, keyIdentifier: "k1")
         _ = try await store.save(Data(#"{"a":1}"#.utf8), expectedRevision: nil)
         struct Injected: Error {}
-        #expect(throws: (any Error).self) { try EncryptedSettingsStore.writePrivately(Data("other".utf8), to: url) { _ in throw Injected() } }
+        #expect(throws: (any Error).self) { try PrivateFile.write(Data("other".utf8), to: url) { _ in throw Injected() } }
         let loaded = try await store.load()
         #expect(loaded?.revision == 1)
         #expect(loaded?.data == Data(#"{"a":1}"#.utf8))

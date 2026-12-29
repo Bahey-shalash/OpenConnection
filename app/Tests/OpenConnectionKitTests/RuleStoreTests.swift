@@ -111,6 +111,17 @@ import Testing
         #expect(store.repository.ruleMetadata.count == 2)
     }
 
+    @Test("a file without a name neither empties a blocklist nor makes one")
+    func aFileWithoutANameChangesNothing() throws {
+        let store = makeStore()
+        let list = try store.importBlocklist(Data("a.example.com\n".utf8), name: "List")
+        for text in ["", "# nothing here\n", "<html><body>Not found</body></html>\n"] {
+            #expect(throws: StoreError.self) { try store.importBlocklist(Data(text.utf8), name: "List", into: list.group.id) }
+            #expect(throws: StoreError.self) { try store.importBlocklist(Data(text.utf8), name: "Other") }
+        }
+        #expect(store.blocklists.count == 1 && store.rules(inGroup: list.group.id).count == 1)
+    }
+
     @Test("blocklist entries start unapproved when the setting says so")
     func blocklistEntriesStartUnapprovedWhenTheSettingSaysSo() throws {
         let store = makeStore()

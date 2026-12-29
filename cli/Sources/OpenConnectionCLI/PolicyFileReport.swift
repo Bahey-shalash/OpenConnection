@@ -8,7 +8,7 @@ struct PolicyFileReport {
     let ctx: CommandContext
     let titles: GroupNames
 
-    func print(_ plan: PolicyFilePlan, _ snapshot: ConfigurationSnapshot) {
+    func print(_ plan: PolicyFilePlan, _ snapshot: ConfigurationSnapshot) throws {
         let known = snapshot.configuration.profiles + plan.newProfiles
         func names(_ ids: [String]) -> String { ids.map { id in known.first { $0.id == id }?.name ?? id }.joined(separator: ", ") }
         for change in plan.lists {
@@ -36,6 +36,8 @@ struct PolicyFileReport {
         PolicyFileCommand.show(
             plan.partlyUnblocked, as: "names that get through where the lists that still have them are off or have an exception", args, ctx)
         if plan.newlyBlocked.isEmpty, plan.newlyUnblocked.isEmpty, plan.partlyUnblocked.isEmpty { ctx.out("  the same names are blocked as before") }
+        let allowed = try plan.allowedNames(in: snapshot.configuration, now: ctx.env.now()).map { "\($0.name) (rule \($0.ruleID))" }
+        PolicyFileCommand.show(allowed, as: "names that an allow rule covers too, so they may get through", args, ctx)
     }
 
     private func describe(_ exception: ListException, _ names: ([String]) -> String) -> String {

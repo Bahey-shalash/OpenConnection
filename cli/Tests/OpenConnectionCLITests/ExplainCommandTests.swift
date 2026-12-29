@@ -94,6 +94,20 @@ struct ExplainCommandTests {
         #expect(name.out.contains("Exception in effect: blk leaves out a.example (ID x)."), "\(name.out)")
     }
 
+    @Test("the profile in force, the end of an exception and the profiles it is limited to are said")
+    func theProfileAndTheEndOfAnExceptionAreSaid() async {
+        let s = service {
+            $0.activeProfileID = "home"
+            let exception = ListException(id: "x", name: "a.example", profiles: ["home", "gone"], expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
+            $0.exceptions = [ExplainedException(groupID: "blk", exception: exception)]
+        }
+        s.configuration.profiles = [Profile(id: "home", name: "At Home")]
+        let run = await invoke(["explain", "a.example"], service: s)
+        let end = Format.timestamp(Date(timeIntervalSince1970: 1_800_000_000), zone: TimeZone(identifier: "UTC")!)
+        #expect(run.out.hasPrefix("Profile in force: At Home.\n"), "\(run.out)")
+        #expect(run.out.contains("leaves out a.example until \(end), only in At Home, gone (ID x)."), "\(run.out)")
+    }
+
     @Test(
         "a wrong call asks nothing",
         arguments: [

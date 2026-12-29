@@ -1,0 +1,318 @@
+[
+  {
+    "id": 1,
+    "profile": "everyday",
+    "host": "ads.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 2,
+    "profile": "everyday",
+    "host": "AdS.Example.Test.",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 3,
+    "profile": "everyday",
+    "host": "sub.ads.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 4,
+    "profile": "everyday",
+    "host": "noads.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 5,
+    "profile": "everyday",
+    "host": "ads.example.test.invalid",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 6,
+    "profile": "everyday",
+    "host": "metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 7,
+    "profile": "everyday",
+    "host": "a.b.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 8,
+    "profile": "everyday",
+    "host": "notmetrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 9,
+    "profile": "everyday",
+    "host": "metrics.example.test.other.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 10,
+    "profile": "everyday",
+    "host": "login.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 11,
+    "profile": "strict",
+    "host": "login.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 12,
+    "profile": "everyday",
+    "host": "x.login.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 13,
+    "profile": "everyday",
+    "host": "build.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 14,
+    "profile": "everyday",
+    "host": "build.metrics.example.test",
+    "at": "2030-01-01T10:00:00Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 15,
+    "profile": "everyday",
+    "host": "build.metrics.example.test",
+    "at": "2030-01-02T10:00:00Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 16,
+    "profile": "strict",
+    "host": "build.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 17,
+    "profile": "everyday",
+    "host": "shared.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "hosts"
+    ]
+  },
+  {
+    "id": 18,
+    "profile": "everyday",
+    "host": "beacon.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "hosts"
+    ]
+  },
+  {
+    "id": 19,
+    "profile": "everyday",
+    "host": "pixel.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "hosts"
+    ]
+  },
+  {
+    "id": 20,
+    "profile": "everyday",
+    "host": "tracker.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "hosts"
+    ]
+  },
+  {
+    "id": 21,
+    "profile": "everyday",
+    "host": "debug.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 22,
+    "profile": "everyday",
+    "host": "social.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 23,
+    "profile": "strict",
+    "host": "social.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "optional"
+    ]
+  },
+  {
+    "id": 24,
+    "profile": "strict",
+    "host": "child.social.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "optional"
+    ]
+  },
+  {
+    "id": 25,
+    "profile": "strict",
+    "host": "debug.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "optional"
+    ]
+  },
+  {
+    "id": 26,
+    "profile": "off",
+    "host": "ads.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 27,
+    "profile": "off",
+    "host": "shared.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 28,
+    "profile": "off",
+    "host": "metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 29,
+    "profile": "everyday",
+    "host": null,
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 30,
+    "profile": "everyday",
+    "host": "192.0.2.42",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 31,
+    "profile": "everyday",
+    "host": "2001:db8::42",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 32,
+    "profile": "everyday",
+    "host": "xn--bcher-kva.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 33,
+    "profile": "everyday",
+    "host": "a.metrics.example.test.",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "privacy"
+    ]
+  },
+  {
+    "id": 34,
+    "profile": "everyday",
+    "host": "a.metrics.example.test..",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 35,
+    "profile": "everyday",
+    "host": "a..metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 36,
+    "profile": "everyday",
+    "host": "https://metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 37,
+    "profile": "everyday",
+    "host": "metrics.example.test:443",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 38,
+    "profile": "everyday",
+    "host": "bad label.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 39,
+    "profile": "everyday",
+    "host": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.metrics.example.test",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": []
+  },
+  {
+    "id": 40,
+    "profile": "strict",
+    "host": "debug.example.test.",
+    "at": "2030-01-01T09:59:59Z",
+    "expectedRemainingLists": [
+      "optional"
+    ]
+  }
+]

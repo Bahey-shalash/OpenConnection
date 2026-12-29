@@ -39,8 +39,10 @@ enum ExplainCommand {
         let service = try ctx.service()
         let reply = try named(try await service.explain(request), settings: try await service.settings().data)
         if args.flag("json") { return ctx.out(try Format.json(reply)) }
-        report(reply, request, ctx)
-        if let host = request.host { await suggestException(host, reply, service, ctx) }
+        // What the reply leaves to the reader's own names; an answer without them is still an answer.
+        let snapshot = try? await service.configuration(includeBlocklistRules: false)
+        report(reply, request, profiles: snapshot?.configuration.profiles ?? [], ctx)
+        if let host = request.host { await suggestException(host, reply, snapshot, service, ctx) }
     }
 
     /// The reply with the names the app gave the lists and groups; the service knows only a name on the group itself.
@@ -71,7 +73,9 @@ enum ExplainCommand {
 
     private static func isAddress(_ text: String) -> Bool { PolicyValidator.isValid(Destination(.ip, text)) }
 
-    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, _ ctx: CommandContext) {
+    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, profiles: [Profile], _ ctx: CommandContext) {
+        func title(_ profile: String) -> String { profiles.first { $0.id == profile }?.name ?? profile }
+        if let active = reply.activeProfileID { ctx.out("Profile in force: \(title(active)).") }
         let target = request.host ?? request.address ?? ""
         if let lookup = reply.lookup { report(lookup, target, ctx) }
         ctx.out("Connection: \(verb(reply.connection.action)) by \(source(reply.connection)).")
@@ -79,7 +83,9 @@ enum ExplainCommand {
         let decider = reply.connection.rule?.ruleID
         for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(rule.action.rawValue)).") }
         for item in reply.exceptions {
-            ctx.out("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name) (ID \(item.exception.id)).")
+            let end = item.exception.expiresAt.map { " until \(Format.timestamp($0, zone: ctx.env.timeZone))" } ?? ""
+            let limit = item.exception.profiles.map { ", only in \($0.map(title).joined(separator: ", "))" } ?? ""
+            ctx.out("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name)\(end)\(limit) (ID \(item.exception.id)).")
         }
         if request.process == nil { ctx.out("Rules about a program were not considered; name one with --app.") }
         if !reply.addressRulesChecked { ctx.out("Rules about IP addresses were not considered; give one with --address.") }
@@ -97,19 +103,21 @@ enum ExplainCommand {
     }
 
     /// The command that leaves the name out of the lists that block it. A rule of the user's that blocks it too is named above.
-    private static func suggestException(_ host: String, _ reply: ExplainReply, _ service: any ServiceAPI, _ ctx: CommandContext) async {
+    private static func suggestException(
+        _ host: String, _ reply: ExplainReply, _ snapshot: ConfigurationSnapshot?, _ service: any ServiceAPI, _ ctx: CommandContext
+    ) async {
         let verdicts = [reply.connection, reply.connectionOtherwise].compactMap { $0 }.filter { $0.action == .deny }.map(\.rule)
         let deciders = [reply.lookup?.blockedBy, reply.lookup?.otherwiseBlockedBy] + verdicts
         let lists = Set(deciders.compactMap { $0 }.filter(\.isBlocklist).compactMap(\.groupID)).sorted()
         guard !lists.isEmpty else { return }
-        let names = await argumentNames(service)
+        let names = await argumentNames(snapshot, service)
         ctx.out(
             "To leave only this name out of what blocks it: openconnection list-exception --add \(host)"
                 + lists.map { " --list \(quoted(names[$0] ?? $0))" }.joined())
     }
     /// What `--list` takes for each blocklist: its name where that means this list only. Without the lists the IDs do.
-    private static func argumentNames(_ service: any ServiceAPI) async -> [String: String] {
-        guard let snapshot = try? await service.configuration(includeBlocklistRules: false) else { return [:] }
+    private static func argumentNames(_ snapshot: ConfigurationSnapshot?, _ service: any ServiceAPI) async -> [String: String] {
+        guard let snapshot else { return [:] }
         let groups = (snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist)
         guard let names = try? await GroupNames.load(from: service, for: groups) else { return [:] }
         let items = groups.map { ($0.id, names[$0.id]) }

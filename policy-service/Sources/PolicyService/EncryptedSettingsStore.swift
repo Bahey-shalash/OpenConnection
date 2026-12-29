@@ -49,23 +49,21 @@ public actor EncryptedSettingsStore {
     }
 
     private func load(_ url: URL) throws -> (data: Data, revision: UInt64)? {
-        // Only "no such file" means nothing is stored yet. `fileExists` is false for every failure (a folder that cannot be searched, an
-        // I/O error), and a save would then start over at revision 1 on top of the settings that are there.
-        var status = stat()
-        if lstat(url.path, &status) != 0 {
-            let failure = errno
-            guard failure == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO) }
-            return nil
-        }
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard let length = attributes[.size] as? NSNumber, length.intValue <= maximumBytes + 4096 else { throw ConfigurationStoreError.malformedEnvelope }
-        let envelope = try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url))
+        guard let envelope = try envelope(url) else { return nil }
         guard envelope.format == format, envelope.keyIdentifier == keyIdentifier, envelope.revision > 0 else { throw ConfigurationStoreError.malformedEnvelope }
         guard envelope.version == Self.envelopeVersion else { throw ConfigurationStoreError.unsupportedVersion(envelope.version) }
         let key = try keys.key(for: keyIdentifier)
         guard key.bitCount == 256 else { throw ConfigurationStoreError.invalidKey }
         let plaintext = try AES.GCM.open(AES.GCM.SealedBox(combined: envelope.sealedData), using: key, authenticating: envelope.authenticatedMetadata)
         return (plaintext, envelope.revision)
+    }
+
+    /// The envelope as it is on the disk, not authenticated yet. nil when no file exists.
+    private func envelope(_ url: URL) throws -> Envelope? {
+        guard try PrivateFile.exists(url) else { return nil }
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let length = attributes[.size] as? NSNumber, length.intValue <= maximumBytes + 4096 else { throw ConfigurationStoreError.malformedEnvelope }
+        return try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url))
     }
 
     /// `expectedRevision` is nil for a new file. Returns the new revision.
@@ -89,37 +87,25 @@ public actor EncryptedSettingsStore {
         encoder.outputFormatting = [.sortedKeys]
         let output = try encoder.encode(envelope)
         if current != nil { try PreviousVersion.keep(url) }
-        try Self.writePrivately(output, to: url)
+        try PrivateFile.write(output, to: url)
         return revision
-    }
-
-    /// Writes `data` to a temporary file in the same directory that is created with mode 0600, then renames it over `url`. The
-    /// file never exists with a wider mode, not even for an instant (invariants D03), and no step that can fail follows the rename,
-    /// so a thrown error always means the old file is still in place (BUG-SVC-07). `beforeRename` runs on the finished temporary file.
-    static func writePrivately(_ data: Data, to url: URL, beforeRename: (URL) throws -> Void = { _ in }) throws {
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: temporary.path]) }
-        // The umask can only narrow the mode; make it exactly 0600 so the owner can read the file back.
-        let modeSet = fchmod(descriptor, 0o600) == 0
-        close(descriptor)
-        do {
-            guard modeSet else { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: temporary.path]) }
-            // The file exists with mode 0600, and writing to it in place keeps that mode.
-            try data.write(to: temporary, options: [.completeFileProtectionUnlessOpen])
-            try beforeRename(temporary)
-            guard rename(temporary.path, url.path) == 0 else {
-                let underlying = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path, NSUnderlyingErrorKey: underlying])
-            }
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
-        }
     }
 
     /// Makes `identifier` the key for files written from now on (after a re-key, for a store whose file does not exist yet).
     public func adoptKeyIdentifier(_ identifier: String) { keyIdentifier = identifier }
+
+    /// Brings a file that an interrupted re-encryption left under another key of the provider under this store's key. Returns whether it did.
+    /// A damaged file is left to `loadOrRestore`.
+    @discardableResult
+    public func finishRekey() throws -> Bool {
+        let found: Envelope?
+        do { found = try envelope(url) } catch  where PreviousVersion.isDamage(error) { return false }
+        guard let found, found.format == format, found.keyIdentifier != keyIdentifier else { return false }
+        let own = keyIdentifier
+        keyIdentifier = found.keyIdentifier
+        defer { keyIdentifier = own }
+        return try rekey(to: own, expectedRevision: found.revision) > 0
+    }
 
     /// Re-encrypts the stored data under another key of the same provider and makes that key the store's key from now on.
     /// The old file stays valid until the atomic replace succeeds. A missing file stays missing. Throws when the new key is
@@ -139,7 +125,7 @@ public actor EncryptedSettingsStore {
         envelope.sealedData = combined
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try Self.writePrivately(encoder.encode(envelope), to: url)
+        try PrivateFile.write(encoder.encode(envelope), to: url)
         PreviousVersion.drop(url)
         keyIdentifier = newIdentifier
         return revision

@@ -113,6 +113,29 @@ struct DNSRoutedUpstreamTests {
         #expect(log.entries.map(\.primary) == [systemA, systemB])
     }
 
+    @Test("names of a VPN's network go to its resolver, before the profile and the base, and stop when it goes")
+    func namesOfAVPNGoToItsResolver() async throws {
+        let table = DNSRoutingTable(
+            base: base, exceptions: [rule("named.corp.example", server: "192.0.2.53"), rule("plain.corp.example")], profiles: ["travel": .encryptionOff])
+        let (router, handler, log) = make(table)
+        let vpn = endpoint(.udp, "10.8.0.1")
+        let lab = endpoint(.udp, "10.9.0.1")
+        let scoped = try [("corp.example", vpn), ("lab.corp.example", lab)].map {
+            DNSScopedResolvers(domain: try #require(DNSDomain($0.0)), resolvers: ($0.1, nil))
+        }
+        router.setSystemResolvers((systemA, nil), scoped: scoped)
+        let hosts = ["www.CORP.example", "a.lab.corp.example", "x.named.corp.example", "plain.corp.example", "notcorp.example"]
+        for host in hosts { _ = await ask(handler, host) }
+        #expect(log.entries.map(\.primary) == [vpn, lab, endpoint(.udp, "192.0.2.53"), vpn, encryptedPrimary])
+        router.setActiveProfile("travel")
+        for host in ["www.corp.example", "www.example.com"] { _ = await ask(handler, host) }
+        #expect(log.entries.suffix(2).map(\.primary) == [vpn, systemA])
+        router.setActiveProfile(nil)
+        router.setSystemResolvers((systemA, nil))
+        _ = await ask(handler, "www.corp.example")
+        #expect(log.entries.last?.primary == encryptedPrimary, "without the VPN the name is like any other")
+    }
+
     @Test("upstreams are built once per route")
     func upstreamsAreBuiltOncePerRoute() async throws {
         let (_, handler, log) = make(DNSRoutingTable(base: base, exceptions: [rule("corp.example")]))

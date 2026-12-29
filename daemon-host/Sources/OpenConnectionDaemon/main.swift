@@ -84,7 +84,7 @@ private final class EndingWaiter: Sendable {
             let settingsURL = URL(fileURLWithPath: arguments[1])
             let environment = HostEnvironment(
                 clock: clock, fileSystem: fileSystem, transport: transport, codeSigning: codeSigning, groupMembership: DirectoryGroupMembership(),
-                persistConfigurationKey: { identifier in try persistConfigurationKey(identifier, in: settingsURL, fileSystem: fileSystem) },
+                persistConfigurationKey: { identifier in try DaemonSettings.recordConfigurationKey(identifier, in: settingsURL, fileSystem: fileSystem) },
                 forgetSystemNames: { SystemNameCache.live.forget() })
             // Before the first unlock the data-protected stores may refuse to be read: wait for that instead of exiting (see DataProtectionRetry).
             let runtime = try await DataProtectionRetry.run(clock: clock) {
@@ -138,19 +138,6 @@ private final class EndingWaiter: Sendable {
             try settings.validate()
             print(String(decoding: try FirstRunSetup.encoded(settings), as: UTF8.self))
         } catch { fail("No settings for team \(team): \(error)") }
-    }
-    /// Records the rotated configuration key in the daemon's settings file (atomic replace, same permissions), so a restart opens the stores.
-    /// The new Keychain account has the same name as the new identifier. The new content is validated before it replaces the file.
-    static func persistConfigurationKey(_ identifier: String, in url: URL, fileSystem: any FileSystem) throws {
-        guard KeychainKeyProvider.validToken(identifier) else { throw KeyProviderError.invalidIdentifier }
-        guard var object = try JSONSerialization.jsonObject(with: fileSystem.read(url)) as? [String: Any] else {
-            throw DaemonHostError.invalidSettings("Settings file is not an object")
-        }
-        object["configurationKeyIdentifier"] = identifier
-        object["configurationKeychainAccount"] = identifier
-        let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        _ = try JSONDecoder().decode(DaemonSettings.self, from: data)
-        try fileSystem.replace(url, with: data, mode: try fileSystem.attributes(url).mode, durable: true)
     }
     /// launchd keeps no output of the service, so the reason goes to the system log as well.
     private static func fail(_ message: String) -> Never {

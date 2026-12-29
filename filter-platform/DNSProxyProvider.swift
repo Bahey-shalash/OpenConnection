@@ -217,7 +217,8 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     override func handleNewFlow(_ flow: NEAppProxyFlow) -> Bool {
         guard let engine = lock.withLock({ engine }) else { return false }
         // The OS can change the system resolvers with the network; exceptions to the system resolver follow it.
-        lock.withLock { router }?.setSystemResolvers(DNSProxySystemResolvers.current(systemDNSSettings))
+        lock.withLock { router }?.setSystemResolvers(
+            DNSProxySystemResolvers.current(systemDNSSettings), scoped: DNSProxySystemResolvers.scoped(systemDNSSettings))
         let token = flow.metaData.sourceAppAuditToken
         if let tcp = flow as? NEAppProxyTCPFlow { return engine.acceptStreamFlow(NETCPFlowIO(tcp), appAuditToken: token) }
         if let udp = flow as? NEAppProxyUDPFlow { return engine.acceptDatagramFlow(NEUDPFlowIO(udp), appAuditToken: token) }

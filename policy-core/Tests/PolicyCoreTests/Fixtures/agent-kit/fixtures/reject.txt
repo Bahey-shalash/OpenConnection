@@ -1,0 +1,9 @@
+# Untrusted input fixture. No line below may create a matching rule.
+@@||metrics.example.test^
+||ads.example.test^$third-party
+https://not-a-domain.example.test/path
+*.wildcard.example.test
+bad..labels.example.test
+||test^
+example.test:8443
+192.0.2.45

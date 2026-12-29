@@ -23,10 +23,16 @@ public enum PreviousVersion {
     /// Forgets the previous version, for a change after which it must not come back (a new key).
     public static func drop(_ url: URL) { try? FileManager.default.removeItem(at: previous(url)) }
 
-    /// `read` of the current file, or of the previous version when the current one is damaged. The previous version takes the file's place only
-    /// after it was read, so it is proven good and the key right; otherwise nothing changes on disk and the first error is thrown.
+    /// `read` of the current file, or of the previous version when the current one is damaged or gone. The previous version takes the file's
+    /// place only after it was read, so it is proven good and the key right; otherwise nothing changes on disk and the error is thrown. nil
+    /// when there is neither file: a previous version alone says that there was one, so a store must not start afresh over it.
     public static func read<Value>(_ url: URL, _ read: (URL) throws -> Value?) throws -> (value: Value, restored: Bool)? {
-        do { return try read(url).map { ($0, false) } } catch {
+        do {
+            if let value = try read(url) { return (value, false) }
+            guard try PrivateFile.exists(previous(url)), let value = try read(previous(url)) else { return nil }
+            try name(previous(url), as: url)
+            return (value, true)
+        } catch {
             guard isDamage(error), let value = (try? read(previous(url))) ?? nil else { throw error }
             try name(url, as: damaged(url))
             try name(previous(url), as: url)

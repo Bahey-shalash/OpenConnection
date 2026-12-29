@@ -1,0 +1,6 @@
+# Plain entries are exact. Anchored entries include the apex and subdomains.
+ads.example.test
+||metrics.example.test^
+shared.example.test
+ADS.EXAMPLE.TEST.
+xn--bcher-kva.example.test

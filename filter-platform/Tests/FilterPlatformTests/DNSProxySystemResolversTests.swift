@@ -34,13 +34,35 @@ struct DNSProxySystemResolversTests {
 
     /// Pins invariants.md N19: the NetworkExtension view wins over the global configuration, and an empty one is not enough.
     /// (The `State:/Network/Global/DNS` read has no seam, so the fallback branch is not exercised.)
-    /// Pins invariants.md N19: the NetworkExtension view wins over the global configuration, and an empty one is not enough.
-    /// (The `State:/Network/Global/DNS` read has no seam, so the fallback branch is not exercised.)
     @Test("the NetworkExtension view is used before the global configuration")
     func theNetworkExtensionViewIsUsedBeforeTheGlobalConfiguration() throws {
         let current = try #require(DNSProxySystemResolvers.current([NEDNSSettings(servers: ["192.0.2.1", "192.0.2.2"])]))
         #expect(try current.primary == ResolverEndpoint(kind: .udp, host: "192.0.2.1"))
         #expect(try current.secondary == ResolverEndpoint(kind: .udp, host: "192.0.2.2"))
         #expect(throws: (any Error).self) { try DNSProxySystemResolvers.endpoints(from: [NEDNSSettings(servers: [])]) }
+    }
+
+    @Test("a resolver for some names only is kept apart from the general one")
+    func aResolverForSomeNamesIsKeptApart() throws {
+        let vpn = NEDNSSettings(servers: ["10.8.0.1", "10.8.0.2"])
+        vpn.matchDomains = ["corp.example", "bad name"]
+        let everything = NEDNSSettings(servers: ["192.0.2.1"])
+        everything.matchDomains = [""]
+        #expect(try DNSProxySystemResolvers.endpoints(from: [vpn, everything]).primary.host == "192.0.2.1")
+        #expect(throws: DNSProxyError.noUsableSystemResolver) { try DNSProxySystemResolvers.endpoints(from: [vpn]) }
+        let scoped = DNSProxySystemResolvers.scoped([vpn, everything]).filter { $0.domain == DNSDomain("corp.example") }
+        #expect(scoped.first?.resolvers.primary.host == "10.8.0.1" && scoped.first?.resolvers.secondary?.host == "10.8.0.2")
+    }
+
+    @Test("the services macOS knows give their match domains, never their search domains")
+    func servicesGiveTheirMatchDomains() {
+        let services: [String: [String: Any]] = [
+            "State:/Network/Service/B/DNS": ["ServerAddresses": ["10.8.0.1"], "SupplementalMatchDomains": ["corp.example", "8.10.in-addr.arpa"]],
+            "State:/Network/Service/A/DNS": ["ServerAddresses": ["192.0.2.1"], "SearchDomains": ["cafe.example"], "DomainName": "cafe.example"],
+            "State:/Network/Service/C/DNS": ["ServerAddresses": ["10.9.0.1"], "SupplementalMatchDomains": [""]],
+            "State:/Network/Service/D/DNS": ["SupplementalMatchDomains": ["none.example"]]
+        ]
+        let found = DNSProxySystemResolvers.scoped(fromServices: services)
+        #expect(found.map { "\($0.domain) \($0.resolvers.primary.host)" } == ["corp.example 10.8.0.1", "8.10.in-addr.arpa 10.8.0.1"])
     }
 }

@@ -9505,6 +9505,17 @@
         }
       }
     },
+    "This file has no name to block, so nothing was changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält keinen Namen, der sich blockieren ließe. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
     "This file is in a format OpenConnection does not read:": {
       "extractionState": "manual",
       "localizations": {

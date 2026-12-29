@@ -1,0 +1,4 @@
+# Sink mappings only. No arbitrary address overrides.
+0.0.0.0 shared.example.test beacon.example.test
+127.0.0.1 pixel.example.test # comment
+:: tracker.example.test

@@ -91,6 +91,15 @@ struct PolicyFileCommandTests {
         #expect(json.out.contains("\"newlyBlocked\"") && json.out.contains("\"unblocks\" : false"), "\(json.out)")
     }
 
+    @Test("names that an allow rule covers too are said, with the rule")
+    func namesAnAllowRuleCoversAreSaid() async {
+        write()
+        service.configuration.policy.rules.append(Rule(id: "mine", action: .allow, destination: Destination(.host, "ok.ads.example")))
+        let diff = await run("f/policy.json", "--diff")
+        #expect(diff.out.contains("1 names that an allow rule covers too") && diff.out.contains("ok.ads.example (rule mine)"), "\(diff.out)\(diff.err)")
+        #expect(await run("f/policy.json", "--diff", "--json").out.contains("\"alsoAllowedByRules\""))
+    }
+
     @Test("a name is looked up in the folder alone")
     func aNameIsLookedUpInTheFolder() async {
         write(exceptions: #"{"id": "ok", "domain": "ok.ads.example", "lists": ["ads"], "profiles": ["home"]}"#)

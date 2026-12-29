@@ -41,4 +41,14 @@ struct CLIEnvironmentTests {
         #expect(try reader.readToEnd() == Data("old".utf8), "the old file was replaced, not emptied")
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["backup.json", "link.json"], "no temporary file is left")
     }
+
+    @Test("a file is read whole up to the limit, and one that never ends is refused")
+    func aFileThatNeverEndsIsRefused() throws {
+        let file = try scratch.directory().appendingPathComponent("ten")
+        try Data(repeating: 7, count: 10).write(to: file)
+        #expect(try CLIEnvironment.readBounded(file.path, limit: 10) == Data(repeating: 7, count: 10))
+        #expect(throws: CLIError.self) { try CLIEnvironment.readBounded(file.path, limit: 9) }
+        #expect(throws: CLIError.self) { try CLIEnvironment.readBounded("/dev/zero", limit: 4096) }
+        #expect(throws: (any Error).self) { try CLIEnvironment.readBounded(file.path + "-missing") }
+    }
 }

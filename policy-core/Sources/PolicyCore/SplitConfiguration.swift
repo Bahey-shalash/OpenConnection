@@ -6,6 +6,8 @@ struct SplitConfiguration: Codable {
     /// The configuration without the rules that are stored apart.
     var configuration: Configuration
     var lists: [ListReference]
+    /// The groups whose list was lost and is not back yet. Absent when there is none, as in files of earlier builds, which skip it.
+    var emptied: [String]?
 
     struct ListReference: Codable, Equatable {
         var groupID: String

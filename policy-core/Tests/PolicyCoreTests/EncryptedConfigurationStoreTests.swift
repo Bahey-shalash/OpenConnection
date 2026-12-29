@@ -70,18 +70,18 @@ struct EncryptedConfigurationStoreTests {
         defer { umask(previous) }
         func mode(_ file: URL) throws -> Int { (try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue ?? -1 }
         var seen: [Int] = []
-        try EncryptedConfigurationStore.writePrivately(Data("one".utf8), to: url) { seen.append(try mode($0)) }
+        try PrivateFile.write(Data("one".utf8), to: url) { seen.append(try mode($0)) }
         #expect(seen == [0o600], "the temporary file is already 0600 before the rename")
         #expect(try mode(url) == 0o600)
         // An older file with a wider mode is replaced by a 0600 one.
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
-        try EncryptedConfigurationStore.writePrivately(Data("two".utf8), to: url) { seen.append(try mode($0)) }
+        try PrivateFile.write(Data("two".utf8), to: url) { seen.append(try mode($0)) }
         #expect(seen == [0o600, 0o600])
         #expect(try mode(url) == 0o600)
         #expect(try Data(contentsOf: url) == Data("two".utf8))
         // A failure before the rename leaves the old file and no temporary file behind.
         struct Refused: Error {}
-        #expect(throws: (any Error).self) { try EncryptedConfigurationStore.writePrivately(Data("three".utf8), to: url) { _ in throw Refused() } }
+        #expect(throws: (any Error).self) { try PrivateFile.write(Data("three".utf8), to: url) { _ in throw Refused() } }
         #expect(try Data(contentsOf: url) == Data("two".utf8))
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["config.encrypted.json"])
     }

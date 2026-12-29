@@ -49,8 +49,8 @@ public actor DaemonRuntime {
         try settings.validate()
         let features = HostFeatures(settings: settings)
         let inputs = try await HostPreflight(settings: settings, features: features, environment: environment, keys: keys).run()
-        let parts = try await HostWiring(settings: settings, features: features, environment: environment, keys: keys, inputs: inputs).build()
-        return DaemonRuntime(settings: settings, parts: parts, environment: environment)
+        let parts = try await HostWiring(settings: inputs.settings, features: features, environment: environment, keys: keys, inputs: inputs).build()
+        return DaemonRuntime(settings: inputs.settings, parts: parts, environment: environment)
     }
 
     /// Host-selected profile is the starting point; the agent can switch it at run time with `setActiveProfile`.

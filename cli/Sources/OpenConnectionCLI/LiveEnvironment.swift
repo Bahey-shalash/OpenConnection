@@ -12,7 +12,7 @@ extension CLIEnvironment {
             connect: { try ServiceConnector.connect($0) },
             stdout: HandleSink(.standardOutput), stderr: HandleSink(.standardError),
             readFile: { path in
-                do { return try Data(contentsOf: URL(fileURLWithPath: path)) } catch { throw CLIError.failure("cannot read \(path)") }
+                do { return try readBounded(path) } catch let error as CLIError { throw error } catch { throw CLIError.failure("cannot read \(path)") }
             },
             readStandardInput: { FileHandle.standardInput.readDataToEndOfFile() },
             writeFile: { path, data, replace in try writeOwnerOnly(data, to: path, replacing: replace) },
@@ -27,6 +27,17 @@ extension CLIEnvironment {
             publicSuffixTest: { enclosingApp().flatMap { try? PublicSuffixList.load(from: $0) }.map { list in { list.isPublicSuffix($0) } } })
         env.installedService = bundledTeam().map(ConnectionOptions.installed(team:))
         return env
+    }
+
+    /// Enough for a saved configuration with a million list entries. A device such as `/dev/zero` never ends, so the read has to.
+    static let maximumFileBytes = 256 * 1024 * 1024
+    static func readBounded(_ path: String, limit: Int = maximumFileBytes) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+        defer { try? handle.close() }
+        var data = Data()
+        while data.count <= limit, let part = try handle.read(upToCount: min(1 << 20, limit + 1 - data.count)), !part.isEmpty { data.append(part) }
+        guard data.count <= limit else { throw CLIError.failure("\(path) is larger than \(limit / (1024 * 1024)) MiB") }
+        return data
     }
 
     /// Writes `data` to a file only its owner can read. An existing file is an error unless `replacing`; it is then replaced in one step,

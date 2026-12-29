@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import PolicyCore
 import PolicyService
@@ -86,20 +87,19 @@ struct DaemonRuntimeTests {
         await #expect(throws: DaemonHostError.lifecycle("Daemon stopped"), "a stopped host flushed") { try await runtime.flushHistory() }
     }
 
-    /// Pins invariants.md D04: a configuration sealed under another key identifier than the settings name stops the daemon at start.
-    @Test("a configuration sealed under another key identifier than the settings name stops the host")
-    func configurationSealedUnderAnotherKeyIdentifierThanTheSettingsNameStopsTheHost() async throws {
-        let folder = try scratch.privateDirectory()
-        let provider = settings(folder)
-        let keys = try keys(provider)
-        try await store(provider, keys: keys)
-        let mismatched = settings(folder, keyIdentifier: "configuration-v2")
-        await #expect(
-            throws: DaemonHostError.invalidSettings("Configuration key identifier differs from explicit daemon settings"),
-            "a stored configuration under another key identifier was accepted"
-        ) {
-            _ = try await DaemonRuntime.prepare(settings: mismatched, keys: keys, environment: .testing())
+    /// Pins invariants.md D04: a configuration sealed under a key the Keychain does not have stops the daemon at start, and stays as it is.
+    @Test("a configuration under a key that is not there stops the host")
+    func aConfigurationUnderAKeyThatIsNotThereStopsTheHost() async throws {
+        struct Other: ConfigurationKeyProvider { func key(for identifier: String) throws -> SymmetricKey { SymmetricKey(size: .bits256) } }
+        let opts = settings(try scratch.privateDirectory())
+        let url = URL(fileURLWithPath: opts.configurationPath)
+        _ = try await EncryptedConfigurationStore(url: url, keys: Other())
+            .save(Configuration(policy: Policy(rules: [])), keyIdentifier: "configuration-v2", expectedRevision: nil)
+        let before = try Data(contentsOf: url)
+        await #expect(throws: KeyProviderError.invalidIdentifier) {
+            _ = try await DaemonRuntime.prepare(settings: opts, keys: try keys(opts), environment: .testing())
         }
+        #expect(try Data(contentsOf: url) == before)
     }
 
     /// With the switches off, none of the optional services is built; geolocation updates stay off while locations are on, by default.

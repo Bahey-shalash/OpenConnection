@@ -182,6 +182,46 @@ struct EncryptedConfigurationStoreListTests {
         #expect(try await store.load()?.configuration.policy.rules.count == 1_001)
     }
 
+    /// A list the user imported has no updater. Its name only lived in memory, so the next save and restart made the loss invisible: the
+    /// group stood there, on, and blocked nothing.
+    @Test("a lost list is reported at every start until it is back, and its damaged file stays that long")
+    func aLostListIsReportedUntilItIsBack() async throws {
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        func started() async throws -> (EncryptedConfigurationStore, StoredConfiguration) {
+            let store = EncryptedConfigurationStore(url: url, keys: Keys())
+            return (store, try #require(try await store.loadOrRestore()))
+        }
+        try await EncryptedConfigurationStore(url: url, keys: Keys()).save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
+        let name = try #require(try files(url).first)
+        let damaged = url.appendingPathExtension("lists").appendingPathComponent(name + ".damaged")
+        try Data("bad".utf8).write(to: url.appendingPathExtension("lists").appendingPathComponent(name))
+        for revision in 1...3 as ClosedRange<UInt64> {
+            let (store, stored) = try await started()
+            #expect(stored.repairs == StoredConfiguration.Repairs(emptiedLists: ["ads"]), "start \(revision)")
+            #expect(try Data(contentsOf: damaged) == Data("bad".utf8), "start \(revision)")
+            var changed = stored.configuration
+            changed.policy.rules.append(Rule(id: "mine-\(revision)", action: .allow))
+            try await store.save(changed, keyIdentifier: "one", expectedRevision: revision)
+        }
+        let (store, _) = try await started()
+        try await store.save(configuration(domains: 5), keyIdentifier: "one", expectedRevision: 4)
+        #expect(try await started().1.repairs == StoredConfiguration.Repairs(), "any rules in the group end it")
+        #expect(try version(url) == 1)
+        try await store.save(configuration(domains: 5), keyIdentifier: "one", expectedRevision: 5)
+        #expect(!FileManager.default.fileExists(atPath: url.appendingPathExtension("lists").path))
+    }
+
+    @Test("deleting the group of a lost list ends the report")
+    func deletingTheGroupOfALostListEndsTheReport() async throws {
+        let url = try scratch.directory().appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
+        try FileManager.default.removeItem(at: url.appendingPathExtension("lists").appendingPathComponent(#require(try files(url).first)))
+        #expect(try await store.loadOrRestore()?.repairs.emptiedLists == ["ads"])
+        try await store.save(Configuration(policy: Policy(rules: [])), keyIdentifier: "one", expectedRevision: 1)
+        #expect(try await store.loadOrRestore()?.repairs == StoredConfiguration.Repairs())
+    }
+
     @Test("a wrong key restores nothing, and a new key leaves no copy under the old one")
     func keysAndThePreviousVersion() async throws {
         struct Other: ConfigurationKeyProvider {

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "mode": "preview",
+  "profiles": {
+    "everyday": ["privacy", "hosts"],
+    "strict": ["privacy", "hosts", "optional"],
+    "off": []
+  },
+  "denyLists": [
+    {"id":"privacy", "path":"fixtures/privacy.txt", "format":"domain-subset-v1"},
+    {"id":"hosts", "path":"fixtures/hosts.txt", "format":"hosts-v1"},
+    {"id":"optional", "path":"fixtures/optional.txt", "format":"domain-subset-v1"}
+  ],
+  "exceptions": [
+    {"id":"keep-login", "domain":"login.metrics.example.test", "lists":["privacy"], "profiles":["everyday","strict"]},
+    {"id":"temporary-build", "domain":"build.metrics.example.test", "lists":["privacy"], "profiles":["everyday"], "expiresAt":"2030-01-01T10:00:00Z"},
+    {"id":"single-source", "domain":"shared.example.test", "lists":["privacy"], "profiles":["everyday","strict"]}
+  ]
+}

@@ -120,6 +120,7 @@ enum PolicyFileCommand {
                 var newlyBlocked: [String]
                 var newlyUnblocked: [String]
                 var partlyUnblocked: [String]
+                var alsoAllowedByRules: [AllowedListName]
                 var rejectedLines: [String: [Int]]
             }
             func byList(_ names: (PolicyFilePlan.ListChange) -> [String]) -> [String: [String]] {
@@ -129,11 +130,12 @@ enum PolicyFileCommand {
                 approvalCode: try plan.approvalCode(), changes: !plan.isEmpty, unblocks: plan.weakens, added: byList(\.added), removed: byList(\.removed),
                 newlyBlocked: plan.newlyBlocked, newlyUnblocked: plan.newlyUnblocked,
                 partlyUnblocked: plan.partlyUnblocked,
+                alsoAllowedByRules: try plan.allowedNames(in: snapshot.configuration, now: ctx.env.now()),
                 rejectedLines: Dictionary(uniqueKeysWithValues: plan.lists.map { ($0.list.source.id, $0.list.rejectedLines) }))
             return ctx.out(try Format.json(report))
         }
         let titles = try await GroupNames.load(from: service, for: snapshot.configuration.policy.groups ?? [])
-        PolicyFileReport(args: args, ctx: ctx, titles: titles).print(plan, snapshot)
+        try PolicyFileReport(args: args, ctx: ctx, titles: titles).print(plan, snapshot)
         if plan.isEmpty { return }
         try await showRecentEffect(plan, snapshot, service, args, ctx)
         if folder.file.mode == .preview { return ctx.out("The mode is preview, so it cannot be applied.") }

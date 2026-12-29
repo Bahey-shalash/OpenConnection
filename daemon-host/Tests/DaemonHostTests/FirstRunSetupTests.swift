@@ -75,6 +75,20 @@ struct FirstRunSetupTests {
         _ = runtime
     }
 
+    /// The settings file and the configuration are gone, the key and the configuration's previous version are not: those are the user's rules.
+    @Test("a first start puts the previous version of a missing configuration back instead of writing an empty one")
+    func aFirstStartPutsThePreviousVersionBack() async throws {
+        let folder = try scratch.privateDirectory()
+        let keychain = EmptyKeychain(key: Data(repeating: 7, count: 32))
+        let url = folder.appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: try keys(keychain))
+        let rules = Configuration(policy: Policy(rules: [Rule(id: "mine", action: .deny)]))
+        for revision in [nil, 1] as [UInt64?] { _ = try await store.save(rules, keyIdentifier: "configuration-v1", expectedRevision: revision) }
+        try FileManager.default.removeItem(at: url)
+        #expect(try await setup(keychain).runIfNeeded(settingsFile: folder.appendingPathComponent("settings.json"), auditToken: token))
+        #expect(try await store.load()?.configuration.policy.rules.map(\.id) == ["mine"])
+    }
+
     /// Pins invariants.md D17: the values every new installation gets. `verify.py` compares them with the plists of the built app.
     @Test("the settings of a new installation carry the shipped values and no optional authority")
     func theSettingsOfANewInstallationCarryTheShippedValues() throws {

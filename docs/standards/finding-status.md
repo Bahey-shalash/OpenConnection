@@ -9,14 +9,14 @@
 - **Open:** the problem remains. "Partly" means a part is fixed.
 - **Superseded:** the code it described is gone or replaced by a different design, so the finding does not apply as written.
 
-Totals: **538 findings, 222 closed, 312 open, 4 superseded.**
+Totals: **538 findings, 223 closed, 311 open, 4 superseded.**
 
 | Area | Document | Findings | Closed | Open | Superseded |
 |---|---|---:|---:|---:|---:|
 | [CORE](#core) | [policy-core.md](areas/policy-core.md) | 41 | 19 | 22 | 0 |
 | [SVC](#svc) | [service.md](areas/service.md) | 51 | 23 | 28 | 0 |
 | [PLAT](#plat) | [platform.md](areas/platform.md) | 36 | 17 | 19 | 0 |
-| [DMN](#dmn) | [daemon.md](areas/daemon.md) | 27 | 9 | 18 | 0 |
+| [DMN](#dmn) | [daemon.md](areas/daemon.md) | 27 | 10 | 17 | 0 |
 | [IDN](#idn) | [identity.md](areas/identity.md) | 21 | 9 | 12 | 0 |
 | [RES](#res) | [resolver.md](areas/resolver.md) | 32 | 10 | 22 | 0 |
 | [MON](#mon) | [monitor.md](areas/monitor.md) | 37 | 17 | 17 | 3 |
@@ -190,7 +190,7 @@ daemon-host/: [daemon.md](areas/daemon.md).
 | SRP-DMN-03 | Open | (partly: `HostEnvironment`, `HostStatus`, `ListenerOverride` split out; KeychainKeyProvider, NetworkDiscovery, GeoSupport files still multi-concept) |
 | SRP-DMN-04 | Open | (partly: six groups and golden tests; flat 34-parameter init remains, DaemonSettings.swift:38-49) |
 | SRP-DMN-05 | Open | Phase and wire mapping still in the daemon (SubscriptionManager.swift:90-123) |
-| SRP-DMN-06 | Open | `persistConfigurationKey` still in main.swift:91-101, untested |
+| SRP-DMN-06 | Closed | `DaemonSettings.recordConfigurationKey` (DaemonSettings+KeyedStores.swift), run by InterruptedRekeyTests |
 | OCP-DMN-01 | Closed | `HostService` registry; start and shutdown iterate it (HostService.swift:11-38, DaemonRuntime.swift:75,105) |
 | OCP-DMN-02 | Open | Kind and outcome still mapped by hand (SubscriptionManager.swift:34,90-102,119) |
 | LSP-DMN-01 | Open | No contract suites; `KeychainGenerationBackend` unrun (KeychainGenerationBackendTests.swift) |
@@ -208,7 +208,7 @@ daemon-host/: [daemon.md](areas/daemon.md).
 | CC-DMN-07 | Open | (partly: dates and `made2` gone; "Original design." in 5 headers) |
 | CC-DMN-08 | Open | (partly: fakes moved to tests, `protocolClasses` gone; `ListenerOverride`, `UnusedKeychainBackend`, test accessors remain) |
 | TST-DMN-01 | Closed | Files named after types, Swift Testing (daemon-host/Tests/DaemonHostTests listing) |
-| TST-DMN-02 | Open | (partly: argument handling run by DaemonCommandLineIntegrationTests; `persistConfigurationKey`, Keychain and CoreWLAN adapters still unrun) |
+| TST-DMN-02 | Open | (partly: argument handling run by DaemonCommandLineIntegrationTests, the key record by InterruptedRekeyTests; Keychain and CoreWLAN adapters still unrun) |
 | TST-DMN-03 | Closed | `waitForSleepers` on the manual clock; real monitor in a tagged integration suite (SystemNetworkPathSourceIntegrationTests.swift) |
 | BUG-DMN-01 | Closed | Rules removed first, announce on failure (SubscriptionManager.swift:42-68) |
 | BUG-DMN-02 | Closed | Store failures logged in `runDue` and `perform` (SubscriptionScheduler.swift:104-109,146-149) |
@@ -226,7 +226,7 @@ process-identity/: [identity.md](areas/identity.md).
 | SRP-IDN-05 | Open | Result still carries no signature kind; team id gated only on `metadataValidated` (TrustedFlowResolver.swift:104-111) |
 | LSP-IDN-01 | Open | `isAlive` still `kernelExecutablePath != nil` (ResponsibleProcess.swift:48); no live contract |
 | ISP-IDN-01 | Open | Tokens still bare `Data` (CodeSigningInspecting.swift:91) |
-| ISP-IDN-02 | Open | `limitations`, `resolvedAt`, `developerTrust`, `resolveTrustedAuditToken`, cache hooks still unread (dead-code-allow.txt:114-117) |
+| ISP-IDN-02 | Open | `limitations`, `resolvedAt`, `resolveTrustedAuditToken`, cache hooks still unread (dead-code-allow.txt); `developerTrust` is read by `TrustedFlowResolver` |
 | DIP-IDN-01 | Open | (partly: ports, fake, contracts, daemon injection done, `setLookupForTesting` gone; `.live`/`.shared` and service defaults remain) |
 | DIP-IDN-02 | Open | (partly: `resolvedAt` uses the clock; `CodeSignatureChecker.init` and `identity(forAuditToken:)` still default to live) |
 | CC-IDN-01 | Closed | Dictionary decoded once into `SigningInformation` inside the adapter (SecurityCodeSigning.swift:55-65) |

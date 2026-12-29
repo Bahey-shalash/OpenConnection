@@ -68,7 +68,12 @@ public struct FirstRunSetup: Sendable {
         let keys = try KeychainKeyProvider(account: settings.keychainAccount, keyIdentifier: settings.keyIdentifier, backend: keychain)
         try provideKey(keys, folder: folder)
         if !fileSystem.exists(URL(fileURLWithPath: settings.configurationPath)) {
-            try await ConfigurationInitializer.initialize(settings: settings, keys: keys, fileSystem: fileSystem)
+            typealias Failure = ConfigurationInitializer.InitializationError
+            do {
+                try await ConfigurationInitializer.initialize(settings: settings, keys: keys, fileSystem: fileSystem)
+            } catch Failure.configurationExists {
+                Log.notice(.config, "First start: the configuration was gone, so its previous version is in force")
+            }
         }
         try fileSystem.replace(settingsFile, with: Self.encoded(settings), mode: 0o600, durable: true)
         Log.notice(.config, "First start: the service has set itself up", detail: folder.path)

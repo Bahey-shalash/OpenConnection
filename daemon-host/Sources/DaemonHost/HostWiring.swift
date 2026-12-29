@@ -84,11 +84,10 @@ struct HostWiring {
         let keyIdentifier = settings.resolvedConfigurationKeyIdentifier
         let configuration = try await ConfigurationService(
             store: inputs.configurationStore,
-            settingsStore: EncryptedSettingsStore(url: URL(fileURLWithPath: settings.resolvedSettingsPath), keys: keys, keyIdentifier: keyIdentifier),
+            settingsStore: settings.settingsStore(keys: keys),
             keyIdentifier: keyIdentifier, loaded: inputs.stored, activeProfileID: settings.activeProfileID, coordinator: coordinator, traffic: traffic,
-            stateStore: EncryptedSettingsStore(
-                url: URL(fileURLWithPath: settings.resolvedStatePath), keys: keys, keyIdentifier: keyIdentifier, format: EncryptedSettingsStore.stateFormat),
-            changes: changes, filterVerifier: FilterVerifier(changes: changes, dnsProxyConnected: environment.forgetSystemNames))
+            stateStore: settings.stateStore(keys: keys), changes: changes,
+            filterVerifier: FilterVerifier(changes: changes, dnsProxyConnected: environment.forgetSystemNames))
         if let persist = environment.persistConfigurationKey { await configuration.setKeyRotationHandler(persist) }
         changes.setStateProvider { principal in
             let summary = await configuration.summary()
