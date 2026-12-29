@@ -25,4 +25,20 @@ struct CLIEnvironmentTests {
         try env.writeFile(path, Data("[]".utf8), true)
         #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == Data("[]".utf8))
     }
+
+    /// The new file is written beside the old one and takes its name when it is complete, so a write that fails leaves the old backup whole.
+    @Test("force replaces the file in one step and writes through a link")
+    func forceReplacesTheFileInOneStep() throws {
+        let folder = try scratch.directory()
+        let file = folder.appendingPathComponent("backup.json")
+        let link = folder.appendingPathComponent("link.json")
+        try Data("old".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        let reader = try FileHandle(forReadingFrom: file)
+        defer { try? reader.close() }
+        try CLIEnvironment.live(clock: ManualClock()).writeFile(link.path, Data("new".utf8), true)
+        #expect(try Data(contentsOf: file) == Data("new".utf8))
+        #expect(try reader.readToEnd() == Data("old".utf8), "the old file was replaced, not emptied")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["backup.json", "link.json"], "no temporary file is left")
+    }
 }

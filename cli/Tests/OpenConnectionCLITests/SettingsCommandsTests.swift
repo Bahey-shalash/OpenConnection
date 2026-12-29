@@ -80,6 +80,17 @@ struct SettingsCommandsTests {
         #expect(ServiceSettings(json: s.settingsData).filterFailMode == .allow, "without the key the mode is allow")
     }
 
+    /// The encrypted-DNS setting is a JSON document kept in a string: an object there would make the app's settings unreadable.
+    @Test("the DNS proxy setting is stored as text although it reads as JSON")
+    func theDNSProxySettingIsStoredAsText() async throws {
+        let s = service()
+        s.settingsData = Data(#"{"schema":1,"settings":{}}"#.utf8)
+        let proxy = #"{"enabled":true}"#
+        let written = await invoke(["write-preference", "settings.dnsProxy", proxy], service: s)
+        #expect(written.status == 0, "\(written.err)")
+        #expect(try JSONValue.parse(s.settingsData).lookup("settings.dnsProxy") == .string(proxy))
+    }
+
     @Test("write preference surfaces revision conflict")
     func writePreferenceSurfacesRevisionConflict() async {
         let s = service()

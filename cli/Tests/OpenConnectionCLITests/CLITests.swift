@@ -38,6 +38,9 @@ struct CLITests {
         let sub = v6
         #expect(sub.status == 0)
         #expect(sub.out.contains("--activate"))
+        #expect(await invoke(["help", "profile"], service: s).out == sub.out)
+        #expect(await invoke(["help"], service: s).out == h.out)
+        #expect(await invoke(["help", "frobnicate"], service: s).status == 2)
         #expect(s.calls.isEmpty, "help and usage errors never touch the service")
     }
 

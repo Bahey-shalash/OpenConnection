@@ -65,9 +65,13 @@ enum SettingsCommands {
         positionals: [PositionalSpec("key", required: true), PositionalSpec("new value")],
         notes: [
             "Values that parse as JSON (true, 5, [\"a\"], {\"b\":1}) are stored as such; anything else is a string.",
+            "settings.dnsProxy is always stored as text, because its value is a JSON document kept in a string.",
             "The change is checked against the settings revision read just before: if another writer saved in between, nothing changes.",
             "Needs the service's write permission (see: openconnection restrictions)."
         ])
+    /// Settings whose value is a string that happens to hold JSON. The app and the service decode a string there, so an object in its place
+    /// makes the whole settings document unreadable to the app and the setting absent for the service.
+    private static let textKeys: Set<String> = ["settings.dnsProxy"]
     static func write(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let key = args.positionals[0]
         guard !key.isEmpty else { throw CLIError.usage("empty key") }
@@ -82,7 +86,8 @@ enum SettingsCommands {
             // Remove at the exact top-level key if present, else at the dotted path.
             value.set(key, to: nil)
         } else {
-            value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: args.flag("string")))
+            let isText = args.flag("string") || textKeys.contains(key)
+            value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: isText))
         }
         let revisions = try await ctx.service().updateSettings(SettingsChange(expectedRevision: revision, data: value.encoded()))
         if args.flag("remove") {

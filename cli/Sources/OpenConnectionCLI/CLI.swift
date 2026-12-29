@@ -109,7 +109,14 @@ public enum CLI {
         }
         let name = arguments[index]
         if name == "help" {
-            env.stdout.write(overview)
+            guard let topic = arguments.dropFirst(index + 1).first(where: { !$0.hasPrefix("-") }) else {
+                env.stdout.write(overview)
+                return 0
+            }
+            guard let command = commands.first(where: { $0.spec.name == topic }) else {
+                throw CLIError.usage("unknown command '\(topic)'; run 'openconnection --help' for the list")
+            }
+            env.stdout.write(command.spec.help)
             return 0
         }
         if parsed.helpRequested && name.isEmpty {
