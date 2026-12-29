@@ -10,7 +10,9 @@ import Foundation
 /// authenticated data, so records cannot be reordered, replayed or spliced across files without detection.
 /// Recovery = load snapshot, replay journal records newer than the snapshot, stop at the first torn or
 /// unauthenticated record and truncate it. Compaction writes a new snapshot (temp file, fsync, rename: `FileSystem.replace`), then
-/// swaps in a fresh journal; a crash between the two steps is safe because stale records are skipped by sequence.
+/// swaps in a fresh journal; a crash between the two steps is safe because stale records are skipped by sequence. A compaction that
+/// fails part way leaves either file replaced or not, so the next record never reuses the number the snapshot may hold, and the
+/// handle is reopened on whatever the journal path holds now.
 public actor PersistentTrafficHistory {
     public struct RecoveryInfo: Sendable, Equatable {
         public var replayedRecords = 0
@@ -43,6 +45,11 @@ public actor PersistentTrafficHistory {
     /// Set when the journal can no longer be trusted (a failed append could not be repaired, or the new journal could not be opened after
     /// compaction). Every later write is refused until the store is reopened, so nothing is acknowledged behind a torn or lost record.
     private var journalFailed = false
+    /// A snapshot numbered `lastSeq + 1` may be on disk (its write failed, maybe only after the rename). Recovery would take a record
+    /// with that number as already in the snapshot, so an empty record uses it up first.
+    private var snapshotMayHoldNextNumber = false
+    /// The journal opened with records the snapshot replaced in front of newer ones (a swap failed): the next write compacts them away.
+    private var journalHoldsReplacedRecords = false
     private var lastSeq: UInt64 = 0
     private var logBytes = 8
     private let counter: GenerationCounterStore?
@@ -161,7 +168,8 @@ public actor PersistentTrafficHistory {
                     info.discardedTailBytes = data.count - goodEnd
                     try journals.truncate(log, to: UInt64(goodEnd))
                 }
-                if info.skippedStaleRecords > 0 { needsReset = true }
+                // With newer records behind the replaced ones, those are only in this journal: emptying it would lose them.
+                if info.skippedStaleRecords > 0, info.replayedRecords == 0 { needsReset = true }
             }
         } else {
             needsReset = true
@@ -184,6 +192,7 @@ public actor PersistentTrafficHistory {
         self.history = h
         self.lastSeq = last
         self.logBytes = goodEnd
+        self.journalHoldsReplacedRecords = !needsReset && info.skippedStaleRecords > 0
         info.foldedNames = h.foldedNames
         self.recovery = info
     }
@@ -310,25 +319,50 @@ public actor PersistentTrafficHistory {
         // A compaction is a committed state change too (hide and forgetRule are only visible in the snapshot), so it
         // takes a new generation: restoring the snapshot from before it is then detectable.
         let next = lastSeq + 1
-        try Self.writeSnapshot(history, seq: next, to: snapURL, key: key, durable: durable, fileSystem: fileSystem)
-        lastSeq = next
-        history.endNameSweepPauses()
-        // The new journal is created and opened before the old handle is given up: if either step fails, appends continue on the old
-        // journal (its records are older than the snapshot and are skipped on recovery, the next record continues at `next + 1`).
-        try Self.writeLog(header: logURL, durable: durable, fileSystem: fileSystem)
-        let fresh: any JournalHandle
         do {
-            fresh = try journals.openAppending(logURL)
+            try Self.writeSnapshot(history, seq: next, to: snapURL, key: key, durable: durable, fileSystem: fileSystem)
+        } catch {
+            snapshotMayHoldNextNumber = true
+            throw error
+        }
+        lastSeq = next
+        snapshotMayHoldNextNumber = false
+        history.endNameSweepPauses()
+        // The new journal is created and opened before the old handle is given up.
+        do {
+            try Self.writeLog(header: logURL, durable: durable, fileSystem: fileSystem)
+        } catch {
+            followJournalPath()
+            throw error
+        }
+        do {
+            let fresh = try journals.openAppending(logURL)
+            handle.close()
+            handle = fresh
         } catch {
             // The old journal was replaced by the rename, so the old handle now points at an unlinked file.
             journalFailed = true
             throw TrafficStatsError.io("journal reopen failed")
         }
-        let old = handle
-        handle = fresh
-        old.close()
         logBytes = 8
+        journalHoldsReplacedRecords = false
         try syncCounter()
+    }
+
+    /// After a failed journal swap: the rename may or may not have happened, so the old handle may point at an unlinked file.
+    private func followJournalPath() {
+        do {
+            let current = try journals.openAppending(logURL)
+            handle.close()
+            handle = current
+            let size = Int(try fileSystem.attributes(logURL).size)
+            // A new journal whose directory entry was not synced: a power cut could bring the old one back and drop what was
+            // appended to the new one, so a durable store acknowledges nothing more.
+            if size != logBytes, durable { journalFailed = true }
+            logBytes = size
+        } catch {
+            journalFailed = true
+        }
     }
 
     public var journalBytes: Int { logBytes }
@@ -348,10 +382,18 @@ public actor PersistentTrafficHistory {
         counterWritten = lastSeq
     }
 
-    private func compactIfNeeded() throws { if logBytes >= compactionThreshold { try compact() } }
+    private func compactIfNeeded() throws { if logBytes >= compactionThreshold || journalHoldsReplacedRecords { try compact() } }
 
     private func append(_ ops: [HistoryOperation]) throws {
         guard !journalFailed else { throw TrafficStatsError.io("journal unusable until the store is reopened") }
+        if snapshotMayHoldNextNumber {
+            try writeRecord([])
+            snapshotMayHoldNextNumber = false
+        }
+        try writeRecord(ops)
+    }
+
+    private func writeRecord(_ ops: [HistoryOperation]) throws {
         var w = ByteWriter(reserve: ops.count * 48)
         w.uv(UInt64(ops.count))
         for op in ops { op.encode(into: &w) }
