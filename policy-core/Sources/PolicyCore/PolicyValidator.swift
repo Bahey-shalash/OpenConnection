@@ -30,6 +30,8 @@ public struct CompiledPolicy: Sendable {
     /// Address rules of a blocklist group that has some of their values switched off (row 9, BUG-CORE-09): the remaining values as a set,
     /// or nil when every value is off. A value is off when its addresses lie inside one disabled range, however either is written.
     let enabledAddressValues: [String: IPAddressSet?]
+    /// The names each blocklist leaves out, for the profile the policy was resolved for.
+    let exceptions: ListExceptionIndex
     /// The built-in local-network set and the policy's additional ranges.
     let localNetwork: LocalNetwork
     let additionalBroadcast: IPAddressSet?
@@ -77,6 +79,7 @@ public enum PolicyValidator {
             positions: Dictionary(policy.rules.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }),
             addressSets: indexes.addressSets, aceValues: indexes.aceValues, disabledEntries: disabled,
             enabledAddressValues: enabledAddressValues(policy.rules, disabled: disabled),
+            exceptions: try ListExceptionIndex(groupList, options: options),
             localNetwork: LocalNetwork(additional: try addressSet(policy.localNetworkAddresses, "local-network")),
             additionalBroadcast: try addressSet(policy.broadcastAddresses, "broadcast"),
             index: RuleIndex(policy.rules) { CompiledPolicy.names(of: $0, indexes.aceValues) })

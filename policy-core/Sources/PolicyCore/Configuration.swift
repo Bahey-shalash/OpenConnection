@@ -111,6 +111,7 @@ public struct Configuration: Codable, Sendable {
                 return g
             }
         }
+        result.groups = result.groups?.map { $0.resolvingExceptions(inProfile: id) }
         return result
     }
 }

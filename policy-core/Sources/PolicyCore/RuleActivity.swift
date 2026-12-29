@@ -46,4 +46,16 @@ public enum RuleActivity {
 extension RuleGroup {
     /// Whether the group is switched off while `profileID` is in force (`disabledInProfiles`). False when no profile is.
     func isDisabled(inProfile profileID: String?) -> Bool { profileID.map { disabledInProfiles?.contains($0) == true } ?? false }
+
+    /// The group with only the exceptions that hold while `profileID` is in force, no longer bound to a profile.
+    func resolvingExceptions(inProfile profileID: String?) -> RuleGroup {
+        guard let exceptions else { return self }
+        var resolved = self
+        resolved.exceptions = exceptions.filter { $0.holds(inProfile: profileID) }.map { exception in
+            var unbound = exception
+            unbound.profiles = nil
+            return unbound
+        }
+        return resolved
+    }
 }

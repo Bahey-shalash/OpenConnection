@@ -102,16 +102,25 @@ struct LSBackupExporter {
         for group in groups {
             if let profiles = group.disabledInProfiles?.sorted(), !profiles.isEmpty { groupsDisabledInProfiles[group.id] = profiles }
         }
+        let listExceptions = Dictionary(
+            groups.compactMap { group in group.exceptions.flatMap { $0.isEmpty ? nil : (group.id, $0) } }, uniquingKeysWith: { first, _ in first })
         if ext {
             document.cloneExtension = LSBackupCloneExtension(
                 mode: policy.mode ?? .interactive, filterEnabled: policy.filterEnabled, localNetworkAddresses: policy.localNetworkAddresses,
-                broadcastAddresses: policy.broadcastAddresses, groupsDisabledInProfiles: groupsDisabledInProfiles.isEmpty ? nil : groupsDisabledInProfiles)
+                broadcastAddresses: policy.broadcastAddresses, groupsDisabledInProfiles: groupsDisabledInProfiles.isEmpty ? nil : groupsDisabledInProfiles,
+                listExceptions: listExceptions.isEmpty ? nil : listExceptions)
         } else {
             for id in groupsDisabledInProfiles.keys.sorted() {
                 findings.add(
                     .lossy, path: "group \(id)", key: "disabledInProfiles",
                     "the group is switched off in profile(s) \(groupsDisabledInProfiles[id]!.joined(separator: ", ")); the backup has no key for that "
                         + "(only the OpenConnection extension carries it), so a restore applies the group in every profile")
+            }
+            for id in listExceptions.keys.sorted() {
+                findings.add(
+                    .lossy, path: "group \(id)", key: "exceptions",
+                    "the list has \(listExceptions[id]!.count) exception(s); the backup has no key for them (only the OpenConnection extension carries "
+                        + "them), so a restore blocks those names again")
             }
         }
         if !ext, carriesPolicy {

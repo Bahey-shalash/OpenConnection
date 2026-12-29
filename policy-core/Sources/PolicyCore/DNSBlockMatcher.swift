@@ -24,7 +24,8 @@ public struct DNSBlockDecision: Equatable, Sendable {
 ///   and it has no ports, transport, protocol number, helper, profile, and direction nil or outgoing. A process pattern counts only
 ///   when the querying process matches it; a user restriction only when the caller knows the user.
 /// - Name matching is the engine's: a domain rule matches itself and everything below it on a label boundary, a host rule only the
-///   exact name; names are lowercase ACE; entries a blocklist group disabled (`disabledDomains`, `disabledHosts`) are ignored.
+///   exact name; names are lowercase ACE; entries a blocklist group disabled (`disabledDomains`, `disabledHosts`) are ignored,
+///   and so is a blocklist for the names it has an exception for (`RuleGroup.exceptions`).
 /// - Whitelist behaviour: if any enabled allow rule with a domain or host destination matches the name (whatever process, port or
 ///   transport it names), the name is not blocked here and the filter decides per connection.
 /// - Ranking: a deny counts only when the ranking (`CandidateRanking.outranksForCertain`, and the blocklist gateway
@@ -200,11 +201,13 @@ public struct DNSBlockMatcher: Sendable {
     }
 
     /// The switched-on blocklist entries that name `name` (a host entry) or a suffix of it (a domain entry), with the longest suffix each names.
-    private func blocklistEntries(for name: String, suffixes: [String]) -> [(entry: Entry, length: Int)] {
+    /// Entries of a list with an exception for `name` are left out.
+    private func blocklistEntries(for name: String, suffixes: [String], at now: Date) -> [(entry: Entry, length: Int)] {
         guard hasBlocklistNames else { return [] }
+        let excepting = rules.compiled.exceptions.groups(excepting: name, at: now)
         return rules.compiled.index.namedCandidates(for: name).compactMap { position in
             let rule = rules.compiled.policy.rules[position]
-            guard rules.isBlocklistEntry(rule), Self.live(rule, rules) else { return nil }
+            guard rules.isBlocklistEntry(rule), Self.live(rule, rules), !rules.isExcepted(rule, groups: excepting) else { return nil }
             let isHost = rule.destination?.kind == .host
             let names = rules.destinationNames(rule)
             guard let match = isHost ? names.first(where: { $0 == name }) : suffixes.first(where: names.contains) else { return nil }
@@ -275,7 +278,7 @@ public struct DNSBlockMatcher: Sendable {
         }
         consider(denyHosts[normalized], length: normalized.count)
         for suffix in suffixes { consider(denyDomains[suffix], length: suffix.count) }
-        for (entry, length) in blocklistEntries(for: normalized, suffixes: suffixes) { consider([entry], length: length) }
+        for (entry, length) in blocklistEntries(for: normalized, suffixes: suffixes, at: now) { consider([entry], length: length) }
         guard !survivors.isEmpty else { return nil }
         return credit(Array(survivors.values)).map { DNSBlockDecision(ruleID: $0.id, groupID: $0.groupID) }
     }

@@ -61,6 +61,12 @@ struct RuleMatcher: Sendable {
         return values.filter { !skip.contains($0) }
     }
 
+    /// Whether `rule` is a name entry of one of `groups`, the blocklists that leave the evaluated name out (`ListExceptionIndex.groups`).
+    func isExcepted(_ rule: Rule, groups: Set<String>) -> Bool {
+        guard !groups.isEmpty, let id = rule.groupID, groups.contains(id) else { return false }
+        return rule.destination?.kind == .host || rule.destination?.kind == .domain
+    }
+
     // MARK: Names
 
     /// Lowercase ACE form (rows 10 and 11). A name that cannot be encoded keeps its lowercase text, so it never equals a valid rule value.

@@ -100,6 +100,12 @@ public enum LSRulesExporter {
                         message: "\"\(entry)\" is switched off in the group, but .lsrules cannot say that; it was written as an active entry"))
             }
         }
+        for exception in group.exceptions ?? [] {
+            result.append(
+                LSRulesFinding(
+                    kind: .lossy, path: path, key: "exceptions",
+                    message: "the list leaves out \"\(exception.name)\", but .lsrules cannot say that; the file blocks it"))
+        }
         if let profiles = group.disabledInProfiles, !profiles.isEmpty {
             result.append(
                 LSRulesFinding(

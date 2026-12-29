@@ -211,9 +211,40 @@ struct LSBackupReader {
                 }
                 ext.groupsDisabledInProfiles = result.isEmpty ? nil : result
             }
+            ext.listExceptions = listExceptions(members["listExceptions"])
             document.cloneExtension = ext
         }
         return document
+    }
+
+    /// The names each blocklist leaves out. An entry without an ID or a name, or whose date or profiles cannot be read, is left out: read
+    /// without them it would unblock more than was saved.
+    private mutating func listExceptions(_ value: JSONValue?) -> [String: [ListException]]? {
+        let root = LSBackupKeys.cloneTopLevel + ".listExceptions"
+        guard let table = object(value, path: root, what: "the table") else { return nil }
+        var result: [String: [ListException]] = [:]
+        for (group, value) in table {
+            guard case .array(let items) = value else {
+                findings.add(.wrongType, path: "\(root).\(group)", "must be an array, found \(value.kindName); ignored")
+                continue
+            }
+            for (index, item) in items.enumerated() {
+                let path = "\(root).\(group)[\(index)]"
+                guard let o = object(item, path: path, what: "a list exception") else { continue }
+                let scope = "ext.listExceptions[]"
+                let expiry = date(o, "expiresAt", path: path, scope: scope)
+                let profiles = o["profiles"] == nil ? nil : strings(o["profiles"], path: path + ".profiles", scope: scope + ".profiles[]")
+                guard let id = string(o, "id", path: path, scope: scope), let name = string(o, "name", path: path, scope: scope),
+                    (expiry == nil) == (o["expiresAt"] == nil), profiles?.isEmpty != true
+                else {
+                    findings.add(.lossy, path: path, key: "listExceptions", "the list exception is incomplete and was dropped, so the name is blocked again")
+                    continue
+                }
+                let subdomains = bool(o, "includesSubdomains", path: path, scope: scope)
+                result[group, default: []].append(ListException(id: id, name: name, includesSubdomains: subdomains, profiles: profiles, expiresAt: expiry))
+            }
+        }
+        return result.isEmpty ? nil : result
     }
 
     // MARK: Groups, profiles, triggers, users

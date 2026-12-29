@@ -170,6 +170,15 @@ struct LSBackupImporter {
             }
             if !known.isEmpty { groups[index].disabledInProfiles = Array(Set(known)).sorted() }
         }
+        for (id, exceptions) in (document.cloneExtension?.listExceptions ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let index = groups.firstIndex(where: { $0.id == id && $0.isBlocklist }) else {
+                findings.add(
+                    .lossy, path: "\(LSBackupKeys.cloneTopLevel).listExceptions", key: id,
+                    "the extension has exceptions for blocklist \"\(id)\", but the backup has no such list; dropped")
+                continue
+            }
+            groups[index].exceptions = exceptions
+        }
 
         var policy = Policy(rules: rules, groups: groups, mode: mode ?? .interactive)
         policy.filterEnabled = document.cloneExtension?.filterEnabled

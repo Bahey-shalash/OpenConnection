@@ -194,15 +194,18 @@ public struct LSBackupCloneExtension: Equatable, Sendable {
     public var broadcastAddresses: [String]?
     /// Group ID to the profiles in which that group is switched off (`RuleGroup.disabledInProfiles`). nil when no group has any.
     public var groupsDisabledInProfiles: [String: [String]]?
+    /// Group ID to the names that blocklist leaves out (`RuleGroup.exceptions`). nil when no group has any.
+    public var listExceptions: [String: [ListException]]?
     public init(
         mode: OperationMode? = nil, filterEnabled: Bool? = nil, localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil,
-        groupsDisabledInProfiles: [String: [String]]? = nil
+        groupsDisabledInProfiles: [String: [String]]? = nil, listExceptions: [String: [ListException]]? = nil
     ) {
         self.mode = mode
         self.filterEnabled = filterEnabled
         self.localNetworkAddresses = localNetworkAddresses
         self.broadcastAddresses = broadcastAddresses
         self.groupsDisabledInProfiles = groupsDisabledInProfiles
+        self.listExceptions = listExceptions
     }
 }
 
@@ -436,6 +439,7 @@ extension LSBackupCloneExtension: Encodable {
         try c.encodeIfPresent(localNetworkAddresses, forKey: BackupKey("localNetworkAddresses"))
         try c.encodeIfPresent(broadcastAddresses, forKey: BackupKey("broadcastAddresses"))
         try c.encodeIfPresent(groupsDisabledInProfiles, forKey: BackupKey("groupsDisabledInProfiles"))
+        try c.encodeIfPresent(listExceptions?.mapValues { $0.map(BackupListException.init) }, forKey: BackupKey("listExceptions"))
     }
 }
 

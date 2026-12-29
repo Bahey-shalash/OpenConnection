@@ -16,10 +16,11 @@ struct NameEvaluation {
         var ordinary: [Rule] = []
         var blocklist: [Rule] = []
         var failedTrust: [Rule] = []
+        let excepting = matcher.compiled.exceptions.groups(excepting: name, at: flow.timestamp)
         // Allow rules handle a required trusted signature separately (row 6); other actions keep the clone's conjunction.
         for rule in rules
         where matcher.isEnabled(rule, for: flow, lifetime: lifetime) && matcher.identityMatches(rule, flow, ignoringTrust: rule.action == .allow)
-            && matcher.destinationMatches(rule, flow, name: name)
+            && matcher.destinationMatches(rule, flow, name: name) && !matcher.isExcepted(rule, groups: excepting)
         {
             if matcher.isBlocklistEntry(rule) {
                 blocklist.append(rule)

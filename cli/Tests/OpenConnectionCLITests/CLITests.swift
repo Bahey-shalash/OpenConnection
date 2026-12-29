@@ -107,7 +107,8 @@ struct CLITests {
             }
             for o in options { #expect(c.spec.options.contains { $0.long == o }, "\(name) lacks --\(o)") }
         }
-        #expect(CLI.commands.count == vendor.count + 4, "the vendor commands plus dns-log, erase-history, accept-statistics-rollback and status")
+        #expect(CLI.commands.count == vendor.count + 5, "the vendor commands plus the clone's own")
+        #expect(CLI.commands.contains { $0.spec.name == "list-exception" })
         #expect(CLI.commands.contains { $0.spec.name == "accept-statistics-rollback" })
         #expect(CLI.commands.contains { $0.spec.name == "dns-log" })
         #expect(CLI.commands.contains { $0.spec.name == "erase-history" })

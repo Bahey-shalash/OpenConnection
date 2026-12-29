@@ -147,6 +147,8 @@ public struct RuleGroup: Codable, Sendable {
     /// Clone addition (not in the vendor model): profiles in which this group does not apply, for example a telemetry blocklist
     /// that a "Work" profile lets through. The group applies in every other profile and when no profile is active.
     public var disabledInProfiles: [String]? = nil
+    /// Clone addition: names this blocklist does not block, each for chosen profiles and until a date if it says so.
+    public var exceptions: [ListException]? = nil
     public init(
         id: String, enabled: Bool = true, isBlocklist: Bool = false, name: String? = nil, descriptionText: String? = nil,
         disabledDomains: [String]? = nil, disabledHosts: [String]? = nil, disabledIPRanges: [String]? = nil
