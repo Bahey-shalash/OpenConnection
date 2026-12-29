@@ -3,6 +3,7 @@ import PolicyCore
 import PolicyService
 import ProcessIdentityBoundary
 import PolicyWire
+import Testing
 
 /// A provider-role service whose answers the test scripts, so the bridge sees replies the real service never sends.
 final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRPC, @unchecked Sendable {
@@ -49,6 +50,18 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     var availability: Answer {
         get { lock.withLock { _availability } }
         set { lock.withLock { _availability = newValue } }
+    }
+    /// The open `flowsToEnd` call, which the test answers.
+    private var _ending: (@Sendable (Data?, String?) -> Void)?
+    /// Answers the open `flowsToEnd` call once there is one.
+    func end(_ flowIDs: [UUID]) async throws {
+        let data = try JSONEncoder().encode(["flowIDs": flowIDs])
+        await until("the bridge asks for flows to end") { self.lock.withLock { self._ending != nil } }
+        let reply = lock.withLock { () -> (@Sendable (Data?, String?) -> Void)? in
+            defer { _ending = nil }
+            return _ending
+        }
+        reply?(data, nil)
     }
     /// The `filterAvailability` payloads received, oldest first.
     var availabilityReports: [Data] { lock.withLock { _availabilityReports } }
@@ -109,6 +122,7 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         case .silent: lock.withLock { _held.append(reply) }
         }
     }
+    func flowsToEnd(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { lock.withLock { _ending = reply } }
     func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
     func filterAvailability(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         let answer = lock.withLock { () -> Answer in

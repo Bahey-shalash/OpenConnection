@@ -1,0 +1,67 @@
+import Foundation
+import PolicyCore
+import PolicyService
+import PolicyWire
+import PortsTestSupport
+import SharedTestSupport
+import Testing
+
+@testable import FilterPlatform
+
+/// `ProviderRPC.flowsToEnd`: a connection the policy allowed ends when the policy forbids it, against the service's real coordinator.
+extension XPCDecisionBridgeIntegrationTests {
+    /// The regression this exists for: Block Everything left a running download at full speed. The OS may report the end of a dropped flow
+    /// with either verdict; the history keeps the allowed one with the last byte counts.
+    @Test("Block Everything and a new deny rule end running flows, and their history closes")
+    func blockEverythingAndADenyRuleEndRunningFlows() async throws {
+        let history = try statistics()
+        let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]), traffic: history)
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
+        let ended = LockedBox<[UUID]>([])
+        f.bridge.setEndHandler { ids in ended.value += ids }
+        try await start(f.bridge)
+        let (first, second) = (claimedFlow(f.token), claimedFlow(f.token, host: "192.0.2.8"))
+        #expect(await decide(f.bridge, first) == .allow)
+        #expect(await decide(f.bridge, second) == .allow)
+        var deny = Rule(id: "deny", action: .deny, destination: Destination(.ip, "192.0.2.7"))
+        deny.priority = 1
+        try await f.coordinator.replacePolicy(Policy(rules: [Rule(id: "allow", action: .allow), deny]), pending: .reevaluate)
+        await until("the denied flow ends") { ended.value == [first.id] }
+        f.bridge.report(flowID: first.id, disposition: .deny, sent: 300, received: 400, closed: true, observedAt: testObservedAt)
+        let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
+        #expect(entry.descriptor.historicalVerdict == .allowed)
+        #expect(entry.latest?.cumulative.sent == 300)
+        await f.coordinator.setControls(TrafficControls(blockAllTraffic: true))
+        await until("Block Everything ends the other flow") { ended.value == [first.id, second.id] }
+    }
+
+    /// The service allowed the flow and forbade it before its first answer reached the bridge, so the flow never starts. Without a close
+    /// report of the OS a dropped flow is retired after two seconds, and the bridge asks again after every answer.
+    @Test("a flow forbidden before its answer arrives is denied, and one without a close report is retired")
+    func aFlowForbiddenBeforeItsAnswerArrivesIsDenied() async throws {
+        let clock = ManualClock()
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: clock)
+        defer { bridge.stop() }
+        let ended = LockedBox<[UUID]>([])
+        bridge.setEndHandler { ids in ended.value += ids }
+        try await start(bridge)
+        let waiting = claimedFlow(token)
+        let verdict = Task { await self.decide(bridge, waiting) }
+        await until("the service holds the request") { service.heldCount == 1 }
+        try await service.end([waiting.id])
+        #expect(await verdict.value == .deny)
+        #expect(ended.value.isEmpty)
+        let running = claimedFlow(token)
+        service.evaluate = .reply(try ScriptedProviderService.evaluation(state: "decided", flowID: running.id, action: "allow"), nil)
+        #expect(await decide(bridge, running) == .allow)
+        try await service.end([running.id, UUID()])
+        await until("the running flow is handed over") { ended.value == [running.id] }
+        clock.advance(by: 2)
+        await until("the flow is retired") { service.retired.contains(running.id.uuidString) }
+    }
+}

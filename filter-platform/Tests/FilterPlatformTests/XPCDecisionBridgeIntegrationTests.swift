@@ -60,7 +60,7 @@ struct XPCDecisionBridgeIntegrationTests {
             bridge.start { error in if let error { continuation.resume(throwing: error) } else { continuation.resume() } }
         }
     }
-    private func claimedFlow(
+    func claimedFlow(
         _ token: Data, id: UUID = UUID(), direction: CapturedFlow.Direction = .outgoing, host: String = "192.0.2.7", family: Int32 = AF_INET,
         processToken: Data? = nil
     ) -> CapturedFlow {
@@ -286,11 +286,11 @@ struct XPCDecisionBridgeIntegrationTests {
     }
 
     /// The statistics store that answers the history, in a directory removed when the test ends.
-    private func statistics() throws -> TrafficStatsHub {
+    func statistics() throws -> TrafficStatsHub {
         let directory = try scratch.directory()
         return try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 7, count: 32)), durable: false)
     }
-    private func waitForClosedEntry(_ history: TrafficStatsHub, viewer: UInt32) async throws -> ConnectionRecord {
+    func waitForClosedEntry(_ history: TrafficStatsHub, viewer: UInt32) async throws -> ConnectionRecord {
         var found: ConnectionRecord?
         await until("the closed flow reaches the history") {
             found = try? await history.historySnapshot(userID: viewer).connections.first.flatMap { $0.latest?.closed == true ? $0 : nil }

@@ -19,6 +19,7 @@ public actor PolicyCoordinator {
     /// Rebuilt with the engine at every policy change (profile switch, rule edit, subscription update), so it always matches `engine`.
     private(set) var dnsBlocker: DNSBlockMatcher
     private var ledger = FlowLedger()
+    private var endings = FlowEndings()
     private var stopped = false
     private let limits: Limits
     private let clock: any WallClock
@@ -96,7 +97,7 @@ public actor PolicyCoordinator {
         let isFull = waiting.all >= limits.maximumPending || waiting.ofProgram >= limits.maximumPendingPerProgram
         switch verdicts.verdict(for: flow, identityChange: identityChange, occasion: .admission(pendingFull: isFull), policy: { engine.evaluate(flow) }) {
         case .decided(let decided, let stage):
-            ledger.admit(flow.id, fingerprint: fingerprint, decision: decided)
+            ledger.admit(flow, fingerprint: fingerprint, decision: decided)
             observer?.decisionMade(DecisionEvent(flow: flow, decision: decided, source: .policy, at: now))
             stage.log(decided, flow: flow)
             return .decided(decided)
@@ -117,7 +118,7 @@ public actor PolicyCoordinator {
             policyEvidence: evidence, identityChange: identityChange,
             ancestry: asked.flatMap(ledger.waitingPrompt)?.ancestry
                 ?? ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
-        ledger.admit(flow.id, fingerprint: fingerprint, asking: prompt, question: question, deadline: now.addingTimeInterval(limits.askDuration))
+        ledger.admit(flow, fingerprint: fingerprint, asking: prompt, question: question, deadline: now.addingTimeInterval(limits.askDuration))
         changes?.publish(.prompts)
         if asked == nil { Log.info(.prompts, "Prompt created", detail: "\(flow.process.path) -> \(flow.remoteAddress)") }
         return prompt
@@ -149,11 +150,38 @@ public actor PolicyCoordinator {
         return true
     }
 
+    // MARK: running connections
+
+    /// The connections of `owner` that must end, as soon as there are any. Empty when the provider connection closes or asks again.
+    /// - Parameter isOpen: whether that connection is still open. It turns false before `forgetFlowsToEnd` is called, so no call is left waiting.
+    func flowsToEnd(owner: UUID, isOpen: @Sendable () -> Bool) async -> [String] {
+        await withCheckedContinuation { call in
+            if isOpen() { endings.answer(call, for: owner) } else { call.resume(returning: []) }
+        }
+    }
+    /// The provider connection closes: its open `flowsToEnd` call ends.
+    func forgetFlowsToEnd(owner: UUID) { endings.forget(owner) }
+
+    /// Ends the allowed connections that the switches and the policy in force forbid. They are judged at `now`, so a rule that expired
+    /// since the connection opened no longer counts.
+    private func endForbiddenConnections(at now: Date) {
+        let pipeline = verdicts
+        let ending = ledger.endRunning { admitted in
+            var flow = admitted
+            flow.timestamp = now
+            return pipeline.forbidsRunning(flow) { engine.evaluate(flow) }
+        }
+        guard !ending.isEmpty else { return }
+        for (owner, flowIDs) in ending { endings.add(flowIDs, for: owner) }
+        Log.notice(.policy, "Ending \(ending.values.joined().count) running connection(s) that are blocked now")
+    }
+
     // MARK: LuLu-style switches
 
     /// The enforced settings. Applies at once: with block-everything on, waiting prompts that are not exempt are denied; with the
     /// filter off they are allowed; with Apple programs
-    /// allowed, waiting prompts of Apple programs that no rule matched are allowed. Decisions already made stay as they were.
+    /// allowed, waiting prompts of Apple programs that no rule matched are allowed. Running connections the switches forbid end; the
+    /// decisions already made stay as they were.
     public func setControls(_ new: TrafficControls) {
         guard new != verdicts.controls else { return }
         verdicts.controls = new
@@ -166,6 +194,7 @@ public actor PolicyCoordinator {
             let verdict = pipeline.verdict(for: prompt.flow, identityChange: prompt.identityChange, occasion: .controlsChanged) { evidence }
             if case .decided(let decided, _) = verdict { _ = finish(flow: prompt.flow, source: .policyChanged, now: now) { _ in decided } }
         }
+        endForbiddenConnections(at: now)
         Log.notice(
             .policy,
             "Traffic controls: filter \(new.filterEnabled ? "on" : "off"), allow Apple programs \(new.allowApplePrograms ? "on" : "off"), "
@@ -256,13 +285,13 @@ public actor PolicyCoordinator {
         case .decided(let decided, _):
             guard let result = finish(token: token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
             // The flow now carries the resolved requirement state; a repeated admission by the provider presents that state.
-            ledger.setFingerprint(try FlowLedger.fingerprint(of: flow), of: flow.id)
+            ledger.setFlow(flow, fingerprint: try FlowLedger.fingerprint(of: flow))
             return .decided(result)
         case .ask(let decision):
             let replaced = Prompt(
                 token: prompt.token, flow: flow, principal: prompt.principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
                 policyEvidence: decision, processEnded: prompt.processEnded, identityChange: nil, ancestry: prompt.ancestry)
-            ledger.replace(flow.id, with: FlowLedger.Record(fingerprint: try FlowLedger.fingerprint(of: flow), evaluation: .pending(replaced)))
+            ledger.replace(flow.id, with: FlowLedger.Record(flow: flow, fingerprint: try FlowLedger.fingerprint(of: flow), evaluation: .pending(replaced)))
             changes?.publish(.prompts)
             return .pending(replaced)
         }
@@ -320,9 +349,10 @@ public actor PolicyCoordinator {
                 if case .decided(let decided, _) = verdict { _ = finish(flow: prompt.flow, source: .policyChanged, now: now) { _ in decided } }
             }
         }
-        // Existing flow verdicts remain historical facts. Only newly admitted flows use new policy.
+        // Existing flow verdicts remain historical facts; a running connection the new policy denies ends.
         engine = replacement
         dnsBlocker = DNSBlockMatcher(engine: replacement)
+        endForbiddenConnections(at: now)
         Log.notice(.policy, "Policy replaced (\(policy.policy.rules.count) rules)")
     }
 

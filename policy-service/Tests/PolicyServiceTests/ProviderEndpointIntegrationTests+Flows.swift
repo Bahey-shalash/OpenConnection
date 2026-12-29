@@ -56,6 +56,22 @@ extension ProviderEndpointIntegrationTests {
         await h.shutdown()
     }
 
+    /// A call for flows to end stays open until there are any, belongs to its connection, and does not keep a stopping service waiting.
+    @Test("the open call for flows to end is answered by its own connection's flows and by a shutdown")
+    func flowsToEndReachTheirConnection() async throws {
+        let h = try await ServiceHarness.make(rules: [Rule(id: "allow", action: .allow)])
+        defer { Task { await h.shutdown() } }
+        let owner = h.connectProvider()
+        let other = h.connectProvider()
+        let (id, _) = try await h.admit(owner, address: "192.0.2.20")
+        let idle = Task { try await h.providerCall(other) { $0.flowsToEnd(withReply: $1) } }
+        await h.coordinator.setControls(TrafficControls(blockAllTraffic: true))
+        let ending = try await h.providerCall(owner) { $0.flowsToEnd(withReply: $1) }
+        #expect(try WireCoding.decoder.decode(FlowsToEndReply.self, from: ending).flowIDs == [id])
+        await h.shutdown()
+        await #expect(throws: (any Error).self, "the other connection had nothing to end") { _ = try await idle.value }
+    }
+
     /// Pins invariants.md X35: one test per refusal reason of `report`.
     @Test("every report refusal reason")
     func everyReportRefusalReason() async throws {

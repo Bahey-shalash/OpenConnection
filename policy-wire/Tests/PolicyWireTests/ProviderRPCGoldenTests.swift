@@ -110,4 +110,8 @@ struct ProviderRPCGoldenTests {
         let future = try WireCoding.decoder.decode(FilterAvailabilityReply.self, from: Data(#"{"failMode":"askTheUser"}"#.utf8))
         #expect(future.failMode == .unknown("askTheUser"))
     }
+
+    /// `flowsToEnd` names the running connections by the identifiers of their envelopes.
+    @Test("the flows to end reply matches its golden")
+    func flowsToEnd() throws { try expectWire(FlowsToEndReply(flowIDs: [F.flowUUID]), "FlowsToEndReply") }
 }

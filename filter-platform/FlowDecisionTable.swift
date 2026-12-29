@@ -70,6 +70,11 @@ struct FlowDecisionTable<Flow> {
         return entry.flow
     }
 
+    /// Turns an allow that `handleNewFlow` has not returned yet into a deny, for a flow the policy forbids in between.
+    mutating func revoke(_ id: UUID) {
+        if entries[id]?.early == .allow { entries[id]?.early = .deny }
+    }
+
     /// The held flows without an answer yet, in the table's order: those a failed bridge leaves to the fail mode (F09).
     var unanswered: [UUID] { entries.compactMap { $0.value.early == nil ? $0.key : nil } }
 

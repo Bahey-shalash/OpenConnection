@@ -7,8 +7,12 @@ import PolicyWire
 /// flow. A value the actor owns, so every change is one step of the actor; it decides nothing and announces nothing.
 struct FlowLedger {
     struct Record {
+        /// The flow as admitted, with the names it had then: a later policy judges the running connection by them.
+        var flow: Flow
         var fingerprint: Data
         var evaluation: Evaluation
+        /// The filter was told to end this connection.
+        var isEnding = false
     }
     /// What makes two waiting connections one question: everything the policy looks at, and what it answered. Connections with a verified
     /// name are told apart by the name, so the addresses of one server make one prompt.
@@ -57,22 +61,26 @@ struct FlowLedger {
     // MARK: flows
 
     /// Records a newly admitted flow that needs no answer.
-    mutating func admit(_ flowID: String, fingerprint: Data, decision: ServiceDecision) {
-        records[flowID] = Record(fingerprint: fingerprint, evaluation: .decided(decision))
+    mutating func admit(_ flow: Flow, fingerprint: Data, decision: ServiceDecision) {
+        records[flow.id] = Record(flow: flow, fingerprint: fingerprint, evaluation: .decided(decision))
     }
     /// Records a newly admitted flow that waits for `prompt`: behind the flows already waiting for that prompt, or as the first until
     /// `deadline`. Without a `question` no later flow joins it.
-    mutating func admit(_ flowID: String, fingerprint: Data, asking prompt: Prompt, question: Question?, deadline: Date) {
+    mutating func admit(_ flow: Flow, fingerprint: Data, asking prompt: Prompt, question: Question?, deadline: Date) {
         if waiting[prompt.token] != nil {
-            waiting[prompt.token]?.flows.append(flowID)
+            waiting[prompt.token]?.flows.append(flow.id)
         } else {
-            waiting[prompt.token] = Waiting(flows: [flowID], question: question, deadline: deadline)
+            waiting[prompt.token] = Waiting(flows: [flow.id], question: question, deadline: deadline)
             if let question { questions[question] = prompt.token }
         }
-        records[flowID] = Record(fingerprint: fingerprint, evaluation: .pending(prompt))
+        records[flow.id] = Record(flow: flow, fingerprint: fingerprint, evaluation: .pending(prompt))
     }
     mutating func replace(_ flowID: String, with record: Record) { records[flowID] = record }
-    mutating func setFingerprint(_ fingerprint: Data, of flowID: String) { records[flowID]?.fingerprint = fingerprint }
+    /// Replaces the facts of an admitted flow; its evaluation stays.
+    mutating func setFlow(_ flow: Flow, fingerprint: Data) {
+        records[flow.id]?.flow = flow
+        records[flow.id]?.fingerprint = fingerprint
+    }
     func decision(for flowID: String) -> ServiceDecision? {
         guard case .decided(let result) = records[flowID]?.evaluation else { return nil }
         return result
@@ -173,4 +181,19 @@ struct FlowLedger {
     func mayLease(_ flowID: String, to owner: UUID) -> Bool { owners[flowID] == nil || owners[flowID] == owner }
     func isLeased(_ flowID: String, to owner: UUID) -> Bool { owners[flowID] == owner }
     mutating func lease(_ flowID: String, to owner: UUID) { owners[flowID] = owner }
+
+    // MARK: running connections
+
+    /// Marks every allowed connection of a provider that `isForbidden` picks, once, and returns them by provider connection.
+    mutating func endRunning(where isForbidden: (Flow) -> Bool) -> [UUID: [String]] {
+        var ending: [UUID: [String]] = [:]
+        for (flowID, owner) in owners {
+            guard let record = records[flowID], !record.isEnding, case .decided(let decision) = record.evaluation, decision.action == .allow,
+                isForbidden(record.flow)
+            else { continue }
+            records[flowID]?.isEnding = true
+            ending[owner, default: []].append(flowID)
+        }
+        return ending
+    }
 }

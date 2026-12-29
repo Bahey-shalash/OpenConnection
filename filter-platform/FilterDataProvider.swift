@@ -16,6 +16,8 @@ class FilterDataProvider: NEFilterDataProvider {
     var clock: any WallClock = SystemClock()
     private var connection = BridgeConnection()
     private var pending = FlowDecisionTable<NEFilterSocketFlow>()
+    /// The flows the service allowed and that are still open, so that a later decision can end them. The OS reports every close.
+    private var running: [UUID: NEFilterSocketFlow] = [:]
     /// The fail mode and its counts. A bridge made by `makeBridge` learns the mode into it and reports the counts from it.
     let failMode = FailModeState()
 
@@ -60,6 +62,10 @@ class FilterDataProvider: NEFilterDataProvider {
             scheduleReconnect()
             return
         }
+        candidate.setEndHandler { [weak self] ids in
+            guard let self else { return }
+            self.state.async { self.end(ids) }
+        }
         candidate.start { [weak self] error in
             guard let self else {
                 candidate.stop()
@@ -99,6 +105,7 @@ class FilterDataProvider: NEFilterDataProvider {
         let completionHandler = NECompletion(handler: completionHandler)
         state.async {
             let bridge = self.connection.stop()
+            self.running.removeAll()
             // Do not resume flows after provider teardown starts. The framework owns their lifetime.
             for id in self.pending.removeAll() { bridge?.cancel(flowID: id) }
             bridge?.stop()
@@ -132,7 +139,9 @@ class FilterDataProvider: NEFilterDataProvider {
             // Removed by a stop: the framework owns the flow, and nothing would resume a paused one.
             case .released: return Self.unreportedVerdict(failMode.verdict(for: .providerStopped))
             case .verdict(let verdict):
-                if verdict == .deny {
+                if verdict == .allow {
+                    running[captured.id] = socket
+                } else {
                     bridge.report(flowID: captured.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: clock.now())
                 }
                 return Self.newFlowVerdict(verdict)
@@ -155,6 +164,7 @@ class FilterDataProvider: NEFilterDataProvider {
 
     override func handle(_ report: NEFilterReport) {
         guard let flow = report.flow, report.event == .statistics || report.event == .flowClosed else { return }
+        if report.event == .flowClosed { state.async { self.running[flow.identifier] = nil } }
         let disposition: BridgeVerdict
         switch report.action {
         case .allow: disposition = .allow
@@ -181,9 +191,19 @@ class FilterDataProvider: NEFilterDataProvider {
         // Nil while `handleNewFlow` has not returned yet: it returns the first verdict itself.
         guard let flow = pending.answer(id, with: verdict) else { return }
         resumeFlow(flow, with: Self.newFlowVerdict(verdict))
+        if verdict == .allow { running[id] = flow }
         // A flow dropped before its first byte gets no statistics or close report from the OS, so the history would never
         // see it. Report the denial here as a closed flow with no traffic.
         if verdict == .deny { connection.bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: clock.now()) }
+    }
+    /// Runs on state. Drops running flows the policy forbids now.
+    private func end(_ ids: [UUID]) {
+        guard connection.isRunning else { return }
+        for id in ids {
+            pending.revoke(id)
+            guard let flow = running.removeValue(forKey: id) else { continue }
+            update(flow, using: .drop(), for: .any)
+        }
     }
     /// The verdict for a flow the service never saw: no statistics are asked for, because there is no admission to report against.
     private static func unreportedVerdict(_ verdict: BridgeVerdict) -> NEFilterNewFlowVerdict { verdict == .allow ? .allow() : .drop() }

@@ -14,6 +14,9 @@ protocol FlowAdmission: Sendable {
     func evaluateProvider(_ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange?) async throws -> Evaluation
     func providerDecision(for flowID: String, owner: UUID) async throws -> ServiceDecision?
     @discardableResult func retireProvider(flowID: String, owner: UUID) async -> Bool
+    /// The allowed connections of `owner` that must end; returns once there are any, or empty when `forgetFlowsToEnd` or a later call ends it.
+    func flowsToEnd(owner: UUID, isOpen: @Sendable () -> Bool) async -> [String]
+    func forgetFlowsToEnd(owner: UUID) async
 }
 
 /// What the DNS proxy's calls may ask: whether a name is blocked for a process, and who knows the active profile.

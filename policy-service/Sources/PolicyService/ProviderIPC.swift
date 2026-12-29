@@ -98,6 +98,15 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             do { reply(try WireCoding.encoder.encode(await session.filterAvailability(report)), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
     }
+    func flowsToEnd(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard binding.holdsForCurrentMessage() else {
+            reply(nil, ServiceReplyError.unauthorized.wire)
+            return
+        }
+        Task {
+            do { reply(try WireCoding.encoder.encode(await session.flowsToEnd()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
+        }
+    }
     func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)

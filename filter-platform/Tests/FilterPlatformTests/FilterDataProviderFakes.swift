@@ -97,6 +97,7 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
     private var _stopCount = 0
     private var _startCount = 0
     private var _failureHandler: ((Error) -> Void)?
+    private var _endHandler: (([UUID]) -> Void)?
     private var _failAtOnce: Error?
     init(answer: Answer = .silent, startError: Error? = nil, failAtOnce: Error? = nil) {
         _answer = answer
@@ -113,6 +114,9 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
         let handler = lock.withLock { _failureHandler }
         handler?(error)
     }
+    /// The service ends running flows.
+    func end(_ ids: [UUID]) { lock.withLock { _endHandler }?(ids) }
+    func setEndHandler(_ handler: @escaping ([UUID]) -> Void) { lock.withLock { _endHandler = handler } }
 
     func start(completion: @escaping (Error?) -> Void) {
         let error = lock.withLock { () -> Error? in
@@ -159,6 +163,7 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
     private let bridges: [FakeDecisionBridge]
     private var index = 0
     private var _resumed: [Resumed] = []
+    private var _updated: [Resumed] = []
     private var _makeCount = 0
     private let configurationError: Error?
     /// `makeBridge` hands out the next bridge once the current one has been started; the last one repeats when the list is used up.
@@ -170,6 +175,8 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
         self.clock = clock
     }
     var resumed: [Resumed] { lock.withLock { _resumed } }
+    /// The running flows the provider changed, with the verdict it gave them.
+    var updated: [Resumed] { lock.withLock { _updated } }
     var makeCount: Int { lock.withLock { _makeCount } }
 
     override func makeBridge() throws -> DecisionBridge {
@@ -185,6 +192,9 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
     }
     override func resumeFlow(_ flow: NEFilterFlow, with verdict: NEFilterVerdict) {
         lock.withLock { _resumed.append(Resumed(flowID: flow.identifier, verdict: verdict)) }
+    }
+    override func update(_ flow: NEFilterSocketFlow, using verdict: NEFilterDataVerdict, for direction: NETrafficDirection) {
+        lock.withLock { _updated.append(Resumed(flowID: flow.identifier, verdict: verdict)) }
     }
 
     /// Starts the provider and waits until it has made its first connection attempt and the provider's queue is quiet.

@@ -84,6 +84,10 @@ public struct ProviderReport: Codable, Sendable {
     /// (`settings.general.filterFailMode`). It asks once its bridge is running and again at most every few seconds while flows arrive;
     /// on an error it keeps the mode it has (`allow` until it learned one).
     func filterAvailability(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// Filter provider role (added 29 December 2026): -> `FlowsToEndReply` JSON, the allowed connections the filter must end now because
+    /// Block All was switched on or a new rule or blocklist denies them. The service answers only once there are any, so the filter
+    /// leaves one call open and asks again after each answer. A filter that asks twice gets an empty answer to the first call.
+    func flowsToEnd(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 /// What the filter tells the service about flows that ended without a policy decision (DIP-PLAT-03), counted since the last report the
@@ -108,6 +112,12 @@ public struct FilterAvailabilityReport: Codable, Equatable, Sendable {
 public struct FilterAvailabilityReply: Codable, Equatable, Sendable {
     public var failMode: FilterFailMode
     public init(failMode: FilterFailMode) { self.failMode = failMode }
+}
+
+/// Running connections the filter must end, at most 1,000 per answer.
+public struct FlowsToEndReply: Codable, Equatable, Sendable {
+    public var flowIDs: [UUID]
+    public init(flowIDs: [UUID]) { self.flowIDs = flowIDs }
 }
 
 /// The only profile fact a provider learns: which profile is active. Rules, mode and profile contents stay behind the agent role.

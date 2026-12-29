@@ -16,4 +16,6 @@ protocol DecisionBridge: AnyObject, Sendable {
     /// Called once if a started bridge loses its service, at once if that happened before the handler was set.
     /// Its pending flows have already been completed with the fail mode's verdict.
     func setFailureHandler(_ handler: @escaping @Sendable (Error) -> Void)
+    /// Called with running flows the policy allowed before and forbids now: the adapter drops them. Set before `start`.
+    func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void)
 }

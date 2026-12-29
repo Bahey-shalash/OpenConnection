@@ -27,6 +27,7 @@ final class XPCDecisionBridge: DecisionBridge {
     private var failureHandler: (@Sendable (Error) -> Void)?
     /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
     private var unreportedFailure: Error?
+    private var endHandler: (@Sendable ([UUID]) -> Void)?
     private struct Active {
         let verdict: BridgeVerdict
         var sequence: UInt64 = 0
@@ -36,6 +37,8 @@ final class XPCDecisionBridge: DecisionBridge {
         var inFlight = false
         var queued: ProviderReport?
         var closing = false
+        /// The policy forbids it now and the adapter dropped it, so its last OS report may name either verdict.
+        var isEnding = false
         var retirement: ClockTimer?
     }
     private var active: [UUID: Active] = [:]
@@ -131,22 +134,24 @@ final class XPCDecisionBridge: DecisionBridge {
                 self?.fail(XPCBridgeError.notReady)
             }
             self.proxy()?.ready { [weak self] accepted in
-                self?.queue.async { [self] in
-                    guard let self, self.phase == .starting else { return }
-                    guard accepted else {
-                        self.fail(XPCBridgeError.handshakeRejected)
-                        return
-                    }
-                    self.handshakeTimer?.cancel()
-                    self.handshakeTimer = nil
-                    self.phase = .running
-                    let callback = self.startup
-                    self.startup = nil
-                    callback?(nil)
-                    self.askForAvailability()
-                }
+                self?.queue.async { [weak self] in self?.receiveReady(accepted) }
             }
         }
+    }
+    private func receiveReady(_ accepted: Bool) {
+        guard phase == .starting else { return }
+        guard accepted else {
+            fail(XPCBridgeError.handshakeRejected)
+            return
+        }
+        handshakeTimer?.cancel()
+        handshakeTimer = nil
+        phase = .running
+        let callback = startup
+        startup = nil
+        callback?(nil)
+        askForAvailability()
+        askForFlowsToEnd()
     }
 
     /// Runs synchronously on the bridge queue, so the cases decided at once (not running, table full, no envelope) complete
@@ -232,6 +237,39 @@ final class XPCDecisionBridge: DecisionBridge {
             return
         }
         failMode.learn(reply.failMode)
+    }
+    func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void) { queue.async { self.endHandler = handler } }
+    /// `ProviderRPC.flowsToEnd`: leaves one call open with the service, which answers it when running flows must end. Runs on the bridge queue.
+    private func askForFlowsToEnd() {
+        guard phase == .running else { return }
+        proxy()?.flowsToEnd { [weak self] data, _ in
+            self?.queue.async { [weak self] in self?.receiveFlowsToEnd(data) }
+        }
+    }
+    private func receiveFlowsToEnd(_ data: Data?) {
+        guard phase == .running else { return }
+        guard let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FlowsToEndReply.self, from: data), !reply.flowIDs.isEmpty else {
+            // Nothing to end is no answer the service gives a connection in use; ask again later rather than in a loop.
+            _ = ClockTimer(after: availabilityInterval, clock: clock, queue: queue) { [weak self] in self?.askForFlowsToEnd() }
+            return
+        }
+        // The service allowed a flow and forbade it before its first answer arrived here.
+        for id in reply.flowIDs where pending[id] != nil { finish(id, verdict: .deny) }
+        let running = reply.flowIDs.filter { active[$0]?.verdict == .allow }
+        for id in running {
+            active[id]?.isEnding = true
+            // The OS reports the close with the last byte counts; without that report the flow is retired here.
+            if active[id]?.closing == false { active[id]?.retirement = retirement(of: id) }
+        }
+        if !running.isEmpty { endHandler?(running) }
+        askForFlowsToEnd()
+    }
+    /// Retires a flow whose last report is not acknowledged, or never comes, within two seconds.
+    private func retirement(of id: UUID) -> ClockTimer {
+        ClockTimer(after: 2, clock: clock, queue: queue) { [weak self] in
+            guard let self, self.active.removeValue(forKey: id) != nil else { return }
+            self.retire(id)
+        }
     }
     /// Number of flows ended so far without a decision because no envelope could be built for them.
     var unbuildableEnvelopeCount: Int { queue.sync { unbuildableEnvelopes } }
@@ -330,7 +368,7 @@ final class XPCDecisionBridge: DecisionBridge {
     func report(flowID: UUID, disposition: BridgeVerdict, sent: UInt64, received: UInt64, closed: Bool, observedAt: Date) {
         queue.async { [self] in
             guard phase == .running, var record = active[flowID], !record.closing,
-                record.verdict == disposition, record.sequence < UInt64.max,
+                record.verdict == disposition || record.isEnding, record.sequence < UInt64.max,
                 sent >= record.sent, received >= record.received,
                 record.observedAt.map({ observedAt >= $0 }) ?? true
             else { return }
@@ -339,13 +377,11 @@ final class XPCDecisionBridge: DecisionBridge {
             record.received = received
             record.observedAt = observedAt
             let observation = TrafficObservation(sequence: record.sequence, observedAt: observedAt, sent: sent, received: received, closed: closed)
-            let message = ProviderReport(flowID: flowID, disposition: disposition == .allow ? .allow : .deny, observation: observation)
+            let message = ProviderReport(flowID: flowID, disposition: record.verdict == .allow ? .allow : .deny, observation: observation)
             record.closing = closed
             if closed {
-                record.retirement = ClockTimer(after: 2, clock: clock, queue: queue) { [weak self] in
-                    guard let self, self.active.removeValue(forKey: flowID) != nil else { return }
-                    self.retire(flowID)
-                }
+                record.retirement?.cancel()
+                record.retirement = retirement(of: flowID)
             }
             if record.inFlight {
                 record.queued = message
@@ -410,6 +446,7 @@ final class XPCDecisionBridge: DecisionBridge {
             availabilityRequest = nil
             failMode.restore(lost.report)
         }
+        endHandler = nil
         initial?(error)
         let situation: NoDecision = (error as? XPCBridgeError) == .transportFailure ? .transportError : .bridgeFailed
         for record in records.values { record.completion(failMode.verdict(for: situation)) }

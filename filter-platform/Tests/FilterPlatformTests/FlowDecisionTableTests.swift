@@ -38,6 +38,18 @@ struct FlowDecisionTableTests {
         #expect(!table.holds(id))
     }
 
+    /// A flow the policy forbids after it answered and before `handleNewFlow` returns is denied; a flow without an answer keeps waiting.
+    @Test("a revoked allow is returned as a deny")
+    func aRevokedAllowIsReturnedAsADeny() {
+        let (allowed, waiting) = (UUID(), UUID())
+        var table = table(holding: [allowed, waiting])
+        #expect(table.answer(allowed, with: .allow) == nil)
+        table.revoke(allowed)
+        table.revoke(waiting)
+        #expect(table.returnFromNewFlow(allowed) == .verdict(.deny))
+        #expect(table.returnFromNewFlow(waiting) == .pause)
+    }
+
     /// F11: after the pause the first answer resumes the flow once; a late or duplicate one finds nothing.
     @Test("the paused flow is resumed by the first answer only")
     func thePausedFlowIsResumedByTheFirstAnswerOnly() {

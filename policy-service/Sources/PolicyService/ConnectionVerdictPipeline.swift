@@ -84,6 +84,15 @@ struct ConnectionVerdictPipeline: Sendable {
         return .ask(decision)
     }
 
+    /// Whether an allowed connection may no longer run: Block All is on, or a rule or blocklist denies it now. A mode that merely blocks or
+    /// asks about what no rule covers leaves it alone, because the person may have allowed this very connection.
+    func forbidsRunning(_ flow: Flow, policy: () -> Decision) -> Bool {
+        if controls.blockAllTraffic, !exemptions.exempts(flow) { return true }
+        guard controls.filterEnabled else { return false }
+        let decision = policy()
+        return decision.action == .deny && decision.noRuleMatched != true
+    }
+
     /// The final decision of a waiting prompt that ends without a new evaluation. The prompt's rule, monitor flag and evidence stay,
     /// except that an answer which stored a rule names that rule.
     func ending(_ prompt: Prompt, _ end: PromptEnd) -> ServiceDecision {

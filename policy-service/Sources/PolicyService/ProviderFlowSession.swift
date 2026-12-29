@@ -211,6 +211,16 @@ actor ProviderFlowSession {
         return FilterAvailabilityReply(failMode: mode)
     }
 
+    // MARK: running connections
+
+    /// The connections of this provider that must end, held open until there are any. It stays outside the operation gate, which waits for
+    /// every admitted call: the close ends this one itself.
+    func flowsToEnd() async throws -> FlowsToEndReply {
+        let ending = await admission.flowsToEnd(owner: owner) { [gate] in !gate.isClosed }
+        guard !gate.isClosed else { throw ServiceError.stopped }
+        return FlowsToEndReply(flowIDs: ending.compactMap(UUID.init(uuidString:)))
+    }
+
     // MARK: close
 
     /// Refuses new work, waits for every admitted call of this connection (flow and DNS) to end, then retires the flows it owns.
@@ -224,6 +234,7 @@ actor ProviderFlowSession {
     }
     private func retireAll() async {
         await gate.closeAndWait()
+        await admission.forgetFlowsToEnd(owner: owner)
         let ids = admitted
         // The rows of the flows this connection admitted stay open until a report closes them, so close those it never did.
         var open: [UInt32: [String]] = [:]
