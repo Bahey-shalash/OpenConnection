@@ -40,4 +40,33 @@ extension AppSettingsTests {
         #expect(old.monitor.sort == .traffic)
         #expect(old.monitor.showLog)
     }
+
+    /// Each saved choice replaced by one a newer build could have written. Before, any one of them made the whole file unreadable and the
+    /// app started with no rules.
+    @Test(
+        "a choice this build does not know becomes the default and the rest is kept",
+        arguments: [
+            ["controlCenter", "ratesAboveChart"], ["controlCenter", "rateUnit"], ["controlCenter", "meterStyle"],
+            ["controlCenter", "menuBarStyle"], ["alert", "timeoutAction"], ["alert", "defaultScope"], ["alert", "portDetail"],
+            ["monitor", "hierarchy"], ["monitor", "range"], ["monitor", "sort"], ["monitor", "userScope"], ["profiles", "unknownNetwork"],
+            ["update", "channel"]
+        ])
+    func unknownChoiceBecomesTheDefaultAndTheRestIsKept(path: [String]) throws {
+        var saved = AppSettings()
+        saved.monitor.additionalLocalRanges = ["10.8.0.0/16"]
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as! [String: Any]
+        var pane = json[path[0]] as! [String: Any]
+        #expect(pane[path[1]] is String, "the key is a saved choice")
+        pane[path[1]] = "fromTheFuture"
+        json[path[0]] = pane
+        let read = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(read == saved)
+    }
+
+    @Test("an unknown dashboard tile is left out and the others stay")
+    func unknownDashboardTileIsLeftOut() throws {
+        let text = #"{"controlCenter":{"widgets":[{"kind":"denied","size":"small"},{"kind":"hologram","size":"small"},{"kind":"blocked","size":"large"}]}}"#
+        let read = try JSONDecoder().decode(AppSettings.self, from: Data(text.utf8))
+        #expect(read.controlCenter.widgets == [DashboardWidget(.denied), DashboardWidget(.blocked, .large)])
+    }
 }

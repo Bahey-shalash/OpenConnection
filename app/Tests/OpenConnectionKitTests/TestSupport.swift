@@ -17,7 +17,9 @@ import Testing
             Issue.record("timed out waiting for \(what)", sourceLocation: sourceLocation)
             return
         }
-        await Task.yield()
+        // A sleep, not a yield: a yielding loop keeps the main actor busy at high priority, and in a full parallel run the background
+        // work the condition waits for did not get a thread within the limit.
+        try? await Task.sleep(for: .milliseconds(1))
     }
 }
 

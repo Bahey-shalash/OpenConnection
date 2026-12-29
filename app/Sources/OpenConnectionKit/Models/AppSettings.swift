@@ -188,6 +188,21 @@ public enum MonitorRange: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+extension KeyedDecodingContainer {
+    /// A saved choice, or nil when the key is missing or holds a value this build does not know (a newer build wrote it, or the file is
+    /// damaged). The caller's default then stands in for that one choice: throwing would make the whole configuration unreadable, and
+    /// the app would start with no rules because of a display option.
+    fileprivate func decodeKnown<Choice: RawRepresentable>(_: Choice.Type, forKey key: Key) throws -> Choice? where Choice.RawValue == String {
+        (try? decodeIfPresent(String.self, forKey: key)).flatMap { $0 }.flatMap(Choice.init(rawValue:))
+    }
+}
+
+/// A dashboard tile as saved; nil when this build does not know its kind or size, so the other tiles stay.
+private struct KnownWidget: Decodable {
+    let widget: DashboardWidget?
+    init(from decoder: any Decoder) { widget = try? DashboardWidget(from: decoder) }
+}
+
 /// All panes' state. Each pane is its own value so views bind to one slice.
 public struct AppSettings: Codable, Equatable, Sendable {
     public struct General: Codable, Equatable, Sendable {
@@ -244,12 +259,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
             flashOnBlocked = try c.decodeIfPresent(Bool.self, forKey: .flashOnBlocked) ?? true
             inactivityWarning = try c.decodeIfPresent(Bool.self, forKey: .inactivityWarning) ?? true
             silentModeSymbol = try c.decodeIfPresent(Bool.self, forKey: .silentModeSymbol) ?? true
-            ratesAboveChart = try c.decodeIfPresent(RatesDisplay.self, forKey: .ratesAboveChart) ?? .automatic
-            rateUnit = try c.decodeIfPresent(RateUnit.self, forKey: .rateUnit) ?? .bytes
-            meterStyle = try c.decodeIfPresent(MeterStyle.self, forKey: .meterStyle) ?? .history
+            ratesAboveChart = try c.decodeKnown(RatesDisplay.self, forKey: .ratesAboveChart) ?? .automatic
+            rateUnit = try c.decodeKnown(RateUnit.self, forKey: .rateUnit) ?? .bytes
+            meterStyle = try c.decodeKnown(MeterStyle.self, forKey: .meterStyle) ?? .history
             recentlyDeniedExpanded = try c.decodeIfPresent(Bool.self, forKey: .recentlyDeniedExpanded) ?? true
-            widgets = try c.decodeIfPresent([DashboardWidget].self, forKey: .widgets) ?? DashboardWidget.defaultArrangement
-            menuBarStyle = try c.decodeIfPresent(MenuBarStyle.self, forKey: .menuBarStyle) ?? .rates
+            widgets = try c.decodeIfPresent([KnownWidget].self, forKey: .widgets)?.compactMap(\.widget) ?? DashboardWidget.defaultArrangement
+            menuBarStyle = try c.decodeKnown(MenuBarStyle.self, forKey: .menuBarStyle) ?? .rates
         }
         enum Keys: String, CodingKey {
             case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, ratesAboveChart, rateUnit, meterStyle, recentlyDeniedExpanded, widgets,
@@ -275,14 +290,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
             confirmWithReturnAndEscape = try c.decodeIfPresent(Bool.self, forKey: .confirmWithReturnAndEscape) ?? true
             timeoutEnabled = try c.decodeIfPresent(Bool.self, forKey: .timeoutEnabled) ?? false
             timeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .timeoutSeconds) ?? 30
-            timeoutAction = try c.decodeIfPresent(TimeoutAction.self, forKey: .timeoutAction) ?? .deny
+            timeoutAction = try c.decodeKnown(TimeoutAction.self, forKey: .timeoutAction) ?? .deny
             if let tag = try c.decodeIfPresent(Int.self, forKey: .defaultLifetimeTag), let o = LifetimeOption(menuTag: tag) {
                 defaultLifetime = o
             } else if let name = try c.decodeIfPresent(String.self, forKey: .defaultLifetime), let o = LifetimeOption.legacy(name) {
                 defaultLifetime = o
             }
-            defaultScope = try c.decodeIfPresent(AlertScopeKind.self, forKey: .defaultScope) ?? .host
-            portDetail = try c.decodeIfPresent(PortDetail.self, forKey: .portDetail) ?? .anyPortAndProtocol
+            defaultScope = try c.decodeKnown(AlertScopeKind.self, forKey: .defaultScope) ?? .host
+            portDetail = try c.decodeKnown(PortDetail.self, forKey: .portDetail) ?? .anyPortAndProtocol
             alwaysShowPortDetails = try c.decodeIfPresent(Bool.self, forKey: .alwaysShowPortDetails) ?? false
             restrictToActiveProfile = try c.decodeIfPresent(Bool.self, forKey: .restrictToActiveProfile) ?? false
             warnOnDeny = try c.decodeIfPresent(Bool.self, forKey: .warnOnDeny) ?? true
@@ -333,14 +348,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
             let c = try d.container(keyedBy: Keys.self)
             includeLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .includeLocalNetwork) ?? true
             includeExtensionTraffic = try c.decodeIfPresent(Bool.self, forKey: .includeExtensionTraffic) ?? false
-            hierarchy = try c.decodeIfPresent(MonitorHierarchy.self, forKey: .hierarchy) ?? .process
+            hierarchy = try c.decodeKnown(MonitorHierarchy.self, forKey: .hierarchy) ?? .process
             range = try c.decodeIfPresent(MonitorRange.self, forKey: .range) ?? .hour
             additionalLocalRanges = try c.decodeIfPresent([String].self, forKey: .additionalLocalRanges) ?? []
             floatOnTop = try c.decodeIfPresent(Bool.self, forKey: .floatOnTop) ?? false
             refreshSeconds = try c.decodeIfPresent(Int.self, forKey: .refreshSeconds) ?? 5
-            sort = try c.decodeIfPresent(MonitorSort.self, forKey: .sort) ?? .traffic
+            sort = try c.decodeKnown(MonitorSort.self, forKey: .sort) ?? .traffic
             showLog = try c.decodeIfPresent(Bool.self, forKey: .showLog) ?? true
-            userScope = try c.decodeIfPresent(MonitorUserScope.self, forKey: .userScope) ?? .own
+            userScope = try c.decodeKnown(MonitorUserScope.self, forKey: .userScope) ?? .own
             recordDestinations = try c.decodeIfPresent(Bool.self, forKey: .recordDestinations) ?? true
             recordHistory = try c.decodeIfPresent(Bool.self, forKey: .recordHistory) ?? true
             myLocation = try c.decodeIfPresent(ManualLocation.self, forKey: .myLocation).flatMap { $0.isValid ? $0 : nil }
@@ -371,7 +386,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             automaticSwitching = try c.decodeIfPresent(Bool.self, forKey: .automaticSwitching) ?? false
-            unknownNetwork = try c.decodeIfPresent(UnknownNetworkAction.self, forKey: .unknownNetwork) ?? .ask
+            unknownNetwork = try c.decodeKnown(UnknownNetworkAction.self, forKey: .unknownNetwork) ?? .ask
             unknownNetworkProfileID = try c.decodeIfPresent(String.self, forKey: .unknownNetworkProfileID)
             saveGeolocations = try c.decodeIfPresent(Bool.self, forKey: .saveGeolocations) ?? false
             distinguishOpenVPNRemotes = try c.decodeIfPresent(Bool.self, forKey: .distinguishOpenVPNRemotes) ?? false
@@ -447,7 +462,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
             automaticChecks = try c.decodeIfPresent(Bool.self, forKey: .automaticChecks) ?? true
-            channel = try c.decodeIfPresent(UpdateChannel.self, forKey: .channel) ?? .release
+            channel = try c.decodeKnown(UpdateChannel.self, forKey: .channel) ?? .release
             lastChecked = try c.decodeIfPresent(Date.self, forKey: .lastChecked)
             lastResult = try c.decodeIfPresent(String.self, forKey: .lastResult)
             interval = try c.decodeIfPresent(Double.self, forKey: .interval) ?? 86400
@@ -525,7 +540,7 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Keys.self)
         preset = try c.decodeIfPresent(String.self, forKey: .preset)
-        dnsProtocol = try c.decodeIfPresent(DNSProtocolChoice.self, forKey: .dnsProtocol) ?? .https
+        dnsProtocol = try c.decodeKnown(DNSProtocolChoice.self, forKey: .dnsProtocol) ?? .https
         host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
         port = try c.decodeIfPresent(UInt16.self, forKey: .port)
         spkiBase64 = try c.decodeIfPresent(String.self, forKey: .spkiBase64) ?? ""
