@@ -1,4 +1,5 @@
 import Clocks
+import FileSystemPort
 import Foundation
 import Darwin
 import Security
@@ -22,8 +23,9 @@ extension CLIEnvironment {
             currentUserID: getuid(),
             userIDForName: { name in name.withCString { getpwnam($0) }.map { $0.pointee.pw_uid } },
             clientOrigin: { ProcessAncestryClassifier().origin(ofProcess: getpid()) }, programIdentity: { try ProgramIdentity.read(path: $0) },
-            readListFile: { try PolicyFolder.read($0, below: $1) }, writeListFile: { try PolicyFolder.write($0, as: $1, in: $2, replacing: $3) },
-            listFileExists: { try PolicyFolder.exists($0, in: $1) },
+            readListFile: { path, folder in try inWords { try FolderFiles.read(path, below: folder) } },
+            writeListFile: { data, path, folder, replacing in try inWords { try FolderFiles.write(data, as: path, in: folder, replacing: replacing) } },
+            listFileExists: { name, folder in try inWords { try FolderFiles.exists(name, in: folder) } },
             publicSuffixTest: { enclosingApp().flatMap { try? PublicSuffixList.load(from: $0) }.map { list in { list.isPublicSuffix($0) } } })
         env.installedService = bundledTeam().map(ConnectionOptions.installed(team:))
         return env
@@ -38,6 +40,11 @@ extension CLIEnvironment {
         while data.count <= limit, let part = try handle.read(upToCount: min(1 << 20, limit + 1 - data.count)), !part.isEmpty { data.append(part) }
         guard data.count <= limit else { throw CLIError.failure("\(path) is larger than \(limit / (1024 * 1024)) MiB") }
         return data
+    }
+
+    /// What went wrong with a file of a folder, as this tool reports it.
+    private static func inWords<T>(_ work: () throws -> T) throws -> T {
+        do { return try work() } catch let error as FolderFileError { throw CLIError.failure(error.description) }
     }
 
     /// Writes `data` to a file only its owner can read. An existing file is an error unless `replacing`; it is then replaced in one step,

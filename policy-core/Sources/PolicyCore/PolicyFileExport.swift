@@ -10,7 +10,8 @@ extension PolicyFile {
     }
 
     /// - Parameter groups: the IDs of the blocklists to write.
-    public static func exporting(_ groups: [String], of configuration: Configuration) throws -> Export {
+    /// - Parameter titles: what people call the lists, by group ID, where that is not in the configuration itself: the files are named after it.
+    public static func exporting(_ groups: [String], of configuration: Configuration, titles: [String: String] = [:]) throws -> Export {
         let chosen = (configuration.policy.groups ?? []).filter { $0.isBlocklist && groups.contains($0.id) }
         var profileKeys: [String: String] = [:]
         for profile in configuration.profiles {
@@ -23,10 +24,10 @@ extension PolicyFile {
         let names = NameCoverage(configuration.policy, groups: chosen).names
         var usedExceptions: Set<String> = []
         for group in chosen {
+            let title = titles[group.id] ?? group.name ?? group.id
             let listID = freeID(
-                PolicyFilePlan.isManaged(group) ? String(group.id.dropFirst(PolicyFilePlan.groupPrefix.count)) : id(from: group.name ?? group.id),
+                PolicyFilePlan.isManaged(group) ? String(group.id.dropFirst(PolicyFilePlan.groupPrefix.count)) : id(from: title),
                 taken: Set(result.file.lists.map(\.id)))
-            let title = group.name ?? group.id
             guard let listed = names[group.id], !listed.isEmpty else {
                 result.losses.append("\(title): left out, because it has no names")
                 continue

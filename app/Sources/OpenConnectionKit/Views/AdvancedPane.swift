@@ -83,6 +83,7 @@ struct AdvancedPane: View {
                     }
                 }
                 EncryptionAndLoggingSection()
+                PolicyFileCard()
                 CardSection("Backup") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

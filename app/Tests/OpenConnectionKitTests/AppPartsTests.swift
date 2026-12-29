@@ -33,7 +33,8 @@ struct AppPartsTests {
             "monitor": "MonitorScreenModel", "monitorActions": "MonitorActions", "rulesScreen": "RulesScreenModel",
             "home": "HomeModel", "appsScreen": "AppsScreenModel", "destinationsScreen": "DestinationsScreenModel",
             "profiles": "ProfileController", "activation": "ActivationModel", "simulation": "Simulation", "service": "ServiceConnection",
-            "verdicts": "TemporaryVerdicts", "updates": "UpdateModel", "backup": "BackupController", "dns": "DNSDashboardModel",
+            "verdicts": "TemporaryVerdicts", "updates": "UpdateModel", "backup": "BackupController", "policyFile": "PolicyFileModel",
+            "dns": "DNSDashboardModel",
             "destinations": "DestinationLog",
             "lists": "ListDownloader", "hotKeys": "HotKeyCoordinator", "navigator": "Navigator", "controls": "QuickControls", "dnsTest": "DNSTestRunner"
         ]

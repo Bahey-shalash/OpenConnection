@@ -58,6 +58,7 @@ public struct AppPorts {
     public let ruleActions: RuleActionDispatcher
     public let updates: UpdateModel
     public let backup: BackupController
+    public let policyFile: PolicyFileModel
     public let dns: DNSDashboardModel
     /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` and `recordHistory` are on.
     public let destinations: DestinationLog
@@ -91,6 +92,7 @@ public struct AppPorts {
         hotKeys = HotKeyCoordinator(registrar: ports.hotKeyRegistrar)
         updates = UpdateModel(store: store, updater: ports.updater)
         backup = BackupController(store: store, authorizer: ports.adminAuthorizer, vault: ports.backupVault, clock: clock)
+        policyFile = PolicyFileModel(mirror: store.mirror, feed: monitor.feed)
         lists = ListDownloader(fetcher: ports.fetcher)
         navigator = Navigator(monitor: monitor, repository: store.repository)
         controls = QuickControls(store: store, simulation: simulation, profiles: profiles)
@@ -103,8 +105,7 @@ public struct AppPorts {
             clock: clock)
         appsScreen = AppsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
-        home = HomeModel(
-            controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
+        home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
             hotKeys: hotKeys, navigator: navigator, controls: controls)

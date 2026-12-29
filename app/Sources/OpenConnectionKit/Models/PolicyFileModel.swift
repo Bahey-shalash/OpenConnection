@@ -1,0 +1,172 @@
+import FileSystemPort
+import Foundation
+import Observation
+import PolicyCore
+import PolicyWire
+
+/// What approving a policy file would do, worked out for the lists in force at one moment.
+public struct PolicyFileReview: Sendable {
+    let url: URL
+    let folder: PolicyFolder
+    let plan: PolicyFilePlan
+    /// Stands for exactly this change (`PolicyFilePlan.approvalCode`).
+    let code: String
+    /// Listed names that an allow rule covers too, so they may get through.
+    let alsoAllowed: [String]
+    /// Sites that programs reached in the last week and that the change blocks; nil when there is no history to look at.
+    let recentlyUsed: [String]?
+
+    var canApprove: Bool { folder.file.mode == .enforce && !plan.isEmpty }
+    /// The lines of the lists that were not used.
+    var unusedLines: [String] { plan.lists.flatMap { change in change.list.rejectedLines.map { "\(change.list.source.path): \($0)" } } }
+}
+
+/// Blocklists kept as text files in a folder: look at what they would change, approve exactly that, go back, and write the lists in force
+/// as such a folder. The same files, checks and approval as `openconnection policy-file`.
+@MainActor @Observable public final class PolicyFileModel {
+    enum Page { case chooseFile, review, finished }
+    private(set) var page = Page.chooseFile
+    private(set) var review: PolicyFileReview?
+    private(set) var busy = false
+    private(set) var problem: String?
+    /// The person agreed that something blocked now gets through. Off for every review.
+    var agreesToUnblock = false
+    /// The file that goes back to the lists before the last approval.
+    private(set) var previous: URL?
+
+    private let mirror: ConfigurationMirror
+    private let feed: MonitorFeed
+
+    init(mirror: ConfigurationMirror, feed: MonitorFeed) {
+        self.mirror = mirror
+        self.feed = feed
+    }
+
+    var mayApprove: Bool { review.map { $0.canApprove && (!$0.plan.weakens || agreesToUnblock) } == true && !busy }
+
+    func reset() {
+        page = .chooseFile
+        review = nil
+        problem = nil
+        previous = nil
+        agreesToUnblock = false
+    }
+
+    /// Reads the file and its lists and works out what they would change. Changes nothing.
+    func open(_ url: URL) async {
+        await work { backend in try await self.look(at: url, backend) }
+    }
+
+    /// Makes the change that was looked at, after writing the lists it replaces beside the file. When a file or the lists in force changed
+    /// since, nothing is done and the new comparison is shown instead.
+    func approve() async {
+        guard let approved = review, mayApprove else { return }
+        await work { backend in
+            try self.mirror.repository.guardEditing()
+            await self.mirror.flushOperations()
+            let snapshot = try await backend.snapshot(includeBlocklistRules: true)
+            let folder = try await Self.read(approved.url)
+            let plan = try folder.plan(for: snapshot.configuration)
+            guard try plan.approvalCode() == approved.code else {
+                try await self.look(at: approved.url, backend)
+                throw StoreError.invalid(tr("A file or the lists in use changed since you looked. This is the change as it is now."))
+            }
+            guard let change = try plan.change(of: snapshot.revision) else {
+                throw StoreError.invalid(tr("The lists are too long to change in one step. Split them into several files."))
+            }
+            let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
+            try await Self.write(
+                PolicyFile.exporting(managed, of: snapshot.configuration), as: PolicyFolder.previousPath, in: approved.url.deletingLastPathComponent(),
+                replacing: true)
+            _ = try await backend.apply(change)
+            await self.mirror.reloadConfiguration()
+            self.previous = approved.url.deletingLastPathComponent().appendingPathComponent(PolicyFolder.previousPath)
+            self.page = .finished
+        }
+    }
+
+    /// Shows what going back would change. It is approved like any other file.
+    func goBack() async {
+        guard let previous else { return }
+        await open(previous)
+    }
+
+    /// Writes blocklists as `policy.json` with one text file for each. A file that is there already is never replaced. Returns what the files
+    /// cannot say, or nil when nothing was written.
+    func export(_ lists: Set<String>, to folder: URL) async -> [String]? {
+        var losses: [String]?
+        await work { backend in
+            let snapshot = try await backend.snapshot(includeBlocklistRules: true)
+            let export = try PolicyFile.exporting(
+                Array(lists), of: snapshot.configuration,
+                titles: Dictionary(uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupName($0)) }))
+            try await Self.write(export, as: "policy.json", in: folder, replacing: false)
+            losses = export.losses
+        }
+        return losses
+    }
+
+    private func work(_ body: @MainActor (any ConfigurationBackend) async throws -> Void) async {
+        guard !busy else { return }
+        guard case .remote(let backend) = mirror.state else {
+            problem = tr("Connect the background service first.")
+            return
+        }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do { try await body(backend) } catch let error as FolderFileError { problem = error.description } catch let error as PolicyFileError {
+            problem = tr("The policy file cannot be used:") + "\n" + error.description
+        } catch { problem = ServiceText.describe(error: error) }
+    }
+
+    private func look(at url: URL, _ backend: any ConfigurationBackend) async throws {
+        let snapshot = try await backend.snapshot(includeBlocklistRules: true)
+        let hosts = await recentHosts()
+        review = try await Self.compare(url, with: snapshot, hosts: hosts, now: mirror.clock.now())
+        agreesToUnblock = false
+        page = .review
+    }
+
+    /// The sites reached in the last week, nil without a history.
+    private func recentHosts() async -> [String]? {
+        guard let source = feed.trafficSource else { return nil }
+        var hosts: [String] = []
+        let page = 1000
+        for offset in 0..<5 {
+            var query = TrafficDestinationsQuery(limit: page, offset: offset * page)
+            query.windowSeconds = 7 * 86_400
+            query.outcome = .allowed
+            guard let rows = try? await source.destinations(query) else { return nil }
+            hosts += rows.map(\.host)
+            if rows.count < page { break }
+        }
+        return Array(Set(hosts)).sorted()
+    }
+
+    // MARK: away from the main thread, because a list can hold hundreds of thousands of names
+
+    private nonisolated static func read(_ url: URL) async throws -> PolicyFolder {
+        let folder = url.deletingLastPathComponent().path
+        return try PolicyFolder(FolderFiles.read(url.lastPathComponent, below: folder), isPublicSuffix: RegistrableDomain.isPublicSuffix) {
+            try FolderFiles.read($0, below: folder)
+        }
+    }
+    private nonisolated static func compare(_ url: URL, with snapshot: ConfigurationSnapshot, hosts: [String]?, now: Date) async throws -> PolicyFileReview {
+        let folder = try await read(url)
+        let plan = try folder.plan(for: snapshot.configuration)
+        return PolicyFileReview(
+            url: url, folder: folder, plan: plan, code: try plan.approvalCode(),
+            alsoAllowed: Array(Set(try plan.allowedNames(in: snapshot.configuration, now: now).map(\.name))).sorted(),
+            recentlyUsed: try hosts.map { try plan.newlyBlocked(among: $0, in: snapshot.configuration, profile: snapshot.activeProfileID, now: now) })
+    }
+    private nonisolated static func write(_ export: PolicyFile.Export, as path: String, in folder: URL, replacing: Bool) async throws {
+        let files = export.files(as: path)
+        for file in files where !replacing {
+            if try FolderFiles.exists(file.path, in: folder.path) {
+                throw StoreError.invalid(tr("There is a file “%@” already. Choose another folder.", file.path))
+            }
+        }
+        for file in files { try FolderFiles.write(file.data, as: file.path, in: folder.path, replacing: replacing) }
+    }
+}

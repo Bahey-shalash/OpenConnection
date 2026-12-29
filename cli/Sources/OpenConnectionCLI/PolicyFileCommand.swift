@@ -43,18 +43,18 @@ enum PolicyFileCommand {
 
     struct Folder {
         var path: String
-        var file: PolicyFile
-        var lists: [PolicyFileList]
+        var contents: PolicyFolder
+        var file: PolicyFile { contents.file }
+        var lists: [PolicyFileList] { contents.lists }
         var directory: String { (path as NSString).deletingLastPathComponent }
     }
     /// The policy file and all its lists. One that cannot be read, or holds no name, fails the whole command: nothing works with a part.
     private static func read(_ path: String, _ ctx: CommandContext) throws -> Folder {
         let directory = (path as NSString).deletingLastPathComponent
         do {
-            let file = try PolicyFile(parsing: try ctx.env.readFile(path))
             let isPublicSuffix = ctx.env.publicSuffixTest() ?? { _ in false }
-            let lists = try file.lists.map { try PolicyFileList($0, data: try ctx.env.readListFile($0.path, directory), isPublicSuffix: isPublicSuffix) }
-            return Folder(path: path, file: file, lists: lists)
+            let contents = try PolicyFolder(try ctx.env.readFile(path), isPublicSuffix: isPublicSuffix) { try ctx.env.readListFile($0, directory) }
+            return Folder(path: path, contents: contents)
         } catch let error as PolicyFileError { throw CLIError.failure("\(path) cannot be used:\n\(error)") }
     }
 
@@ -147,29 +147,21 @@ enum PolicyFileCommand {
         _ plan: PolicyFilePlan, _ snapshot: ConfigurationSnapshot, _ service: any ServiceAPI, _ args: ParsedArguments, _ ctx: CommandContext
     ) async throws {
         guard !plan.newlyBlocked.isEmpty else { return }
-        let profile = snapshot.activeProfileID
-        func matcher(_ configuration: Configuration) throws -> DNSBlockMatcher {
-            DNSBlockMatcher(engine: try PolicyEngine(policy: configuration.policy(forProfile: profile)))
-        }
-        let before = try matcher(snapshot.configuration)
-        let after = try matcher(plan.applied(to: snapshot.configuration))
-        let now = ctx.env.now()
-        var affected: [String] = []
+        var rows: [TrafficDestinationRow] = []
         let page = 1000
         for offset in 0..<5 {
             var query = TrafficDestinationsQuery(limit: page, offset: offset * page)
             query.windowSeconds = 7 * 86_400
             query.outcome = .allowed
-            guard let rows = try? await service.trafficDestinations(query) else {
+            guard let found = try? await service.trafficDestinations(query) else {
                 ctx.out("Effect on recent connections: the history cannot be read.")
                 return
             }
-            func isBlocked(_ host: String, by matcher: DNSBlockMatcher) -> Bool { matcher.decision(name: host, process: nil, now: now) != nil }
-            for row in rows where isBlocked(row.host, by: after) && !isBlocked(row.host, by: before) {
-                affected.append("\(row.host) (\((row.process as NSString).lastPathComponent))")
-            }
-            if rows.count < page { break }
+            rows += found
+            if found.count < page { break }
         }
+        let hosts = Set(try plan.newlyBlocked(among: rows.map(\.host), in: snapshot.configuration, profile: snapshot.activeProfileID, now: ctx.env.now()))
+        let affected = rows.filter { hosts.contains($0.host) }.map { "\($0.host) (\(($0.process as NSString).lastPathComponent))" }
         show(affected, as: "reached in the last 7 days and blocked from now on", args, ctx)
         if affected.isEmpty { ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.") }
     }
@@ -186,32 +178,23 @@ enum PolicyFileCommand {
         guard !plan.weakens || args.flag("allow-unblocking") else {
             throw CLIError.failure("something blocked now would get through (see --diff); add --allow-unblocking to agree")
         }
-        let change = ConfigurationChange(expectedRevision: snapshot.revision, operations: operations(plan))
-        guard try WireCoding.encoder.encode(change).count <= ConfigurationWire.maximumRequestBytes else {
+        guard let change = try plan.change(of: snapshot.revision) else {
             throw CLIError.failure("the changed lists are too long to send in one change (8 MiB)")
         }
         let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
         let previous = try PolicyFile.exporting(managed, of: snapshot.configuration)
-        let previousPath = (folder.directory as NSString).appendingPathComponent("previous/policy.json")
-        try write(previous, to: "previous/policy.json", in: folder.directory, replacing: true, ctx)
+        let previousPath = (folder.directory as NSString).appendingPathComponent(PolicyFolder.previousPath)
+        try write(previous, to: PolicyFolder.previousPath, in: folder.directory, replacing: true, ctx)
         let result = try await service.updateConfiguration(change)
         ctx.out("Applied (revision \(result.revision)).")
-        let back = try PolicyFilePlan(previous.file, lists: lists(of: previous), current: plan.applied(to: snapshot.configuration))
+        let back = try PolicyFolder(previous).plan(for: plan.applied(to: snapshot.configuration))
         if !back.isEmpty { ctx.out("To go back:\n  " + (try command(previousPath, back))) }
     }
 
     private static func plan(_ folder: Folder, _ snapshot: ConfigurationSnapshot) throws -> PolicyFilePlan {
-        do { return try PolicyFilePlan(folder.file, lists: folder.lists, current: snapshot.configuration) } catch let error as PolicyFileError {
+        do { return try folder.contents.plan(for: snapshot.configuration) } catch let error as PolicyFileError {
             throw CLIError.failure("\(folder.path) cannot be used:\n\(error)")
         }
-    }
-    private static func operations(_ plan: PolicyFilePlan) -> [ConfigurationOperation] {
-        var operations = plan.newProfiles.map(ConfigurationOperation.upsertProfile)
-        for change in plan.lists where change.isChange {
-            let sameNames = !change.isNew && change.added.isEmpty && change.removed.isEmpty
-            operations.append(sameNames ? .upsertGroup(change.group) : .replaceNameList(group: change.group, names: change.list.names))
-        }
-        return operations + plan.removedLists.map { .deleteGroup(id: $0.id, deleteRules: true) }
     }
     private static func command(_ path: String, _ plan: PolicyFilePlan) throws -> String {
         let quoted = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
@@ -229,7 +212,8 @@ enum PolicyFileCommand {
         let chosen = wanted.isEmpty ? all.filter(PolicyFilePlan.isManaged).map(\.id) : wanted
         guard !chosen.isEmpty else { throw CLIError.failure("no list came from a policy file; name blocklists with --list") }
         let export: PolicyFile.Export
-        do { export = try PolicyFile.exporting(chosen, of: snapshot.configuration) } catch let error as PolicyFileError {
+        let titles = Dictionary(chosen.map { ($0, names.title($0)) }, uniquingKeysWith: { first, _ in first })
+        do { export = try PolicyFile.exporting(chosen, of: snapshot.configuration, titles: titles) } catch let error as PolicyFileError {
             throw CLIError.failure("\(error)")
         }
         let folder = (path as NSString).deletingLastPathComponent
@@ -242,15 +226,7 @@ enum PolicyFileCommand {
     }
     /// Writes the policy file as `path` below `folder` and its lists beside it.
     private static func write(_ export: PolicyFile.Export, to path: String, in folder: String, replacing: Bool, _ ctx: CommandContext) throws {
-        let beside = (path as NSString).deletingLastPathComponent
-        for list in export.file.lists {
-            let place = (beside as NSString).appendingPathComponent(list.path)
-            try ctx.env.writeListFile(PolicyFileList.text(export.names[list.path] ?? []), place, folder, replacing)
-        }
-        try ctx.env.writeListFile(export.file.serialized(), path, folder, replacing)
-    }
-    private static func lists(of export: PolicyFile.Export) throws -> [PolicyFileList] {
-        try export.file.lists.map { try PolicyFileList($0, data: PolicyFileList.text(export.names[$0.path] ?? [])) }
+        for file in export.files(as: path) { try ctx.env.writeListFile(file.data, file.path, folder, replacing) }
     }
 
     /// `items` below their count: the first ten, or all of them with `--verbose`.

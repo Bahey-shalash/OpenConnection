@@ -24,7 +24,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
 @MainActor struct RealServiceIntegrationTests {
     static let flow1 = UUID().uuidString
     static let flow2 = UUID().uuidString
-    private let scratch = ScratchFolder("app-real-service")
+    let scratch = ScratchFolder("app-real-service")
 
     struct Harness {
         let client: AgentClient

@@ -22335,6 +22335,424 @@
           }
         }
       }
+    },
+    "Lists as Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen als Dateien"
+          }
+        }
+      }
+    },
+    "Open Policy File…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richtliniendatei öffnen …"
+          }
+        }
+      }
+    },
+    "Save Lists as Files…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen als Dateien sichern …"
+          }
+        }
+      }
+    },
+    "Save Lists as Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen als Dateien sichern"
+          }
+        }
+      }
+    },
+    "Keep blocklists as text files you can edit and copy to another Mac. Editing them changes nothing until you approve the change here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahren Sie Blocklisten als Textdateien auf, die Sie bearbeiten und auf einen anderen Mac kopieren können. Eine Bearbeitung ändert nichts, bis Sie die Änderung hier genehmigen."
+          }
+        }
+      }
+    },
+    "Choose a policy file (.json) with its lists beside it. You see what it would change before anything happens.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie eine Richtliniendatei (.json), neben der ihre Listen liegen. Sie sehen, was sie ändern würde, bevor etwas geschieht."
+          }
+        }
+      }
+    },
+    "The change is in use.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung ist in Kraft."
+          }
+        }
+      }
+    },
+    "The lists from before are in the folder “previous” beside the file. Opening the policy file in it goes back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die vorherigen Listen liegen im Ordner „previous“ neben der Datei. Öffnen Sie die Richtliniendatei darin, um zurückzugehen."
+          }
+        }
+      }
+    },
+    "Other File…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Datei …"
+          }
+        }
+      }
+    },
+    "Go Back…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurückgehen …"
+          }
+        }
+      }
+    },
+    "Removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt"
+          }
+        }
+      }
+    },
+    "New profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Profil"
+          }
+        }
+      }
+    },
+    "Nothing to change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zu ändern."
+          }
+        }
+      }
+    },
+    "Newly blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu blockiert"
+          }
+        }
+      }
+    },
+    "Used in the last week and blocked from now on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der letzten Woche benutzt und ab jetzt blockiert"
+          }
+        }
+      }
+    },
+    "There is no history to show which sites you use would be blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt keinen Verlauf, der zeigt, welche von Ihnen benutzten Websites blockiert würden."
+          }
+        }
+      }
+    },
+    "No longer blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr blockiert"
+          }
+        }
+      }
+    },
+    "No longer blocked in some profiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einigen Profilen nicht mehr blockiert"
+          }
+        }
+      }
+    },
+    "Also allowed by one of your rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch durch eine Ihrer Regeln erlaubt"
+          }
+        }
+      }
+    },
+    "Lines that were not used": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verwendete Zeilen"
+          }
+        }
+      }
+    },
+    "The file says it is only a preview, so it cannot be approved. Change its mode to “enforce” first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist nur als Vorschau gekennzeichnet und kann nicht genehmigt werden. Ändern Sie zuerst ihren Modus in „enforce“."
+          }
+        }
+      }
+    },
+    "I agree that sites blocked until now get through": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin einverstanden, dass bisher blockierte Websites durchkommen"
+          }
+        }
+      }
+    },
+    "No change": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Änderung"
+          }
+        }
+      }
+    },
+    "Not in use in: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verwendet in: %@"
+          }
+        }
+      }
+    },
+    "In use again in: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder verwendet in: %@"
+          }
+        }
+      }
+    },
+    "Lets through: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lässt durch: %@"
+          }
+        }
+      }
+    },
+    "No longer lets through: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lässt nicht mehr durch: %@"
+          }
+        }
+      }
+    },
+    "This list is switched off and stays off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste ist ausgeschaltet und bleibt es."
+          }
+        }
+      }
+    },
+    "The first %lld are shown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ersten %lld werden angezeigt."
+          }
+        }
+      }
+    },
+    "Choose Folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner wählen …"
+          }
+        }
+      }
+    },
+    "The folder gets one text file for each list and the file “policy.json”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner erhält für jede Liste eine Textdatei und die Datei „policy.json“."
+          }
+        }
+      }
+    },
+    "The lists were saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Listen wurden gesichert."
+          }
+        }
+      }
+    },
+    "Not in the files:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht in den Dateien:"
+          }
+        }
+      }
+    },
+    "A file or the lists in use changed since you looked. This is the change as it is now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Datei oder die verwendeten Listen haben sich seither geändert. Das ist die Änderung, wie sie jetzt ist."
+          }
+        }
+      }
+    },
+    "The lists are too long to change in one step. Split them into several files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Listen sind zu lang, um sie in einem Schritt zu ändern. Teilen Sie sie auf mehrere Dateien auf."
+          }
+        }
+      }
+    },
+    "The policy file cannot be used:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Richtliniendatei kann nicht verwendet werden:"
+          }
+        }
+      }
+    },
+    "There is a file “%@” already. Choose another folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt bereits eine Datei „%@“. Wählen Sie einen anderen Ordner."
+          }
+        }
+      }
+    },
+    "New list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Liste"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

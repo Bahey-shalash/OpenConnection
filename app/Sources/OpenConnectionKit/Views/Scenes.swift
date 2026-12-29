@@ -76,6 +76,7 @@ extension View {
             .environment(graph.verdicts)
             .environment(graph.updates)
             .environment(graph.backup)
+            .environment(graph.policyFile)
             .environment(graph.dns)
             .environment(graph.destinations)
             .environment(graph.lists)

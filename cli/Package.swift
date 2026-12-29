@@ -16,7 +16,7 @@ let package = Package(
             dependencies: [
                 .product(name: "AgentClient", package: "policy-wire"), .product(name: "PolicyWire", package: "policy-wire"),
                 .product(name: "PolicyCore", package: "policy-core"), .product(name: "TrafficStats", package: "traffic-stats"),
-                .product(name: "Clocks", package: "ports")
+                .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")
             ]),
         .executableTarget(name: "openconnection", dependencies: ["OpenConnectionCLI", .product(name: "Clocks", package: "ports")]),
         .testTarget(

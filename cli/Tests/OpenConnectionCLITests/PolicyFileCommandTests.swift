@@ -120,6 +120,8 @@ struct PolicyFileCommandTests {
         #expect(files["out/ads.txt"].map { String(decoding: $0, as: UTF8.self) } == "ads.example\ntracker.example\n")
         #expect(await run("out/policy.json", "--diff").out.contains("Nothing to change."))
         #expect(await run("out/other.json", "--export").err.contains("there is a file ads.txt already"))
+        let twice = await run("twice/policy.json", "--export", "--list", "policy-file:ads", "--list", "policy-file:ads")
+        #expect(twice.status == 0 && files["twice/ads.txt"] != nil, "a list named twice is written once: \(twice.err)")
     }
 
     @Test("a name that gets through only in a profile needs the same agreement")
