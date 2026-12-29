@@ -76,7 +76,7 @@ struct PolicyValidatorTests {
         entry.groupID = "list"
         let group = RuleGroup(id: "list", isBlocklist: true, disabledDomains: ["tracker.example"])
         let compiled = try PolicyValidator.validate(Policy(rules: [entry], groups: [group]))
-        #expect(compiled.aceValues["e"] == ["ads.example", "tracker.example"])
+        #expect(compiled.names(of: entry) == ["ads.example", "tracker.example"])
         #expect(RuleMatcher(compiled: compiled).destinationNames(entry) == ["ads.example"])
         #expect(compiled.positions["e"] == 0)
     }

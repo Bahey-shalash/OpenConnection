@@ -73,6 +73,11 @@ public struct DNSBlockMatcher: Sendable {
         let id: String
         let lifetime: Lifetime?
     }
+    /// The policy, which holds the blocklist entries: they are looked up in its index and not copied into tables of this type.
+    private let rules: RuleMatcher
+    /// The overrides that may outrank a blocklist entry, which ranks by its kind alone.
+    private var blocklistOutrankedBy: (host: [Int], domain: [Int]) = ([], [])
+    private var hasBlocklistNames = false
     private var overrides: [Override] = []
     private var askHosts: [String: [Int]] = [:]
     private var askDomains: [String: [Int]] = [:]
@@ -102,8 +107,9 @@ public struct DNSBlockMatcher: Sendable {
     /// Built from a policy already validated, the one the caller's `PolicyEngine` was built from.
     public init(compiled: CompiledPolicy) {
         trailingDot = compiled.options.trailingDot
-        guard compiled.policy.filterEnabled != false else { return }
         let matcher = RuleMatcher(compiled: compiled)
+        rules = matcher
+        guard compiled.policy.filterEnabled != false else { return }
         let ranking = CandidateRanking(compiled: compiled)
         let overrideRules = indexOverrides(compiled.policy.rules, matcher)
         let ordinaryDenies = indexNames(compiled.policy.rules, matcher, ranking, overrideRules: overrideRules)
@@ -131,32 +137,22 @@ public struct DNSBlockMatcher: Sendable {
     }
 
     /// The overrides a deny does not outrank for certain. Blocklist entries rank by kind only (the gateway), so their list is
-    /// computed once per kind. An error in the ranking keeps the override (conservative: the name is then resolved).
+    /// computed once per kind and not per entry. An error in the ranking keeps the override (conservative: the name is then resolved).
     private struct OverrideRanking {
         let overrideRules: [Rule]
         let ranking: CandidateRanking
-        private var blocklistOutrankedBy: [DestinationKind: [Int]] = [:]
-        init(overrideRules: [Rule], ranking: CandidateRanking) {
-            self.overrideRules = overrideRules
-            self.ranking = ranking
+        func outrankedBy(_ rule: Rule) -> [Int] {
+            overrideRules.indices.filter { (try? ranking.outranksForCertain(rule, overrideRules[$0])) != true }
         }
-        mutating func outrankedBy(_ rule: Rule, blocklist: Bool) -> [Int] {
-            guard !overrideRules.isEmpty else { return [] }
-            let kind = rule.destination?.kind
-            if blocklist, let kind, let known = blocklistOutrankedBy[kind] { return known }
-            let result = overrideRules.indices.filter { index in
-                blocklist
-                    ? (try? ranking.blocklistHitReplaces(overrideRules[index], hitKind: kind)) != true
-                    : (try? ranking.outranksForCertain(rule, overrideRules[index])) != true
-            }
-            if blocklist, let kind { blocklistOutrankedBy[kind] = result }
-            return result
+        func blocklistOutrankedBy(_ kind: DestinationKind) -> [Int] {
+            overrideRules.indices.filter { (try? ranking.blocklistHitReplaces(overrideRules[$0], hitKind: kind)) != true }
         }
     }
 
     /// Indexes the allow and deny rules by name and returns the ordinary denies by position.
     private mutating func indexNames(_ rules: [Rule], _ matcher: RuleMatcher, _ ranking: CandidateRanking, overrideRules: [Rule]) -> [Int: Rule] {
-        var overrideRanking = OverrideRanking(overrideRules: overrideRules, ranking: ranking)
+        let overrideRanking = OverrideRanking(overrideRules: overrideRules, ranking: ranking)
+        blocklistOutrankedBy = (overrideRanking.blocklistOutrankedBy(.host), overrideRanking.blocklistOutrankedBy(.domain))
         var ordinaryDenies: [Int: Rule] = [:]
         for (position, rule) in rules.enumerated() {
             guard Self.live(rule, matcher), let kind = rule.destination?.kind, kind == .host || kind == .domain else { continue }
@@ -171,40 +167,58 @@ public struct DNSBlockMatcher: Sendable {
                     if kind == .host { allowHosts[name, default: []].append(allow) } else { allowDomains[name, default: []].append(allow) }
                 }
             case .deny:
-                if indexDeny(rule, position: position, names: names, matcher, ranking, overrideRanking: &overrideRanking) { ordinaryDenies[position] = rule }
+                if matcher.isBlocklistEntry(rule) {
+                    hasBlocklistNames = true
+                    blockingNameCount += names.count
+                } else if indexDeny(rule, position: position, names: names, ranking, overrideRanking) {
+                    ordinaryDenies[position] = rule
+                }
             }
         }
         return ordinaryDenies
     }
 
-    /// Indexes a deny that a query can decide (see the type comment). Returns whether it is an ordinary deny, ranked later.
+    /// Indexes an ordinary deny if a query can decide it (see the type comment). Returns whether it can.
     private mutating func indexDeny(
-        _ rule: Rule, position: Int, names: [String], _ matcher: RuleMatcher, _ ranking: CandidateRanking, overrideRanking: inout OverrideRanking
+        _ rule: Rule, position: Int, names: [String], _ ranking: CandidateRanking, _ overrideRanking: OverrideRanking
     ) -> Bool {
         guard rule.ports == nil, rule.transport == nil, rule.protocolNumber == nil, rule.helper == nil, rule.profileID == nil,
             rule.direction == nil || rule.direction == .outgoing
         else { return false }
-        let blocklist = matcher.isBlocklistEntry(rule)
+        guard let host = try? ranking.blocklistHitReplaces(rule, hitKind: .host), let domain = try? ranking.blocklistHitReplaces(rule, hitKind: .domain)
+        else { return false }
+        gatewayReplacement[position] = GatewayReplacement(host: host, domain: domain)
         let isHost = rule.destination?.kind == .host
         let entry = Entry(
             id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID, lifetime: rule.lifetime,
-            outrankedBy: overrideRanking.outrankedBy(rule, blocklist: blocklist), isBlocklist: blocklist, isHost: isHost)
-        if !blocklist {
-            guard let host = try? ranking.blocklistHitReplaces(rule, hitKind: .host), let domain = try? ranking.blocklistHitReplaces(rule, hitKind: .domain)
-            else { return false }
-            gatewayReplacement[position] = GatewayReplacement(host: host, domain: domain)
-        }
+            outrankedBy: overrideRanking.outrankedBy(rule), isBlocklist: false, isHost: isHost)
         for name in names {
             if isHost { denyHosts[name, default: []].append(entry) } else { denyDomains[name, default: []].append(entry) }
         }
         blockingNameCount += names.count
-        return !blocklist
+        return true
+    }
+
+    /// The switched-on blocklist entries that name `name` (a host entry) or a suffix of it (a domain entry), with the longest suffix each names.
+    private func blocklistEntries(for name: String, suffixes: [String]) -> [(entry: Entry, length: Int)] {
+        guard hasBlocklistNames else { return [] }
+        return rules.compiled.index.namedCandidates(for: name).compactMap { position in
+            let rule = rules.compiled.policy.rules[position]
+            guard rules.isBlocklistEntry(rule), Self.live(rule, rules) else { return nil }
+            let isHost = rule.destination?.kind == .host
+            let names = rules.destinationNames(rule)
+            guard let match = isHost ? names.first(where: { $0 == name }) : suffixes.first(where: names.contains) else { return nil }
+            let entry = Entry(
+                id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID, lifetime: rule.lifetime,
+                outrankedBy: isHost ? blocklistOutrankedBy.host : blocklistOutrankedBy.domain, isBlocklist: true, isHost: isHost)
+            return (entry, match.count)
+        }
     }
 
     /// Ranks the ordinary denies that can apply to the same query: their names are equal or one is a label suffix of the other.
     private mutating func rankOrdinaryDenies(_ ordinaryDenies: [Int: Rule], _ matcher: RuleMatcher, _ ranking: CandidateRanking) {
         func related(_ name: String) -> [Entry] {
-            Self.suffixes(of: name).flatMap { (denyHosts[$0] ?? []) + (denyDomains[$0] ?? []) }.filter { !$0.isBlocklist }
+            Self.suffixes(of: name).flatMap { (denyHosts[$0] ?? []) + (denyDomains[$0] ?? []) }
         }
         for (position, rule) in ordinaryDenies {
             for name in matcher.destinationNames(rule) {
@@ -261,6 +275,7 @@ public struct DNSBlockMatcher: Sendable {
         }
         consider(denyHosts[normalized], length: normalized.count)
         for suffix in suffixes { consider(denyDomains[suffix], length: suffix.count) }
+        for (entry, length) in blocklistEntries(for: normalized, suffixes: suffixes) { consider([entry], length: length) }
         guard !survivors.isEmpty else { return nil }
         return credit(Array(survivors.values)).map { DNSBlockDecision(ruleID: $0.id, groupID: $0.groupID) }
     }

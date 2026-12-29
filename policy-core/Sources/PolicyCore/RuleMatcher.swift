@@ -55,7 +55,7 @@ struct RuleMatcher: Sendable {
     func isBlocklistEntry(_ rule: Rule) -> Bool { rule.groupID.flatMap { compiled.groups[$0]?.isBlocklist } == true }
     /// Host or domain values of a rule that are not disabled in their blocklist group (row 9), as lowercase ACE.
     func destinationNames(_ rule: Rule) -> [String] {
-        let values = compiled.aceValues[rule.id] ?? []
+        let values = compiled.names(of: rule)
         guard let id = rule.groupID, let disabled = compiled.disabledEntries[id] else { return values }
         let skip = rule.destination?.kind == .host ? disabled.hosts : disabled.domains
         return values.filter { !skip.contains($0) }

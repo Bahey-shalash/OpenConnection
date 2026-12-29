@@ -119,6 +119,8 @@ extension Policy {
     /// The rules one profile evaluates: the unscoped rules and that profile's own (only the unscoped ones for nil), with the scope
     /// cleared, because the engine evaluates one profile at a time and does not look at it.
     public func scoped(toProfile id: String?) -> Policy {
+        // Without a scoped rule the rules stay the array they are, shared and not copied: a long blocklist is held once.
+        guard rules.contains(where: { $0.profileID != nil }) else { return self }
         var result = self
         result.rules = rules.filter { $0.profileID == nil || $0.profileID == id }.map { rule in
             var scoped = rule

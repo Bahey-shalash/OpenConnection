@@ -13,12 +13,13 @@ struct RuleIndex: Sendable {
     /// Rules that hide a connection, notify or play a sound (`PresentationMatcher`). A blocklist entry never does.
     private(set) var presenting: [Int] = []
 
-    init(_ rules: [Rule], aceValues: [String: [String]]) {
+    /// `names` gives the host and domain values of a rule in the form the lookups use (`CompiledPolicy.names`).
+    init(_ rules: [Rule], names: (Rule) -> [String]) {
         for (position, rule) in rules.enumerated() where rule.bpfTarget != true {
             if PresentationMatcher.presents(rule) { presenting.append(position) }
             guard rule.presentation == nil else { continue }
             switch rule.destination?.kind {
-            case .host, .domain: for name in aceValues[rule.id] ?? [] { add(position, under: name) }
+            case .host, .domain: for name in names(rule) { add(position, under: name) }
             default: unnamed.append(position)
             }
         }
@@ -36,12 +37,17 @@ struct RuleIndex: Sendable {
     /// Positions of the filter rules that can match a flow to `name` (normalized), or to an address without a known name, ascending.
     func filterCandidates(for name: String?) -> [Int] {
         guard let name else { return unnamed }
-        var found: [Int] = []
+        let found = namedCandidates(for: name)
+        return found.isEmpty ? unnamed : found.union(unnamed).sorted()
+    }
+
+    /// Positions of the filter rules that name `name` or one of its parents.
+    func namedCandidates(for name: String) -> Set<Int> {
+        var found: Set<Int> = []
         for suffix in DNSBlockMatcher.suffixes(of: name) {
-            if let first = firstByName[suffix] { found.append(Int(first)) }
-            if let further = furtherByName[suffix] { found += further }
+            if let first = firstByName[suffix] { found.insert(Int(first)) }
+            if let further = furtherByName[suffix] { found.formUnion(further) }
         }
-        // A rule that lists several of the suffixes was found once for each.
-        return found.isEmpty ? unnamed : Set(found).union(unnamed).sorted()
+        return found
     }
 }

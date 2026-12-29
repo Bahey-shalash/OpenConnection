@@ -24,8 +24,8 @@ public struct CompiledPolicy: Sendable {
     let positions: [String: Int]
     /// Parsed address sets of list-valued IP destinations, keyed by rule ID.
     let addressSets: [String: IPAddressSet]
-    /// Lowercase ACE host and domain values per rule ID.
-    let aceValues: [String: [String]]
+    /// Lowercase ACE host and domain values by rule ID, for the rules whose values are written another way (`names(of:)`).
+    fileprivate let aceValues: [String: [String]]
     let disabledEntries: [String: DisabledEntries]
     /// Address rules of a blocklist group that has some of their values switched off (row 9, BUG-CORE-09): the remaining values as a set,
     /// or nil when every value is off. A value is off when its addresses lie inside one disabled range, however either is written.
@@ -39,7 +39,14 @@ public struct CompiledPolicy: Sendable {
     /// Drops the rules lifetime events delete (row 19). The per-rule values of the dropped rules are no longer read.
     mutating func removeRules(where doomed: (Rule) -> Bool) {
         policy.rules.removeAll(where: doomed)
-        index = RuleIndex(policy.rules, aceValues: aceValues)
+        index = RuleIndex(policy.rules, names: names(of:))
+    }
+
+    /// The host and domain values of a rule as lowercase ACE; none for another destination.
+    func names(of rule: Rule) -> [String] { Self.names(of: rule, aceValues) }
+    fileprivate static func names(of rule: Rule, _ aceValues: [String: [String]]) -> [String] {
+        guard let destination = rule.destination, destination.kind == .host || destination.kind == .domain else { return [] }
+        return aceValues[rule.id] ?? destination.allValues
     }
 }
 
@@ -72,7 +79,7 @@ public enum PolicyValidator {
             enabledAddressValues: enabledAddressValues(policy.rules, disabled: disabled),
             localNetwork: LocalNetwork(additional: try addressSet(policy.localNetworkAddresses, "local-network")),
             additionalBroadcast: try addressSet(policy.broadcastAddresses, "broadcast"),
-            index: RuleIndex(policy.rules, aceValues: indexes.aceValues))
+            index: RuleIndex(policy.rules) { CompiledPolicy.names(of: $0, indexes.aceValues) })
     }
 
     /// Whether `destination` is one a rule may have: the check `validate` makes of a rule's destination, for an editor that asks before a
@@ -130,7 +137,8 @@ public enum PolicyValidator {
             guard destination.value == nil || destination.values == nil, !names.isEmpty, ace.count == names.count else {
                 throw PolicyError.invalid("Invalid hostname for \(rule.id)")
             }
-            indexes.aceValues[rule.id] = ace
+            // Nearly every name is already in this form, and a blocklist has hundreds of thousands.
+            if ace != names { indexes.aceValues[rule.id] = ace }
         default: break
         }
     }
