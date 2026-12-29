@@ -77,10 +77,13 @@ extension ConfigurationMirror {
         let descriptor = SubscriptionDescriptor(
             id: UUID().uuidString, url: valid.absoluteString, kind: kind, groupID: groupID, updateIntervalSeconds: interval.rawValue,
             disableNewAllowRules: disableNewAllowRules, active: true)
-        repository.groupMetadata[groupID] = GroupMetadata(name: trimmed, kind: .subscribed, subscriptionURL: valid.absoluteString)
+        let metadata = GroupMetadata(name: trimmed, kind: .subscribed, subscriptionURL: valid.absoluteString)
+        repository.groupMetadata[groupID] = metadata
         do {
             let info = try await backend.addSubscription(descriptor)
             await reloadConfiguration()
+            // A reload that was under way when the list was added knew no such group and dropped its name.
+            if repository.groups.contains(where: { $0.id == groupID }) { repository.groupMetadata[groupID] = metadata }
             status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
             repository.persist()
             return info

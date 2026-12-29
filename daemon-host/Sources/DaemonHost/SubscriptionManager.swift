@@ -36,6 +36,14 @@ public actor SubscriptionManager: SubscriptionManaging {
             id: descriptor.id, url: descriptor.url, kind: descriptor.kind == .blocklist ? .blocklist : .ruleGroup, groupID: descriptor.groupID,
             updateInterval: descriptor.updateIntervalSeconds, disableNewAllowRules: descriptor.disableNewAllowRules, active: descriptor.active)
         try await updater.add(config)
+        // The group is there from the start, empty until the first download. The app keeps a list's name with its group, so without one the
+        // name was dropped, and a list whose download failed showed nowhere.
+        do {
+            try await configuration.createGroupIfMissing(RuleGroup(id: config.groupID, enabled: true, isBlocklist: config.kind == .blocklist))
+        } catch {
+            try? await updater.remove(id: config.id)
+            throw error
+        }
         await scheduler.poke()
         changes?.publish(.subscriptions)
         return try info(descriptor.id)

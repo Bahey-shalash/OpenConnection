@@ -158,6 +158,17 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func replaceGroupRules(groupID: String, rules: [Rule], creating group: RuleGroup? = nil) async throws -> UInt64 {
         await acquire()
         defer { release() }
+        return try await setGroupRules(groupID: groupID, rules: rules, creating: group)
+    }
+    /// Creates a group that is not there yet, without rules. One that is there keeps its rules and flags.
+    public func createGroupIfMissing(_ group: RuleGroup) async throws {
+        await acquire()
+        defer { release() }
+        guard !(configuration.policy.groups ?? []).contains(where: { $0.id == group.id }) else { return }
+        _ = try await setGroupRules(groupID: group.id, rules: [], creating: group)
+    }
+    /// The change itself. The caller holds the turn (`acquire`).
+    private func setGroupRules(groupID: String, rules: [Rule], creating group: RuleGroup?) async throws -> UInt64 {
         let candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration)
         let projected = try project(candidate, profiles.activeProfileID)
         let newRevision = try await save(projected)
