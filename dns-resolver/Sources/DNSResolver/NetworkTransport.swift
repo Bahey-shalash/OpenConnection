@@ -22,6 +22,8 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
     public init(clock: any WallClock) {
         self.init(verification: TLSVerificationContext(), https: HTTPSDNSTransport(clock: clock), clock: clock)
     }
+    /// The network changed. Only DoH keeps connections between queries; the other kinds make one for each.
+    public func networkChanged() { https.networkChanged() }
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response
     }

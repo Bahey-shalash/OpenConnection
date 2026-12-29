@@ -555,6 +555,7 @@ def filter_target(arguments):
         'DNSStoredSettings.swift',
         'DNSSavedSettings.swift',
         'DNSProxySystemResolvers.swift',
+        'NetworkChangeWatch.swift',
         'NEDNSFlowIO.swift',
         'XPCDNSObservationSink.swift',
         'XPCDNSServiceRoles.swift',

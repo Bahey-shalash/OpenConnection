@@ -5,7 +5,8 @@ import Foundation
 // transport: an HTTP/2 endpoint keeps one connection and multiplexes concurrent queries as streams on it; an HTTP/1.1
 // endpoint keeps up to `maximumHTTP1Connections` keep-alive connections, using a further one only while the others are
 // busy. Idle connections close after `idleTimeout`. A query whose reused connection turns out to be dead (closed by the
-// server, GOAWAY, reset) is repeated once on a fresh connection within its original deadline. Every connection is created
+// server, GOAWAY, reset) is repeated once on a fresh connection within its original deadline. After a network change every query in
+// flight moves to a fresh connection (`renew`), and a connection that sat idle while the Mac slept is not used again. Every connection is created
 // by the `DoHLinkFactory`, which for the real network authenticates it exactly like before: SNI and certificate for the
 // URL's host name plus the optional SPKI pin, in a verify block that runs on each new TLS handshake.
 //
@@ -80,6 +81,18 @@ final class DoHConnectionPool {
         }
     }
 
+    /// The network changed, so every connection may lead nowhere: closes them all and asks what was in flight again on new ones, each query
+    /// within its own deadline.
+    func renew() {
+        queue.async { [self] in
+            for state in endpoints.values {
+                for connection in state.connections { connection.handOver() }
+                state.growthBlocked = false
+                pump(state)
+            }
+        }
+    }
+
     private func begin(_ request: DoHPooledRequest, endpoint: ResolverEndpoint, bootstrapAddress: String, target: DoHRequestTarget) {
         request.tag = nextTag
         nextTag += 1
@@ -109,6 +122,7 @@ final class DoHConnectionPool {
 
     /// Hands waiting requests to connections that can take them and opens connections where none can.
     fileprivate func pump(_ state: DoHEndpointState) {
+        if !state.waiters.isEmpty { for connection in state.connections where connection.isStale { connection.close() } }
         while let request = state.waiters.first, let connection = state.connections.first(where: \.canAccept) {
             state.waiters.removeFirst()
             connection.submit(request)
@@ -141,6 +155,7 @@ final class DoHConnectionPool {
         }
     }
     fileprivate func scheduleIdle(_ connection: DoHPooledConnection) {
+        connection.idleSince = clock.now()
         connection.idleTimer = ClockTimer(after: idleTimeout, clock: clock, queue: queue) { [weak connection] in connection?.idleExpired() }
     }
 }
@@ -187,6 +202,8 @@ final class DoHPooledConnection {
     private var h2Requests: [Int: DoHPooledRequest] = [:]
     private var h1: (request: DoHPooledRequest, session: HTTP1DoHSession)?
     var idleTimer: ClockTimer?
+    /// Wall time. The idle timer stands still while the Mac sleeps, and the server does not wait.
+    fileprivate var idleSince: Date?
 
     init(pool: DoHConnectionPool, state: DoHEndpointState, link: any DoHLink) {
         self.pool = pool
@@ -205,6 +222,8 @@ final class DoHPooledConnection {
         default: return false
         }
     }
+    /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept.
+    fileprivate var isStale: Bool { isIdle && idleSince.map { pool.clock.now().timeIntervalSince($0) > pool.idleTimeout } ?? false }
     private var isIdle: Bool { (phase == .http1 && h1 == nil) || (phase == .http2 && h2Requests.isEmpty) }
 
     // MARK: Events from the link
@@ -353,6 +372,16 @@ final class DoHPooledConnection {
         }
     }
 
+    /// Closes the connection and puts its queries back in line for another one.
+    fileprivate func handOver() {
+        let moving = h2Requests.values.sorted { $0.tag < $1.tag } + (h1.map { [$0.request] } ?? [])
+        h2Requests.removeAll()
+        h1 = nil
+        close()
+        for request in moving { request.connection = nil }
+        state.waiters.insert(contentsOf: moving, at: 0)
+    }
+
     func close() {
         guard phase != .closed else { return }
         phase = .closed
@@ -366,6 +395,7 @@ final class DoHPooledConnection {
     private func cancelIdle() {
         idleTimer?.cancel()
         idleTimer = nil
+        idleSince = nil
     }
     private func refreshIdle() {
         if isIdle { if idleTimer == nil { pool.scheduleIdle(self) } } else { cancelIdle() }

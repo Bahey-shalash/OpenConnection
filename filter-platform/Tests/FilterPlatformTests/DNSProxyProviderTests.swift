@@ -83,6 +83,40 @@ struct DNSProxyProviderTests {
         await stop(provider)
     }
 
+    @Test("a network change gives the running proxy the new system resolvers, and a stop ends the watch")
+    func aNetworkChangeReachesTheRunningProxy() async throws {
+        final class Watch {
+            let changed: @Sendable (Bool) -> Void
+            init(_ changed: @escaping @Sendable (Bool) -> Void) { self.changed = changed }
+        }
+        weak var watch: Watch?
+        let resolver = try ResolverEndpoint(kind: .udp, host: "192.0.2.1")
+        let provider = provider()
+        provider.watchNetwork = { changed in
+            let made = Watch(changed)
+            watch = made
+            return made
+        }
+        provider.systemResolvers = { (nil, scoped: []) }
+        var settings = DNSProxySettings(source: .system)
+        settings.recordAttribution = false
+        #expect(await start(provider, settings.dictionary()) == nil)
+        let router = try #require(engine(provider)?.handler.upstream as? DNSRoutedUpstream)
+        #expect(router.cannotAnswerAnything, "no network yet")
+        provider.systemResolvers = { ((resolver, nil), scoped: []) }
+        try #require(watch).changed(true)
+        #expect(!router.cannotAnswerAnything, "without a new flow")
+        await stop(provider)
+        #expect(watch == nil)
+    }
+
+    @Test("only a new network, not a new resolver, makes open connections suspect")
+    func whatCountsAsANetworkChange() {
+        #expect(NetworkChangeWatch.isNetworkChange(["State:/Network/Global/DNS", "State:/Network/Global/IPv4"]))
+        #expect(!NetworkChangeWatch.isNetworkChange(["State:/Network/Global/DNS", "State:/Network/Service/AB/DNS"]))
+        #expect(NetworkChangeWatch(onChange: { _ in }) != nil, "macOS accepts the watch")
+    }
+
     /// Attribution needs the service channel, so without the signed bundle metadata the start fails and builds nothing.
     @Test("a start with attribution but no bundle metadata fails")
     func aStartWithAttributionButNoBundleMetadataFails() async throws {

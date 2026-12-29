@@ -168,6 +168,19 @@ struct DoHSessionCacheTests {
         #expect(sessions.count == 2, "the idle session was invalidated, so its connection is closed")
     }
 
+    @Test("a session that slept and one from before a network change are replaced", arguments: ["sleep", "network change"])
+    func anOutdatedSessionIsReplaced(event: String) async throws {
+        CountingURLProtocol.reset(answer)
+        let sessions = SessionCounter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
+        _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
+        await clock.waitForSleepers(1)  // the session's idle timer
+        if event == "sleep" { clock.setWallClock(to: clock.now().addingTimeInterval(3600)) } else { transport.networkChanged() }
+        _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
+        #expect(sessions.count == 2)
+    }
+
     @Test("the timeout of one query does not disturb the session")
     func timeoutOfOneQueryDoesNotDisturbTheSession() async throws {
         // The first request is held by the server until the test lets it go (the limit only ends a regression's hang).

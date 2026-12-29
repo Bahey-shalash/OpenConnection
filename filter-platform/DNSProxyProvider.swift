@@ -4,6 +4,7 @@ import NetworkExtension
 import PolicyWire
 import ProcessIdentityBoundary
 import DNSProxyCore
+import DNSResolver
 
 // Original NEDNSProxyProvider. Vendor evidence only establishes that the installed product declares a
 // provider class named LSDNSProxyProvider for the `com.apple.networkextension.dns-proxy` slot and the
@@ -24,6 +25,9 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private var engine: DNSProxyEngine?
     private var sink: XPCDNSObservationSink?
     private var router: DNSRoutedUpstream?
+    private var transport: NetworkDNSTransport?
+    /// Runs from the first start to the stop.
+    private var networkWatch: AnyObject?
     private var watcher: DNSActiveProfileWatcher?
     private var reporter: DNSTelemetryReporter?
     /// The settings fetch of a start without options, and its channel; a stop cancels both (BUG-PLAT-04).
@@ -40,6 +44,10 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     var makeServiceChannel: (() throws -> XPCDNSObservationSink)?
     var savedSettings: any DNSSavedSettingsStore = EncryptedDNSSavedSettings.live
     var settingsRetryInterval: TimeInterval = 1
+    var watchNetwork: (@escaping @Sendable (Bool) -> Void) -> AnyObject? = { NetworkChangeWatch(onChange: $0) }
+    lazy var systemResolvers: () -> (DNSRoutedUpstream.SystemResolvers?, scoped: [DNSScopedResolvers]) = { [unowned self] in
+        (DNSProxySystemResolvers.current(systemDNSSettings), DNSProxySystemResolvers.scoped(systemDNSSettings))
+    }
 
     override func startProxy(options: [String: Any]? = nil, completionHandler: @escaping (Error?) -> Void) {
         lock.withLock { stopped = false }
@@ -110,6 +118,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
                 throw error
             }
             install(graph, channel, settings)
+            networkWatch = watchNetwork { [weak self] network in self?.networkChanged(network) }
             lock.unlock()
             graph.watcher?.start()
             graph.reporter?.start()
@@ -158,8 +167,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     }
 
     private func build(_ settings: DNSProxySettings) throws -> (DNSProxyGraph, XPCDNSObservationSink?) {
-        let system = DNSProxySystemResolvers.current(systemDNSSettings)
-        // Each new flow reads the system resolvers again (they change with the network).
+        let system = systemResolvers().0
         Log.notice(
             .dns,
             "DNS proxy starting: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
@@ -177,6 +185,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         engine = graph.engine
         sink = channel
         router = graph.router
+        transport = graph.transport
         watcher = graph.watcher
         reporter = graph.reporter
         running = settings
@@ -196,6 +205,8 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         engine = nil
         sink = nil
         router = nil
+        transport = nil
+        networkWatch = nil
         watcher = nil
         reporter = nil
         running = nil
@@ -216,13 +227,22 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
 
     override func handleNewFlow(_ flow: NEAppProxyFlow) -> Bool {
         guard let engine = lock.withLock({ engine }) else { return false }
-        // The OS can change the system resolvers with the network; exceptions to the system resolver follow it.
-        lock.withLock { router }?.setSystemResolvers(
-            DNSProxySystemResolvers.current(systemDNSSettings), scoped: DNSProxySystemResolvers.scoped(systemDNSSettings))
+        followSystemResolvers()
         let token = flow.metaData.sourceAppAuditToken
         if let tcp = flow as? NEAppProxyTCPFlow { return engine.acceptStreamFlow(NETCPFlowIO(tcp), appAuditToken: token) }
         if let udp = flow as? NEAppProxyUDPFlow { return engine.acceptDatagramFlow(NEUDPFlowIO(udp), appAuditToken: token) }
         return false
+    }
+
+    /// The OS can change the system resolvers with the network; the system route and the exceptions to it follow, for flows already open too.
+    private func followSystemResolvers() {
+        guard let router = lock.withLock({ router }) else { return }
+        let (resolvers, scoped) = systemResolvers()
+        router.setSystemResolvers(resolvers, scoped: scoped)
+    }
+    private func networkChanged(_ network: Bool) {
+        followSystemResolvers()
+        if network { lock.withLock { transport }?.networkChanged() }
     }
 
     /// The pinned channel to the service, from the same signed-Info.plist metadata as the filter provider; absent metadata refuses

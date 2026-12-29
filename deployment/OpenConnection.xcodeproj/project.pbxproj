@@ -55,6 +55,7 @@
 		1037AE60E508145B2B0BCD89 /* NewActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 883FD88A2FAA0D99021587C7 /* NewActivity.swift */; };
 		11002A73A3E0980017D6F08C /* ConfigurationPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609CD2DB5F55EE1831289E69 /* ConfigurationPersistence.swift */; };
 		11108F0E1630D44A996A8C3A /* ConfigurationMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60944AB9E64FED86A4C0F9D8 /* ConfigurationMirror.swift */; };
+		1161BDD47C9CD21307A19BC5 /* NetworkChangeWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB69B12C32D8E620DA21AA3C /* NetworkChangeWatch.swift */; };
 		11BD90984B90B9B77C87B7D8 /* PrecedenceEndpointComparator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF590A5EB4715EAC770FC9F /* PrecedenceEndpointComparator.swift */; };
 		11E1541C9A67CDA42AFC9034 /* Unarchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37CC7258A3220FE7F170C90B /* Unarchive.swift */; };
 		12591E6F5DDEE90FD1A5D264 /* PolicyFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4D908E450C2EBF8301FD7A /* PolicyFolder.swift */; };
@@ -1790,6 +1791,7 @@
 		CA9E2E030A4445F50B5B0EE3 /* RuleDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleDraft.swift; sourceTree = "<group>"; };
 		CB0881BB8EB62BBA651A9D6C /* HostCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostCore.swift; sourceTree = "<group>"; };
 		CB3BCB372C1C7B0EBE21A8DD /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
+		CB69B12C32D8E620DA21AA3C /* NetworkChangeWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkChangeWatch.swift; sourceTree = "<group>"; };
 		CC51978097E6498FA3B9FA1A /* LSRulesDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSRulesDocument.swift; sourceTree = "<group>"; };
 		CDAA8F0DAD888C22E62E0DD5 /* OpenConnection.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenConnection.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CEAEC9AC905AED19F20FE4A3 /* GeoDatabaseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoDatabaseStore.swift; sourceTree = "<group>"; };
@@ -3160,6 +3162,7 @@
 				826087D6167DEA6CCFCF9203 /* FlowDecisionTable.swift */,
 				9D05CFF4E3A80AF7367A1975 /* FlowNames.swift */,
 				F974A263BC729A0378DF9DD5 /* NEDNSFlowIO.swift */,
+				CB69B12C32D8E620DA21AA3C /* NetworkChangeWatch.swift */,
 				43A86F5F9761677FAB9D0218 /* ReviewedSendables.swift */,
 				1FFE08863CEAC18FE34BF464 /* SavedFailMode.swift */,
 				FCBBC5C71FF635B844365A4B /* XPCDecisionBridge.swift */,
@@ -3988,6 +3991,7 @@
 				EABA930B727CE81F03ECDEAB /* FlowDecisionTable.swift in Sources */,
 				3EC317E3FC48F1F67CAB7920 /* FlowNames.swift in Sources */,
 				C1BD31CDE9156A3D888783E1 /* NEDNSFlowIO.swift in Sources */,
+				1161BDD47C9CD21307A19BC5 /* NetworkChangeWatch.swift in Sources */,
 				C51A640B365FBEB85E99EBB2 /* ReviewedSendables.swift in Sources */,
 				FB237399394EF084DC33F9B5 /* SavedFailMode.swift in Sources */,
 				4E06FF4A9CB195A8CE56951C /* XPCDNSObservationSink.swift in Sources */,

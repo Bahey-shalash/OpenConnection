@@ -19,6 +19,8 @@ public struct DNSProxyGraph: Sendable {
     public let watcher: DNSActiveProfileWatcher?
     /// Pushes the dashboard and log; nil without a channel.
     public let reporter: DNSTelemetryReporter?
+    /// What every upstream sends its queries with. It learns of network changes, because it keeps connections open.
+    public let transport: NetworkDNSTransport
 }
 
 /// Builds the proxy for one start from its settings, the service channel and the system resolvers (SRP-PLAT-04). Nothing runs
@@ -52,6 +54,7 @@ public enum DNSProxyComposition {
             idleTimeout: settings.flowIdleTimeout)
         // The channel is also the active-profile source, so a profile switch reaches the running proxy without a restart.
         let watcher = channel.map { DNSActiveProfileWatcher(source: $0, router: router, clock: clock) }
-        return DNSProxyGraph(engine: DNSProxyEngine(handler: handler, limits: limits, clock: clock), router: router, watcher: watcher, reporter: reporter)
+        return DNSProxyGraph(
+            engine: DNSProxyEngine(handler: handler, limits: limits, clock: clock), router: router, watcher: watcher, reporter: reporter, transport: transport)
     }
 }

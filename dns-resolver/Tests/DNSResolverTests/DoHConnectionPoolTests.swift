@@ -10,14 +10,14 @@ import Testing
 
 struct DoHConnectionPoolTests {
     /// The client's time: request deadlines and idle timeouts.
-    private let clock = ManualClock()
-    private func endpoint(_ name: String = "resolver.test", pin: Data? = nil) throws -> ResolverEndpoint {
+    let clock = ManualClock()
+    func endpoint(_ name: String = "resolver.test", pin: Data? = nil) throws -> ResolverEndpoint {
         try ResolverEndpoint(kind: .https, host: name, url: URL(string: "https://\(name)/dns-query"), spkiSHA256: pin, bootstrapAddress: "192.0.2.7")
     }
-    private func transport(_ network: ScriptedNetwork, idle: TimeInterval = 30) -> HTTPSDNSTransport {
+    func transport(_ network: ScriptedNetwork, idle: TimeInterval = 30) -> HTTPSDNSTransport {
         HTTPSDNSTransport(linkFactory: network, idleTimeout: idle, clock: clock)
     }
-    private func ask(_ transport: HTTPSDNSTransport, id: UInt16, endpoint: ResolverEndpoint? = nil, timeout: TimeInterval = 5) async throws -> Data {
+    func ask(_ transport: HTTPSDNSTransport, id: UInt16, endpoint: ResolverEndpoint? = nil, timeout: TimeInterval = 5) async throws -> Data {
         try await transport.exchange(queryPacket(id: id), endpoint: try endpoint ?? self.endpoint(), timeout: timeout)
     }
     private func askAll(_ transport: HTTPSDNSTransport, count: Int, timeout: TimeInterval = 5) async throws {

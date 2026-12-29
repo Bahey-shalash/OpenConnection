@@ -36,6 +36,7 @@
   "labels": [
     "local.openconnection",
     "local.openconnection.dns.exchange",
+    "local.openconnection.dns.network",
     "local.openconnection.dns.trust",
     "local.openconnection.doh.bootstrap.trust",
     "local.openconnection.doh.pool",

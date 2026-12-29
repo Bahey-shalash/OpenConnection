@@ -143,7 +143,7 @@ in rule-status.md.
   MonitorScreenModel.swift:73-77.
 - With 50,000 connections open at once, each further one costs about 6 to 20 ms (29 December 2026, measured in a harness, not live).
 - History is written at the service's tick, so a crash can lose about the last second of it. Accepted for the 100 times lower cost.
-- The DNS proxy reads `SCDynamicStore` on every DNS flow and long UDP flows keep stale resolvers. Recorded in platform.md CC-PLAT-11.
+- The DNS proxy reads `SCDynamicStore` on every DNS flow. Recorded in platform.md CC-PLAT-11, whose other half (long UDP flows keep stale resolvers) is fixed.
 - `DeploymentActivator` polls every 0.25 s for up to 20 s, and it is not compiled by the package, so `check.py` never builds it (the Xcode build does).
   Recorded in deployment.md; DeploymentActivator.swift.
 - CLI: six `ServiceAPI` default bodies answer "not supported". Recorded in cli.md LSP-CLI-01.

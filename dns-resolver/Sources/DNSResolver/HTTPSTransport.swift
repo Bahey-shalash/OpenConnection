@@ -32,6 +32,11 @@ public struct HTTPSDNSTransport: DNSExchangeTransport {
             pool: DoHConnectionPool(factory: NWDoHLinkFactory(verification: verification, applicationProtocols: ["h2", "http/1.1"]), clock: clock),
             sessions: DoHSessionCache(configurationFactory: { .ephemeral }, verification: verification, clock: clock))
     }
+    /// The network changed: no query starts on a connection made before (see `DoHConnectionPool.renew`).
+    func networkChanged() {
+        pool.renew()
+        sessions.renew()
+    }
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response
     }
@@ -90,8 +95,11 @@ final class DoHSessionCache {
             for entry in all { entry.session.invalidateAndCancel() }
         }
     }
+    /// The network changed: later queries start on new sessions. URLSession itself ends or moves the tasks of the old ones.
+    func renew() { queue.async { [self] in for entry in Array(entries.values) { discard(entry) } } }
     fileprivate func entry(for endpoint: ResolverEndpoint) -> DoHCachedSession {
         let key = endpoint.connectionKey
+        if let entry = entries[key], entry.isStale { discard(entry) }
         if let entry = entries[key] { return entry }
         let entry = DoHCachedSession(cache: self, key: key, endpoint: endpoint)
         entries[key] = entry
@@ -116,6 +124,10 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     /// Why the last server-trust challenge on this session was refused (nil once one passes); its tasks report it (BUG-RES-01).
     var refusal: ResolverError?
     private var idleTimer: ClockTimer?
+    /// Wall time. The idle timer stands still while the Mac sleeps, and the server does not wait.
+    private var idleSince: Date?
+    /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept.
+    fileprivate var isStale: Bool { idleSince.map { cache.clock.now().timeIntervalSince($0) > cache.idleTimeout } ?? false }
 
     init(cache: DoHSessionCache, key: String, endpoint: ResolverEndpoint) {
         self.cache = cache
@@ -144,6 +156,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     func unregister(_ task: URLSessionTask) {
         active[task.taskIdentifier] = nil
         if active.isEmpty, idleTimer == nil {
+            idleSince = cache.clock.now()
             idleTimer = ClockTimer(after: cache.idleTimeout, clock: cache.clock, queue: cache.queue) { [weak self] in
                 guard let self else { return }
                 self.idleTimer = nil
@@ -154,6 +167,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     func cancelIdle() {
         idleTimer?.cancel()
         idleTimer = nil
+        idleSince = nil
     }
 
     func urlSession(

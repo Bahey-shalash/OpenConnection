@@ -32,7 +32,7 @@ let package = Package(
                 "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "SavedFailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift",
                 "FlowNames.swift",
                 "BridgeConnection.swift", "FilterDataProvider.swift", "XPCDecisionBridge.swift", "DNSStoredSettings.swift", "DNSSavedSettings.swift",
-                "DNSProxySystemResolvers.swift", "NEDNSFlowIO.swift",
+                "DNSProxySystemResolvers.swift", "NetworkChangeWatch.swift", "NEDNSFlowIO.swift",
                 "XPCDNSObservationSink.swift", "XPCDNSServiceRoles.swift", "DNSProxyProvider.swift", "ReviewedSendables.swift"
             ],
             // Swift 5 mode with Swift 6's complete concurrency checking. Swift 6 mode hides the pre-macOS-15 datagram calls of
