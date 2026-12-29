@@ -135,9 +135,13 @@ public actor PolicyCoordinator {
         return prompt
     }
 
-    /// Whether the DNS proxy may answer `name` itself for this process (see `DNSBlockMatcher`). Uses the policy in force now.
-    public func dnsBlockDecision(name: String, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?) -> DNSBlockDecision? {
-        dnsBlocker.decision(name: name, process: process, userID: userID, now: clock.now(), bootID: bootID, loginSessionID: loginSessionID)
+    /// Whether the DNS proxy may answer `name` itself for this process (see `DNSBlockMatcher`), or with `aliases`, whether one of the names
+    /// it points to is on a blocklist. Uses the policy in force now.
+    public func dnsBlockDecision(
+        name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?
+    ) -> DNSBlockDecision? {
+        dnsBlocker.decision(
+            name: name, aliases: aliases, process: process, userID: userID, now: clock.now(), bootID: bootID, loginSessionID: loginSessionID)
     }
 
     // MARK: provider leases

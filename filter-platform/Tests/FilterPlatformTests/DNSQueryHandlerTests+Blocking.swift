@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PortsTestSupport
 import Testing
 
 @testable import DNSProxyCore
@@ -107,6 +108,54 @@ extension DNSQueryHandlerTests {
         _ = await r.handler.handle(Data(query), channel: .datagram, appAuditToken: token)
         #expect(r.checker.queries.isEmpty)
         #expect(r.upstream.received.count == 1)
+    }
+
+    // MARK: names behind an alias
+
+    private func aliasRig(_ setup: (FakeBlockChecker) -> Void) -> (handler: DNSQueryHandler, checker: FakeBlockChecker, sink: RecordingSink, log: EventLog) {
+        let clock = ManualClock()
+        let checker = FakeBlockChecker(clock: clock)
+        setup(checker)
+        let sink = RecordingSink()
+        let log = EventLog()
+        let upstream = ScriptedUpstream { query in
+            DNS.response(
+                to: query,
+                answers: [
+                    DNS.cname("metrics.shop.example", "shop.Tracker.example"), DNS.cname("shop.tracker.example", "edge.example"),
+                    DNS.a("edge.example", 1)
+                ])
+        }
+        let gate = DNSBlockGate(checker: checker, clock: clock)
+        return (DNSQueryHandler(upstream: upstream, sink: sink, telemetry: log, blocker: gate, clock: clock), checker, sink, log)
+    }
+
+    @Test("a name that points to a blocked one gets the proxy's answer instead of the address")
+    func aNameThatPointsToABlockedOneIsBlocked() async throws {
+        let r = aliasRig { $0.set("shop.tracker.example", self.blocked) }
+        let query = DNS.query("metrics.shop.example")
+        let message = try DNSWireParser.parse(try #require(await r.handler.handle(query, channel: .datagram, appAuditToken: token)))
+        #expect(message.answers.count == 1)
+        guard case .address("0.0.0.0")? = message.answers.first?.value else {
+            Issue.record("expected the zero address")
+            return
+        }
+        #expect(r.sink.observations.isEmpty, "the address behind it is not attributed to the name")
+        #expect(r.handler.statistics.snapshot.blocked == 1 && r.handler.statistics.snapshot.answered == 0)
+        #expect(r.log.events.map(\.outcome) == [.blocked])
+        #expect(r.log.events.first?.ruleID == "rule-1")
+        #expect(r.log.events.first?.message == "blocked by rule rule-1, which names what it points to")
+        #expect(r.checker.queries.map(\.aliases) == [nil, ["shop.tracker.example", "edge.example"]])
+        _ = await r.handler.handle(query, channel: .datagram, appAuditToken: token)
+        #expect(r.checker.queries.count == 2, "both answers are remembered")
+    }
+
+    @Test("a name whose aliases are not blocked, or cannot be checked, is answered as it came", arguments: [DNSBlockCheckResult.allowed, .unavailable])
+    func aNameWhoseAliasesAreNotBlockedIsAnswered(result: DNSBlockCheckResult) async throws {
+        let r = aliasRig { $0.set("shop.tracker.example", result) }
+        let reply = try #require(await r.handler.handle(DNS.query("metrics.shop.example"), channel: .datagram, appAuditToken: token))
+        #expect(try DNSWireParser.parse(reply).answers.count == 3)
+        #expect(r.log.events.map(\.outcome) == [.answered])
     }
 
     // MARK: telemetry

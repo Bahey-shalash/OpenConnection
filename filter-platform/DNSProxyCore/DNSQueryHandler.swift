@@ -115,38 +115,15 @@ struct DNSQueryHandler: Sendable {
         }
 
         // Pi-hole style blocking: the service decides (and fails open), the proxy answers a blocked name itself and never asks a resolver.
-        if let blocker, let token = appAuditToken, question.recordClass == 1, trace.name != "." {
-            if let verdict = await blocker.verdict(name: trace.name, queryType: question.type, token: token) {
-                if Task.isCancelled {
-                    trace.outcome = .cancelled
-                    trace.message = "cancelled"
-                    return nil
-                }
-                if let blockedAnswer = DNSReplyBuilder.blockedReply(
-                    to: query, type: question.type, ednsPayload: edns.map { max(Self.classicUDPPayload, min($0, maximumUDPPayload)) })
-                {
-                    statistics.update { $0.blocked += 1 }
-                    trace.outcome = .blocked
-                    trace.responseCode = 0
-                    trace.ruleID = verdict.ruleID
-                    trace.groupID = verdict.groupID
-                    trace.answerSummary = question.type == 1 ? "A 0.0.0.0" : question.type == 28 ? "AAAA ::" : nil
-                    trace.message = "blocked by rule \(verdict.ruleID)"
-                    return blockedAnswer
-                }
-            }
-        }
+        if let blocked = await blockedAnswer(to: query, question, token: appAuditToken, edns: edns, trace: &trace) { return blocked }
+        if Task.isCancelled { return cancelled(&trace) }
 
         let answer: DNSUpstreamAnswer
         do { answer = try await upstream.resolve(query) } catch {
             let (underlying, route) = DNSUpstreamFailure.unwrap(error)
             trace.route = route
             trace.endpoint = route?.primary
-            if underlying is CancellationError || (underlying as? ResolverError) == .cancelled {
-                trace.outcome = .cancelled
-                trace.message = "cancelled"
-                return nil
-            }
+            if underlying is CancellationError || (underlying as? ResolverError) == .cancelled { return cancelled(&trace) }
             let failure = DNSDescribe.failure(underlying)
             trace.message = failure.message
             return reply(query, .serverFailure, &trace, failure.outcome, edns) { $0.serverFailures += 1 }
@@ -154,14 +131,17 @@ struct DNSQueryHandler: Sendable {
         trace.route = answer.route
         trace.endpoint = answer.endpoint
         trace.usedSecondary = answer.usedSecondary
-        if Task.isCancelled {
-            trace.outcome = .cancelled
-            trace.message = "cancelled"
-            return nil
-        }
+        if Task.isCancelled { return cancelled(&trace) }
         guard let upstreamMessage = try? DNSValidation.response(answer.response, for: query) else {
             trace.message = "invalid answer from the resolver"
             return reply(query, .serverFailure, &trace, .serverFailure, edns) { $0.serverFailures += 1 }
+        }
+        // A tracker can hide behind a name of the site itself, which only the answer shows.
+        let aliases = upstreamMessage.answers.compactMap { record in if case .cname(let name) = record.value { DNSDescribe.name(name) } else { nil } }
+        if !aliases.isEmpty,
+            let blocked = await blockedAnswer(to: query, question, aliases: aliases, token: appAuditToken, edns: edns, trace: &trace)
+        {
+            return blocked
         }
         trace.responseCode = Int(upstreamMessage.responseCode)
         trace.answerSummary = DNSDescribe.answers(upstreamMessage)
@@ -191,6 +171,30 @@ struct DNSQueryHandler: Sendable {
         statistics.update { $0.answered += 1 }
         trace.outcome = .answered
         return delivered
+    }
+
+    /// The proxy's own answer when the name is blocked, or, with `aliases`, a name it points to; nil when it is not.
+    private func blockedAnswer(
+        to query: Data, _ question: DNSQuestion, aliases: [String] = [], token: Data?, edns: Int?, trace: inout DNSQueryTrace
+    ) async -> Data? {
+        guard let blocker, let token, question.recordClass == 1, trace.name != ".",
+            let verdict = await blocker.verdict(name: trace.name, aliases: aliases, queryType: question.type, token: token), !Task.isCancelled,
+            let answer = DNSReplyBuilder.blockedReply(
+                to: query, type: question.type, ednsPayload: edns.map { max(Self.classicUDPPayload, min($0, maximumUDPPayload)) })
+        else { return nil }
+        statistics.update { $0.blocked += 1 }
+        trace.outcome = .blocked
+        trace.responseCode = 0
+        trace.ruleID = verdict.ruleID
+        trace.groupID = verdict.groupID
+        trace.answerSummary = question.type == 1 ? "A 0.0.0.0" : question.type == 28 ? "AAAA ::" : nil
+        trace.message = "blocked by rule \(verdict.ruleID)" + (aliases.isEmpty ? "" : ", which names what it points to")
+        return answer
+    }
+    private func cancelled(_ trace: inout DNSQueryTrace) -> Data? {
+        trace.outcome = .cancelled
+        trace.message = "cancelled"
+        return nil
     }
 
     private func reply(

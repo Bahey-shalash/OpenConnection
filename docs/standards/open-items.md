@@ -124,7 +124,6 @@ in rule-status.md.
     refuses the site. The same holds after a restart for a program that keeps an address in its own memory.
   - In Block mode lookups still leave the Mac, so a blocked program can send data inside names. Block All makes lookups time out instead of failing
     at once.
-  - The names an alias points to are not checked against blocklists, so a tracker hidden behind a site's own alias passes.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
   by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
 - One site opened over TCP and over QUIC (UDP 443) asks twice. Seen in Ask mode in the VM.

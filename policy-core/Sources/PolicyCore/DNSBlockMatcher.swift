@@ -255,37 +255,96 @@ public struct DNSBlockMatcher: Sendable {
         name: String, process: ProcessIdentity?, userID: UInt32?, now: Date, bootID: String?, loginSessionID: String?, leavingOut omission: RuleOmission?
     ) -> DNSBlockDecision? {
         guard !isEmpty else { return nil }
-        // A deny needs every fact its lifetime names, and a query cannot consume a once-rule. An allow or an outranking rule counts
-        // unless it has certainly ended (conservative).
-        let denyFacts = LifetimeFacts(now: now, processInstanceID: process?.instanceID, loginSessionID: loginSessionID, bootID: bootID, once: .ended)
-        var allowFacts = denyFacts
-        allowFacts.once = .live
-        allowFacts.missingTokenIsLive = true
+        let query = Query(process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
         let normalized = RuleMatcher.normalize(name, trailingDot: trailingDot)
         let suffixes = Self.suffixes(of: normalized)
-        func allowed(_ allows: [Allow]?) -> Bool { allows?.contains { RuleMatcher.lifetimeInEffect($0.lifetime, of: $0.id, allowFacts) } == true }
-        if allowed(allowHosts[normalized]) || suffixes.contains(where: { allowed(allowDomains[$0]) }) { return nil }
+        if isAllowed(normalized, suffixes: suffixes, query) { return nil }
+        var candidates: [(entry: Entry, length: Int)] = (denyHosts[normalized] ?? []).map { ($0, normalized.count) }
+        for suffix in suffixes { candidates += (denyDomains[suffix] ?? []).map { ($0, suffix.count) } }
+        candidates += blocklistEntries(for: normalized, suffixes: suffixes, at: now)
+        if let omission { candidates.removeAll { omission.covers(ruleID: $0.entry.id, groupID: $0.entry.groupID) } }
+        return strongest(candidates, naming: normalized, suffixes: suffixes, query)
+    }
+
+    /// The decision about `name` before it is looked up, or, with the `aliases` its answer holds, about those.
+    public func decision(
+        name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, now: Date, bootID: String?, loginSessionID: String?
+    ) -> DNSBlockDecision? {
+        guard let aliases else {
+            return decision(name: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
+        }
+        return aliasDecision(aliases: aliases, of: name, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
+    }
+
+    /// The blocklist entry that blocks `name` because of a name its answer points to (CNAME), or nil when the answer may be passed on.
+    ///
+    /// Only blocklists look behind an alias: a tracker hides there, while a deny rule somebody wrote names the site they meant.
+    /// What the person allowed for the name they asked for holds for its aliases too: an allow rule for `name` ends the check, and a list
+    /// with an exception for `name` is not consulted. Otherwise allowing a site would have no effect while its alias is on a list.
+    func aliasDecision(
+        aliases: [String], of name: String, process: ProcessIdentity?, userID: UInt32? = nil, now: Date, bootID: String? = nil, loginSessionID: String? = nil
+    ) -> DNSBlockDecision? {
+        guard hasBlocklistNames, !aliases.isEmpty else { return nil }
+        let query = Query(process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
+        let asked = RuleMatcher.normalize(name, trailingDot: trailingDot)
+        if isAllowed(asked, suffixes: Self.suffixes(of: asked), query) { return nil }
+        let excepted = rules.compiled.exceptions.groups(excepting: asked, at: now)
+        for alias in aliases {
+            let normalized = RuleMatcher.normalize(alias, trailingDot: trailingDot)
+            let suffixes = Self.suffixes(of: normalized)
+            if isAllowed(normalized, suffixes: suffixes, query) { continue }
+            let entries = blocklistEntries(for: normalized, suffixes: suffixes, at: now).filter { hit in !(hit.entry.groupID.map(excepted.contains) ?? false) }
+            if let decision = strongest(entries, naming: normalized, suffixes: suffixes, query) { return decision }
+        }
+        return nil
+    }
+
+    /// What a query says about who asks and when, with the facts lifetimes are checked against.
+    private struct Query {
+        let process: ProcessIdentity?
+        let userID: UInt32?
+        let denyFacts: LifetimeFacts
+        let allowFacts: LifetimeFacts
+
+        init(process: ProcessIdentity?, userID: UInt32?, now: Date, bootID: String?, loginSessionID: String?) {
+            self.process = process
+            self.userID = userID
+            // A deny needs every fact its lifetime names, and a query cannot consume a once-rule. An allow or an outranking rule counts
+            // unless it has certainly ended (conservative).
+            denyFacts = LifetimeFacts(now: now, processInstanceID: process?.instanceID, loginSessionID: loginSessionID, bootID: bootID, once: .ended)
+            var facts = denyFacts
+            facts.once = .live
+            facts.missingTokenIsLive = true
+            allowFacts = facts
+        }
+    }
+
+    /// Whether an allow rule in effect names `name` or a domain above it.
+    private func isAllowed(_ name: String, suffixes: [String], _ query: Query) -> Bool {
+        func inEffect(_ allows: [Allow]?) -> Bool {
+            allows?.contains { RuleMatcher.lifetimeInEffect($0.lifetime, of: $0.id, query.allowFacts) } == true
+        }
+        return inEffect(allowHosts[name]) || suffixes.contains { inEffect(allowDomains[$0]) }
+    }
+
+    /// The deny that is credited among the candidates that apply to the query and are not outranked by an allow or ask rule.
+    private func strongest(_ candidates: [(entry: Entry, length: Int)], naming name: String, suffixes: [String], _ query: Query) -> DNSBlockDecision? {
+        guard !candidates.isEmpty else { return nil }
         // Ask rules for this name; together with the any-destination rules they may outrank a deny.
-        var askForName = askHosts[normalized] ?? []
+        var askForName = askHosts[name] ?? []
         if !askDomains.isEmpty { for suffix in suffixes { askForName += askDomains[suffix] ?? [] } }
         func outranked(_ entry: Entry) -> Bool {
             entry.outrankedBy.contains { index in
                 let override = overrides[index]
-                return (override.anyDestination || askForName.contains(index)) && Self.overrideMayApply(override, process, userID, allowFacts)
+                return (override.anyDestination || askForName.contains(index))
+                    && Self.overrideMayApply(override, query.process, query.userID, query.allowFacts)
             }
         }
-        // Every deny that applies and is not outranked by an allow or ask rule.
         var survivors: [Int: Survivor] = [:]
-        func consider(_ entries: [Entry]?, length: Int) {
-            for entry in entries ?? [] where Self.denyApplies(entry, process, userID, denyFacts) && !outranked(entry) {
-                if omission?.covers(ruleID: entry.id, groupID: entry.groupID) == true { continue }
-                if let known = survivors[entry.position], known.length >= length { continue }
-                survivors[entry.position] = Survivor(entry: entry, length: length)
-            }
+        for (entry, length) in candidates where Self.denyApplies(entry, query.process, query.userID, query.denyFacts) && !outranked(entry) {
+            if let known = survivors[entry.position], known.length >= length { continue }
+            survivors[entry.position] = Survivor(entry: entry, length: length)
         }
-        consider(denyHosts[normalized], length: normalized.count)
-        for suffix in suffixes { consider(denyDomains[suffix], length: suffix.count) }
-        for (entry, length) in blocklistEntries(for: normalized, suffixes: suffixes, at: now) { consider([entry], length: length) }
         guard !survivors.isEmpty else { return nil }
         return credit(Array(survivors.values)).map { DNSBlockDecision(ruleID: $0.id, groupID: $0.groupID) }
     }

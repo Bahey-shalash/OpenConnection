@@ -42,8 +42,8 @@ struct ProviderDNSHandler: Sendable {
         let identity = services.queryIdentity.identity(forAuditToken: query.appAuditToken)
         guard
             let hit = await services.policy.dnsBlockDecision(
-                name: query.name, process: identity?.process, userID: identity?.userID, loginSessionID: identity?.loginSessionID,
-                bootID: services.bootID)
+                name: query.name, aliases: query.aliases.map { $0.prefix(DNSBlockQuery.maximumAliases).filter { $0.utf8.count <= 253 } },
+                process: identity?.process, userID: identity?.userID, loginSessionID: identity?.loginSessionID, bootID: services.bootID)
         else { return .allowed }
         services.traffic?.recordRuleMatch(ruleID: hit.ruleID, userID: identity?.userID ?? 0)
         return DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID)

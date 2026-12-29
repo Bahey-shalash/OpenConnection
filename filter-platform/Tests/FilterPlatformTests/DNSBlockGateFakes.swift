@@ -23,7 +23,8 @@ final class FakeBlockChecker: DNSBlockChecking, @unchecked Sendable {
         lock.withLock { asked += queries }
         if delay > 0 { try? await clock.sleep(for: delay) }
         defer { lock.withLock { answered += 1 } }
-        return queries.map { query in lock.withLock { table[query.name.lowercased()] } ?? fallback }
+        // Asked about aliases, the service answers for those and not for the name.
+        return queries.map { query in lock.withLock { (query.aliases ?? [query.name.lowercased()]).lazy.compactMap { self.table[$0] }.first } ?? fallback }
     }
 }
 

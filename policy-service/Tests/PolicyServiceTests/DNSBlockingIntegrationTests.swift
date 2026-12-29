@@ -73,6 +73,23 @@ struct DNSBlockingIntegrationTests {
             ])
     }
 
+    @Test("a query with aliases is about the blocklists that name them")
+    func aQueryWithAliasesIsAboutTheBlocklists() async throws {
+        let h = try await ServiceHarness.make(
+            rules: [deny("t", .domain, "tracker.example", group: "list"), deny("own", .domain, "cdn.example")], groups: [list], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let long = String(repeating: "a", count: 254)
+        let chain = (0..<DNSBlockQuery.maximumAliases).map { "edge\($0).example" }
+        let listed = "a.tracker.example"
+        let asked: [[String]?] = [["x.cdn.example", listed], ["x.cdn.example"], [], nil, [long, listed], chain + [listed]]
+        let request = DNSBlockRequest(
+            queries: asked.map { DNSBlockQuery(name: "metrics.shop.example", queryType: 1, appAuditToken: curlToken, aliases: $0) })
+        let payload = try WireCoding.encoder.encode(request)
+        let reply = try WireCoding.decoder.decode(
+            DNSBlockReply.self, from: try await h.providerCall(h.connectProvider()) { $0.dnsBlockDecisions(payload: payload, withReply: $1) })
+        #expect(reply.answers.map(\.ruleID) == ["t", nil, nil, nil, "t", nil], "names after the sixteenth and names too long to be one are not looked at")
+    }
+
     @Test("process is resolved by the service from the audit token")
     func processIsResolvedByTheServiceFromTheAuditToken() async throws {
         let h = try await ServiceHarness.make(rules: [deny("curl-only", .domain, "social.example", process: "/usr/bin/curl")], queryIdentity: identities())

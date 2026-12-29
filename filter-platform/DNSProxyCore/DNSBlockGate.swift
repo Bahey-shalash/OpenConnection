@@ -24,7 +24,7 @@ public protocol DNSBlockChecking: Sendable {
 }
 
 /// Asks the service whether a name is blocked, with a short deadline, a small cache and fail-open behaviour.
-/// - Answers (blocked and allowed) are cached per application token and lowercase name for `cacheLifetime`, so a repeated lookup costs no
+/// - Answers (blocked and allowed) are cached per application token, lowercase name and aliases for `cacheLifetime`, so a repeated lookup costs no
 ///   round trip and a policy change reaches the proxy within that time.
 /// - Identical lookups in flight (A and AAAA of one name) share one request; a late answer after the deadline still fills the cache.
 /// - A failure or timeout is never cached, and suspends checking for `retryAfterFailure` so a dead service costs one deadline, not one per query.
@@ -32,6 +32,7 @@ final class DNSBlockGate: Sendable {
     private struct Key: Hashable {
         let token: Data
         let name: String
+        let aliases: [String]
     }
     /// The one answer a waiting lookup gets: the request's result or the deadline, whichever comes first.
     private final class Once: Sendable {
@@ -74,7 +75,7 @@ final class DNSBlockGate: Sendable {
 
     private enum Lookup { case cached(DNSBlockVerdict?), skip, pending(Task<DNSBlockCheckResult, Never>) }
     /// Cache hit, suspension or the (new or shared) request for `key`. Synchronous so the lock is never held across a suspension point.
-    private func lookup(_ key: Key, queryType: UInt16, name: String) -> Lookup {
+    private func lookup(_ key: Key, _ query: DNSBlockQuery) -> Lookup {
         state.withLock { state in
             let now = clock.now()
             if let hit = state.cache[key], now.timeIntervalSince(hit.at) < cacheLifetime { return .cached(hit.verdict) }
@@ -82,7 +83,7 @@ final class DNSBlockGate: Sendable {
             if let running = state.inflight[key] { return .pending(running) }
             state.requests += 1
             let task = Task { [checker] () -> DNSBlockCheckResult in
-                let result = await checker.check([DNSBlockQuery(name: name, queryType: queryType, appAuditToken: key.token)]).first ?? .unavailable
+                let result = await checker.check([query]).first ?? .unavailable
                 self.complete(key, result)
                 return result
             }
@@ -91,11 +92,14 @@ final class DNSBlockGate: Sendable {
         }
     }
 
-    /// The blocking verdict for `name`, or nil to resolve it normally (allowed, unknown, or the service did not answer in time).
-    func verdict(name: String, queryType: UInt16, token: Data) async -> DNSBlockVerdict? {
-        let key = Key(token: token, name: name.lowercased())
+    /// The blocking verdict for `name`, or nil to resolve it normally (allowed, unknown, or the service did not answer in time). With `aliases`,
+    /// the names its answer points to, the verdict is about those.
+    func verdict(name: String, aliases: [String] = [], queryType: UInt16, token: Data) async -> DNSBlockVerdict? {
+        let aliases = aliases.prefix(DNSBlockQuery.maximumAliases).map { $0.lowercased() }
+        let key = Key(token: token, name: name.lowercased(), aliases: aliases)
+        let query = DNSBlockQuery(name: name, queryType: queryType, appAuditToken: token, aliases: aliases.isEmpty ? nil : aliases)
         let task: Task<DNSBlockCheckResult, Never>
-        switch lookup(key, queryType: queryType, name: name) {
+        switch lookup(key, query) {
         case .cached(let verdict): return verdict
         case .skip: return nil
         case .pending(let found): task = found
