@@ -179,11 +179,13 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
     private var _makeCount = 0
     private let configurationError: Error?
     /// `makeBridge` hands out the next bridge once the current one has been started; the last one repeats when the list is used up.
-    init(bridges: [FakeDecisionBridge], configurationError: Error? = nil, clock: any WallClock = SystemClock()) {
+    init(
+        bridges: [FakeDecisionBridge], configurationError: Error? = nil, clock: any WallClock = SystemClock(), failMode: FailModeState = FailModeState()
+    ) {
         EntitlementBypass.install()
         self.bridges = bridges
         self.configurationError = configurationError
-        super.init()
+        super.init(failMode: failMode)
         self.clock = clock
     }
     var resumed: [Resumed] { lock.withLock { _resumed } }

@@ -27,7 +27,16 @@ class FilterDataProvider: NEFilterDataProvider {
         var isDecided: Bool
     }
     /// The fail mode and its counts. A bridge made by `makeBridge` learns the mode into it and reports the counts from it.
-    let failMode = FailModeState()
+    let failMode: FailModeState
+
+    override init() {
+        failMode = FailModeState()
+        super.init()
+    }
+    init(failMode: FailModeState) {
+        self.failMode = failMode
+        super.init()
+    }
 
     func makeBridge() throws -> DecisionBridge {
         throw NSError(
@@ -36,7 +45,7 @@ class FilterDataProvider: NEFilterDataProvider {
     }
 
     /// Starts filtering even when the policy service is not reachable yet: until a bridge connects, every flow gets the fail mode's
-    /// verdict for `noBridge` (allow until a mode is learned) and the provider keeps trying to connect. Only a missing configuration
+    /// verdict for `noBridge` (allow until a mode is learned or was saved) and the provider keeps trying to connect. Only a missing configuration
     /// fails the start.
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         do { _ = try makeBridge() } catch {

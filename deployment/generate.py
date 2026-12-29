@@ -545,6 +545,7 @@ def filter_target(arguments):
         'ClockTimer.swift',
         'CapturedFlow.swift',
         'FailMode.swift',
+        'SavedFailMode.swift',
         'DecisionBridge.swift',
         'FlowDecisionTable.swift',
         'FlowNames.swift',

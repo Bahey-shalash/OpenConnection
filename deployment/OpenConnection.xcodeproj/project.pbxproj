@@ -591,6 +591,7 @@
 		FA6E486D760A1F0AAC8039D6 /* Fetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 744FCE042B62F67F52674FA6 /* Fetcher.swift */; };
 		FAC17E6217F25E00DEEFC962 /* HostPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 413E0AFD606FF890A21C6D17 /* HostPhase.swift */; };
 		FAF2EE820C67A55907F410CB /* DNSTelemetryWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DFBC06E1B5F89E1C9CE17D /* DNSTelemetryWire.swift */; };
+		FB237399394EF084DC33F9B5 /* SavedFailMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FFE08863CEAC18FE34BF464 /* SavedFailMode.swift */; };
 		FCB812E33D26413837D4B745 /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		FCBA1983BFCAE6CDEE793DA6 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADA32E6567DF21777F1BFEEB /* Model.swift */; };
 		FCC9B3FA85E1E9EDF7BC41AD /* MonitorAggregator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72C95CD23939828D428D4ED /* MonitorAggregator.swift */; };
@@ -1437,6 +1438,7 @@
 		1EBA43783D511CB01B9EB0E3 /* Codec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Codec.swift; sourceTree = "<group>"; };
 		1F332C1615CA2F8A539E5CE7 /* AlertWindowPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertWindowPresenter.swift; sourceTree = "<group>"; };
 		1F4AC209F46077378D2467FA /* NetworkTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkTransport.swift; sourceTree = "<group>"; };
+		1FFE08863CEAC18FE34BF464 /* SavedFailMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedFailMode.swift; sourceTree = "<group>"; };
 		20834EE0723F64CE5850E7BC /* CapturedFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturedFlow.swift; sourceTree = "<group>"; };
 		20E1CD2A545ED7846F0A53EA /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		2184D00414E428BC22B7F2AC /* ApplicationChangeProtection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationChangeProtection.swift; sourceTree = "<group>"; };
@@ -3159,6 +3161,7 @@
 				9D05CFF4E3A80AF7367A1975 /* FlowNames.swift */,
 				F974A263BC729A0378DF9DD5 /* NEDNSFlowIO.swift */,
 				43A86F5F9761677FAB9D0218 /* ReviewedSendables.swift */,
+				1FFE08863CEAC18FE34BF464 /* SavedFailMode.swift */,
 				FCBBC5C71FF635B844365A4B /* XPCDecisionBridge.swift */,
 				1C41E1A6D04D5B9F4F1195D6 /* XPCDNSObservationSink.swift */,
 				7846510E231B96E37DCABED2 /* XPCDNSServiceRoles.swift */,
@@ -3986,6 +3989,7 @@
 				3EC317E3FC48F1F67CAB7920 /* FlowNames.swift in Sources */,
 				C1BD31CDE9156A3D888783E1 /* NEDNSFlowIO.swift in Sources */,
 				C51A640B365FBEB85E99EBB2 /* ReviewedSendables.swift in Sources */,
+				FB237399394EF084DC33F9B5 /* SavedFailMode.swift in Sources */,
 				4E06FF4A9CB195A8CE56951C /* XPCDNSObservationSink.swift in Sources */,
 				D50E53D896006520985567AA /* XPCDNSServiceRoles.swift in Sources */,
 				F1C1AD691EE1943A7159B4B5 /* XPCDecisionBridge.swift in Sources */,

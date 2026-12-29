@@ -75,8 +75,8 @@ struct FailMode: Equatable, Sendable {
 
 /// The fail mode the filter learned last and the flows without a decision since its last report, shared by the provider and its
 /// bridge. The provider keeps it when the bridge goes, because the cases the mode governs include a service that can no longer answer.
-/// The mode is `allow` until the bridge first learns one (`ProviderRPC.filterAvailability`); it lives in memory only, so a restarted
-/// extension is `allow` again until the service answers once.
+/// The bridge learns the mode from the service (`ProviderRPC.filterAvailability`). It is kept in `SavedFailMode`, so a restarted extension
+/// starts with it; without a saved one the mode is `allow` until the service answers once.
 final class FailModeState: Sendable {
     private struct State {
         var mode = FailMode.allowAlways
@@ -84,19 +84,29 @@ final class FailModeState: Sendable {
         var overloads: UInt64 = 0
     }
     private let state = Mutex(State())
+    private let saved: SavedFailMode?
+
+    init(saved: SavedFailMode? = nil) {
+        self.saved = saved
+        guard let mode = saved?.load() else { return }
+        state.withLock { $0.mode = FailMode(mode) }
+        Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(mode.rawValue)")
+    }
 
     var current: FailMode { state.withLock { $0.mode } }
     /// The counts not yet acknowledged by the service.
     var counts: FilterAvailabilityReport { state.withLock { $0.unreported } }
 
-    /// The setting the service answered. A change is logged.
+    /// The setting the service answered. A change is logged and kept for the next start.
     func learn(_ setting: FilterFailMode) {
         let changed = state.withLock { state -> Bool in
             guard state.mode.setting != setting else { return false }
             state.mode = FailMode(setting)
             return true
         }
-        if changed { Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue)") }
+        guard changed else { return }
+        Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue)")
+        saved?.save(setting)
     }
 
     /// The verdict for one flow that ends in `situation`, counted for the next report. Overload is also logged, at the 1st, 2nd, 4th,

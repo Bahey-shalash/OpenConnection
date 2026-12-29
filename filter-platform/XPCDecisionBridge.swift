@@ -581,6 +581,9 @@ final class XPCDecisionBridge: DecisionBridge {
 @available(macOS 15.4, *)
 @objc(OpenConnectionXPCFilterDataProvider)
 final class XPCFilterDataProvider: FilterDataProvider {
+    /// macOS makes the provider with this one.
+    override init() { super.init(failMode: FailModeState(saved: .live)) }
+
     override func makeBridge() throws -> DecisionBridge {
         guard let service = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyServiceName") as? String,
             let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyTeamIdentifier") as? String,
