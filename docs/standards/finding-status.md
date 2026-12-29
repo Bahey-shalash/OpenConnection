@@ -9,7 +9,7 @@
 - **Open:** the problem remains. "Partly" means a part is fixed.
 - **Superseded:** the code it described is gone or replaced by a different design, so the finding does not apply as written.
 
-Totals: **538 findings, 220 closed, 314 open, 4 superseded.**
+Totals: **538 findings, 222 closed, 312 open, 4 superseded.**
 
 | Area | Document | Findings | Closed | Open | Superseded |
 |---|---|---:|---:|---:|---:|
@@ -17,10 +17,10 @@ Totals: **538 findings, 220 closed, 314 open, 4 superseded.**
 | [SVC](#svc) | [service.md](areas/service.md) | 51 | 23 | 28 | 0 |
 | [PLAT](#plat) | [platform.md](areas/platform.md) | 36 | 17 | 19 | 0 |
 | [DMN](#dmn) | [daemon.md](areas/daemon.md) | 27 | 9 | 18 | 0 |
-| [IDN](#idn) | [identity.md](areas/identity.md) | 21 | 8 | 13 | 0 |
+| [IDN](#idn) | [identity.md](areas/identity.md) | 21 | 9 | 12 | 0 |
 | [RES](#res) | [resolver.md](areas/resolver.md) | 32 | 10 | 22 | 0 |
 | [MON](#mon) | [monitor.md](areas/monitor.md) | 37 | 17 | 17 | 3 |
-| [GEO](#geo) | [geo.md](areas/geo.md) | 29 | 10 | 19 | 0 |
+| [GEO](#geo) | [geo.md](areas/geo.md) | 29 | 11 | 18 | 0 |
 | [SUB](#sub) | [subscriptions.md](areas/subscriptions.md) | 29 | 16 | 13 | 0 |
 | [UPD](#upd) | [updater.md](areas/updater.md) | 29 | 16 | 12 | 1 |
 | [MDL](#mdl) | [app-models.md](areas/app-models.md) | 53 | 22 | 31 | 0 |
@@ -204,7 +204,7 @@ daemon-host/: [daemon.md](areas/daemon.md).
 | CC-DMN-03 | Open | (partly: store reads now logged; 4 uncommented `try?`, SubscriptionScheduler.swift:85,199, GeoSupport.swift:62,70) |
 | CC-DMN-04 | Closed | Named, unit-bearing constants in `HostPolicy` (HostPolicy.swift:5-31); remaining small literals are not those listed |
 | CC-DMN-05 | Open | (partly: one `MachServiceLabel`, one `ScheduledLoop`; key read, derivations, `LAContext` still copied) |
-| CC-DMN-06 | Open | (partly: damaged history no longer stops the host; unapplied retry has no back-off, cancelled geo download still a failure) |
+| CC-DMN-06 | Open | (partly: damaged history no longer stops the host; unapplied retry has no back-off) |
 | CC-DMN-07 | Open | (partly: dates and `made2` gone; "Original design." in 5 headers) |
 | CC-DMN-08 | Open | (partly: fakes moved to tests, `protocolClasses` gone; `ListenerOverride`, `UnusedKeychainBackend`, test accessors remain) |
 | TST-DMN-01 | Closed | Files named after types, Swift Testing (daemon-host/Tests/DaemonHostTests listing) |
@@ -230,7 +230,7 @@ process-identity/: [identity.md](areas/identity.md).
 | DIP-IDN-01 | Open | (partly: ports, fake, contracts, daemon injection done, `setLookupForTesting` gone; `.live`/`.shared` and service defaults remain) |
 | DIP-IDN-02 | Open | (partly: `resolvedAt` uses the clock; `CodeSignatureChecker.init` and `identity(forAuditToken:)` still default to live) |
 | CC-IDN-01 | Closed | Dictionary decoded once into `SigningInformation` inside the adapter (SecurityCodeSigning.swift:55-65) |
-| CC-IDN-02 | Open | Still one `nil` for all guards, three uncommented `try?` (ResponsibleProcess.swift:49,56,60-81) |
+| CC-IDN-02 | Closed | Each guard has its own `ResponsibleProcessMiss`; failures are logged, without process names; `identity` answers as before (ResponsibleProcessMissTests). |
 | CC-IDN-03 | Open | `300`, `1024`, `16 * 1024` remain, limit duplicated in policy-service (CodeSignatureChecker.swift:129-130) |
 | CC-IDN-04 | Open | (partly: no line over 160; dated vendor header and absolute README path remain, CodeSignatureChecker.swift:5-11, README.md:52) |
 | CC-IDN-05 | Open | `guestLookupFailed` still used for path creation (SecurityCodeSigning.swift:30); fake status at CodeIdentityInspector.swift:88 |
@@ -318,7 +318,7 @@ traffic-stats/: [monitor.md](areas/monitor.md).
 | TST-MON-04 | Closed | Suites per type, shared `ScratchFolder`, fakes files; no copied `tempDir`. |
 | TST-MON-05 | Closed | PersistentTrafficHistoryTests+Faults.swift and +CompactionFailure.swift inject append, truncate, reopen, counter faults. |
 | TST-MON-06 | Open | PublicSuffixListTests.swift:10 uses `bundled!`; no test for the U+2028/U+0085 path. |
-| BUG-MON-01 | Closed | New log opened before the handle is swapped, `journalFailed` otherwise (PTH:315-328); narrow post-rename residue listed above. |
+| BUG-MON-01 | Closed | A failed compaction loses nothing acknowledged afterwards: the snapshot number is never reused, the handle follows the journal path and a reopen keeps newer records (PersistentTrafficHistoryTests+CompactionFailure). |
 | BUG-MON-02 | Closed | Failed truncate sets `journalFailed`, later appends refused (PTH:364-374); test in Faults.swift:104. |
 | BUG-MON-03 | Superseded | ConnectionHistoryStore gone; `sweep` retires open rows by `lastSeen` (UTH:155-162); provider close tests in policy-service. |
 | BUG-MON-04 | Superseded | Persisted watermark of the retired store is gone; TrafficStats ignores older times, refuses only future skew. |
@@ -341,10 +341,10 @@ geo-lookup/: [geo.md](areas/geo.md).
 | ISP-GEO-01 | Open | (partly: @unchecked gone from sources; builder, decoder, GeoState still public) |
 | DIP-GEO-01 | Open | (partly: GeoStoring port and FileSystem for writes; reads direct GeoDatabase.swift:23,29) |
 | DIP-GEO-02 | Closed | clock injected in store and updater, builtAt passed in, no Date() |
-| DIP-GEO-03 | Open | Task.detached build ignores cancellation (GeoDatabaseUpdater.swift:133); needs run |
+| DIP-GEO-03 | Closed | The build is a child task that checks cancellation between chunks and before install; a cancelled check records no failure (GeoHiddenFailureTests). |
 | CC-GEO-01 | Closed | 0 lines over 160 characters |
-| CC-GEO-02 | Open | 19 try? with no reasons (GeoDatabaseUpdater.swift:87,112) |
-| CC-GEO-03 | Open | unreadable state file reads as empty GeoState() (GeoDatabaseStore.swift:87-93) |
+| CC-GEO-02 | Open | (partly) the updater's state writes are logged and the back-off is kept when they fail; other `try?` have no reason. |
+| CC-GEO-03 | Open | (partly) an unusable state file is kept as `.damaged`, logged and counted as a failed attempt; a damaged current database is still replaced by the seed copy. |
 | CC-GEO-04 | Open | failed(String), persisted lastFailure string, notPublishedMessage compared (GeoDatabaseUpdater.swift:73) |
 | CC-GEO-05 | Open | (partly: renamex_np gone; 65_536, 1 << 20, TimeInterval products remain) |
 | CC-GEO-06 | Open | (partly: dead `_ =` gone, builtSeconds still unused; two dates unchecked) |
@@ -415,7 +415,7 @@ app-updater/: [updater.md](areas/updater.md).
 | DIP-UPD-04 | Closed | `signerRequirement` "anchor apple generic ..." applied by `requireSigner` (BundleSecurity.swift:17-64). |
 | DIP-UPD-05 | Open | (partly) / Swift 6 done; controller still non-Sendable, app wraps it `@unchecked` (app ReviewedSendables.swift:10). |
 | CC-UPD-01 | Open | 30 `try?` in Sources, 1 with a reason (FR-38 row). |
-| CC-UPD-02 | Open | (partly) / Transport errors mapped and cancellation distinct; cancelled check still recorded as failure (UC:113-118); strings and prose remain. |
+| CC-UPD-02 | Open | (partly) Transport errors mapped, cancellation distinct and no longer recorded as a failed check; strings and prose remain. |
 | CC-UPD-03 | Open | `if !hosts.isEmpty` (URLPolicy.swift:12); init default `[]` (UC:33); app doc says empty means any host. |
 | CC-UPD-04 | Closed | `admit(sibling)` runs before the swap (Installer.swift:45) and again after (:83). |
 | CC-UPD-05 | Closed | Download streams through the transport, hash and count from `HTTPDownload` (Network.swift:43-53). |

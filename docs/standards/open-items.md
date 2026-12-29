@@ -5,9 +5,9 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 135 items in four groups: 32 need an owner decision, 53 are real defects or gaps, 20 wait for the UI rebuild and
+The list has 132 items in four groups: 32 need an owner decision, 50 are real defects or gaps, 20 wait for the UI rebuild and
 30 are remaining refactors (updated 29 December 2026 after branch `fix-core-before-vm-test`). Each
-item is one line and names where it is recorded. Behind the refactors are the 314
+item is one line and names where it is recorded. Behind the refactors are the 312
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 
@@ -63,7 +63,7 @@ in rule-status.md.
 - Delete or keep `ProfileController.networkChanged`, `lastSwitchNote` and the "new network" question UI nothing can set (the service switches
   profiles). Recorded in app-models.md CC-MDL-10; dead-code-allow.txt.
 - The `includeExtensionTraffic` setting is stored with no control and no reader: remove or implement. Recorded in app-models.md BUG-MDL-10 remainder.
-- Record a strong reason for the four view files over 500 code lines (`MonitorView` 530, `GeoMapView` 628, `MenuBarView` 567, `AlertViews` 592).
+- Record a strong reason for the three view files over 500 code lines (`MonitorView` 530, `GeoMapView` 628, `MenuBarView` 567).
   Recorded in size-review.md; app-views-activity.md.
 - Is the monitor's log/map choice a setting or a per-run default? Today the first open of every run overwrites it. Recorded in app-views-activity.md
   CC-ACT-14.
@@ -99,18 +99,11 @@ in rule-status.md.
 
 ### Failures that are hidden
 
-- An unreadable or oversized `geo-state.json` reads as empty and the next write replaces it; `try? store.updateState` drops attempt and failure
-  records so the back-off silently stops. Recorded in geo.md CC-GEO-02, CC-GEO-03.
 - `destinations.state.json` is read with `try?` and dropped when unreadable, then overwritten. Recorded in app-models.md BUG-MDL-08 remainder;
   DestinationLog.swift:286.
 - Re-encryption rollback failures are never logged, so the files and the key record can disagree silently. Recorded in service.md;
   StoreRekeyer.swift:67-77.
 - Silent failures: `ActiveProfileTracker.persist`, the network re-evaluation after a settings change, the legacy `hide` reply. Recorded in service.md CC-SVC-02.
-- `ResponsibleProcess.identity` returns one `nil` for every failure and logs nothing (fail-silent, not fail-closed). Recorded in identity.md
-  CC-IDN-02.
-- `PersistentTrafficHistory.compact()` can fail after the snapshot or log rename succeeded; later appends are then acknowledged but lost (plausible,
-  needs a fault test). Recorded in monitor.md BUG-MON-01 residue; PersistentTrafficHistory.swift:313-317.
-- A cancelled update check is recorded as a failed check and shortens the retry interval. Recorded in updater.md; UpdateController.swift:113-118.
 - The app's update-preference writes swallow failures; a skipped version or channel change may not be saved and the user is not told. Recorded in
   updater.md; app Updates.swift:128,147.
 - Decision-path `try?` in the filter is counted but not logged and has no reason. Recorded in platform.md CC-PLAT-04.
@@ -118,7 +111,6 @@ in rule-status.md.
   platform.md CC-PLAT-12.
 - `persistConfigurationKey` rewrites the daemon's trust settings after a key rotation and has no test. Recorded in daemon.md SRP-DMN-06, TST-DMN-02;
   main.swift:91-101.
-- A cancelled `check()` still builds and installs the geo database (the build runs in `Task.detached`). Recorded in geo.md DIP-GEO-03 (needs a run).
 - Rule origin is stored in free text (`alertTimeoutMarker` in `rule.notes`, an id prefix, a translated update-result sentence, a locale-formatted
   date). Recorded in app-models.md CC-MDL-09, CC-MDL-11.
 
@@ -132,6 +124,16 @@ in rule-status.md.
   - A list that legitimately shrinks by more than half stays failing until a forced update (`--force` in the command line). The app's update
     button sends no force.
   - When the list store itself cannot be written, the list cannot show its failure; only the log does.
+- Site rules, seen in the VM on 29 December 2026:
+  - An allow rule for a site needs our DNS proxy: with DNS protection off, or for a program that looks names up over its own encrypted DNS, Block mode
+    refuses the site. The same holds after a restart for a program that keeps an address in its own memory.
+  - In Block mode lookups still leave the Mac, so a blocked program can send data inside names. Block All makes lookups time out instead of failing
+    at once.
+  - The names an alias points to are not checked against blocklists, so a tracker hidden behind a site's own alias passes.
+- "Allow Apple programs" also lets Apple's command-line tools through (`curl`, `nc`, `python3`), which any program can start. LuLu treats these apart.
+- One site opened over TCP and over QUIC (UDP 443) asks twice. Seen in Ask mode in the VM.
+- About 60% of the service's time per connection goes into checking the same program's signature again (6.5 ms median delay for a new connection in the
+  VM). A cache per process instance with the kernel's status flags as a cheap check would remove most of it.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.
@@ -158,7 +160,6 @@ in rule-status.md.
 - History is written at the service's tick, so a crash can lose about the last second of it. Accepted for the 100 times lower cost.
 - A filter flow ID is reused across DNS connections (12 of 1,415 flows in the VM had different programs or byte counts in the two old stores).
   Recorded in fix-waves.md wave 5 "Still open".
-- A cancelled geo download counts as a failed update. Recorded in daemon.md CC-DMN-06 c.
 - The DNS proxy reads `SCDynamicStore` on every DNS flow and long UDP flows keep stale resolvers. Recorded in platform.md CC-PLAT-11.
 - `DeploymentActivator` polls every 0.25 s for up to 20 s, and it is not compiled by the package, so `check.py` never builds it (the Xcode build does).
   Recorded in deployment.md; DeploymentActivator.swift.
@@ -169,14 +170,12 @@ in rule-status.md.
 - CLI: `HandleSink` ignores write errors, and six `ServiceAPI` default bodies answer "not supported". Recorded in cli.md CC-CLI-05, LSP-CLI-01.
 - `geo-build` exits 2 for every failure, validates the month only without `--source-url`, builds a 1970 header for a bad month, and has no test.
   Recorded in geo.md CC-GEO-08.
-- `MapScrollZoom` keeps a process-wide scroll-wheel `NSEvent` monitor that is never removed. Recorded in app-views-activity.md;
-  GeoMapView.swift:681-690.
 - `ProfilesPane` swallows a failed "remember profile for this network" and a group created inactive can end up active. Recorded in
   app-views-configuration.md CC-CFG-06.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
 - Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`,
-  `GeoMapView.region(fitting:)`, a never-read `notes` state in `AlertCardView`, a permanently disabled "Accept Modification" button. Recorded in
+  `GeoMapView.region(fitting:)`, a permanently disabled "Accept Modification" button. Recorded in
   rule-status.md FR-47; policy-core.md CC-CORE-09; app-views-activity.md.
 - `check.py` gaps: Python scripts are not line-checked (`build.py` and `make_frames.py` exceed 160), the identities step proves names are listed but
   not that Swift reads the file, and the package builds only 5 of 9 deployment files in Swift 5 mode. Recorded in areas/deployment.md; rule-status.md
@@ -195,8 +194,9 @@ The owner decided on 1 November 2026 that the UI is rethought and rebuilt once t
 stay in the register as the rebuild's input.
 
 - The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
-  the window closes: Apple's map redraws on its own and its engine is never unloaded. The rebuild should draw its own map from country outlines.
-  Measured in the VM on 29 December 2026.
+  the window closes: Apple's map redraws on its own and its engine is never unloaded. The owner decided on 29 December 2026 to keep Apple's
+  map all the same, and a poll that brings nothing new no longer has it drawn again. Measured in the VM on
+  29 December 2026 before that change; it has to be measured again.
 - Ten view files call platform APIs directly (`NSSavePanel`/`NSOpenPanel`, `NSWorkspace`, `FileManager`, `MKLocalSearch`, `clock.sleep`): ports for
   icon source, pasteboard, place search, file export and Finder reveal. Recorded in app-views-activity.md DIP-ACT-02; app-views-configuration.md
   DIP-CFG-01; rule-status.md FR-08.
