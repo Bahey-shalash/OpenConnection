@@ -215,7 +215,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     }
     /// String work only: `URL(fileURLWithPath:)` asks the file system whether the path is a directory, and this runs for every
     /// connection on every poll (it kept the main thread busy with a day of history).
-    public var processName: String { (processPath as NSString).lastPathComponent }
+    public var processName: String { AppName.ofProcess(processPath) }
     public var bestName: String? { verifiedHostnames.first }
     public var displayHost: String { bestName ?? remoteAddress }
 

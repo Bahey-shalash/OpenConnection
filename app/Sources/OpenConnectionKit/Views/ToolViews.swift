@@ -65,7 +65,7 @@ struct ActivationView: View {
                     if activation.uninstalling { ProgressView().controlSize(.small) }
                     Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }.disabled(activation.uninstalling)
                 }
-                if let result = activation.uninstallResult { Banner(text: result, tint: activation.hasLeftovers ? .orange : .blue) }
+                if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news) }
                 if !activation.log.isEmpty {
                     ToolCard {
                         DisclosureGroup("Log") {
@@ -78,7 +78,7 @@ struct ActivationView: View {
                         }
                     }
                 }
-            }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+            }.padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column, alignment: .leading).frame(maxWidth: .infinity)
         }
         .navigationTitle("System")
         .task { await activation.refreshFromSystem() }
@@ -188,144 +188,149 @@ struct ActivationView: View {
     }
 }
 
-// MARK: Policy Service
+// MARK: Connection to the service
 
+/// Whether this app reaches its background service. How it finds the service waits behind a fold: hardly anyone ever changes it.
 struct ServicePanel: View {
     @Environment(ServiceConnection.self) private var agent
     @Environment(ConfigurationMirror.self) private var mirror
+    @State private var showDetails = false
     var body: some View {
-        @Bindable var agent = agent
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                CategoryHeader(
-                    title: "Background Service", subtitle: mirror.isRemote ? tr("Connected") : tr("Not connected"),
-                    symbol: "server.rack", tint: mirror.isRemote ? Theme.allowFill : .gray)
-                ToolCard(title: "Authenticated background service") {
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
-                        SettingsRow(label: "Mach service name") { TextField("Installed Mach service name", text: $agent.serviceName).labelsHidden() }
-                        SettingsRow(label: "Domain") { Toggle("System daemon (privileged launchd domain)", isOn: $agent.privilegedService) }
-                        SettingsRow(label: "Identity check") { Toggle("Use exact code-directory hash for development", isOn: $agent.useExactDevelopmentHash) }
-                        if agent.useExactDevelopmentHash {
-                            SettingsRow(
-                                label: "Code-directory hash", detail: "Obtain this exact hash from trusted local installation state. An update changes the pin."
-                            ) {
-                                TextField("Expected service code-directory hash (40 hexadecimal characters)", text: $agent.developmentHash).labelsHidden()
-                            }
-                        } else {
-                            SettingsRow(label: "Developer team") {
-                                TextField("Expected developer team (10 characters)", text: $agent.developerTeam).labelsHidden()
-                            }
-                            SettingsRow(label: "Bundle identifier") {
-                                TextField("Expected service bundle identifier", text: $agent.serviceBundleIdentifier).labelsHidden()
-                            }
-                        }
-                    }
-                    Divider()
-                    HStack(spacing: 8) {
-                        Button("Connect") { agent.connect() }.buttonStyle(.borderedProminent).disabled(!agent.configured || agent.busy)
-                        Button("Disconnect") { agent.disconnect() }
-                        if agent.busy { ProgressView().controlSize(.small) }
-                        Spacer(minLength: 8)
-                        Circle().fill(statusTint).frame(width: 9, height: 9).accessibilityHidden(true)
-                        Text(verbatim: agent.status).font(.callout).lineLimit(2).textSelection(.enabled).multilineTextAlignment(.trailing)
-                    }
+            VStack(alignment: .leading, spacing: 22) {
+                Text("The background service checks every connection, also while this app is closed. This app only shows what it does and changes its rules.")
+                    .font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let notice = mirror.status.repairNotice(groupName: mirror.repository.groupName) { Banner(text: notice).transition(.strip) }
+                if let message = mirror.syncMessage { Banner(text: message).transition(.strip) }
+                state
+                PageCard("How the Service Is Found") {
+                    Button(showDetails ? "Hide" : "Change…") { Motion.run(.standard) { showDetails.toggle() } }.buttonStyle(.link)
+                } content: {
+                    EmptyRow("OpenConnection finds its own service. Change this only to connect to another one.")
+                    if showDetails { details(agent).transition(.card) }
                 }
-                ToolNote("Most people never need this page: OpenConnection finds its own service. It is for connecting to another one.")
-                ToolCard(title: "What connecting changes") {
-                    Label {
-                        Text(
-                            verbatim: tr(
-                                mirror.isRemote
-                                    ? """
-                                    Connected: rules, groups, profiles and settings are read from and written to the service with revision checks. The \
-                                    local configuration is kept aside and returns when you disconnect. Simulation uses the service's rules while \
-                                    connected.
-                                    """
-                                    : """
-                                    Not connected: rules, profiles and settings are stored locally in this app. When you connect, the service's \
-                                    configuration replaces them on screen until you disconnect.
-                                    """
-                            )
-                        ).fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: mirror.isRemote ? "link" : "externaldrive")
-                    }
-                    .font(.callout).foregroundStyle(.secondary)
-                }
-                if let notice = mirror.status.repairNotice(groupName: mirror.repository.groupName) { Banner(text: notice, tint: .orange) }
-                if let message = mirror.syncMessage { Banner(text: message) }
-            }.padding(Theme.Spacing.pt20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
-        }.navigationTitle("System")
+            }
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
+        }
+        .motion(.standard, value: mirror.syncMessage)
+        .motion(.quick, value: agent.authenticated)
+        .navigationTitle("System")
     }
-    private var statusTint: Color { agent.authenticated ? Theme.allow : agent.busy ? Theme.ask : agent.configured ? .gray : Theme.deny }
+
+    private var state: some View {
+        PageCard("Background Service") {
+            HStack(spacing: 12) {
+                Image(systemName: agent.authenticated ? "checkmark.circle.fill" : agent.busy ? "hourglass" : "exclamationmark.triangle.fill")
+                    .font(.title2).foregroundStyle(agent.authenticated ? Theme.allow : agent.busy ? .secondary : Theme.ask)
+                    .contentTransition(.symbolEffect(.replace)).frame(width: 28).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.authenticated ? "Connected" : agent.busy ? "Connecting…" : "Not connected").fontWeight(.medium)
+                    Text(
+                        mirror.isRemote
+                            ? "You see and change the rules in force."
+                            : "Rules and settings are kept in this app until it connects. Then the ones of the service take their place."
+                    ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if !agent.authenticated {
+                        Text(verbatim: agent.status).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+                Spacer(minLength: 8)
+                if agent.busy { ProgressView().controlSize(.small) }
+                if agent.authenticated || agent.busy {
+                    Button("Disconnect") { agent.disconnect() }
+                } else {
+                    Button("Connect") { agent.connect() }.buttonStyle(.borderedProminent).disabled(!agent.configured)
+                }
+            }
+        }
+    }
+    private func details(_ service: ServiceConnection) -> some View {
+        @Bindable var agent = service
+        return VStack(alignment: .leading, spacing: 10) {
+            ValueRow("Service name") { field("Service name", $agent.serviceName) }
+            ValueRow("Runs for the whole Mac") { Toggle("Runs for the whole Mac", isOn: $agent.privilegedService).toggleStyle(.switch).labelsHidden() }
+            ValueRow("Recognise it by an exact fingerprint") {
+                Toggle("Recognise it by an exact fingerprint", isOn: $agent.useExactDevelopmentHash.moving()).toggleStyle(.switch).labelsHidden()
+            }
+            if agent.useExactDevelopmentHash {
+                ValueRow("Fingerprint (40 characters)") { field("Fingerprint (40 characters)", $agent.developmentHash) }
+                ToolNote("The code hash of one build, for development. The next update has another one.")
+            } else {
+                ValueRow("Developer team (10 characters)") { field("Developer team (10 characters)", $agent.developerTeam) }
+                ValueRow("Identifier") { field("Identifier", $agent.serviceBundleIdentifier) }
+            }
+        }
+    }
+    private func field(_ label: LocalizedStringKey, _ text: Binding<String>) -> some View {
+        TextField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 380)
+    }
 }
 
-// MARK: Simulation
+// MARK: Try your rules
 
+/// A made-up connection and what the rules would do with it. It reads from top to bottom: who, where to, the answer.
 struct SimulationView: View {
     @Environment(Simulation.self) private var sim
     @Environment(ConfigurationMirror.self) private var mirror
-    @State private var importing = false
+    @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         @Bindable var sim = sim
-        VStack(alignment: .leading, spacing: 12) {
-            CategoryHeader(
-                title: "Simulation",
-                subtitle: mirror.isRemote ? tr("Using the background service's rules") : tr("Using this app's rules"),
-                symbol: "testtube.2", tint: .purple)
-            ToolCard(title: "Synthetic connection") {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
-                    SettingsRow(label: "Application") { TextField("Application executable path", text: $sim.processPath).labelsHidden() }
-                    SettingsRow(label: "Hostname") { TextField("Verified hostname", text: $sim.hostname).labelsHidden() }
-                    SettingsRow(label: "Remote IP") { TextField("Remote IP", text: $sim.address).labelsHidden() }
-                    SettingsRow(label: "Port") { TextField("Port", text: $sim.port).labelsHidden().frame(width: 80) }
-                }
-                ToolNote("Everything here is test data. If the result is Ask, a question appears.")
-            }
-            HStack(spacing: 8) {
-                Button("Evaluate connection", systemImage: "play.fill") { sim.simulate() }.buttonStyle(.borderedProminent)
-                Picker("Action", selection: $sim.selectedAction) {
-                    Text("Allow").tag(Action.allow)
-                    Text("Block").tag(Action.deny)
-                    Text("Ask").tag(Action.ask)
-                }.frame(maxWidth: 200)
-                Button("Add domain rule", systemImage: "plus") { sim.addDomainRule() }
-                Spacer()
-                Button("Import Policy…") { importing = true }
-            }
-            List(sim.entries) { e in row(e) }
-                .listStyle(.inset).overlay {
-                    if sim.entries.isEmpty {
-                        ContentUnavailableView(
-                            "No test connections", systemImage: "network", description: Text("Try a made-up connection and see what your rules would do."))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Make up a connection and see what your rules would do with it. Nothing is sent.").font(.title3).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                PageCard("A Made-Up Connection") {
+                    Text(verbatim: mirror.isRemote ? tr("Uses the rules in force") : tr("Uses the rules of this app")).font(.callout)
+                        .foregroundStyle(.secondary)
+                } content: {
+                    ValueRow("App") { field("App", $sim.processPath) }
+                    ValueRow("Site") { field("Site", $sim.hostname) }
+                    ValueRow("IP address") { field("IP address", $sim.address) }
+                    ValueRow("Port") { field("Port", $sim.port, width: 80) }
+                    HStack(spacing: 10) {
+                        Button("Try It") { Motion.run(.standard) { sim.simulate() } }.buttonStyle(.borderedProminent)
+                        Menu("Make This a Rule") {
+                            ForEach([Action.allow, .deny, .ask], id: \.self) { action in
+                                Button(action.title) {
+                                    sim.selectedAction = action
+                                    Motion.run(.standard) { sim.addDomainRule() }
+                                }
+                            }
+                        }
+                        .fixedSize().disabled(settingsStore.editingLocked || sim.hostname.isEmpty).help("Saves a rule for this app and this site")
+                        Spacer(minLength: 0)
                     }
                 }
-                .frame(minHeight: 160)
-            Text(verbatim: sim.notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-        }
-        .padding(Theme.Spacing.pt20).navigationTitle("System")
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
-            switch r {
-            case .success(let url): sim.importPolicy(url)
-            case .failure(let e): sim.notice = errorText(e)
+                PageCard("What Would Happen") {
+                    if sim.entries.isEmpty { EmptyRow("Try a made-up connection and see what your rules would do.") }
+                    ForEach(sim.entries) { e in row(e).transition(.card) }
+                }
+                if !sim.notice.isEmpty { Text(verbatim: sim.notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
             }
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
+        .navigationTitle("System")
+    }
+    private func field(_ label: LocalizedStringKey, _ text: Binding<String>, width: CGFloat = 380) -> some View {
+        TextField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: width)
     }
     private func row(_ e: Simulation.Entry) -> some View {
         HStack(spacing: 10) {
-            VerdictGlyph(action: e.decision.action, size: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: (e.flow.process.path as NSString).lastPathComponent).font(.headline).lineLimit(1)
-                Text(
-                    verbatim:
-                        "\(e.flow.verifiedHostnames?.first ?? e.flow.remoteAddress) · \(e.flow.remoteAddress):\(e.flow.remotePort.map(String.init) ?? "?")"
-                ).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
+            AppAndPlace(
+                path: e.flow.process.path, place: "\(e.flow.verifiedHostnames?.first ?? e.flow.remoteAddress):\(e.flow.remotePort.map(String.init) ?? "?")")
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
-                Text(verbatim: e.answeredAs.map { tr("Answered %@", $0.title) } ?? e.decision.action.title).bold()
-                Text(verbatim: e.decision.ruleID.map { tr("Rule %@", String($0.prefix(8))) } ?? tr("New Apps")).font(.caption).foregroundStyle(.secondary)
+                Label {
+                    Text(verbatim: e.answeredAs.map { tr("Answered %@", $0.title) } ?? e.decision.action.title).fontWeight(.medium)
+                } icon: {
+                    Image(systemName: e.decision.action.symbol)
+                }
+                .foregroundStyle(e.decision.action.tint)
+                Text(verbatim: e.decision.ruleID == nil ? tr("The choice for new apps applies") : tr("One of your rules decided this")).font(.callout)
+                    .foregroundStyle(.secondary)
             }
-        }.padding(.vertical, Theme.Spacing.pt3)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

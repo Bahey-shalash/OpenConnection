@@ -18,11 +18,11 @@ struct AlertConnectionDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Section", selection: $tab) {
+            Picker("Section", selection: $tab.moving()) {
                 Text("Details").tag(InfoTab.details)
-                Text("Origin").tag(InfoTab.origin)
-                Text("Notes").tag(InfoTab.notes)
-                Text(verbatim: AlertPresentation.warningsTitle(count: warnings.count)).tag(InfoTab.warnings)
+                Text("Who Asks").tag(InfoTab.origin)
+                Text("Note").tag(InfoTab.notes)
+                if !warnings.isEmpty { Text(verbatim: AlertPresentation.warningsTitle(count: warnings.count)).tag(InfoTab.warnings) }
             }.pickerStyle(.segmented).labelsHidden()
             Group {
                 switch tab {
@@ -30,16 +30,12 @@ struct AlertConnectionDetails: View {
                 case .origin: origin
                 case .notes:
                     TextField(
-                        "Notes stored with the new rule", text: Binding(get: { alerts.queue.choice.notes }, set: { alerts.queue.choice.notes = $0 }),
+                        "A note to remember why. It is saved with the rule.",
+                        text: Binding(get: { alerts.queue.choice.notes }, set: { alerts.queue.choice.notes = $0 }),
                         axis: .vertical
                     )
                     .lineLimit(2...4).textFieldStyle(.roundedBorder).focused(noteFieldFocused)
-                case .warnings:
-                    if warnings.isEmpty {
-                        Label("No warnings for this connection.", systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
-                    } else {
-                        VStack(spacing: 6) { ForEach(warnings, id: \.self) { Banner(text: $0) } }
-                    }
+                case .warnings: VStack(spacing: 6) { ForEach(warnings, id: \.self) { Banner(text: $0) } }
                 }
             }.frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
         }
@@ -49,7 +45,7 @@ struct AlertConnectionDetails: View {
     private var origin: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: request.processName).font(.callout.weight(.semibold))
+                Text(verbatim: (request.processPath as NSString).lastPathComponent).font(.callout.weight(.semibold))
                 if let helper = request.helperPath {
                     Text(verbatim: tr("via %@", (helper as NSString).lastPathComponent)).font(.callout).foregroundStyle(.secondary)
                 }
@@ -87,7 +83,7 @@ struct AlertConnectionDetails: View {
                 Text(verbatim: AlertPresentation.connectionText(for: request)).frame(maxWidth: .infinity, alignment: .leading)
             }
             GridRow {
-                Text("Code").foregroundStyle(.secondary)
+                Text("Made by").foregroundStyle(.secondary)
                 Text(verbatim: AlertPresentation.codeText(for: request)).fixedSize(horizontal: false, vertical: true).frame(
                     maxWidth: .infinity, alignment: .leading)
             }
@@ -98,7 +94,7 @@ struct AlertConnectionDetails: View {
             }
             if let a = request.assertedHostname, request.verifiedHostnames.isEmpty {
                 GridRow {
-                    Text("App claims").foregroundStyle(.secondary)
+                    Text("The app says").foregroundStyle(.secondary)
                     Text(verbatim: tr("%@ (not confirmed by DNS)", a)).foregroundStyle(Theme.ask).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

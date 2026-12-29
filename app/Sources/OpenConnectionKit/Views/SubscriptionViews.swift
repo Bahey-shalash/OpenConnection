@@ -37,8 +37,7 @@ struct SubscriptionsView: View {
                 }
                 if !mirror.isRemote {
                     Banner(
-                        text: "Connect the background service to add lists from the web. Until then you can import list files on the Blocking page.",
-                        tint: .orange)
+                        text: "Connect the background service to add lists from the web. Until then you can import list files on the Blocking page.")
                 }
                 if let copy = mirror.status.unreadableSubscriptionStore {
                     Banner(
@@ -46,13 +45,13 @@ struct SubscriptionsView: View {
                             """
                             The list of online lists could not be read, so it was kept as %@ and this one started empty. The rules of your lists \
                             stay in force but no longer update. Add the lists again to keep them up to date.
-                            """, copy), tint: .orange)
+                            """, copy))
                 }
                 if let m = mirror.syncMessage { Banner(text: m) }
-                if let message = commands.message { Banner(text: message, tint: .blue) }
+                if let message = commands.message { Banner(text: message, kind: .news) }
                 ForEach(mirror.status.subscriptions, id: \.descriptor.id) { info in row(info) }
                 suggested
-            }.padding(Theme.Spacing.pt24).frame(maxWidth: 860).frame(maxWidth: .infinity)
+            }.padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
         .navigationTitle("Online Lists")
         .navigationSubtitle(subtitle)
@@ -203,52 +202,48 @@ struct AddSubscriptionSheet: View {
     @State private var error: String?
     @State private var busy = false
     var body: some View {
-        Form {
-            Picker("Kind", selection: $kind) {
-                Text("Blocklist").tag(SubscriptionKindWire.blocklist)
-                Text("Rule group").tag(SubscriptionKindWire.ruleGroup)
-            }.pickerStyle(.segmented)
-            TextField("Address (https)", text: $url, prompt: Text(verbatim: "https://example.com/list.txt"))
-            TextField("Name", text: $name)
-            Picker("Update", selection: $interval) { ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0) } }
-            Text(
-                verbatim: tr(
-                    """
-                    The list is downloaded when you add it, then on the schedule you pick or when you choose Update Now. Each download contacts \
-                    the site that offers the list.
-                    """
-                )
-            ).font(.caption).foregroundStyle(.secondary)
-            Toggle("Disable new allow rules so I can review them", isOn: $disableAllow)
-            Text(
+        SheetPage(
+            "Add an Online List",
+            text: """
+                It is downloaded when you add it, then on the schedule you pick. Each download contacts the site that offers the list.
+                """, problem: error, width: 500
+        ) {
+            CardSection {
+                RowField("Web address", prompt: "https://example.com/list.txt", text: $url)
+                RowField("Name", text: $name)
+                ValueRow("Update") {
+                    Picker("Update", selection: $interval) { ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                }
+                ValueRow("Kind") {
+                    Picker("Kind", selection: $kind.moving(.standard)) {
+                        Text("Blocklist").tag(SubscriptionKindWire.blocklist)
+                        Text("Rule group").tag(SubscriptionKindWire.ruleGroup)
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                if kind == .ruleGroup { RowSwitch("Let me review new allow rules first", isOn: $disableAllow) }
+            }
+            Note(
                 kind == .blocklist
-                    ? "Blocklists only block. Supported formats: plain domain lists, hosts files, Adblock-style domain rules and address lists."
-                    : "A rule group can hold allow, block and ask rules."
-            ).font(.caption).foregroundStyle(.secondary)
-            if let error {
-                Label {
-                    Text(verbatim: error).fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                }.foregroundStyle(Theme.deny).font(.callout)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(busy ? "Adding…" : "Add List") {
-                    navigator.pendingSubscriptionURL = nil
-                    busy = true
-                    Task {
-                        defer { busy = false }
-                        do {
-                            _ = try await mirror.addSubscription(url: url, name: name, kind: kind, interval: interval, disableNewAllowRules: disableAllow)
-                            dismiss()
-                        } catch { self.error = errorText(error) }
-                    }
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-                    busy || url.isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }.formStyle(.grouped).frame(width: 480).padding()
+                    ? "A blocklist can only block. It may be a plain list of sites, a hosts file, Adblock-style site rules or a list of addresses."
+                    : "A rule group can hold allow, block and ask rules.")
+        } buttons: {
+            if busy { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(busy ? "Adding…" : "Add List", action: add).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+                busy || url.isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+    private func add() {
+        navigator.pendingSubscriptionURL = nil
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                _ = try await mirror.addSubscription(url: url, name: name, kind: kind, interval: interval, disableNewAllowRules: disableAllow)
+                dismiss()
+            } catch { self.error = errorText(error) }
+        }
     }
 }
 
@@ -263,7 +258,7 @@ struct SubscriptionStatusLine: View {
                 if let counts = Optional(SubscriptionText.parseCounts(info)), !counts.isEmpty {
                     Text(counts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
                 }
-                if let e = info.lastError { Text("Last update failed: \(e)").font(.caption).foregroundStyle(.red) }
+                if let e = info.lastError { Text("Last update failed: \(e)").font(.caption).foregroundStyle(Theme.deny) }
             }
         }
     }

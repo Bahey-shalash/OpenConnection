@@ -40,7 +40,7 @@ struct MonitorLogPane: View {
                 .overlay(alignment: .bottomTrailing) {
                     if let first = entries.first {
                         Button {
-                            withAnimation { proxy.scrollTo(first.id, anchor: .top) }
+                            Motion.run(.standard) { proxy.scrollTo(first.id, anchor: .top) }
                         } label: {
                             Image(systemName: "arrow.up.to.line").padding(Theme.Spacing.pt7).background(.regularMaterial, in: Circle())
                         }

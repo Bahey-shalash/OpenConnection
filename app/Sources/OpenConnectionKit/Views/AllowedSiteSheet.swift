@@ -16,39 +16,40 @@ struct AllowedSiteSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Allow a Site Anyway").font(.title3.weight(.semibold))
-            Text("The lists you choose no longer block this site, for any app. Your own rules and “Block Everything” still count.").foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Form {
-                TextField("Site", text: $name, prompt: Text(verbatim: "login.example.com"))
-                Toggle("And everything under it", isOn: $includesSubdomains)
-                if repository.blocklists.count > 1 {
-                    Section("Lists") {
-                        ForEach(repository.blocklists, id: \.id) { list in
-                            Toggle(repository.groupName(list.id), isOn: included(list.id))
-                        }
-                    }
-                }
+        SheetPage(
+            "Allow a Site Anyway", text: "The lists you choose no longer block this site, for any app. Your own rules and “Block Everything” still count.",
+            problem: problem
+        ) {
+            CardSection {
+                RowField("Site", prompt: "login.example.com", text: $name)
+                RowSwitch("And everything under it", isOn: $includesSubdomains)
                 if !repository.profiles.isEmpty {
-                    Picker("Holds", selection: $profile) {
-                        Text("Always").tag(String?.none)
-                        ForEach(repository.profiles, id: \.id) { p in Text(verbatim: tr("while %@ is in use", p.name)).tag(String?.some(p.id)) }
+                    ValueRow("Holds") {
+                        Picker("Holds", selection: $profile) {
+                            Text("Always").tag(String?.none)
+                            ForEach(repository.profiles, id: \.id) { p in Text(verbatim: tr("while %@ is in use", p.name)).tag(String?.some(p.id)) }
+                        }.labelsHidden().fixedSize()
                     }
                 }
-                Toggle("Ends by itself", isOn: $ends)
-                if ends { DatePicker("End", selection: $end, in: repository.now...) }
+                RowSwitch("Ends by itself", isOn: $ends.moving(.standard))
+                if ends { ValueRow("End") { DatePicker("End", selection: $end, in: repository.now...).labelsHidden() } }
             }
-            .formStyle(.grouped).scrollContentBackground(.hidden).frame(maxHeight: 360)
-            if let problem { Text(verbatim: problem).foregroundStyle(Theme.deny).font(.callout).fixedSize(horizontal: false, vertical: true) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Allow", action: allow).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(name.isEmpty || chosen.isEmpty)
+            if repository.blocklists.count > 1 { lists }
+        } buttons: {
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Allow", action: allow).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(name.isEmpty || chosen.isEmpty)
+        }
+        .onAppear { end = repository.now.addingTimeInterval(86_400) }
+    }
+    /// Scrolls once the lists would make the sheet taller than a small screen.
+    private var lists: some View {
+        ScrollView {
+            CardSection("Lists That Leave It Alone") {
+                ForEach(repository.blocklists, id: \.id) { list in RowSwitch(repository.groupName(list.id), isOn: included(list.id)) }
             }
         }
-        .padding(Theme.Spacing.pt20).frame(width: 460)
-        .onAppear { end = repository.now.addingTimeInterval(86_400) }
+        .frame(height: min(220, CGFloat(repository.blocklists.count) * 36 + 30))
     }
     private var chosen: Set<String> { Set(repository.blocklists.map(\.id)).subtracting(keptLists) }
     private func included(_ id: String) -> Binding<Bool> {

@@ -8,21 +8,21 @@ extension RuleSidebarItem {
         switch self {
         case .all: .purple
         case .active: .blue
-        case .denied: .red
-        case .recentChanges: .orange
+        case .denied: Theme.denyFill
+        case .recentChanges: .gray
         case .recentlyUsed: .yellow
-        case .temporary: .green
+        case .temporary: .teal
         case .unapproved: .indigo
         case .group: Theme.Kind.group.tint
         case .blocklist: Theme.Kind.blocklist.tint
         case .profile: Theme.Kind.profile.tint
         case .maintenance(let k):
             switch k {
-            case .invalid: .orange
-            case .noIdentityCheck, .redundant: .red
+            case .invalid: Theme.askFill
+            case .noIdentityCheck, .redundant: Theme.askFill
             case .unused: .gray
             }
-        case .suggestion(let k): k == .alertTimeout ? .blue : .green
+        case .suggestion(let k): k == .alertTimeout ? .blue : .teal
         }
     }
 }
@@ -274,8 +274,8 @@ struct RulesContentView: View {
     }
     @ViewBuilder private var notices: some View {
         if settingsStore.editingLocked { Banner(text: "Rule editing is turned off in Security settings.") }
-        if !controls.filterEnabled { Banner(text: "The filter is off, so no rule applies.", tint: .red) }
-        if let notice = mirror.status.repairNotice(groupName: repository.groupName) { Banner(text: notice, tint: .orange) }
+        if !controls.filterEnabled { Banner(text: "The filter is off, so no rule applies.", kind: .problem) }
+        if let notice = mirror.status.repairNotice(groupName: repository.groupName) { Banner(text: notice) }
         if let message = mirror.syncMessage { Banner(text: message) }
     }
 
@@ -465,7 +465,7 @@ struct RulesContentView: View {
                 Label {
                     Text("Expired").font(.title3.weight(.semibold))
                 } icon: {
-                    Image(systemName: "hourglass.bottomhalf.filled").foregroundStyle(.green)
+                    Image(systemName: "hourglass.bottomhalf.filled").foregroundStyle(.secondary)
                 }
                 Text(verbatim: RuleSummary.processName(rule.process) + ": " + RuleSummary.describe(rule)).textSelection(.enabled)
                 if let d = rule.lifetime?.deadline {
@@ -579,10 +579,10 @@ private struct RuleLine: View {
         if !row.meta.approved {
             Image(systemName: "circle.fill").font(.system(size: Theme.FontSize.pt8)).foregroundStyle(.blue).help("New").accessibilityLabel("New")
         } else if let kind = row.rule.lifetime?.kind, kind != .forever {
-            Image(systemName: "hourglass").foregroundStyle(.green).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? "Temporary")
+            Image(systemName: "hourglass").foregroundStyle(.secondary).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? tr("Temporary"))
                 .accessibilityLabel("Temporary")
         } else if (row.rule.priority ?? 0) > 0 {
-            Image(systemName: "arrow.up.circle").foregroundStyle(.orange).help("Raised priority").accessibilityLabel("Raised priority")
+            Image(systemName: "arrow.up.circle").foregroundStyle(.secondary).help("Raised priority").accessibilityLabel("Raised priority")
         } else if locked {
             Image(systemName: "lock").foregroundStyle(.secondary).help("Rule editing is turned off in Security settings.").accessibilityLabel("Locked")
         } else {

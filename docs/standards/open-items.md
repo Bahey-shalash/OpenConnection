@@ -148,9 +148,8 @@ in rule-status.md.
   Recorded in geo.md CC-GEO-08.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
-- Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`,
-  `GeoMapView.region(fitting:)`, a permanently disabled "Accept Modification" button. Recorded in
-  rule-status.md FR-47; policy-core.md CC-CORE-09; app-views-activity.md.
+- Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`.
+  Recorded in rule-status.md FR-47; policy-core.md CC-CORE-09.
 - `check.py` gaps: Python scripts are not line-checked (`build.py` and `make_frames.py` exceed 160), the identities step proves names are listed but
   not that Swift reads the file, and the package builds only 5 of 9 deployment files in Swift 5 mode. Recorded in areas/deployment.md; rule-status.md
   FR-41, FR-40.
@@ -166,7 +165,8 @@ in rule-status.md.
 
 The UI was rebuilt on 29 December 2026: Home, Apps, Blocking, Profiles, the menu bar panel, the welcome, Settings and one set of words
 (`design/DESIGN.md`, glossary.md section 3), then the DNS page, the online lists, History, the rule sentences and the remaining settings.
-The map and the alert window kept their structure. What follows is still open.
+A second pass on 30 December 2026 covered the map, the alert window, every sheet, movement, the app icon and the remaining texts. What follows is
+still open.
 
 - The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
   the window closes: Apple's map redraws on its own and its engine is never unloaded. The owner decided on 29 December 2026 to keep Apple's
@@ -183,7 +183,7 @@ The map and the alert window kept their structure. What follows is still open.
   section views. Recorded in app-views-activity.md SRP-ACT-02.04; app-views-configuration.md CC-CFG-02.
 - Recomputed getters per body (monitor records, rows, map markers, the menu bar label image, an icon lookup that reads disk). Recorded in
   app-views-activity.md CC-ACT-03, CC-ACT-04; rule-status.md FR-09.
-- Duplicated components (`Note`/`ToolNote`, `CardSection`/`ToolCard`, three creation sheets, radio row, accent chip, Allow/Deny duration menus) and
+- Duplicated components (`Note`/`ToolNote`, `CardSection`/`ToolCard`, radio row, accent chip, Allow/Deny duration menus) and
   bucket files (`Sections.swift`, `ToolViews.swift`, `Common.swift`, `GroupViews.swift`). Recorded in app-views-configuration.md CC-CFG-07,
   SRP-CFG-07; app-views-activity.md CC-ACT-09.
 - Counted sentences without plural variants (monitor inspector, log pane, destinations) and `String(format:)` fact-in-text such as "exceeds 200ms".
@@ -205,8 +205,7 @@ The map and the alert window kept their structure. What follows is still open.
   per list kind in `RulesScreenModel`. Recorded in app-views-configuration.md CC-CFG-08, LSP-CFG-01, OCP-CFG-02.
 - The monitor centre pane derived from two stored Bools, `default:` over `MainDestination`, and a hand list `DestinationKind.editable`. Recorded in
   app-views-activity.md SRP-ACT-09, OCP-ACT-02.
-- `DNSDashboardView` builds and stores an allow rule itself; reduce-motion has no policy for 6 `withAnimation` calls. Recorded in
-  app-views-activity.md SRP-ACT-08; rule-status.md FR-46.
+- `DNSDashboardView` builds and stores an allow rule itself. Recorded in app-views-activity.md SRP-ACT-08.
 
 ## 4. Remaining refactors
 

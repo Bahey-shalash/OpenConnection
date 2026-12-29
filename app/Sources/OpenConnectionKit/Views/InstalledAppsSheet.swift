@@ -19,33 +19,36 @@ struct InstalledAppsSheet: View {
     @State private var loading = true
     @State private var problem: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Allow Apps Already Installed").font(.headline)
-            Text("Each ticked app may connect anywhere without asking. Block rules and blocklists still apply.").font(.callout).foregroundStyle(.secondary)
+        SheetPage(
+            "Allow Apps You Already Have", text: "Each ticked app may connect anywhere without asking. What you blocked stays blocked.", problem: problem,
+            width: 520
+        ) {
             if loading {
-                ProgressView("Reading signatures…").frame(maxWidth: .infinity, minHeight: 200)
+                ProgressView("Looking at your apps…").frame(maxWidth: .infinity, minHeight: 280)
             } else if apps.isEmpty {
-                Text("Every app in Applications already has an allow rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 200)
+                Text("Every app in Applications already has an allow rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 280)
             } else {
                 List($apps) { $app in
                     Toggle(isOn: $app.chosen) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: app.name)
-                            Text(verbatim: app.signature?.signerDescription ?? tr("Not signed")).font(.caption).foregroundStyle(
-                                InstalledAppsAllowing.startsChosen(app.signature) ? .secondary : Theme.ask)
+                        HStack(spacing: 10) {
+                            AppIcon(path: app.executable, size: 28)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: app.name)
+                                Text(verbatim: app.signature?.signerDescription ?? tr("Not signed")).font(.callout).foregroundStyle(
+                                    InstalledAppsAllowing.startsChosen(app.signature) ? .secondary : Theme.ask)
+                            }
                         }
+                        .padding(.leading, Theme.Spacing.pt4)
                     }
-                }.frame(minHeight: 260)
+                }.frame(height: 280)
             }
-            if let problem { Text(verbatim: problem).font(.caption).foregroundStyle(Theme.deny) }
-            HStack {
-                Text("\(apps.filter(\.chosen).count) of \(apps.count) ticked").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Allow \(apps.filter(\.chosen).count) Apps") { allow() }.keyboardShortcut(.defaultAction).disabled(apps.allSatisfy { !$0.chosen })
-            }
+        } buttons: {
+            Text("\(apps.filter(\.chosen).count) of \(apps.count) ticked").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Allow \(apps.filter(\.chosen).count) Apps") { allow() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+                apps.allSatisfy { !$0.chosen })
         }
-        .padding(Theme.Spacing.pt16).frame(width: 520, height: 460)
         .task { await load() }
     }
     private func load() async {
@@ -66,7 +69,7 @@ struct InstalledAppsSheet: View {
             list.append(Candidate(id: bundle, name: name, executable: exe, signature: sig, chosen: InstalledAppsAllowing.startsChosen(sig)))
         }
         apps = list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        loading = false
+        Motion.run(.standard) { loading = false }
     }
     private func allow() {
         let outcome = InstalledAppsAllowing.run(apps) { chosen in

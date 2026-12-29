@@ -2,9 +2,8 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
-/// The connection alert. Shown in its own window and in the Connection Alerts section. Anatomy follows spec section 4.1:
-/// the question, what is unusual about it, Block and Allow, how long and for what the answer counts, the automatic-confirmation countdown, and the
-/// Details, Origin, Notes and Warnings behind a disclosure.
+/// The question about a connection. Shown in its own window and on the Questions page, from top to bottom: the question, what is unusual about
+/// it, Block and Allow, how long and for what the answer counts, the time left, and everything else behind "More About This Connection".
 struct AlertCardView: View {
     @Environment(AlertCoordinator.self) private var alerts
     @Environment(QuickControls.self) private var controls
@@ -26,12 +25,13 @@ struct AlertCardView: View {
             // What is unusual about a connection belongs next to the question, not behind a tab.
             ForEach(AlertPresentation.warnings(for: request), id: \.self) { Banner(text: $0) }
             if alerts.identity.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
+            if let problem = alerts.problem { ProblemText(problem) }
             countdown
-            DisclosureGroup("Details, Origin, Notes and Warnings", isExpanded: $showDetails) {
+            DisclosureGroup("More About This Connection", isExpanded: $showDetails.moving(.standard)) {
                 AlertConnectionDetails(request: request, noteFieldFocused: $noteFieldFocused).padding(.top, Theme.Spacing.pt6)
             }.font(.callout)
-            Text(verbatim: alerts.status).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
         }
+        .motion(.standard, value: alerts.countdown.remainingSeconds == nil).motion(.standard, value: alerts.problem)
         .padding(Theme.Spacing.pt18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: tr("Question about %@", request.processName)))
@@ -68,13 +68,15 @@ struct AlertCardView: View {
         if let remaining = alerts.countdown.remainingSeconds, let total = alerts.countdown.totalSeconds {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(verbatim: AlertPresentation.countdownText(automaticAction, seconds: remaining)).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: AlertPresentation.countdownText(automaticAction, seconds: remaining)).font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary).contentTransition(.numericText(countsDown: true))
                     Spacer()
-                    Button("Cancel Automatic Confirmation") { alerts.countdown.cancel() }.buttonStyle(.link).font(.caption)
+                    Button("Take My Time") { alerts.countdown.cancel() }.buttonStyle(.link).font(.callout).help("Stops the countdown. The question stays open.")
                 }
                 ProgressView(value: Double(total - remaining), total: Double(max(total, 1))).progressViewStyle(.linear).controlSize(.small)
-                    .accessibilityLabel(Text("Automatic confirmation")).accessibilityValue(Text(verbatim: tr("%lld seconds left", count: remaining)))
+                    .accessibilityLabel(Text("Time left to answer")).accessibilityValue(Text(verbatim: tr("%lld seconds left", count: remaining)))
             }
+            .motion(.quick, value: remaining)
         }
     }
 
@@ -99,7 +101,7 @@ struct AlertCardView: View {
     private var lifetimeRow: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Picker("Effective", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.choice.lifetime = $0 })) {
+                Picker("How long the answer lasts", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.choice.lifetime = $0 })) {
                     ForEach(Array(AlertRuleBuilder.lifetimeGroups(for: request).enumerated()), id: \.offset) { index, group in
                         if index > 0 { Divider() }
                         ForEach(group) { option in Text(option.appTitle).tag(option) }
@@ -109,8 +111,8 @@ struct AlertCardView: View {
                     Picker(
                         "Profile", selection: Binding(get: { alerts.queue.choice.onlyInActiveProfile }, set: { alerts.queue.choice.onlyInActiveProfile = $0 })
                     ) {
-                        Text("Effective in all profiles").tag(false)
-                        Text("Effective in “\(controls.activeProfileName)”").tag(true)
+                        Text("In every profile").tag(false)
+                        Text("Only in “\(controls.activeProfileName)”").tag(true)
                     }.labelsHidden().frame(maxWidth: 240, alignment: .leading)
                 }
                 Spacer(minLength: 0)
@@ -118,7 +120,7 @@ struct AlertCardView: View {
             // The time moves on while the alert waits for its answer.
             TimelineView(.everyMinute) { _ in
                 Text(verbatim: AlertPresentation.expiryText(alerts.queue.choice.lifetime, processName: request.processName, now: alerts.context.clock.now()))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(.horizontal, Theme.Spacing.pt6)
         }
     }
@@ -127,7 +129,7 @@ struct AlertCardView: View {
             ForEach(tokens) { t in
                 let selected = alerts.queue.selectedTokenID == t.id
                 Button {
-                    alerts.queue.select(t)
+                    Motion.run(.quick) { alerts.queue.select(t) }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
@@ -136,8 +138,9 @@ struct AlertCardView: View {
                     }.padding(.vertical, Theme.Spacing.pt3).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
                         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
                 }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
+                    .transition(.card)
             }
-            Button(showMoreScopes ? "Fewer Options" : "More Options") { showMoreScopes.toggle() }.buttonStyle(.link).font(.caption)
+            Button(showMoreScopes ? "Fewer Options" : "More Options") { Motion.run(.standard) { showMoreScopes.toggle() } }.buttonStyle(.link).font(.callout)
                 .keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
         }
     }
@@ -167,7 +170,7 @@ struct AlertCardView: View {
             }
             Spacer()
             Button {
-                alerts.queue.minimize()
+                Motion.run(.standard) { alerts.queue.minimize() }
             } label: {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
             }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
@@ -222,7 +225,7 @@ struct AlertCardView: View {
                             Text(verbatim: subject.current.map { IdentityText.kind($0.signatureKind) } ?? "-")
                         }
                         GridRow {
-                            Text("Team ID").foregroundStyle(.secondary)
+                            Text("Developer team").foregroundStyle(.secondary)
                             Text(verbatim: subject.stored.teamIdentifier ?? "-")
                             Text(verbatim: subject.current?.teamIdentifier ?? "-").foregroundStyle(
                                 subject.current?.teamIdentifier == subject.stored.teamIdentifier ? Color.primary : Theme.deny)
@@ -234,7 +237,7 @@ struct AlertCardView: View {
                                 subject.current?.identifier == subject.stored.identifier ? Color.primary : Theme.deny)
                         }
                         GridRow {
-                            Text("CDHash").foregroundStyle(.secondary)
+                            Text("Fingerprint").foregroundStyle(.secondary)
                             Text(verbatim: IdentityText.hash(subject.stored.cdHash)).font(.caption.monospaced())
                             Text(verbatim: IdentityText.hash(subject.current?.cdHash)).font(.caption.monospaced())
                         }
@@ -248,17 +251,17 @@ struct AlertCardView: View {
                     }
                 }
             }
-            Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.caption)
+            Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
-                Button("Disable Identity Check…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature."))
-                Button("Accept Modification") { Task { await alerts.resolveIdentity(.acceptModification) } }.disabled(!change.subjects.allSatisfy(\.acceptable))
+                Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature."))
+                Button("It Is Fine") { Task { await alerts.resolveIdentity(.acceptModification) } }.disabled(!change.subjects.allSatisfy(\.acceptable))
                     .help(Text("Remember the signature the app has now."))
                 Spacer(minLength: 0)
-                Button("Block Any Connection", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
+                Button("Block This App", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
                     .tint(Theme.deny)
-                    .help(Text("Makes an extra-high-priority rule that blocks every connection of this app."))
+                    .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
             }.disabled(alerts.busy)
         }
     }
@@ -267,18 +270,17 @@ struct AlertCardView: View {
         ToolCard(tint: Theme.deny) {
             Label(issue.headline, systemImage: "exclamationmark.shield.fill").font(.headline).foregroundStyle(Theme.deny)
             Text(verbatim: issue.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.caption)
+            Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { Task { await alerts.cancel(all: false) } }
-                Button("Disable Identity Check…") { confirmDisableIdentity = true }.help(
+                Button("Stop Checking…") { confirmDisableIdentity = true }.help(
                     Text("Stop checking this app's signature. Rules made here match by path only."))
-                Button("Accept Modification") {}.disabled(true).help(Text("Needs the service to store a new code requirement. It does not offer that yet."))
                 Spacer(minLength: 0)
-                Button("Block Any Connection", role: .destructive) { Task { await alerts.denyAnyConnection() } }.buttonStyle(.borderedProminent).tint(
+                Button("Block This App", role: .destructive) { Task { await alerts.denyAnyConnection() } }.buttonStyle(.borderedProminent).tint(
                     Theme.deny
                 )
-                .help(Text("Makes an extra-high-priority rule that blocks every connection of this app."))
+                .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
             }
         }
     }
@@ -287,7 +289,10 @@ struct AlertCardView: View {
 /// The answer buttons carry their colour themselves; pressed or switched off, they fade.
 private struct AnswerButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: ButtonStyleConfiguration) -> some View { configuration.label.opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.75 : 1) }
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        configuration.label.opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.75 : 1).scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .motion(.quick, value: configuration.isPressed)
+    }
 }
 
 /// Corner badge shown when the alert is minimized.
@@ -295,11 +300,12 @@ struct MinimizedAlertBadge: View {
     @Environment(AlertCoordinator.self) private var alerts
     var body: some View {
         Button {
-            alerts.queue.restore()
+            Motion.run(.standard) { alerts.queue.restore() }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: "bell.badge.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(Theme.ask, .primary)
-                Text(verbatim: "\(alerts.queue.pending.count)").font(.headline.monospacedDigit())
+                Text(verbatim: "\(alerts.queue.pending.count)").font(.headline.monospacedDigit()).contentTransition(.numericText())
+                    .motion(.quick, value: alerts.queue.pending.count)
             }.frame(width: 94, height: 78).background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Color.secondary.opacity(0.3)))
         }.buttonStyle(.plain)
@@ -358,16 +364,16 @@ struct NewNetworkAlertCard: View {
         let context = profiles.networkQuestion
         VStack(alignment: .leading, spacing: 12) {
             AlertHeading(
-                symbol: "wifi", tint: .blue, title: context?.wifiSSID.map { "“\($0)”" } ?? tr("A network without a readable name"),
-                caption: "Automatic Profile Switching")
-            if context?.wifiSSID == nil { Banner(text: "The Wi-Fi name could not be read. Location Services must allow it.") }
-            Text("A new network has been detected. Choose an action that shall be performed whenever this network is joined:").font(.callout).foregroundStyle(
-                .secondary
-            ).fixedSize(horizontal: false, vertical: true)
+                symbol: "wifi", tint: .blue, title: context?.wifiSSID.map { tr("“%@”", $0) } ?? tr("A network without a name"),
+                caption: "A New Network")
+            if context?.wifiSSID == nil {
+                Banner(text: "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it.", kind: .news)
+            }
+            Text("What should happen whenever this Mac joins this network?").fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 1) {
                 row("none", "Do nothing")
                 row("deactivate", "Turn the profile off")
-                ForEach(repository.profiles, id: \.id) { row($0.id, tr("Activate “%@”", $0.name)) }
+                ForEach(repository.profiles, id: \.id) { row($0.id, tr("Turn on “%@”", $0.name)) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             HStack {
                 TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder)
@@ -380,13 +386,7 @@ struct NewNetworkAlertCard: View {
                     } catch { self.error = errorText(error) }
                 }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            if let error {
-                Label {
-                    Text(verbatim: error)
-                } icon: {
-                    Image(systemName: "exclamationmark.circle")
-                }.font(.caption).foregroundStyle(Theme.deny)
-            }
+            if let error { ProblemText(error) }
             HStack {
                 Spacer()
                 Button("Decide Later") { profiles.decideLater() }.keyboardShortcut(.cancelAction)
@@ -400,12 +400,12 @@ struct NewNetworkAlertCard: View {
                     } catch { self.error = errorText(error) }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
-        }.padding(Theme.Spacing.pt18)
+        }.motion(.standard, value: error).padding(Theme.Spacing.pt18)
     }
     private func row(_ id: String, _ title: String) -> some View {
         let selected = choice == id
         return Button {
-            choice = id
+            Motion.run(.quick) { choice = id }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
@@ -414,6 +414,18 @@ struct NewNetworkAlertCard: View {
             }.padding(.vertical, Theme.Spacing.pt4).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
                 .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+extension AlertQueue {
+    /// Changes when another question takes the place of this one, or the question shrinks to its badge.
+    var shownKey: String {
+        switch nextKind {
+        case .connection: isMinimized ? "badge" : "question:" + (current?.id.uuidString ?? "")
+        case .general: "message:" + (currentGeneral.map { "\($0.id)" } ?? "")
+        case .newNetwork: "network"
+        case nil: "none"
+        }
     }
 }
 
@@ -432,9 +444,11 @@ public struct AlertWindowView: View {
             case .newNetwork: NewNetworkAlertCard()
             case nil:
                 ContentUnavailableView("No questions right now", systemImage: "checkmark.shield", description: Text(verbatim: alerts.status)).padding(
-                    .vertical, 20)
+                    .vertical, Theme.Spacing.pt20)
             }
-        }.frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
+        }
+        .transition(.opacity).motion(.standard, value: alerts.queue.shownKey)
+        .frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -450,7 +464,7 @@ struct AlertQueueView: View {
                 switch alerts.queue.nextKind {
                 case .connection:
                     if let current = alerts.queue.current { alertBox { AlertCardView(request: current).id(current.id) } }
-                case .general: if let g = alerts.queue.currentGeneral { alertBox { GeneralAlertCard(alert: g) } }
+                case .general: if let g = alerts.queue.currentGeneral { alertBox { GeneralAlertCard(alert: g).id(g.id) } }
                 case .newNetwork: alertBox { NewNetworkAlertCard() }
                 case nil:
                     ContentUnavailableView(
@@ -468,13 +482,15 @@ struct AlertQueueView: View {
                                 if alerts.cancellation.isTerminated(r) { Text("This app has quit.").font(.callout).foregroundStyle(Theme.deny) }
                             }
                         }
-                    }.frame(maxWidth: 560)
+                    }
                 }
-            }.padding(Theme.Spacing.pt20).frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .motion(.standard, value: alerts.queue.shownKey).motion(.standard, value: alerts.queue.pending.map(\.id))
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.question).frame(maxWidth: .infinity)
         }.navigationTitle("Questions").navigationSubtitle(subtitle)
     }
     private func alertBox<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        content().frame(maxWidth: 560, alignment: .leading)
+        content().frame(maxWidth: .infinity, alignment: .leading).transition(.card)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(Color.secondary.opacity(0.15)))
     }

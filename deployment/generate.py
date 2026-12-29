@@ -153,6 +153,9 @@ def app_info(build_number):
         'CFBundleName': 'OpenConnection',
         'CFBundleExecutable': '$(EXECUTABLE_NAME)',
         'CFBundlePackageType': 'APPL',
+        # `app/Resources/AppIcon.icon`, as the asset compiler names it: in Assets.car, and in AppIcon.icns for older versions of macOS.
+        'CFBundleIconName': 'AppIcon',
+        'CFBundleIconFile': 'AppIcon',
         'CFBundleLocalizations': ['en', 'de'],
         'NSHighResolutionCapable': True,
         # `DeepLink.scheme`: links such as openconnection://monitor open the app.
@@ -499,6 +502,8 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
         {'path': '../traffic-stats/Sources/TrafficStats/Resources/public_suffix_list.dat', 'buildPhase': 'resources'},
         {'path': '../traffic-stats/Sources/TrafficStats/Resources/public_suffix_list.source.json', 'buildPhase': 'resources'},
         {'path': '../app/Resources/Localizable.xcstrings', 'buildPhase': 'resources'},
+        # An Icon Composer document is a folder that Xcode treats as one file.
+        {'path': '../app/Resources/AppIcon.icon', 'type': 'file', 'buildPhase': 'resources'},
         {'path': '../geo-lookup/Data/ATTRIBUTION.txt', 'buildPhase': 'resources'},
         {'path': '../blocklists', 'type': 'folder', 'buildPhase': 'resources'},
     ]
@@ -512,6 +517,7 @@ def app_target(arguments, include_endpoint_security, include_geo_seed):
         'CODE_SIGN_ENTITLEMENTS': 'Config/App.entitlements',
         'ENABLE_USER_SCRIPT_SANDBOXING': 'YES',
         'OTHER_SWIFT_FLAGS': '$(inherited) -parse-as-library',
+        'ASSETCATALOG_COMPILER_APPICON_NAME': 'AppIcon',
     }
     if arguments.app_profile:
         settings['PROVISIONING_PROFILE_SPECIFIER'] = arguments.app_profile

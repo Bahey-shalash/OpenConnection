@@ -11,7 +11,7 @@ struct GeneralPane: View {
         @Bindable var store = settingsStore
         PaneScaffold(.general) {
             VStack(alignment: .leading, spacing: 22) {
-                if let problem = repository.lastError { Banner(text: problem, tint: .red) }
+                if let problem = repository.lastError { Banner(text: problem, kind: .problem) }
                 CardSection("Apps You Trust") {
                     CheckBlock(
                         "Allow apps from Apple",
@@ -57,7 +57,7 @@ private struct LoginSection: View {
             if asked, activation.loginStart == .unavailable {
                 Note("This copy of OpenConnection is not signed, so macOS cannot open it at login.")
             }
-            if let problem = activation.loginStartProblem { Banner(text: problem, tint: .red) }
+            if let problem = activation.loginStartProblem { Banner(text: problem, kind: .problem) }
         }
         .task {
             await activation.refreshFromSystem()
@@ -80,7 +80,7 @@ private struct MenuBarSection: View {
             CheckBlock("Show OpenConnection in the menu bar", isOn: $store.settings.general.showMenuBarExtra)
             VStack(alignment: .leading, spacing: 8) {
                 ValueRow("Show as") {
-                    Picker("Show as", selection: $store.settings.controlCenter.menuBarStyle) {
+                    Picker("Show as", selection: $store.settings.controlCenter.menuBarStyle.moving(.standard)) {
                         Text("Shield").tag(MenuBarStyle.symbol)
                         Text("Traffic speed").tag(MenuBarStyle.rates)
                     }.labelsHidden().fixedSize()

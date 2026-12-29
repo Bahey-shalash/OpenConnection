@@ -159,7 +159,7 @@ struct MonitorPane: View {
                     TextField("For example 10.8.0.0/16", text: $newRange).textFieldStyle(.roundedBorder).onSubmit(add)
                     Button("Add", action: add).disabled(!valid)
                 }
-                if !newRange.isEmpty && !valid { Text("Invalid address range.").font(.caption).foregroundStyle(.red) }
+                if !newRange.isEmpty && !valid { Text("Invalid address range.").font(.caption).foregroundStyle(Theme.deny) }
             }
         }
     }

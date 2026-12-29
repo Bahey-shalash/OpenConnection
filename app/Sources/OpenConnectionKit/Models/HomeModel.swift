@@ -28,15 +28,15 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: tr("Nothing gets through until you answer.")
         case .listFailed(_, let reason): reason
-        case .rulesToReview: tr("They already apply. Check that you agree with them.")
+        case .rulesToReview: tr("Already in force. Check that you agree.")
         }
     }
     /// The words on its button, a key of the catalogue.
     var action: String {
         switch self {
-        case .questions: "Answer"
+        case .questions: "Answer Now"
         case .listFailed: "Show List"
-        case .rulesToReview: "Review"
+        case .rulesToReview: "Show Rules"
         }
     }
     var destination: MainDestination {

@@ -14,6 +14,8 @@ import PolicyWire
     public let cancellation: AlertCancellation
     private let answering: AlertAnswering
     public private(set) var status = tr("No service connected.")
+    /// Why the question in front is still there after an answer. It goes with the question or with the next try.
+    public private(set) var problem: String?
     public private(set) var busy = false
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
@@ -54,6 +56,7 @@ import PolicyWire
     }
     /// The alert in front left, or changed: what is in front now starts afresh.
     private func frontLeft() {
+        problem = nil
         queue.forgetFront()
         syncFront()
     }
@@ -69,10 +72,13 @@ import PolicyWire
     private func submit(_ answer: AlertAnswer) async {
         guard let request = queue.current, !busy, answer.action == .allow || answer.action == .deny else { return }
         busy = true
+        problem = nil
         defer { busy = false }
         let pathOnly = identity.matchesByPathOnly(request) || context.settings().preferPathBasedRules
         switch await answering.send(answer, for: request, pathOnly: pathOnly) {
-        case .kept(let message): status = message
+        case .kept(let message):
+            status = message
+            problem = message
         case .stale(let message):
             frontLeft()
             status = message
@@ -127,6 +133,7 @@ import PolicyWire
 
     private func apply(_ outcome: AlertCancellation.Outcome) {
         status = outcome.status
+        problem = outcome.status
         if outcome.queueChanged { frontLeft() }
     }
     /// Cancels the current attempt. With `all`, every other pending attempt of that process goes too. The service has no cancel
@@ -149,6 +156,7 @@ import PolicyWire
         defer { busy = false }
         let outcome = await identity.resolve(request, action: action, source: source)
         if let message = outcome.status { status = message }
+        problem = outcome.status
         if outcome.queueChanged { frontLeft() }
         if let verdict = outcome.answered { onAnswered?(request, verdict, nil) }
     }

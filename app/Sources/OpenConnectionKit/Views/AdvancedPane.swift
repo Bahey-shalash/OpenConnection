@@ -12,6 +12,7 @@ struct AdvancedPane: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(Navigator.self) private var navigator
     @State private var message: String?
+    @State private var confirmingDefaults = false
     @State private var restoring = ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_RESTORE"] == "1"
     var body: some View {
         @Bindable var store = settingsStore
@@ -74,20 +75,26 @@ struct AdvancedPane: View {
                         )
                     }
                     HStack {
-                        Button("Export App State (JSON)…") { export() }
-                        Button("Import App State (JSON)…") { importBackup() }.disabled(store.editingLocked)
+                        Button("Save Rules and Settings…") { export() }
+                        Button("Load Rules and Settings…") { importBackup() }.disabled(store.editingLocked)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Button("Restore Default Settings", role: .destructive) {
-                            store.settings = AppSettings()
-                            message = tr("Settings were reset. Rules are unchanged.")
-                        }
+                        Button("Restore Default Settings…", role: .destructive) { confirmingDefaults = true }.disabled(store.editingLocked)
                         if let message { Note(message) }
                     }
                 }
             }
         }
         .sheet(isPresented: $restoring) { BackupWizardView() }
+        .confirmationDialog("Restore the default settings?", isPresented: $confirmingDefaults, titleVisibility: .visible) {
+            Button("Restore Defaults", role: .destructive) {
+                store.settings = AppSettings()
+                message = tr("Settings were reset. Rules are unchanged.")
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay.")
+        }
     }
     private func export() {
         do {
@@ -128,7 +135,7 @@ private struct StatisticsSection: View {
                             text:
                                 "An older copy of the statistics was found than the service recorded. New traffic is not recorded and "
                                 + "queries are refused until an administrator accepts the restored data. Rules and decisions are not " + "affected.",
-                            tint: .red)
+                            kind: .problem)
                         Button("Keep the Restored Statistics…") { confirmingRollback = true }
                             .confirmationDialog("Keep the restored statistics?", isPresented: $confirmingRollback) {
                                 Button("Keep Restored Statistics") { Task { await mirror.acceptStatisticsRollback() } }
@@ -144,7 +151,7 @@ private struct StatisticsSection: View {
                     if t.state == .unavailable {
                         Banner(
                             text: "The statistics store could not be opened (wrong key or damaged files). Rules and decisions are not affected.",
-                            tint: .red)
+                            kind: .problem)
                     }
                     if t.droppedJobs > 0 { Note(tr("%lld statistics events could not be recorded.", count: t.droppedJobs)) }
                 } else {

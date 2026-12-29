@@ -18,8 +18,17 @@ public struct CodeSignatureInfo: Equatable, Sendable {
 
     public var signerDescription: String {
         if platformBinary { return tr("Apple (part of macOS)") }
-        if let signer { return signer }
-        return adHoc ? tr("Ad hoc signature (no identity)") : tr("Not signed")
+        if let signer { return Self.maker(signer) }
+        return adHoc ? tr("No known maker") : tr("Not signed")
+    }
+
+    /// "Example Inc." for the certificate "Developer ID Application: Example Inc. (ABCDE12345)".
+    static func maker(_ certificate: String) -> String {
+        if certificate == "Apple Mac OS Application Signing" { return tr("From the App Store") }
+        guard let colon = certificate.range(of: ": ") else { return certificate }
+        let name = certificate[colon.upperBound...]
+        guard name.hasSuffix(")"), let bracket = name.range(of: " (", options: .backwards) else { return String(name) }
+        return String(name[..<bracket.lowerBound])
     }
 
     /// nil when the file is not on this Mac.

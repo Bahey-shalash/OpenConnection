@@ -13,8 +13,7 @@ struct SecurityPane: View {
                     Banner(
                         text:
                             "These settings are enforced by the background service. While it is not connected, only the rule, profile and settings "
-                            + "locks in this app apply.",
-                        tint: .orange)
+                            + "locks in this app apply.")
                 }
                 if let m = mirror.syncMessage { Banner(text: m) }
                 CardSection("Editing") {

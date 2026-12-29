@@ -123,7 +123,7 @@ extension LabeledContentStyle where Self == ValueAtTheEndStyle {
 /// Small colored dot and a word ("Active").
 struct StatusDot: View {
     let text: String
-    var tint: Color = .green
+    var tint: Color = Theme.allow
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(tint).frame(width: 9, height: 9).accessibilityHidden(true)

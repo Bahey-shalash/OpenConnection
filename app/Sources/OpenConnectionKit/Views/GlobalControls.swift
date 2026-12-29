@@ -102,20 +102,38 @@ struct BlockEverythingButton: View {
     }
 }
 
+/// A strip across the window, under the toolbar: a symbol, a sentence and one button. It slides in and out, and the page makes room.
+private struct WindowStrip: View {
+    let symbol: String
+    let text: String
+    let button: LocalizedStringKey
+    /// Red for something that keeps the Mac from being online or protected.
+    let isAlarm: Bool
+    let action: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(isAlarm ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.secondary)).accessibilityHidden(true)
+            Text(verbatim: text).font(.callout.weight(.medium)).lineLimit(2).truncationMode(.middle)
+            Spacer()
+            Button(button, action: action).controlSize(.small).fixedSize()
+        }
+        .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7)
+        .background(isAlarm ? AnyShapeStyle(Theme.deny.opacity(0.14)) : AnyShapeStyle(.quaternary))
+        .transition(.strip)
+    }
+}
+
 /// Says across the window that the filter is switched on but nothing is filtered, with the way to repair it.
 struct ProtectionBanner: View {
     @Environment(QuickControls.self) private var controls
     let openSetup: () -> Void
     var body: some View {
-        if controls.protection.isBroken {
-            HStack(spacing: 8) {
-                Image(systemName: controls.protection.symbol).foregroundStyle(Theme.deny)
-                Text(verbatim: controls.protection.detail).font(.callout.weight(.medium))
-                Spacer()
-                Button("Fix It…", action: openSetup).controlSize(.small)
+        VStack(spacing: 0) {
+            if controls.protection.isBroken {
+                WindowStrip(symbol: controls.protection.symbol, text: controls.protection.detail, button: "Fix It…", isAlarm: true, action: openSetup)
             }
-            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7).background(Theme.deny.opacity(0.14))
         }
+        .clipped().motion(.standard, value: controls.protection.isBroken)
     }
 }
 
@@ -123,15 +141,12 @@ struct ProtectionBanner: View {
 struct LinkBanner: View {
     @Environment(Navigator.self) private var navigator
     var body: some View {
-        if let message = navigator.linkMessage {
-            HStack(spacing: 8) {
-                Image(systemName: "link").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(verbatim: message).font(.callout.weight(.medium)).lineLimit(2).truncationMode(.middle)
-                Spacer()
-                Button("Dismiss") { navigator.dismissLinkMessage() }.controlSize(.small)
+        VStack(spacing: 0) {
+            if let message = navigator.linkMessage {
+                WindowStrip(symbol: "link", text: message, button: "Dismiss", isAlarm: false) { navigator.dismissLinkMessage() }
             }
-            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7).background(.quaternary)
         }
+        .clipped().motion(.standard, value: navigator.linkMessage)
     }
 }
 
@@ -139,14 +154,13 @@ struct LinkBanner: View {
 struct BlockAllBanner: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
-        if controls.everythingBlocked {
-            HStack(spacing: 8) {
-                Image(systemName: "xmark.octagon.fill").foregroundStyle(Theme.deny)
-                Text("Every new connection is blocked").font(.callout.weight(.medium))
-                Spacer()
-                Button("Unblock") { controls.blockAllTraffic = false }.controlSize(.small)
+        VStack(spacing: 0) {
+            if controls.everythingBlocked {
+                WindowStrip(symbol: "hand.raised.fill", text: tr("Every new connection is blocked"), button: "Unblock", isAlarm: true) {
+                    controls.blockAllTraffic = false
+                }
             }
-            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7).background(Theme.deny.opacity(0.14))
         }
+        .clipped().motion(.standard, value: controls.everythingBlocked)
     }
 }

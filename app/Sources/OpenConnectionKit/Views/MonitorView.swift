@@ -15,7 +15,9 @@ public struct MonitorWindowView: View {
     @State private var list = MonitorListState(pendingSelect: ProcessInfo.processInfo.environment["OPENCONNECTION_MONITOR_SELECT"])
     /// Inspector sections closed by title, kept while the inspector switches between row, place and summary.
     @State private var collapsed: Set<String> = []
-    @State private var showInspector = true
+    /// What the person chose for the inspector. Without a choice it shows by itself where it leaves room for the map, or when a row is selected.
+    @State private var inspectorChoice: Bool?
+    @State private var mapIsWide = true
     @State private var showChart = true
     @State private var chartWindow = ChartWindow()
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
@@ -25,6 +27,9 @@ public struct MonitorWindowView: View {
     public init(embedded: Bool = false) { self.embedded = embedded }
 
     private var centre: MonitorCentre { monitor.centre }
+    private var showInspector: Bool {
+        inspectorChoice ?? (centre != .map || mapIsWide || list.selection != nil || !monitor.geo.selection.isEmpty)
+    }
 
     public var body: some View {
         let rows = monitor.rows
@@ -33,14 +38,16 @@ public struct MonitorWindowView: View {
         // part left uncovered. With the log, or nothing in the middle, it is an ordinary third column.
         HSplitView {
             if centre == .none {
-                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, maxWidth: .infinity)
+                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, idealWidth: 380, maxWidth: 520)
+                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, idealWidth: 380, maxWidth: 520, maxHeight: .infinity)
                 centrePane(selected).frame(
-                    minWidth: centre == .map ? WindowLayout.monitorMap : WindowLayout.monitorLog, idealWidth: 900, maxWidth: .infinity)
+                    minWidth: centre == .map ? WindowLayout.monitorMap : WindowLayout.monitorLog, idealWidth: 900, maxWidth: .infinity,
+                    maxHeight: .infinity)
             }
             if showInspector, centre != .map {
-                inspector(selected).frame(minWidth: WindowLayout.monitorInspector, idealWidth: 330, maxWidth: 460).background(.background.secondary)
+                inspector(selected).frame(minWidth: WindowLayout.monitorInspector, idealWidth: 330, maxWidth: 460, maxHeight: .infinity)
+                    .background(.background.secondary)
             }
         }
         .navigationTitle(tr("Map"))
@@ -120,15 +127,18 @@ public struct MonitorWindowView: View {
                 Label("Filter options", systemImage: "slider.horizontal.3")
             }
             .help("Group, sort and filter the connection list").accessibilityLabel("Filter options")
-            Toggle(isOn: $showChart) { Label("Traffic chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut("t", modifiers: .command)
-                .help("Show or hide the traffic chart under the list").accessibilityLabel("Traffic chart")
+            Toggle(isOn: $showChart.moving(.standard)) { Label("Traffic chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut(
+                "t", modifiers: .command
+            )
+            .help("Show or hide the traffic chart under the list").accessibilityLabel("Traffic chart")
             Toggle(isOn: Binding(get: { centre == .log }, set: { monitor.setLogShown($0) })) { Label("Connection log", systemImage: "list.bullet.rectangle") }
                 .toggleStyle(.button).keyboardShortcut("g", modifiers: .command).help("Show the connection log instead of the map").accessibilityLabel(
                     "Connection log")
             Toggle(isOn: Binding(get: { centre == .map }, set: { monitor.setMapShown($0) })) { Label("Map", systemImage: "map") }
                 .toggleStyle(.button).keyboardShortcut("l", modifiers: .command).help("Show where connections went instead of the log").accessibilityLabel(
                     "World map")
-            Toggle(isOn: $showInspector) { Label("Inspector", systemImage: "info.circle") }.toggleStyle(.button).keyboardShortcut("i", modifiers: .command)
+            Toggle(isOn: Binding(get: { showInspector }, set: { inspectorChoice = $0 }).moving(.standard)) { Label("Inspector", systemImage: "info.circle") }
+                .toggleStyle(.button).keyboardShortcut("i", modifiers: .command)
                 .help("Show or hide the inspector").accessibilityLabel("Inspector")
         }
     }
@@ -138,34 +148,43 @@ public struct MonitorWindowView: View {
     private func listPane(_ rows: [MonitorRow], selected: MonitorRow?) -> some View {
         VStack(spacing: 0) {
             FilterBar()
-            if monitor.geo.hasSelection { placeFilterChip }
-            if monitor.onlyPrivateRelay { relayFilterChip }
-            if let problem = monitor.feed.statisticsProblem {
-                Banner(text: problem, tint: .red).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6)
+            VStack(spacing: 0) {
+                if monitor.geo.hasSelection { placeFilterChip.transition(.card) }
+                if monitor.onlyPrivateRelay { relayFilterChip.transition(.card) }
+                if let problem = monitor.feed.statisticsProblem {
+                    Banner(text: problem, kind: .problem).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6).transition(.card)
+                }
             }
+            .motion(.standard, value: notices)
             if !monitor.feed.hasData {
                 ContentUnavailableView {
                     Label("Nothing to show yet", systemImage: "clock")
                 } description: {
-                    Text(monitor.feed.status + " Connect the background service on the System page, or look around with example data.")
+                    Text(
+                        "Connections show up here as soon as OpenConnection runs. System shows what is missing. You can also look around with example data."
+                    )
                 } actions: {
                     Button("Show Example Data") { Task { await monitor.loadDemoHistory() } }
                 }
+                .frame(maxHeight: .infinity)
             } else {
                 connectionList(rows, selected: selected)
             }
             // Only when something needs saying: the normal "Statistics from the policy service…" line was noise.
             if !monitor.feed.statusIsRoutine {
                 Text(monitor.feed.status).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt5).lineLimit(1).truncationMode(.tail).help(monitor.feed.status)
+                    .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt5).lineLimit(3).help(monitor.feed.status)
                     .textSelection(.enabled)
             }
             if showChart {
                 Divider()
-                MonitorChartPanel(window: $chartWindow)
+                MonitorChartPanel(window: $chartWindow).transition(.panel(from: .bottom))
             }
         }
+        .clipped()
     }
+    /// What stands between the search field and the list. A change of it is seen moving; the list itself never moves (see `connectionList`).
+    private var notices: [Bool] { [monitor.geo.hasSelection, monitor.onlyPrivateRelay, monitor.feed.statisticsProblem != nil] }
 
     /// Says that the list is limited to the places clicked on the map, with a way back.
     private var placeFilterChip: some View {
@@ -252,6 +271,8 @@ public struct MonitorWindowView: View {
     // MARK: centre and inspector
 
     static let panelWidth: CGFloat = 330
+    /// The width of map that must stay free beside the inspector for it to show without being asked for.
+    private static let freeMap: CGFloat = 420
 
     /// The map or the log, whichever the toolbar chose. The map fills the rest of the window and the inspector floats over its
     /// right side; selecting a row flies the camera to that row's servers.
@@ -266,7 +287,14 @@ public struct MonitorWindowView: View {
                 if showInspector {
                     inspector(selected).frame(width: Self.panelWidth).frame(maxHeight: .infinity)
                         .glassPanel(cornerRadius: Theme.Radius.pt14).padding(Theme.Spacing.pt8).padding(.bottom, Theme.Spacing.pt26)
+                        .transition(.panel(from: .trailing))
                 }
+            }
+            .motion(.standard, value: showInspector)
+            .onGeometryChange(for: Bool.self) { [least = Self.panelWidth + Self.freeMap] in
+                $0.size.width >= least
+            } action: {
+                mapIsWide = $0
             }
         } else {
             MonitorLogPane(row: selected)

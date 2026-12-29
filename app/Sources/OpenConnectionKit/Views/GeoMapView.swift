@@ -78,6 +78,8 @@ struct GeoMapView: View {
     @State private var look: Look = Look(rawValue: ProcessInfo.processInfo.environment["OPENCONNECTION_MAP_STYLE"] ?? "") ?? .map
     @State private var position: MapCameraPosition = .region(GeoMapView.world)
     @State private var visibleRegion = GeoMapView.world
+    /// What the camera shows once it rests. The names of the places are laid out for it, so they move aside after a zoom and not during it.
+    @State private var visibleRect: MKMapRect?
     /// Where the hanging pills sit: this far apart (map points) below or above My Location. Worked out when the camera is framed
     /// and kept while it is moved by hand, so the pills stay put on the map like everything else on it.
     @State private var dockStep = MKMapRect.world.height / 14
@@ -116,7 +118,6 @@ struct GeoMapView: View {
     private var highlightedMarkers: [GeoMarker] { mapFocus.highlightedMarkers }
     private var focus: [GeoMarker] { mapFocus.focus }
     private var hasFocus: Bool { mapFocus.hasFocus }
-    private var labelled: Set<String> { mapFocus.labelled }
     private var focusKey: String { mapFocus.focusKey }
     private var placesKey: String { mapFocus.placesKey }
     private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
@@ -351,7 +352,7 @@ struct GeoMapView: View {
         region.span.latitudeDelta = max(0.05, min(170, region.span.latitudeDelta * factor))
         region.span.longitudeDelta = max(0.05, min(340, region.span.longitudeDelta * factor))
         zoomedByHand = true
-        withAnimation(.easeInOut(duration: 0.25)) { position = .region(region) }
+        Motion.run(.standard) { position = .region(region) }
     }
 
     /// The places the camera frames. With a selection, all of it. Without one, as in the reference, where the traffic is: the
@@ -384,10 +385,10 @@ struct GeoMapView: View {
             let places = Self.framed(focus, selection: hasFocus).compactMap(coordinate)
             // A selection with nothing on the map (Local Network, Unknown Location) leaves the camera where it is, as in the reference.
             if hasFocus && places.isEmpty { return }
-            let coordinates = places + [me.coordinate]
-            guard coordinates.count > 1 else {
+            let coordinates = Self.together(hasFocus ? places + [me.coordinate] : [me.coordinate] + places, in: size, trailingInset: trailingInset)
+            guard places.count > 0 else {
                 placeDock(in: .world)
-                withAnimation(.easeInOut(duration: 0.35)) { position = .region(Self.world) }
+                Motion.run(.camera) { position = .region(Self.world) }
                 return
             }
             rect = Self.rect(fitting: coordinates)
@@ -395,7 +396,7 @@ struct GeoMapView: View {
         // A map rect, unlike a region, is always shown whole whatever the pane's aspect ratio (a region was clipped at the sides).
         let framed = Self.rect(rect, in: size, trailingInset: trailingInset)
         placeDock(in: framed)
-        withAnimation(.easeInOut(duration: 0.8)) { position = .rect(framed) }
+        Motion.run(.camera) { position = .rect(framed) }
     }
 
     /// The map rect around every coordinate, with a margin of a fifth on each side and a minimum size, so pins and their pills
@@ -412,6 +413,26 @@ struct GeoMapView: View {
         return rect.insetBy(dx: -width * 0.2, dy: -height * 0.25)
     }
 
+    /// MapKit never draws the world narrower than this many points, so a narrow map cannot show all of it.
+    private static let narrowestWorld: Double = 1500
+    /// The coordinates that fit on the uncovered part of the map together, taking them in order: with more, the camera would show the ocean
+    /// between them and none of them.
+    static func together(_ coordinates: [CLLocationCoordinate2D], in size: CGSize, trailingInset: CGFloat) -> [CLLocationCoordinate2D] {
+        let open = Double(size.width - trailingInset)
+        guard open > 0, size.height > 0 else { return coordinates }
+        let scale = MKMapRect.world.width / narrowestWorld
+        var kept: [CLLocationCoordinate2D] = []
+        var bounds = MKMapRect.null
+        for c in coordinates {
+            let wider = bounds.union(MKMapRect(origin: MKMapPoint(c), size: MKMapSize(width: 1, height: 1)))
+            // A tenth is left free, so that a pin at the edge shows whole.
+            guard kept.isEmpty || (wider.width <= open * scale * 0.9 && wider.height <= Double(size.height) * scale * 0.9) else { continue }
+            kept.append(c)
+            bounds = wider
+        }
+        return kept
+    }
+
     /// The rect to give the camera so that `rect` shows whole in the part of a `size` view left of `trailingInset`: it is first
     /// widened or heightened to the shape of that part, then extended to the right under the covered strip.
     static func rect(_ rect: MKMapRect, in size: CGSize, trailingInset: CGFloat) -> MKMapRect {
@@ -419,26 +440,18 @@ struct GeoMapView: View {
         let open = Double(size.width - trailingInset)
         let aspect = open / Double(size.height)
         var r = rect
+        // More than MapKit can show: the margins go, the middle stays.
+        let widest = open * MKMapRect.world.width / narrowestWorld
+        if r.width > widest { r = MKMapRect(x: r.midX - widest / 2, y: r.minY, width: widest, height: r.height) }
         if r.width / r.height < aspect {
             let w = r.height * aspect
             r = MKMapRect(x: r.midX - w / 2, y: r.minY, width: w, height: r.height)
+            if w > widest { r = r.insetBy(dx: (w - widest) / 2, dy: (r.height - widest / aspect) / 2) }
         } else {
             let h = r.width / aspect
             r = MKMapRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h)
         }
         return MKMapRect(x: r.minX, y: r.minY, width: r.width * Double(size.width) / open, height: r.height)
-    }
-
-    /// The area that holds every coordinate with some margin.
-    static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
-        let lats = coordinates.map(\.latitude)
-        let lons = coordinates.map(\.longitude)
-        guard let minLat = lats.min(), let maxLat = lats.max(), let minLon = lons.min(), let maxLon = lons.max() else { return world }
-        let latSpan = min(170, max(20, (maxLat - minLat) * 1.5))
-        let lonSpan = min(340, max(30, (maxLon - minLon) * 1.5))
-        return MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-            span: MKCoordinateSpan(latitudeDelta: latSpan, longitudeDelta: lonSpan))
     }
 
     // MARK: map
@@ -471,6 +484,7 @@ struct GeoMapView: View {
                     }
                 }
             }
+            let names = nameSides
             // The hanging pills, on the map itself so that they move with it exactly. A selected pill keeps its line alone.
             let items = dockItems
             let anyChosen = items.contains(where: \.chosen)
@@ -484,9 +498,10 @@ struct GeoMapView: View {
                 Annotation(item.title, coordinate: dockCoordinate(i), anchor: dockBelow ? .top : .bottom) { dockPill(item, rounded: true) }.annotationTitles(
                     .hidden)
             }
-            ForEach(geo.placed) { m in
+            ForEach(drawingOrder(names)) { m in
                 if let lat = m.latitude, let lon = m.longitude {
-                    Annotation(m.title, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), anchor: .center) { pin(m) }.annotationTitles(.hidden)
+                    Annotation(m.title, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), anchor: .center) { pin(m, name: names[m.id]) }
+                        .annotationTitles(.hidden)
                 }
             }
             // Last, so it stays on top of server pins nearby (with a server next door it was hidden under the pin).
@@ -499,6 +514,7 @@ struct GeoMapView: View {
         .mapControls {}
         .onMapCameraChange(frequency: .onEnd) { context in
             visibleRegion = context.region
+            visibleRect = context.rect
             meOnScreen = shows(context.region)
         }
         .onAppear {
@@ -531,20 +547,49 @@ struct GeoMapView: View {
             .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title))
     }
 
-    private func pill(_ text: String, tint: Color = Theme.Map.pill) -> some View {
-        Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize().padding(.horizontal, Theme.Spacing.pt9).padding(
-            .vertical, Theme.Spacing.pt3
-        )
-        .background(tint, in: Capsule()).overlay(Capsule().strokeBorder(Color.white.opacity(0.25))).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+    private func radius(_ m: GeoMarker) -> CGFloat { GeoMapModel.radius(bytes: m.bytes, maximum: geo.maximumBytes, smallest: 7, largest: 14) }
+
+    /// The pins with a name come last and the most important one on top, so that no other pin is drawn over a name.
+    private func drawingOrder(_ names: [String: GeoLabelLayout.Side]) -> [GeoMarker] {
+        geo.placed.filter { names[$0.id] == nil } + geo.placed.reversed().filter { names[$0.id] != nil }
+    }
+    /// Which places show their name, and on which side of the pin.
+    private var nameSides: [String: GeoLabelLayout.Side] {
+        guard let rect = visibleRect, rect.width > 0, rect.height > 0 else { return [:] }
+        return nameSides { c in
+            let p = MKMapPoint(c)
+            // The world repeats itself to the right and to the left.
+            var x = (p.x - rect.minX).truncatingRemainder(dividingBy: MKMapRect.world.width)
+            if x < 0 { x += MKMapRect.world.width }
+            return CGPoint(x: x / rect.width * size.width, y: (p.y - rect.minY) / rect.height * size.height)
+        }
+    }
+    private func nameSides(in box: CGSize? = nil, _ project: (CLLocationCoordinate2D) -> CGPoint) -> [String: GeoLabelLayout.Side] {
+        let focus = mapFocus
+        let area = box ?? size
+        func square(_ centre: CGPoint, _ half: CGFloat) -> CGRect { CGRect(x: centre.x - half, y: centre.y - half, width: 2 * half, height: 2 * half) }
+        func point(_ m: GeoMarker) -> CGPoint { project(CLLocationCoordinate2D(latitude: m.latitude ?? 0, longitude: m.longitude ?? 0)) }
+        var taken = [square(project(me.coordinate), 18)]
+        if box == nil {
+            for (i, item) in dockItems.enumerated() {
+                let at = project(dockCoordinate(i))
+                let pill = PinName.size("\(item.title) \(item.count)", style: .callout)
+                taken.append(CGRect(x: at.x - pill.width / 2 - 14, y: dockBelow ? at.y : at.y - 28, width: pill.width + 28, height: 28))
+            }
+        }
+        let pins = focus.nameCandidates.map { m in
+            GeoLabelLayout.Pin(id: m.id, centre: point(m), radius: radius(m), label: PinName.size(GeoPlaceText.pillCaption(m), style: .caption1))
+        }
+        let layout = GeoLabelLayout(bounds: CGRect(x: 0, y: 0, width: area.width - trailingInset, height: area.height).insetBy(dx: 6, dy: 6), taken: taken)
+        return layout.sides(for: pins, among: focus.placed.prefix(GeoMapFocus.thinArcLimit).map { square(point($0), radius($0)) }, limit: focus.nameLimit)
     }
 
     /// A light disc with a blue ring, a little larger with more traffic. The ring turns orange or red when connections were denied.
-    private func pin(_ m: GeoMarker) -> some View {
-        let r = GeoMapModel.radius(bytes: m.bytes, maximum: geo.maximumBytes, smallest: 7, largest: 14)
+    private func pin(_ m: GeoMarker, name: GeoLabelLayout.Side?) -> some View {
+        let r = radius(m)
         let chosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
         let faded = hasFocus && !chosen
         let ring: Color = m.onlyDenied ? Theme.denyFill : m.denied > 0 ? Theme.askFill : Theme.Map.ring
-        let caption = GeoPlaceText.pillCaption(m)
         return Button {
             geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))
         } label: {
@@ -554,7 +599,7 @@ struct GeoMapView: View {
                 Circle().strokeBorder(chosen ? Color.white : ring, lineWidth: chosen ? 3.5 : 3).frame(width: r * 2 + 1, height: r * 2 + 1)
             }
             .shadow(color: .black.opacity(0.35), radius: 3)
-            .overlay(alignment: .top) { if chosen || labelled.contains(m.id) { pill(caption).offset(y: -r - 18) } }
+            .modifier(PinName(text: GeoPlaceText.pillCaption(m), side: name, radius: r))
             .opacity(faded ? 0.5 : 1)
         }.buttonStyle(.plain)
             .help(Text(verbatim: GeoPlaceText.help(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
@@ -566,6 +611,7 @@ struct GeoMapView: View {
     private var plot: some View {
         GeometryReader { box in
             let point = { (lat: Double, lon: Double) in CGPoint(x: (lon + 180) / 360 * box.size.width, y: (90 - lat) / 180 * box.size.height) }
+            let names = nameSides(in: box.size) { point($0.latitude, $0.longitude) }
             ZStack {
                 Canvas { context, size in
                     for lon in stride(from: -180.0, through: 180.0, by: 30.0) {
@@ -583,12 +629,41 @@ struct GeoMapView: View {
                         context.stroke(line, with: .color(.secondary.opacity(lat == 0 ? 0.6 : 0.25)), lineWidth: lat == 0 ? 1.2 : 0.6)
                     }
                 }
-                ForEach(geo.placed) { m in
-                    if let lat = m.latitude, let lon = m.longitude { pin(m).position(point(lat, lon)) }
+                ForEach(drawingOrder(names)) { m in
+                    if let lat = m.latitude, let lon = m.longitude { pin(m, name: names[m.id]).position(point(lat, lon)) }
                 }
                 myPin.position(point(me.latitude, me.longitude))
             }
         }.background(Color.black.opacity(0.35)).accessibilityLabel("Plot of connections by longitude and latitude")
+    }
+}
+
+/// The name beside a pin, on the side where there is room for it.
+private struct PinName: ViewModifier {
+    let text: String
+    let side: GeoLabelLayout.Side?
+    let radius: CGFloat
+    /// How much room a name needs, with its pill.
+    static func size(_ text: String, style: NSFont.TextStyle) -> CGSize {
+        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: .semibold)
+        let size = (text as NSString).size(withAttributes: [.font: font])
+        return CGSize(width: ceil(size.width) + 2 * Theme.Spacing.pt9, height: ceil(size.height) + 2 * Theme.Spacing.pt3)
+    }
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if let side {
+                    let away = GeoLabelLayout.offset(of: Self.size(text, style: .caption1), radius: radius, side: side)
+                    name.offset(away).transition(.opacity)
+                }
+            }
+            .motion(.quick, value: side)
+    }
+    private var name: some View {
+        Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+            .padding(.horizontal, Theme.Spacing.pt9).padding(.vertical, Theme.Spacing.pt3)
+            .background(Theme.Map.pill, in: Capsule()).overlay(Capsule().strokeBorder(Color.white.opacity(0.25)))
+            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
     }
 }
 
@@ -645,60 +720,6 @@ struct GeoPlacesList: View {
         case .localNetwork: "house.fill"
         case .unknown: "questionmark.circle"
         }
-    }
-}
-
-/// Finds a place by name with Apple Maps search (the same service as the map tiles) and returns it as My Location.
-private struct PlaceSearchSheet: View {
-    let choose: (AppSettings.ManualLocation) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var results: [MKMapItem] = []
-    @State private var problem: String?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Search for My Location").font(.headline)
-            TextField("City or address", text: $query).textFieldStyle(.roundedBorder).onSubmit { Task { await search() } }
-            if let problem { Text(verbatim: problem).font(.callout).foregroundStyle(.secondary) }
-            List(results, id: \.self) { item in
-                Button {
-                    pick(item)
-                } label: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: item.name ?? "").font(.body)
-                        if let detail = item.placemark.title, detail != item.name {
-                            Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                }.buttonStyle(.plain)
-            }.frame(minHeight: 180)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Search") { Task { await search() } }.keyboardShortcut(.defaultAction).disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(Theme.Spacing.pt16).frame(width: 420, height: 340)
-    }
-    private func search() async {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
-        request.resultTypes = [.address, .pointOfInterest]
-        do {
-            results = Array(try await MKLocalSearch(request: request).start().mapItems.prefix(12))
-            problem = results.isEmpty ? tr("No places found.") : nil
-        } catch {
-            results = []
-            problem = tr("The search did not work. Check the connection, or set My Location to the map centre instead.")
-        }
-    }
-    private func pick(_ item: MKMapItem) {
-        let c = item.placemark.coordinate
-        choose(
-            AppSettings.ManualLocation(
-                latitude: c.latitude, longitude: c.longitude,
-                name: item.placemark.locality ?? item.name ?? String(format: "%.2f, %.2f", c.latitude, c.longitude)))
-        dismiss()
     }
 }
 

@@ -21,7 +21,8 @@ struct HomeView: View {
                     recentCard
                 }
             }
-            .padding(Theme.Spacing.pt24).frame(maxWidth: 1040).frame(maxWidth: .infinity)
+            .motion(.standard, value: home.needs).motion(.standard, value: home.unusual.map(\.process))
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.wide).frame(maxWidth: .infinity)
         }
         .navigationTitle("Home")
         .task {
@@ -44,7 +45,7 @@ struct HomeView: View {
     @ViewBuilder private var needs: some View {
         let needs = home.needs
         if !needs.isEmpty {
-            PageCard("Needs You") { ForEach(needs) { need($0) } }
+            PageCard("Needs You") { ForEach(needs) { need($0).transition(.card) } }.transition(.card)
         }
     }
     private func need(_ n: HomeNeed) -> some View {
@@ -81,6 +82,7 @@ struct HomeView: View {
                     }
                 }
             }
+            .transition(.card)
         }
     }
 
@@ -92,6 +94,7 @@ struct HomeView: View {
                 Text("Where Your Mac Connects").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 Text(verbatim: home.daySummary).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .contentTransition(.numericText()).motion(.quick, value: home.daySummary)
             }
             ZStack(alignment: .topTrailing) {
                 GeoMapView(preview: true)
@@ -123,9 +126,10 @@ struct HomeView: View {
                     WhyButton(connection: c)
                     AllowMenu(connection: c)
                 }
+                .transition(.card)
             }
         }
-        .frame(maxWidth: .infinity)
+        .motion(.standard, value: blocked.map(\.id)).frame(maxWidth: .infinity)
     }
 
     /// New apps when there are any, else the busiest ones: a new app is the more useful thing to notice.
@@ -148,10 +152,10 @@ struct HomeView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).transition(.card)
             }
         }
-        .frame(maxWidth: .infinity)
+        .motion(.standard, value: list.map(\.path)).frame(maxWidth: .infinity)
     }
 }
 
@@ -196,6 +200,7 @@ struct ProtectionCard: View {
                     Text(verbatim: home.headline).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
                     Text(verbatim: home.explanation).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                .contentTransition(.opacity).motion(.quick, value: home.headline)
                 Spacer(minLength: 16)
                 if controls.protection.isBroken { Button("Fix It…", action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
                 Toggle("Protection", isOn: $controls.filterEnabled).toggleStyle(.switch).controlSize(.large).labelsHidden()

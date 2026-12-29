@@ -32,7 +32,8 @@ struct BlockingView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(Theme.Spacing.pt24).frame(maxWidth: 1040).frame(maxWidth: .infinity)
+            .motion(.standard, value: arrangement)
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.wide).frame(maxWidth: .infinity)
         }
         .navigationTitle("Blocking")
         .errorAlert($problem)
@@ -47,13 +48,19 @@ struct BlockingView: View {
         }
     }
 
+    /// What stands on the page. A row that comes or goes is seen moving; the figures in the rows are not part of it.
+    private var arrangement: [String] {
+        listGroups.map(\.id) + myRules.map(\.id) + repository.allowedSites.map { "allowed:" + $0.name } + [String(activation.state(.dnsProxy).isActive)]
+    }
+
     // MARK: the day in one line
 
     private var header: some View {
         let on = settingsStore.settings.dns.dnsBlocking
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: headline).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text(verbatim: headline).font(.title2.weight(.bold)).contentTransition(.numericText()).motion(.quick, value: monitor.feed.daily.denied)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Ads, trackers and sites on these lists are blocked for every app on this Mac.").foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -87,7 +94,7 @@ struct BlockingView: View {
                     Button("Add the Built-in Lists") { act { try repository.installMissingBuiltInBlocklists() } }.disabled(settingsStore.editingLocked)
                 }
             }
-            ForEach(listGroups, id: \.id) { listRow($0) }
+            ForEach(listGroups, id: \.id) { listRow($0).transition(.card) }
         }
     }
     private var addMenu: some View {
@@ -114,8 +121,10 @@ struct BlockingView: View {
                 if let problem = sub?.lastError {
                     Text(verbatim: tr("Could not update: %@", problem)).font(.callout).foregroundStyle(Theme.deny).lineLimit(2)
                 } else {
-                    Text(verbatim: listDetail(g, details: meta?.details ?? "", updated: sub?.lastSuccess)).font(.callout).foregroundStyle(.secondary).lineLimit(
-                        2)
+                    Text(verbatim: listDetail(g, updated: sub?.lastSuccess)).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    if let about = meta?.details, !about.isEmpty {
+                        Text(verbatim: about).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(Text(verbatim: about))
+                    }
                 }
             }
             Spacer(minLength: 8)
@@ -157,12 +166,12 @@ struct BlockingView: View {
         let prefix = tr("Telemetry") + " · "
         return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
     }
-    private func listDetail(_ g: RuleGroup, details: String, updated: Date?) -> String {
+    private func listDetail(_ g: RuleGroup, updated: Date?) -> String {
         var parts = [tr("%lld sites", count: repository.rules(inGroup: g.id).count)]
         if let updated { parts.append(tr("updated %@", updated.formatted(.relative(presentation: .named)))) }
         let off = (g.disabledInProfiles ?? []).compactMap { id in repository.profiles.first { $0.id == id }?.name }
         if !off.isEmpty { parts.append(tr("off in %@", off.joined(separator: ", "))) }
-        return parts.joined(separator: " · ") + (details.isEmpty ? "" : "\n" + details)
+        return parts.joined(separator: " · ")
     }
 
     // MARK: my own sites
@@ -177,8 +186,7 @@ struct BlockingView: View {
                 TextField("Site to block", text: $newSite, prompt: Text(verbatim: "ads.example.com")).textFieldStyle(.roundedBorder).onSubmit(blockSite)
                 Button("Block", action: blockSite).disabled(site == nil || settingsStore.editingLocked)
             }
-            Text("A new block also ends connections that are already open.").font(.callout).foregroundStyle(.secondary)
-            if myRules.isEmpty { EmptyRow("Blocking a site also blocks everything under it, for every app.") }
+            EmptyRow("Blocks the site and everything under it, for every app. Connections that are already open end too.")
             ForEach(myRules, id: \.id) { rule in
                 HStack {
                     Text(verbatim: rule.destination?.value ?? "").lineLimit(1).truncationMode(.middle)

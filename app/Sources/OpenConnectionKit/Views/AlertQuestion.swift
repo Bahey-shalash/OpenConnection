@@ -62,6 +62,9 @@ struct AlertQuestion: View {
                 Text(verbatim: request.processName).font(.title2.weight(.semibold)).lineLimit(1)
             }
             .menuStyle(.button).buttonStyle(.plain).fixedSize().help(Text("Actions for this app"))
+            if let file = AppName.fileBehindPlainName(request.processPath) {
+                Text(verbatim: tr("%@, part of macOS", file)).font(.callout).foregroundStyle(.secondary)
+            }
             if let helper = request.helperPath {
                 // The one that really connects counts as much for the answer as the app it belongs to.
                 Text("via \((helper as NSString).lastPathComponent)").font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)

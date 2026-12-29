@@ -29,22 +29,24 @@ struct PolicyFileSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Lists as Files").font(.title3.weight(.semibold))
+                Text("Lists as Files").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
             }
-            switch model.page {
-            case .chooseFile: start
-            case .review: if let review = model.review { PolicyFileReviewView(review: review) }
-            case .finished: finished
+            Group {
+                switch model.page {
+                case .chooseFile: start
+                case .review: if let review = model.review { PolicyFileReviewView(review: review) }
+                case .finished: finished
+                }
             }
-            if let problem = model.problem {
-                Text(verbatim: problem).font(.callout).foregroundStyle(Theme.deny).textSelection(.enabled).lineLimit(8)
-            }
+            .transition(.opacity)
+            if let problem = model.problem { ProblemText(problem) }
             Spacer(minLength: 0)
             HStack { buttons }
         }
-        .padding(Theme.Spacing.pt20).frame(width: 540, height: model.page == .review ? 560 : 260)
+        .padding(Theme.Spacing.pt20).frame(width: 540, height: model.page == .review ? 560 : 170)
+        .motion(.standard, value: model.page).motion(.standard, value: model.problem)
         .onAppear { model.reset() }
     }
 
@@ -64,7 +66,7 @@ struct PolicyFileSheet: View {
         case .chooseFile:
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button("Choose File…", action: choose).keyboardShortcut(.defaultAction).disabled(model.busy)
+            Button("Choose File…", action: choose).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.busy)
         case .review:
             Button("Other File…", action: choose).disabled(model.busy)
             Spacer()
@@ -73,7 +75,7 @@ struct PolicyFileSheet: View {
         case .finished:
             Button("Go Back…") { Task { await model.goBack() } }.disabled(model.busy)
             Spacer()
-            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
         }
     }
     private func choose() {
@@ -180,30 +182,26 @@ struct PolicyFileExportSheet: View {
     private var chosen: Set<String> { Set(repository.blocklists.map(\.id)).subtracting(left) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Save Lists as Files").font(.title3.weight(.semibold))
-            if let losses { saved(losses) } else { choice }
-            if let problem = model.problem { Text(verbatim: problem).font(.callout).foregroundStyle(Theme.deny).fixedSize(horizontal: false, vertical: true) }
-            HStack {
-                if model.busy { ProgressView().controlSize(.small) }
-                Spacer()
-                if losses == nil {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Choose Folder…", action: save).keyboardShortcut(.defaultAction).disabled(chosen.isEmpty || model.busy)
-                } else {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-                }
+        SheetPage(
+            "Save Lists as Files", text: losses == nil ? "The folder gets one text file for each list and the file “policy.json”." : nil, problem: model.problem
+        ) {
+            VStack(alignment: .leading, spacing: 8) { if let losses { saved(losses) } else { choice } }.transition(.card)
+        } buttons: {
+            if model.busy { ProgressView().controlSize(.small) }
+            Spacer()
+            if losses == nil {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Choose Folder…", action: save).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(chosen.isEmpty || model.busy)
+            } else {
+                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(Theme.Spacing.pt20).frame(width: 440)
         .onAppear { model.reset() }
     }
     private var choice: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("The folder gets one text file for each list and the file “policy.json”.").foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        CardSection {
             ForEach(repository.blocklists, id: \.id) { list in
-                Toggle(
+                RowSwitch(
                     repository.groupName(list.id),
                     isOn: Binding(get: { !left.contains(list.id) }, set: { if $0 { left.remove(list.id) } else { left.insert(list.id) } }))
             }
@@ -222,6 +220,9 @@ struct PolicyFileExportSheet: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { losses = await model.export(chosen, to: url) }
+        Task {
+            let saved = await model.export(chosen, to: url)
+            Motion.run(.standard) { losses = saved }
+        }
     }
 }

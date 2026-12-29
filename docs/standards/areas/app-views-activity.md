@@ -565,7 +565,7 @@ reading every type declaration in the 11 files.
   `alerts.choice.notes`). `Button("Accept Modification") {}.disabled(true)` is a permanent no-op. The `dnsLookups` widget
   shows "Not available" (BUG-ACT-07).
 - **Why it matters:** each is a place where a reader looks for behaviour that is not there.
-- **Fix direction:** delete the first four, finish or remove the widget.
+- **Fix direction:** delete the first four, finish or remove the widget. Done by 30 December 2026.
 
 #### CC-ACT-11 Comments narrate fixed bugs in the past tense
 - **Severity:** Low

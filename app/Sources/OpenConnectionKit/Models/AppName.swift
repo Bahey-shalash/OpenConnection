@@ -13,14 +13,20 @@ public enum AppName {
             }
         }
     }
-    /// "Safari" for `/Applications/Safari.app/Contents/MacOS/Safari`; the file's own name for a program outside an app.
+    /// "Safari" for `/Applications/Safari.app/Contents/MacOS/Safari`, "Maps and Places" for a part of macOS that people know by what it
+    /// does, and the file's own name for any other program outside an app.
     public static func of(_ path: String) -> String {
         guard let end = path.range(of: ".app/") else {
-            let name = (path as NSString).lastPathComponent
+            let name = ofProcess(path)
             return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
         }
         return (String(path[..<end.lowerBound]) as NSString).lastPathComponent
     }
+    /// The name of the one program at `path`, even if it lies inside an app: a plain name for a part of macOS that has one, else its file.
+    public static func ofProcess(_ path: String) -> String { plainName(path) ?? file(path) }
+    /// The file's own name, for a program that `of` calls something else. Shown beside the plain name, so that nothing is hidden.
+    public static func fileBehindPlainName(_ path: String) -> String? { plainName(path) == nil ? nil : file(path) }
+
     public static func kind(_ path: String) -> Kind {
         let system = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"]
         if system.contains(where: path.hasPrefix) { return .partOfMacOS }
@@ -28,4 +34,25 @@ public enum AppName {
     }
     /// Whether the path is an app or lies inside one.
     public static func isApp(_ path: String) -> Bool { path.contains(".app/") || path.hasSuffix(".app") }
+
+    // MARK: parts of macOS
+
+    private static func file(_ path: String) -> String { (path as NSString).lastPathComponent }
+    /// Only for a program in a folder that macOS itself protects. A program elsewhere may call itself anything, so it keeps its file name.
+    private static func plainName(_ path: String) -> String? {
+        guard kind(path) == .partOfMacOS else { return nil }
+        return plainNames[file(path)].map { tr($0) }
+    }
+    /// What the background programs of macOS that go online most are for.
+    static let plainNames = [
+        "accountsd": "Internet Accounts", "akd": "Apple Account", "airportd": "Wi-Fi", "amsaccountsd": "App Store Account",
+        "analyticsd": "Apple Analytics", "appstoreagent": "App Store Updates", "apsd": "Push Notifications", "bird": "iCloud Drive",
+        "calaccessd": "Calendar", "cloudd": "iCloud", "com.apple.geod": "Maps and Places", "com.apple.WebKit.Networking": "Web Pages",
+        "configd": "Network Settings", "findmydeviced": "Find My", "geod": "Maps and Places", "identityservicesd": "iMessage and FaceTime",
+        "imagent": "Messages", "locationd": "Location Services", "mDNSResponder": "Name Lookup", "mobileassetd": "macOS Downloads",
+        "networkserviceproxy": "Private Relay", "nsurlsessiond": "Background Downloads", "parsecd": "Siri Suggestions",
+        "promotedcontentd": "Apple Ads", "rapportd": "Nearby Devices", "remindd": "Reminders", "searchpartyd": "Find My Network",
+        "sharingd": "AirDrop and Sharing", "softwareupdated": "Software Update", "syspolicyd": "App Safety Check", "timed": "Date and Time",
+        "triald": "Apple Experiments", "trustd": "Certificate Check", "weatherd": "Weather"
+    ]
 }

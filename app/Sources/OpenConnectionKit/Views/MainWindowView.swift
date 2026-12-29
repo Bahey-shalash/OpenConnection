@@ -108,6 +108,6 @@ public struct MainWindowView: View {
                     .help("What OpenConnection installed on this Mac, and whether it runs")
             }
         }
-        .listStyle(.sidebar)
+        .listStyle(.sidebar).motion(.standard, value: alerts.queue.pending.isEmpty)
     }
 }

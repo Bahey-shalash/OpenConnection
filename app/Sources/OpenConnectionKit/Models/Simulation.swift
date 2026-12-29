@@ -75,7 +75,8 @@ public final class RoutingPromptSource: PromptSource {
     public var hostname = "example.com"
     public var address = "203.0.113.10"
     public var port = "443"
-    public var notice = tr("Simulation workspace. Live network filtering is not connected.")
+    /// What went wrong, or how many connections were tried. Empty until the rules were asked once.
+    public var notice = ""
     public var selectedAction: Action = .deny
     private var answers: [String: Action] = [:]
     public var onDecision: ((Flow, Decision) -> Void)?
@@ -130,7 +131,10 @@ public final class RoutingPromptSource: PromptSource {
             entries = list
             let pending = list.filter { $0.decision.action == .ask && $0.answeredAs == nil && $0.flow.id == flows.first?.id && store.mode == .interactive }
             for p in pending { enqueueAlert(for: p.flow, evidence: p.decision) }
-            notice = tr("Tried %lld made-up connections against %lld rules. No real connection was touched.", flows.count, store.rules.count)
+            notice =
+                flows.isEmpty
+                ? tr("Tried nothing yet. No real connection is ever touched.")
+                : tr("Tried %lld made-up connections. No real connection was touched.", count: flows.count)
         } catch { notice = errorText(error) }
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {
@@ -144,19 +148,6 @@ public final class RoutingPromptSource: PromptSource {
             await router.simulated.enqueue(request)
             alerts.enqueue(request)
         }
-    }
-    public func importPolicy(_ url: URL) {
-        let accessible = url.startAccessingSecurityScopedResource()
-        defer { if accessible { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let policy = try decoder.decode(Policy.self, from: Data(contentsOf: url))
-            _ = try PolicyEngine(policy: policy)
-            try store.replace(with: policy)
-            store.mode = policy.mode ?? .interactive
-            refresh()
-        } catch { notice = tr("Import failed: %@", errorText(error)) }
     }
 }
 

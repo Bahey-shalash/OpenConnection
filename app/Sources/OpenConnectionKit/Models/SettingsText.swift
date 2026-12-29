@@ -37,7 +37,7 @@ enum SettingsText {
     /// The network as the Profiles pane names it: "Wi-Fi · “Home” · en0", or that there is no usable connection.
     static func networkLine(_ snapshot: NetworkSnapshot) -> String {
         snapshot.satisfied
-            ? [snapshot.interfaceKind?.rawValue, snapshot.ssid.map { "“\($0)”" }, snapshot.interfaceName].compactMap { $0 }.joined(separator: " · ")
+            ? [snapshot.interfaceKind?.rawValue, snapshot.ssid.map { tr("“%@”", $0) }, snapshot.interfaceName].compactMap { $0 }.joined(separator: " · ")
             : tr("No usable connection")
     }
     /// "Home (chosen by you)": the active profile and, once the service says, how it became active.

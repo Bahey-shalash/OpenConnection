@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import OpenConnectionKit
@@ -13,6 +14,25 @@ struct AppNameTests {
         ])
     func appIsCalledWhatFinderCallsIt(path: String, name: String) {
         #expect(AppName.of(path) == name)
+    }
+
+    @Test("a part of macOS that people know by what it does has a plain name, with the file's name behind it")
+    func partOfMacOSHasAPlainName() {
+        let geod = "/System/Library/PrivateFrameworks/GeoServices.framework/Versions/A/XPCServices/com.apple.geod.xpc/Contents/MacOS/com.apple.geod"
+        #expect(AppName.of(geod) == "Maps and Places")
+        #expect(AppName.ofProcess(geod) == "Maps and Places")
+        #expect(AppName.fileBehindPlainName(geod) == "com.apple.geod")
+        #expect(AppName.of("/usr/sbin/mDNSResponder") == "Name Lookup")
+        #expect(AppName.of("/usr/libexec/unknownd") == "unknownd")
+        #expect(AppName.fileBehindPlainName("/usr/libexec/unknownd") == nil)
+    }
+
+    @Test(
+        "a program that only borrows the name of a part of macOS keeps its file name",
+        arguments: ["/tmp/geod", "/Users/Shared/softwareupdated", "/Library/Application Support/x/apsd", "/usr/local/bin/trustd"])
+    func borrowedNameStaysAFileName(path: String) {
+        #expect(AppName.of(path) == (path as NSString).lastPathComponent)
+        #expect(AppName.fileBehindPlainName(path) == nil)
     }
 
     @Test("a program is an app, a part of macOS or a command line tool")

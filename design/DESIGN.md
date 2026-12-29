@@ -1,6 +1,6 @@
 # OpenConnection design
 
-29 December 2026. This is the design the app is built to. It replaces the review and direction of 28 October 2026, which is in the git
+30 December 2026. This is the design the app is built to. It replaces the review and direction of 28 October 2026, which is in the git
 history together with the Figma frames in `figma/` that belonged to it.
 
 ## What the app is for
@@ -47,6 +47,9 @@ One word for one thing, the same on every page, in the menus and in notification
 
 - **Allow, Ask, Block** are the only verbs for a decision.
 - A **question** is what an app's connection waits for.
+- A part of macOS has the name of what it does ("Name Lookup, part of macOS"), with its file name one click away. A program that only borrows such
+  a file name keeps the file name.
+- A technical word shows only where an expert looks for it, and then with a sentence that explains it.
 - **Blocking a site** blocks exactly the site that is named and everything under it, never its neighbours.
 
 ## Look
@@ -59,7 +62,32 @@ One word for one thing, the same on every page, in the menus and in notification
 - Every pair of colours meets WCAG AA (4.5:1 for text, 3:1 for symbols) in both appearances. `ThemeTests+Contrast.swift` checks it, with no
   exceptions.
 - The menu bar item is a template image, so macOS draws it in the menu bar's own colour.
-- Motion: the camera flies to a chosen row's places. Nothing else moves by itself.
+- Three page widths: 1040 pt for cards side by side (Home, Blocking), 760 pt for one column, 560 pt for one question or message.
+- Every sheet is one `SheetPage`: a title, one sentence that says what it is for, the fields as rows of a card, the problem if there is one,
+  and the buttons at the bottom right. Return does what the sheet is for, Escape leaves it.
+- A row or a place shows its details in a panel on the right. On the map the panel opens by itself only while at least 420 pt of map stay
+  free, or when something is chosen.
+- Names on the map stand on a free side of their pin and never cover another name or pin. The most important places keep theirs.
+- The app icon is `app/Resources/AppIcon.icon`: a shield with a connection running through it, drawn for this app. macOS makes the light, dark
+  and tinted versions from its layers. The welcome draws the same shapes.
+
+## Movement
+
+Movement shows where something came from or went to. It is never decoration, and nothing repeats or moves by itself.
+
+| What | How | Speed |
+| --- | --- | --- |
+| A fold opens, a choice is ticked, a figure changes | in place, figures roll | quick, 0.15 s |
+| A card, a line or a notice comes or goes | fades in and the rest makes room | standard, 0.25 s |
+| A warning strip under the toolbar | slides down from the toolbar and back | standard |
+| A panel at the side or the bottom | slides in from its own edge | standard |
+| A step of the welcome or of restoring a backup | from the right going on, from the left going back | standard |
+| The map goes to other places | the camera flies | 0.8 s |
+
+- Changing the page in the sidebar or a tab is instant, as in Apple's own apps: people do it all the time, and an effect there only makes them
+  wait. Windows, sheets and menus move the way macOS moves them.
+- With Reduce Motion switched on in macOS, nothing moves: every change simply shows.
+- `Motion.swift` is the only file that says how things move, and `MotionTests` checks that no other file does.
 
 ## Adding something
 

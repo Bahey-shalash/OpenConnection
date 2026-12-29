@@ -8,10 +8,10 @@ public enum IdentificationMode: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .any: tr("Any app")
-        case .path: tr("Path")
-        case .codeID: tr("Code identifier")
-        case .teamAndCodeID: tr("Developer team and code identifier")
-        case .trustedSignature: tr("Any trusted signature")
+        case .path: tr("Its location")
+        case .codeID: tr("Its identifier")
+        case .teamAndCodeID: tr("Its developer and identifier")
+        case .trustedSignature: tr("Any app with a trusted signature")
         }
     }
 }

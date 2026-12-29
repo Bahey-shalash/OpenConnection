@@ -141,7 +141,7 @@ public struct AppPorts {
         simulation.onDecision = { [ruleActions] flow, decision in
             guard let id = decision.ruleID else { return }
             ruleActions.connectionSeen(
-                id: flow.id, ruleID: id, process: (flow.process.path as NSString).lastPathComponent, host: flow.verifiedHostnames?.first ?? flow.remoteAddress,
+                id: flow.id, ruleID: id, process: AppName.ofProcess(flow.process.path), host: flow.verifiedHostnames?.first ?? flow.remoteAddress,
                 outcome: decision.action.rawValue)
         }
     }

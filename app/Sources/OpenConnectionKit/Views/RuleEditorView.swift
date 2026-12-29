@@ -104,15 +104,13 @@ struct RuleEditorView: View {
             Form {
                 Section { header }
                 Section("App") {
-                    IdentityEditor(label: "Application", draft: $draft.process, options: [.any, .path, .codeID, .teamAndCodeID, .trustedSignature])
-                    IdentityEditor(label: "Via", draft: $draft.via, options: [.any, .path, .codeID, .teamAndCodeID])
-                    Text("Via limits the rule to connections the app makes through a helper, such as the Terminal shell that started it.").font(
-                        .caption
-                    ).foregroundStyle(.secondary)
-                    Toggle("Only for one user", isOn: $draft.restrictToUser)
+                    IdentityEditor(label: "Which app", draft: $draft.process, options: [.any, .path, .codeID, .teamAndCodeID, .trustedSignature])
+                    IdentityEditor(label: "Through a helper", draft: $draft.via, options: [.any, .path, .codeID, .teamAndCodeID])
+                    Text("A helper is a program the app connects through, such as the shell inside Terminal.").font(.callout).foregroundStyle(.secondary)
+                    Toggle("Only for one user", isOn: $draft.restrictToUser.moving(.standard))
                     if draft.restrictToUser { Stepper("User ID \(draft.userID)", value: $draft.userID, in: 0...100_000) }
                 }
-                Section("Action") {
+                Section("Connection") {
                     Picker("Decision", selection: $draft.action) {
                         ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }.pickerStyle(.segmented)
@@ -121,69 +119,76 @@ struct RuleEditorView: View {
                         Text("Outgoing").tag(Direction?.some(.outgoing))
                         Text("Incoming").tag(Direction?.some(.incoming))
                     }
-                    Picker("Remote", selection: $draft.destinationKind) { ForEach(DestinationKind.editable, id: \.self) { Text($0.title).tag($0) } }
-                    if draft.needsDestinationText {
-                        TextField("Comma-separated values", text: $draft.destinationText, axis: .vertical).lineLimit(1...4)
+                    Picker("Place", selection: $draft.destinationKind.moving(.standard)) {
+                        ForEach(DestinationKind.editable, id: \.self) { Text($0.title).tag($0) }
                     }
-                    DisclosureGroup("Port and protocol restrictions", isExpanded: $showRestrictions) {
-                        TextField("Ports (443, 8000-8100) — empty for any", text: $draft.ports)
+                    if draft.needsDestinationText {
+                        TextField("Names or addresses", text: $draft.destinationText, prompt: Text("Separate several with commas"), axis: .vertical).lineLimit(
+                            1...4)
+                    }
+                    DisclosureGroup("Only some ports or protocols", isExpanded: $showRestrictions.moving(.standard)) {
+                        TextField("Ports", text: $draft.ports, prompt: Text("Any, or for example 443, 8000-8100"))
                         Picker("Protocol", selection: $draft.transport) {
                             Text("Any").tag(Transport?.none)
                             Text("TCP").tag(Transport?.some(.tcp))
                             Text("UDP").tag(Transport?.some(.udp))
                             Text("ICMP").tag(Transport?.some(.icmp))
                         }
-                        TextField("IP protocol number (0-255), optional", text: $draft.customProtocolNumber)
+                        TextField("Protocol number", text: $draft.customProtocolNumber, prompt: Text("Any, or 0 to 255"))
                     }
                 }
-                Section {
-                    DisclosureGroup("More options", isExpanded: $showOptions) {
-                        Toggle("Enabled", isOn: $draft.enabled)
-                        Toggle("Leave these connections out of the Map", isOn: $draft.hideFromMonitor)
-                        Toggle("Show a notification", isOn: $draft.notify)
-                        Toggle("Play a sound", isOn: $draft.playSound)
-                        Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { draft.priorityLevel = $0 })) {
-                            ForEach(PriorityLevel.allCases) { Text($0.title).tag($0) }
-                        }
-                        Text("Higher priority overrides lower priority regardless of how specific a rule is. Use it to override a blocklist entry.").font(
-                            .caption
-                        ).foregroundStyle(.secondary)
-                        Picker("Lifetime", selection: $draft.lifetimeKind) {
-                            ForEach(lifetimeKinds, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        if draft.lifetimeKind == .untilDate { DatePicker("Expires", selection: $draft.deadline) }
-                        if let binding = draft.lifetimeKind.tokenBinding { TextField(Self.tokenLabel(binding), text: $draft.lifetimeToken) }
-                        Picker("Profile", selection: $draft.profileID) {
-                            Text("Effective in all profiles").tag(String?.none)
-                            ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
-                        }
-                        Picker("Group", selection: $draft.groupID) {
-                            Text("No group").tag(String?.none)
-                            ForEach(repository.ruleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
-                        }
-                        Toggle("Require a local identity baseline", isOn: $draft.requiresLocalIdentityBaseline)
-                    }
+                if style == .inspector {
+                    Section("More Options") { options }
+                } else {
+                    Section { DisclosureGroup("More Options", isExpanded: $showOptions.moving(.standard)) { options } }
                 }
                 Section("Notes") { TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...6) }
                 if !issues.isEmpty {
                     Section("Check") {
                         ForEach(issues) { i in
                             Label("\(i.field): \(i.message)", systemImage: i.severity == .error ? "xmark.octagon" : "exclamationmark.triangle").foregroundStyle(
-                                i.severity == .error ? .red : .orange
+                                i.severity == .error ? Theme.deny : Theme.ask
                             ).font(.callout)
                         }
                     }
                 }
-            }.formStyle(.grouped).disabled(locked)
+            }.formStyle(.grouped).disabled(locked).motion(.standard, value: issues.map(\.id))
             Divider()
             HStack {
-                if let error { Text(error).foregroundStyle(.red).font(.caption).lineLimit(2) }
+                if let error { Text(error).foregroundStyle(Theme.deny).font(.callout).lineLimit(3) }
                 Spacer()
                 Button(isNew ? "Cancel" : "Revert") { revert() }.keyboardShortcut(isNew ? .cancelAction : nil).disabled(!isNew && !changed)
                 Button(isNew ? "Create Rule" : "Save") { save() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                     draft.hasErrors || locked || !changed)
             }.padding(Theme.Spacing.pt10)
         }
+    }
+
+    // MARK: the rarely used fields
+
+    @ViewBuilder private var options: some View {
+        Toggle("On", isOn: $draft.enabled)
+        Picker("Lasts", selection: $draft.lifetimeKind.moving(.standard)) {
+            ForEach(lifetimeKinds, id: \.self) { Text($0.title).tag($0) }
+        }
+        if draft.lifetimeKind == .untilDate { DatePicker("Ends", selection: $draft.deadline) }
+        if let binding = draft.lifetimeKind.tokenBinding { TextField(Self.tokenLabel(binding), text: $draft.lifetimeToken) }
+        Picker("Profile", selection: $draft.profileID) {
+            Text("Every profile").tag(String?.none)
+            ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+        }
+        Picker("Group", selection: $draft.groupID) {
+            Text("No group").tag(String?.none)
+            ForEach(repository.ruleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+        }
+        Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { draft.priorityLevel = $0 })) {
+            ForEach(PriorityLevel.allCases) { Text($0.title).tag($0) }
+        }
+        Text("A rule of higher priority always wins, for example over a blocklist.").font(.callout).foregroundStyle(.secondary)
+        Toggle("Leave these connections out of the Map", isOn: $draft.hideFromMonitor)
+        Toggle("Show a notification", isOn: $draft.notify)
+        Toggle("Play a sound", isOn: $draft.playSound)
+        Toggle("Check the app's identity strictly", isOn: $draft.requiresLocalIdentityBaseline)
     }
 
     // MARK: header (process, verdict sentence, state notices, facts)
@@ -206,7 +211,7 @@ struct RuleEditorView: View {
                 if style == .inspector && !isNew && !draft.enabled { PillBadge(text: tr("Disabled")) }
             }
             Text(verbatim: sentence).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                .padding(Theme.Spacing.pt10).background(draft.action.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(
+                .padding(Theme.Spacing.pt10).background(draft.action.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(
                     .enabled)
             if !isNew {
                 stateNotices
@@ -229,7 +234,7 @@ struct RuleEditorView: View {
         let meta = repository.metadata(for: draft.id)
         var out: [(String, String)] = []
         if let path = draft.process.pattern()?.path { out.append((tr("Path"), path)) }
-        out.append((tr("Identification"), draft.process.mode.title))
+        out.append((tr("Recognised by"), draft.process.mode.title))
         out.append((tr("Priority"), draft.priorityLevel.title))
         out.append((tr("Owner"), RuleOwnerInfo.title(draft.restrictToUser ? draft.userID : nil)))
         if meta.createdAt != .distantPast {
@@ -241,7 +246,7 @@ struct RuleEditorView: View {
         return out
     }
     private var sentence: String {
-        guard let rule = try? draft.makeRule() else { return "Complete the highlighted fields to see a summary." }
+        guard let rule = try? draft.makeRule() else { return tr("Fill in the fields under Check to see what this rule does.") }
         return RuleSummary.describe(rule)
     }
     private func inactiveReasons(_ rule: Rule) -> String { InactiveRuleReasons.sentence(for: rule, in: repository) }
@@ -294,9 +299,9 @@ private struct IdentityEditor: View {
     @Binding var draft: RuleDraft.IdentityDraft
     let options: [IdentificationMode]
     var body: some View {
-        Picker(LocalizedStringKey(label), selection: $draft.mode) { ForEach(options) { Text($0.title).tag($0) } }
+        Picker(LocalizedStringKey(label), selection: $draft.mode.moving(.standard)) { ForEach(options) { Text($0.title).tag($0) } }
         switch draft.mode {
-        case .path: TextField("Executable path", text: $draft.path)
+        case .path: TextField("Location of the program", text: $draft.path)
         case .codeID: TextField("Code identifier (for example com.example.app)", text: $draft.codeIdentifier)
         case .teamAndCodeID:
             TextField("Developer team", text: $draft.teamIdentifier)

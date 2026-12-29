@@ -25,11 +25,14 @@ struct DestinationsView: View {
         let rows = state.visible(all)
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
-            if let notice = state.notice { noticeStrip(notice) }
-            if let problem = log.lastError { Banner(text: problem) }
-            if all.isEmpty { emptyState } else { table(rows) }
+            if let notice = state.notice { noticeStrip(notice).transition(.strip) }
+            if let problem = log.lastError { Banner(text: problem).transition(.strip) }
+            if all.isEmpty { emptyState.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
         }
+        .motion(.standard, value: state.notice)
+        .motion(.standard, value: log.lastError)
         .padding([.horizontal, .top], Theme.Spacing.pt12)
+        .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
         .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
@@ -60,7 +63,7 @@ struct DestinationsView: View {
             Label {
                 Text(verbatim: text)
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.allow)
             }.font(.callout)
             Spacer()
             Button {
@@ -69,7 +72,7 @@ struct DestinationsView: View {
                 Image(systemName: "xmark")
             }.buttonStyle(.borderless).accessibilityLabel(Text("Dismiss"))
         }
-        .padding(Theme.Spacing.pt8).background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
+        .padding(Theme.Spacing.pt8).background(Theme.allow.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
     }
 
     // MARK: filters
@@ -110,41 +113,53 @@ struct DestinationsView: View {
 
     private func table(_ rows: [DestinationRow]) -> some View {
         Table(rows, selection: $selection, sortOrder: $state.sortOrder, columnCustomization: $columns) {
-            TableColumn("") { row in verdict(row.record.lastOutcome) }.width(26)
+            TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18)
             TableColumn("App", value: \.program) { row in
                 HStack(spacing: 6) {
                     AppIcon(path: row.record.processPath, size: 18)
                     Text(verbatim: row.program).lineLimit(1)
                 }.help(row.record.processPath)
-            }.width(min: 90, ideal: 120)
+            }.width(min: 80, ideal: 116)
             TableColumn("Place", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
-                min: 120, ideal: 180)
+                min: 110, ideal: 160)
             TableColumn("Location", value: \.place) { row in
                 Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).foregroundStyle(
                     .secondary)
-            }.width(min: 90, ideal: 150)
-            TableColumn("Connections", value: \.connections) { row in Text(verbatim: row.connections.formatted()).monospacedDigit() }.width(min: 62, ideal: 70)
+            }.width(min: 80, ideal: 110)
+            TableColumn("Connections", value: \.connections) { row in Text(verbatim: row.connections.formatted()).monospacedDigit() }.width(min: 56, ideal: 70)
             TableColumn("Blocked", value: \.denied) { row in
                 Text(verbatim: row.denied.formatted()).monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
-            }.width(min: 44, ideal: 50)
+            }.width(min: 44, ideal: 56).customizationID("blocked").defaultVisibility(.hidden)
             TableColumn("Data", value: \.data) { row in
                 Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
                     .foregroundStyle(.secondary)
-            }.width(min: 112, ideal: 130)
+            }.width(min: 104, ideal: 120)
             TableColumn("First seen", value: \.firstSeen) { row in
                 Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }.width(min: 84, ideal: 96).customizationID("firstSeen").defaultVisibility(.hidden)
             TableColumn("Last seen", value: \.lastSeen) { row in
                 Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 84, ideal: 96)
-            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 84, ideal: 108)
+            }.width(min: 80, ideal: 92)
+            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 80, ideal: 92)
         }
         .contextMenu(forSelectionType: String.self) { ids in
             actionMenu(records: records(for: ids))
         } primaryAction: { _ in
-            showInspector = true
+            Motion.run(.standard) { showInspector = true }
         }
-        .overlay { if rows.isEmpty { ContentUnavailableView.search(text: state.search) } }
+        .overlay { if rows.isEmpty { nothingFound } }
+    }
+    /// A search and a filter each say what can be changed to see something again.
+    @ViewBuilder private var nothingFound: some View {
+        if state.filtersActive {
+            ContentUnavailableView {
+                Label("Nothing matches these filters", systemImage: "line.3.horizontal.decrease.circle")
+            } actions: {
+                Button("Reset Filters") { state.resetFilters() }
+            }
+        } else {
+            ContentUnavailableView.search(text: state.search)
+        }
     }
     private func records(for ids: Set<String>) -> [DestinationRecord] { log.records.filter { ids.contains($0.key) } }
     private func bytes(_ n: UInt64) -> String { Theme.bytes(n) }
@@ -221,7 +236,7 @@ struct DestinationsView: View {
                 Label("Clear…", systemImage: "trash")
             }.disabled(log.records.isEmpty).help("Forget every place")
             Button {
-                showInspector.toggle()
+                Motion.run(.standard) { showInspector.toggle() }
             } label: {
                 Label("Inspector", systemImage: "sidebar.right")
             }.help("Show or hide the inspector")

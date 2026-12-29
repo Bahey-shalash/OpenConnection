@@ -14,7 +14,7 @@ import PolicyWire
     public var useExactDevelopmentHash = false
     public var developmentHash = ""
     public var privilegedService = true
-    public private(set) var status = tr("Not configured. No policy daemon has been deployed.")
+    public private(set) var status = tr("This copy of OpenConnection does not know a background service of its own.")
     public private(set) var busy = false
     public private(set) var authenticated = false
     public private(set) var principalDescription: String?
@@ -93,7 +93,7 @@ import PolicyWire
             client = next
             let activeGeneration = generation
             next.onLost = { [weak self] in Task { @MainActor in self?.pollSoon() } }
-            status = tr("Connecting to configured service…")
+            status = tr("Connecting…")
             busy = true
             polling = Task { [weak self, clock] in
                 var first = true
@@ -107,7 +107,7 @@ import PolicyWire
                             self.sessionID = next.principal.sessionID
                             self.userID = next.principal.userID
                             self.principalDescription = tr("User %lld · %@", Int(next.principal.userID), next.principal.sessionID)
-                            self.status = tr("Authenticated user-agent service · %@. This does not prove filter activation.", self.principalDescription ?? "")
+                            self.status = tr("Connected as %@", self.principalDescription ?? "")
                             self.reconnecting = false
                             self.onClient?(next)
                         }
@@ -166,7 +166,7 @@ import PolicyWire
         let wasReconnecting = reconnecting
         reconnecting = false
         let was = tearDown()
-        status = tr("Disconnected. Live filtering status is unavailable.")
+        status = tr("Disconnected. Your rules keep working without this app.")
         if was || wasReconnecting { onClient?(nil) }
     }
     /// Stops the poll and drops the client. Returns whether the connection was authenticated.

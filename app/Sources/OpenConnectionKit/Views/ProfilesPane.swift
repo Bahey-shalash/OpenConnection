@@ -26,11 +26,11 @@ struct ProfilesPane: View {
                         ).padding(.leading, Theme.Spacing.pt22)
                     }
                     ValueRow("On a network it does not know") {
-                        Picker("On a network it does not know", selection: $store.settings.profiles.unknownNetwork) {
+                        Picker("On a network it does not know", selection: $store.settings.profiles.unknownNetwork.moving(.standard)) {
                             Text("Ask").tag(UnknownNetworkAction.ask)
                             Text("Turn the profile off").tag(UnknownNetworkAction.deactivate)
                             Text("Do nothing").tag(UnknownNetworkAction.nothing)
-                            Text("Activate a profile").tag(UnknownNetworkAction.activate)
+                            Text("Turn a profile on").tag(UnknownNetworkAction.activate)
                         }.labelsHidden().fixedSize().disabled(!on)
                     }
                     if store.settings.profiles.unknownNetwork == .activate {
@@ -43,13 +43,13 @@ struct ProfilesPane: View {
                     }
                 }
                 if let q = profiles.networkQuestion {
-                    CardSection("Unknown network") {
+                    CardSection("A Network It Does Not Know") {
                         Text(verbatim: SettingsText.unknownNetworkQuestion(ssid: q.wifiSSID))
                         ForEach(repository.profiles, id: \.id) { p in
-                            Button("Activate \(p.name) and remember") { answer(profileID: p.id, remember: true) }
+                            Button("Turn On \(p.name) and Remember") { answer(profileID: p.id, remember: true) }
                         }
-                        Button("Deactivate profile") { answer(profileID: nil, remember: false) }
-                        if let answerProblem { Text(verbatim: answerProblem).font(.callout).foregroundStyle(Theme.deny) }
+                        Button("Turn the Profile Off") { answer(profileID: nil, remember: false) }
+                        if let answerProblem { ProblemText(answerProblem) }
                     }
                 }
                 CardSection("Right Now") { NetworkStatusSection() }
@@ -74,7 +74,7 @@ struct NetworkStatusSection: View {
                 "Active profile",
                 value: SettingsText.activeProfileLine(name: controls.activeProfileName, source: mirror.status.activeProfileState?.source))
             if mirror.status.activeProfileState?.persisted == false {
-                Text("The service could not save the active profile; it applies until the next restart.").font(.caption).foregroundStyle(.orange)
+                Text("The service could not save the active profile; it applies until the next restart.").font(.caption).foregroundStyle(Theme.ask)
             }
             if let n = mirror.status.networkStatus, let snap = n.snapshot {
                 LabeledContent("Network", value: SettingsText.networkLine(snap))

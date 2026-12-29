@@ -29,6 +29,7 @@ public struct MenuBarContent: View {
             Divider()
             footer
         }
+        .motion(.standard, value: arrangement)
         .padding(Theme.Spacing.pt14).frame(width: 340)
         .onAppear {
             monitor.feed.watch()
@@ -41,6 +42,12 @@ public struct MenuBarContent: View {
                 try? await monitor.feed.clock.sleep(for: 1)
             }
         }
+    }
+
+    /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
+    private var arrangement: [String] {
+        home.needs.prefix(2).map(\.id) + [controls.notice ?? verdicts.lastError ?? ""] + monitor.topApps(now: repository.now).prefix(4).map(\.id)
+            + home.blockedLately(limit: 3).map(\.id) + verdicts.active.map { "\($0.id)" }
     }
 
     // MARK: protection
@@ -65,8 +72,9 @@ public struct MenuBarContent: View {
             strip(need.title, tint: need.isUrgent ? Theme.ask : .secondary, action: need.action) {
                 if case .questions = need { navigator.open(.alert) } else { navigator.open(need.destination) }
             }
+            .transition(.card)
         }
-        if let problem = controls.notice ?? verdicts.lastError { Text(verbatim: problem).font(.callout).foregroundStyle(Theme.deny) }
+        if let problem = controls.notice ?? verdicts.lastError { ProblemText(problem) }
     }
     private func strip(_ text: String, tint: Color, action: String, perform: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
@@ -83,7 +91,7 @@ public struct MenuBarContent: View {
             NewAppsPicker(stacked: true)
             HStack {
                 ProfileMenu()
-                Spacer(minLength: 0)
+                if !repository.profiles.isEmpty { Spacer(minLength: 0) }
                 BlockEverythingButton()
             }
         }
@@ -99,7 +107,7 @@ public struct MenuBarContent: View {
                 heading("Connected Now")
                 Spacer(minLength: 8)
                 Text(verbatim: "↑ " + ByteFormat.string(rate.sent, bits: bits) + "/s  ↓ " + ByteFormat.string(rate.received, bits: bits) + "/s")
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
                     .accessibilityLabel(
                         Text(
                             verbatim: tr(
@@ -107,7 +115,7 @@ public struct MenuBarContent: View {
                             )))
             }
             if apps.isEmpty { EmptyRow("No app used the network in the last 5 minutes.") }
-            ForEach(apps) { app($0) }
+            ForEach(apps) { app($0).transition(.card) }
         }
     }
     private func app(_ row: MonitorRow) -> some View {
@@ -141,8 +149,10 @@ public struct MenuBarContent: View {
                         Spacer(minLength: 8)
                         AllowMenu(connection: c).controlSize(.small)
                     }
+                    .transition(.card)
                 }
             }
+            .transition(.card)
         }
     }
     /// Answers with an end: what they do and how long they still last.
@@ -159,14 +169,16 @@ public struct MenuBarContent: View {
                         Text(verbatim: Self.countdown(v.remaining(at: repository.now))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                         Button("End") { verdicts.cancel(v.id) }.controlSize(.small).help("The usual rules apply again")
                     }
+                    .transition(.card)
                 }
             }
+            .transition(.card)
         }
     }
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button("Open OpenConnection") { navigator.open(.home) }
+            Button("Open App") { navigator.open(.home) }
             Spacer(minLength: 0)
             SettingsLink { Text("Settings…") }
             Button("Quit") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q").help("Closes this app. Your rules keep working.")
@@ -182,7 +194,8 @@ struct ProtectionSymbol: View {
     let size: CGFloat
     var body: some View {
         let blocking = controls.everythingBlocked
-        Image(systemName: blocking ? "hand.raised.fill" : controls.protection.symbol).font(.system(size: size, weight: .semibold))
-            .foregroundStyle(blocking ? Theme.deny : controls.protection.tint).accessibilityHidden(true)
+        let symbol = blocking ? "hand.raised.fill" : controls.protection.symbol
+        Image(systemName: symbol).font(.system(size: size, weight: .semibold)).contentTransition(.symbolEffect(.replace))
+            .foregroundStyle(blocking ? Theme.deny : controls.protection.tint).motion(.standard, value: symbol).accessibilityHidden(true)
     }
 }

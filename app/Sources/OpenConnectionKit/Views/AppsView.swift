@@ -103,7 +103,7 @@ struct AppDetailView: View {
                     }
                 }
             }
-            .padding(Theme.Spacing.pt24).frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
         .task { signature = await apps.readSignature(entry.path) }
         .task { await apps.readChanges(sinceUpdateOf: entry.path) }
@@ -162,8 +162,8 @@ struct AppDetailView: View {
         }
     }
     private var maker: String {
-        guard let signature else { return entry.kind.title }
-        return signature.signerDescription
+        let maker = signature?.signerDescription ?? entry.kind.title
+        return AppName.fileBehindPlainName(entry.path).map { "\(maker) · \($0)" } ?? maker
     }
 
     private var access: some View {

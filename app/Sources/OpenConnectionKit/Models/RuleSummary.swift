@@ -7,7 +7,7 @@ public enum RuleSummary {
         guard let pattern else { return tr("Any app") }
         if let path = pattern.path {
             let name = (path as NSString).lastPathComponent
-            return name.hasSuffix(".app") ? AppName.of(path) : name
+            return name.hasSuffix(".app") ? AppName.of(path) : AppName.ofProcess(path)
         }
         if let id = pattern.codeIdentifier { return id }
         if pattern.requireTrustedSignature == true { return tr("Any trusted app") }

@@ -61,6 +61,13 @@ extension AlertCoordinatorTests {
         #expect(c.status.contains("did not accept the rule"))
         #expect(c.status.contains("Invalid hostname for r1"))
         #expect(c.status.contains("still waiting"))
+        let reason = c.status
+        #expect(c.problem == reason, "the question itself says why it is still there")
+        await c.refresh()
+        #expect(c.problem == reason, "the next look at the service does not wipe the reason away")
+        await source.setFailure(nil)
+        await c.submit(.allow)
+        #expect(c.problem == nil)
     }
 
     @Test("a missing writer authorization and a stale prompt are reported")

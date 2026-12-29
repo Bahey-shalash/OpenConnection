@@ -18,13 +18,14 @@ struct GeoMapFocusTests {
     }
     private var many: [GeoMarker] { (0..<200).map(busy) }
 
-    @Test("with no selection the three busiest places with a connection open get thick arcs and the eight busiest get pills")
-    func withNoSelectionTheThreeBusiestOpenPlacesGetThickArcsAndTheEightBusiestPills() {
+    @Test("with no selection the three busiest places with a connection open get thick arcs and eight get a name")
+    func withNoSelectionTheThreeBusiestOpenPlacesGetThickArcsAndEightGetAName() {
         let f = focus(many)
         #expect(!f.hasFocus)
         #expect(f.focus.count == 200, "every place is in focus")
         #expect(f.strongTargets.map(\.id) == ["p0", "p1", "p2"], "only places with a connection open now, three at most")
-        #expect(f.labelled == Set((0..<8).map { "p\($0)" }))
+        #expect(f.nameLimit == 8)
+        #expect(f.nameCandidates.map(\.id) == (0..<24).map { "p\($0)" }, "the busiest first, and some to spare for names that find no room")
         let limits: [Int] = [GeoMapFocus.idleArcLimit, GeoMapFocus.idlePillLimit]
         #expect(limits == [3, 8])
     }
@@ -38,13 +39,13 @@ struct GeoMapFocusTests {
         #expect(!f.thinTargets.contains { $0.id == "p150" }, "the 151st place gets no thin arc")
     }
 
-    @Test("a selection is framed with up to forty thick arcs and twelve pills")
-    func selectionIsFramedWithUpToFortyThickArcsAndTwelvePills() {
+    @Test("a selection is framed with up to forty thick arcs and twelve names")
+    func selectionIsFramedWithUpToFortyThickArcsAndTwelveNames() {
         let f = focus(many, selection: Set(many.prefix(50).map(\.id)))
         #expect(f.hasFocus)
         #expect(f.focus.count == 50)
         #expect(f.strongTargets.count == 40)
-        #expect(f.labelled.count == 12)
+        #expect(f.nameLimit == 12)
         #expect(f.thinTargets.count == 150 - 40, "the thick ones among the first 150 are left out of the thin ones")
     }
 

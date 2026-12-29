@@ -138,7 +138,7 @@ struct SectionBar: View {
     @Binding var expanded: Bool
     var body: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+            Motion.run(.quick) { expanded.toggle() }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).font(.caption.weight(.semibold))

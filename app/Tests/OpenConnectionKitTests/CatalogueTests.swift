@@ -37,6 +37,15 @@ struct CatalogueTests {
         }
     }
 
+    @Test("German says Sie, never du")
+    func germanSaysSieNeverDu() throws {
+        let informal = "(?i)\\b(?:du|dich|dir|dein(?:e|er|em|en|es)?)\\b"
+        let found = try catalog().compactMap { key, entry in
+            german(entry)?.range(of: informal, options: .regularExpression) == nil ? nil : key
+        }
+        #expect(found.sorted() == [])
+    }
+
     @Test("every tr key in the sources is in the catalogue")
     func everyTrKeyInTheSourcesIsInTheCatalogue() throws {
         let strings = try catalog()

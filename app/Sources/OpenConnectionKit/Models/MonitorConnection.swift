@@ -36,7 +36,7 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
     public var via: String?
     /// String work only: `URL(fileURLWithPath:)` asks the file system whether the path is a directory, and this runs for every
     /// connection on every poll (it kept the main thread busy with a day of history).
-    public var processName: String { (processPath as NSString).lastPathComponent }
+    public var processName: String { AppName.ofProcess(processPath) }
     public var displayHost: String { host ?? remoteAddress }
     public var viaName: String? { via.map { ($0 as NSString).lastPathComponent } }
     /// A connection to an iCloud Private Relay ingress server: where it really goes is hidden from this Mac.

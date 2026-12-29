@@ -21,12 +21,12 @@ public struct MenuBarLabel: View {
             if cc.menuBarStyle == .rates {
                 // The symbol only when something needs attention (filter off, an alert, a denial just now).
                 if status.showsSymbol(besideRates: true) {
-                    Image(systemName: status.symbol).foregroundStyle(status.flashing ? .red : .primary)
+                    Image(systemName: status.symbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
                 }
                 let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
                 Image(nsImage: MenuBarRates.image(sent: r.sent, received: r.received, bits: cc.rateUnit == .bits))
             } else {
-                Image(systemName: status.symbol).foregroundStyle(status.flashing ? .red : .primary)
+                Image(systemName: status.symbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
                 if cc.numericRates { Text(rateText).font(.caption.monospacedDigit()) }
             }
         }

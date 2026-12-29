@@ -36,8 +36,10 @@ struct GeoMapFocus {
         let strong = Set(strongTargets.map(\.id))
         return placed.prefix(Self.thinArcLimit).filter { !strong.contains($0.id) }
     }
-    /// The keys of the places that wear a pill: the focus (up to twelve) or, with no selection, the eight busiest.
-    var labelled: Set<String> { Set((hasFocus ? focus.prefix(Self.selectedPillLimit) : placed.prefix(Self.idlePillLimit)).map(\.id)) }
+    /// How many places show their name.
+    var nameLimit: Int { hasFocus ? Self.selectedPillLimit : Self.idlePillLimit }
+    /// The places whose name is worth showing, most important first. More than the limit, because not every name finds room.
+    var nameCandidates: [GeoMarker] { Array(focus.prefix(nameLimit * 3)) }
     /// Changes with the selection: the camera goes to it.
     var focusKey: String { hasFocus ? focus.map(\.id).sorted().joined(separator: ",") + (closeUp ? "|close" : "") : "" }
     /// Changes as places come and go with the traffic: the camera follows them until it is moved by hand.

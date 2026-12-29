@@ -36,7 +36,7 @@ struct HotKeyRecorder: View {
                         Text(verbatim: String(describing: problem))
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill")
-                    }.font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    }.font(.callout).foregroundStyle(Theme.deny).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

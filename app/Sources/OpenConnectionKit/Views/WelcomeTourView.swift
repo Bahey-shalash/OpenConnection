@@ -7,19 +7,49 @@ struct AppTile: View {
     var badge: String?
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Image(systemName: "shield.lefthalf.filled").font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: size, height: size)
-                .background(
-                    LinearGradient(
-                        colors: [Theme.appIconTop, Theme.appIconBottom], startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: size * 0.225)
-                )
-                .shadow(color: .black.opacity(0.25), radius: size * 0.05, y: size * 0.03)
+            ZStack {
+                ShieldShape().fill(.white)
+                ConnectionShape().fill(Theme.appIconBottom)
+            }
+            .frame(width: size, height: size)
+            .background(
+                LinearGradient(
+                    colors: [Theme.appIconTop, Theme.appIconBottom], startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: size * 0.225)
+            )
+            .shadow(color: .black.opacity(0.25), radius: size * 0.05, y: size * 0.03)
             if let badge {
                 Image(systemName: badge).font(.system(size: size * 0.36)).symbolRenderingMode(.palette).foregroundStyle(.white, Theme.allowFill)
                     .background(Circle().fill(.background).padding(size * 0.03)).offset(x: size * 0.1, y: size * 0.1)
             }
         }.accessibilityHidden(true)
+    }
+}
+
+/// The shield of the app's icon, in the icon's own proportions (`app/Resources/AppIcon.icon`, drawn on 1024 points).
+private struct ShieldShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 512, y: 196))
+        p.addCurve(to: CGPoint(x: 776, y: 292), control1: CGPoint(x: 598, y: 262), control2: CGPoint(x: 686, y: 288))
+        p.addLine(to: CGPoint(x: 776, y: 520))
+        p.addCurve(to: CGPoint(x: 512, y: 846), control1: CGPoint(x: 776, y: 676), control2: CGPoint(x: 672, y: 786))
+        p.addCurve(to: CGPoint(x: 248, y: 520), control1: CGPoint(x: 352, y: 786), control2: CGPoint(x: 248, y: 676))
+        p.addLine(to: CGPoint(x: 248, y: 292))
+        p.addCurve(to: CGPoint(x: 512, y: 196), control1: CGPoint(x: 338, y: 288), control2: CGPoint(x: 426, y: 262))
+        p.closeSubpath()
+        return p.applying(CGAffineTransform(scaleX: rect.width / 1024, y: rect.height / 1024))
+    }
+}
+/// The connection across it: one of the map's arcs, with a place at each end.
+private struct ConnectionShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var arc = Path()
+        arc.move(to: CGPoint(x: 392, y: 636))
+        arc.addCurve(to: CGPoint(x: 632, y: 400), control1: CGPoint(x: 392, y: 500), control2: CGPoint(x: 500, y: 400))
+        var p = arc.strokedPath(StrokeStyle(lineWidth: 48, lineCap: .round))
+        for end in [CGPoint(x: 392, y: 636), CGPoint(x: 632, y: 400)] { p.addEllipse(in: CGRect(x: end.x - 58, y: end.y - 58, width: 116, height: 116)) }
+        return p.applying(CGAffineTransform(scaleX: rect.width / 1024, y: rect.height / 1024))
     }
 }
 
@@ -42,28 +72,30 @@ struct WelcomeTourView: View {
     @State private var page: Int
     @State private var modeChoice = TourModeChoice()
     @State private var reviewingApps = false
+    /// Which way the steps move: forward from the right, back from the left.
+    @State private var forward = true
     private static let pageCount = 3
     /// `page` is the step to begin with.
     init(page: Int = 0) { _page = State(initialValue: page) }
 
     var body: some View {
         VStack(spacing: 0) {
-            Group {
+            ZStack(alignment: .top) {
                 switch page {
-                case 0: welcome
-                case 1: turnOn
-                default: newApps
+                case 0: step { welcome }
+                case 1: step { turnOn }
+                default: step { newApps }
                 }
             }
-            .padding(.horizontal, Theme.Spacing.pt30).padding(.vertical, Theme.Spacing.pt24).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             Divider()
             HStack(spacing: 10) {
-                Text(verbatim: tr("Step %lld of %lld", page + 1, Self.pageCount)).font(.callout).foregroundStyle(.secondary)
+                steps
                 Spacer()
-                if page > 0 { Button("Back") { page -= 1 } }
+                if page > 0 { Button("Back") { go(page - 1) } }
                 if page < Self.pageCount - 1 {
                     // Setting up can wait: the app then says on Home that it does not protect yet.
-                    Button(page == 1 && !activation.canRunFilter ? "Set Up Later" : "Continue") { page += 1 }
+                    Button(page == 1 && !activation.canRunFilter ? "Set Up Later" : "Continue") { go(page + 1) }
                         .keyboardShortcut(page == 1 && !activation.canRunFilter ? nil : .defaultAction)
                 } else {
                     Button("Done") { finish() }.keyboardShortcut(.defaultAction)
@@ -71,8 +103,25 @@ struct WelcomeTourView: View {
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
         }
-        .frame(width: 600, height: 480)
+        .frame(width: 620, height: 520)
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
+    }
+    /// Every step begins at the same height, so the headings do not jump.
+    private func step<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().padding(.horizontal, Theme.Spacing.pt36).padding(.top, Theme.Spacing.pt36).padding(.bottom, Theme.Spacing.pt20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).transition(.step(forward: forward))
+    }
+    private var steps: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<Self.pageCount, id: \.self) { i in
+                Capsule().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == page ? 20 : 8, height: 8)
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: tr("Step %lld of %lld", page + 1, Self.pageCount)))
+    }
+    private func go(_ next: Int) {
+        forward = next > page
+        Motion.run(.standard) { page = next }
     }
     private func finish() {
         modeChoice.apply(to: controls)
@@ -114,7 +163,15 @@ struct WelcomeTourView: View {
             }
             .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
             if activation.canRunFilter {
-                Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow)
+                Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
+            } else if waits {
+                HStack(spacing: 12) {
+                    Button("Open System Settings") { activation.openApprovalSettings() }.buttonStyle(.borderedProminent).controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
+                    Text("Turn OpenConnection on there, then come back. This page notices by itself.").font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.card)
             } else {
                 HStack(spacing: 12) {
                     Button("Turn On") { Task { await activation.activateRequired() } }.buttonStyle(.borderedProminent).controlSize(.large)
@@ -124,12 +181,16 @@ struct WelcomeTourView: View {
                 }
             }
         }
+        .motion(.standard, value: activation.states)
         .task { await activation.refreshFromSystem() }
         // The permission is given in System Settings, so look again when the person comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await activation.refreshFromSystem() }
         }
     }
+
+    /// macOS waits for the person's word in System Settings.
+    private var waits: Bool { ActivationComponent.allCases.contains { $0.required && activation.state($0) == .awaitingUserApproval } }
 
     // MARK: 3. new apps
 
@@ -145,6 +206,7 @@ struct WelcomeTourView: View {
                     Button("Allow Apps I Already Have…") { reviewingApps = true }
                     Text("Saves you most of the first questions.").font(.callout).foregroundStyle(.secondary)
                 }
+                .transition(.card)
             }
         }
         // The first time, the calm choice is ticked. It counts only when the person leaves with Done and has it before their eyes.
@@ -153,7 +215,7 @@ struct WelcomeTourView: View {
     private func choice(_ mode: OperationMode, _ title: String, _ detail: String) -> some View {
         let on = modeChoice.selected(current: controls.operationMode) == mode
         return Button {
-            modeChoice.pick(mode)
+            Motion.run(.standard) { modeChoice.pick(mode) }
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.title2).foregroundStyle(on ? Color.accentColor : .secondary)
@@ -187,15 +249,18 @@ private struct ComponentLine: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: component.title).fontWeight(.medium)
                 Text(verbatim: component.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                // Only what needs words. A part that runs, or was not switched on yet, says so with its symbol.
+                if !state.isActive, state != .notInstalled {
+                    Text(verbatim: state.title).font(.callout).foregroundStyle(Theme.ask).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 12)
             if activation.busy.contains(component) {
                 ProgressView().controlSize(.small)
             } else {
-                Text(verbatim: state.title).font(.callout).lineLimit(2).help(Text(verbatim: state.title)).foregroundStyle(
-                    state.isActive ? Theme.allow : .secondary
-                ).multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 170, alignment: .trailing)
+                Image(systemName: state.isActive ? "checkmark.circle.fill" : state == .notInstalled ? "circle" : "exclamationmark.circle.fill").font(.title3)
+                    .foregroundStyle(state.isActive ? Theme.allow : state == .notInstalled ? .secondary : Theme.ask)
+                    .contentTransition(.symbolEffect(.replace)).accessibilityLabel(Text(verbatim: state.title))
             }
         }
         .padding(.vertical, Theme.Spacing.pt10).accessibilityElement(children: .combine)

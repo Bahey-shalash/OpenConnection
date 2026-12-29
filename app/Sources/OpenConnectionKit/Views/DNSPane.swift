@@ -28,8 +28,8 @@ struct DNSPane: View {
                         isOn: $store.settings.dns.dnsBlocking)
                     ValueRow("What your apps look up") {
                         HStack {
-                            Button("Open Dashboard…") { openWindow(.dnsDashboard) }
-                            Button("Open Log…") { openWindow(.dnsLog) }
+                            Button("Dashboard") { openWindow(.dnsDashboard) }
+                            Button("Log") { openWindow(.dnsLog) }
                         }
                     }
                 }
@@ -41,7 +41,8 @@ struct DNSPane: View {
                         "Use a backup server",
                         isOn: Binding(
                             get: { store.settings.dns.secondary != nil },
-                            set: { store.settings.dns.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil })
+                            set: { store.settings.dns.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil }
+                        ).moving(.standard)
                     ).toggleStyle(.checkbox)
                     if store.settings.dns.secondary != nil {
                         VStack(alignment: .leading, spacing: 8) {
@@ -71,7 +72,7 @@ struct DNSPane: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Button("Add Exception for Domain…") { showExceptionSheet = true }
+                        Button("Add an Exception…") { showExceptionSheet = true }
                         Note(
                             """
                             These domains, with everything under them, are looked up without encryption, for example names inside a company \
@@ -87,12 +88,14 @@ struct DNSPane: View {
                     }
                 }
                 let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
-                if !problems.isEmpty { CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(.red) } } }
+                if !problems.isEmpty {
+                    CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(Theme.deny) } }
+                }
                 if dnsTest.canRun {
                     CardSection("Test") {
                         HStack {
                             Button("Run Test") { Task { await dnsTest.run() } }
-                            Picker("Domain", selection: $store.settings.dns.testDomainIsCustom) {
+                            Picker("Domain", selection: $store.settings.dns.testDomainIsCustom.moving(.standard)) {
                                 Text("Random domain").tag(false)
                                 Text("Custom domain").tag(true)
                             }.labelsHidden().fixedSize()
@@ -109,7 +112,7 @@ struct DNSPane: View {
                 }
             }
         }
-        .sheet(isPresented: $showExceptionSheet) { ExceptionSheet() }
+        .sheet(isPresented: $showExceptionSheet) { DNSExceptionSheet() }
     }
     @ViewBuilder private func profileRow(_ p: Profile, store: SettingsStore) -> some View {
         @Bindable var store = store
@@ -118,7 +121,10 @@ struct DNSPane: View {
                 Text(verbatim: p.name)
                 Spacer()
                 Picker(
-                    p.name, selection: Binding(get: { store.settings.dns.mode(forProfile: p.id) }, set: { store.settings.dns.setMode($0, forProfile: p.id) })
+                    p.name,
+                    selection: Binding(
+                        get: { store.settings.dns.mode(forProfile: p.id) }, set: { store.settings.dns.setMode($0, forProfile: p.id) }
+                    ).moving(.standard)
                 ) {
                     Text("Same as other profiles").tag(DNSProfileMode.base)
                     Text("Encrypted DNS off").tag(DNSProfileMode.encryptionOff)
@@ -134,7 +140,8 @@ struct DNSPane: View {
                     "Backup server for \(p.name)",
                     isOn: Binding(
                         get: { store.settings.dns.profileResolvers[p.id]?.secondary != nil },
-                        set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil })
+                        set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil }
+                    ).moving(.standard)
                 ).toggleStyle(.checkbox)
                 if store.settings.dns.profileResolvers[p.id]?.secondary != nil {
                     ResolverEditor(
@@ -167,16 +174,17 @@ private struct ResolverEditor: View {
                                 choice.preset = v
                                 if !p.protocols.contains(choice.dnsProtocol) { choice.dnsProtocol = p.protocols[0] }
                             }
-                        })
+                        }
+                    ).moving(.standard)
                 ) {
                     ForEach(DNSPresets.all, id: \.name) { Text(verbatim: tr("%@ (%@)", $0.name, tr($0.jurisdiction))).tag($0.name) }
                     Text("Custom…").tag("custom")
                 }.labelsHidden().fixedSize()
-                Picker("Protocol", selection: $choice.dnsProtocol) {
+                Picker("Protocol", selection: $choice.dnsProtocol.moving(.standard)) {
                     let allowed = choice.preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.protocols } ?? DNSProtocolChoice.allCases
                     ForEach(allowed) { Text($0.short).tag($0).help($0.title) }
                 }.labelsHidden().fixedSize()
-                if let status { StatusDot(text: status.text, tint: status.isLive ? .green : .secondary) }
+                if let status { StatusDot(text: status.text, tint: status.isLive ? Theme.allow : .secondary) }
                 Spacer(minLength: 0)
             }
             if choice.preset == nil {
@@ -190,11 +198,13 @@ private struct ResolverEditor: View {
                     if choice.dnsProtocol.isEncrypted { TextField("Server SPKI pin (base64 SHA-256, optional)", text: $choice.spkiBase64) }
                 }.textFieldStyle(.roundedBorder).frame(maxWidth: 460).padding(.leading, Theme.Spacing.pt30)
             }
-            ForEach(choice.validate(), id: \.self) { Text($0).font(.caption).foregroundStyle(.red).padding(.leading, Theme.Spacing.pt30) }
+            ForEach(choice.validate(), id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.deny).padding(.leading, Theme.Spacing.pt30) }
         }
     }
 }
-private struct ExceptionSheet: View {
+
+/// A site that is looked up without encryption.
+struct DNSExceptionSheet: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(\.dismiss) private var dismiss
@@ -203,26 +213,29 @@ private struct ExceptionSheet: View {
     @State private var profileID: String?
     @State private var error: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Add Exception for Domain…", systemImage: "lock.open").font(.headline)
-            TextField("Domain", text: $domain).textFieldStyle(.roundedBorder)
-            TextField("Unencrypted DNS server IP (empty for system DNS)", text: $server).textFieldStyle(.roundedBorder)
-            Picker("Effective", selection: $profileID) {
-                Text("In all profiles").tag(String?.none)
-                ForEach(repository.profiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
-            }
-            if let error { Text(error).foregroundStyle(.red).font(.callout) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    do {
-                        try settingsStore.settings.dns.addException(domain: domain, plainServer: server, profileID: profileID)
-                        dismiss()
-                    } catch { self.error = errorText(error) }
+        SheetPage(
+            "Look Up a Site Without Encryption", text: "For names that only a server in your network knows, for example inside a company.", problem: error
+        ) {
+            CardSection {
+                RowField("Site", prompt: "intranet.example.com", text: $domain)
+                RowField("DNS server", prompt: "Empty for the one macOS uses", text: $server)
+                ValueRow("Counts") {
+                    Picker("Counts", selection: $profileID) {
+                        Text("In every profile").tag(String?.none)
+                        ForEach(repository.profiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
+                    }.labelsHidden().fixedSize()
                 }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
-        }.frame(width: 440).padding(Theme.Spacing.pt20)
+        } buttons: {
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Add") {
+                do {
+                    try settingsStore.settings.dns.addException(domain: domain, plainServer: server, profileID: profileID)
+                    dismiss()
+                } catch { self.error = errorText(error) }
+            }
+            .keyboardShortcut(.defaultAction).disabled(domain.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
     }
 }

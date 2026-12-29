@@ -107,16 +107,26 @@ extension LifetimeKind {
     }
 }
 
+/// One thing to know about the page, above its content.
 struct Banner: View {
+    /// Something to look at, something that does not work, or just news.
+    enum Kind { case warning, problem, news }
     let text: String
-    var tint: Color = .orange
+    var kind = Kind.warning
+    private var tint: Color {
+        switch kind {
+        case .warning: Theme.ask
+        case .problem: Theme.deny
+        case .news: .accentColor
+        }
+    }
     var body: some View {
         Label {
-            Text(verbatim: tr(text))
+            Text(verbatim: tr(text)).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle")
-        }.font(.callout).padding(Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6)).textSelection(.enabled)
+            Image(systemName: kind == .news ? "info.circle" : "exclamationmark.triangle.fill").foregroundStyle(tint)
+        }.font(.callout).padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(.enabled)
     }
 }
 

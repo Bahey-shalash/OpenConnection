@@ -50,6 +50,6 @@ import Testing
         sim.hostname = "other.example.org"
         sim.simulate()
         #expect(sim.entries.first?.decision.action == .allow)
-        #expect(sim.notice == "Tried 2 made-up connections against 1 rules. No real connection was touched.")
+        #expect(sim.notice == "Tried 2 made-up connections. No real connection was touched.")
     }
 }

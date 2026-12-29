@@ -46,7 +46,8 @@ struct AlertPane: View {
         @Bindable var store = settingsStore
         return CardSection("Without an Answer") {
             CheckBlock(
-                "Answer for me after a while", detail: "This counts for the one connection and saves no rule.", isOn: $store.settings.alert.timeoutEnabled)
+                "Answer for me after a while", detail: "This counts for the one connection and saves no rule.",
+                isOn: $store.settings.alert.timeoutEnabled.moving(.standard))
             if store.settings.alert.timeoutEnabled {
                 ValueRow("Then") {
                     Picker("Then", selection: $store.settings.alert.timeoutAction) {

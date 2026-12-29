@@ -115,11 +115,11 @@ extension CatalogueTests {
         ]
         let components = [
             "Note", "ToolNote", "CardSection", "CheckBlock", "OnOffSwitch", "StatusDot", "Banner", "CategoryHeader", "ToolCard", "InfoPanel", "PageCard",
-            "EmptyRow", "ValueRow"
+            "EmptyRow", "ValueRow", "SheetPage", "RowField", "RowSwitch", "ProblemText", "WindowStrip"
         ]
         let modifiers = ["help", "navigationTitle", "accessibilityLabel", "confirmationDialog", "alert"]
         let call = "(?:\\b(?:" + (views + components).joined(separator: "|") + ")\\(|\\.(?:" + modifiers.joined(separator: "|") + ")\\()"
-        let named = #"(?:\b(?:label|title|detail|text|subtitle|caption|prompt): )"#
+        let named = #"(?:\b(?:label|title|detail|text|subtitle|caption|prompt|button): )"#
         let start = try NSRegularExpression(pattern: "(?:\(call)|\(named))\\s*\"(?!\"\")")
         var missing: Set<String> = []
         var checked = 0
@@ -140,7 +140,7 @@ extension CatalogueTests {
 
     private static let hole = "\u{0}"
     private static func isText(_ key: String) -> Bool {
-        key.range(of: "[A-Za-z]{3}", options: .regularExpression) != nil && !key.hasPrefix("http") && !key.hasPrefix("com.")
+        key.range(of: "[A-Za-z]{3}", options: .regularExpression) != nil && !key.hasPrefix("http") && !key.hasPrefix("com.") && !key.hasSuffix(".example.com")
     }
     /// The string literal that begins just after its opening quote at `index`, with each interpolation as `hole` and a `"..." + "..."`
     /// chain joined; nil when the literal ends the line with an interpolation we cannot follow.
@@ -187,6 +187,13 @@ extension CatalogueTests {
         let parts = literal.components(separatedBy: hole).map(NSRegularExpression.escapedPattern(for:))
         let pattern = "^" + parts.joined(separator: "(?:%[0-9$]*(?:lld|llu|ld|u|d|@|lf))") + "$"
         return key.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// The names are looked up by variable, so the scan of the literals does not see them.
+    @Test("every plain name of a macOS helper has German")
+    func everyPlainNameOfAMacOSHelperHasGerman() throws {
+        let catalogue = try ShippedCatalogue.cached()
+        #expect(Set(AppName.plainNames.values).filter { catalogue.text($0, language: "de") == nil }.sorted() == [])
     }
 
     @Test("one lookup mechanism is left in the sources")

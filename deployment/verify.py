@@ -585,6 +585,13 @@ def check_german_localization(app):
     return {'de_entries': len(table), 'path': str(strings)}
 
 
+def check_app_icon(app):
+    """The app has its icon, in the form today's macOS draws and in the one older versions read."""
+    require(app.app_info.get('CFBundleIconName') == 'AppIcon', 'the app Info.plist names no icon')
+    for name in ('Assets.car', 'AppIcon.icns'):
+        require((app.path / 'Contents/Resources' / name).is_file(), 'the app icon is missing: ' + name)
+
+
 def check_daemon_embedded_info_plist(app):
     """The daemon carries its identity plist in a __info_plist section (read without running it)."""
     load_commands = tool_output(['otool', '-l', str(app.binaries['daemon'])])
@@ -658,6 +665,7 @@ def verify(app_path, signed_team):
     check_daemon_default_settings(app, report['daemon_default_settings'])
     report['geolocation'] = geolocation_report(app)
     report['localization'] = check_german_localization(app)
+    check_app_icon(app)
     check_daemon_embedded_info_plist(app)
     if signed_team:
         check_signed_bundle(app, signed_team)

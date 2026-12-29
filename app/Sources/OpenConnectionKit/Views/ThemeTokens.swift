@@ -73,6 +73,16 @@ extension Theme {
         static let pt34: CGFloat = 34
     }
 
+    /// The widest a page's content gets, in points. Lines longer than this are hard to read, and a list wider than this makes the eye travel.
+    enum Width {
+        /// Pages with cards side by side: Home and Blocking.
+        static let wide: CGFloat = 1040
+        /// Pages with one column: every other page that scrolls.
+        static let column: CGFloat = 760
+        /// One question or one message in the middle of a page.
+        static let question: CGFloat = 560
+    }
+
     /// What a rule group, a blocklist and a profile are called by colour wherever they show: sidebar rows, headers, badges and sheets.
     enum Kind: CaseIterable {
         case group, blocklist, profile

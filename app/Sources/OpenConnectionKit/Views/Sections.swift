@@ -110,7 +110,7 @@ struct ProfilesPage: View {
                     }
                 }
             }
-            .padding(Theme.Spacing.pt24).frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
         .navigationTitle("Profiles")
     }

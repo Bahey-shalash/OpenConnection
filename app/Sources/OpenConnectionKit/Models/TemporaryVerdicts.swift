@@ -110,7 +110,7 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
     /// "Deny for 5 Minutes" on an application: all of its connections.
     @discardableResult public func denyTemporarily(processPath: String, duration: VerdictDuration = .fiveMinutes) -> Bool {
         let c = MonitorConnection(id: "process", processPath: processPath, remoteAddress: "", firstSeen: store.now)
-        return apply(action: .deny, connections: [c], level: .process, title: (processPath as NSString).lastPathComponent, duration: duration)
+        return apply(action: .deny, connections: [c], level: .process, title: AppName.ofProcess(processPath), duration: duration)
     }
     private func apply(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration)
         -> Bool

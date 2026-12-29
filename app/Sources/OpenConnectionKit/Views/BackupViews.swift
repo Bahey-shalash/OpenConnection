@@ -21,19 +21,21 @@ struct BackupWizardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "clock.arrow.circlepath").font(.system(size: Theme.FontSize.pt20, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 40, height: 40).background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
-                Text("Restore Configuration").font(.title2.weight(.semibold))
+                Text("Restore a Backup").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 steps
             }
-            switch controller.page {
-            case .chooseFile: chooseFile
-            case .review: review
-            case .finished: finished
+            Group {
+                switch controller.page {
+                case .chooseFile: chooseFile
+                case .review: review
+                case .finished: finished
+                }
             }
+            .transition(.opacity)
         }
-        .padding(Theme.Spacing.pt22).frame(width: 560, height: 560, alignment: .topLeading)
+        .motion(.standard, value: stepIndex).motion(.standard, value: controller.error)
+        .padding(Theme.Spacing.pt20).frame(width: 540, alignment: .topLeading).frame(height: controller.page == .review ? 560 : nil)
         .onAppear { controller.reset() }
     }
 
@@ -52,36 +54,19 @@ struct BackupWizardView: View {
         }.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: tr("Step %lld of 3", stepIndex + 1)))
     }
 
-    private func problem(_ error: String) -> some View {
-        Label {
-            Text(verbatim: error).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-        }
-        .foregroundStyle(Theme.deny).padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading).background(
-            Theme.deny.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
-    }
-
     private var chooseFile: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ToolCard {
-                Label {
-                    Text(
-                        """
-                        Choose a backup file (.lsbackup). Restoring replaces all rules, rule groups and profiles with the contents of the file. A copy of \
-                        the current configuration is kept first.
-                        """
-                    ).fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "doc.badge.arrow.up")
-                }
-            }
-            if let error = controller.error { problem(error) }
-            Spacer()
+            Text(
+                """
+                Choose a backup file (.lsbackup). Its rules, rule groups and profiles replace the ones you have. A copy of what you have now is \
+                kept first.
+                """
+            ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let error = controller.error { ProblemText(error) }
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Choose File…") { choose() }.keyboardShortcut(.defaultAction)
+                Button("Choose File…") { choose() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -127,13 +112,14 @@ struct BackupWizardView: View {
                 }
             }
             if !controller.settingChanges.isEmpty { protectedSettings }
-            if let error = controller.error { problem(error) }
+            if let error = controller.error { ProblemText(error) }
             Spacer(minLength: 0)
             HStack {
                 Button("Back") { controller.back() }
                 Spacer()
                 if controller.busy { ProgressView().controlSize(.small) }
-                Button("Restore") { Task { await controller.performImport() } }.keyboardShortcut(.defaultAction).disabled(controller.busy)
+                Button("Restore") { Task { await controller.performImport() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+                    controller.busy)
             }
         }
     }
@@ -170,10 +156,9 @@ struct BackupWizardView: View {
                 }
                 if let path = o.copyPath { ToolNote("The configuration from before the restore was saved to \(path).") }
             }
-            Spacer()
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -199,8 +184,8 @@ struct BackupExportMenu: View {
             panel.allowedContentTypes = UTType.configurationBackupTypes
             if panel.runModal() == .OK, let url = panel.url {
                 try result.data.write(to: url, options: .atomic)
-                report(backup.lastExportMessage ?? "Exported.")
+                report(backup.lastExportMessage ?? tr("Exported to %@.", url.lastPathComponent))
             }
-        } catch { report("Export failed: \(error)") }
+        } catch { report(tr("Export failed: %@", errorText(error))) }
     }
 }

@@ -78,6 +78,27 @@ import Testing
         #expect(MKMapRectEqualToRect(GeoMapView.rect(places, in: size, trailingInset: 0), places), "without the inspector nothing changes")
     }
 
+    /// MapKit does not zoom out far enough to show the whole world on a narrow map: the frame used to end up between the places.
+    @Test("a narrow map frames the places that fit, the first ones first")
+    func narrowMapFramesThePlacesThatFit() {
+        let (cairo, frankfurt, ashburn) = (
+            CLLocationCoordinate2D(latitude: 30, longitude: 31.2), CLLocationCoordinate2D(latitude: 50.1, longitude: 8.7),
+            CLLocationCoordinate2D(latitude: 39, longitude: -77.5)
+        )
+        let all = [cairo, frankfurt, ashburn]
+        #expect(GeoMapView.together(all, in: CGSize(width: 1000, height: 600), trailingInset: 0).count == 3)
+        let size = CGSize(width: 560, height: 800)
+        let kept = GeoMapView.together(all, in: size, trailingInset: 346)
+        #expect(kept.map(\.longitude) == [31.2, 8.7], "Ashburn does not fit beside the inspector")
+        #expect(GeoMapView.together([ashburn], in: size, trailingInset: 346).count == 1, "one place always fits")
+        let camera = GeoMapView.rect(GeoMapView.rect(fitting: kept), in: size, trailingInset: 346)
+        #expect(camera.width <= MKMapRect.world.width * 560 / 1500 + 1, "no wider than MapKit can show")
+        let openRight = camera.minX + camera.width * (560 - 346) / 560
+        for place in kept.map(MKMapPoint.init) {
+            #expect(place.x > camera.minX && place.x < openRight, "the place is in the uncovered part")
+        }
+    }
+
     /// The monitor for scrolls of the whole app was put in with the first map and never taken out.
     @Test("scrolls are listened to only while a map is on screen")
     func scrollsAreListenedToOnlyWhileAMapIsOnScreen() {

@@ -79,7 +79,9 @@ private struct MonitorSummaryInspector: View {
                 }
                 InspectorSection("Connections", collapsed: $collapsed) {
                     statLine("xmark.rectangle", tr("%lld blocked", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
-                    statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
+                    if facts.unconfirmed > 0 {
+                        statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
+                    }
                     statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
                         monitor.toggleFilter(.incoming)
                     }
@@ -212,7 +214,9 @@ private struct MonitorRowInspector: View {
                             Text("\(r.displayHost):\(r.remotePort.map(String.init) ?? "?")").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                             Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
                             WhyButton(connection: r).buttonStyle(.link).font(.caption)
-                            if r.host == nil, let a = r.assertedHostname { Text("App claims \(a) (unverified)").font(.caption).foregroundStyle(.orange) }
+                            if r.host == nil, let a = r.assertedHostname {
+                                Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
+                            }
                         }.padding(.top, Theme.Spacing.pt2)
                     }
                     if records.count > shown.count {

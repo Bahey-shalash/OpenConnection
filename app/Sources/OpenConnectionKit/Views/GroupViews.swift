@@ -61,10 +61,12 @@ struct GroupInspector: View {
             }
             ProfileApplicability(groupID: groupID, error: $error)
             Section("Rules") {
-                Menu("Import Rules…") {
-                    Button("Merge, prefer existing") { importStrategy = .retainExisting }
-                    Button("Merge, prefer imported") { importStrategy = .preferImported }
-                    Button("Replace existing rules") { importStrategy = .replaceGroup }
+                LabeledContent("Import rules") {
+                    Menu("Choose File…") {
+                        Button("Merge, prefer existing") { importStrategy = .retainExisting }
+                        Button("Merge, prefer imported") { importStrategy = .preferImported }
+                        Button("Replace existing rules") { importStrategy = .replaceGroup }
+                    }.fixedSize()
                 }
                 Button("Export Rules…") { export() }
                 Button("Delete Group…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked)
@@ -327,11 +329,12 @@ struct ProfileInspector: View {
                     Toggle(
                         "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
                     )
-                    Picker("When activated", selection: Binding(get: { profile.mode }, set: { m in run { try profiles.setMode(m, for: profileID) } })) {
-                        ForEach(OperationMode.allCases, id: \.self) { Text("Switch to \($0.title)").tag($0) }
+                    Picker("When a new app connects", selection: Binding(get: { profile.mode }, set: { m in run { try profiles.setMode(m, for: profileID) } }))
+                    {
+                        ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                     }
                 }
-                Section("Networks that activate this profile automatically") {
+                Section("Turns On by Itself on These Networks") {
                     if profile.networks.isEmpty { Text("No networks assigned.").foregroundStyle(.secondary) }
                     ForEach(Array(profile.networks.enumerated()), id: \.offset) { i, n in
                         HStack {
@@ -392,16 +395,6 @@ struct ProfileInspector: View {
 
 // MARK: creation sheets
 
-/// Tinted symbol tile at the top of a creation sheet.
-private struct SheetTile: View {
-    let symbol: String
-    let tint: Color
-    var body: some View {
-        Image(systemName: symbol).font(.system(size: Theme.FontSize.pt20, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9)).accessibilityHidden(true)
-    }
-}
-
 struct NewGroupSheet: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
@@ -412,24 +405,19 @@ struct NewGroupSheet: View {
     var onCreated: (RuleGroup) -> Void
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                SheetTile(symbol: "folder", tint: Theme.Kind.group.tint)
-                TextField("Group name", text: $name, prompt: Text("Untitled Rule Group")).textFieldStyle(.roundedBorder).font(.title3)
+        SheetPage("New Rule Group", text: "Rules in this group switch on and off together.", problem: error) {
+            CardSection {
+                RowField("Name", prompt: "Untitled Rule Group", text: $name)
+                ValueRow("Description") {
+                    TextField("Description", text: $details, axis: .vertical).labelsHidden().lineLimit(2...5).textFieldStyle(.roundedBorder).frame(width: 260)
+                }
+                RowSwitch("Active", isOn: $active)
             }
-            Text("Description").font(.headline)
-            TextEditor(text: $details).font(.body).frame(height: 90).padding(Theme.Spacing.pt4)
-                .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6)).overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.pt6).strokeBorder(Color.secondary.opacity(0.3)))
-            if let error { Text(error).foregroundStyle(.red).font(.callout) }
-            Divider()
-            HStack {
-                Toggle("Active", isOn: $active)
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Create Group") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
-            }
-        }.padding(Theme.Spacing.pt20).frame(width: 420)
+        } buttons: {
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Create Group") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
+        }
     }
     private func create() {
         do {
@@ -457,34 +445,21 @@ struct NewBlocklistSheet: View {
         _url = State(initialValue: url)
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                SheetTile(symbol: "hand.raised", tint: Theme.Kind.blocklist.tint)
-                Text("New Blocklist").font(.title3.weight(.semibold))
+        SheetPage(
+            "New Blocklist", text: "The list comes from the site that offers it and is kept up to date. It can only block.", problem: error
+        ) {
+            CardSection {
+                RowField("Name", text: $name)
+                RowField("Web address", prompt: "https://example.com/list.txt", text: $url)
             }
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
-                GridRow {
-                    Text("Name:").gridColumnAlignment(.trailing)
-                    TextField("Name", text: $name).labelsHidden()
-                }
-                GridRow {
-                    Text("Address:")
-                    TextField("List address (https)", text: $url).labelsHidden()
-                }
-            }
-            Text("If the list cannot be downloaded now, it starts empty and you can fill it from a file.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text("The contents of a blocklist come from its publisher and are updated in the background.").font(.caption).foregroundStyle(.secondary)
-            if let error { Text(error).foregroundStyle(.red).font(.callout) }
-            Divider()
-            HStack {
-                if busy { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-                    busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty)
-            }
-        }.padding(Theme.Spacing.pt20).frame(width: 460)
+            Note("If the list cannot be downloaded now, it starts empty and you can fill it from a file.")
+        } buttons: {
+            if busy { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+                busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty)
+        }
     }
     private func add() async {
         busy = true
@@ -521,7 +496,7 @@ struct NewBlocklistSheet: View {
 }
 
 struct NewProfileSheet: View {
-    @Environment(Navigator.self) private var navigator
+    @Environment(SettingsStore.self) private var settingsStore
     @Environment(ProfileController.self) private var profiles
     @Environment(QuickControls.self) private var controls
     @Environment(\.dismiss) private var dismiss
@@ -534,59 +509,58 @@ struct NewProfileSheet: View {
     var onCreated: (Profile) -> Void
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                SheetTile(symbol: "person.crop.square", tint: Theme.Kind.profile.tint)
-                TextField("Profile name", text: $name, prompt: Text("Untitled Profile")).textFieldStyle(.roundedBorder).font(.title3)
-            }
-            Text("Activate this profile automatically when joining one of these Wi-Fi networks:").font(.callout)
-            VStack(spacing: 0) {
-                if networks.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("No networks assigned. Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.")
-                            .multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout)
-                        Button("Open Settings") {
-                            navigator.showSettings(.profiles)
-                        }
-                    }.padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, minHeight: 96)
-                } else {
-                    ForEach(Array(networks.enumerated()), id: \.offset) { i, ssid in
-                        HStack {
-                            Image(systemName: "wifi").foregroundStyle(.secondary).accessibilityHidden(true)
-                            Text(verbatim: ssid).lineLimit(1)
-                            Spacer()
-                            Button {
-                                networks.remove(at: i)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                            }.buttonStyle(.borderless).accessibilityLabel("Remove network")
-                        }.padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5)
-                    }
+        SheetPage("New Profile", text: "A profile adds its own rules while it is on, for example at work or on the road.", problem: error) {
+            CardSection {
+                RowField("Name", prompt: "Untitled Profile", text: $name)
+                ValueRow("When a new app connects") {
+                    Picker("When a new app connects", selection: $mode) {
+                        ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                Divider()
+                RowSwitch("Turn it on now", isOn: $active)
+            }
+            networkCard
+        } buttons: {
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
+        }
+    }
+    private var networkCard: some View {
+        CardSection("Turns On by Itself on These Networks") {
+            ForEach(networks, id: \.self) { ssid in
                 HStack {
-                    TextField("Wi-Fi name", text: $newSSID).onSubmit(addSSID)
-                    Button("Add Wi-Fi", action: addSSID).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
-                }.padding(Theme.Spacing.pt8)
+                    Label {
+                        Text(verbatim: ssid).lineLimit(1)
+                    } icon: {
+                        Image(systemName: "wifi").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        Motion.run(.standard) { networks.removeAll { $0 == ssid } }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }.buttonStyle(.borderless).accessibilityLabel("Remove network")
+                }
             }
-            .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
-            Picker("When a new app connects", selection: $mode) {
-                ForEach(OperationMode.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            if let error { Text(error).foregroundStyle(.red).font(.callout) }
-            Divider()
             HStack {
-                Toggle("Active", isOn: $active)
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
+                TextField("Name of a Wi-Fi network", text: $newSSID).textFieldStyle(.roundedBorder).onSubmit(addSSID)
+                Button("Add", action: addSSID).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-        }.padding(Theme.Spacing.pt20).frame(width: 460)
+            if !settingsStore.settings.profiles.automaticSwitching {
+                HStack {
+                    Text("Switching with the network is off.").font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Turn On") { Motion.run(.standard) { settingsStore.settings.profiles.automaticSwitching = true } }.controlSize(.small)
+                        .disabled(settingsStore.editingLocked)
+                }
+            }
+        }
     }
     private func addSSID() {
         let s = newSSID.trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return }
-        if !networks.contains(s) { networks.append(s) }
+        if !networks.contains(s) { Motion.run(.standard) { networks.append(s) } }
         newSSID = ""
     }
     private func create() {
