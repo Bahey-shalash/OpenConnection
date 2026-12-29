@@ -18,8 +18,9 @@ public struct PolicyEngine {
         /// is not satisfied, Allow, Ask and no-match results go to the alert in every mode (including Silent Allow).
         /// Deny still applies. The vendor's exact outcome table is runtime-only and unverified (differential test T4).
         public var alertOnUnsatisfiedStoredRequirement = false
-        /// Rows 11 and 24: trailing dots are significant for the vendor. `stripOne` is a clone choice.
-        public var trailingDot: HostnameNormalizer.TrailingDot = .significant
+        /// Rows 11 and 24: for the vendor `example.com.` is another name than `example.com`. They are the same host, and the filter reports a
+        /// name as the program wrote it, so here a program cannot step around a rule by adding the dot. `significant` is the vendor's way.
+        public var trailingDot: HostnameNormalizer.TrailingDot = .stripOne
         /// Rows 15 and 25: the vendor's local-network test does not use adapter or interface information. Set true to also
         /// treat `Flow.isLocalNetwork == true` as local (the clone's pre-spec behaviour).
         public var adapterLocalNetworkFlagCounts = false

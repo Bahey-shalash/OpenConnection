@@ -40,9 +40,9 @@ struct PolicyEngineTests {
     func aDomainRuleMatchesOnALabelBoundaryAndIgnoresAnAssertedName() throws {
         var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "domain", action: .deny, destination: Destination(.domain, "EXAMPLE.com"))]))
         #expect(engine.evaluate(flow()).action == .deny)
-        // Parity rows 11 and 24: the trailing dot is significant, so the dotted spelling is a different key (it used to be stripped).
+        // A clone choice against parity rows 11 and 24: the dotted spelling is the same name.
         engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "dotted", action: .deny, destination: Destination(.domain, "EXAMPLE.com."))]))
-        #expect(engine.evaluate(flow()).action == .ask)
+        #expect(engine.evaluate(flow()).action == .deny)
         #expect(engine.evaluate(flow(host: "badexample.com")).action == .ask)
         var unverified = flow()
         unverified.verifiedHostnames = []

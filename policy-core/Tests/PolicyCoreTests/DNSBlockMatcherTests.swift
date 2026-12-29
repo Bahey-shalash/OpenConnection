@@ -19,15 +19,14 @@ struct DNSBlockMatcherTests {
         matcher.decision(name: name, process: process, now: Date())?.ruleID
     }
 
-    @Test("a domain rule matches itself and its subdomains", arguments: ["tracker.example", "a.b.TRACKER.example"])
+    @Test("a domain rule matches itself and its subdomains", arguments: ["tracker.example", "a.b.TRACKER.example", "tracker.example."])
     func domainRuleMatchesItselfAndItsSubdomains(name: String) throws {
         #expect(blocked(try matcher([deny("d", .domain, "Tracker.Example")]), name) == "d")
     }
     @Test(
-        "a domain rule does not match a longer label, a shorter name, another suffix or a trailing dot",
-        arguments: ["badtracker.example", "example", "tracker.example.org", "tracker.example."])
-    func domainRuleDoesNotMatchALongerLabelAShorterNameAnotherSuffixOrATrailingDot(name: String) throws {
-        // A trailing dot is a different key, as in the engine.
+        "a domain rule does not match a longer label, a shorter name or another suffix",
+        arguments: ["badtracker.example", "example", "tracker.example.org"])
+    func domainRuleDoesNotMatchALongerLabelAShorterNameOrAnotherSuffix(name: String) throws {
         #expect(blocked(try matcher([deny("d", .domain, "Tracker.Example")]), name) == nil)
     }
     @Test("an internationalised domain rule is matched in ACE form", arguments: ["xn--bcher-kva.example", "shop.BÜCHER.example"])
