@@ -65,6 +65,21 @@ public enum BuiltInBlocklists {
 }
 
 extension RuleRepository {
+    /// The lists in the order the pages show them: the shipped ones as in the catalogue, then the others by name. The service puts a list
+    /// that Undo brings back at the end of its own order, and here it returns to its place.
+    var shownBlocklists: [RuleGroup] {
+        let catalogue = BuiltInBlocklists.catalogue.map(\.id)
+        return blocklists.map { list in
+            let shipped = groupMetadata[list.id]?.builtInID.flatMap { catalogue.firstIndex(of: $0) }
+            return (list: list, place: shipped ?? catalogue.count, name: groupName(list.id))
+        }
+        .sorted { a, b in
+            if a.place != b.place { return a.place < b.place }
+            let byName = a.name.localizedStandardCompare(b.name)
+            return byName == .orderedSame ? a.list.id < b.list.id : byName == .orderedAscending
+        }
+        .map(\.list)
+    }
     /// The group installed from a shipped list, if any.
     public func builtInGroup(_ id: String) -> RuleGroup? {
         groups.first { $0.isBlocklist && groupMetadata[$0.id]?.builtInID == id }

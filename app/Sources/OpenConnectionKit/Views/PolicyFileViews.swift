@@ -206,7 +206,7 @@ struct PolicyFileExportSheet: View {
     }
     private var choice: some View {
         CardSection {
-            ForEach(repository.blocklists, id: \.id) { list in
+            ForEach(repository.shownBlocklists, id: \.id) { list in
                 RowSwitch(
                     repository.groupName(list.id),
                     isOn: Binding(get: { !left.contains(list.id) }, set: { if $0 { left.remove(list.id) } else { left.insert(list.id) } }))

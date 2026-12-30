@@ -73,6 +73,20 @@ import Testing
         #expect(title(.allow, nil) == "Allowed, because no rule blocks it.")
     }
 
+    @Test("a connection that ended otherwise than the rules say now tells that first")
+    func whatHappenedIsToldWhenTheRulesSayOtherwiseNow() {
+        func earlier(_ outcome: MonitorOutcome, now action: Action) -> String? {
+            let c = MonitorConnection(
+                id: "c", processPath: "/usr/bin/curl", remoteAddress: "192.0.2.1", outcome: outcome, firstSeen: Date.now.addingTimeInterval(-300))
+            return ConnectionReason(reply(ExplainedVerdict(action: action, reason: "")), names: names()).earlier(c)
+        }
+        #expect(earlier(.denied, now: .allow)?.hasPrefix("This connection was blocked ") == true)
+        #expect(earlier(.denied, now: .ask) != nil)
+        #expect(earlier(.denied, now: .deny) == nil)
+        #expect(earlier(.allowed, now: .deny)?.hasPrefix("This connection was allowed ") == true)
+        #expect(earlier(.allowed, now: .allow) == nil)
+    }
+
     @Test("an exception that is in force is mentioned")
     func exceptionIsMentioned() {
         let exception = ExplainedException(groupID: "ads", exception: ListException(id: "1", name: "ads.example.com"))

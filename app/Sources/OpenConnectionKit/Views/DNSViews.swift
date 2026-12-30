@@ -258,7 +258,7 @@ struct DNSDashboardView: View {
                     ? "Answers all lookups."
                     : c.kind == .secondary
                         ? "Steps in when the first server fails or takes longer than 200 ms."
-                        : "Answers the domains you listed as exceptions, without encryption."
+                        : "Answers your exceptions and the names of a VPN or company network, without encryption."
             ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let rate = c.successRate {
                 VStack(alignment: .leading, spacing: 3) {

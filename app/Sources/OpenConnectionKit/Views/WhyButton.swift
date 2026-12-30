@@ -35,11 +35,22 @@ struct WhyContent: View {
             AppAndPlace(path: connection.processPath, place: connection.displayHost)
             Divider()
             if let reason {
+                let earlier = reason.earlier(connection)
+                if let earlier {
+                    Text(verbatim: earlier).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                    Text("What your rules say now:").font(.callout).foregroundStyle(.secondary)
+                }
                 Text(verbatim: reason.title).fontWeight(.medium).foregroundStyle(reason.access.action.tint).fixedSize(horizontal: false, vertical: true)
                 ForEach(reason.details, id: \.self) { Text(verbatim: $0).font(.callout).fixedSize(horizontal: false, vertical: true) }
-                Text("This is what your rules say now.").font(.callout).foregroundStyle(.secondary)
-                // Knowing why, the next thing to want is to let it through.
-                if connection.outcome == .denied { AllowMenu(connection: connection) }
+                if earlier == nil { Text("This is what your rules say now.").font(.callout).foregroundStyle(.secondary) }
+                if connection.outcome == .denied {
+                    if reason.access == .allow {
+                        Text("The next time the app tries, it gets through.").font(.callout).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        // Knowing why, the next thing to want is to let it through.
+                        AllowMenu(connection: connection)
+                    }
+                }
             } else if let problem {
                 Text(verbatim: problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {

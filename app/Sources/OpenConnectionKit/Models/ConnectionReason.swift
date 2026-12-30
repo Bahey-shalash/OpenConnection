@@ -42,6 +42,17 @@ public struct ConnectionReason: Equatable, Sendable {
         self.details = details
     }
 
+    /// What happened to `connection` itself, when the rules now say something else: "This connection was blocked 5 minutes ago." Without
+    /// it, "Allowed" beside a blocked connection reads as a mistake.
+    func earlier(_ connection: MonitorConnection) -> String? {
+        let when = connection.lastSeen.formatted(.relative(presentation: .named))
+        return switch connection.outcome {
+        case .denied where access != .block: tr("This connection was blocked %@.", when)
+        case .allowed where access != .allow: tr("This connection was allowed %@.", when)
+        default: nil
+        }
+    }
+
     private static func sentence(_ verdict: ExplainedVerdict, _ names: Names) -> String {
         switch verdict.cause {
         case .blockEverything: tr("Blocked, because “Block Everything” is on.")

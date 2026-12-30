@@ -27,7 +27,7 @@ struct BlockingListsCard: View {
     private var locked: Bool { settingsStore.editingLocked }
 
     private var listGroups: [RuleGroup] {
-        repository.blocklists.filter { repository.groupMetadata[$0.id]?.name != RuleRepository.myBlocklistName }
+        repository.shownBlocklists.filter { repository.groupMetadata[$0.id]?.name != RuleRepository.myBlocklistName }
     }
     var body: some View {
         PageCard("Lists") {

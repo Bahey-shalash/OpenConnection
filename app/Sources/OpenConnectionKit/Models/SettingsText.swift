@@ -96,11 +96,25 @@ enum SettingsText {
     }
 
     /// What the DNS Encryption switch explains, for the setting and whether the resolvers really encrypt now.
-    static func dnsEncryptionDetail(enabled: Bool, encrypting: Bool) -> String {
-        guard enabled else { return tr("Lookups are not encrypted.") }
-        return encrypting
-            ? tr("Lookups use the DNS servers below once the DNS proxy runs.")
-            : tr("Lookups are not encrypted: the DNS server below is incomplete, or the active profile turns encryption off.")
+    static func dnsEncryptionDetail(_ dns: DNSSettings, activeProfileID: String?, status: ResolverStatus) -> String {
+        guard dns.enabled else { return tr("Lookups are not encrypted.") }
+        let own = activeProfileID.flatMap { dns.profileResolvers[$0] }
+        if activeProfileID.map({ dns.mode(forProfile: $0) }) != .encryptionOff {
+            guard (own?.primary ?? dns.primary).dnsProtocol.isEncrypted else {
+                return tr("Lookups are not encrypted: the DNS server below uses a protocol without encryption.")
+            }
+            if let backup = own == nil ? dns.secondary : own?.secondary, !backup.dnsProtocol.isEncrypted {
+                return tr("The backup server below does not encrypt the lookups it answers.")
+            }
+        }
+        guard dns.isEncrypting(activeProfileID: activeProfileID) else {
+            return tr("Lookups are not encrypted: the DNS server below is incomplete, or the active profile turns encryption off.")
+        }
+        switch status {
+        case .active, .idle: return tr("Lookups are encrypted and go to %@.", (own?.primary ?? dns.primary).name)
+        case .applying, .notApplied: return tr("Lookups use the DNS servers below once the DNS proxy has taken over these settings.")
+        case .inactive: return tr("Lookups use the DNS servers below once the DNS proxy runs.")
+        }
     }
 
     /// The badge of a DNS exception: the profile it applies in, all profiles, or a profile that is gone.
@@ -142,6 +156,16 @@ enum LocalRangeEntry {
 }
 
 /// The status dot beside a DNS resolver: whether lookups really use it now.
+extension DNSResolverChoice {
+    /// What the page calls the server: "Quad9", or the name or address that was typed.
+    var name: String { preset ?? host.trimmingCharacters(in: .whitespaces) }
+    /// The server is given by a name, with no address to reach it by: that name has to be looked up first, and nothing encrypts that yet.
+    var isFoundByName: Bool {
+        let name = host.trimmingCharacters(in: .whitespaces)
+        return preset == nil && !name.isEmpty && effectiveBootstrap == nil && !IPAddressSyntax.isValid(name)
+    }
+}
+
 enum ResolverStatus: Equatable {
     /// `active`: the first server answers every lookup while encryption works. `idle`: the backup waits until the first one fails or is slow.
     case active, idle

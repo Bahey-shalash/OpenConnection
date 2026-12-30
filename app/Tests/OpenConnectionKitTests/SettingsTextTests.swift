@@ -72,9 +72,34 @@ struct SettingsTextTests {
 
     @Test("the DNS text follows the state of encryption")
     func dnsTextFollowsTheStateOfEncryption() {
-        #expect(SettingsText.dnsEncryptionDetail(enabled: false, encrypting: false) == "Lookups are not encrypted.")
-        #expect(SettingsText.dnsEncryptionDetail(enabled: true, encrypting: true) == "Lookups use the DNS servers below once the DNS proxy runs.")
-        #expect(SettingsText.dnsEncryptionDetail(enabled: true, encrypting: false).hasPrefix("Lookups are not encrypted: the DNS server"))
+        var dns = DNSSettings()
+        func detail(_ profile: String? = nil, _ status: ResolverStatus = .inactive) -> String {
+            SettingsText.dnsEncryptionDetail(dns, activeProfileID: profile, status: status)
+        }
+        #expect(detail() == "Lookups are not encrypted.")
+        dns.enabled = true
+        #expect(detail() == "Lookups use the DNS servers below once the DNS proxy runs.")
+        #expect(detail(nil, .applying) == "Lookups use the DNS servers below once the DNS proxy has taken over these settings.")
+        dns.primary = DNSResolverChoice(preset: "Quad9", dnsProtocol: .https)
+        #expect(detail(nil, .active) == "Lookups are encrypted and go to Quad9.")
+        dns.disabledInProfiles = ["travel"]
+        #expect(detail("travel").hasPrefix("Lookups are not encrypted: the DNS server below is incomplete"))
+        dns.secondary = DNSResolverChoice(dnsProtocol: .udp, host: "192.0.2.2")
+        #expect(detail() == "The backup server below does not encrypt the lookups it answers.")
+        dns.primary = DNSResolverChoice(dnsProtocol: .udp, host: "192.0.2.1")
+        #expect(detail() == "Lookups are not encrypted: the DNS server below uses a protocol without encryption.")
+        #expect(detail("travel").contains("turns encryption off"), "a profile without encryption says so, whatever the servers are")
+    }
+
+    @Test("a server given by name says so only while no address is known to reach it by")
+    func serverFoundByName() {
+        var server = DNSResolverChoice(dnsProtocol: .https, host: "dns.example.org")
+        #expect(server.isFoundByName)
+        server.bootstrapAddress = "192.0.2.1"
+        #expect(!server.isFoundByName)
+        #expect(!DNSResolverChoice(dnsProtocol: .tls, host: "192.0.2.1").isFoundByName)
+        #expect(!DNSResolverChoice().isFoundByName, "nothing is typed yet")
+        #expect(!DNSResolverChoice(preset: "Quad9", dnsProtocol: .https).isFoundByName)
     }
 
     @Test("an exception names its profile, all profiles or a profile that is gone")

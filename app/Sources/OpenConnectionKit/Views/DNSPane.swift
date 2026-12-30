@@ -8,6 +8,7 @@ struct DNSPane: View {
     @Environment(DNSTestRunner.self) private var dnsTest
     @Environment(DNSSettingsFollower.self) private var dnsSettings
     @Environment(RuleRepository.self) private var repository
+    @Environment(ConfigurationMirror.self) private var mirror
     @Environment(\.openWindow) private var openWindow
     @State private var showExceptionSheet = false
     var body: some View {
@@ -19,9 +20,13 @@ struct DNSPane: View {
                 if !activation.state(.dnsProxy).isActive {
                     Banner(text: "The DNS proxy is not running. You can turn it on from the System page. What you set here is kept until then.")
                 }
+                // Why a change made here does not arrive.
+                if let message = mirror.syncMessage { Banner(text: message) }
                 CardSection("Lookups") {
                     CheckBlock(
-                        "Encrypt lookups", detail: SettingsText.dnsEncryptionDetail(enabled: dns.enabled, encrypting: encrypting),
+                        "Encrypt lookups",
+                        detail: SettingsText.dnsEncryptionDetail(
+                            dns, activeProfileID: repository.activeProfileID, status: dnsSettings.status(isBackup: false, encrypting: encrypting)),
                         isOn: $store.settings.dns.enabled)
                     CheckBlock(
                         "Block the sites on your lists in DNS as well",
@@ -54,35 +59,7 @@ struct DNSPane: View {
                         }
                     }
                 }
-                CardSection("Exceptions") {
-                    if store.settings.dns.exceptions.isEmpty { Note("No exceptions.") }
-                    ForEach(store.settings.dns.exceptions) { e in
-                        HStack(spacing: 8) {
-                            Text(verbatim: e.domain).lineLimit(1).truncationMode(.middle).help(Text(verbatim: e.domain))
-                            Spacer()
-                            Text(verbatim: e.plainServer.isEmpty ? tr("System DNS") : e.plainServer).foregroundStyle(.secondary).lineLimit(1)
-                                .help(Text(verbatim: e.plainServer))
-                            PillBadge(
-                                text: SettingsText.exceptionScope(
-                                    profileID: e.profileID, profileName: e.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }))
-                            Button {
-                                store.settings.dns.exceptions.removeAll { $0.id == e.id }
-                            } label: {
-                                Image(systemName: "minus.circle")
-                            }
-                            .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(e.domain)")).help("Remove")
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("Add an Exception…") { showExceptionSheet = true }
-                        Note(
-                            """
-                            These domains, with everything under them, are looked up without encryption, for example names inside a company \
-                            network.
-                            """
-                        )
-                    }
-                }
+                exceptions(store)
                 if !repository.profiles.isEmpty {
                     CardSection("Profiles") {
                         ForEach(repository.profiles, id: \.id) { p in profileRow(p, store: store) }
@@ -123,6 +100,39 @@ struct DNSPane: View {
         }
         .motion(.quick, value: dnsTest.isRunning)
         .sheet(isPresented: $showExceptionSheet) { DNSExceptionSheet() }
+        .task { await activation.refreshFromSystem() }
+    }
+    private func exceptions(_ store: SettingsStore) -> some View {
+        CardSection("Exceptions") {
+            if store.settings.dns.exceptions.isEmpty { Note("No exceptions.") }
+            ForEach(store.settings.dns.exceptions) { e in
+                HStack(spacing: 8) {
+                    Text(verbatim: e.domain).lineLimit(1).truncationMode(.middle).help(Text(verbatim: e.domain))
+                    Spacer()
+                    Text(verbatim: e.plainServer.isEmpty ? tr("System DNS") : e.plainServer).foregroundStyle(.secondary).lineLimit(1)
+                        .help(Text(verbatim: e.plainServer))
+                    PillBadge(
+                        text: SettingsText.exceptionScope(
+                            profileID: e.profileID, profileName: e.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }))
+                    Button {
+                        store.settings.dns.exceptions.removeAll { $0.id == e.id }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(e.domain)")).help("Remove")
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Button("Add an Exception…") { showExceptionSheet = true }
+                Note(
+                    """
+                    These domains, with everything under them, are looked up without encryption, for example names inside a company \
+                    network.
+                    """
+                )
+                Note("Names that a VPN or a configuration profile assigns to its own DNS servers go to those servers, without encryption as well.")
+            }
+        }
     }
     private var testDomainProblem: String? {
         let dns = settingsStore.settings.dns
@@ -198,7 +208,7 @@ private struct ResolverEditor: View {
                     let allowed = choice.preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.protocols } ?? DNSProtocolChoice.allCases
                     ForEach(allowed) { Text($0.short).tag($0).help($0.title) }
                 }.labelsHidden().fixedSize()
-                if let status { StatusDot(text: status.text, tint: status.isLive ? Theme.allow : .secondary) }
+                if let status { ResolverDot(status: status, isEncrypted: choice.dnsProtocol.isEncrypted) }
                 Spacer(minLength: 0)
             }
             if choice.preset == nil {
@@ -212,8 +222,39 @@ private struct ResolverEditor: View {
                     if choice.dnsProtocol.isEncrypted { TextField("Server SPKI pin (base64 SHA-256, optional)", text: $choice.spkiBase64) }
                 }.textFieldStyle(.roundedBorder).frame(maxWidth: 460).padding(.leading, Theme.Spacing.pt30)
             }
-            ForEach(choice.validate(), id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.deny).padding(.leading, Theme.Spacing.pt30) }
+            ResolverNotes(choice: choice, status: status).padding(.leading, Theme.Spacing.pt30)
         }
+    }
+}
+
+/// Whether a server is in use. Green stays for lookups that are encrypted.
+private struct ResolverDot: View {
+    let status: ResolverStatus
+    let isEncrypted: Bool
+    var body: some View {
+        if isEncrypted {
+            StatusDot(text: status.text, tint: status.isLive ? Theme.allow : .secondary)
+        } else {
+            StatusDot(text: tr("Not encrypted"), tint: Theme.ask)
+        }
+    }
+}
+
+/// What is wrong with a server, and where its lookups are not encrypted although the page is about encryption.
+private struct ResolverNotes: View {
+    let choice: DNSResolverChoice
+    let status: ResolverStatus?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(choice.validate(), id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.deny) }
+            if !choice.dnsProtocol.isEncrypted {
+                Text("This protocol does not encrypt lookups. Choose HTTPS, TLS or QUIC.").font(.caption).foregroundStyle(Theme.ask)
+            } else if choice.isFoundByName {
+                Note("Without an IP address, the name of this server itself is looked up without encryption.")
+            }
+            if status == .notApplied { Note("Not in use yet. The DNS proxy still runs with other settings.") }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

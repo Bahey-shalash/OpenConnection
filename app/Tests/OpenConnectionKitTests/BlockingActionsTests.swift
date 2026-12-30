@@ -31,6 +31,22 @@ import Testing
         #expect(repository.blockedSite(covering: "badexample.com") == nil)
     }
 
+    @Test("the shipped lists come first, the others by name, and a removed list returns to its place")
+    func listsKeepTheirPlace() throws {
+        for name in ["Trackers", "ads"] { _ = try repository.addGroup(name: name, isBlocklist: true) }
+        for item in ["google", "analytics"] {
+            let id = try repository.addGroup(name: item, isBlocklist: true).id
+            repository.updateGroupMetadata(id) { $0.builtInID = item }
+        }
+        func names() -> [String] { repository.shownBlocklists.map { repository.groupName($0.id) } }
+        #expect(names() == ["analytics", "google", "ads", "Trackers"])
+        let first = try #require(repository.shownBlocklists.first)
+        try history.perform("Remove List") { try repository.deleteGroup(first.id, deleteRules: true) }
+        #expect(names() == ["google", "ads", "Trackers"])
+        history.undo()
+        #expect(names() == ["analytics", "google", "ads", "Trackers"])
+    }
+
     @Test("several sites are blocked in one step, each once")
     func severalSitesAreBlockedInOneStep() throws {
         try history.perform("Block Site") { _ = try repository.blockSites(["a.example.com", "b.example.com", "a.example.com"]) }

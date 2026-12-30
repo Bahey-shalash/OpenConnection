@@ -30,6 +30,7 @@ import Observation
     @ObservationIgnored private var isPerforming = false
     @ObservationIgnored private var count = 0
     @ObservationIgnored private var fading: Task<Void, Never>?
+    @ObservationIgnored private var isHeld = false
     /// Called after a change was taken back or made again.
     @ObservationIgnored var onChange: () -> Void = {}
 
@@ -112,15 +113,26 @@ import Observation
         count += 1
         let mine = count
         said = Said(id: mine, text: text, offersUndo: offersUndo)
+        fade(mine)
+    }
+    /// The pointer is on the strip: it stays, so that Undo does not leave from under the hand. Its time starts again once the pointer is gone.
+    func hold(_ held: Bool) {
+        guard held != isHeld else { return }
+        isHeld = held
+        if let said { fade(said.id) }
+    }
+    private func fade(_ mine: Int) {
         fading?.cancel()
+        guard !isHeld else { return }
         fading = Task { [weak self, clock] in
-            guard (try? await clock.sleep(for: Self.shows)) != nil, let self, self.count == mine else { return }
+            guard (try? await clock.sleep(for: Self.shows)) != nil, let self, self.count == mine, !self.isHeld else { return }
             self.said = nil
         }
     }
     /// Takes the strip away.
     public func hush() {
         fading?.cancel()
+        isHeld = false  // the pointer cannot leave a strip that is gone
         said = nil
     }
 }

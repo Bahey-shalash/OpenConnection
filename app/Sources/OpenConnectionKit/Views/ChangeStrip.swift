@@ -22,7 +22,7 @@ private struct ChangeStrip: ViewModifier {
                         .buttonStyle(.plain).accessibilityLabel("Close").help("Close")
                     }
                     .font(.callout.weight(.medium)).padding(.leading, Theme.Spacing.pt14).padding(.trailing, Theme.Spacing.pt8)
-                    .padding(.vertical, Theme.Spacing.pt7).glassPanel(cornerRadius: Theme.Radius.pt14)
+                    .padding(.vertical, Theme.Spacing.pt7).glassPanel(cornerRadius: Theme.Radius.pt14).onHover { history.hold($0) }
                     .padding(Theme.Spacing.pt14).transition(.panel(from: .bottom))
                     .accessibilityElement(children: .contain)
                 }

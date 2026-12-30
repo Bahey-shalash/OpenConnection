@@ -214,6 +214,21 @@ import Testing
         #expect(history.said == nil)
     }
 
+    @Test("the strip stays while the pointer is on it, and its time starts again afterwards")
+    func stripStaysUnderThePointer() async throws {
+        history.say("one")
+        await clock.waitForSleepers(1)
+        history.hold(true)
+        clock.advance(by: ChangeHistory.shows * 2)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(history.said?.text == "one")
+        history.hold(false)
+        await clock.waitForSleepers(1)
+        clock.advance(by: ChangeHistory.shows)
+        await until("the strip to leave") { history.said == nil }
+        #expect(history.said == nil)
+    }
+
     @Test("the menu offers Undo while a text is changed, and not after it was left")
     func menuOffersUndoWhileATextIsChanged() {
         let watch = TypingWatch()
