@@ -100,7 +100,8 @@ struct HostWiring {
             settingsStore: settings.settingsStore(keys: keys),
             keyIdentifier: keyIdentifier, loaded: inputs.stored, activeProfileID: settings.activeProfileID, coordinator: coordinator, traffic: traffic,
             stateStore: settings.stateStore(keys: keys), changes: changes,
-            filterVerifier: FilterVerifier(changes: changes, systemNamesOutdated: environment.forgetSystemNames))
+            filterVerifier: FilterVerifier(changes: changes, systemNamesOutdated: environment.forgetSystemNames),
+            carefulStart: environment.starts?.repairs ?? .none)
         if let persist = environment.persistConfigurationKey { await configuration.setKeyRotationHandler(persist) }
         let writers = settings.configurationWriters(membership: environment.groupMembership)
         changes.setStateProvider { principal in

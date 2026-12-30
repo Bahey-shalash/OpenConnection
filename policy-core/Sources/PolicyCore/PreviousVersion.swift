@@ -7,7 +7,7 @@ import Foundation
 /// `<file>.previous` is a second name for the file a save replaces, so keeping it costs no write. A damaged file is never changed: it stays
 /// as `<file>.damaged` until another one is found.
 public enum PreviousVersion {
-    static func previous(_ url: URL) -> URL { url.appendingPathExtension("previous") }
+    public static func previous(_ url: URL) -> URL { url.appendingPathExtension("previous") }
     static func damaged(_ url: URL) -> URL { url.appendingPathExtension("damaged") }
 
     /// Whether `error` says that the bytes of a file are bad. A missing or wrong key, a file of a newer version and a file that cannot be
@@ -26,7 +26,10 @@ public enum PreviousVersion {
     /// `read` of the current file, or of the previous version when the current one is damaged or gone. The previous version takes the file's
     /// place only after it was read, so it is proven good and the key right; otherwise nothing changes on disk and the error is thrown. nil
     /// when there is neither file: a previous version alone says that there was one, so a store must not start afresh over it.
-    public static func read<Value>(_ url: URL, _ read: (URL) throws -> Value?) throws -> (value: Value, restored: Bool)? {
+    /// - Parameter isDamage: which errors of `read` mean that the current file is no use, when more do than `isDamage(_:)` knows.
+    public static func read<Value>(
+        _ url: URL, isDamage: (any Error) -> Bool = PreviousVersion.isDamage, _ read: (URL) throws -> Value?
+    ) throws -> (value: Value, restored: Bool)? {
         do {
             if let value = try read(url) { return (value, false) }
             guard try PrivateFile.exists(previous(url)), let value = try read(previous(url)) else { return nil }
@@ -38,6 +41,18 @@ public enum PreviousVersion {
             try name(previous(url), as: url)
             return (value, true)
         }
+    }
+
+    /// Puts the version before the last change in force although the current file can be read: for a service that keeps crashing with it. The
+    /// current one stays as `<file>.damaged`. Returns false, and changes nothing, when `read` cannot use both versions, when they are the same,
+    /// or when `refuses` says the earlier one must not come back.
+    public static func goBack<Value>(_ url: URL, _ read: (URL) throws -> Value?, unless refuses: (_ current: Value, _ earlier: Value) -> Bool) throws -> Bool {
+        guard let current = (try? read(url)) ?? nil, let earlier = (try? read(previous(url))) ?? nil,
+            !FileManager.default.contentsEqual(atPath: url.path, andPath: previous(url).path), !refuses(current, earlier)
+        else { return false }
+        try name(url, as: damaged(url))
+        try name(previous(url), as: url)
+        return true
     }
 
     /// Gives a file a further name, replacing what had it, in one step: the target is always the old file or the new one.

@@ -39,5 +39,9 @@ struct StatusCommandTests {
         let json = await invoke(["status", "-j"], service: damaged)
         let report = try JSONDecoder().decode(StatusCommand.Report.self, from: Data(json.out.utf8))
         #expect(report.filtering && report.repairs == damaged.repairs)
+        damaged.repairs = StorageRepairs(rules: true, settings: false, emptiedLists: [], afterCrashes: true, pausedLists: ["ads"], serviceFile: true)
+        let crashed = await invoke(["status"], service: damaged).out
+        #expect(crashed.contains("After crashes:     rules (the version before") && crashed.contains("After crashes:     blocklist ads (off until"))
+        #expect(crashed.contains("the service's settings file") && !crashed.contains("Damaged"))
     }
 }

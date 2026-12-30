@@ -27,11 +27,26 @@ import PolicyWire
     public func repairNotice(groupName: (String) -> String) -> String? {
         guard let repairs else { return nil }
         var parts: [String] = []
-        if repairs.rules { parts.append(tr("The saved rules were damaged, so the version before the last change is in force. Check your latest rules.")) }
-        if repairs.settings { parts.append(tr("The saved settings were damaged, so the ones before the last change are in force. Check your settings.")) }
+        if repairs.afterCrashes == true {
+            if repairs.rules || repairs.settings || repairs.pausedLists?.isEmpty == false {
+                parts.append(tr("The background service stopped several times in a row."))
+            }
+            if repairs.rules { parts.append(tr("The rules from before the last change are in force. Check your latest rules.")) }
+            if repairs.settings { parts.append(tr("The settings from before the last change are in force. Check your settings.")) }
+        } else {
+            if repairs.rules { parts.append(tr("The saved rules were damaged, so the version before the last change is in force. Check your latest rules.")) }
+            if repairs.settings { parts.append(tr("The saved settings were damaged, so the ones before the last change are in force. Check your settings.")) }
+        }
+        if repairs.serviceFile == true {
+            parts.append(tr("The background service could not use its own setup file, so an earlier copy of it is in force."))
+        }
         if !repairs.emptiedLists.isEmpty {
             let names = repairs.emptiedLists.map(groupName).formatted(.list(type: .and))
             parts.append(tr("These blocklists were damaged and block nothing until you update or import them again: %@.", names))
+        }
+        if let paused = repairs.pausedLists, !paused.isEmpty {
+            let names = paused.map(groupName).formatted(.list(type: .and))
+            parts.append(tr("These blocklists are off until you update them or restart the Mac: %@.", names))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

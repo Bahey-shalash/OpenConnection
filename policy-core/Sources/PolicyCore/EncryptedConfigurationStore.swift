@@ -26,6 +26,8 @@ public struct StoredConfiguration: Sendable {
         /// The blocklist groups whose file was damaged or missing, now or at an earlier start. They are empty until the list is updated or
         /// imported again.
         public var emptiedLists: [String] = []
+        /// The blocklist groups that `loadOrRestore(leavingOutLists:)` left out. Their files are good and still named by the configuration.
+        public var pausedLists: [String] = []
     }
 }
 
@@ -56,6 +58,9 @@ public actor EncryptedConfigurationStore {
     private let maximumListBytes = 256 * 1024 * 1024
     /// The groups whose list was lost. Written with the configuration.
     private var emptied: Set<String> = []
+    /// The lists left out of memory (`loadOrRestore(leavingOutLists:)`), as the file names them, and the key they are under. Every save names them
+    /// again, so a start without them never loses one.
+    private var paused: (lists: [SplitConfiguration.ListReference], keyIdentifier: String) = ([], "")
     public init(url: URL, keys: any ConfigurationKeyProvider) {
         self.url = url
         self.keys = keys
@@ -64,13 +69,17 @@ public actor EncryptedConfigurationStore {
     /// The stored configuration, exactly; anything wrong with it is an error.
     public func load() throws -> StoredConfiguration? { try load(url) { _, error in throw error } }
 
-    /// The stored configuration for a service that has to start: a damaged file gives way to the version before it (`PreviousVersion`),
-    /// and a damaged list is left out, since its updater puts it back. `StoredConfiguration.repairs` says what happened.
-    public func loadOrRestore() throws -> StoredConfiguration? {
+    /// The stored configuration for a service that has to start: a damaged file, or one whose rules are not valid, gives way to the version
+    /// before it (`PreviousVersion`), and a damaged list is left out, since its updater puts it back. `StoredConfiguration.repairs` says what
+    /// happened.
+    /// - Parameter leavingOutLists: leaves the long blocklists out of memory, for a service that keeps crashing. The disk keeps them, whatever is
+    ///   saved meanwhile, until their group gets rules or is deleted.
+    public func loadOrRestore(leavingOutLists: Bool = false) throws -> StoredConfiguration? {
         var lost: Set<String> = []
-        let found = try PreviousVersion.read(url) { file in
+        let found = try PreviousVersion.read(url, isDamage: { PreviousVersion.isDamage($0) || $0 is PolicyError }) { file in
             lost = []
-            return try load(file) { list, _ in
+            paused = ([], "")
+            return try load(file, leavingOutLists: leavingOutLists) { list, _ in
                 lost.insert(list.groupID)
                 // The same list saved again would have the same name, and must not find the damaged file there.
                 let damaged = listFolder.appendingPathComponent(list.file)
@@ -80,8 +89,21 @@ public actor EncryptedConfigurationStore {
         guard let found else { return nil }
         var stored = found.value
         emptied = Self.stillEmpty(lost.union(stored.repairs.emptiedLists), in: stored.configuration)
-        stored.repairs = StoredConfiguration.Repairs(previousVersion: found.restored, emptiedLists: emptied.sorted())
+        stored.repairs = StoredConfiguration.Repairs(
+            previousVersion: found.restored, emptiedLists: emptied.sorted(), pausedLists: paused.lists.map(\.groupID).sorted())
         return stored
+    }
+
+    /// Goes back to the version before the last change although the current file is good (`PreviousVersion.goBack`). `refuses` gets both
+    /// versions, without their long lists.
+    public func goBack(unless refuses: @Sendable (_ current: Configuration, _ earlier: Configuration) -> Bool) throws -> Bool {
+        try PreviousVersion.goBack(
+            url,
+            { file in
+                guard let configuration = try readFile(file)?.parts.configuration else { return nil }
+                try configuration.validate()
+                return configuration
+            }, unless: refuses)
     }
 
     /// The groups of `groups` that exist and have no rules.
@@ -92,10 +114,16 @@ public actor EncryptedConfigurationStore {
     }
 
     /// `damagedList` throws, or returns to go on without that list.
-    private func load(_ url: URL, damagedList: (SplitConfiguration.ListReference, any Error) throws -> Void) throws -> StoredConfiguration? {
+    private func load(
+        _ url: URL, leavingOutLists: Bool = false, damagedList: (SplitConfiguration.ListReference, any Error) throws -> Void
+    ) throws -> StoredConfiguration? {
         guard let file = try readFile(url) else { return nil }
         let envelope = file.envelope
         var parts = file.parts
+        if leavingOutLists {
+            paused = (parts.lists, envelope.keyIdentifier)
+            parts.lists = []
+        }
         let key = try key(envelope.keyIdentifier)
         var lists: [[Rule]] = []
         var incomplete = false
@@ -156,6 +184,8 @@ public actor EncryptedConfigurationStore {
         emptied = Self.stillEmpty(emptied, in: validated.configuration)
         if !emptied.isEmpty { parts.emptied = emptied.sorted() }
         for (slot, rules) in lists.enumerated() { parts.lists[slot].file = try writeList(rules, keyIdentifier: keyIdentifier, key: key) }
+        let stillPaused = try pausedLists(in: validated.configuration, keyIdentifier: keyIdentifier, key: key)
+        for list in stillPaused { parts.append(list) }
         let output = try seal(parts, keyIdentifier: keyIdentifier, key: key, revision: revision)
         // Only ciphertext is written to a temporary file. The caller owns/creates the directory.
         var named = parts.lists
@@ -166,6 +196,7 @@ public actor EncryptedConfigurationStore {
             PreviousVersion.drop(url)
         }
         try PrivateFile.write(output, to: url)
+        paused = (stillPaused, keyIdentifier)
         removeLists(except: Set(named.map(\.file)))
         return revision
     }
@@ -188,6 +219,21 @@ public actor EncryptedConfigurationStore {
     }
 
     // MARK: lists
+
+    /// The lists left out of memory whose group is still there and has no rules of its own, under `keyIdentifier`.
+    private func pausedLists(
+        in configuration: Configuration, keyIdentifier: String, key: SymmetricKey
+    ) throws -> [SplitConfiguration.ListReference] {
+        let waiting = Self.stillEmpty(Set(paused.lists.map(\.groupID)), in: configuration)
+        let lists = paused.lists.filter { waiting.contains($0.groupID) }
+        guard !lists.isEmpty, paused.keyIdentifier != keyIdentifier else { return lists }
+        let old = try self.key(paused.keyIdentifier)
+        return try lists.map { list in
+            var moved = list
+            moved.file = try writeList(readList(list, keyIdentifier: paused.keyIdentifier, key: old), keyIdentifier: keyIdentifier, key: key)
+            return moved
+        }
+    }
 
     /// Writes the list unless the same one is there already, and returns the name of its file. The file is read to know that: one that was
     /// damaged since keeps its name, and leaving it would lose the list at the next start.

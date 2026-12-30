@@ -63,9 +63,14 @@ enum StatusCommand {
             "Rules revision:    \(report.rulesRevision)"
         ]
         if let repairs = report.repairs {
-            if repairs.rules { lines.append("Damaged at start:  rules (the version before the last change is in force)") }
-            if repairs.settings { lines.append("Damaged at start:  settings (the version before the last change is in force)") }
+            let reason = repairs.afterCrashes == true ? "After crashes:     " : "Damaged at start:  "
+            if repairs.rules { lines.append("\(reason)rules (the version before the last change is in force)") }
+            if repairs.settings { lines.append("\(reason)settings (the version before the last change is in force)") }
+            if repairs.serviceFile == true { lines.append("\(reason)the service's settings file (the last good one is in force)") }
             for list in repairs.emptiedLists { lines.append("Damaged at start:  blocklist \(names.title(list)) (empty until its next update)") }
+            for list in repairs.pausedLists ?? [] {
+                lines.append("After crashes:     blocklist \(names.title(list)) (off until its next update or a restart of the Mac)")
+            }
         }
         return lines
     }

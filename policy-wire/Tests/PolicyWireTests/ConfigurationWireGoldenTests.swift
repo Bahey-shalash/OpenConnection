@@ -52,6 +52,11 @@ struct ConfigurationWireGoldenTests {
         try expectGolden(
             ConfigurationRevisions(revision: 3, settingsRevision: 2, repairs: StorageRepairs(rules: true, settings: false, emptiedLists: ["ads"])),
             "ConfigurationRevisions-repairs")
+        try expectGolden(
+            ConfigurationRevisions(
+                revision: 3, settingsRevision: 2,
+                repairs: StorageRepairs(rules: true, settings: false, emptiedLists: [], afterCrashes: true, pausedLists: ["ads"], serviceFile: true)),
+            "ConfigurationRevisions-crashes")
         let snapshot = ConfigurationSnapshot(
             revision: 3, settingsRevision: 2, configuration: F.configuration, activeProfileID: "work", effectiveMode: .interactive,
             omittedRuleCounts: ["group-1": 1])

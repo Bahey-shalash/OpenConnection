@@ -48,6 +48,11 @@ public actor EncryptedSettingsStore {
         return (stored.data, stored.revision, restored)
     }
 
+    /// Goes back to the version before the last change although the current file is good (`PreviousVersion.goBack`).
+    public func goBack(unless refuses: @Sendable (_ current: Data, _ earlier: Data) -> Bool) throws -> Bool {
+        try PreviousVersion.goBack(url, { try load($0)?.data }, unless: refuses)
+    }
+
     private func load(_ url: URL) throws -> (data: Data, revision: UInt64)? {
         guard let envelope = try envelope(url) else { return nil }
         guard envelope.format == format, envelope.keyIdentifier == keyIdentifier, envelope.revision > 0 else { throw ConfigurationStoreError.malformedEnvelope }

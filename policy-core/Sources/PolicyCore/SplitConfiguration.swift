@@ -58,6 +58,12 @@ struct SplitConfiguration: Codable {
         return (SplitConfiguration(configuration: configuration, lists: lists), listRules)
     }
 
+    /// Names `list`, whose rules are not in memory, behind all the others: the places of the rules around it have moved since it was read.
+    mutating func append(_ list: ListReference) {
+        let end = configuration.policy.rules.count + lists.reduce(0) { $0 + $1.count }
+        lists.append(ListReference(groupID: list.groupID, file: list.file, runs: [Run(start: end, count: list.count)]))
+    }
+
     /// The whole configuration. Throws when the lists do not fit the places recorded for them.
     func joined(with listRules: [[Rule]]) throws -> Configuration {
         guard !lists.isEmpty else { return configuration }

@@ -7,29 +7,44 @@ import GroupMembershipPort
 import HTTPTransport
 import PolicyWire
 import ProcessIdentityBoundary
+import Synchronization
 
 /// Why the running service ends.
 private enum Ending: Sendable { case signal, replaced }
 
+/// Hears why the service has to end, from the first moment of its start. Ending on purpose is no failed start, so the start is taken back at once,
+/// before a shutdown that may take longer than launchd waits. While the service is still starting there is nothing to shut down: it ends there.
 private final class EndingWaiter: Sendable {
-    let stream: AsyncStream<Ending>
+    private let starts: StartGuard
+    private let stream: AsyncStream<Ending>
     private let continuation: AsyncStream<Ending>.Continuation
+    private let isServing = Mutex(false)
     private let sources: [DispatchSourceSignal]
-    init() {
-        let pair = AsyncStream<Ending>.makeStream(bufferingPolicy: .bufferingOldest(1))
-        stream = pair.stream
-        continuation = pair.continuation
-        var list: [DispatchSourceSignal] = []
-        for number in [SIGTERM, SIGINT] {
+    init(starts: StartGuard) {
+        self.starts = starts
+        (stream, continuation) = AsyncStream<Ending>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        sources = [SIGTERM, SIGINT].map { number in
             signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-            source.setEventHandler { pair.continuation.yield(.signal) }
-            list.append(source)
+            return DispatchSource.makeSignalSource(signal: number, queue: .global())
         }
-        sources = list
-        for source in sources { source.resume() }
+        for source in sources {
+            source.setEventHandler { [weak self] in self?.end(.signal) }
+            source.resume()
+        }
     }
-    func end(_ ending: Ending) { continuation.yield(ending) }
+    func end(_ ending: Ending) {
+        starts.takeBack()
+        isServing.withLock { isServing in
+            guard isServing else { exit(OpenConnectionDaemon.status(after: ending)) }
+            continuation.yield(ending)
+        }
+    }
+    /// From now on an ending shuts the service down in order.
+    func serve() { isServing.withLock { $0 = true } }
+    func first() async -> Ending {
+        for await ending in stream { return ending }
+        return .signal
+    }
     deinit { for source in sources { source.cancel() } }
 }
 
@@ -72,32 +87,64 @@ private final class EndingWaiter: Sendable {
         let fileSystem = LiveFileSystem()
         let transport = URLSessionTransport(userAgent: "OpenConnection-SubscriptionUpdater/1")
         let codeSigning = SecurityCodeSigning()
+        let settingsURL = URL(fileURLWithPath: arguments[1])
         do {
-            if arguments[0] == "--settings" {
-                try await setUpIfNeeded(
-                    settingsFile: URL(fileURLWithPath: arguments[1]), programFolder: programFolder, fileSystem: fileSystem, codeSigning: codeSigning)
+            if arguments[0] != "--settings" {
+                let settings = try DaemonSettings.load(from: settingsURL, fileSystem: fileSystem)
+                if arguments[0] == "--validate-settings" { return print("Settings valid. No Keychain access or listeners started.") }
+                return try await initializeConfiguration(settings: settings, keys: try keyProvider(for: settings), fileSystem: fileSystem)
             }
-            let settings = try DaemonSettings.load(from: URL(fileURLWithPath: arguments[1]), fileSystem: fileSystem)
-            if arguments[0] == "--validate-settings" {
-                print("Settings valid. No Keychain access or listeners started.")
-                return
-            }
-            let keys = try keyProvider(for: settings)
-            if arguments[0] == "--initialize-configuration" {
-                return try await initializeConfiguration(settings: settings, keys: keys, fileSystem: fileSystem)
-            }
-            let settingsURL = URL(fileURLWithPath: arguments[1])
-            let environment = HostEnvironment(
+        } catch { fail("Startup rejected: \(error)") }
+        await runService(
+            settingsURL: settingsURL, programFolder: programFolder,
+            environment: HostEnvironment(
                 clock: clock, fileSystem: fileSystem, transport: transport, codeSigning: codeSigning, groupMembership: DirectoryGroupMembership(),
                 persistConfigurationKey: { identifier in try DaemonSettings.recordConfigurationKey(identifier, in: settingsURL, fileSystem: fileSystem) },
-                forgetSystemNames: { SystemNameCache.live.forget() })
+                forgetSystemNames: { SystemNameCache.live.forget() }))
+    }
+    /// The service from its start to its end.
+    private static func runService(settingsURL: URL, programFolder: URL, environment: HostEnvironment) async {
+        let (clock, fileSystem) = (environment.clock, environment.fileSystem)
+        // Before anything else is touched: whatever ends this start from here on is counted, or taken back.
+        let program = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        let starts = StartGuard(settingsFile: settingsURL, program: program, fileSystem: fileSystem, clock: clock)
+        let endings = EndingWaiter(starts: starts)
+        starts.begin()
+        // Also taken before the start, so a replacement during it, or while the start waits, is seen too.
+        let watch = ExecutableWatch(executable: program, fileSystem: fileSystem, clock: clock)
+        watch.start { endings.end(.replaced) }
+        var environment = environment
+        environment.starts = starts
+        do {
+            try await starts.prepare(settingsFile: settingsURL)
+            try await setUpIfNeeded(settingsFile: settingsURL, programFolder: programFolder, fileSystem: fileSystem, codeSigning: environment.codeSigning)
+            starts.writeIfMissing()
+            let loaded = try DaemonSettings.loadOrRestore(from: settingsURL, fileSystem: fileSystem)
+            if loaded.restored {
+                Log.error(.config, "The service's settings file was no use, so the version it last ran well with is in force")
+                starts.tookBackServiceFile()
+            }
+            let settings = loaded.settings
+            let keys = try keyProvider(for: settings)
             // Before the first unlock the data-protected stores may refuse to be read: wait for that instead of exiting (see DataProtectionRetry).
-            let runtime = try await DataProtectionRetry.run(clock: clock) {
+            let runtime = try await DataProtectionRetry.run(clock: clock) { [environment] in
                 try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
             }
-            let endsForGood = try await serve(runtime, clock: clock, fileSystem: fileSystem)
+            let endsForGood = try await serve(runtime, endings: endings, watch: watch) {
+                starts.runs { DaemonSettings.keepLastGood(loaded, of: settingsURL, fileSystem: fileSystem) }
+            }
             if endsForGood { removeData(settingsFile: settingsURL, startedWith: settings, fileSystem: fileSystem) }
-        } catch { fail("Startup rejected: \(error)") }
+        } catch {
+            await starts.refused()
+            fail("Startup rejected: \(error)")
+        }
+    }
+    /// launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program. After a signal it is started when
+    /// a message for one of its Mach services comes.
+    fileprivate static func status(after ending: Ending) -> Int32 {
+        guard ending == .replaced else { return EXIT_SUCCESS }
+        Log.notice(.config, "The program was updated: starting the new one")
+        return EXIT_FAILURE
     }
     /// Ends the program unless the arguments are a command with a settings file this build may use.
     private static func checkSettingsCommand(_ arguments: [String]) {
@@ -108,30 +155,24 @@ private final class EndingWaiter: Sendable {
         }
     }
     /// Runs the host until a signal ends it or an update replaces its program. Returns whether the owner wants its data gone with it.
-    private static func serve(_ runtime: DaemonRuntime, clock: any WallClock, fileSystem: any FileSystem) async throws -> Bool {
-        let endings = EndingWaiter()
-        // Taken before the start, so a replacement during it is seen too.
-        let watch = Bundle.main.executableURL.map { ExecutableWatch(executable: $0, fileSystem: fileSystem, clock: clock) }
-        watch?.start { endings.end(.replaced) }
+    private static func serve(
+        _ runtime: DaemonRuntime, endings: EndingWaiter, watch: ExecutableWatch, started: () -> Void
+    ) async throws -> Bool {
+        endings.serve()
         try await runtime.start()
+        started()
         print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
-        var ending = Ending.signal
-        for await first in endings.stream {
-            ending = first
-            break
-        }
+        let ending = await endings.first()
         // Asked before the stop, which can take longer than the order holds.
         let endsForGood = ending == .signal && runtime.removesDataNow
-        await watch?.stop()
+        await watch.stop()
+        // launchd ends a service that does not stop when it is told to (ExitTimeOut), but knows nothing of an update.
+        DispatchQueue(label: "local.openconnection.policy.stop-limit").asyncAfter(deadline: .now() + 60) { abort() }
         do { try await runtime.stop() } catch {
             // What could not be written last is about to be deleted.
             if !endsForGood { fail("Shutdown failed: \(error)") }
         }
-        // launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program.
-        if ending == .replaced {
-            Log.notice(.config, "The program was updated: starting the new one")
-            exit(EXIT_FAILURE)
-        }
+        if ending == .replaced { exit(status(after: ending)) }
         return endsForGood
     }
     /// Nothing but the installed service's own folder: a daemon started with other settings deletes nothing.

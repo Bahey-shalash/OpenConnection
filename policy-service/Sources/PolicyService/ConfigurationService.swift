@@ -31,10 +31,12 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// `loaded` is the configuration the coordinator was built from.
     /// - Parameter stateStore: encrypted file for the active profile and last network. When it holds a state, that state's
     ///   profile replaces `activeProfileID` (a restart keeps what the person or network discovery chose).
+    /// - Parameter carefulStart: what the host left out or took back before it loaded anything, for `repairs`.
     public init(
         store: EncryptedConfigurationStore, settingsStore: EncryptedSettingsStore? = nil, keyIdentifier: String,
         loaded: StoredConfiguration, activeProfileID: String?, coordinator: PolicyCoordinator, traffic: TrafficStatsHub? = nil,
-        stateStore: EncryptedSettingsStore? = nil, changes: ServiceChangeHub? = nil, filterVerifier: FilterVerifier? = nil
+        stateStore: EncryptedSettingsStore? = nil, changes: ServiceChangeHub? = nil, filterVerifier: FilterVerifier? = nil,
+        carefulStart: StorageRepairs = .none
     ) async throws {
         self.store = store
         self.keyIdentifier = keyIdentifier
@@ -49,8 +51,9 @@ public actor ConfigurationService: ActiveProfileProviding {
         try await enforced.load()
         self.enforced = enforced
         self.profiles = profiles
-        let found = StorageRepairs(rules: loaded.repairs.previousVersion, settings: enforced.restored, emptiedLists: loaded.repairs.emptiedLists)
-        repairs = found == StorageRepairs(rules: false, settings: false, emptiedLists: []) ? nil : found
+        repairs = carefulStart.adding(
+            rules: loaded.repairs.previousVersion, settings: enforced.restored, emptiedLists: loaded.repairs.emptiedLists,
+            pausedLists: loaded.repairs.pausedLists)
         self.filterVerifier.setEnabled(enforced.settings.filterVerification)
         traffic?.setRecording(enforced.settings.recordHistory)
         await coordinator.setControls(TrafficControls(enforced.settings))
@@ -81,10 +84,8 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
     /// `repairs` without the lists that hold rules again: those block as before, so there is nothing left to tell.
     private var openRepairs: StorageRepairs? {
-        guard var open = repairs, !open.emptiedLists.isEmpty else { return repairs }
-        let filled = Set(configuration.policy.rules.lazy.compactMap(\.groupID))
-        open.emptiedLists.removeAll(where: filled.contains)
-        return open == StorageRepairs(rules: false, settings: false, emptiedLists: []) ? nil : open
+        guard let repairs, !repairs.emptiedLists.isEmpty || repairs.pausedLists != nil else { return repairs }
+        return repairs.leavingOut(Set(configuration.policy.rules.lazy.compactMap(\.groupID)))
     }
     /// The raw saved policy including every profile's rules. For schedulers; not what the engine evaluates.
     public func currentPolicy() -> Policy { configuration.policy }

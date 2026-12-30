@@ -18022,6 +18022,39 @@
         }
       }
     },
+    "The background service could not use its own setup file, so an earlier copy of it is in force.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst konnte seine eigene Einrichtungsdatei nicht verwenden, daher gilt eine frühere Kopie davon."
+          }
+        }
+      }
+    },
+    "The background service stopped several times in a row.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst wurde mehrmals hintereinander unerwartet beendet."
+          }
+        }
+      }
+    },
+    "The rules from before the last change are in force. Check your latest rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gelten die Regeln von vor der letzten Änderung. Bitte prüfen Sie Ihre neuesten Regeln."
+          }
+        }
+      }
+    },
     "The saved rules were damaged, so the version before the last change is in force. Check your latest rules.": {
       "extractionState": "manual",
       "localizations": {
@@ -18040,6 +18073,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die gespeicherten Einstellungen waren beschädigt, daher gelten die vor der letzten Änderung. Bitte prüfen Sie Ihre Einstellungen."
+          }
+        }
+      }
+    },
+    "The settings from before the last change are in force. Check your settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gelten die Einstellungen von vor der letzten Änderung. Bitte prüfen Sie Ihre Einstellungen."
+          }
+        }
+      }
+    },
+    "These blocklists are off until you update them or restart the Mac: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Blocklisten sind ausgeschaltet, bis Sie sie aktualisieren oder den Mac neu starten: %@."
           }
         }
       }

@@ -91,6 +91,8 @@ public struct HostEnvironment: Sendable {
     public var geoCheckInterval: TimeInterval?
     /// Geolocation update limits; tests lower the plausibility floors.
     public var geoPolicy: GeoUpdatePolicy?
+    /// What the starts before this one ended with, and so how carefully the host loads its files. nil: an ordinary start.
+    public var starts: StartGuard?
     public init(
         clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
         groupMembership: any GroupMembership, fetcher: (any SubscriptionFetching)? = nil,

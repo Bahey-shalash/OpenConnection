@@ -36,6 +36,7 @@ struct HostPreflight {
         let (store, stored) = try await loadConfiguration()
         let settings = settings.withConfigurationKey(stored.keyIdentifier)
         try await finishRekey(settings)
+        try await takeSettingsBack(settings)
         let policy = try DaemonRuntime.effectivePolicy(configuration: stored.configuration, activeProfileID: settings.activeProfileID)
         let master = try keys.key(for: settings.keyIdentifier)
         let historyKey = try HistoryKeyDerivation.derive(master: master, keyIdentifier: settings.keyIdentifier)
@@ -61,10 +62,22 @@ struct HostPreflight {
         for feature in HostFeatureCatalog.enabled(features) { try feature.validateStorage(settings: settings, boundary: boundary) }
     }
 
-    /// The stored configuration, which must itself be valid.
+    private var plan: StartPlan { environment.starts?.plan ?? StartPlan() }
+    private func isProven(_ file: URL) -> Bool { environment.starts?.isProven(file) ?? false }
+
+    /// The stored configuration, which must itself be valid. After several crashes it is the one before the last change, and then one without the
+    /// long blocklists (`StartGuard`). The second comes at once when a start that lasted has read both the rules and the settings as they are.
     private func loadConfiguration() async throws -> (EncryptedConfigurationStore, StoredConfiguration) {
-        let store = EncryptedConfigurationStore(url: URL(fileURLWithPath: settings.configurationPath), keys: keys)
-        guard let stored = try await store.loadOrRestore() else { throw DaemonHostError.configurationMissing }
+        let file = URL(fileURLWithPath: settings.configurationPath)
+        let store = EncryptedConfigurationStore(url: file, keys: keys)
+        let isProven = isProven(file)
+        let leavesOutLists = plan.leavesOutLists || (plan.changesGoBack && isProven && self.isProven(URL(fileURLWithPath: settings.resolvedSettingsPath)))
+        if plan.changesGoBack, !isProven, try await store.goBack(unless: { StepBack.opens($0, $1) }) {
+            Log.error(.config, "The service crashed several times, so the configuration before the last change is in force")
+            environment.starts?.tookBack(rules: true)
+        }
+        environment.starts?.willRead(file)
+        guard let stored = try await store.loadOrRestore(leavingOutLists: leavesOutLists) else { throw DaemonHostError.configurationMissing }
         if stored.repairs.previousVersion {
             Log.error(.config, "The configuration was damaged, so the version before it is in force (revision \(stored.revision))")
         }
@@ -73,8 +86,23 @@ struct HostPreflight {
                 .config, "Damaged blocklists were left out; online lists are put back from their last version",
                 detail: stored.repairs.emptiedLists.joined(separator: ", "))
         }
+        if !stored.repairs.pausedLists.isEmpty {
+            Log.error(.config, "The service crashed several times, so \(stored.repairs.pausedLists.count) long blocklist(s) are left out until the next start")
+        }
         try stored.configuration.validate()
         return (store, stored)
+    }
+
+    /// The same step back for the settings. The service's state (the active profile, the last network) and the remembered signatures stay: they
+    /// are not what a person edits, and their earlier versions could turn another profile on or trust another program.
+    private func takeSettingsBack(_ settings: DaemonSettings) async throws {
+        let file = URL(fileURLWithPath: settings.resolvedSettingsPath)
+        defer { environment.starts?.willRead(file) }
+        guard plan.changesGoBack, !isProven(file),
+            try await settings.settingsStore(keys: keys).goBack(unless: { StepBack.opens(ServiceSettings(json: $0), ServiceSettings(json: $1)) })
+        else { return }
+        Log.error(.config, "The service crashed several times, so the settings before the last change are in force")
+        environment.starts?.tookBack(settings: true)
     }
 
     /// Completes a re-encryption that a crash or a power cut interrupted. The configuration is the first file rewritten and the record of the

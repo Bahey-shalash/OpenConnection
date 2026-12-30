@@ -52,6 +52,23 @@ extension ConfigurationMirrorTests {
         #expect(await notice(attached(FakeBackend())) == nil)
     }
 
+    @Test("what a service that kept crashing left out is told as that, not as damage")
+    func whatACrashingServiceLeftOutIsTold() async throws {
+        let backend = FakeBackend()
+        await backend.setRepairs(StorageRepairs(rules: true, settings: true, emptiedLists: [], afterCrashes: true, pausedLists: ["ads"]))
+        let store = await attached(backend, push: false)
+        func notice() -> String? { store.mirror.status.repairNotice { $0 == "ads" ? "Ads and Trackers" : $0 } }
+        #expect(
+            notice() == """
+                The background service stopped several times in a row. The rules from before the last change are in force. Check your latest rules. \
+                The settings from before the last change are in force. Check your settings. \
+                These blocklists are off until you update them or restart the Mac: Ads and Trackers.
+                """)
+        await backend.setRepairs(StorageRepairs(rules: false, settings: false, emptiedLists: [], serviceFile: true))
+        await store.mirror.poll()
+        #expect(notice() == "The background service could not use its own setup file, so an earlier copy of it is in force.")
+    }
+
     @Test("a pushed hint refreshes only what changed")
     func pushedHintRefreshesOnlyWhatChanged() async throws {
         let backend = FakeBackend()

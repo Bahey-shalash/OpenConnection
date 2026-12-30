@@ -106,7 +106,8 @@ public actor SubscriptionScheduler {
             // The clock was set back since the last pass: the gaps count from now, or they would last until the old time is reached again.
             lastPass = min(lastPass, now)
             var target = now.addingTimeInterval(maximumIdle)
-            if let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
+            // A paused list stays due, so while there is one the schedule only says when to look again.
+            if await pausedLists().isEmpty, let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
             // An unapplied list is still due, so `nextWake` is in the past. Writing the configuration failed, which the other lists would
             // meet too: they wait with it.
             if !unapplied.isEmpty || recordNotSaved {
@@ -120,6 +121,10 @@ public actor SubscriptionScheduler {
             _ = await runDue()
         }
     }
+
+    /// The groups of the lists the service left out because it kept crashing (`StartGuard`). The schedule leaves them alone, or it would bring back what
+    /// may have made it crash; a person's "update now" brings one back.
+    private func pausedLists() async -> Set<String> { Set(await configuration.revisions().repairs?.pausedLists ?? []) }
 
     /// Puts back the lists whose saved rules were damaged, from the version each one last downloaded. Only a list without a readable copy of
     /// it is downloaded, and without validators: a 304 would leave it empty.
@@ -158,7 +163,11 @@ public actor SubscriptionScheduler {
             runs.append(await apply(id: id, held: pending, outcome: .updated(ruleCount: pending.rules.count)))
         }
         let due: [String]
-        do { due = try await updater.dueIDs() } catch {
+        do {
+            let paused = await pausedLists()
+            let left = paused.isEmpty ? [] : Set(try store.load().map(\.config).filter { paused.contains($0.groupID) }.map(\.id))
+            due = try await updater.dueIDs().filter { !left.contains($0) }
+        } catch {
             // An unreadable store must not look like "nothing is due": say so, the lists stay as they are.
             Log.error(.subscriptions, "Online lists cannot be updated: the list store is unreadable", detail: "\(error)")
             record(runs)

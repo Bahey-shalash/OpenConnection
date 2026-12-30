@@ -6,8 +6,8 @@ import Testing
 
 /// The step back from a damaged file. It may only be taken for damage: going back for any other reason would drop the user's changes.
 struct PreviousVersionTests {
-    private let scratch = ScratchFolder("previous-version")
-    private func read(_ url: URL) throws -> String? {
+    let scratch = ScratchFolder("previous-version")
+    func read(_ url: URL) throws -> String? {
         let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
         if text.hasPrefix("bad") { throw ConfigurationStoreError.malformedEnvelope }
         if text.hasPrefix("newer") { throw ConfigurationStoreError.unsupportedVersion(9) }
@@ -76,5 +76,38 @@ struct PreviousVersionTests {
         #expect(!PreviousVersion.isDamage(ConfigurationStoreError.unsupportedVersion(3)))
         #expect(!PreviousVersion.isDamage(POSIXError(.EPERM)))
         #expect(!PreviousVersion.isDamage(CocoaError(.fileReadNoPermission)))
+    }
+}
+
+/// Taking back the last change to a good file, for a service that keeps crashing with it.
+extension PreviousVersionTests {
+    @Test("going back puts the earlier version in force and keeps the current one, once")
+    func goingBackKeepsTheCurrentOne() throws {
+        let url = try file(["one", "two"])
+        #expect(try PreviousVersion.goBack(url, read, unless: { _, _ in false }))
+        #expect(try read(url) == "one")
+        #expect(try Data(contentsOf: PreviousVersion.damaged(url)) == Data("two".utf8))
+        #expect(try !PreviousVersion.goBack(url, read, unless: { _, _ in false }), "there is no version before that one")
+        #expect(try Data(contentsOf: PreviousVersion.damaged(url)) == Data("two".utf8), "so the file kept aside is not overwritten")
+    }
+
+    @Test("nothing changes when the earlier version is refused, missing or no use, or the current one is damaged")
+    func nothingChangesWithoutAnEarlierVersionToUse() throws {
+        for (versions, refuses) in [(["one", "two"], true), (["two"], false), (["bad", "two"], false), (["one", "bad"], false)] {
+            let url = try file(versions)
+            #expect(try !PreviousVersion.goBack(url, read, unless: { _, _ in refuses }), "\(versions)")
+            #expect(try Data(contentsOf: url) == Data(#require(versions.last).utf8))
+            #expect(!FileManager.default.fileExists(atPath: PreviousVersion.damaged(url).path))
+        }
+    }
+
+    /// A file saved once for each of `versions`.
+    private func file(_ versions: [String]) throws -> URL {
+        let url = try scratch.directory().appendingPathComponent("file")
+        for (index, version) in versions.enumerated() {
+            if index > 0 { try PreviousVersion.keep(url) }
+            try Data(version.utf8).write(to: url, options: .atomic)
+        }
+        return url
     }
 }
