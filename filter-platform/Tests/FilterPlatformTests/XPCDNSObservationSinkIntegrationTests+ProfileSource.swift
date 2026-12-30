@@ -155,7 +155,7 @@ extension XPCDNSObservationSinkIntegrationTests {
         let rig = try await profileRig()
         let endpoint = rig.listener.listener.endpoint
         rig.listener.invalidate()
-        let source = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3, retryInterval: 30)
+        let source = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3)
         defer { source.invalidate() }
         let started = Date()
         await #expect(throws: (any Error).self, "a dead service must fail the call") { _ = try await source.currentState() }

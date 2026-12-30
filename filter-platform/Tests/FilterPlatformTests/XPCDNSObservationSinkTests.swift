@@ -47,7 +47,7 @@ struct XPCDNSObservationSinkTests {
         defer { sink.invalidate() }
         let values = Dictionary(uniqueKeysWithValues: Mirror(reflecting: sink).children.compactMap { child in child.label.map { ($0, child.value) } })
         #expect(values["requestTimeout"] as? TimeInterval == 0.2)
-        #expect(values["retryInterval"] as? TimeInterval == 2)
+        #expect(XPCDNSObservationSink.maximumRetryPause == 2)
         #expect(sink.profileTimeout == 1, "at least one second for the profile and settings calls")
         #expect(DNSLogBatch.maximumEntries == 256)
     }

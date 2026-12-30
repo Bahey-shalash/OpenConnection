@@ -126,7 +126,7 @@ extension XPCDNSObservationSinkIntegrationTests {
         #expect(rig.hub.metricsSnapshot().report == nil)
         let endpoint = rig.listener.listener.endpoint
         rig.listener.invalidate()
-        let dead = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3, retryInterval: 30)
+        let dead = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3)
         defer { dead.invalidate() }
         let started = Date()
         let none = await dead.sendLogEntries(DNSLogBatch(entries: []))

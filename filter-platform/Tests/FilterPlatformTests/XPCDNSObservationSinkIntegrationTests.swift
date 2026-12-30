@@ -2,6 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PortsTestSupport
 import ProcessIdentityBoundary
 import DNSResolver
 import SharedTestSupport
@@ -72,7 +73,7 @@ struct XPCDNSObservationSinkIntegrationTests {
         let rig = try rig()
         let endpoint = rig.listener.listener.endpoint
         rig.listener.invalidate()
-        let sink = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3, retryInterval: 30)
+        let sink = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3)
         defer { sink.invalidate() }
         let started = Date()
         let first = await sink.record(observation(rig))
@@ -80,6 +81,29 @@ struct XPCDNSObservationSinkIntegrationTests {
         #expect(Date().timeIntervalSince(started) < 2)
         let second = await sink.record(observation(rig))
         #expect(!second, "retry backoff must keep a dead service from stalling every lookup")
+    }
+
+    /// The pauses of the filter's bridge (`ReconnectBackoff`), up to two seconds: at once first, so that names are blocked again as soon as a
+    /// restarted service listens.
+    @Test("the sink connects again at once after a loss, then after growing pauses")
+    func theSinkConnectsAgainAtOnceThenAfterGrowingPauses() async throws {
+        let rig = try rig()
+        defer { rig.listener.invalidate() }
+        let refusing = ScriptedProviderService(ready: false)
+        let clock = ManualClock()
+        let sink = XPCDNSObservationSink(endpoint: refusing.endpoint, daemonPin: rig.pin, clock: clock)
+        defer { sink.invalidate() }
+        #expect(await sink.connectionAfterHandshake() == nil)
+        for (index, pause) in [0, 0.25, 0.5, 1, 2, 2].enumerated() {
+            if pause > 0 {
+                clock.advance(by: pause / 2)
+                #expect(await sink.connectionAfterHandshake() == nil)
+                #expect(refusing.connectionCount == index + 1, "no attempt within \(pause) s")
+                clock.advance(by: pause / 2)
+            }
+            #expect(await sink.connectionAfterHandshake() == nil)
+            #expect(refusing.connectionCount == index + 2, "an attempt after \(pause) s")
+        }
     }
 
     @Test("the service rejects forged responses so the sink reports failure")

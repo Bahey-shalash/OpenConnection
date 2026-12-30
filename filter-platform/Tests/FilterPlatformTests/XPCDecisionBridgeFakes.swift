@@ -23,6 +23,7 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     private var _settings: Answer = .reply(nil, "not scripted")
     private var _availability: Answer = .reply(nil, "not scripted")
     private var _availabilityReports: [Data] = []
+    private var _connections = 0
     /// - Parameter ready: the answer to the handshake; nil never answers.
     init(ready: Bool? = true) {
         _ready = ready
@@ -32,6 +33,7 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     }
     deinit { listener.invalidate() }
     var endpoint: NSXPCListenerEndpoint { listener.endpoint }
+    var connectionCount: Int { lock.withLock { _connections } }
     var evaluate: Answer {
         get { lock.withLock { _evaluate } }
         set { lock.withLock { _evaluate = newValue } }
@@ -96,6 +98,7 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     func invalidate() { listener.invalidate() }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        lock.withLock { _connections += 1 }
         connection.exportedInterface = NSXPCInterface(with: ProviderRPC.self)
         connection.exportedObject = self
         connection.resume()

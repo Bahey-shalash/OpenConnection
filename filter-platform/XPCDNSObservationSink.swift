@@ -12,14 +12,16 @@ import DNSProxyCore
 /// The DNS proxy's channel to the policy service's provider-role endpoint (SRP-PLAT-02): one lazily connected, code-pinned
 /// connection, its `ready` handshake, and one `call` with a deadline that every request kind uses. The connection is code-pinned
 /// exactly like the filter bridge's. Unlike filter decisions, every request here is advisory, so the channel connects lazily, never
-/// blocks DNS beyond its own deadline, retries after a pause and never replays an old request: an unavailable service means no
-/// verified names, not a guess. The request kinds are in XPCDNSServiceRoles.swift.
+/// blocks DNS beyond its own deadline, connects again at once after a loss and then after growing pauses (`ReconnectBackoff`), and never
+/// replays an old request: an unavailable service means no verified names, not a guess. The request kinds are in
+/// XPCDNSServiceRoles.swift.
 final class XPCDNSObservationSink: DNSServiceChannel {
     private enum Destination { case service(String), endpoint(XPCEndpointReference) }
     private struct State {
         var connection: XPCConnectionReference?
         var readyConnection: ObjectIdentifier?
         var handshaking = false
+        var backoff = ReconnectBackoff()
         var nextAttempt = -TimeInterval.infinity
         var invalidated = false
     }
@@ -28,34 +30,32 @@ final class XPCDNSObservationSink: DNSServiceChannel {
     private let requestTimeout: TimeInterval
     /// Deadline of the active-profile poll. Longer than an observation's: nothing waits on it.
     var profileTimeout: TimeInterval { max(requestTimeout, 1) }
-    private let retryInterval: TimeInterval
+    /// The longest pause between two attempts, below the filter's: an attempt here ends at the request timeout, so it does not notice by
+    /// itself that the service listens again.
+    static let maximumRetryPause: TimeInterval = 2
     /// Times the call deadlines and the pause before a reconnect (`nextAttempt` is an uptime).
     private let clock: any WallClock
     private let state = Mutex(State())
 
     init(
-        serviceName: String, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, retryInterval: TimeInterval = 2,
-        clock: any WallClock = SystemClock()
+        serviceName: String, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, clock: any WallClock = SystemClock()
     ) throws {
         guard !serviceName.isEmpty,
             serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) }),
-            requestTimeout > 0, retryInterval >= 0
+            requestTimeout > 0
         else { throw DNSProxyError.invalidBundleConfiguration }
         destination = .service(serviceName)
         pin = daemonPin
         self.requestTimeout = requestTimeout
-        self.retryInterval = retryInterval
         self.clock = clock
     }
     /// Anonymous endpoints allow a real local transport test without a launchd service.
     init(
-        endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, retryInterval: TimeInterval = 2,
-        clock: any WallClock = SystemClock()
+        endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, clock: any WallClock = SystemClock()
     ) {
         destination = .endpoint(XPCEndpointReference(endpoint: endpoint))
         pin = daemonPin
         self.requestTimeout = requestTimeout
-        self.retryInterval = retryInterval
         self.clock = clock
     }
 
@@ -127,7 +127,9 @@ final class XPCDNSObservationSink: DNSServiceChannel {
     private func finishHandshake(_ connection: XPCConnectionReference, succeeded: Bool) {
         state.withLock { state in
             state.handshaking = false
-            if succeeded, state.connection?.connection === connection.connection { state.readyConnection = ObjectIdentifier(connection.connection) }
+            guard succeeded, state.connection?.connection === connection.connection else { return }
+            state.readyConnection = ObjectIdentifier(connection.connection)
+            state.backoff.connected(at: clock.uptime())
         }
     }
 
@@ -173,7 +175,9 @@ final class XPCDNSObservationSink: DNSServiceChannel {
             state.connection = nil
             state.readyConnection = nil
             state.handshaking = false
-            state.nextAttempt = clock.uptime() + retryInterval
+            let now = clock.uptime()
+            _ = state.backoff.lost(at: now)
+            state.nextAttempt = now + min(state.backoff.nextPause(), Self.maximumRetryPause)
         }
         failed.connection.invalidate()
     }
