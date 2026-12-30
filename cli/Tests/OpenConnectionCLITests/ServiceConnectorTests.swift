@@ -39,17 +39,15 @@ struct ServiceConnectorTests {
         _ = await CLI.run(["--timeout", "99", "restrictions"], env: env)
     }
 
-    /// Pins invariants.md X46: a flag beats its OPENCONNECTION_* variable, the code-hash variable is read, and the installed default is
-    /// not added beside a pin the user named.
-    @Test("flags beat the environment and any pin stops the installed default")
-    func flagsBeatTheEnvironmentAndAnyPinStopsTheInstalledDefault() async throws {
+    /// Pins invariants.md X46: a flag beats its OPENCONNECTION_* variable, and the code-hash variable is read.
+    @Test("flags beat the environment")
+    func flagsBeatTheEnvironment() async throws {
         let seenBox = SeenOptions()
         var env = makeEnvironment(service())
         env.connect = { o in
             seenBox.add(o)
             return FakeService()
         }
-        env.installedService = .installed(team: "ABCDE12345")
         env.environment = ["OPENCONNECTION_SERVICE": "env.service", "OPENCONNECTION_TEAM": "ENVTEAM123", "OPENCONNECTION_BUNDLE_ID": "com.example.env"]
         _ = await CLI.run(["--service", "flag.service", "--team", "FLAGTEAM12", "restrictions"], env: env)
         let flagged = try #require(seenBox.items.last)
@@ -61,8 +59,37 @@ struct ServiceConnectorTests {
         let hashed = try #require(seenBox.items.last)
         #expect(hashed.codeHash == String(repeating: "ab", count: 20))
         #expect(hashed.serviceName == "hash.service")
-        #expect(hashed.team == nil, "the installed default is not added beside a named pin")
+        #expect(hashed.team == nil)
         #expect(hashed.bundleIdentifier == nil)
+    }
+
+    /// Pins invariants.md X46: the copy in the app could be sent to another service by variables in the shell it runs in.
+    @Test("the bundled copy ignores the environment, and a pin typed as a flag stops the installed default")
+    func theBundledCopyIgnoresTheEnvironment() async throws {
+        let seenBox = SeenOptions()
+        var env = makeEnvironment(service())
+        env.connect = { o in
+            seenBox.add(o)
+            return FakeService()
+        }
+        let installed = ConnectionOptions.installed(team: "ABCDE12345")
+        env.installedService = installed
+        let hash = String(repeating: "ab", count: 20)
+        env.environment = [
+            "OPENCONNECTION_SERVICE": "env.service", "OPENCONNECTION_TEAM": "ENVTEAM123", "OPENCONNECTION_BUNDLE_ID": "com.example.env",
+            "OPENCONNECTION_CODE_HASH": hash
+        ]
+        _ = await CLI.run(["restrictions"], env: env)
+        let own = try #require(seenBox.items.last)
+        #expect(own.serviceName == installed.serviceName)
+        #expect(own.team == "ABCDE12345")
+        #expect(own.bundleIdentifier == installed.bundleIdentifier)
+        #expect(own.codeHash == nil)
+        _ = await CLI.run(["--service", "flag.service", "--code-hash", hash, "restrictions"], env: env)
+        let typed = try #require(seenBox.items.last)
+        #expect(typed.serviceName == "flag.service")
+        #expect(typed.codeHash == hash)
+        #expect(typed.team == nil, "the installed default is not added beside a named pin")
     }
 
     @Test("bundled copy uses the installed service only when nothing is named")
