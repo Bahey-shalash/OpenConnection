@@ -18,7 +18,10 @@ struct SecurityPane: View {
                 if let m = mirror.syncMessage { Banner(text: m) }
                 CardSection("Editing") {
                     CheckBlock(
-                        "Allow rule editing", detail: "With this off, rules, groups and blocklists cannot be created, changed or deleted in this app.",
+                        "Allow rule editing",
+                        detail: """
+                            With this off, rules, groups and blocklists cannot be created, changed or deleted in this app. Answers to questions still count.
+                            """,
                         isOn: $store.settings.security.allowRuleEditing)
                     CheckBlock(
                         "Allow profile switching", detail: "With this off, the menu bar and profile controls cannot change the active profile.",

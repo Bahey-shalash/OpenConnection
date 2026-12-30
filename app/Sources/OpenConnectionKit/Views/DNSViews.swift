@@ -10,8 +10,10 @@ struct DNSDashboardView: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
     @Environment(Navigator.self) private var navigator
+    @Environment(ActivationModel.self) private var activation
     @State private var problem: String?
 
+    private var proxyRuns: Bool { activation.state(.dnsProxy).isActive }
     var body: some View {
         @Bindable var dns = dns
         ScrollView {
@@ -24,7 +26,9 @@ struct DNSDashboardView: View {
                     ContentUnavailableView {
                         Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
                     } description: {
-                        Text(verbatim: dns.snapshot == nil ? dns.status : tr("Turn on encrypted DNS in Settings. Lookups then appear here."))
+                        Text(verbatim: dns.snapshot == nil ? dns.status : SettingsText.noLookups(proxyRuns: proxyRuns))
+                    } actions: {
+                        if !proxyRuns { Button("Open System…") { navigator.open(.status()) } }
                     }
                     .frame(maxWidth: .infinity, minHeight: 240)
                 } else {

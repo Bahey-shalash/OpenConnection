@@ -30,12 +30,12 @@ extension AlertCoordinatorTests {
         return Rig(alerts: alerts, source: source, store: store, clock: clock, notifier: notifier)
     }
 
-    /// Pins invariants.md F33: automatic answers are off by default, with 30 seconds and the answer Deny, and then no countdown runs.
-    @Test("the countdown is off by default, with thirty seconds and the answer Deny")
-    func countdownIsOffByDefaultWithThirtySecondsAndDeny() async {
+    /// Pins invariants.md F33: automatic answers are off by default, with 20 seconds and the answer Deny, and then no countdown runs.
+    @Test("the countdown is off by default, with twenty seconds and the answer Deny")
+    func countdownIsOffByDefaultWithTwentySecondsAndDeny() async {
         let alert = AppSettings.Alert()
         #expect(!alert.timeoutEnabled)
-        #expect(alert.timeoutSeconds == 30)
+        #expect(alert.timeoutSeconds == 20)
         #expect(alert.timeoutAction == .deny)
         let r = await rig([sampleRequest()])
         #expect(r.alerts.countdown.remainingSeconds == nil, "no countdown for an ordinary prompt")
@@ -51,8 +51,8 @@ extension AlertCoordinatorTests {
             flowID: "f", processPath: "/tmp/p", processCodeID: "com.example.p", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
             signatureIssue: issue)
         let r = await rig([request]) { $0.settings.alert.timeoutAction = .allow }
-        #expect(r.alerts.countdown.remainingSeconds == 30)
-        for _ in 0..<30 { await r.alerts.tick() }
+        #expect(r.alerts.countdown.remainingSeconds == 20)
+        for _ in 0..<20 { await r.alerts.tick() }
         let answers = await r.source.answers.map(\.1)
         #expect(answers == [.deny], "the setting says allow, the identity problem says deny")
     }
@@ -76,6 +76,23 @@ extension AlertCoordinatorTests {
         #expect(!r.store.metadata(for: rule.id).approved, "stored unapproved")
         #expect(r.notifier.posted.map(\.kind).filter { $0 == .alertTimeout }.count == 1)
         #expect(r.alerts.autoDecisions.map(\.action) == [.deny])
+    }
+
+    /// The filter ends an unanswered question after 29 seconds (TCP) or 7 (anything else), F13. An answer that comes later reaches nobody.
+    @Test(
+        "the automatic answer comes before the filter gives the connection up",
+        arguments: [(300, Transport.tcp, 0.0, 25), (300, .udp, 0, 5), (10, .tcp, 0, 10), (3, .udp, 0, 3), (20, .tcp, 12, 13), (20, .tcp, 60, 1)])
+    func automaticAnswerComesBeforeTheFilterGivesUp(asked: Int, transport: Transport, waited: Double, counts: Int) {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let request = AlertRequest(
+            flowID: "f", processPath: "/tmp/p", remoteAddress: "203.0.113.9", remotePort: 443, transport: transport, createdAt: now.addingTimeInterval(-waited))
+        var settings = AppSettings.Alert()
+        settings.timeoutEnabled = true
+        settings.timeoutSeconds = asked
+        let countdown = AlertCountdown()
+        countdown.restart(for: request, settings: settings, now: now)
+        #expect(countdown.remainingSeconds == counts)
+        #expect(countdown.totalSeconds == counts)
     }
 
     /// Pins invariants.md F33: when the process cannot be waited for the automatic answer is Once, which saves no rule.

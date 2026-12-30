@@ -254,7 +254,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public struct Alert: Codable, Equatable, Sendable {
         public var confirmWithReturnAndEscape = true
         public var timeoutEnabled = false
-        public var timeoutSeconds = 30
+        public var timeoutSeconds = 20
         public var timeoutAction: TimeoutAction = .deny
         public var defaultLifetime: LifetimeOption = .untilQuit
         public var defaultScope: AlertScopeKind = .host
@@ -268,7 +268,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             let c = try d.container(keyedBy: Keys.self)
             confirmWithReturnAndEscape = try c.decodeIfPresent(Bool.self, forKey: .confirmWithReturnAndEscape) ?? true
             timeoutEnabled = try c.decodeIfPresent(Bool.self, forKey: .timeoutEnabled) ?? false
-            timeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .timeoutSeconds) ?? 30
+            timeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .timeoutSeconds) ?? 20
             timeoutAction = try c.decodeKnown(TimeoutAction.self, forKey: .timeoutAction) ?? .deny
             if let tag = try c.decodeIfPresent(Int.self, forKey: .defaultLifetimeTag), let o = LifetimeOption(menuTag: tag) {
                 defaultLifetime = o

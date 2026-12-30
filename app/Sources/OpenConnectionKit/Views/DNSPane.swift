@@ -62,6 +62,7 @@ struct DNSPane: View {
                 exceptions(store)
                 if !repository.profiles.isEmpty {
                     CardSection("Profiles") {
+                        if !dns.enabled { Note(Self.needsEncryption) }
                         ForEach(repository.shownProfiles, id: \.id) { p in profileRow(p, store: store) }
                         Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
                     }
@@ -102,8 +103,11 @@ struct DNSPane: View {
         .sheet(isPresented: $showExceptionSheet) { DNSExceptionSheet() }
         .task { await activation.refreshFromSystem() }
     }
+    /// Without encryption every lookup goes where macOS sends it.
+    static let needsEncryption = "“Encrypt lookups” is off, so nothing here is used: every lookup goes to the DNS server macOS uses."
     private func exceptions(_ store: SettingsStore) -> some View {
         CardSection("Exceptions") {
+            if !store.settings.dns.enabled { Note(Self.needsEncryption) }
             if store.settings.dns.exceptions.isEmpty { Note("No exceptions.") }
             ForEach(store.settings.dns.exceptions) { e in
                 HStack(spacing: 8) {
@@ -288,6 +292,7 @@ struct DNSExceptionSheet: View {
                     }.labelsHidden().fixedSize()
                 }
             }
+            if !settingsStore.settings.dns.enabled { Note(DNSPane.needsEncryption) }
         } buttons: {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

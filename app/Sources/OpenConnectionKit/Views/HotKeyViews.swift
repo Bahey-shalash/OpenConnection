@@ -9,7 +9,6 @@ struct HotKeyRecorder: View {
     var detail: String?
     var problem: HotKeyValidation?
     var others: [HotKeyAction: HotKeyCombo] = [:]
-    var onChange: () -> Void
     @Environment(HotKeyCoordinator.self) private var hotKeys
     @State private var monitor: Any?
     /// Why the keys just pressed were not taken.
@@ -26,10 +25,7 @@ struct HotKeyRecorder: View {
                         MorphingText(recording ? tr("Cancel") : tr("Record"))
                     }
                     .motion(.word, value: recording)
-                    Button("Clear") {
-                        combo = nil
-                        onChange()
-                    }.disabled(combo == nil)
+                    Button("Clear") { combo = nil }.disabled(combo == nil)
                 }
                 if recording {
                     Text("Escape cancels. Delete clears.").font(.caption).foregroundStyle(.secondary)
@@ -77,11 +73,9 @@ struct HotKeyRecorder: View {
         case .clear:
             combo = nil
             stop()
-            onChange()
         case .take(let new):
             combo = new
             stop()
-            onChange()
         case .refuse(let why): refused = why
         }
     }
@@ -106,13 +100,11 @@ struct ShortcutRows: View {
         let combos: [HotKeyAction: HotKeyCombo] = [.controlCenter: wanted.controlCenter, .monitor: wanted.monitor].compactMapValues { $0 }
         grid {
             HotKeyRecorder(
-                action: .controlCenter, combo: $store.settings.hotKeys.controlCenter, problem: hotKeys.errors[.controlCenter], others: combos,
-                onChange: apply)
+                action: .controlCenter, combo: $store.settings.hotKeys.controlCenter, problem: hotKeys.errors[.controlCenter], others: combos)
             HotKeyRecorder(
                 action: .monitor, combo: $store.settings.hotKeys.monitor,
                 detail: "A shortcut works from any app. It needs Control, Option or Command, and cannot be one of the system's own shortcuts.",
-                problem: hotKeys.errors[.monitor], others: combos, onChange: apply)
+                problem: hotKeys.errors[.monitor], others: combos)
         }
     }
-    private func apply() { hotKeys.apply(settingsStore.settings.hotKeys) }
 }

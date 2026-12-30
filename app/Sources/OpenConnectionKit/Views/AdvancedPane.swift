@@ -28,11 +28,11 @@ struct AdvancedPane: View {
                 CardSection("Rules") {
                     CheckBlock(
                         "Let me look over new rules",
-                        detail: "Rules you make from a question or the Map wait under New, with a blue dot.",
+                        detail: "Rules you make from the Map, and answers that last forever, wait under New, with a blue dot.",
                         isOn: $store.settings.advanced.markNewRulesUnapproved)
                     CheckBlock(
                         "Let me look over new blocklist entries",
-                        detail: "Entries that a list update adds are marked with a blue dot.",
+                        detail: "Entries that you add from a file are marked with a blue dot. Lists from the web are not.",
                         isOn: $store.settings.advanced.markNewBlocklistEntriesUnapproved)
                     CheckBlock(
                         "Looking at a rule approves it",
@@ -113,7 +113,7 @@ struct AdvancedPane: View {
         .sheet(item: $droppedPolicy) { PolicyFileSheet(file: $0.url) }
         .confirmationDialog("Restore the default settings?", isPresented: $confirmingDefaults, titleVisibility: .visible) {
             Button("Restore Defaults", role: .destructive) {
-                store.settings = AppSettings()
+                store.restoreDefaults()
                 message = tr("Settings were reset. Rules are unchanged.")
             }
             Button("Cancel", role: .cancel) {}

@@ -12,11 +12,20 @@ import PolicyCore
     @ObservationIgnored var onStart: (() -> Void)?
     var isCounting: Bool { remainingSeconds != nil }
 
-    func restart(for request: AlertRequest, settings: AppSettings.Alert) {
+    /// The most seconds a question can be counted down. macOS holds a connection back for so long only: the filter ends an unanswered question after 29
+    /// seconds, and after 7 for anything but TCP (invariants.md F13). The answer has to be there before that.
+    nonisolated static func longest(for transport: Transport) -> Int { transport == .tcp ? 25 : 5 }
+    /// What the settings offer.
+    nonisolated static let choices = 5...longest(for: .tcp)
+
+    /// Starts to count for `request`, which may have waited behind others already.
+    func restart(for request: AlertRequest, settings: AppSettings.Alert, now: Date) {
         failures = 0
         if settings.timeoutEnabled || request.signatureIssue != nil {
             // An identity problem is always answered by the timer with a denial, whatever the setting says.
-            totalSeconds = max(1, settings.timeoutSeconds)
+            let waited = request.createdAt == .distantPast ? 0 : max(0, now.timeIntervalSince(request.createdAt))
+            let left = Double(Self.longest(for: request.transport)) - waited
+            totalSeconds = max(1, min(settings.timeoutSeconds, Int(max(left, 1))))
             remainingSeconds = totalSeconds
             onStart?()
         } else {

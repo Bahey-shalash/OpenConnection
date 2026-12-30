@@ -63,7 +63,8 @@ struct AlertCardView: View {
                     Text(verbatim: AlertPresentation.countdownText(automaticAction, seconds: remaining)).font(.callout.monospacedDigit())
                         .foregroundStyle(.secondary).contentTransition(.numericText(countsDown: true))
                     Spacer()
-                    Button("Take My Time") { alerts.countdown.cancel() }.buttonStyle(.link).font(.callout).help("Stops the countdown. The question stays open.")
+                    Button("Take My Time") { alerts.countdown.cancel() }.buttonStyle(.link).font(.callout)
+                        .help("Stops the countdown. If you do not answer at all, macOS gives up after a while and the connection is blocked.")
                 }
                 ProgressView(value: Double(total - remaining), total: Double(max(total, 1))).progressViewStyle(.linear).controlSize(.small)
                     .accessibilityLabel(Text("Time left to answer")).accessibilityValue(Text(verbatim: tr("%lld seconds left", count: remaining)))

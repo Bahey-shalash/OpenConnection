@@ -39,6 +39,19 @@ extension AlertCoordinatorTests {
         #expect(c.queue.selectedTokenID == token.id)
     }
 
+    @Test("the service remembers an app's signature with a rule, except for one that is known by its location only", arguments: [false, true])
+    func signatureIsRememberedExceptForAnAppKnownByItsLocationOnly(pathOnly: Bool) async {
+        let source = StoringSource(sampleRequest())
+        let store = makeStore()
+        store.settings.alert.preferPathBasedRules = pathOnly
+        let c = AlertCoordinator()
+        c.context.source = source
+        c.context.settings = { store.settings.alert }
+        await c.refresh()
+        await c.submit(.allow)
+        #expect(await source.remembered == [!pathOnly])
+    }
+
     @Test("the notes are stored on the rule")
     func notesAreStoredOnTheRule() async throws {
         let (c, _, store, _, _) = await coordinatorWithNotifier([sampleRequest()])
@@ -122,5 +135,20 @@ extension AlertCoordinatorTests {
         #expect(
             Set(AlertRuleBuilder.lifetimes(for: c.queue.current!)) == Set(LifetimeOption.alertOptions),
             "the whole lifetime set is offered when tokens are known")
+    }
+}
+
+/// Stores rules like the service does, and keeps what it was told about the signature.
+private actor StoringSource: PromptSource {
+    private var requests: [AlertRequest]
+    private(set) var remembered: [Bool?] = []
+    init(_ request: AlertRequest) { requests = [request] }
+    func fetchRequests() async throws -> [AlertRequest] { requests }
+    func respond(to request: AlertRequest, action: Action) async throws { requests = [] }
+    func storesRules(for request: AlertRequest) async -> Bool { true }
+    func respond(to request: AlertRequest, action: Action, rule: Rule?, rememberIdentity: Bool?) async throws -> PromptOutcome {
+        requests = []
+        remembered.append(rememberIdentity)
+        return PromptOutcome(ruleStored: true, ruleID: rule?.id)
     }
 }

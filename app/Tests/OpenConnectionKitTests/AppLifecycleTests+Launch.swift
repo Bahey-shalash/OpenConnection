@@ -16,16 +16,16 @@ extension AppLifecycleTests {
         let clock = ManualClock()
         let model = makeModel(clock: clock)
         model.store.settings.alert.timeoutEnabled = true
-        model.store.settings.alert.timeoutSeconds = 30
+        model.store.settings.alert.timeoutSeconds = 20
         model.alerts.enqueue(sampleRequest())
-        #expect(model.alerts.countdown.remainingSeconds == 30)
+        #expect(model.alerts.countdown.remainingSeconds == 20)
         #expect(!model.lifecycle.backgroundTasksRunning, "nothing runs before launch")
         model.lifecycle.start()
         #expect(model.lifecycle.backgroundTasksRunning)
         await clock.waitForSleepers()
         clock.advance(by: 1)
-        await until("the ticker counts the alert down") { (model.alerts.countdown.remainingSeconds ?? 30) < 30 }
-        #expect((model.alerts.countdown.remainingSeconds ?? 30) < 30, "the ticker counts the alert down without any view")
+        await until("the ticker counts the alert down") { (model.alerts.countdown.remainingSeconds ?? 20) < 20 }
+        #expect((model.alerts.countdown.remainingSeconds ?? 20) < 20, "the ticker counts the alert down without any view")
     }
 
     @Test("start registers the saved shortcuts with no window or menu bar item")
@@ -48,6 +48,7 @@ extension AppLifecycleTests {
         let first = model.lifecycle.start()
         #expect(first)
         model.store.settings.hotKeys.monitor = HotKeyCombo(keyCode: 46, modifiers: HotKeyFakes.commandOption)
+        registrar.unregister(.monitor)
         let second = model.lifecycle.start()
         #expect(!second, "a second start does nothing")
         #expect(registrar.registered[.monitor] == nil, "the second start did not re-apply shortcuts")

@@ -65,7 +65,7 @@ import PolicyWire
             countdown.stop()
             isSettling = false
         case .shown(let request):
-            countdown.restart(for: request, settings: context.settings())
+            countdown.restart(for: request, settings: context.settings(), now: context.clock.now())
             isSettling = true
         }
     }

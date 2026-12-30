@@ -127,6 +127,11 @@ enum SettingsText {
         }
     }
 
+    /// Why the DNS page shows no lookup.
+    static func noLookups(proxyRuns: Bool) -> String {
+        proxyRuns ? tr("An app's next lookup appears here.") : tr("Turn on the DNS proxy on the System page. Lookups then appear here.")
+    }
+
     /// The badge of a DNS exception: the profile it applies in, all profiles, or a profile that is gone.
     static func exceptionScope(profileID: String?, profileName: String?) -> String {
         profileName ?? (profileID == nil ? tr("All profiles") : tr("Unknown profile"))

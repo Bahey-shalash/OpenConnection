@@ -172,7 +172,7 @@ extension AppGraphTests {
         let model = AppGraph.testing(updater: updater, notifier: RecordingNotifier(), destinationLogURL: log, clock: clock, fileSystem: files)
         model.store.settings.update.automaticChecks = true
         model.store.settings.alert.timeoutEnabled = true
-        model.store.settings.alert.timeoutSeconds = 100
+        model.store.settings.alert.timeoutSeconds = 20
         model.alerts.enqueue(sampleRequest())
         var timed = domainRule(.deny, "timed.example.com", id: "timed")
         timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(1))
@@ -184,19 +184,22 @@ extension AppGraphTests {
         await model.monitor.refresh()
         model.lifecycle.start()
         // The housekeeping and the countdown both have to wait again, or the one that does not misses a second. The third is the time to start.
-        func runTick() async {
-            await clock.waitForSleepers(3)
+        func runTick(sleepers: Int = 3) async {
+            await clock.waitForSleepers(sleepers)
             clock.advance(by: 1)
-            await clock.waitForSleepers(3)
+            await clock.waitForSleepers(sleepers)
         }
         for _ in 1...4 { await runTick() }
-        #expect(model.alerts.countdown.remainingSeconds == 96, "the alert counts down every second")
+        #expect(model.alerts.countdown.remainingSeconds == 16, "the alert counts down every second")
         #expect(updater.checks == [], "no update check before five seconds")
         await runTick()
         #expect(updater.checks == [false], "the first check is a scheduled one at five seconds")
-        for _ in 6...34 { await runTick() }
+        model.alerts.dismissCurrent()
+        clock.advance(by: 1)
+        await until("nothing is counted down any more") { clock.sleeperCount == 2 }
+        for _ in 7...34 { await runTick(sleepers: 2) }
         #expect(!files.exists(log) && model.store.rule("timed") != nil, "nothing is written before the first round")
-        await runTick()
+        await runTick(sleepers: 2)
         #expect(files.exists(log), "destinations are saved in a round")
         #expect(model.store.rule("timed") == nil, "expired rules go in a round")
         #expect(updater.checks.count == 1)

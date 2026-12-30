@@ -74,6 +74,7 @@ import PolicyCore
         connectToInstalledService()
         if ServiceConnection.signingTeam() == nil { installBuiltInBlocklistsOnce() }
         applyHotKeys()
+        store.settingsStore.onHotKeysChange = { [weak self] in self?.applyHotKeys() }
         Task {
             await activation.refreshFromSystem()
             dnsSettings.settingsMayHaveChanged()
@@ -82,7 +83,7 @@ import PolicyCore
         return true
     }
 
-    /// Registers the saved global shortcuts. Called at launch and after the shortcuts change.
+    /// Registers the saved global shortcuts. Called at launch and whenever they change: recorded, reset or read from a backup.
     public func applyHotKeys() {
         hotKeys.perform = { [navigator] action in
             switch action {

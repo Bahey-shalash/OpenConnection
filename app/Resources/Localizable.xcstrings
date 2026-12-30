@@ -8178,17 +8178,6 @@
         }
       }
     },
-    "Turn on encrypted DNS in Settings. Lookups then appear here.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schalten Sie verschlüsseltes DNS in den Einstellungen ein. Danach erscheinen hier die Abfragen."
-          }
-        }
-      }
-    },
     "Turn On Group": {
       "extractionState": "manual",
       "localizations": {
@@ -9293,17 +9282,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "WLAN-Name"
-          }
-        }
-      }
-    },
-    "With this off, rules, groups and blocklists cannot be created, changed or deleted in this app.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ist dies aus, lassen sich Regeln, Gruppen und Blocklisten in dieser App nicht anlegen, ändern oder löschen."
           }
         }
       }
@@ -15372,28 +15350,6 @@
         }
       }
     },
-    "Entries that a list update adds are marked with a blue dot.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einträge, die eine Listen-Aktualisierung hinzufügt, erhalten einen blauen Punkt."
-          }
-        }
-      }
-    },
-    "Rules you make from a question or the Map wait under New, with a blue dot.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regeln, die Sie aus einer Frage oder der Karte erstellen, warten mit blauem Punkt unter „Neu“."
-          }
-        }
-      }
-    },
     "New rules do not check an app's signature, so a replaced copy is not noticed.": {
       "extractionState": "manual",
       "localizations": {
@@ -17375,17 +17331,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Liste anhalten"
-          }
-        }
-      }
-    },
-    "Stops the countdown. The question stays open.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hält den Countdown an. Die Frage bleibt offen."
           }
         }
       }
@@ -20061,17 +20006,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese zuerst beantworten"
-          }
-        }
-      }
-    },
-    "This counts for the one connection and saves no rule.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das gilt nur für diese eine Verbindung und speichert keine Regel."
           }
         }
       }
@@ -26856,6 +26790,96 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Rules you make from the Map, and answers that last forever, wait under New, with a blue dot.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln, die Sie auf der Karte erstellen, und Antworten, die für immer gelten, warten mit blauem Punkt unter „Neu“."
+          }
+        }
+      }
+    },
+    "Entries that you add from a file are marked with a blue dot. Lists from the web are not.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einträge, die Sie aus einer Datei hinzufügen, erhalten einen blauen Punkt. Listen aus dem Web nicht."
+          }
+        }
+      }
+    },
+    "Such an answer counts until the app quits. The app then asks again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine solche Antwort gilt, bis die App beendet wird. Danach fragt die App erneut."
+          }
+        }
+      }
+    },
+    "macOS holds a connection back for less than half a minute, and some for a few seconds only. Those are answered sooner.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hält eine Verbindung weniger als eine halbe Minute zurück, manche nur wenige Sekunden. Diese werden früher beantwortet."
+          }
+        }
+      }
+    },
+    "Stops the countdown. If you do not answer at all, macOS gives up after a while and the connection is blocked.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hält den Countdown an. Wenn Sie gar nicht antworten, gibt macOS nach einer Weile auf und die Verbindung wird blockiert."
+          }
+        }
+      }
+    },
+    "With this off, rules, groups and blocklists cannot be created, changed or deleted in this app. Answers to questions still count.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ist dies aus, lassen sich Regeln, Gruppen und Blocklisten in dieser App nicht anlegen, ändern oder löschen. Antworten auf Fragen gelten weiterhin."
+          }
+        }
+      }
+    },
+    "“Encrypt lookups” is off, so nothing here is used: every lookup goes to the DNS server macOS uses.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Abfragen verschlüsseln“ ist aus, daher wird hier nichts verwendet: Jede Abfrage geht an den DNS-Server, den macOS nutzt."
+          }
+        }
+      }
+    },
+    "An app's next lookup appears here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die nächste Abfrage einer App erscheint hier."
+          }
+        }
+      }
+    },
+    "Turn on the DNS proxy on the System page. Lookups then appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalten Sie den DNS-Proxy auf der Seite „System“ ein. Danach erscheinen hier die Abfragen."
           }
         }
       }

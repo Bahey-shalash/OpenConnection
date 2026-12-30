@@ -55,8 +55,9 @@ struct AlertAnswer: Equatable {
         var outcome = PromptOutcome()
         do {
             if let source {
-                outcome = try await source.respond(
-                    to: request, action: answer.action, rule: serviceStores ? rule : nil, rememberIdentity: serviceStores && rule != nil ? true : nil)
+                // An app known by its location only has no signature to check later.
+                let stored = serviceStores ? rule : nil
+                outcome = try await source.respond(to: request, action: answer.action, rule: stored, rememberIdentity: stored.map { _ in !pathOnly })
             }
         } catch {
             if case AgentClientError.service(.stalePrompt) = error {

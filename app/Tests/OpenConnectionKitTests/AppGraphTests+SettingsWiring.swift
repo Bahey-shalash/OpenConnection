@@ -12,7 +12,7 @@ extension AppGraphTests {
         #expect(model.store.mode == .silentAllow)
         model.controls.filterEnabled = false
         #expect(!model.store.settings.general.filterEnabled)
-        #expect(model.alerts.context.settings().timeoutSeconds == 30)
+        #expect(model.alerts.context.settings().timeoutSeconds == 20)
         model.store.settings.alert.timeoutSeconds = 45
         #expect(model.alerts.context.settings().timeoutSeconds == 45)
         model.store.settings.monitor.range = .day

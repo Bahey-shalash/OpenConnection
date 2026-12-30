@@ -42,11 +42,13 @@ struct AlertPane: View {
             }
         }
     }
+    /// What counts, for a time saved by an earlier version too.
+    private var seconds: Int { min(max(settingsStore.settings.alert.timeoutSeconds, AlertCountdown.choices.lowerBound), AlertCountdown.choices.upperBound) }
     private var withoutAnswer: some View {
         @Bindable var store = settingsStore
         return CardSection("Without an Answer") {
             CheckBlock(
-                "Answer for me after a while", detail: "This counts for the one connection and saves no rule.",
+                "Answer for me after a while", detail: "Such an answer counts until the app quits. The app then asks again.",
                 isOn: $store.settings.alert.timeoutEnabled.moving(.standard))
             if store.settings.alert.timeoutEnabled {
                 ValueRow("Then") {
@@ -59,12 +61,13 @@ struct AlertPane: View {
                 ValueRow("After") {
                     HStack(spacing: 10) {
                         Slider(
-                            value: Binding(get: { Double(store.settings.alert.timeoutSeconds) }, set: { store.settings.alert.timeoutSeconds = Int($0) }),
-                            in: 5...300, step: 5
+                            value: Binding(get: { Double(seconds) }, set: { store.settings.alert.timeoutSeconds = Int($0) }),
+                            in: Double(AlertCountdown.choices.lowerBound)...Double(AlertCountdown.choices.upperBound), step: 5
                         ).frame(width: 240).accessibilityLabel(Text("After"))
-                        Text("\(store.settings.alert.timeoutSeconds) seconds").monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(seconds) seconds").monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
+                Note("macOS holds a connection back for less than half a minute, and some for a few seconds only. Those are answered sooner.")
             }
         }
     }
