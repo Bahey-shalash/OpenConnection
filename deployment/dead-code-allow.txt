@@ -7,7 +7,7 @@
 #
 # Demo and development switches (DemoData, Simulation, StubSystemExtensionActivator, SimulatedPromptSource and the settings that
 # select them) are reached from production code, so the scan does not report them and they need no line. They stay for the UI
-# rebuild (decision 4).
+# rebuild (decision 4). DemoData and the OPENCONNECTION_* switches are in development builds only (OPENCONNECTION_DEVELOPMENT).
 
 app-updater/Sources/OpenConnectionUpdater/Preferences.swift:FilePreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it
 app-updater/Sources/OpenConnectionUpdater/Preferences.swift:PreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it

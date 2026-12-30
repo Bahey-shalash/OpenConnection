@@ -13,7 +13,7 @@ public struct OpenConnectionScenes: Scene {
 
     public init(graph: AppGraph) {
         self.graph = graph
-        start = MainDestination(launchSection: ProcessInfo.processInfo.environment["OPENCONNECTION_START_SECTION"])
+        start = MainDestination(launchSection: DevelopmentSwitches.current["OPENCONNECTION_START_SECTION"])
     }
 
     public var body: some Scene {

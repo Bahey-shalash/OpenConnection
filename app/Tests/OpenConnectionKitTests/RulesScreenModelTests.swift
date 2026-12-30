@@ -141,9 +141,6 @@ import Testing
         #expect(refreshes() == 3)
         screen.ruleEdited()
         #expect(refreshes() == 4)
-        try screen.loadExamples()
-        #expect(graph.store.rules.count > 2)
-        #expect(refreshes() == 5)
     }
 
     @Test("an expired rule becomes permanent through the screen")

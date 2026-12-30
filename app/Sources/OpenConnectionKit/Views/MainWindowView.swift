@@ -56,9 +56,9 @@ public struct MainWindowView: View {
             navigator.deliverPending(to: &location)
             navigator.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) })
             navigator.settingsOpener = { openSettings() }
-            if !settingsStore.settings.general.welcomeShown && ProcessInfo.processInfo.environment["OPENCONNECTION_NO_TOUR"] == nil { location.showTour = true }
+            if !settingsStore.settings.general.welcomeShown && DevelopmentSwitches.current["OPENCONNECTION_NO_TOUR"] == nil { location.showTour = true }
             // Used by verification runs to open the secondary windows without clicking the menu bar.
-            for id in (ProcessInfo.processInfo.environment["OPENCONNECTION_OPEN_WINDOWS"] ?? "").split(separator: ",") {
+            for id in (DevelopmentSwitches.current["OPENCONNECTION_OPEN_WINDOWS"] ?? "").split(separator: ",") {
                 if id == "settings" { openSettings() } else { openWindow(id: String(id)) }
             }
         }

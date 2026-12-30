@@ -43,17 +43,17 @@ import Observation
     private let process: any AppProcess
     private let notes: RenewalNoteFile
     private let clock: any WallClock
-    private let environment: [String: String]
+    private let switches: DevelopmentSwitches
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    init(process: any AppProcess, notes: RenewalNoteFile, clock: any WallClock, predecessor: Int32?, environment: [String: String]) {
+    init(process: any AppProcess, notes: RenewalNoteFile, clock: any WallClock, predecessor: Int32?, switches: DevelopmentSwitches) {
         self.process = process
         self.notes = notes
         self.clock = clock
         self.predecessor = predecessor
-        self.environment = environment
+        self.switches = switches
         isInCharge = predecessor == nil
-        if let seconds = environment["OPENCONNECTION_RENEW_AFTER"].flatMap(TimeInterval.init), seconds > 0 { renewsAfter = seconds }
+        if let seconds = switches["OPENCONNECTION_RENEW_AFTER"].flatMap(TimeInterval.init), seconds > 0 { renewsAfter = seconds }
     }
 
     // MARK: windows
@@ -106,7 +106,7 @@ import Observation
             await handOver(&note)
             try notes.write(note)
             let successor = try await process.startSuccessor(
-                arguments: RenewalArgument.arguments(from: process.identifier), environment: RenewalArgument.environment(from: environment))
+                arguments: RenewalArgument.arguments(from: process.identifier), environment: RenewalArgument.environment(from: switches))
             // A question or a window came while the new copy started. This one has it on screen, so it stays.
             guard !Task.isCancelled, !hasWindow, !isOccupied else {
                 successor.dismiss()

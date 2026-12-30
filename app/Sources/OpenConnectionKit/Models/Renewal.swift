@@ -71,8 +71,8 @@ enum RenewalArgument {
         return process
     }
     /// The switches this process was started with go along, apart from those that ask for something to be done once.
-    static func environment(from environment: [String: String]) -> [String: String] {
+    static func environment(from switches: DevelopmentSwitches) -> [String: String] {
         let once: Set = ["OPENCONNECTION_ACTIVATE", "OPENCONNECTION_OPEN_WINDOWS"]
-        return environment.filter { $0.key.hasPrefix("OPENCONNECTION_") && !once.contains($0.key) }
+        return switches.all.filter { !once.contains($0.key) }
     }
 }

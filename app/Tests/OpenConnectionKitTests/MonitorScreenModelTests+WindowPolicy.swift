@@ -16,29 +16,29 @@ extension MonitorScreenModelTests {
     @Test("the first open of a run goes back to the log or map shown last, and later opens leave the choice alone")
     func firstOpenOfARunGoesBackToWhatWasShownLast() {
         let fresh = makeWindowModel()
-        fresh.prepareForOpen(environment: [:])
+        fresh.prepareForOpen(switches: DevelopmentSwitches([:]))
         #expect(fresh.centre == .map, "the map, for somebody who never chose")
         let model = makeWindowModel()
         model.showLog = true
-        model.prepareForOpen(environment: [:])
+        model.prepareForOpen(switches: DevelopmentSwitches([:]))
         #expect(model.centre == .log)
         model.setMapShown(true)
-        model.prepareForOpen(environment: [:])
+        model.prepareForOpen(switches: DevelopmentSwitches([:]))
         #expect(model.centre == .map)
         model.setLogShown(true)
-        model.prepareForOpen(environment: [:])
+        model.prepareForOpen(switches: DevelopmentSwitches([:]))
         #expect(model.centre == .log, "after the first open the toolbar decides")
     }
 
     @Test("the launch environment can ask for the map on every open")
     func launchEnvironmentCanAskForTheMapOnEveryOpen() {
         let model = makeWindowModel()
-        model.prepareForOpen(environment: [:])
+        model.prepareForOpen(switches: DevelopmentSwitches([:]))
         model.setLogShown(true)
-        model.prepareForOpen(environment: ["OPENCONNECTION_SHOW_MAP": "1"])
+        model.prepareForOpen(switches: DevelopmentSwitches(["OPENCONNECTION_SHOW_MAP": "1"]))
         #expect(model.centre == .map)
         model.setLogShown(true)
-        model.prepareForOpen(environment: ["OPENCONNECTION_SHOW_MAP": "0"])
+        model.prepareForOpen(switches: DevelopmentSwitches(["OPENCONNECTION_SHOW_MAP": "0"]))
         #expect(model.centre == .log)
     }
 

@@ -49,7 +49,7 @@ public enum BuiltInBlocklists {
     ]
     /// Where the shipped files live: the app bundle's `blocklists` folder, or `OPENCONNECTION_BLOCKLISTS_DIR` (development runs).
     public static var bundledDirectory: URL? {
-        if let override = ProcessInfo.processInfo.environment["OPENCONNECTION_BLOCKLISTS_DIR"], !override.isEmpty {
+        if let override = DevelopmentSwitches.current["OPENCONNECTION_BLOCKLISTS_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
         return Bundle.main.resourceURL?.appendingPathComponent("blocklists", isDirectory: true)

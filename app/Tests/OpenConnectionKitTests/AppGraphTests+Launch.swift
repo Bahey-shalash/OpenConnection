@@ -4,7 +4,7 @@ import PortsTestSupport
 import Foundation
 import Testing
 
-/// What the launch does with the environment, the built-in lists and an unsigned build.
+/// What the launch does with the developer switches, the built-in lists and an unsigned build.
 extension AppGraphTests {
     private final class RecordingActivator: SystemExtensionActivating {
         var activated: [ActivationComponent] = []
@@ -23,16 +23,16 @@ extension AppGraphTests {
             .appendingPathComponent("blocklists", isDirectory: true)
     }
 
-    @Test("the launch requests the activations the environment names, once, and nothing else")
+    @Test("the launch requests the activations the switch names, once, and nothing else")
     func launchRequestsTheActivationsTheEnvironmentNamesOnceAndNothingElse() async {
         let activator = RecordingActivator()
         let model = AppGraph.testing(activator: activator, notifier: RecordingNotifier())
-        model.launch(environment: ["OPENCONNECTION_ACTIVATE": "filterExtension,nonsense,dnsProxy"])
+        model.launch(switches: DevelopmentSwitches(["OPENCONNECTION_ACTIVATE": "filterExtension,nonsense,dnsProxy"]))
         await until("the requested activations ran") { activator.activated.count == 2 }
         #expect(activator.activated == [.filterExtension, .dnsProxy])
         #expect(model.lifecycle.backgroundTasksRunning)
         #expect(model.store.rules.isEmpty, "no demonstration content without the switch")
-        model.launch(environment: ["OPENCONNECTION_ACTIVATE": "filterExtension"])
+        model.launch(switches: DevelopmentSwitches(["OPENCONNECTION_ACTIVATE": "filterExtension"]))
         for _ in 0..<20 { await Task.yield() }
         #expect(activator.activated == [.filterExtension, .dnsProxy], "a second launch call starts nothing")
     }
@@ -41,7 +41,7 @@ extension AppGraphTests {
     func openingTheAppShowsTheMainWindowAndALoginDoesNot(atLogin: Bool, expected: [String]) {
         let model = AppGraph.testing(notifier: RecordingNotifier())
         var opened: [String] = []
-        model.launch(environment: [:], atLogin: atLogin)
+        model.launch(switches: DevelopmentSwitches([:]), atLogin: atLogin)
         #expect(opened.isEmpty, "the scenes are not there yet")
         model.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
         #expect(opened == expected)
@@ -52,7 +52,7 @@ extension AppGraphTests {
     @Test("the launch fills in the demonstration only when asked")
     func launchFillsInTheDemonstrationOnlyWhenAsked() async {
         let model = AppGraph.testing(notifier: RecordingNotifier())
-        model.launch(environment: ["OPENCONNECTION_DEMO": "1"])
+        model.launch(switches: DevelopmentSwitches(["OPENCONNECTION_DEMO": "1"]))
         await until("the demonstration content arrived") { model.profiles.profiles.count == 2 && !model.monitor.records.isEmpty }
         #expect(!model.store.rules.isEmpty)
     }
@@ -107,7 +107,7 @@ extension AppGraphTests {
         model.store.detach()
     }
 
-    @Test("the live graph takes its pane from the environment and builds the controller only on request")
+    @Test("the live graph takes its pane from the switches and builds the controller only on request")
     func liveGraphTakesItsPaneFromTheEnvironmentAndBuildsTheControllerOnlyOnRequest() async throws {
         let folder = try scratch.directory()
         var built = 0
@@ -118,7 +118,7 @@ extension AppGraphTests {
                 built += 1
                 return activator
             },
-            environment: ["OPENCONNECTION_STATE_DIR": folder.path, "OPENCONNECTION_SETTINGS_PANE": SettingsPane.dns.rawValue])
+            switches: DevelopmentSwitches(["OPENCONNECTION_STATE_DIR": folder.path, "OPENCONNECTION_SETTINGS_PANE": SettingsPane.dns.rawValue]))
         #expect(model.navigator.settingsPane == .dns)
         #expect(!model.lifecycle.backgroundTasksRunning, "building the graph starts nothing")
         #expect(built == 0)

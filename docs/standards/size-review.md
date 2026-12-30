@@ -199,7 +199,7 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `policy-core/Sources/PolicyCore/LSBackupReader.swift` | `LSBackupReader.remote` | 57 | one concept | One endpoint decision. (was 42 before the wave 1 formatting, same code) |
 | `policy-core/Sources/PolicyCore/LSRulesImporter.swift` | `LSRulesParser.rule` | 70 | one concept | One strict read of one rule. (was 42 before the wave 1 formatting, same code) |
 | `policy-core/Tests/PolicyCoreTests/LSBackupImporterTests.swift` | `LSBackupImporterTests.aBackupWrittenFromTheSpecificationDecodesAndMapsToTheModel` | 60 | one concept | One specification document asserted whole. |
-| `app/Sources/OpenConnectionKit/Models/Simulation.swift` | `SampleData.load` | 42 | one concept | A table of sample rules and groups built with one local helper; its length is data. |
+| `app/Sources/OpenConnectionKit/Models/DemoData.swift` | `SampleData.load` | 43 | one concept | A table of sample rules and groups built with one local helper; its length is data. |
 | `app/Sources/OpenConnectionKit/Views/DNSViews.swift` | `DNSDashboardView.resolverCard` | 43 | one concept | One card of seven labelled facts. |
 | `app/Sources/OpenConnectionKit/Views/DestinationsView.swift` | `DestinationsView.actionButtons` | 47 | one concept | Six buttons over one selection; the action text is the model's. |
 | `policy-wire/Tests/AgentClientTests/AgentClientIntegrationTests.swift` | `AgentClientIntegrationTests.newCallsEncodePayloadsAndDecodeReplies` | 42 | split planned | Five unrelated calls (cancel, active profile, traffic status, filter verification, subscription) under a round name: each joins the test of its RPC group (TST-MDL-01). |

@@ -18,9 +18,10 @@ struct RenewalArgumentTests {
 
     @Test("the app's own switches go along, a request to do something once does not")
     func theAppsOwnSwitchesGoAlong() {
-        let passed = RenewalArgument.environment(from: [
-            "OPENCONNECTION_STATE_DIR": "/state", "OPENCONNECTION_ACTIVATE": "dnsProxy", "OPENCONNECTION_OPEN_WINDOWS": "monitor", "HOME": "/Users/x"
-        ])
+        let passed = RenewalArgument.environment(
+            from: DevelopmentSwitches([
+                "OPENCONNECTION_STATE_DIR": "/state", "OPENCONNECTION_ACTIVATE": "dnsProxy", "OPENCONNECTION_OPEN_WINDOWS": "monitor", "HOME": "/Users/x"
+            ]))
         #expect(passed == ["OPENCONNECTION_STATE_DIR": "/state"])
     }
 }

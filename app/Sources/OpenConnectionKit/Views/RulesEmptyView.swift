@@ -66,14 +66,11 @@ struct RulesEmptyView: View {
         } description: {
             Text(
                 """
-                Rules decide which apps may connect to which places. Make one, answer a question, or load a few examples to look around.
+                Rules decide which apps may connect to which places. Make one or answer a question.
                 """
             )
         } actions: {
             Button("New Rule", action: newRule).buttonStyle(.borderedProminent).disabled(locked)
-            Button("Load Example Rules") {
-                actions.perform(tr("Load Example Rules"), saying: tr("Example rules added")) { try screen.loadExamples() }
-            }.disabled(locked)
         }
     }
     private var emptyList: some View {

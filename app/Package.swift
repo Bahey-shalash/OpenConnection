@@ -22,7 +22,9 @@ let package = Package(
                 .product(name: "OpenConnectionUpdater", package: "app-updater"),
                 .product(name: "GeoLookup", package: "geo-lookup"), .product(name: "Clocks", package: "ports"),
                 .product(name: "FileSystemPort", package: "ports")
-            ]),
+            ],
+            // A SwiftPM build never ships, so it always has the developer switches and the demonstration (deployment/README.md).
+            swiftSettings: [.define("OPENCONNECTION_DEVELOPMENT")]),
         .executableTarget(
             name: "OpenConnectionApp",
             dependencies: ["OpenConnectionKit", .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")]),

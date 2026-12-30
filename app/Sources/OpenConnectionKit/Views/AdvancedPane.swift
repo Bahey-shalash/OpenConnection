@@ -19,7 +19,7 @@ struct AdvancedPane: View {
     @State private var droppedBackup: DroppedURL?
     @State private var droppedPolicy: DroppedURL?
     @State private var confirmingDefaults = false
-    @State private var restoring = ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_RESTORE"] == "1"
+    @State private var restoring = DevelopmentSwitches.current["OPENCONNECTION_SHOW_RESTORE"] == "1"
     private var cannotWatch: Bool { activation.state(.endpointSecurity).isUnavailable }
     var body: some View {
         @Bindable var store = settingsStore

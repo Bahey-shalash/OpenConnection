@@ -5,8 +5,8 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 108 items in four groups: 27 need an owner decision, 34 are real defects or gaps, 17 are left from the UI rebuild and
-30 are remaining refactors (updated 30 December 2026 after branch `fix-core-before-vm-test`). Each
+The list has 107 items in four groups: 27 need an owner decision, 34 are real defects or gaps, 16 are left from the UI rebuild and
+30 are remaining refactors (updated 30 December 2026: demonstration content and developer switches are out of distribution builds). Each
 item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
@@ -32,8 +32,8 @@ in rule-status.md.
   Recorded in policy-core.md CC-CORE-04; rule-status.md FR-10, FR-46.
 - `PolicyEngine.apply` and `LifetimeEvent` model a sweep nothing runs. The service now removes rules bound to an ended login, process or start
   itself (`ConfigurationService.removeEndedRules`): delete the model. Recorded in policy-core.md CC-CORE-09; dead-code-allow.txt.
-- Demo and sample code in release builds (`Simulation`, `DemoData`, "Load Example Rules", the service-pin editor, 15 `OPENCONNECTION_*` reads): decide
-  before the first release. Recorded in fix-waves.md decision 4; app-models.md DIP-MDL-06.
+- Demo and sample code in release builds: `Simulation` (the "Try Your Rules" page, whose fields start with an example app, site and address) and the
+  service-pin editor still ship: decide before the first release. Recorded in fix-waves.md decision 4; app-models.md DIP-MDL-06.
 - Retire the app's `destinations.csv` / `DestinationLog` in favour of the destination table, and its second registrable-domain policy. Recorded in
   history-store-design.md question 5; rule-status.md FR-04.
 - Display names ("All traffic", "Hidden Connections") are persisted in traffic snapshots: a format change to version 5 and new goldens. Recorded in
@@ -190,8 +190,6 @@ still open.
 - Views without a test: `GeoMapView` fit/dock/zoom, `AlertCardView` identity panel and "N more" badge, `AddSubscriptionSheet` button enabling,
   `DNSPane` profile rows and exception sheet, the installed-apps scan, `MenuBarContent`, `TrafficCapsule` and `AllowDenyChip` tints.
   Recorded in fix-waves.md wave 6 part C; app-views-activity.md TST-ACT-01.
-- Demo and development switches in views (Demonstration button, `OPENCONNECTION_*` hooks, `SimulationView`, "Load Example Rules", the service-pin
-  editor). Recorded in fix-waves.md decision 4; app-views-configuration.md DIP-CFG-02.
 - The controller still writes about 20 English status strings (`status`, `dnsProxyStatus`) that no page shows, only tests read: a typed
   `DeploymentError` in their place. What people see goes through `errorText` and `UninstallText`. Recorded in deployment.md CC-DEP-08.
 - Two owner classifications (`RuleOwnerInfo`, `RuleOwnerKind`), identity from `hashValue` and a float string in the rules view, and eight `default:`

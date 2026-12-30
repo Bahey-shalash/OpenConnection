@@ -48,8 +48,10 @@ import PolicyWire
     public var onRuleUse: (([String: Date]) -> Void)?
     /// Called with every fetched connection, for rule actions such as notifications and sounds.
     public var onConnections: (([MonitorConnection]) -> Void)?
-    /// Demonstration only: gives history connections a location, since the local history store has none.
-    public var locate: ((String) -> TrafficLocation?)?
+    #if OPENCONNECTION_DEVELOPMENT
+        /// Demonstration only: gives history connections a location, since the local history store has none.
+        public var locate: ((String) -> TrafficLocation?)?
+    #endif
     /// Views that show live connection details (the monitor, the destinations list, the menu bar panel). While none is open the app runs
     /// light: the five-minute series only when the menu bar item draws the speed, and once every `idleFullRefresh` seconds the connections
     /// that were active since (for the destinations log, rule notifications and the red shield). The charts and totals wait for a view.
@@ -242,12 +244,17 @@ import PolicyWire
         } catch { say(tr("The history could not be read. %@", errorText(error))) }
     }
     private func apply(_ s: UserHistorySnapshot) {
-        take(
-            s.connections.map(MonitorConnection.init(history:)).map {
-                var c = $0
-                c.location = locate?(c.remoteAddress)
-                return c
-            })
+        let fetched = s.connections.map(MonitorConnection.init(history:))
+        #if OPENCONNECTION_DEVELOPMENT
+            take(
+                fetched.map {
+                    var c = $0
+                    c.location = locate?(c.remoteAddress)
+                    return c
+                })
+        #else
+            take(fetched)
+        #endif
         onConnections?(connections)
         denials = Self.newestOfEachPlace(connections, since: clock.now().addingTimeInterval(-86_400))
         let range = readPreferences().range

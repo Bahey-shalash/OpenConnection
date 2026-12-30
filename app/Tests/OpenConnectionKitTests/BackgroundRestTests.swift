@@ -11,9 +11,10 @@ import Testing
     private let process = FakeAppProcess()
     private var noteURL: URL { URL(fileURLWithPath: "/oc-test/renewal.json") }
 
-    private func makeRest(predecessor: Int32? = nil, environment: [String: String] = [:]) -> BackgroundRest {
+    private func makeRest(predecessor: Int32? = nil, environment: [String: String] = [:], compiledIn: Bool = true) -> BackgroundRest {
         BackgroundRest(
-            process: process, notes: RenewalNoteFile(url: noteURL, fileSystem: files), clock: clock, predecessor: predecessor, environment: environment)
+            process: process, notes: RenewalNoteFile(url: noteURL, fileSystem: files), clock: clock, predecessor: predecessor,
+            switches: DevelopmentSwitches(environment, compiledIn: compiledIn))
     }
     /// Lets the next wait of the wind-down pass.
     private func pass(_ seconds: TimeInterval) async {
@@ -65,6 +66,18 @@ import Testing
         await expectNothingStarted("the window is open")
         #expect(!rest.isResting)
         #expect(opened == 1)
+    }
+
+    @Test("a distribution build renews itself too, and hands the new copy no variables")
+    func aDistributionBuildRenewsItself() async throws {
+        process.footprint = 115 << 20
+        let rest = makeRest(environment: ["OPENCONNECTION_STATE_DIR": "/state", "OPENCONNECTION_RENEW_AFTER": "20"], compiledIn: false)
+        #expect(rest.renewsAfter == BackgroundRest.renewal, "the switch that shortens the wait is not seen")
+        await closeAndWait(rest)
+        await until("this copy left") { process.hasQuit }
+        #expect(process.starts.map(\.arguments) == [["--take-over-from", "100"]])
+        #expect(process.starts.first?.environment == [:])
+        #expect(try RenewalNoteFile(url: noteURL, fileSystem: files).take(from: 100) != nil)
     }
 
     @Test("a fresh copy takes over once the memory did not come back, and gets a note")

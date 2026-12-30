@@ -4411,17 +4411,6 @@
         }
       }
     },
-    "Load Example Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispielregeln laden"
-          }
-        }
-      }
-    },
     "Load Rules and Settings…": {
       "extractionState": "manual",
       "localizations": {
@@ -16895,13 +16884,13 @@
         }
       }
     },
-    "Rules decide which apps may connect to which places. Make one, answer a question, or load a few examples to look around.": {
+    "Rules decide which apps may connect to which places. Make one or answer a question.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln legen fest, welche Apps sich mit welchen Orten verbinden dürfen. Erstellen Sie eine, beantworten Sie eine Frage oder laden Sie ein paar Beispiele, um sich umzusehen."
+            "value": "Regeln legen fest, welche Apps sich mit welchen Orten verbinden dürfen. Erstellen Sie eine oder beantworten Sie eine Frage."
           }
         }
       }
@@ -17346,13 +17335,13 @@
         }
       }
     },
-    "Connections show up here as soon as OpenConnection runs. System shows what is missing. You can also look around with example data.": {
+    "Connections show up here as soon as OpenConnection runs. System shows what is missing.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindungen erscheinen hier, sobald OpenConnection läuft. „System“ zeigt, was noch fehlt. Sie können sich auch mit Beispieldaten umsehen."
+            "value": "Verbindungen erscheinen hier, sobald OpenConnection läuft. „System“ zeigt, was noch fehlt."
           }
         }
       }
@@ -22019,17 +22008,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles läuft."
-          }
-        }
-      }
-    },
-    "Example rules added": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispielregeln hinzugefügt"
           }
         }
       }

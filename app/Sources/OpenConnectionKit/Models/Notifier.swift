@@ -20,7 +20,7 @@ public enum NotificationKind: String, Sendable, CaseIterable {
     private var asked = false
     public init() {}
     private var available: Bool {
-        ProcessInfo.processInfo.environment["OPENCONNECTION_NO_NOTIFICATIONS"] == nil && Bundle.main.bundleIdentifier != nil
+        DevelopmentSwitches.current["OPENCONNECTION_NO_NOTIFICATIONS"] == nil && Bundle.main.bundleIdentifier != nil
             && Bundle.main.bundleURL.pathExtension == "app"
     }
     public func post(kind: NotificationKind, title: String, body: String) {

@@ -34,7 +34,7 @@ public enum MainDestination: Hashable, Sendable {
     /// The welcome tour, over whichever section is showing.
     case welcome
 
-    /// The one mapper from the launch environment's section names (OPENCONNECTION_START_SECTION). Anything else starts at Home.
+    /// The one mapper from the developer switch's section names (OPENCONNECTION_START_SECTION). Anything else starts at Home.
     public init(launchSection name: String?) {
         switch name {
         case "activity", "map": self = .activity

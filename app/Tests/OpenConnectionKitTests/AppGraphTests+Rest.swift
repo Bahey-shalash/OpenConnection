@@ -124,7 +124,7 @@ extension AppGraphTests {
         var opened: [String] = []
         new.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
         #expect(!new.lifecycle.backgroundTasksRunning, "nothing runs before the old copy has left")
-        await new.takeOver(environment: [:])
+        await new.takeOver(switches: DevelopmentSwitches([:]))
         #expect(new.lifecycle.backgroundTasksRunning)
         #expect(opened.isEmpty, "no window")
         #expect(new.navigator.leftAt == old.navigator.leftAt)
@@ -144,7 +144,7 @@ extension AppGraphTests {
         old.listFailures.reported = ["broken"]
         let notifier = RecordingNotifier()
         let new = await successor(of: old, process: process, clock: clock, files: files, notifier: notifier)
-        await new.takeOver(environment: [:])
+        await new.takeOver(switches: DevelopmentSwitches([:]))
         #expect(new.listFailures.reported == ["broken"])
         var rule = domainRule(id: "loud")
         rule.notify = true

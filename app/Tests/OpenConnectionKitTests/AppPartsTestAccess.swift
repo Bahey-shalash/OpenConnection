@@ -26,7 +26,7 @@ extension AppGraph {
         hotKeyRegistrar: (any HotKeyRegistering)? = nil,
         adminAuthorizer: any AdminAuthorizing = FixedAuthorizer(true), backupVault: (any BackupVaulting)? = nil, destinationLogURL: URL? = nil,
         clock: any WallClock = ManualClock(), fileSystem: any FileSystem = InMemoryFileSystem(), process: (any AppProcess)? = nil,
-        arguments: [String] = [], environment: [String: String] = [:]
+        arguments: [String] = [], switches: [String: String] = [:]
     ) -> AppGraph {
         AppGraph(
             ports: AppPorts(
@@ -35,6 +35,6 @@ extension AppGraph {
                 adminAuthorizer: adminAuthorizer, accessAuthorizer: adminAuthorizer,
                 backupVault: backupVault ?? DirectoryBackupVault(directory: URL(fileURLWithPath: "/oc-test/backups"), fileSystem: fileSystem),
                 destinationLogURL: destinationLogURL, process: process ?? FakeAppProcess(),
-                renewalNoteURL: URL(fileURLWithPath: "/oc-test/renewal.json"), arguments: arguments, environment: environment))
+                renewalNoteURL: URL(fileURLWithPath: "/oc-test/renewal.json"), arguments: arguments, switches: DevelopmentSwitches(switches)))
     }
 }

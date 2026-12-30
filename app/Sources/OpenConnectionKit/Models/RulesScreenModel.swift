@@ -335,10 +335,6 @@ extension RuleSidebarItem {
         simulation.refresh()
         return target
     }
-    public func loadExamples() throws {
-        try SampleData.load(into: repository)
-        simulation.refresh()
-    }
     /// A rule was saved in the editor.
     public func ruleEdited() { simulation.refresh() }
     // MARK: names

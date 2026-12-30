@@ -12,7 +12,7 @@ import Testing
         let clock = ManualClock()
         let rest = BackgroundRest(
             process: FakeAppProcess(), notes: RenewalNoteFile(url: URL(fileURLWithPath: "/oc-test/renewal.json"), fileSystem: InMemoryFileSystem()),
-            clock: clock, predecessor: nil, environment: [:])
+            clock: clock, predecessor: nil, switches: DevelopmentSwitches([:]))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled, .closable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

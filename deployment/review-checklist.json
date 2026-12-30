@@ -377,8 +377,8 @@
       "coverage": "review",
       "review": "isSampleMode, SampleData, DemoData, Simulation and OPENCONNECTION_* switches in production modules.",
       "open": [
-        "Simulation, DemoData, Load Example Rules, the service-pin editor and 15 OPENCONNECTION_* reads ship; the owner defers",
-        "them to the UI rebuild."
+        "Simulation and the service-pin editor ship. Demonstration content and OPENCONNECTION_* switches are compiled out of",
+        "distribution builds (OPENCONNECTION_DEVELOPMENT)."
       ]
     },
     "FR-37": {

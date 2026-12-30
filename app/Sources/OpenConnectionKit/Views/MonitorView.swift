@@ -79,10 +79,10 @@ public struct MonitorWindowView: View {
         }
         .onChange(of: monitor.geo.selection) { _, places in state.wrappedValue.list.placesPicked(places, rows: rows) }
         .task {
-            if let name = ProcessInfo.processInfo.environment["OPENCONNECTION_MONITOR_SELECT"], list.selection == nil {
+            if let name = DevelopmentSwitches.current["OPENCONNECTION_MONITOR_SELECT"], list.selection == nil {
                 state.wrappedValue.list.selectWhenThere(name)
             }
-            monitor.prepareForOpen(environment: ProcessInfo.processInfo.environment)
+            monitor.prepareForOpen(switches: .current)
             await monitor.refresh()
         }
         // Screenshots and checks: start with the row of this name selected, its parents open, once the rows have arrived.
@@ -166,11 +166,11 @@ public struct MonitorWindowView: View {
                 ContentUnavailableView {
                     Label("Nothing to show yet", systemImage: "clock")
                 } description: {
-                    Text(
-                        "Connections show up here as soon as OpenConnection runs. System shows what is missing. You can also look around with example data."
-                    )
+                    Text("Connections show up here as soon as OpenConnection runs. System shows what is missing.")
                 } actions: {
-                    Button("Show Example Data") { Task { await monitor.loadDemoHistory() } }
+                    #if OPENCONNECTION_DEVELOPMENT
+                        Button("Show Example Data") { Task { await monitor.loadDemoHistory() } }
+                    #endif
                 }
                 .frame(maxHeight: .infinity)
             } else {

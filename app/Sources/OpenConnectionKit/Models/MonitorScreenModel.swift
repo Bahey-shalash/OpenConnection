@@ -28,8 +28,10 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public let here = MyLocationProvider()
     public var search = ""
     public var pendingHide: MonitorRow?
-    /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
-    @ObservationIgnored public var loadDemoHistory: () async -> Void = {}
+    #if OPENCONNECTION_DEVELOPMENT
+        /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
+        @ObservationIgnored public var loadDemoHistory: () async -> Void = {}
+    #endif
 
     /// The first open of a run goes back to what was shown last, the map or the log; after that the toolbar decides.
     @ObservationIgnored private var firstOpenDone = false
@@ -79,15 +81,15 @@ public enum MonitorCentre: Sendable { case map, log, none }
 
     // MARK: the window
     public var centre: MonitorCentre { geo.visible ? .map : showLog ? .log : .none }
-    /// The first open of a run shows the map, or the log when that was shown last. When the launch environment asks for the map
+    /// The first open of a run shows the map, or the log when that was shown last. When a developer switch asks for the map
     /// (OPENCONNECTION_SHOW_MAP=1), every open shows it.
-    public func prepareForOpen(environment: [String: String]) {
+    public func prepareForOpen(switches: DevelopmentSwitches) {
         if !firstOpenDone {
             firstOpenDone = true
             geo.visible = !showLog
         }
-        if let look = environment["OPENCONNECTION_MAP_STYLE"].flatMap(MapLook.init) { mapLook = look }
-        if environment["OPENCONNECTION_SHOW_MAP"] == "1" {
+        if let look = switches["OPENCONNECTION_MAP_STYLE"].flatMap(MapLook.init) { mapLook = look }
+        if switches["OPENCONNECTION_SHOW_MAP"] == "1" {
             showLog = false
             geo.visible = true
         }

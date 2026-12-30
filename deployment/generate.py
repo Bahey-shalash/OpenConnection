@@ -464,6 +464,20 @@ def module_target(module_name, source_directory, module_dependencies):
 # for verify.py.
 RELEASE_BUILD_SETTINGS = {'DEPLOYMENT_POSTPROCESSING': 'YES', 'STRIP_INSTALLED_PRODUCT': 'YES', 'STRIP_STYLE': 'all', 'STRIP_SWIFT_SYMBOLS': 'YES'}
 
+# Compiles in the app's developer switches (the OPENCONNECTION_* variables) and its demonstration content. Every Debug build has it, and every
+# build signed for development. A distribution build (Release, signed for Developer ID or not at all) must not.
+DEVELOPMENT_CONDITION = 'OPENCONNECTION_DEVELOPMENT'
+
+
+def configuration_settings(signing):
+    """The project-wide settings that differ between Debug and Release."""
+    conditions = '$(inherited) ' + DEVELOPMENT_CONDITION
+    release = dict(RELEASE_BUILD_SETTINGS)
+    if signing == 'development':
+        release['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = conditions
+    # XcodeGen's own value for Debug is DEBUG, which setting the key replaces.
+    return {'Debug': {'SWIFT_ACTIVE_COMPILATION_CONDITIONS': conditions + ' DEBUG'}, 'Release': release}
+
 
 def shared_build_settings(arguments, team):
     """Project-wide build settings. Development signing switches to Xcode-managed (automatic) signing."""
@@ -710,7 +724,7 @@ def xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed):
     return {
         'name': 'OpenConnection',
         'options': {'deploymentTarget': {'macOS': MINIMUM_MACOS_VERSION}, 'createIntermediateGroups': True},
-        'settings': {'base': shared_build_settings(arguments, team), 'configs': {'Release': RELEASE_BUILD_SETTINGS}},
+        'settings': {'base': shared_build_settings(arguments, team), 'configs': configuration_settings(arguments.signing)},
         'targets': targets,
         'schemes': {
             'OpenConnection': {

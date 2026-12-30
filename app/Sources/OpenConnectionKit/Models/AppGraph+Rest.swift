@@ -53,7 +53,7 @@ extension AppGraph {
 
     /// Takes the place of the copy of the app that started this one: waits until it has left, puts the pages back and starts the work,
     /// without a window.
-    public func takeOver(environment: [String: String] = ProcessInfo.processInfo.environment) async {
+    public func takeOver(switches: DevelopmentSwitches = .current) async {
         guard case .work(let note) = await rest.takeOver() else { return }
         if let note {
             // Seconds, as the service counts them.
@@ -62,6 +62,6 @@ extension AppGraph {
             store.repository.expiredTemporary = note.expiredRules
             pages = note.pages
         }
-        launch(environment: environment, atLogin: true)
+        launch(switches: switches, atLogin: true)
     }
 }

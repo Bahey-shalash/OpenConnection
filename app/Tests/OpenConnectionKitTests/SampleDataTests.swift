@@ -3,7 +3,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// The sample data the app can load into an empty configuration.
+/// The sample rules of the demonstration, which only a development build has.
 @MainActor struct SampleDataTests {
     @Test("the sample data loads a valid configuration")
     func sampleDataLoadsAValidConfiguration() throws {

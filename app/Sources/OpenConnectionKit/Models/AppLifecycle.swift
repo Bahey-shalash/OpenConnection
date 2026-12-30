@@ -52,13 +52,13 @@ import PolicyCore
         navigator.onWindowsAttached = { open, dismiss in alertWindow.attach(open: open, dismiss: dismiss) }
     }
 
-    /// The app has launched. Reads the launch environment, then starts. `demo` fills the app with synthetic content when the environment
+    /// The app has launched. Reads the developer switches, then starts. `demo` fills the app with synthetic content when a switch
     /// asks for it. The main window opens unless macOS opened the app at login: then the app stays in the menu bar. Idempotent.
-    func launch(environment: [String: String], atLogin: Bool = false, demo: () -> Void) {
+    func launch(switches: DevelopmentSwitches, atLogin: Bool = false, demo: () -> Void) {
         // Checks in a test machine: the same requests as the Install and Activate buttons, e.g. "filterExtension,dnsProxy".
-        let activate = (environment["OPENCONNECTION_ACTIVATE"] ?? "").split(separator: ",").compactMap { ActivationComponent(rawValue: String($0)) }
+        let activate = (switches["OPENCONNECTION_ACTIVATE"] ?? "").split(separator: ",").compactMap { ActivationComponent(rawValue: String($0)) }
         guard start(activating: activate) else { return }
-        if environment["OPENCONNECTION_DEMO"] == "1" { demo() }
+        if switches["OPENCONNECTION_DEMO"] == "1" { demo() }
         if !atLogin { navigator.open(.main) }
     }
 

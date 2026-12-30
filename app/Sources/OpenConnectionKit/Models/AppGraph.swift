@@ -26,14 +26,14 @@ public struct AppPorts {
     public var renewalNoteURL: URL
     /// What the process was started with.
     public var arguments: [String]
-    public var environment: [String: String]
+    public var switches: DevelopmentSwitches
 
     public init(
         clock: any WallClock, fileSystem: any FileSystem, persistence: any ConfigurationPersisting, activator: any SystemExtensionActivating,
         nameLookup: any NameLookup, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
         hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, accessAuthorizer: any AdminAuthorizing,
         backupVault: any BackupVaulting, destinationLogURL: URL?, process: any AppProcess, renewalNoteURL: URL, arguments: [String],
-        environment: [String: String]
+        switches: DevelopmentSwitches
     ) {
         self.clock = clock
         self.fileSystem = fileSystem
@@ -51,7 +51,7 @@ public struct AppPorts {
         self.process = process
         self.renewalNoteURL = renewalNoteURL
         self.arguments = arguments
-        self.environment = environment
+        self.switches = switches
     }
 }
 
@@ -142,7 +142,7 @@ public struct AppPorts {
             hotKeys: hotKeys, navigator: navigator, controls: controls, dnsSettings: dnsSettings)
         rest = BackgroundRest(
             process: ports.process, notes: RenewalNoteFile(url: ports.renewalNoteURL, fileSystem: ports.fileSystem), clock: clock,
-            predecessor: RenewalArgument.predecessor(in: ports.arguments), environment: ports.environment)
+            predecessor: RenewalArgument.predecessor(in: ports.arguments), switches: ports.switches)
         listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: ports.notifier)
         wireConfiguration()
         wireAlerts()
@@ -151,10 +151,14 @@ public struct AppPorts {
         wireRest()
     }
 
-    /// The app has launched: runs the lifecycle, with the demonstration content when the launch environment asks for it (OPENCONNECTION_DEMO=1).
+    /// The app has launched: runs the lifecycle, with the demonstration content when a development build is asked for it (OPENCONNECTION_DEMO=1).
     /// `atLogin`: macOS opened the app when the person logged in, so no window is shown.
-    public func launch(environment: [String: String] = ProcessInfo.processInfo.environment, atLogin: Bool = false) {
-        lifecycle.launch(environment: environment, atLogin: atLogin) { Task { await Demo.populate(self) } }
+    public func launch(switches: DevelopmentSwitches = .current, atLogin: Bool = false) {
+        lifecycle.launch(switches: switches, atLogin: atLogin) {
+            #if OPENCONNECTION_DEVELOPMENT
+                Task { await Demo.populate(self) }
+            #endif
+        }
         spokenNews.start()
     }
 
@@ -211,10 +215,12 @@ public struct AppPorts {
     private func wireMonitor() {
         monitor.feed.readPreferences = { [store] in store.settings.monitor }
         monitor.writePreferences = { [store] in store.settings.monitor = $0 }
-        monitor.loadDemoHistory = { [weak self] in
-            guard let self else { return }
-            await DemoHistory.install(in: self)
-        }
+        #if OPENCONNECTION_DEVELOPMENT
+            monitor.loadDemoHistory = { [weak self] in
+                guard let self else { return }
+                await DemoHistory.install(in: self)
+            }
+        #endif
         monitor.feed.showsRate = { [store] in store.settings.controlCenter.showsRate }
         monitor.feed.onConnections = { [weak self, store, destinations, ruleActions] list in
             if store.settings.monitor.recordsDestinations { destinations.merge(list) }
