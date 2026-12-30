@@ -33,6 +33,13 @@ struct SettingsPaneTests {
         #expect(SettingsPane.hotKeys.height == SettingsPane.general.height, "a hosted pane shows in its host's window")
     }
 
+    @Test("a pane fits between the menu bar and the Dock of a small screen, and keeps its height on a large one")
+    func paneFitsASmallScreen() {
+        #expect(SettingsPane.dns.height(inVisibleHeight: 690) == 586)
+        #expect(SettingsPane.dns.height(inVisibleHeight: 1_200) == SettingsPane.dns.height)
+        #expect(SettingsPane.dns.height(inVisibleHeight: 100) == 320, "never so low that nothing can be read")
+    }
+
     @Test("a tab title is in the catalogue with a German text", arguments: SettingsPane.tabs.map(\.title))
     func tabTitleIsInTheCatalogueWithAGermanText(title: String) throws {
         let catalogue = try ShippedCatalogue.cached()

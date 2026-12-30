@@ -45,6 +45,12 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
     /// The height of the settings window while this pane shows.
     public var height: Double { tabEntry?.height ?? 600 }
 
+    /// The title bar and the row of tabs above the pane, and a little air below the window.
+    private static let chrome: Double = 104
+    /// The height that fits a screen with this much room between the menu bar and the Dock. A pane that is cut scrolls; a window that ran
+    /// under the Dock hid its last sections, because the pane had nothing to scroll.
+    func height(inVisibleHeight visible: Double) -> Double { min(height, max(320, visible - Self.chrome)) }
+
     static func fromLink(_ text: String) -> SettingsPane? {
         let name = text.lowercased()
         return Self.allCases.first { Self.linkNames[$0]?.contains(name) == true }

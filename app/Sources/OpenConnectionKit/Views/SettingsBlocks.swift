@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A small gray explanation under a control.
@@ -25,6 +26,10 @@ struct PaneScaffold<Content: View>: View {
         self.locked = locked
         self.content = content
     }
+    private var height: CGFloat {
+        guard let screen = NSScreen.main else { return CGFloat(pane.height) }
+        return CGFloat(pane.height(inVisibleHeight: Double(screen.visibleFrame.height)))
+    }
     var body: some View {
         let editable = !locked || settingsStore.settings.security.allowSettingsEditing
         VStack(spacing: 0) {
@@ -35,7 +40,7 @@ struct PaneScaffold<Content: View>: View {
             }
             .disabled(!editable)
         }
-        .frame(width: Pane.width, height: CGFloat(pane.height))
+        .frame(width: Pane.width, height: height)
     }
 }
 
