@@ -48,12 +48,7 @@ public actor DaemonRuntime {
         hangWatch = environment.onHang.map { onHang in
             HangWatch(
                 timer: QueueHangTimer(), uptime: { [clock = environment.clock] in clock.uptime() },
-                ask: { answered in
-                    Task {
-                        await coordinator.answer()
-                        answered()
-                    }
-                }, onHang: onHang)
+                ask: { answered in Task { await coordinator.answer(answered) } }, onHang: onHang)
         }
     }
 
@@ -131,8 +126,9 @@ public actor DaemonRuntime {
 }
 
 extension PolicyCoordinator {
-    /// Returns once the coordinator has a turn free: its sign of life for `HangWatch`.
-    func answer() {}
+    /// Calls `answered` when the coordinator has a turn free: its sign of life for `HangWatch`. The call has to be made in here: the compiler leaves
+    /// the wait for the coordinator out when a function does nothing, and then a stuck one seems to answer.
+    func answer(_ answered: @Sendable () -> Void) { answered() }
     #if OPENCONNECTION_DEVELOPMENT
         /// Blocks the coordinator and the thread it is on. For a test in a VM.
         public func hangForGood() { while true { sleep(3600) } }

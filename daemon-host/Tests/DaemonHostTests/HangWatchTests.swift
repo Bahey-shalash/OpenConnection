@@ -1,4 +1,7 @@
 import Foundation
+import PolicyCore
+import PolicyService
+import PortsTestSupport
 import SharedTestSupport
 import Synchronization
 import Testing
@@ -105,6 +108,19 @@ struct HangWatchTests {
         uptime.value += HangWatch.rest
         watch.requestCame()
         #expect(timer.delay == nil && questions.value.count == 1 && hangs.value == 0)
+    }
+
+    /// Found in the test VM: the sign of life came although the coordinator was stuck. An optimized build leaves the wait for an actor out before a
+    /// function that does nothing, so the answer has to be given on the coordinator, which stops this test when it is not.
+    @Test("the sign of life comes from the coordinator itself")
+    func theSignOfLifeComesFromTheCoordinator() async throws {
+        let coordinator = try PolicyCoordinator(policy: Policy(rules: []), clock: ManualClock())
+        let answers = LockedBox(0)
+        await coordinator.answer {
+            coordinator.preconditionIsolated()
+            answers.value += 1
+        }
+        #expect(answers.value == 1)
     }
 
     @Test("the real timer can be set, taken back and set again")
