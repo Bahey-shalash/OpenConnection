@@ -247,8 +247,8 @@ public struct Decision: Codable, Sendable {
     /// the names disagreed, selection was unresolved or the filter is off. Lets an adapter add its own default (for example "allow Apple programs")
     /// without ever overriding a rule.
     public var noRuleMatched: Bool? = nil
-    /// The site a rule refused a connection for that carries no name (`Flow.suspectedHostnames`). It is the reason, not proof of where the
-    /// connection went.
+    /// The site a rule refused a connection for that carries no verified name: the name macOS reported (`Flow.assertedHostname`) or one that was
+    /// looked up (`Flow.suspectedHostnames`). It is the reason, not proof of where the connection went.
     public var deniedHostname: String? = nil
     /// The answer for every flow while the filter is switched off.
     public static func filterDisabled(flowID: String) -> Decision {

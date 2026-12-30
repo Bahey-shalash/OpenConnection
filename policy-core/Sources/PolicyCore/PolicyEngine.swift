@@ -119,7 +119,7 @@ public struct PolicyEngine {
             evaluations.count > 1
             ? evaluations.map { NameResult(name: $0.name, kind: $0.kind, ruleID: $0.outcomes.count == 1 ? $0.outcomes[0].id : nil) } : nil
         var refused: String? = nil
-        if verdict.action == .deny, flow.connectName == nil, flow.verifiedHostnames?.isEmpty != false, flow.assertedHostname == nil,
+        if verdict.action == .deny, flow.connectName == nil, flow.verifiedHostnames?.isEmpty != false,
             [.host, .domain].contains(primary.outcomes.first?.destination?.kind)
         {
             refused = primary.name

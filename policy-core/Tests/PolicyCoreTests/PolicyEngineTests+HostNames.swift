@@ -141,6 +141,17 @@ extension PolicyEngineTests {
         #expect(site.evaluate(rowFlow(names: ["a.example.com"])).deniedHostname == nil, "the connection has its own name")
     }
 
+    /// Found in the test VM: a blocked site stood in the history as 0.0.0.0, the answer its lookup got, and Allow made a rule for that number.
+    @Test("a site refused under the name macOS reported is said by that name")
+    func aSiteRefusedUnderTheReportedNameIsNamed() throws {
+        var input = rowFlow("0.0.0.0", names: [])
+        input.assertedHostname = "www.a.example.com"
+        var site = try makeEngine([hostRule("deny-a", .deny, "www.a.example.com")], mode: .silentAllow)
+        #expect(site.evaluate(input).deniedHostname == "www.a.example.com")
+        input.assertedHostname = "c.example.com"
+        #expect(site.evaluate(input).deniedHostname == nil, "a name no rule refused stays a claim")
+    }
+
     // MARK: Row 14
 
     @Test("rules match on ACE strings")
