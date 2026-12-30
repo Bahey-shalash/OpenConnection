@@ -96,34 +96,50 @@ public struct CoreWLANNames: WiFiNetworkNaming {
     }
 }
 
+/// What acts on a network change: the configuration service. A test puts one here that fails when told to.
+public protocol NetworkChangeHandling: Sendable {
+    @discardableResult
+    func networkChanged(_ snapshot: NetworkSnapshot) async throws -> NetworkStatus
+}
+extension ConfigurationService: NetworkChangeHandling {}
+
 /// Turns path reports into `NetworkSnapshot`s, drops repeats, and hands each change to `ConfigurationService.networkChanged`,
 /// which uses `Configuration.automaticProfile(for:)` to pick the profile, saves the result and announces it.
+///
+/// A change that fails is tried again until it succeeds: otherwise the profile of the last network would stay on in this one. The wait doubles
+/// from one second up to `HostPolicy.networkRetryLimit`. A newer network takes its place, and nothing waits while nothing failed.
 public actor NetworkDiscovery {
+    /// What the one ordered stream carries: the source's reports, and the discovery's own reminders to itself.
+    private enum Event: Sendable {
+        case path(ObservedPath)
+        case retry
+    }
     private let source: any NetworkPathSource
     private let wifi: any WiFiNetworkNaming
-    private let configuration: ConfigurationService
+    private let target: any NetworkChangeHandling
     private let clock: any WallClock
     private var running = false
-    private var last: NetworkSnapshot?
-    private var pending: [ObservedPath] = []
-    private var processing = false
+    private var path: ObservedPath?
+    /// The last change that took effect. nil until one did, and after a failure, which may have taken effect in part: whatever network
+    /// comes next, also the one before, is then handed over.
+    private var applied: NetworkSnapshot?
+    /// The change that failed last, and how often in a row.
+    private var failed: (snapshot: NetworkSnapshot, times: Int)?
+    private var retry: Task<Void, Never>?
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
-    /// Source reports go through one ordered stream; a Task per report could reorder them.
-    private var inbox: AsyncStream<ObservedPath>.Continuation?
+    /// Events go through one ordered stream; a Task per report could reorder them.
+    private var inbox: AsyncStream<Event>.Continuation?
     private var consumer: Task<Void, Never>?
-    /// Reports accepted from the source (counted on the source's thread) and reports fully handled, so `idle()` also
-    /// waits for reports that have not reached the actor yet.
+    /// Events accepted from any thread and events fully handled, so `idle()` also waits for those that have not reached the actor yet.
     private let accepted = ReportCounter()
     private var delivered = 0
-    /// Snapshots handed to the configuration service so far (repeats are not counted).
+    /// Snapshots the configuration service took over so far (repeats are not counted).
     public private(set) var reported = 0
 
-    public init(
-        source: any NetworkPathSource, wifi: any WiFiNetworkNaming, configuration: ConfigurationService, clock: any WallClock
-    ) {
+    public init(source: any NetworkPathSource, wifi: any WiFiNetworkNaming, target: any NetworkChangeHandling, clock: any WallClock) {
         self.source = source
         self.wifi = wifi
-        self.configuration = configuration
+        self.target = target
         self.clock = clock
     }
 
@@ -131,17 +147,17 @@ public actor NetworkDiscovery {
     public func start() {
         guard !running else { return }
         running = true
-        let (stream, continuation) = AsyncStream<ObservedPath>.makeStream()
+        let (stream, continuation) = AsyncStream<Event>.makeStream()
         inbox = continuation
         consumer = Task { [weak self] in
-            for await path in stream {
+            for await event in stream {
                 guard let self else { return }
-                await self.consume(path)
+                await self.consume(event)
             }
         }
         source.start { [accepted] path in
             accepted.increment()
-            continuation.yield(path)
+            continuation.yield(.path(path))
         }
     }
     public func stop() async {
@@ -151,65 +167,94 @@ public actor NetworkDiscovery {
         inbox = nil
         await consumer?.value
         consumer = nil
+        cancelRetry()
+        path = nil
+        applied = nil
         let backlog = accepted.value
         delivered = max(delivered, backlog)
-        await idle()
+        resumeIdleWaiters()
     }
 
-    private func consume(_ path: ObservedPath) async {
-        await handle(path)
+    private func consume(_ event: Event) async {
+        if running {
+            if case .path(let reported) = event { path = reported }
+            await apply()
+        }
         delivered += 1
         resumeIdleWaiters()
     }
 
-    /// One report from the source. Reports are processed in order, one at a time.
-    public func handle(_ path: ObservedPath) async {
-        guard running else { return }
-        pending.append(path)
-        if processing { return }
-        processing = true
-        while !pending.isEmpty, running {
-            let next = pending.removeFirst()
-            let snapshot = NetworkSnapshot(
-                satisfied: next.satisfied, interfaceName: next.interfaceName,
-                interfaceKind: next.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: next.gateway,
-                ssid: next.satisfied && next.interfaceKind == .wifi ? wifi.ssid(forInterface: next.interfaceName) : nil, observedAt: clock.now())
-            // Same network as the last report: nothing to do (the monitor repeats itself on many unrelated changes).
-            if let last, Self.sameNetwork(last, snapshot) { continue }
-            last = snapshot
-            do {
-                _ = try await configuration.networkChanged(snapshot)
-                reported += 1
-                Log.info(.config, "Network change reported (\(snapshot.satisfied ? "online" : "offline"))")
-            } catch {
-                Log.error(.config, "Network change could not be applied")
-            }
+    /// Hands the network over, unless it is the one that is in force: the monitor repeats itself on many unrelated changes.
+    private func apply() async {
+        guard let snapshot = snapshot() else { return }
+        if let applied, Self.isSameNetwork(applied, snapshot) { return cancelRetry() }
+        do {
+            try await target.networkChanged(snapshot)
+            applied = snapshot
+            reported += 1
+            cancelRetry()
+            Log.info(.config, "Network change reported (\(snapshot.satisfied ? "online" : "offline"))")
+        } catch {
+            applied = nil
+            tryLater(snapshot)
         }
-        processing = false
-        resumeIdleWaiters()
+    }
+    private func snapshot() -> NetworkSnapshot? {
+        guard let path else { return nil }
+        return NetworkSnapshot(
+            satisfied: path.satisfied, interfaceName: path.interfaceName,
+            interfaceKind: path.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: path.gateway,
+            ssid: path.satisfied && path.interfaceKind == .wifi ? wifi.ssid(forInterface: path.interfaceName) : nil, observedAt: clock.now())
     }
 
-    /// Returns when every report received so far has been handled, including ones still queued in the stream.
+    private func tryLater(_ snapshot: NetworkSnapshot) {
+        let times = failed.map { Self.isSameNetwork($0.snapshot, snapshot) ? $0.times + 1 : 1 } ?? 1
+        // Said once for each network: a fault that lasts would repeat it for hours.
+        if times == 1 { Log.error(.config, "Network change could not be applied and is tried again") }
+        cancelRetry()
+        failed = (snapshot, times)
+        retry = remind(of: .retry, after: min(pow(2, Double(times - 1)), HostPolicy.networkRetryLimit))
+    }
+    private func cancelRetry() {
+        failed = nil
+        retry?.cancel()
+        retry = nil
+    }
+    /// Puts `event` on the stream after `delay`, behind whatever the source reported by then.
+    private func remind(of event: Event, after delay: TimeInterval) -> Task<Void, Never>? {
+        guard running, let inbox else { return nil }
+        return Task { [clock, accepted] in
+            // A cancelled sleep is a reminder nobody needs any more.
+            guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled else { return }
+            accepted.increment()
+            inbox.yield(event)
+        }
+    }
+
+    /// Returns when every event received so far has been handled, including ones still queued in the stream. It does not wait for a reminder
+    /// that is not due.
     public func idle() async {
-        while processing || delivered < accepted.value {
+        while running, delivered < accepted.value {
             await withCheckedContinuation { idleWaiters.append($0) }
         }
     }
 
     private func resumeIdleWaiters() {
-        guard !processing, delivered >= accepted.value else { return }
+        guard !running || delivered >= accepted.value else { return }
         let ready = idleWaiters
         idleWaiters.removeAll()
         for waiter in ready { waiter.resume() }
     }
 
-    private static func sameNetwork(_ a: NetworkSnapshot, _ b: NetworkSnapshot) -> Bool {
-        a.satisfied == b.satisfied && a.interfaceName == b.interfaceName && a.interfaceKind == b.interfaceKind && a.gateway == b.gateway && a.ssid == b.ssid
-            && a.vpnRemoteHostname == b.vpnRemoteHostname
+    /// Whether both say the same, whenever they were seen.
+    private static func isSameNetwork(_ a: NetworkSnapshot, _ b: NetworkSnapshot) -> Bool {
+        var a = a
+        a.observedAt = b.observedAt
+        return a == b
     }
 }
 
-/// Counts source reports from whatever thread the source calls back on.
+/// Counts events from whatever thread they come from.
 private final class ReportCounter: Sendable {
     private let count = Mutex(0)
     func increment() { count.withLock { $0 += 1 } }

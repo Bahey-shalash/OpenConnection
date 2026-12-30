@@ -17,6 +17,8 @@ public enum HostPolicy {
     public static let subscriptionRunHistoryLimit = 200
     /// Between two looks for rules whose lifetime is over.
     public static let endedRulesInterval: TimeInterval = 600
+    /// Longest wait before a network change that could not be applied is tried again, in seconds.
+    public static let networkRetryLimit: TimeInterval = 300
     /// Timeout for one geolocation download request, and for the whole download, in seconds.
     public static let geoRequestTimeout: TimeInterval = 60
     public static let geoTotalTimeout: TimeInterval = 1_800
